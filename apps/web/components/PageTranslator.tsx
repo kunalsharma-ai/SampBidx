@@ -143,7 +143,7 @@ export function PublicLanguagePicker({ className }: { className?: string }) {
   );
 }
 
-const PUBLIC_PATHS = [/^\/p\//, /^\/f\//, /^\/v\//, /^\/d\//, /^\/w\//, /^\/login/, /^\/console\/login/, /^\/verify/, /^\/create-password/];
+const PUBLIC_PATHS = [/^\/p\//, /^\/f\//, /^\/v\//, /^\/d\//];
 
 /** Shows the language picker in a corner of pages that are used without an account. */
 export function PublicLanguageCorner({ pathname }: { pathname: string }) {

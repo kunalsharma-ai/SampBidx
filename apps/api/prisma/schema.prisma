@@ -182,12 +182,19 @@ model User {
   workspaceId           String?
   workspace             Workspace? @relation(fields: [workspaceId], references: [id])
   title                 String?
+  /// Optional sign-in name (lowercase). Email always works too.
+  username              String?    @unique
+  phone                 String?
+  /// Registration details: first/last name, country, company, designation and so on
+  profile               Json       @default("{}")
+  emailVerifiedAt       DateTime?
   createdById           String?
   lastLoginAt           DateTime?
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
-  sessions Session[]
+  sessions   Session[]
+  identities UserIdentity[]
 
   @@index([tenantId])
 }
@@ -203,6 +210,10 @@ model Session {
   userAgent  String?
   createdAt  DateTime  @default(now())
   lastSeenAt DateTime  @default(now())
+  /// Remember Me: a long-lived persistent cookie instead of a browser-session cookie
+  remember   Boolean   @default(false)
+  /// PASSWORD, OTP or SSO
+  method     String    @default("PASSWORD")
   expiresAt  DateTime
   revokedAt  DateTime?
 
@@ -1678,4 +1689,201 @@ model BackupRun {
   deletedAt   DateTime?
 
   @@index([startedAt])
+}
+
+/// One-time email codes for sign-in, password reset and sign-up verification. Only a hash is stored.
+model AuthCode {
+  id             String    @id @default(uuid())
+  email          String
+  /// LOGIN, RESET, RESET_GRANT or SIGNUP
+  purpose        String
+  codeHash       String
+  userId         String?
+  registrationId String?
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  ip             String?
+  createdAt      DateTime  @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@index([ip, createdAt])
+}
+
+/// Invitation codes that let a person sign up into a specific workspace and role.
+model Invitation {
+  id          String    @id @default(uuid())
+  tenantId    String
+  workspaceId String?
+  /// super, manager or executive
+  level       String
+  email       String?
+  codeHash    String    @unique
+  /// Last 4 characters, to recognise the code in lists
+  codeHint    String
+  note        String?
+  createdById String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  usedById    String?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+/// A sign-up request. Accounts are only created after email verification and, where needed, approval.
+model Registration {
+  id              String    @id @default(uuid())
+  ref             String    @unique
+  /// SELF (sign-up page), SAMPGUARD (single sign-on without a linked account) or SAMPLEDGE (website, through SampGuard)
+  source          String    @default("SELF")
+  /// PENDING_VERIFICATION, PENDING_APPROVAL, APPROVED, REJECTED
+  status          String    @default("PENDING_VERIFICATION")
+  requestedLevel  String
+  email           String
+  username        String?
+  name            String
+  phone           String?
+  companyName     String?
+  country         String?
+  data            Json      @default("{}")
+  consents        Json      @default("{}")
+  passwordHash    String?
+  invitationId    String?
+  tenantId        String?
+  userId          String?
+  externalSubject String?
+  externalId      String?
+  emailVerifiedAt DateTime?
+  decidedById     String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  ip              String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+/// Links a SampBidX user to an external identity (SampGuard OIDC subject).
+model UserIdentity {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider        String
+  subject         String
+  email           String?
+  /// Encrypted refresh token from the last sign-in, used for revocation at sign-out
+  refreshTokenEnc String?
+  /// ACTIVE or DISABLED (from SampGuard account status events)
+  status          String    @default("ACTIVE")
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+}
+
+/// Short-lived state for an OIDC authorisation request (PKCE verifier is encrypted).
+model OidcState {
+  id              String   @id @default(uuid())
+  stateHash       String   @unique
+  nonce           String
+  codeVerifierEnc String
+  remember        Boolean  @default(false)
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+}
+
+/// SampGuard (OIDC identity platform) connection, configured in the Console. Single row.
+model SampGuardConfig {
+  id               Int       @id @default(1)
+  issuer           String?
+  clientId         String?
+  clientSecretEnc  String?
+  scopes           String    @default("openid profile email")
+  ssoEnabled       Boolean   @default(false)
+  /// Signing secret for events SampGuard sends to SampBidX (encrypted)
+  webhookSecretEnc String?
+  /// Where SampBidX sends its own events (account created, sign-in, sign-out). Optional.
+  outboundUrl      String?
+  /// Cached discovery document (issuer metadata)
+  discovery        Json?
+  /// NOT_CONFIGURED, CONFIGURED, DISCOVERY_OK, CONNECTED, ERROR
+  status           String    @default("NOT_CONFIGURED")
+  lastError        String?
+  lastTestedAt     DateTime?
+  lastSsoAt        DateTime?
+  lastEventAt      DateTime?
+  lastOutboundAt   DateTime?
+  updatedById      String?
+  updatedAt        DateTime  @updatedAt
+}
+
+/// Events received from SampGuard: SamplEdge enquiries, registrations and account status changes.
+model SampGuardEvent {
+  id             String    @id @default(uuid())
+  eventId        String    @unique
+  type           String
+  /// ENQUIRY, REGISTRATION, ACCOUNT_STATUS
+  kind           String
+  /// PROCESSED or FAILED
+  status         String    @default("PROCESSED")
+  error          String?
+  enquiryId      String?
+  registrationId String?
+  email          String?
+  name           String?
+  company        String?
+  country        String?
+  category       String?
+  product        String?
+  /// NEW, IN_REVIEW, APPROVED, REJECTED, CLOSED
+  reviewStatus   String    @default("NEW")
+  reviewNote     String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  /// Sign-up request created from this event, if any
+  signupId       String?
+  data           Json      @default("{}")
+  occurredAt     DateTime?
+  receivedAt     DateTime  @default(now())
+
+  @@index([kind, receivedAt])
+  @@index([email])
+}
+
+/// API, authentication and error log for the SampGuard integration.
+model SampGuardLog {
+  id      String   @id @default(uuid())
+  /// API (inbound and outbound requests), AUTH (sign-in, sign-out), ERROR
+  kind    String
+  action  String
+  /// SUCCESS, FAILED, REJECTED, DUPLICATE
+  status  String
+  message String?
+  details Json?
+  ip      String?
+  at      DateTime @default(now())
+
+  @@index([kind, at])
+}
+
+/// Events SampBidX sends to SampGuard, delivered with retries.
+model SampGuardOutbox {
+  id        String    @id @default(uuid())
+  eventId   String    @unique
+  type      String
+  payload   Json
+  /// PENDING, SENT, FAILED (gave up)
+  status    String    @default("PENDING")
+  attempts  Int       @default(0)
+  nextAt    DateTime  @default(now())
+  lastError String?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, nextAt])
 }

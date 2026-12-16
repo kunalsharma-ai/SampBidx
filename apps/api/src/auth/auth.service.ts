@@ -5,7 +5,8 @@ import { passwordProblems } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { decryptSecret, encryptSecret, newToken, sha256, temporaryPassword } from "../common/crypto";
-import { LOCKOUT_MINUTES, MAX_FAILED_LOGINS, OWNER_LOGIN, SESSION_TTL_HOURS, SUPER_CONSOLE_LOGINS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { REMEMBER_ME_DAYS } from "@sampbidx/core";
+import { CONSOLE_SESSION_HOURS, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, OWNER_LOGIN, SESSION_TTL_HOURS, SUPER_CONSOLE_LOGINS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
 import type { AuthUser } from "../common/context";
 
 authenticator.options = { window: 1 };
@@ -51,7 +52,36 @@ export class AuthService {
     return pw;
   }
 
-  async login(emailIn: string, password: string, consoleLogin: boolean, ip?: string, userAgent?: string) {
+  /** Finds a workspace user by email or, when username sign-in is on, by username. */
+  async findByIdentifier(identifier: string, allowUsername: boolean) {
+    const id = identifier.trim().toLowerCase();
+    if (id.includes("@")) return this.prisma.user.findUnique({ where: { email: id }, include: { tenant: true } });
+    if (!allowUsername) return null;
+    return this.prisma.user.findUnique({ where: { username: id }, include: { tenant: true } });
+  }
+
+  async usernameLoginEnabled() {
+    const s = await this.prisma.systemState.findUnique({ where: { id: 1 } });
+    return (s?.settings as { auth?: { usernameLogin?: boolean } } | null)?.auth?.usernameLogin !== false;
+  }
+
+  /** Creates a session after a successful first factor. Remember Me sessions last REMEMBER_ME_DAYS. */
+  async issueSession(user: { id: string; email: string; tenantId: string | null; mustChangePassword: boolean; mfaEnabled: boolean; isPlatform: boolean }, o: { method: "PASSWORD" | "OTP" | "SSO"; remember: boolean; ip?: string; userAgent?: string; console: boolean }) {
+    // A one-time code or SampGuard sign-in already proves the person; a temporary password still has to be replaced.
+    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "SSO" ? "MFA" : "FULL";
+    const remember = o.remember && !user.isPlatform;
+    const hours = remember ? REMEMBER_ME_DAYS * 24 : user.isPlatform ? CONSOLE_SESSION_HOURS : SESSION_TTL_HOURS;
+    const token = newToken();
+    await this.prisma.session.create({
+      data: { userId: user.id, tokenHash: sha256(token), stage, ip: o.ip, userAgent: o.userAgent, remember, method: o.method, expiresAt: new Date(Date.now() + hours * 3600_000) },
+    });
+    await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: stage === "FULL" ? new Date() : undefined } });
+    await this.prisma.loginEvent.create({ data: { email: user.email, userId: user.id, console: o.console, success: true, reason: `${o.method}:${stage}`, ip: o.ip, userAgent: o.userAgent } });
+    await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.login", { ip: o.ip, details: { stage, console: o.console, method: o.method, remember } });
+    return { token, stage, remember, maxAgeMs: hours * 3600_000 };
+  }
+
+  async login(emailIn: string, password: string, consoleLogin: boolean, ip?: string, userAgent?: string, remember = false) {
     const email = emailIn.trim().toLowerCase();
     const fail = async (reason: string, userId?: string) => {
       await this.prisma.loginEvent.create({ data: { email, userId, console: consoleLogin, success: false, reason, ip, userAgent } });
@@ -59,7 +89,7 @@ export class AuthService {
     };
     if (consoleLogin && !(SUPER_CONSOLE_LOGINS as readonly string[]).includes(email)) throw await fail("not_console_login");
 
-    const user = await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } });
+    const user = consoleLogin ? await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } }) : await this.findByIdentifier(email, await this.usernameLoginEnabled());
     if (!user) {
       await argon2.hash(password); // keep timing similar for unknown accounts
       throw await fail("unknown_user");
@@ -83,15 +113,7 @@ export class AuthService {
       throw new UnauthorizedException(user.isPlatform ? "This temporary password has expired. Issue a new one from the server with: pnpm owner:reset-password" : "This temporary password has expired. Ask your administrator for a new one.");
     }
 
-    const stage = user.mustChangePassword ? "PASSWORD_CHANGE" : user.mfaEnabled ? "MFA" : "FULL";
-    const token = newToken();
-    await this.prisma.session.create({
-      data: { userId: user.id, tokenHash: sha256(token), stage, ip, userAgent, expiresAt: new Date(Date.now() + SESSION_TTL_HOURS * 3600_000) },
-    });
-    await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: stage === "FULL" ? new Date() : undefined } });
-    await this.prisma.loginEvent.create({ data: { email, userId: user.id, console: consoleLogin, success: true, reason: stage, ip, userAgent } });
-    await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.login", { ip, details: { stage, console: consoleLogin } });
-    return { token, stage };
+    return this.issueSession(user, { method: "PASSWORD", remember, ip, userAgent, console: consoleLogin });
   }
 
   async verifyMfa(u: AuthUser, code: string) {

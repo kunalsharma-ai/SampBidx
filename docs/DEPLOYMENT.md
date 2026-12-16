@@ -19,6 +19,12 @@
 | `BACKGROUND_JOBS` | Set to `false` on every API instance except one |
 | `WEB_ORIGIN` | Public URL of the web app. Used in sign-in links and CORS |
 | `COOKIE_SECURE` | Set to `true` behind HTTPS |
+| `PUBLIC_API_ORIGIN` | Public origin of the API, if different from `WEB_ORIGIN`. Used for the SampGuard redirect URI and events URL |
+| `SYSTEM_SMTP_HOST`, `SYSTEM_SMTP_PORT`, `SYSTEM_SMTP_USER`, `SYSTEM_SMTP_PASSWORD`, `SYSTEM_SMTP_FROM`, `SYSTEM_SMTP_SECURE` | Platform mail server for sign-in codes, password resets and sign-up verification. Without it, codes go only through an organisation's own connected mail server |
+| `CONSOLE_HOST` | Optional. Host name for the Console only (for example `console.example.com`). Console pages then return 404 on every other host, and the Console host serves nothing else. Set it for the web app |
+| `CONSOLE_ALLOWED_IPS` | Optional. Comma-separated IPs or IPv4 CIDR ranges allowed to sign in to and use the Console |
+| `CONSOLE_SESSION_HOURS` | Console session length. Default 8 |
+| `CONSOLE_IDLE_MINUTES` | Console idle timeout. Default 30 |
 
 For the web app, set `API_URL` to the API's internal URL. Default `http://localhost:4000`.
 
@@ -31,6 +37,11 @@ pnpm build
 node apps/api/dist/main.js        # API
 pnpm --filter @sampbidx/web start  # web
 ```
+
+## Sign-in addresses
+
+- Workspaces (Super, Bid Manager, Bid Executive) share `/login`. The server sends each person to their own workspace after sign-in.
+- The Console has its own address, `/console/login`, which is not linked from any workspace page. Set `CONSOLE_HOST` to move it to a separate domain.
 
 ## First sign-in
 

@@ -1,7 +1,8 @@
 "use client";
+import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch } from "lucide-react";
+import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch , Ticket } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -23,6 +24,7 @@ const NAV: NavItem[] = [
   { href: "/manager/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek", section: "sec.pipeline" },
   { href: "/manager/team", label: "nav.team", icon: <Users className="size-4" />, feature: "team_performance", section: "sec.team" },
   { href: "/manager/people", label: "nav.people", icon: <ClipboardList className="size-4" />, feature: "users", section: "sec.team" },
+  { href: "/manager/invitations", label: "nav.invitations", icon: <Ticket className="size-4" />, feature: "users", section: "sec.team" },
   { href: "/manager/chat", label: "nav.chat", icon: <MessagesSquare className="size-4" />, feature: "workspace_chat", section: "sec.communication" },
   { href: "/manager/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp", section: "sec.communication" },
   { href: "/manager/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates", section: "sec.communication" },
@@ -47,6 +49,7 @@ export function ManagerShell({ children }: { children: ReactNode }) {
   const sec = useSectionColors(nav, "manager", "/manager");
   return (
     <div className={`ws ws-manager manager-bg ${look.className}`} style={look.style}>
+      <WelcomeGreeting me={me} level="manager" dark={look.mode === "dark"} />
       <LogoIntro dark={look.mode === "dark"} />
       <div className="flex min-h-screen">
         <Sidebar nav={nav} variant="manager" root="/manager" mobileOpen={open} setMobileOpen={setOpen}

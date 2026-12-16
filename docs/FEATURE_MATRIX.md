@@ -84,6 +84,21 @@ This file reflects the code in this repository. **Built** means the feature work
 | Currency conversion | Built | Dated exchange rates (manual or ECB daily import) convert dashboard and report totals to the reporting currency; a missing rate is shown, never guessed |
 | Awaiting partners | | Supply360 and SampleAudience show awaiting configuration |
 
+## Round 6: sign-in, sign-up and SampGuard (17 December 2026)
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Separate Console sign-in address, common workspace sign-in with role redirect | Built | `/console/login` and `/login`; optional `CONSOLE_HOST` and `CONSOLE_ALLOWED_IPS` |
+| Four animated sign-in, sign-up and password-reset designs | Built | Console, Super, Bid Manager and Bid Executive each have their own layout and scene |
+| Light, dark, system and 22 colour palettes on sign-in pages; 6 languages | Built | Choice carries into the account on first sign-in |
+| Email and password, username and password, email code sign-in, Remember me, forgot password | Built | Codes need a mail server (`SYSTEM_SMTP_*` or the organisation's own) |
+| Full sign-up with configurable fields (required, optional, hidden) | Built | Console sets platform defaults; each Super Workspace sets its invitation form |
+| Super Workspace requests with Console approval; invitations for Bid Managers and Executives | Built | |
+| Welcome greeting after every sign-in in all four workspaces | Built | Time of day, first name, date, time zone, workspace; configurable text and duration |
+| SampGuard OIDC single sign-on | Built, waiting | Tested against a local standards-compliant OIDC provider; needs SampGuard's issuer, client ID and secret to go live |
+| Sampledge enquiries and registrations through SampGuard; SampGuard Console section | Built, waiting | Signed events, duplicates ignored, records, logs, CSV export; needs SampGuard to start sending |
+| Integration documents | Done | `docs/integrations/SampGuard-SampBidX-OIDC-Integration-Specification.docx`, `docs/integrations/Sampledge-SampGuard-Website-Integration-Specification.docx` |
+
 ## V3 spec, section by section (updated 16 December 2026, round 5)
 
 Done = built end to end. Partly = the core is built, the listed parts are not. Waiting = built on our side, needs a partner's API or key. Process = instructions to the developer, not a feature.

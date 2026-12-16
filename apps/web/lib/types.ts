@@ -1,6 +1,8 @@
 export type Level = "console" | "super" | "manager" | "executive";
 export interface Access { key: string; level: "none" | "view" | "edit" | "full"; state: "active" | "locked" | "hidden" | "not_live"; reason?: string }
 export interface Me {
+  greeting?: { enabled: boolean; durationSeconds: number; message: string };
+  username?: string | null; phone?: string | null;
   id: string; email: string; name: string; title?: string | null; isPlatform: boolean; level: Level; stage: string;
   mustChangePassword: boolean; mfaEnabled: boolean;
   tenant: { id: string; name: string; branding: { displayName?: string; logoUrl?: string; accent?: string } } | null;

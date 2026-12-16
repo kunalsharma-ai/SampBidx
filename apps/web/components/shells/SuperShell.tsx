@@ -1,6 +1,7 @@
 "use client";
+import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useState } from "react";
-import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch, Archive, HardDrive, Coins, AlarmClock } from "lucide-react";
+import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch, Archive, HardDrive, Coins, AlarmClock , Ticket } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -23,6 +24,7 @@ const NAV: NavItem[] = [
   { href: "/super/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], section: "sec.clients" },
   { href: "/super/workspaces", label: "nav.workspaces", icon: <Crown className="size-4" />, section: "sec.team" },
   { href: "/super/people", label: "nav.people", icon: <Users className="size-4" />, feature: "users", section: "sec.team" },
+  { href: "/super/invitations", label: "nav.invitations", icon: <Ticket className="size-4" />, feature: "users", section: "sec.team" },
   { href: "/super/chat", label: "nav.chat", icon: <MessagesSquare className="size-4" />, feature: "workspace_chat", section: "sec.communication" },
   { href: "/super/support", label: "nav.support", icon: <LifeBuoy className="size-4" />, feature: "support_chat", section: "sec.communication" },
   { href: "/super/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp", section: "sec.communication" },
@@ -54,6 +56,7 @@ export function SuperShell({ children }: { children: ReactNode }) {
   const logo = brand?.logoUrl ? (/* eslint-disable-next-line @next/next/no-img-element */ <img src={brand.logoUrl} alt="" className="h-8 w-auto" />) : <Logo height={30} dark={look.mode === "dark"} />;
   return (
     <div className={`ws ws-super super-bg relative overflow-x-clip ${look.className}`} style={{ ...brandAccent, ...look.style }}>
+      <WelcomeGreeting me={me} level="super" dark={look.mode === "dark"} />
       <LogoIntro dark={look.mode === "dark"} />
       <div className="blob start-[-120px] top-[120px] size-[380px] bg-(--accent-2)/30" />
       <div className="blob end-[-160px] top-[-80px] size-[480px] bg-(--accent)/25" style={{ animationDelay: "-6s" }} />

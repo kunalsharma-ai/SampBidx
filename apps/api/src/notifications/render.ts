@@ -1,6 +1,8 @@
 /** English text for notification emails. The web app renders in-app notifications in each user's language. */
 const T: Record<string, string> = {
   "rfq.received": "New RFQ {ref}: {title}",
+  "account.signup": "New Super Workspace request {ref} from {company}",
+  "account.joined": "{name} joined {workspace} with an invitation",
   "escalation.rule": "Escalation ({rule}): {ref} {title} needs attention ({hours} h)",
   "rfq.assigned": "RFQ {ref} was assigned to you",
   "bid.assigned": "Bid {ref} was assigned to you",
