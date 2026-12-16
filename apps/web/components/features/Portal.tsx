@@ -57,7 +57,7 @@ export function BidPortalPanel({ bidId, canEdit }: { bidId: string; canEdit: boo
                 <div className="font-semibold">{human(a.kind)} <span className="font-normal muted">by {a.name} ({a.email})</span></div>
                 <div className="text-xs muted">{fmtDateTime(a.createdAt)}</div>
                 {a.scope?.countries && <div className="mt-0.5 text-xs">Countries: {a.scope.countries.join(", ")}{a.scope.awardedValue ? ` · awarded ${a.scope.awardedValue}` : ""}</div>}
-                {a.note && <div className="mt-1 whitespace-pre-wrap">{a.note}</div>}
+                {a.note && <div data-no-translate className="mt-1 whitespace-pre-wrap">{a.note}</div>}
               </li>
             ))}
           </ol>
@@ -115,7 +115,7 @@ export function ChangeOrdersPanel({ bidId, bidStatus, currency }: { bidId: strin
           </div>
           <div className="mt-3 grid gap-3 text-sm md:grid-cols-3">
             <div><div className="text-xs muted">Reason</div>{c.reason}</div>
-            <div className="md:col-span-2"><div className="text-xs muted">What changes</div><div className="whitespace-pre-wrap">{c.changes}</div></div>
+            <div className="md:col-span-2"><div className="text-xs muted">What changes</div><div data-no-translate className="whitespace-pre-wrap">{c.changes}</div></div>
             <div><div className="text-xs muted">Previous total</div>{c.baseSnapshot.result ? fmtMoney(c.baseSnapshot.result.grandTotal, currency) : "—"}</div>
             <div><div className="text-xs muted">New total</div>{c.pricingResult ? fmtMoney(c.pricingResult.grandTotal, currency) : "—"}</div>
             <div><div className="text-xs muted">History</div>{c.history.slice(-3).map((h, i) => <div key={i} className="text-xs">{human(h.event)} · {h.by} · {timeAgo(h.at)}{h.comment ? `: ${h.comment}` : ""}</div>)}</div>
@@ -325,7 +325,7 @@ export function ClientPortal({ token }: { token: string }) {
       {c && (
         <div className="card p-6">
           <div className="text-xs muted font-mono">{c.ref} · version {c.version}</div><h1 className="text-2xl font-bold">{c.title}</h1><div className="mt-1 text-sm muted">{c.type}{c.startDate ? ` · ${fmtDate(c.startDate)} – ${fmtDate(c.endDate)}` : ""}{c.value ? ` · ${fmtMoney(c.value, c.currency ?? "USD")}` : ""}</div>
-          {c.terms && <div className="mt-4 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-(--surface-2) p-4 text-sm">{c.terms}</div>}
+          {c.terms && <div data-no-translate className="mt-4 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-(--surface-2) p-4 text-sm">{c.terms}</div>}
           {c.acceptedAt ? <div className="mt-4 text-sm"><CheckCircle2 className="mr-1 inline size-4 text-emerald-600" />Accepted by {c.acceptedName} on {fmtDateTime(c.acceptedAt)}.</div> : c.canAccept ? (
             <div className="mt-5 space-y-4">{identity}<label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />I have read this agreement and accept it on behalf of {data.client}.</label>
               <Button loading={busy} onClick={() => submit(`${base}/action`, { kind: "ACCEPT_CONTRACT", agree }, "Thank you. Your acceptance has been recorded.")}>Accept agreement</Button></div>

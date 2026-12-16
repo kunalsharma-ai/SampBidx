@@ -149,7 +149,7 @@ function TicketView({ side, id, onChange }: { side: Side; id: string; onChange: 
               <div className="max-w-[80%]">
                 <div className={cx("mb-0.5 text-[0.7rem] muted", mine && "text-end")}>{m.author} · {fmtDateTime(m.createdAt)}</div>
                 <div className={cx("rounded-2xl px-4 py-2.5 text-sm", mine ? "bubble-me" : "bubble-them")}>
-                  <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                  <div data-no-translate className="whitespace-pre-wrap break-words">{m.body}</div>
                   {m.attachments.map((f) => <a key={f.id} href={fileUrl(f.id)} className="mt-1.5 flex items-center gap-2 rounded-lg bg-black/10 px-2 py-1.5 text-xs font-semibold"><FileText className="size-4" />{f.name} <span className="opacity-70">{fmtSize(f.size)}</span></a>)}
                 </div>
                 {lastOwn?.id === m.id && seen && new Date(seen) >= new Date(m.createdAt) && <div className="mt-0.5 flex items-center justify-end gap-1 text-[0.68rem] text-(--accent)"><CheckCheck className="size-3.5" />Read {timeAgo(seen)}</div>}

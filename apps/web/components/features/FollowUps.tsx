@@ -272,7 +272,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
                   <span className="muted">{r.by} · {timeAgo(r.createdAt)}{r.editedAt ? ` · edited (${r.history.filter((h) => h.text).length} earlier version${r.history.length > 1 ? "s" : ""})` : ""}</span>
                   {r.nextActionAt && <span className="ms-auto font-medium">Next action {r.nextActionAt.slice(0, 10)}</span>}
                 </div>
-                <p className="whitespace-pre-wrap text-sm">{r.text}</p>
+                <p data-no-translate className="whitespace-pre-wrap text-sm">{r.text}</p>
                 {r.mentionNames.length > 0 && <div className="mt-1 text-xs muted">Mentioned: {r.mentionNames.join(", ")}</div>}
                 <div className="mt-2 flex gap-2">
                   {r.mine && r.kind !== "CLIENT_FEEDBACK" && <Button size="sm" variant="ghost" onClick={() => setEditing(r)}>Edit</Button>}

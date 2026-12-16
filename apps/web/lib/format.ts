@@ -13,8 +13,10 @@ export const fmtMoneyMap = (m: Record<string, string> | null | undefined) => {
   if (!e.length) return "—";
   return e.map(([c, v]) => fmtMoney(v, c)).join(" · ");
 };
-export const fmtDate = (d?: string | Date | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
-export const fmtDateTime = (d?: string | Date | null) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+/** Dates follow the page language (set from the person's preference); digits stay Latin so figures read the same everywhere. */
+const dateLocale = () => { if (typeof document === "undefined") return undefined; const l = document.documentElement.lang; return !l || l === "en" ? undefined : `${l}-u-nu-latn`; };
+export const fmtDate = (d?: string | Date | null) => (d ? new Date(d).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" }) : "—");
+export const fmtDateTime = (d?: string | Date | null) => (d ? new Date(d).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 export const timeAgo = (d?: string | Date | null) => {
   if (!d) return "—";
   const s = (Date.now() - new Date(d).getTime()) / 1000;

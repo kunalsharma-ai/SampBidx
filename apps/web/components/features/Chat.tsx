@@ -149,7 +149,7 @@ export function WorkspaceChat() {
                         <div className={cx("inline-block rounded-2xl px-3.5 py-2 text-start text-sm", mine ? "bubble-me rounded-se-sm" : "bubble-them rounded-ss-sm")}>
                           {m.forwarded && <div className="mb-1 flex items-center gap-1 text-[0.68rem] italic opacity-80"><Forward className="size-3" />Forwarded</div>}
                           {m.replyTo && <div className="mb-1.5 rounded-lg border-s-4 border-current/40 bg-black/10 px-2 py-1 text-xs opacity-90"><b>{m.replyTo.author}</b>: {m.replyTo.body}</div>}
-                          {m.deleted ? <i className="opacity-70">Message deleted</i> : <span className="whitespace-pre-wrap break-words">{m.body}</span>}
+                          {m.deleted ? <i className="opacity-70">Message deleted</i> : <span data-no-translate className="whitespace-pre-wrap break-words">{m.body}</span>}
                           {m.attachments.map((f) => <a key={f.id} href={fileUrl(f.id)} className="mt-1.5 flex items-center gap-2 rounded-lg bg-black/10 px-2 py-1.5 text-xs font-semibold"><FileText className="size-4" />{f.name}<span className="opacity-70">{fmtSize(f.size)}</span></a>)}
                         </div>
                         {!m.deleted && canSend && (

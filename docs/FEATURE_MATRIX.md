@@ -47,7 +47,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Area | Status | Notes |
 | --- | --- | --- |
 | Header theme: light, dark, system; 10 palettes plus custom colours; preview, reset, contrast check | Built | Console controls which palettes and languages are offered and whether users may customise |
-| Languages: English, Hindi, French, Spanish, Arabic (right to left), German | Built for the app frame | Navigation, header, menus, notifications and common buttons are translated; page body text is English for now |
+| Languages: English, Hindi, French, Spanish, Arabic (right to left), German | Built | App frame from lib/i18n; page text from static phrase lists in apps/web/public/i18n/<lang>.json (1,765 phrases each), applied by components/PageTranslator.tsx. Dates follow the language. Public pages (client portal, vendor portal, onboarding forms, sign-in) have their own language picker. Names, numbers, prices and anything people typed (chat, remarks, terms) are never translated. New English text added later stays English until its phrase is added to the lists. |
 | Notification bell: unread count, history, mark read, 14 categories, preferences, sound, real-time | Built | Server-sent events; instant and digest email once SMTP is connected |
 | SAMPBIDX Help & Support (Console and Super Workspace only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
 | SAMPBIDX Workspace Chat (Super, Manager, Executive) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Workspace sets the chat rules |

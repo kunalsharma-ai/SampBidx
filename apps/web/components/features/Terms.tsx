@@ -35,7 +35,7 @@ export function TermsLibrary() {
               {data.canEdit && (!c.mandatory || data.canApprove) && <Button size="sm" variant="ghost" icon={<Archive className="size-3.5" />} onClick={() => run(() => post(`/terms/${c.id}/archive`, { restore: archived }), archived ? "Restored" : "Archived")}>{archived ? "Restore" : "Archive"}</Button>}
             </div>
           </div>
-          <p className="mt-2 whitespace-pre-wrap text-sm">{c.body}</p>
+          <p data-no-translate className="mt-2 whitespace-pre-wrap text-sm">{c.body}</p>
           {Object.keys(c.topics ?? {}).length > 0 && <div className="mt-2 flex gap-2 text-xs muted">{Object.entries(c.topics).map(([k, v]) => <span key={k} className="rounded bg-(--surface-2) px-1.5 py-0.5 font-mono">{k}={v}</span>)}</div>}
         </div>
       ))}</div>
