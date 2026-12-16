@@ -4,6 +4,10 @@ import { ReportsService } from "./reports/reports.service";
 import { ReportsController, PublicReportsController } from "./reports/reports.controller";
 import { FollowUpsService } from "./followups/followups.service";
 import { FollowUpsController } from "./followups/followups.controller";
+import { StudioController } from "./studio/studio.controller";
+import { PortalService, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, ContractJobs } from "./portal/portal.controller";
+import { ArchiveService, SystemController, ConsoleStorageController } from "./system/system.controller";
+import { WorkflowService, WorkflowsController } from "./workflows/workflows";
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { PrismaService } from "./common/prisma.service";
@@ -41,14 +45,14 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
 
 @Module({
   controllers: [
-    TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController,
+    TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
     ProcurementController, VendorPortalController, RateCardsController,
   ],
   providers: [
-    DocumentsService, ReportsService, FollowUpsService,
+    DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

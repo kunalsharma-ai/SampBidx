@@ -1,3 +1,4 @@
+import { WorkflowService } from "../workflows/workflows";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { extractRfq } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -23,7 +24,7 @@ const rfqSchema = z.object({
 
 @Controller("rfqs")
 export class RfqsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService) {}
 
   @RequireFeature("rfqs", "view")
   @Post("extract")
@@ -97,6 +98,7 @@ export class RfqsController {
       });
     });
     await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, duplicateOf: dup?.ref } });
+    void this.workflows.emit(r.tenantId, "rfq.created", { rfqId: r.id });
     await this.notify.send((await this.notify.workspaceAudience(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
     return r;
   }

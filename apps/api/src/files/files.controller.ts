@@ -7,7 +7,7 @@ import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
 import { bidWhere } from "../common/scope";
 
-const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids" };
+const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts" };
 
 @Controller("files")
 export class FilesController {
@@ -16,7 +16,7 @@ export class FilesController {
   /** Upload one file (base64 JSON body). The file is private until it is attached to a message or record. */
   @Post()
   async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement", "remark"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
+    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement", "remark", "contract"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
     if (u.isPlatform && b.scope !== "support") throw new ForbiddenException("Console accounts can only attach files to support tickets");
     if (!u.isPlatform) {
       const feat = SCOPE_FEATURE[b.scope];
@@ -64,6 +64,16 @@ export class FilesController {
       return !!d && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: d.bidId }), select: { id: true } }));
     }
     if (f.scope === "asset") return true;
+    if (f.scope === "contract") {
+      const c = await this.prisma.contract.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } } });
+      return !!c && can(u, "contracts", "view") && (!c.confidential || c.ownerId === u.id || can(u, "contracts", "full"));
+    }
+    if (f.scope === "portal") {
+      if (!can(u, "client_portal", "view") && !can(u, "rfqs", "view")) return false;
+      const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
+      if (r) return !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), select: { id: true } }));
+      return f.tenantId === u.tenantId && can(u, "rfqs", "view");
+    }
     if (f.scope === "remark") {
       const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
       return !!r && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), select: { id: true } }));

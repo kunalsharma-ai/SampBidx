@@ -18,3 +18,4 @@ export * from "./documents";
 export * from "./scheduling";
 export * from "./reports";
 export * from "./followups";
+export * from "./studio";

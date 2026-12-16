@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
+import { WorkflowService } from "../workflows/workflows";
 import { IntegrationsService } from "../integrations/integrations.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -42,7 +43,7 @@ const snapshotHash = (input: unknown, result: unknown) => createHash("sha256").u
 
 @Controller("bids")
 export class BidsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService) {}
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
@@ -176,6 +177,7 @@ export class BidsController {
       return created;
     });
     await this.audit.log(u, "bid.created", { entityType: "bid", entityId: bid.id, details: { ref: bid.ref, client: client.name, category: b.category, countries: countries.length, rfq: rfq?.ref } });
+    void this.workflows.emit(bid.tenantId, "bid.created", { bidId: bid.id });
     return bid;
   }
 
@@ -411,6 +413,7 @@ export class BidsController {
     });
     await this.audit.log(u, "bid.submitted_for_approval", { entityType: "bid", entityId: id, details: { grandTotal: result.grandTotal } });
     await this.notify.send((await this.notify.workspaceAudience(bid.tenantId, bid.workspaceId)).filter((x) => x !== u.id), { category: "approval", type: "approval.requested", params: { ref: bid.ref, title: bid.title }, link: `/bids/${id}`, tenantId: bid.tenantId });
+    void this.workflows.emit(bid.tenantId, "approval.requested", { bidId: id });
     return this.get(u, id);
   }
 
@@ -491,6 +494,10 @@ export class BidsController {
     await this.audit.log(u, "bid.status_changed", { entityType: "bid", entityId: id, details: { from, to: b.to, reason: b.reason } });
     await this.notify.send([...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(bid.tenantId, bid.workspaceId))])].filter((x) => x !== u.id), { category: "bid_status", type: "bid.status", params: { ref: bid.ref, title: bid.title, status: b.to }, link: `/bids/${id}`, tenantId: bid.tenantId });
     if (["won", "partially_won"].includes(b.to)) await this.integrations.onBidWon(bid.tenantId, id).catch(() => undefined);
+    await this.workflows.emit(bid.tenantId, "bid.status_changed", { bidId: id, from, to: b.to });
+    if (b.to === "quotation_sent") await this.workflows.emit(bid.tenantId, "quotation.sent", { bidId: id });
+    if (["won", "partially_won"].includes(b.to)) await this.workflows.emit(bid.tenantId, "bid.won", { bidId: id });
+    if (b.to === "lost") await this.workflows.emit(bid.tenantId, "bid.lost", { bidId: id });
     return this.get(u, id);
   }
 

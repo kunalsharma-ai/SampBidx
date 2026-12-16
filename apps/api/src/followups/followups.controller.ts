@@ -13,6 +13,7 @@ import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
 import { FollowUpsService } from "./followups.service";
+import { WorkflowService } from "../workflows/workflows";
 
 const step = z.object({ after: z.number().min(0).max(365), unit: z.enum(["hours", "days", "business_days", "weeks"]), subject: z.string().max(250).optional(), body: z.string().max(20000).optional(), templateId: z.string().uuid().nullish(), attachPdf: z.boolean().optional() });
 const seqBody = z.object({
@@ -32,7 +33,7 @@ const remarkBody = z.object({
 
 @Controller()
 export class FollowUpsController {
-  constructor(private prisma: PrismaService, private svc: FollowUpsService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private svc: FollowUpsService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private files: FilesService, private workflows: WorkflowService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   private async sequences(u: AuthUser, where: Record<string, unknown> = {}) {
@@ -264,7 +265,9 @@ export class FollowUpsController {
   @Post("bids/:id/client-reply")
   async reply(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ text: z.string().min(1).max(20000), fromEmail: z.string().email().nullish(), classification: z.enum(Object.keys(REPLY_LABEL) as [string, ...string[]]).nullish() }), body);
-    return this.svc.recordReply(u, id, b);
+    const r = await this.svc.recordReply(u, id, b);
+    await this.workflows.emit(u.tenantId as string, "client.replied", { bidId: id, classification: r.classification.label });
+    return r;
   }
 
   @RequireFeature("bids", "edit")

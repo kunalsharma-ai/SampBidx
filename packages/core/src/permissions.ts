@@ -88,6 +88,15 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("sampconnect", "integrations", "SAMPCONNECT", "Open chats and calls in SAMPCONNECT from bids, clients and projects.", "users", ALL, "full"),
   f("client_onboarding", "onboarding", "Client Onboarding", "New client registration form with approval, shareable link and API intake.", "building", ALL, "full"),
   f("vendor_onboarding", "onboarding", "Vendor Onboarding", "New vendor registration with verification, documents and protected bank details.", "truck", ALL, "full"),
+  f("industry_studio", "bidding", "Industry Configuration Studio", "Create industry verticals with custom fields, conditions, units and pricing formulas without code.", "sliders", ALL, "full"),
+  f("catalog", "commercial", "Product and Service Catalog", "Products, services, SKUs, tiered and supplier pricing, bundles, stock and price versions.", "package", ALL, "full"),
+  f("feasibility", "bidding", "Feasibility Intelligence", "Internal, vendor and hybrid feasibility per country with overlap-aware totals.", "target", ALL, "full", ["bids"]),
+  f("client_portal", "communication", "Client Portal", "Secure links for clients to view, accept, reject or request revisions, upload POs and submit RFQs.", "globe", ALL, "full", ["bids"]),
+  f("change_orders", "bidding", "Change Orders", "Scope changes after award with repricing, margin impact, approval and client acceptance.", "git-branch", ALL, "full", ["bids"]),
+  f("contracts", "commercial", "Contract Management", "NDAs, MSAs, agreements and SOWs with versions, approvals, renewals, expiry alerts and e-acceptance.", "file-signature", ALL, "full"),
+  f("workflows", "automation", "Workflow Automation Builder", "No-code workflows with triggers, conditions, delays, notifications and actions.", "workflow", MGMT, "full"),
+  f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", ["super"], "full"),
+  f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", ["super"], "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
   f("branding", "system", "Branding and Themes", "Workspace logo, name, theme and colours.", "palette", ["super"], "full"),
 ];
@@ -178,8 +187,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
   const allocated = new Set(tenantAllocation);
-  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit" };
-  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit" };
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view" };
   const d = level === "manager" ? managerDefaults : execDefaults;
   const out: WorkspaceGrants = {};
   for (const feat of catalog) {

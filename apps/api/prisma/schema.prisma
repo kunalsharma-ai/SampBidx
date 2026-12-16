@@ -1252,3 +1252,273 @@ model BidRemark {
 
   @@index([tenantId, bidId])
 }
+
+// ------------------------------------------------------------------ Industry studio and catalog
+model IndustryConfig {
+  id          String    @id @default(uuid())
+  tenantId    String
+  key         String
+  name        String
+  description String?
+  /// {fields, subcategories, pricingFormula, quotationColumns, units, approvalThreshold}
+  definition  Json      @default("{}")
+  status      String    @default("DRAFT")
+  version     Int       @default(1)
+  /// Earlier published definitions [{version, definition, at, by}]
+  versions    Json      @default("[]")
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  archivedAt  DateTime?
+
+  @@unique([tenantId, key])
+}
+
+model CatalogItem {
+  id             String   @id @default(uuid())
+  tenantId       String
+  kind           String   @default("PRODUCT")
+  sku            String
+  name           String
+  category       String?
+  unit           String   @default("unit")
+  description    String?
+  specs          Json     @default("{}")
+  imageIds       String[]
+  currency       String   @default("USD")
+  /// Purchase cost: removed for people without purchase-cost access
+  costPrice      Decimal? @db.Decimal(18, 4)
+  sellingPrice   Decimal  @db.Decimal(18, 4)
+  /// [{minQty, price}]
+  tiers          Json     @default("[]")
+  /// [{vendorId, vendorName, price, leadDays}] — purchase costs
+  supplierPrices Json     @default("[]")
+  stock          Int?
+  leadTimeDays   Int?
+  warranty       String?
+  taxClass       String?
+  discountPct    Decimal? @db.Decimal(6, 2)
+  billingCycle   String?
+  /// Bundle components [{itemId, qty}]
+  components     Json     @default("[]")
+  customFields   Json     @default("{}")
+  version        Int      @default(1)
+  priceHistory   Json     @default("[]")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+}
+
+model FeasibilityCheck {
+  id          String   @id @default(uuid())
+  tenantId    String
+  bidId       String   @unique
+  /// [{country, required, internal, overlapPct, notes}]
+  inputs      Json     @default("[]")
+  updatedById String
+  updatedAt   DateTime @updatedAt
+}
+
+// ------------------------------------------------------------------ Client portal, change orders, contracts
+model PortalLink {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// QUOTE (one bid), RFQ (client submits RFQs), CONTRACT (acceptance)
+  kind        String
+  clientId    String
+  bidId       String?
+  contractId  String?
+  tokenHash   String    @unique
+  tokenEnc    String
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdById String
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, bidId])
+}
+
+model PortalAction {
+  id            String   @id @default(uuid())
+  tenantId      String
+  linkId        String
+  kind          String
+  name          String
+  email         String
+  note          String?
+  /// Partial acceptance: accepted countries and value
+  scope         Json     @default("{}")
+  attachmentIds String[]
+  ip            String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, linkId])
+}
+
+model ChangeOrder {
+  id              String    @id @default(uuid())
+  tenantId        String
+  bidId           String
+  number          Int
+  title           String
+  reason          String
+  changes         String
+  /// Approved commercial version this change starts from
+  baseSnapshot    Json
+  pricingInput    Json?
+  pricingResult   Json?
+  deltaValue      Decimal?  @db.Decimal(18, 4)
+  status          String    @default("DRAFT")
+  requestedById   String
+  approvedById    String?
+  approvedAt      DateTime?
+  clientDecision  String?
+  clientDecidedAt DateTime?
+  syncStatus      String    @default("NOT_SENT")
+  history         Json      @default("[]")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([bidId, number])
+  @@index([tenantId, status])
+}
+
+model Contract {
+  id            String    @id @default(uuid())
+  tenantId      String
+  ref           String
+  type          String
+  title         String
+  companyId     String?
+  startDate     DateTime?
+  endDate       DateTime?
+  renewalDate   DateTime?
+  autoRenew     Boolean   @default(false)
+  value         Decimal?  @db.Decimal(18, 4)
+  currency      String?
+  terms         String?
+  /// Pricing rules linked to the contract, e.g. a rate card
+  rateCardId    String?
+  pricingNotes  String?
+  status        String    @default("DRAFT")
+  version       Int       @default(1)
+  versions      Json      @default("[]")
+  attachmentIds String[]
+  confidential  Boolean   @default(false)
+  ownerId       String
+  approvedById  String?
+  acceptedName  String?
+  acceptedEmail String?
+  acceptedAt    DateTime?
+  acceptedIp    String?
+  lastAlertAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, endDate])
+}
+
+// ------------------------------------------------------------------ Log archive
+model LogArchive {
+  id          String    @id @default(uuid())
+  tenantId    String
+  fromAt      DateTime
+  toAt        DateTime
+  rows        Int
+  /// gzip of NDJSON audit rows
+  data        Bytes
+  rawSize     Int
+  size        Int
+  sha256      String
+  modules     String[]
+  actorIds    String[]
+  /// ACTIVE, RECYCLED
+  status      String    @default("ACTIVE")
+  legalHold   Boolean   @default(false)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  recycledAt  DateTime?
+
+  @@index([tenantId, fromAt])
+}
+
+model ArchiveJob {
+  id         String    @id @default(uuid())
+  tenantId   String
+  kind       String
+  status     String
+  rows       Int       @default(0)
+  archiveId  String?
+  error      String?
+  byId       String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([tenantId, startedAt])
+}
+
+/// Tamper-evident record of archive deletions: each row includes the hash of the previous one.
+model ArchiveDeletion {
+  id        String   @id @default(uuid())
+  tenantId  String
+  archiveId String
+  sha256    String
+  rows      Int
+  fromAt    DateTime
+  toAt      DateTime
+  byId      String
+  byEmail   String
+  reason    String?
+  prevHash  String
+  hash      String
+  at        DateTime @default(now())
+
+  @@index([tenantId, at])
+}
+
+// ------------------------------------------------------------------ Workflows
+model Workflow {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  trigger     String
+  /// Trigger config, e.g. {time:"09:00", timezone:"Asia/Kolkata"}
+  config      Json      @default("{}")
+  steps       Json      @default("[]")
+  status      String    @default("DRAFT")
+  version     Int       @default(1)
+  versions    Json      @default("[]")
+  createdById String
+  lastRunAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, trigger, status])
+}
+
+model WorkflowRun {
+  id         String    @id @default(uuid())
+  tenantId   String
+  workflowId String
+  version    Int
+  /// RUNNING, WAITING, DONE, FAILED, STOPPED, TEST
+  status     String
+  context    Json      @default("{}")
+  stepIndex  Int       @default(0)
+  resumeAt   DateTime?
+  log        Json      @default("[]")
+  test       Boolean   @default(false)
+  error      String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([tenantId, workflowId])
+  @@index([status, resumeAt])
+}
