@@ -47,7 +47,6 @@ export const PROVIDERS: ProviderDef[] = [
     endpoints: [
       { key: "health", method: "GET", path: "/api/v1/health", label: "Health check" },
       { key: "createProject", method: "POST", path: "/api/v1/projects", label: "Create project from a won bid" },
-      { key: "getProject", method: "GET", path: "/api/v1/projects/{id}", label: "Read project status" },
     ],
     webhookEvents: [
       { event: "project.status_changed", label: "Project status changed" }, { event: "project.progress_updated", label: "Progress updated" },
@@ -59,18 +58,17 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     key: "sampconnect", name: "SAMPCONNECT", feature: "sampconnect",
-    tagline: "Communication: chat and call links, user sync, references and notifications.",
-    sends: ["Users", "Chat and call requests", "Record references", "Notifications"],
+    tagline: "Communication: chat and call links with record references, and user sync.",
+    sends: ["Users", "Chat and call requests", "Record references"],
     receives: ["Chat and call links", "Delivery events"],
     endpoints: [
       { key: "health", method: "GET", path: "/api/v1/health", label: "Health check" },
       { key: "syncUsers", method: "POST", path: "/api/v1/users/sync", label: "Sync users" },
       { key: "chatLink", method: "POST", path: "/api/v1/links/chat", label: "Create chat link" },
       { key: "callLink", method: "POST", path: "/api/v1/links/call", label: "Create call link" },
-      { key: "notify", method: "POST", path: "/api/v1/notifications", label: "Send notification" },
     ],
     webhookEvents: [{ event: "user.linked", label: "User linked" }, { event: "message.received", label: "Message received" }],
-    options: [{ key: "forwardNotifications", label: "Forward SampBidX notifications", type: "boolean", default: false, help: "Also deliver bell notifications through SAMPCONNECT." }],
+    options: [],
   },
 ];
 
