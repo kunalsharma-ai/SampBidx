@@ -1,0 +1,83 @@
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Res } from "@nestjs/common";
+import type { Response } from "express";
+import { PrismaService } from "../common/prisma.service";
+import { CurrentUser } from "../common/decorators";
+import { can, type AuthUser } from "../common/context";
+import { parse, z } from "../common/zod";
+import { FilesService } from "./files.service";
+import { bidWhere } from "../common/scope";
+
+const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts" };
+
+@Controller("files")
+export class FilesController {
+  constructor(private prisma: PrismaService, private files: FilesService) {}
+
+  /** Upload one file (base64 JSON body). The file is private until it is attached to a message or record. */
+  @Post()
+  async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement", "remark", "contract"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
+    if (u.isPlatform && b.scope !== "support") throw new ForbiddenException("Console accounts can only attach files to support tickets");
+    if (!u.isPlatform) {
+      const feat = SCOPE_FEATURE[b.scope];
+      const ok = feat ? can(u, feat, "edit") : can(u, "client_onboarding", "edit") || can(u, "vendor_onboarding", "edit");
+      if (!ok) throw new ForbiddenException("Your workspace cannot upload files here");
+    }
+    return this.files.store(u, b.scope, b);
+  }
+
+  /** Download: only people who can see the message or record the file belongs to. */
+  @Get(":id")
+  async download(@CurrentUser() u: AuthUser, @Param("id") id: string, @Res() res: Response) {
+    const f = await this.prisma.attachment.findUnique({ where: { id } });
+    if (!f) throw new NotFoundException("File not found");
+    if (!(await this.allowed(u, f))) throw new NotFoundException("File not found");
+    res.setHeader("Content-Type", f.mime);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(f.name)}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(Buffer.from(f.data));
+  }
+
+  private async allowed(u: AuthUser, f: { id: string; ownerId: string; tenantId: string | null; scope: string }) {
+    if (f.ownerId === u.id) return true;
+    if (f.scope === "support") {
+      const m = await this.prisma.supportMessage.findFirst({ where: { attachmentIds: { has: f.id } }, include: { ticket: true } });
+      if (!m) return false;
+      return u.isPlatform || (u.tenantId === m.ticket.tenantId && can(u, "support_chat", "view"));
+    }
+    if (u.isPlatform || u.tenantId !== f.tenantId) return false;
+    if (f.scope === "chat") {
+      const m = await this.prisma.chatMessage.findFirst({ where: { attachmentIds: { has: f.id }, tenantId: u.tenantId as string } });
+      if (!m) return false;
+      return !!(await this.prisma.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: m.conversationId, userId: u.id } } }));
+    }
+    if (f.scope === "onboarding") {
+      const s = await this.prisma.onboardingSubmission.findFirst({ where: { attachmentIds: { has: f.id }, tenantId: u.tenantId as string } });
+      if (!s) return false;
+      return can(u, s.kind === "VENDOR" ? "vendor_onboarding" : "client_onboarding", "view");
+    }
+    if (f.scope === "email") return u.level === "super";
+    if (f.scope === "procurement") return can(u, "procurement", "view");
+    if (f.scope === "documents") {
+      if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;
+      const d = await this.prisma.quoteDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string } });
+      return !!d && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: d.bidId }), select: { id: true } }));
+    }
+    if (f.scope === "asset") return true;
+    if (f.scope === "contract") {
+      const c = await this.prisma.contract.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } } });
+      return !!c && can(u, "contracts", "view") && (!c.confidential || c.ownerId === u.id || can(u, "contracts", "full"));
+    }
+    if (f.scope === "portal") {
+      if (!can(u, "client_portal", "view") && !can(u, "rfqs", "view")) return false;
+      const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
+      if (r) return !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), select: { id: true } }));
+      return f.tenantId === u.tenantId && can(u, "rfqs", "view");
+    }
+    if (f.scope === "remark") {
+      const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
+      return !!r && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), select: { id: true } }));
+    }
+    return false;
+  }
+}

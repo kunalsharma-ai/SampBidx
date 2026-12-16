@@ -1,0 +1,16 @@
+{
+  "name": "sampbidx",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SampBidX by Sampledge: Every Industry. Every Bid. One Intelligent Platform.",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "build": "pnpm -r --filter @sampbidx/core build && pnpm -r --filter @sampbidx/api build && pnpm -r --filter @sampbidx/web build",
+    "test": "pnpm -r --filter @sampbidx/core test && pnpm -r --filter @sampbidx/api test",
+    "dev:api": "pnpm --filter @sampbidx/api dev",
+    "dev:web": "pnpm --filter @sampbidx/web dev",
+    "db:migrate": "pnpm --filter @sampbidx/api prisma:migrate",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": { "node": ">=22" }
+}

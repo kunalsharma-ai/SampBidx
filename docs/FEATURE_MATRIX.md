@@ -1,0 +1,143 @@
+# Feature matrix
+
+This file reflects the code in this repository. **Built** means the feature works end to end: database, API, permission checks and screens. **Configuration only** means the Console can name it, price it and allocate it, but no screen does the work yet. Workspaces see such features labelled "Coming" instead of a button that does nothing.
+
+## Platform and workspaces
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Console sign-in limited to `bids@frequentresearch.com`, temporary password, forced password change | Built | Temporary password printed once in the server log, or reissued with the CLI |
+| Two-step sign-in (TOTP), session list, sign out everywhere, lockout after 5 failures | Built | All levels |
+| Console dashboard: clients, workspaces, users, plan mix, MRR, renewals, feature use, health, activity | Built | Storage usage shows "not measured" because file storage is not connected yet |
+| Feature library: create, rename, describe, icon, module, reorder, enable, lock, levels, highest access, dependencies, delete with typed confirmation, restore | Built | New features are configuration only until their screen is built |
+| Modules: create, rename, icon, delete when empty | Built | |
+| Plans: price, currency, billing cycle (monthly, quarterly, annual, custom), trial days, discount, features, limits, duplicate, activate or deactivate | Built | |
+| Clients: create with Super Workspace and administrator credentials, plan change, validity and extension, trial end, capacity overrides, per-client feature additions and removals, suspend, deactivate, reactivate, add administrators, reset passwords | Built | Suspending or deactivating signs every user of that client out at once |
+| Global settings and the Console audit log with sign-in history | Built | |
+| Super Workspace: capacity rings, create, rename and archive Bid Manager and Bid Executive workspaces within limits | Built | Limits enforced by the API |
+| Feature distribution matrix: Off, View, Edit or Full per workspace, plus shown, shown but locked, or hidden | Built | The server rejects anything the plan does not include |
+| People: add, temporary passwords, reset, suspend, reactivate, unlock, sign out everywhere | Built | Bid Managers can manage people in their own team only |
+| Branding (display name, accent colour, logo link) and commercial guardrails (minimum margin, maximum discount, validity) | Built | |
+| Activity log per organisation | Built | Append-only, enforced by a database trigger |
+
+## Bid operations
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| RFQ inbox, paste and extract (sample, LOI, IR, countries, age, gender, methods, category, deadline, budget) with source snippets and confidence | Built | Rule-based, runs inside SampBidX. No external AI service is called |
+| RFQ duplicate detection, priority, deadline, status, assignment to workspaces and people | Built | |
+| Bids in four categories, created from RFQs with extracted values carried over | Built | |
+| Multi-country specification: master spec, apply to all, empty fields, ticked countries or a region, per-country overrides, locks, undo last bulk apply | Built | |
+| Sample split across countries | Built | Equal split in the screen; weighted, minimum, maximum and fixed splits are in the API and engine |
+| Pricing: markup, margin, profit per unit, manual price; discounts, extra charges, taxes, minimum charge; live preview; warnings | Built | Costs and margins are removed by the server for people who may not see them |
+| Approval: submit, approve, return, reject; exceptions must be acknowledged; no self-approval; any change after approval cancels it | Built | |
+| Lifecycle: 19 stages with enforced transitions, reasons for lost, no-bid and cancelled, awarded value for won | Built | |
+| Client-facing quotation view (no costs or margins) with approval fingerprint | Built | Quotation PDF built in round 3, with a public verification page by reference |
+| Clients and vendors directory with contacts and duplicate checks | Built | |
+| Dashboards for Super, Manager and Executive levels | Built | Every figure is calculated from records in the person's scope |
+| Reports and exports | Built | See round 3 |
+| Rate card intelligence | Built | See round 3 |
+| Vendor procurement (sanitised RFQs to vendors, quote comparison) | Built | See round 3 |
+| Quotation email through the client's SMTP server | Built | Follow-up sequences built in round 3 |
+| Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built, awaiting partner APIs | Shows Connected only after a real authenticated test |
+| File and document storage | Built | Chat, support, onboarding, email, procurement, portal and contract files; 8 MB per file, stored in the database |
+
+## Round 2 (December 2026)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Header theme: light, dark, system; 10 palettes plus custom colours; preview, reset, contrast check | Built | Console controls which palettes and languages are offered and whether users may customise |
+| Languages: English, Hindi, French, Spanish, Arabic (right to left), German | Built | App frame from lib/i18n; page text from static phrase lists in apps/web/public/i18n/<lang>.json (1,765 phrases each), applied by components/PageTranslator.tsx. Dates follow the language. Public pages (client portal, vendor portal, onboarding forms, sign-in) have their own language picker. Names, numbers, prices and anything people typed (chat, remarks, terms) are never translated. New English text added later stays English until its phrase is added to the lists. |
+| Notification bell: unread count, history, mark read, 14 categories, preferences, sound, real-time | Built | Server-sent events; instant and digest email once SMTP is connected |
+| SAMPBIDX Help & Support (Console and Super Workspace only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
+| SAMPBIDX Workspace Chat (Super, Manager, Executive) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Workspace sets the chat rules |
+| SMTP configuration, test connection, test email, composer, delivery log | Built | Password encrypted with AES-256-GCM; TLS 1.2 or later with certificate validation. Gmail and Microsoft 365 can also send through OAuth sign-in with the organisation's own app registration; client secret and refresh token encrypted; connected only after a successful test |
+| SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
+| SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
+| SAMPCONNECT: chat and call links, user sync | Built, awaiting SAMPCONNECT API | |
+| Client and vendor onboarding: forms, drafts, validation, duplicates, documents, review, approval, auto IDs, history | Built | Tax and bank details encrypted; revealing them requires full access and is audited |
+| Onboarding intake: shareable link, embed code, signed API with field mapping, intake log | Built | Links are closed until the Super Workspace opens them |
+| Console Feature & Integration Permissions: global switches, client-by-feature matrix, integration health and logs, announcements | Built | Console sees connection status only, never credentials or client records |
+
+## Round 3 (spec phases 4, 5, 8 and the remaining sections)
+
+| Area | Status | Notes |
+|---|---|---|
+| Vendor procurement: vendor RFQs from a bid, invitations, vendor portal, quotes with versions, decline | Built | Vendor links are single-purpose tokens, stored hashed and encrypted |
+| Vendor comparison with transparent weighted scoring, primary and backup selection, apply costs to the bid | Built | Rule-based scoring with visible weights; no external AI |
+| Negotiation (internal notes and vendor-visible counters), price rank feedback without other vendors' names or prices | Built | |
+| Purchase orders, vendor acceptance, delivery, invoices, approval and payment status | Built | Invoices above the PO value are refused |
+| Client and vendor rate cards: slabs by country and LOI, conflict checks, approval, versions, CSV/XLSX import | Built | |
+| Template and signature studio, terms library, quotation PDF, Smart Mailer, scheduled quotation sends | Built | Scheduled sends are blocked if the approved quotation changes |
+| Report library (40 reports), custom report builder with formulas, exports (CSV, XLSX, PDF), schedules with approval | Built | Cost and margin columns are removed server-side for people without cost access |
+| Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand, through the portal, or read from the mailbox over IMAP (TLS only) and matched to the bid by message thread or bid reference; unmatched replies wait for review |
+| Industry studio: custom pricing fields and formulas, validation, preview, publish | Built | |
+| Product and service catalog with tiers, CSV import | Built | Cost prices hidden without cost access |
+| Feasibility per bid | Built | |
+| Client portal: quotation view, PDF, accept, partial, reject, revision, feedback, PO upload, RFQ intake link | Built | Only client-facing prices; client confirms with an e-mail on file |
+| Change orders on awarded bids with repricing, second approver and client acceptance | Built | Sync to SAMPTREK only when SAMPTREK is connected |
+| Contracts (MSA, NDA, SOW and others) with approval, acceptance link, expiry alerts, termination | Built | |
+| Activity monitoring, log archive with retention, recycle bin, legal hold and password-confirmed purge | Built | Audit log stays append-only |
+| Storage dashboard (client) and storage overview (Console, usage only) | Built | |
+| Workflow builder: triggers, conditions, notifications, delays, test mode, run log, versions and rollback | Built | |
+| Page text translation in all workspaces and public pages | Built | See the Languages row above |
+| Currency conversion | Built | Dated exchange rates (manual or ECB daily import) convert dashboard and report totals to the reporting currency; a missing rate is shown, never guessed |
+| Awaiting partners | | Supply360 and SampleAudience show awaiting configuration |
+
+## V3 spec, section by section (updated 16 December 2026, round 5)
+
+Done = built end to end. Partly = the core is built, the listed parts are not. Waiting = built on our side, needs a partner's API or key. Process = instructions to the developer, not a feature.
+
+| Section | Status | What is missing |
+|---|---|---|
+| 1 to 3 Role, repository inspection, product vision | Process | |
+| 4 Independent Super Console (hierarchy, features, tenant isolation) | Done | |
+| 5 Tenant administration console | Done | |
+| 6 Roles and permissions | Done | |
+| 7 Account setup and login | Done | |
+| 8 No-code integration centre | Done | |
+| 9 Design system and theme library | Done | |
+| 10 Information icon system | Done | Every page title has an ⓘ panel (what, where, how, why, example, who, impact), searchable in the Help Center; guided tour per workspace. Not done: video tutorials (no videos exist yet); individual fields have icons only on key settings; help panel text is in English |
+| 11 Command centre dashboards | Done | Drag-and-drop widget order and hide/show saved per person; rule-based "Recommended next steps" widget |
+| 12 Client and vendor directory and 360 view | Done | |
+| 13 SAMPFORCE CRM | Waiting | Needs a SampForce sandbox key to test live |
+| 14 Smart RFQ inbox | Done | Rule-based extraction; no OCR of scanned images |
+| 15 to 19 Quantitative, qualitative, mixed and universal bidding | Done | |
+| 20 Industry configuration studio | Done | |
+| 21 Product and service catalog | Done | |
+| 22 Multi-country setup | Done | |
+| 23 Sample allocation engine | Done | |
+| 24 Private proprietary AI | Partly | Added: win-chance estimate and usual price range per country from your own past bids, unusual-price flags, and won/lost reasons suggested from client messages, all marked as estimates. Still no trained models, no AI administration console and no OCR of scanned images |
+| 25 Quotation generation | Done | |
+| 26 Client rate card intelligence | Done | |
+| 27 Shared rate cards and multi-client assignment | Done | |
+| 28 Vendor rate cards | Done | |
+| 29 Feasibility | Done | Rule-based |
+| 30 to 33 Vendor procurement, portal, comparison, negotiation | Done | |
+| 34 to 36 Pricing, margin, discount and minimum billing | Done | |
+| 37 Tax and currency | Done | Currency conversion added in round 4 |
+| 38 Approval centre | Done | |
+| 39 to 45 Templates, proposal and email studio, signatures, Smart Mailer, quotation tables, PDF, terms | Done | |
+| 46 Bid scheduling | Done | |
+| 47 to 49 Follow-ups (client, bulk, vendor and internal) | Done | Client replies now also read from the mailbox (round 4) |
+| 50 Lifecycle | Done | |
+| 51 Client feedback and remarks | Done | |
+| 52 Won, lost and partial award intelligence | Done | Main and other reasons from the spec lists, custom reason, not disclosed, competitor, client words, internal analysis; partial awards by country with quoted and awarded sample and value |
+| 53 Client portal | Done | |
+| 54 SAMPTREK project conversion | Waiting | Won bids are sent to SAMPTREK; the full handover package, PM assignment and PM acceptance steps need the SAMPTREK API |
+| 55 Change orders | Done | |
+| 56 Purchase orders | Done | |
+| 57 Contracts | Done | |
+| 58 to 63 Reporting, report library, exports, builder, schedules | Done | |
+| 64 to 66 Activity monitoring, log archiving, archive management | Done | |
+| 67 Storage and performance | Done | |
+| 68 Notifications and escalation | Done | Escalation rules (5 triggers, audiences, priority, once per record) and quiet hours per person with urgent override |
+| 69 Workflow builder | Done | |
+| 70 Sampledge ecosystem | Waiting | SAMPCONNECT, Supply360 and SampleAudience need partner APIs |
+| 71 Security architecture | Done | See docs/SECURITY.md |
+| 72 Backup and disaster recovery | Done | Encrypted (AES-256-GCM) pg_dump backups, daily schedule, retention, integrity checks, restore CLI, docs/DISASTER-RECOVERY.md with RPO 24 h and RTO 2 h. Off-site copies are left to the host |
+| 73 to 75 Technology, database and event architecture | Done | Live events shared between API instances through PostgreSQL LISTEN/NOTIFY; no separate message broker |
+| 76 Navigation | Done | Left-hand menu in all four workspaces |
+| 77 Performance and scalability | Done | Load-tested with 3,000 bids and 50 concurrent clients; slow queries fixed; several API instances supported. Results and limits in docs/PERFORMANCE.md |
+| 78 to 79 Testing and acceptance scenarios | Done | 85 core and 135 end-to-end tests |
+| 80 to 83 Delivery strategy, deliverables, rules | Process | Rules kept |

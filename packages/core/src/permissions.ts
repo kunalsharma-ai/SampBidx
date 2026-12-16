@@ -1,0 +1,207 @@
+/**
+ * Feature-inheritance permission engine (Kunal's brief section 7, spec sections 4-6).
+ *
+ *   Console Admin   -> owns the master feature library and subscription plans
+ *   Super Workspace -> receives only the features its plan (plus console overrides) allocates
+ *   Bid Manager / Bid Executive workspaces -> receive only what the Super Workspace grants them
+ *
+ * A lower level can never exceed the level above it. Switching a feature off higher up
+ * removes it below at once, because access is recomputed on every request.
+ */
+
+export type WorkspaceLevel = "super" | "manager" | "executive";
+export const ACCESS_LEVELS = ["none", "view", "edit", "full"] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+export type Visibility = "visible" | "hidden" | "locked";
+
+export const rank = (l: AccessLevel) => ACCESS_LEVELS.indexOf(l);
+export const atLeast = (have: AccessLevel, need: AccessLevel) => rank(have) >= rank(need);
+export const minLevel = (a: AccessLevel, b: AccessLevel): AccessLevel => (rank(a) <= rank(b) ? a : b);
+
+export interface FeatureDef {
+  key: string;
+  module: string;
+  name: string;
+  description: string;
+  icon: string;
+  /** Workspace levels that may ever receive this feature. */
+  levels: WorkspaceLevel[];
+  /** Highest access a manager/executive workspace may be granted. */
+  maxLevel: AccessLevel;
+  dependsOn: string[];
+  /** False for features planned in later phases: they can be allocated, and the UI says they are not live yet. */
+  implemented: boolean;
+}
+
+export const SYSTEM_MODULES: { key: string; name: string; icon: string }[] = [
+  { key: "overview", name: "Dashboards", icon: "gauge" },
+  { key: "rfq", name: "RFQ Management", icon: "inbox" },
+  { key: "bidding", name: "Bidding and Quotations", icon: "file-text" },
+  { key: "directory", name: "Clients and Vendors", icon: "building" },
+  { key: "commercial", name: "Commercial Controls", icon: "shield" },
+  { key: "team", name: "Team and Workspaces", icon: "users" },
+  { key: "insights", name: "Reports and Insights", icon: "chart" },
+  { key: "automation", name: "Automation and Integrations", icon: "zap" },
+  { key: "communication", name: "Communication", icon: "mail" },
+  { key: "integrations", name: "Integrations", icon: "plug" },
+  { key: "onboarding", name: "Onboarding", icon: "user-plus" },
+  { key: "personalisation", name: "Personalisation", icon: "palette" },
+  { key: "system", name: "Settings and Security", icon: "settings" },
+];
+
+const ALL: WorkspaceLevel[] = ["super", "manager", "executive"];
+const MGMT: WorkspaceLevel[] = ["super", "manager"];
+const f = (key: string, module: string, name: string, description: string, icon: string, levels: WorkspaceLevel[] = ALL, maxLevel: AccessLevel = "full", dependsOn: string[] = [], implemented = true): FeatureDef =>
+  ({ key, module, name, description, icon, levels, maxLevel, dependsOn, implemented });
+
+/** Built-in features. Their keys are referenced by the API; the Console can rename and re-describe them. */
+export const SYSTEM_FEATURES: FeatureDef[] = [
+  f("dashboard", "overview", "Dashboard", "Live status of RFQs, bids, deadlines and performance.", "gauge", ALL, "view"),
+  f("rfqs", "rfq", "RFQ Inbox", "Receive, extract and track client requests for quotation.", "inbox"),
+  f("rfq_assignment", "rfq", "RFQ Allocation", "Assign RFQs to Bid Executive workspaces and people.", "send", MGMT, "full", ["rfqs"]),
+  f("bids", "bidding", "Bids and Quotations", "Build bids in four categories with multi-country specifications and pricing.", "file-text", ALL, "full", ["rfqs"]),
+  f("approvals", "bidding", "Quotation Approval", "Approve, reject or return quotations before they are sent.", "check-circle", MGMT, "full", ["bids"]),
+  f("clients", "directory", "Clients", "Client companies, contacts, currency and commercial terms.", "building"),
+  f("vendors", "directory", "Vendors", "Suppliers, countries covered, methodologies and quality.", "truck"),
+  f("view_selling", "commercial", "See selling prices", "Show quotation values and selling prices.", "tag", ALL, "view"),
+  f("view_costs", "commercial", "See purchase costs", "Show vendor and internal costs. Hidden values are removed by the server.", "lock", ALL, "view"),
+  f("view_margins", "commercial", "See margins and profit", "Show gross margin, markup and profit figures.", "percent", ALL, "view"),
+  f("team_performance", "team", "Team Performance", "Workload and performance of executives.", "trending-up", MGMT, "view"),
+  f("users", "team", "User Management", "Create users, reset passwords and suspend access.", "user-plus", MGMT, "full"),
+  f("reports", "insights", "Reports", "Report library, custom report builder, exports and scheduled reports.", "chart", ALL, "full"),
+  f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full"),
+  f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors, compare quotations, negotiate and issue purchase orders.", "shuffle", ALL, "full", ["vendors"]),
+  f("mailer", "automation", "Quotation Email", "Email approved quotations to clients through your SMTP server.", "mail", ALL, "full", ["approvals", "smtp"]),
+  f("templates", "automation", "Template and Signature Studio", "Email body, proposal and signature templates with versions and approval.", "layout", ALL, "full"),
+  f("terms", "commercial", "Terms and Conditions Library", "Category terms with mandatory locked clauses, versions and client overrides.", "file-text", ALL, "full"),
+  f("pdf_documents", "bidding", "Quotation PDFs", "Branded quotation and proposal PDFs from the approved snapshot.", "file-text", ALL, "full", ["bids"]),
+  f("scheduling", "automation", "Bid Scheduling Center", "Schedule quotation e-mails with working hours, holidays and time zones.", "calendar", ALL, "full", ["mailer"]),
+  f("follow_ups", "automation", "Follow-Up Center", "Client, vendor and internal follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"]),
+  f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
+  f("languages", "personalisation", "Multi-language", "Switch the interface language, including right-to-left Arabic.", "globe", ALL, "full"),
+  f("notifications", "personalisation", "Notifications", "Notification bell, sound alerts, history and preferences.", "bell", ALL, "full"),
+  f("support_chat", "communication", "Help and Support", "Support tickets and chat between the Super Workspace and the SampBidX Console.", "shield", ["super"], "full"),
+  f("workspace_chat", "communication", "Workspace Chat", "Direct, group and bid conversations between Super, Manager and Executive workspaces.", "send", ALL, "full"),
+  f("smtp", "communication", "Email and SMTP", "Connect your outgoing mail server and send email from SampBidX.", "mail", ALL, "full"),
+  f("sampforce", "integrations", "SAMPFORCE", "Receive RFQs, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
+  f("samptrek", "integrations", "SAMPTREK", "Send won bids to SAMPTREK and track project progress, payments and closure.", "trending-up", ALL, "full"),
+  f("sampconnect", "integrations", "SAMPCONNECT", "Open chats and calls in SAMPCONNECT from bids, clients and projects.", "users", ALL, "full"),
+  f("client_onboarding", "onboarding", "Client Onboarding", "New client registration form with approval, shareable link and API intake.", "building", ALL, "full"),
+  f("vendor_onboarding", "onboarding", "Vendor Onboarding", "New vendor registration with verification, documents and protected bank details.", "truck", ALL, "full"),
+  f("industry_studio", "bidding", "Industry Configuration Studio", "Create industry verticals with custom fields, conditions, units and pricing formulas without code.", "sliders", ALL, "full"),
+  f("catalog", "commercial", "Product and Service Catalog", "Products, services, SKUs, tiered and supplier pricing, bundles, stock and price versions.", "package", ALL, "full"),
+  f("feasibility", "bidding", "Feasibility Intelligence", "Internal, vendor and hybrid feasibility per country with overlap-aware totals.", "target", ALL, "full", ["bids"]),
+  f("client_portal", "communication", "Client Portal", "Secure links for clients to view, accept, reject or request revisions, upload POs and submit RFQs.", "globe", ALL, "full", ["bids"]),
+  f("change_orders", "bidding", "Change Orders", "Scope changes after award with repricing, margin impact, approval and client acceptance.", "git-branch", ALL, "full", ["bids"]),
+  f("contracts", "commercial", "Contract Management", "NDAs, MSAs, agreements and SOWs with versions, approvals, renewals, expiry alerts and e-acceptance.", "file-signature", ALL, "full"),
+  f("workflows", "automation", "Workflow Automation Builder", "No-code workflows with triggers, conditions, delays, notifications and actions.", "workflow", MGMT, "full"),
+  f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", ["super"], "full"),
+  f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", ["super"], "view"),
+  f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
+  f("branding", "system", "Branding and Themes", "Workspace logo, name, theme and colours.", "palette", ["super"], "full"),
+];
+
+export const LEVEL_LABEL: Record<WorkspaceLevel, string> = { super: "Super Workspace", manager: "Bid Manager", executive: "Bid Executive" };
+
+/** A feature as the Console has configured it (database row merged with the system definition). */
+export interface ConsoleFeature extends FeatureDef {
+  enabled: boolean;
+  /** Console lock: clients still see it, with a lock, but nobody can use it. */
+  locked: boolean;
+}
+
+export interface WorkspaceGrant { level: AccessLevel; visibility: Visibility }
+export type WorkspaceGrants = Record<string, WorkspaceGrant>;
+
+export interface EffectiveFeature { key: string; level: AccessLevel; state: "active" | "locked" | "hidden" | "not_live"; reason?: string }
+
+/**
+ * Computes what one person can do with every feature.
+ * @param workspace null for Super Workspace administrators.
+ */
+export function effectiveAccess(
+  catalog: ConsoleFeature[],
+  tenantAllocation: Iterable<string>,
+  workspace: { level: Exclude<WorkspaceLevel, "super">; grants: WorkspaceGrants } | null,
+): Record<string, EffectiveFeature> {
+  const allocated = new Set(tenantAllocation);
+  const out: Record<string, EffectiveFeature> = {};
+  const byKey = new Map(catalog.map((c) => [c.key, c]));
+  const levelOf = (k: string): WorkspaceLevel => (workspace ? workspace.level : "super");
+
+  for (const feat of catalog) {
+    const k = feat.key;
+    const hidden = (reason: string): EffectiveFeature => ({ key: k, level: "none", state: "hidden", reason });
+    if (!feat.enabled) { out[k] = hidden("Switched off by the platform"); continue; }
+    if (!allocated.has(k)) { out[k] = hidden("Not included in your plan"); continue; }
+    if (!feat.levels.includes(levelOf(k))) { out[k] = hidden("Not available at this workspace level"); continue; }
+    if (feat.locked) { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by the platform" }; continue; }
+    let level: AccessLevel = "full";
+    if (workspace) {
+      const g = workspace.grants[k];
+      if (!g || g.level === "none" || g.visibility === "hidden") { out[k] = hidden("Not granted to this workspace"); continue; }
+      if (g.visibility === "locked") { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by your Super Workspace" }; continue; }
+      level = minLevel(g.level, feat.maxLevel);
+    } else {
+      level = feat.maxLevel === "view" ? "view" : "full";
+    }
+    out[k] = { key: k, level, state: feat.implemented ? "active" : "not_live" };
+  }
+  // Dependencies: a feature is unusable when something it needs is unusable.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const e of Object.values(out)) {
+      if (e.level === "none") continue;
+      const missing = (byKey.get(e.key)?.dependsOn ?? []).find((d) => !out[d] || out[d].level === "none");
+      if (missing) {
+        out[e.key] = { key: e.key, level: "none", state: "hidden", reason: `Needs ${byKey.get(missing)?.name ?? missing}` };
+        changed = true;
+      }
+    }
+  }
+  return out;
+}
+
+export interface GrantCheck { ok: boolean; problems: string[] }
+
+/** Validates grants a Super Workspace wants to give a manager or executive workspace. */
+export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">, grants: WorkspaceGrants): GrantCheck {
+  const allocated = new Set(tenantAllocation);
+  const byKey = new Map(catalog.map((c) => [c.key, c]));
+  const problems: string[] = [];
+  for (const [k, g] of Object.entries(grants)) {
+    if (!ACCESS_LEVELS.includes(g.level)) { problems.push(`${k}: unknown access level`); continue; }
+    if (!["visible", "hidden", "locked"].includes(g.visibility)) { problems.push(`${k}: unknown visibility`); continue; }
+    if (g.level === "none") continue;
+    const feat = byKey.get(k);
+    if (!feat) { problems.push(`${k}: no such feature`); continue; }
+    if (!feat.enabled) problems.push(`${feat.name} is switched off by the platform`);
+    else if (!allocated.has(k)) problems.push(`${feat.name} is not in your plan`);
+    else if (!feat.levels.includes(level)) problems.push(`${feat.name} cannot be given to ${LEVEL_LABEL[level]} workspaces`);
+    else if (rank(g.level) > rank(feat.maxLevel)) problems.push(`${feat.name} allows at most "${feat.maxLevel}" access`);
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+/** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
+export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
+  const allocated = new Set(tenantAllocation);
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view" };
+  const d = level === "manager" ? managerDefaults : execDefaults;
+  const out: WorkspaceGrants = {};
+  for (const feat of catalog) {
+    if (!feat.enabled || !allocated.has(feat.key) || !feat.levels.includes(level)) continue;
+    const want = d[feat.key];
+    if (want) out[feat.key] = { level: minLevel(want, feat.maxLevel), visibility: "visible" };
+  }
+  return out;
+}
+
+/** System features that were replaced and must be retired from existing databases. */
+export const RETIRED_FEATURES = ["integrations"];
+
+export function systemCatalog(): ConsoleFeature[] {
+  return SYSTEM_FEATURES.map((s) => ({ ...s, enabled: true, locked: false }));
+}

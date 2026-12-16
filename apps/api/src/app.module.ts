@@ -1,0 +1,67 @@
+import { TemplatesController, PublicDocsController, TermsController, MailerController } from "./documents/documents.controller";
+import { DocumentsService } from "./documents/documents.service";
+import { ReportsService } from "./reports/reports.service";
+import { ReportsController, PublicReportsController } from "./reports/reports.controller";
+import { FollowUpsService } from "./followups/followups.service";
+import { FollowUpsController } from "./followups/followups.controller";
+import { StudioController } from "./studio/studio.controller";
+import { PortalService, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, ContractJobs } from "./portal/portal.controller";
+import { ArchiveService, SystemController, ConsoleStorageController } from "./system/system.controller";
+import { WorkflowService, WorkflowsController } from "./workflows/workflows";
+import { FxService, FxController } from "./fx/fx";
+import { EscalationService, EscalationController } from "./escalation/escalation";
+import { BackupService, BackupController } from "./backup/backup";
+import { InsightsController } from "./insights/insights";
+import { InboxService, InboxController } from "./inbox/inbox";
+import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { PrismaService } from "./common/prisma.service";
+import { AuditService } from "./common/audit.service";
+import { CatalogService } from "./common/catalog.service";
+import { AuthGuard } from "./common/auth.guard";
+import { AllExceptionsFilter } from "./common/filters";
+import { AuthService } from "./auth/auth.service";
+import { AuthController } from "./auth/auth.controller";
+import { ConsoleController } from "./console/console.controller";
+import { ConsoleExtrasController } from "./console/console-extras.controller";
+import { SuperController } from "./workspace/super.controller";
+import { CompaniesController } from "./directory/companies.controller";
+import { RfqsController } from "./rfqs/rfqs.controller";
+import { BidsController } from "./bids/bids.controller";
+import { DashboardController } from "./dashboard/dashboard.controller";
+import { MetaController } from "./meta/meta.controller";
+import { HealthController } from "./meta/health.controller";
+import { EventsService } from "./realtime/events.service";
+import { NotifyService } from "./notifications/notify.service";
+import { NotificationsController } from "./notifications/notifications.controller";
+import { FilesService } from "./files/files.service";
+import { FilesController } from "./files/files.controller";
+import { SupportController, ConsoleSupportController } from "./support/support.controller";
+import { ChatController } from "./chat/chat.controller";
+import { SmtpService } from "./smtp/smtp.service";
+import { SmtpController, OAuthCallbackController } from "./smtp/smtp.controller";
+import { OAuthService } from "./smtp/oauth";
+import { IntegrationsService } from "./integrations/integrations.service";
+import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
+import { ProcurementService } from "./procurement/procurement.service";
+import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
+import { RateCardService, RateCardsController } from "./ratecards/ratecards.controller";
+import { OnboardingService } from "./onboarding/onboarding.service";
+import { OnboardingController, PublicOnboardingController } from "./onboarding/onboarding.controller";
+
+@Module({
+  controllers: [
+    TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
+    AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
+    IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
+    ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+  ],
+  providers: [
+    FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+})
+export class AppModule {}
