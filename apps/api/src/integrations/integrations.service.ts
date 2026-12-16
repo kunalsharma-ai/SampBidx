@@ -3,7 +3,7 @@ import { lookup } from "dns/promises";
 import { isIP } from "net";
 import { createHash, randomUUID } from "crypto";
 import type { IntegrationConnection, Prisma } from "@prisma/client";
-import { describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
+import { joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
@@ -71,7 +71,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     // Connections saved before the partner published its API keep working: an untouched old default becomes the new default.
     const tpl = stored && stored !== LEGACY_ENDPOINT_PATHS[c.provider]?.[endpointKey] ? stored : ep.path;
     const path = tpl.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(opts.params?.[k] ?? ""));
-    const url = new URL(path, c.baseUrl.endsWith("/") ? c.baseUrl : `${c.baseUrl}/`);
+    const url = new URL(joinBaseUrl(c.baseUrl, path));
     if (url.origin !== new URL(c.baseUrl).origin) throw new IntegrationError("Endpoint path must stay on the configured base URL", false);
     for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
     await assertSafeBaseUrl(url.origin);

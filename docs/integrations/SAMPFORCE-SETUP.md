@@ -25,6 +25,9 @@ the SampForce API wins and SampBidX follows it.
 
 1. Ask the client's SampForce admin for the base URL and a **sandbox** key (Integrations > SampBidx in SampForce).
 2. In SampBidX: Integrations > SAMPFORCE > Configuration. Enter the base URL, choose Bearer, paste the key, save.
+   The base URL can be the bare server address (`https://sampforce.example`) or the address ending in
+   `/api/v1/sampbidx`, as the SampForce screen shows it. SampBidX joins it with the endpoint paths without
+   doubling `/api/v1/sampbidx`, and keeps any hosting prefix such as `https://host/crm`.
 3. Run **Test connection**. It must show Connected and the Sandbox badge.
 4. Actions > **Sync now**. The sandbox has 3 clients, 3 profiles and 3 RFQs; one RFQ is flagged as a duplicate.
 5. Send one client and one approved quotation. The sandbox answers without storing anything.

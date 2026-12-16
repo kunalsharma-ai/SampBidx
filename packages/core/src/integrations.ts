@@ -110,3 +110,22 @@ export function describeApiError(status: number, text: string): { code: string |
   } catch { /* not JSON */ }
   return { code: null, message: text ? text.slice(0, 200) : `HTTP ${status}`, requestId: null };
 }
+
+/**
+ * Joins a configured base URL and an endpoint path without doubling the shared part, so both
+ * "https://host" and "https://host/api/v1/sampbidx" (or a hosting prefix such as "https://host/sf") work
+ * with the path "/api/v1/sampbidx/health". Query strings in the path are kept.
+ */
+export function joinBaseUrl(base: string, path: string): string {
+  const u = new URL(base);
+  const [p, q] = path.split("?");
+  const baseSeg = u.pathname.split("/").filter(Boolean);
+  const pathSeg = p.split("/").filter(Boolean);
+  let overlap = 0;
+  for (let k = Math.min(baseSeg.length, pathSeg.length); k > 0; k--) {
+    if (baseSeg.slice(baseSeg.length - k).join("/") === pathSeg.slice(0, k).join("/")) { overlap = k; break; }
+  }
+  u.pathname = "/" + [...baseSeg, ...pathSeg.slice(overlap)].join("/") + (p.endsWith("/") && pathSeg.length ? "/" : "");
+  u.search = q ? `?${q}` : "";
+  return u.toString();
+}
