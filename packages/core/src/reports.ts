@@ -53,6 +53,7 @@ export const SOURCE_COLUMNS: Record<Source, ColumnDef[]> = {
     { key: "owner", label: "Owner", type: "text" }, { key: "workspace", label: "Team", type: "text" }, { key: "status", label: "Status", type: "text" }, { key: "outcome", label: "Outcome", type: "text" },
     { key: "revision", label: "Revisions", type: "number" }, { key: "currency", label: "Currency", type: "text" },
     { key: "quotedValue", label: "Quoted value", type: "money", sensitivity: "selling" }, { key: "awardedValue", label: "Awarded value", type: "money", sensitivity: "selling" },
+    { key: "quotedValueBase", label: "Quoted value (reporting currency)", type: "money", sensitivity: "selling" }, { key: "awardedValueBase", label: "Awarded value (reporting currency)", type: "money", sensitivity: "selling" },
     { key: "lostValue", label: "Lost opportunity value", type: "money", sensitivity: "selling" }, { key: "discount", label: "Discount", type: "money", sensitivity: "selling" },
     { key: "cost", label: "Internal cost", type: "money", sensitivity: "cost" }, { key: "procurementCost", label: "Procurement cost (POs)", type: "money", sensitivity: "cost" },
     { key: "profit", label: "Expected profit", type: "money", sensitivity: "margin" }, { key: "marginPct", label: "Margin %", type: "percent", sensitivity: "margin" },
