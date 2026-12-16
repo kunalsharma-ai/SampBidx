@@ -35,12 +35,12 @@ This file reflects the code in this repository. **Built** means the feature work
 | Client-facing quotation view (no costs or margins) with approval fingerprint | Built | Quotation PDF built in round 3, with a public verification page by reference |
 | Clients and vendors directory with contacts and duplicate checks | Built | |
 | Dashboards for Super, Manager and Executive levels | Built | Every figure is calculated from records in the person's scope |
-| Reports and exports | Configuration only | |
-| Rate card intelligence | Configuration only | |
-| Vendor procurement (sanitised RFQs to vendors, quote comparison) | Configuration only | |
+| Reports and exports | Built | See round 3 |
+| Rate card intelligence | Built | See round 3 |
+| Vendor procurement (sanitised RFQs to vendors, quote comparison) | Built | See round 3 |
 | Quotation email through the client's SMTP server | Built | Follow-up sequences built in round 3 |
 | Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built, awaiting partner APIs | Shows Connected only after a real authenticated test |
-| File and document storage | Built for chat, support, onboarding and email attachments | 8 MB per file, stored in the database |
+| File and document storage | Built | Chat, support, onboarding, email, procurement, portal and contract files; 8 MB per file, stored in the database |
 
 ## Round 2 (December 2026)
 
@@ -83,3 +83,61 @@ This file reflects the code in this repository. **Built** means the feature work
 | Page text translation in all workspaces and public pages | Built | See the Languages row above |
 | Currency conversion | Built | Dated exchange rates (manual or ECB daily import) convert dashboard and report totals to the reporting currency; a missing rate is shown, never guessed |
 | Awaiting partners | | Supply360 and SampleAudience show awaiting configuration |
+
+## V3 spec, section by section (checked 16 December 2026)
+
+Done = built end to end. Partly = the core is built, the listed parts are not. Waiting = built on our side, needs a partner's API or key. Process = instructions to the developer, not a feature.
+
+| Section | Status | What is missing |
+|---|---|---|
+| 1 to 3 Role, repository inspection, product vision | Process | |
+| 4 Independent Super Console (hierarchy, features, tenant isolation) | Done | |
+| 5 Tenant administration console | Done | |
+| 6 Roles and permissions | Done | |
+| 7 Account setup and login | Done | |
+| 8 No-code integration centre | Done | |
+| 9 Design system and theme library | Done | |
+| 10 Information icon system | Partly | Help panels (what, where, how, why, example, permission, impact) cover the main features and the Help Center; not every single field and button has its own icon yet; no guided walkthroughs or video tutorials |
+| 11 Command centre dashboards | Partly | Role dashboards use real data; widgets cannot be dragged or saved as custom layouts; no "AI recommendations" widget |
+| 12 Client and vendor directory and 360 view | Done | |
+| 13 SAMPFORCE CRM | Waiting | Needs a SampForce sandbox key to test live |
+| 14 Smart RFQ inbox | Done | Rule-based extraction; no OCR of scanned images |
+| 15 to 19 Quantitative, qualitative, mixed and universal bidding | Done | |
+| 20 Industry configuration studio | Done | |
+| 21 Product and service catalog | Done | |
+| 22 Multi-country setup | Done | |
+| 23 Sample allocation engine | Done | |
+| 24 Private proprietary AI | Partly | Extraction, matching, scoring, reply detection and recommendations are deterministic rules inside SampBidX. There are no trained models, no learning from history, no AI administration console and no local OCR |
+| 25 Quotation generation | Done | |
+| 26 Client rate card intelligence | Done | |
+| 27 Shared rate cards and multi-client assignment | Done | |
+| 28 Vendor rate cards | Done | |
+| 29 Feasibility | Done | Rule-based |
+| 30 to 33 Vendor procurement, portal, comparison, negotiation | Done | |
+| 34 to 36 Pricing, margin, discount and minimum billing | Done | |
+| 37 Tax and currency | Done | Currency conversion added in round 4 |
+| 38 Approval centre | Done | |
+| 39 to 45 Templates, proposal and email studio, signatures, Smart Mailer, quotation tables, PDF, terms | Done | |
+| 46 Bid scheduling | Done | |
+| 47 to 49 Follow-ups (client, bulk, vendor and internal) | Done | Client replies now also read from the mailbox (round 4) |
+| 50 Lifecycle | Done | |
+| 51 Client feedback and remarks | Done | |
+| 52 Won, lost and partial award intelligence | Partly | One outcome reason and awarded value per bid; no list of structured primary and secondary reasons, and partial awards are not split by country, line item or quota |
+| 53 Client portal | Done | |
+| 54 SAMPTREK project conversion | Waiting | Won bids are sent to SAMPTREK; the full handover package, PM assignment and PM acceptance steps need the SAMPTREK API |
+| 55 Change orders | Done | |
+| 56 Purchase orders | Done | |
+| 57 Contracts | Done | |
+| 58 to 63 Reporting, report library, exports, builder, schedules | Done | |
+| 64 to 66 Activity monitoring, log archiving, archive management | Done | |
+| 67 Storage and performance | Done | |
+| 68 Notifications and escalation | Partly | Bell, email and preferences are built; no escalation rules or quiet hours |
+| 69 Workflow builder | Done | |
+| 70 Sampledge ecosystem | Waiting | SAMPCONNECT, Supply360 and SampleAudience need partner APIs |
+| 71 Security architecture | Done | See docs/SECURITY.md |
+| 72 Backup and disaster recovery | Not done | Backups are left to the hosting database; no backup schedule, restore screens or recovery documentation in the app |
+| 73 to 75 Technology, database and event architecture | Done | No separate message bus: events go through the database, server-sent events and webhooks |
+| 76 Navigation | Done | Left-hand menu in all four workspaces |
+| 77 Performance and scalability | Partly | Not load-tested |
+| 78 to 79 Testing and acceptance scenarios | Done | 76 core and 125 end-to-end tests |
+| 80 to 83 Delivery strategy, deliverables, rules | Process | Rules kept |
