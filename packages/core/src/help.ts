@@ -65,7 +65,7 @@ export const HELP: Record<string, HelpEntry> = {
     where: "Super Console, Tenants.",
     how: "Create a tenant, pick its plan and modules, then create its first administrator.",
     why: "One platform can serve many companies without any data crossing between them.",
-    example: "Frequent Research is one tenant; a partner agency can be another.",
+    example: "Each paying client organisation is its own tenant with its own Super Workspace.",
     permission: "Super Console administrators.",
     impact: "Suspending a tenant signs out its users and blocks access until reactivated.",
     related: ["console.entitlements", "console.tenant_admin"],

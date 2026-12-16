@@ -49,7 +49,7 @@ export default function ConsoleHome() {
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-bold uppercase tracking-[0.3em] text-amber-300/80">Platform command deck</div>
-          <h1 className="mt-2 text-3xl font-bold md:text-4xl">Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, <span className="accent-text">Frequent Research</span></h1>
+          <h1 className="mt-2 text-3xl font-bold md:text-4xl">Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, <span className="accent-text">welcome back</span></h1>
           <p className="mt-1 text-sm muted">Signed in as {me?.email}. Every figure below is live from the database.</p>
         </div>
         <div className="flex gap-2">

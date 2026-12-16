@@ -27,7 +27,7 @@ export default function SettingsPage() {
           <h3 className="font-bold">Platform</h3>
           <Field label="Platform name"><Input value={f.platformName} onChange={s("platformName")} /></Field>
           <Field label="Support email shown to clients"><Input type="email" value={f.supportEmail ?? ""} onChange={s("supportEmail")} /></Field>
-          <Field label="Default theme for new users"><Select value={f.defaultTheme ?? "corporate"} onChange={s("defaultTheme")}>{THEMES.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></Field>
+          <Field label="Default theme for new users"><Select value={f.defaultTheme ?? "signature"} onChange={s("defaultTheme")}>{THEMES.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></Field>
           <Field label="Maintenance banner" hint="Shown at the top of every workspace while set."><Input value={f.maintenanceBanner ?? ""} onChange={s("maintenanceBanner")} /></Field>
         </section>
         <section className="card space-y-4 p-6">

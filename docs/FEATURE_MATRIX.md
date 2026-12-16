@@ -38,6 +38,23 @@ This file reflects the code in this repository. **Built** means the feature work
 | Reports and exports | Configuration only | |
 | Rate card intelligence | Configuration only | |
 | Vendor procurement (sanitised RFQs to vendors, quote comparison) | Configuration only | |
-| Smart mailer and follow-up centre | Configuration only | Needs a mail provider decision |
-| Integration centre (SampForce, Samptrek, REST) | Configuration only | |
-| File and document storage | Not started | |
+| Quotation email through the client's SMTP server | Built | Follow-up sequences are not built yet |
+| Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built, awaiting partner APIs | Shows Connected only after a real authenticated test |
+| File and document storage | Built for chat, support, onboarding and email attachments | 8 MB per file, stored in the database |
+
+## Round 2 (December 2026)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Header theme: light, dark, system; 10 palettes plus custom colours; preview, reset, contrast check | Built | Console controls which palettes and languages are offered and whether users may customise |
+| Languages: English, Hindi, French, Spanish, Arabic (right to left), German | Built for the app frame | Navigation, header, menus, notifications and common buttons are translated; page body text is English for now |
+| Notification bell: unread count, history, mark read, 14 categories, preferences, sound, real-time | Built | Server-sent events; instant and digest email once SMTP is connected |
+| SAMPBIDX Help & Support (Console and Super Workspace only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
+| SAMPBIDX Workspace Chat (Super, Manager, Executive) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Workspace sets the chat rules |
+| SMTP configuration, test connection, test email, composer, delivery log | Built | Password encrypted with AES-256-GCM; TLS 1.2 or later with certificate validation. OAuth sign-in for Gmail and Outlook is not built yet (app passwords work) |
+| SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built, awaiting SAMPFORCE API | See docs/integrations |
+| SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
+| SAMPCONNECT: chat and call links, user sync | Built, awaiting SAMPCONNECT API | |
+| Client and vendor onboarding: forms, drafts, validation, duplicates, documents, review, approval, auto IDs, history | Built | Tax and bank details encrypted; revealing them requires full access and is audited |
+| Onboarding intake: shareable link, embed code, signed API with field mapping, intake log | Built | Links are closed until the Super Workspace opens them |
+| Console Feature & Integration Permissions: global switches, client-by-feature matrix, integration health and logs, announcements | Built | Console sees connection status only, never credentials or client records |

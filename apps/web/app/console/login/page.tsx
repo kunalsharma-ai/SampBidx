@@ -7,7 +7,7 @@ export const metadata = { title: "Console Admin sign in" };
 export default function ConsoleLogin() {
   return (
     <AuthFrame variant="console" side={<ConsoleSide />}>
-      <LoginForm console fixedEmail="bids@frequentresearch.com" heading="Console Admin" sub="Platform control for Frequent Research. Only the authorised console account can sign in here." />
+      <LoginForm console fixedEmail="bids@frequentresearch.com" heading="Console Admin" sub="SampBidX platform control. Only the authorised console account can sign in here." />
     </AuthFrame>
   );
 }

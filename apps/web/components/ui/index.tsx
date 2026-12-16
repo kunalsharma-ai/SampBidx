@@ -18,7 +18,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       danger: "bg-(--bad) text-white hover:brightness-110",
     }[variant];
     return (
-      <button ref={ref} className={cx(base, sizes, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
+      <button ref={ref} data-variant={variant} className={cx(base, sizes, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
         {loading ? <Loader2 className="size-4 animate-spin" /> : icon}
         {children}
       </button>

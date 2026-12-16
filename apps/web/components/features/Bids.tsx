@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { AlertTriangle, ArrowLeft, Calculator, CheckCircle2, FileStack, Lock, Plus, Search, Send, Trash2, Undo2, Unlock, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Calculator, CheckCircle2, FileStack, Lock, Mail, MessagesSquare, Plus, Search, Send, Trash2, Undo2, Unlock, Wand2 } from "lucide-react";
+import { useOpenContextChat } from "@/components/features/Chat";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
@@ -60,7 +61,9 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const [tab, setTab] = useState<"countries" | "pricing" | "quotation" | "history">("countries");
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const toast = useToast();
+  const openChat = useOpenContextChat(base);
   if (!bid) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const canEdit = canUse(me, "bids", "edit");
   const next = BID_STATUSES.filter((s) => canTransition(bid.status as BidStatus, s) && !["approved", "approval_pending"].includes(s));
@@ -71,10 +74,13 @@ export function BidView({ base, id }: { base: string; id: string }) {
       <PageHeader title={<>{bid.title} <StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} /></>}
         subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>
+          {canUse(me, "workspace_chat", "edit") && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} onClick={() => openChat("BID", id)}>Discuss</Button>}
+          {canUse(me, "mailer", "edit") && seeSelling && ["approved", "quotation_sent", "submitted_to_client"].includes(bid.status) && <Button variant="ghost" icon={<Mail className="size-4" />} onClick={() => setEmailing(true)}>Email quotation</Button>}
           {canEdit && bid.status === "quotation_prepared" && <Button icon={<Send className="size-4" />} onClick={async () => { try { await post(`/bids/${id}/submit`, {}); mutate(); toast({ tone: "ok", text: "Sent for approval" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Submit for approval</Button>}
           {bid.status === "approval_pending" && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
           {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
         </>} />
+      <EmailQuoteModal open={emailing} onClose={() => setEmailing(false)} bid={bid} onSent={mutate} />
       {bid.pricingLocked && <div className="mb-4 flex items-center gap-2 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm"><Lock className="size-4 text-(--accent)" />This quotation is approved or with the client, so its pricing is locked. Move it to “Revised” to change it.</div>}
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
         <div className="card p-4"><div className="text-xs muted">Countries</div><div className="text-2xl font-extrabold"><AnimatedNumber value={bid.countries.length} /></div></div>
@@ -302,5 +308,28 @@ export function ApprovalsPanel({ base }: { base: string }) {
         ))}</div>
       )}
     </div>
+  );
+}
+
+function EmailQuoteModal({ open, onClose, bid, onSent }: { open: boolean; onClose: () => void; bid: Bid; onSent: () => void }) {
+  const toast = useToast();
+  const [f, setF] = useState({ to: "", cc: "", subject: `Quotation ${bid.ref}: ${bid.title}`, message: "Please find our quotation below. We look forward to working with you." });
+  const [busy, setBusy] = useState(false);
+  const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const send = async () => {
+    setBusy(true);
+    try { await post(`/bids/${bid.id}/email`, { to: list(f.to), cc: list(f.cc), subject: f.subject, message: f.message, markSent: true }); toast({ tone: "ok", text: "Quotation emailed" }); onSent(); onClose(); }
+    catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Email the approved quotation" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.to} onClick={send}>Send</Button></>}>
+      <div className="space-y-3">
+        <p className="text-sm muted">Sent through your organisation's SMTP server. Only the approved client-facing quotation is included, never costs or margins.</p>
+        <Field label="To"><Input value={f.to} placeholder="name@client.com" onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+        <Field label="CC"><Input value={f.cc} onChange={(e) => setF({ ...f, cc: e.target.value })} /></Field>
+        <Field label="Subject"><Input value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
+        <Field label="Message"><Textarea rows={4} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
+      </div>
+    </Modal>
   );
 }

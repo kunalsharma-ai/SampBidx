@@ -30,7 +30,7 @@ export default function Home() {
       <p className="mb-6 mt-1 text-sm muted">Every Industry. Every Bid. One Intelligent Platform.</p>
       <div className="space-y-3">
         <Choice i={0} href="/login" icon={<LayoutDashboard className="size-5" />} title="Workspace sign in" text="Super Workspace, Bid Manager and Bid Executive" />
-        <Choice i={1} href="/console/login" icon={<Crown className="size-5" />} title="Console Admin" text="Frequent Research platform control" />
+        <Choice i={1} href="/console/login" icon={<Crown className="size-5" />} title="Console Admin" text="SampBidX platform control" />
       </div>
     </AuthFrame>
   );

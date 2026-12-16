@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Laptop, ShieldCheck, Smartphone } from "lucide-react";
-import { THEMES } from "@sampbidx/core";
+import { NotificationPrefs } from "@/components/features/Notifications";
 import { Badge, Button, Field, Input, PageHeader, Select, Toggle, errorText, useToast } from "@/components/ui";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { post, put } from "@/lib/api";
@@ -90,9 +90,10 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
               <Field label="Experience mode"><Select value={prefs.experience} onChange={(e) => savePrefs({ experience: e.target.value })}><option value="beginner">Beginner</option><option value="guided">Guided</option><option value="quick">Quick</option><option value="advanced">Advanced</option></Select></Field>
               <div className="flex items-end gap-3 pb-2"><Toggle checked={prefs.highContrast} onChange={(v) => savePrefs({ highContrast: v })} label="High contrast" /><span className="text-sm">High contrast</span></div>
             </div>
-            <p className="mt-4 text-xs muted">Each workspace has its own design. Available accent themes: {THEMES.map((t) => t.name).join(", ")}.</p>
+            <p className="mt-4 text-xs muted">Light, dark or system mode, colour palettes, custom colours and language are in the header menus at the top of every page.</p>
           </section>
         )}
+        <div className="lg:col-span-2"><NotificationPrefs /></div>
         <section className="card p-6 lg:col-span-2">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Signed-in devices <InfoTip id="auth.sessions" /></h2>
           <ul className="divide-y">

@@ -9,9 +9,10 @@ import { post } from "@/lib/api";
 import { homeFor, loginFor } from "@/lib/routing";
 import type { Level, Me } from "@/lib/types";
 import { BrandLoader } from "@/components/brand/Logo";
+import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
 
-export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string; section?: string }
+export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean }
 
 /** Loads the signed-in user and sends them to the right place if they do not belong here. */
 export function useGuard(expected: Level | Level[]) {
@@ -36,14 +37,21 @@ export function useGuard(expected: Level | Level[]) {
   return { me, ready };
 }
 
+/** Applies feature access (any of several features unlocks an item) and translates labels ("nav.x" keys). */
 export function useNav(me: Me | undefined, items: NavItem[]) {
+  const t = useT();
   return useMemo(() => items
     .map((i) => {
-      if (!i.feature || !me || me.level === "console") return { ...i, state: "active" as const };
-      const a = me.access[i.feature];
-      return { ...i, state: !a || a.state === "hidden" ? ("hidden" as const) : a.state === "locked" ? ("locked" as const) : a.state === "not_live" ? ("not_live" as const) : ("active" as const), reason: a?.reason };
+      const label = i.label.includes(".") ? t(i.label) : i.label;
+      const section = i.section?.includes(".") ? t(i.section) : i.section;
+      if (!i.feature || !me || me.level === "console") return { ...i, label, section, state: "active" as const };
+      const keys = Array.isArray(i.feature) ? i.feature : [i.feature];
+      const states = keys.map((k) => me.access[k]).filter(Boolean);
+      const rank = (a?: { state: string }) => (!a ? 0 : a.state === "active" ? 4 : a.state === "not_live" ? 3 : a.state === "locked" ? 2 : 1);
+      const a = states.sort((x, y) => rank(y) - rank(x))[0];
+      return { ...i, label, section, state: !a || a.state === "hidden" ? ("hidden" as const) : a.state === "locked" ? ("locked" as const) : a.state === "not_live" ? ("not_live" as const) : ("active" as const), reason: a?.reason };
     })
-    .filter((i) => i.state !== "hidden"), [me, items]);
+    .filter((i) => i.state !== "hidden"), [me, items, t.lang]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function NavLink({ item, active, className, activeClass, pillId, children }: { item: ReturnType<typeof useNav>[number]; active: boolean; className: string; activeClass: string; pillId: string; children?: ReactNode }) {
@@ -87,6 +95,7 @@ export function useSignOut() {
 
 /** Ctrl/Cmd+K command palette for quick navigation. */
 export function CommandPalette({ items }: { items: { href: string; label: string }[] }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const router = useRouter();
@@ -102,7 +111,7 @@ export function CommandPalette({ items }: { items: { href: string; label: string
   return (
     <>
       <button onClick={() => setOpen(true)} className="flex h-9 items-center gap-2 rounded-(--radius-sm) border bg-(--surface) px-3 text-sm muted transition hover:text-(--text)">
-        <Search className="size-4" /><span className="hidden md:inline">Search or jump to…</span><kbd className="ml-2 hidden items-center gap-0.5 rounded border px-1.5 text-[0.65rem] md:inline-flex"><Command className="size-3" />K</kbd>
+        <Search className="size-4" /><span className="hidden lg:inline">{t("hdr.search")}</span><kbd className="ms-2 hidden items-center gap-0.5 rounded border px-1.5 text-[0.65rem] lg:inline-flex"><Command className="size-3" />K</kbd>
       </button>
       <AnimatePresence>
         {open && (
@@ -122,21 +131,22 @@ export function CommandPalette({ items }: { items: { href: string; label: string
 }
 
 export function UserChip({ me, level, accountHref }: { me: Me; level: Level; accountHref: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const signOut = useSignOut();
   const initials = me.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border bg-(--surface) py-1 pl-1 pr-3 text-sm" aria-haspopup="menu" aria-expanded={open}>
+      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border bg-(--surface) py-1 ps-1 pe-3 text-sm" aria-haspopup="menu" aria-expanded={open}>
         <span className="grid size-7 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-[0.7rem] font-bold text-(--accent-ink)">{initials}</span>
         <span className="hidden max-w-32 truncate font-semibold sm:inline">{me.name}</span>
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div role="menu" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="card absolute right-0 top-11 z-50 w-60 bg-(--surface-solid)! p-2" onMouseLeave={() => setOpen(false)}>
+          <motion.div role="menu" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="card absolute end-0 top-11 z-50 w-60 bg-(--surface-solid)! p-2" onMouseLeave={() => setOpen(false)}>
             <div className="px-3 py-2"><div className="truncate font-bold">{me.name}</div><div className="truncate text-xs muted">{me.email}</div></div>
-            <Link href={accountHref} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-(--surface-2)" onClick={() => setOpen(false)}><UserCircle2 className="size-4" />My account and security</Link>
-            <button onClick={() => signOut(level)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-(--bad) hover:bg-(--surface-2)"><LogOut className="size-4" />Sign out</button>
+            <Link href={accountHref} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-(--surface-2)" onClick={() => setOpen(false)}><UserCircle2 className="size-4" />{t("hdr.account")}</Link>
+            <button onClick={() => signOut(level)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-(--bad) hover:bg-(--surface-2)"><LogOut className="size-4" />{t("hdr.signOut")}</button>
           </motion.div>
         )}
       </AnimatePresence>

@@ -133,7 +133,7 @@ function Matrix({ workspaces, feats, onSaved }: { workspaces: Ws[]; feats: { mod
           </tbody>
         </table>
       </div>
-      <p className="border-t px-4 py-2 text-xs muted">You can only give features your plan includes, up to the highest level Frequent Research allows. The server checks every change and records it in Activity.</p>
+      <p className="border-t px-4 py-2 text-xs muted">You can only give features your plan includes, up to the highest level the SampBidX Console allows. The server checks every change and records it in Activity.</p>
     </div>
   );
 }

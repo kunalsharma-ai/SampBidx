@@ -86,7 +86,7 @@ export class SuperController {
     const usage = await this.usage(t.id);
     const key = b.type === "MANAGER" ? "managerWorkspaces" : "executiveWorkspaces";
     if (usage[key] >= limits[key]) {
-      throw new ForbiddenException(`Your plan allows ${limits[key]} ${b.type === "MANAGER" ? "Bid Manager" : "Bid Executive"} workspace(s) and all are in use. Contact Frequent Research to increase the limit.`);
+      throw new ForbiddenException(`Your plan allows ${limits[key]} ${b.type === "MANAGER" ? "Bid Manager" : "Bid Executive"} workspace(s) and all are in use. Contact the SampBidX team to increase the limit.`);
     }
     if (b.parentId) {
       if (b.type !== "EXECUTIVE") throw new BadRequestException("Only Bid Executive workspaces can report to a Bid Manager workspace");
