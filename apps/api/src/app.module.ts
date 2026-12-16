@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from "./common/filters";
 import { AuthService } from "./auth/auth.service";
 import { AuthController } from "./auth/auth.controller";
 import { ConsoleController } from "./console/console.controller";
+import { ConsoleExtrasController } from "./console/console-extras.controller";
 import { SuperController } from "./workspace/super.controller";
 import { CompaniesController } from "./directory/companies.controller";
 import { RfqsController } from "./rfqs/rfqs.controller";
@@ -15,11 +16,28 @@ import { BidsController } from "./bids/bids.controller";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { MetaController } from "./meta/meta.controller";
 import { HealthController } from "./meta/health.controller";
+import { EventsService } from "./realtime/events.service";
+import { NotifyService } from "./notifications/notify.service";
+import { NotificationsController } from "./notifications/notifications.controller";
+import { FilesService } from "./files/files.service";
+import { FilesController } from "./files/files.controller";
+import { SupportController, ConsoleSupportController } from "./support/support.controller";
+import { ChatController } from "./chat/chat.controller";
+import { SmtpService } from "./smtp/smtp.service";
+import { SmtpController } from "./smtp/smtp.controller";
+import { IntegrationsService } from "./integrations/integrations.service";
+import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
+import { OnboardingService } from "./onboarding/onboarding.service";
+import { OnboardingController, PublicOnboardingController } from "./onboarding/onboarding.controller";
 
 @Module({
-  controllers: [AuthController, ConsoleController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController],
+  controllers: [
+    AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
+    IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
+  ],
   providers: [
-    PrismaService, AuditService, CatalogService, AuthService,
+    PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],

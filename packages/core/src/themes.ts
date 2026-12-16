@@ -1,32 +1,58 @@
-/** Theme library (spec section 9.1). Each theme is a set of CSS variables applied on <html>. */
-export interface Theme { key: string; name: string; mode: "light" | "dark"; vars: Record<string, string> }
+/**
+ * Appearance system: colour mode + palette + optional custom colours.
+ * Each workspace keeps its own signature layout; palettes recolour it.
+ */
+export type ColorMode = "light" | "dark" | "system";
 
-const t = (key: string, name: string, mode: "light" | "dark", bg: string, bg2: string, surface: string, text: string, muted: string, accent: string, accent2: string, border: string): Theme => ({
-  key, name, mode,
-  vars: { "--bg": bg, "--bg-2": bg2, "--surface": surface, "--text": text, "--muted": muted, "--accent": accent, "--accent-2": accent2, "--border": border },
-});
+export interface Palette { key: string; name: string; accent: string; accent2: string; accent3: string; suggestedMode?: "light" | "dark" }
 
-export const THEMES: Theme[] = [
-  t("pearl", "Pearl White Luxury", "light", "#f8fafc", "#eef2ff", "rgba(255,255,255,0.72)", "#0f172a", "#475569", "#e0452b", "#f59e0b", "rgba(15,23,42,0.08)"),
-  t("ocean", "Ocean Glass", "light", "#f0f9ff", "#e0f2fe", "rgba(255,255,255,0.7)", "#0c1a2b", "#3f5873", "#0369a1", "#06b6d4", "rgba(3,105,161,0.14)"),
-  t("emerald", "Emerald Mint", "light", "#f0fdf4", "#dcfce7", "rgba(255,255,255,0.7)", "#052e16", "#3f6152", "#047857", "#14b8a6", "rgba(4,120,87,0.14)"),
-  t("lavender", "Lavender Intelligence", "light", "#faf5ff", "#ede9fe", "rgba(255,255,255,0.7)", "#1e1033", "#5b4b73", "#6d28d9", "#db2777", "rgba(109,40,217,0.14)"),
-  t("rose", "Rose Quartz", "light", "#fff1f2", "#fce7f3", "rgba(255,255,255,0.72)", "#3b0a1a", "#6b4553", "#be123c", "#f472b6", "rgba(190,18,60,0.14)"),
-  t("arctic", "Arctic Blue", "light", "#f1f5f9", "#e2e8f0", "rgba(255,255,255,0.75)", "#0f172a", "#475569", "#1d4ed8", "#38bdf8", "rgba(29,78,216,0.14)"),
-  t("amethyst", "Royal Amethyst", "light", "#f5f3ff", "#e9d5ff", "rgba(255,255,255,0.7)", "#1f0a3d", "#54456e", "#7e22ce", "#c026d3", "rgba(126,34,206,0.16)"),
-  t("champagne", "Champagne Gold", "light", "#fffbeb", "#fef3c7", "rgba(255,255,255,0.72)", "#2b1d05", "#6b5a3a", "#a16207", "#d97706", "rgba(161,98,7,0.16)"),
-  t("peach", "Sunset Peach", "light", "#fff7ed", "#ffedd5", "rgba(255,255,255,0.72)", "#2f1406", "#6e4f3f", "#c2410c", "#e11d48", "rgba(194,65,12,0.16)"),
-  t("midnight", "Midnight Intelligence", "dark", "#0f172a", "#1e1b4b", "rgba(30,41,59,0.66)", "#f1f5f9", "#a5b4cb", "#fbbf24", "#f97316", "rgba(241,245,249,0.1)"),
-  t("graphite", "Graphite Dark", "dark", "#111113", "#1c1c20", "rgba(39,39,42,0.7)", "#f4f4f5", "#a1a1aa", "#f97316", "#a3e635", "rgba(244,244,245,0.1)"),
-  t("custom", "Custom Corporate Theme", "light", "#f8fafc", "#f1f5f9", "rgba(255,255,255,0.8)", "#0f172a", "#475569", "#e0452b", "#0f172a", "rgba(15,23,42,0.1)"),
+export const PALETTES: Palette[] = [
+  { key: "signature", name: "Workspace signature", accent: "", accent2: "", accent3: "" },
+  { key: "ocean", name: "Ocean Blue", accent: "#0369a1", accent2: "#06b6d4", accent3: "#6366f1" },
+  { key: "royal", name: "Royal Purple", accent: "#7e22ce", accent2: "#db2777", accent3: "#0ea5e9" },
+  { key: "emerald", name: "Emerald Green", accent: "#047857", accent2: "#10b981", accent3: "#f59e0b" },
+  { key: "midnight", name: "Midnight Black", accent: "#e2e8f0", accent2: "#64748b", accent3: "#38bdf8", suggestedMode: "dark" },
+  { key: "sunset", name: "Sunset Orange", accent: "#ea580c", accent2: "#f59e0b", accent3: "#e11d48" },
+  { key: "crimson", name: "Crimson Red", accent: "#be123c", accent2: "#f43f5e", accent3: "#f97316" },
+  { key: "teal", name: "Teal", accent: "#0f766e", accent2: "#14b8a6", accent3: "#8b5cf6" },
+  { key: "graphite", name: "Graphite Grey", accent: "#52525b", accent2: "#a1a1aa", accent3: "#f97316", suggestedMode: "dark" },
+  { key: "indigo", name: "Modern Indigo", accent: "#4f46e5", accent2: "#8b5cf6", accent3: "#06b6d4" },
+  { key: "custom", name: "Custom theme", accent: "", accent2: "", accent3: "" },
 ];
 
-export const DEFAULT_THEME = "pearl";
+/** Kept for older callers: palette list in the old shape. */
+export const THEMES = PALETTES.map((p) => ({ key: p.key, name: p.name }));
+export const DEFAULT_THEME = "signature";
+
+export const CUSTOM_COLOR_KEYS = ["primary", "secondary", "accent", "background", "sidebar", "header", "button", "text", "border"] as const;
+export type CustomColorKey = (typeof CUSTOM_COLOR_KEYS)[number];
+export type CustomColors = Partial<Record<CustomColorKey, string>>;
+
+export const LANGUAGES = [
+  { code: "en", name: "English", native: "English", dir: "ltr" },
+  { code: "hi", name: "Hindi", native: "हिन्दी", dir: "ltr" },
+  { code: "fr", name: "French", native: "Français", dir: "ltr" },
+  { code: "es", name: "Spanish", native: "Español", dir: "ltr" },
+  { code: "ar", name: "Arabic", native: "العربية", dir: "rtl" },
+  { code: "de", name: "German", native: "Deutsch", dir: "ltr" },
+] as const;
+export type LanguageCode = (typeof LANGUAGES)[number]["code"];
+
+export const NOTIFICATION_CATEGORIES = [
+  "rfq_received", "rfq_assigned", "deadline", "bid_status", "approval", "chat_message", "support_message",
+  "client_onboarding", "vendor_onboarding", "integration_failure", "smtp_failure", "project_update", "payment_update", "announcement",
+] as const;
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+
+export interface NotificationPrefs { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: NotificationCategory[] }
 
 export interface UserPreferences {
   theme: string;
-  colorMode: "light" | "dark" | "system";
+  colorMode: ColorMode;
   accent?: string;
+  custom?: CustomColors;
+  language: LanguageCode;
+  notifications: NotificationPrefs;
   density: "comfortable" | "compact";
   animation: "full" | "subtle" | "off";
   highContrast: boolean;
@@ -34,19 +60,63 @@ export interface UserPreferences {
   fontScale: number;
 }
 
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { inApp: true, email: false, sound: true, frequency: "instant", muted: [] };
 export const DEFAULT_PREFERENCES: UserPreferences = {
-  theme: DEFAULT_THEME, colorMode: "light", density: "comfortable", animation: "full", highContrast: false, experience: "guided", fontScale: 1,
+  theme: DEFAULT_THEME, colorMode: "system", language: "en", notifications: DEFAULT_NOTIFICATION_PREFS,
+  density: "comfortable", animation: "full", highContrast: false, experience: "guided", fontScale: 1,
 };
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** WCAG relative luminance and contrast ratio, used to keep custom themes readable. */
+export function luminance(hex: string) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+export function contrastRatio(a: string, b: string) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+/** Black or white, whichever reads better on the given colour. */
+export const inkFor = (hex: string) => (contrastRatio(hex, "#ffffff") >= contrastRatio(hex, "#111111") ? "#ffffff" : "#111111");
+
 export function sanitizePreferences(input: Partial<UserPreferences>): UserPreferences {
-  const p = { ...DEFAULT_PREFERENCES };
-  if (input.theme && THEMES.some((th) => th.key === input.theme)) p.theme = input.theme;
+  const p: UserPreferences = { ...DEFAULT_PREFERENCES, notifications: { ...DEFAULT_NOTIFICATION_PREFS } };
+  if (input.theme && PALETTES.some((th) => th.key === input.theme)) p.theme = input.theme;
   if (input.colorMode && ["light", "dark", "system"].includes(input.colorMode)) p.colorMode = input.colorMode;
-  if (input.accent && /^#[0-9a-fA-F]{6}$/.test(input.accent)) p.accent = input.accent;
+  if (input.accent && HEX.test(input.accent)) p.accent = input.accent;
+  if (input.custom && typeof input.custom === "object") {
+    const c: CustomColors = {};
+    for (const k of CUSTOM_COLOR_KEYS) { const v = (input.custom as Record<string, unknown>)[k]; if (typeof v === "string" && HEX.test(v)) c[k] = v; }
+    p.custom = c;
+  }
+  if (input.language && LANGUAGES.some((l) => l.code === input.language)) p.language = input.language;
+  const n = input.notifications as Partial<NotificationPrefs> | undefined;
+  if (n && typeof n === "object") {
+    if (typeof n.inApp === "boolean") p.notifications.inApp = n.inApp;
+    if (typeof n.email === "boolean") p.notifications.email = n.email;
+    if (typeof n.sound === "boolean") p.notifications.sound = n.sound;
+    if (n.frequency === "instant" || n.frequency === "daily") p.notifications.frequency = n.frequency;
+    if (Array.isArray(n.muted)) p.notifications.muted = n.muted.filter((m): m is NotificationCategory => (NOTIFICATION_CATEGORIES as readonly string[]).includes(m as string));
+  }
   if (input.density && ["comfortable", "compact"].includes(input.density)) p.density = input.density;
   if (input.animation && ["full", "subtle", "off"].includes(input.animation)) p.animation = input.animation;
   if (typeof input.highContrast === "boolean") p.highContrast = input.highContrast;
   if (input.experience && ["beginner", "guided", "quick", "advanced"].includes(input.experience)) p.experience = input.experience;
   if (typeof input.fontScale === "number" && input.fontScale >= 0.85 && input.fontScale <= 1.3) p.fontScale = input.fontScale;
+  return p;
+}
+
+/** Platform-wide appearance policy set by the Console. */
+export interface AppearancePolicy { allowCustomization: boolean; allowCustomTheme: boolean; palettes: string[]; languages: LanguageCode[]; defaultLanguage: LanguageCode }
+export const DEFAULT_APPEARANCE_POLICY: AppearancePolicy = { allowCustomization: true, allowCustomTheme: true, palettes: PALETTES.map((p) => p.key), languages: LANGUAGES.map((l) => l.code), defaultLanguage: "en" };
+export function sanitizePolicy(input: Partial<AppearancePolicy> | undefined): AppearancePolicy {
+  const p = { ...DEFAULT_APPEARANCE_POLICY };
+  if (!input) return p;
+  if (typeof input.allowCustomization === "boolean") p.allowCustomization = input.allowCustomization;
+  if (typeof input.allowCustomTheme === "boolean") p.allowCustomTheme = input.allowCustomTheme;
+  if (Array.isArray(input.palettes)) p.palettes = ["signature", ...input.palettes.filter((k) => k !== "signature" && PALETTES.some((x) => x.key === k))];
+  if (Array.isArray(input.languages)) { const l = input.languages.filter((c) => LANGUAGES.some((x) => x.code === c)) as LanguageCode[]; p.languages = l.length ? l : ["en"]; }
+  if (input.defaultLanguage && p.languages.includes(input.defaultLanguage)) p.defaultLanguage = input.defaultLanguage;
   return p;
 }

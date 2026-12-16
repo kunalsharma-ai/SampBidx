@@ -42,6 +42,10 @@ export const SYSTEM_MODULES: { key: string; name: string; icon: string }[] = [
   { key: "team", name: "Team and Workspaces", icon: "users" },
   { key: "insights", name: "Reports and Insights", icon: "chart" },
   { key: "automation", name: "Automation and Integrations", icon: "zap" },
+  { key: "communication", name: "Communication", icon: "mail" },
+  { key: "integrations", name: "Integrations", icon: "plug" },
+  { key: "onboarding", name: "Onboarding", icon: "user-plus" },
+  { key: "personalisation", name: "Personalisation", icon: "palette" },
   { key: "system", name: "Settings and Security", icon: "settings" },
 ];
 
@@ -67,9 +71,19 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("reports", "insights", "Reports", "Bid registers and performance reports with exports.", "chart", ALL, "full", [], false),
   f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full", [], false),
   f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors and compare quotations.", "shuffle", ALL, "full", ["vendors"], false),
-  f("mailer", "automation", "Smart Mailer", "Send approved quotations with tables and PDF.", "mail", ALL, "full", ["approvals"], false),
+  f("mailer", "automation", "Quotation Email", "Email approved quotations to clients through your SMTP server.", "mail", ALL, "full", ["approvals", "smtp"]),
   f("follow_ups", "automation", "Follow-Up Center", "Scheduled follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"], false),
-  f("integrations", "automation", "Integration Center", "No-code SampForce, Samptrek and REST integrations.", "plug", ["super"], "full", [], false),
+  f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
+  f("languages", "personalisation", "Multi-language", "Switch the interface language, including right-to-left Arabic.", "globe", ALL, "full"),
+  f("notifications", "personalisation", "Notifications", "Notification bell, sound alerts, history and preferences.", "bell", ALL, "full"),
+  f("support_chat", "communication", "Help and Support", "Support tickets and chat between the Super Workspace and the SampBidX Console.", "shield", ["super"], "full"),
+  f("workspace_chat", "communication", "Workspace Chat", "Direct, group and bid conversations between Super, Manager and Executive workspaces.", "send", ALL, "full"),
+  f("smtp", "communication", "Email and SMTP", "Connect your outgoing mail server and send email from SampBidX.", "mail", ALL, "full"),
+  f("sampforce", "integrations", "SAMPFORCE", "Receive RFQs, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
+  f("samptrek", "integrations", "SAMPTREK", "Send won bids to SAMPTREK and track project progress, payments and closure.", "trending-up", ALL, "full"),
+  f("sampconnect", "integrations", "SAMPCONNECT", "Open chats and calls in SAMPCONNECT from bids, clients and projects.", "users", ALL, "full"),
+  f("client_onboarding", "onboarding", "Client Onboarding", "New client registration form with approval, shareable link and API intake.", "building", ALL, "full"),
+  f("vendor_onboarding", "onboarding", "Vendor Onboarding", "New vendor registration with verification, documents and protected bank details.", "truck", ALL, "full"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
   f("branding", "system", "Branding and Themes", "Workspace logo, name, theme and colours.", "palette", ["super"], "full"),
 ];
@@ -160,8 +174,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
   const allocated = new Set(tenantAllocation);
-  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view" };
-  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view" };
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit" };
   const d = level === "manager" ? managerDefaults : execDefaults;
   const out: WorkspaceGrants = {};
   for (const feat of catalog) {
@@ -171,6 +185,9 @@ export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Itera
   }
   return out;
 }
+
+/** System features that were replaced and must be retired from existing databases. */
+export const RETIRED_FEATURES = ["integrations"];
 
 export function systemCatalog(): ConsoleFeature[] {
   return SYSTEM_FEATURES.map((s) => ({ ...s, enabled: true, locked: false }));

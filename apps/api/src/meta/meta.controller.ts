@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from "@nestjs/common";
-import { COUNTRIES, COUNTRY_GROUPS, HELP, searchHelp, THEMES, BID_CATEGORIES, BID_STATUS_LABELS } from "@sampbidx/core";
+import { COUNTRIES, COUNTRY_GROUPS, HELP, searchHelp, THEMES, PALETTES, LANGUAGES, BID_CATEGORIES, BID_STATUS_LABELS } from "@sampbidx/core";
 import { Public } from "../common/decorators";
 import { PrismaService } from "../common/prisma.service";
 
@@ -9,7 +9,7 @@ export class MetaController {
 
   @Get("reference")
   reference() {
-    return { countries: COUNTRIES, countryGroups: COUNTRY_GROUPS, themes: THEMES, categories: BID_CATEGORIES, statuses: BID_STATUS_LABELS };
+    return { countries: COUNTRIES, countryGroups: COUNTRY_GROUPS, themes: THEMES, palettes: PALETTES, languages: LANGUAGES, categories: BID_CATEGORIES, statuses: BID_STATUS_LABELS };
   }
 
   @Get("help")

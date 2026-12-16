@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizePreferences } from "@sampbidx/core";
+import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
@@ -62,6 +62,7 @@ export class AuthController {
   async me(@CurrentUser() u: AuthUser) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { tenant: true, workspace: true } });
     const features = u.isPlatform ? [] : await this.catalog.features();
+    const pol = await this.policyFor(u);
     return {
       id: user.id, email: user.email, name: user.name, title: user.title, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
@@ -69,7 +70,8 @@ export class AuthController {
       workspace: user.workspace ? { id: user.workspace.id, name: user.workspace.name, type: user.workspace.type, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
-      preferences: sanitizePreferences(user.preferences as object),
+      preferences: this.applyPolicy(sanitizePreferences(user.preferences as object), pol),
+      appearancePolicy: pol,
     };
   }
 
@@ -132,9 +134,31 @@ export class AuthController {
     return { ok: true };
   }
 
+  /** Console policy plus this person's own feature access decide what appearance and language choices are allowed. */
+  private async policyFor(u: AuthUser): Promise<AppearancePolicy & { canCustomise: boolean; canChooseLanguage: boolean; notificationsEnabled: boolean }> {
+    const s = await this.prisma.systemState.findUnique({ where: { id: 1 } });
+    const p = sanitizePolicy((s?.settings as { appearance?: object } | undefined)?.appearance);
+    const has = (k: string) => u.isPlatform || (!!u.access[k] && u.access[k].level !== "none");
+    return { ...p, canCustomise: p.allowCustomization && has("appearance"), canChooseLanguage: has("languages"), notificationsEnabled: has("notifications") };
+  }
+
+  private applyPolicy(prefs: UserPreferences, pol: Awaited<ReturnType<AuthController["policyFor"]>>): UserPreferences {
+    const out = { ...prefs };
+    if (!pol.canCustomise || !pol.palettes.includes(out.theme) || (out.theme === "custom" && !pol.allowCustomTheme)) { out.theme = pol.canCustomise && pol.palettes.length ? (pol.palettes.includes(DEFAULT_PREFERENCES.theme) ? DEFAULT_PREFERENCES.theme : pol.palettes[0]) : DEFAULT_PREFERENCES.theme; }
+    if (!pol.canCustomise || !pol.allowCustomTheme) out.custom = {};
+    if (!pol.canChooseLanguage || !pol.languages.includes(out.language)) out.language = pol.canChooseLanguage && pol.languages.includes(out.language) ? out.language : pol.defaultLanguage;
+    return out;
+  }
+
+  @AllowStages("PASSWORD_CHANGE", "MFA")
+  @Get("appearance-policy")
+  async appearancePolicy(@CurrentUser() u: AuthUser) {
+    return this.policyFor(u);
+  }
+
   @Put("preferences")
   async preferences(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const prefs = sanitizePreferences((body ?? {}) as object);
+    const prefs = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
     await this.prisma.user.update({ where: { id: u.id }, data: { preferences: prefs as object } });
     return prefs;
   }

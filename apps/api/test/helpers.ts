@@ -4,10 +4,19 @@ import { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
+import { PrismaClient } from "@prisma/client";
+
+/** Empties every table so each scenario file starts from a fresh install. */
+export async function resetDb() {
+  const prisma = new PrismaClient();
+  const tables = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
+  await prisma.$disconnect();
+}
 
 export async function makeApp(): Promise<{ app: INestApplication; ownerTempPassword: string | null }> {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = mod.createNestApplication({ logger: false });
+  const app = mod.createNestApplication({ logger: false, rawBody: true });
   const ownerTempPassword = await configureApp(app, { quiet: true });
   await app.init();
   return { app, ownerTempPassword };

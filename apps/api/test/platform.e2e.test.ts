@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { agent, makeApp, signIn } from "./helpers";
+import { agent, makeApp, resetDb, signIn } from "./helpers";
 
 const OWNER = "bids@frequentresearch.com";
 let app: INestApplication;
@@ -23,6 +23,7 @@ let managerUserId: string;
 let execUserId: string;
 
 beforeAll(async () => {
+  await resetDb();
   const r = await makeApp();
   app = r.app;
   ownerTemp = r.ownerTempPassword as string;

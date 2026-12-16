@@ -8,6 +8,8 @@ import { OWNER_LOGIN, TEMP_PASSWORD_TTL_HOURS } from "./common/constants";
 export async function configureApp(app: INestApplication, opts: { quiet?: boolean } = {}) {
   app.use(helmet());
   app.use(cookieParser());
+  // Room for base64 file uploads (8 MB files)
+  (app as unknown as { useBodyParser: (t: string, o: object) => void }).useBodyParser("json", { limit: "12mb" });
   app.setGlobalPrefix("api");
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:3000", credentials: true });
   const http = app.getHttpAdapter().getInstance();

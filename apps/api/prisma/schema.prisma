@@ -283,6 +283,12 @@ model Company {
   deliveryScore     Int?
   riskLevel         String?
   customFields      Json        @default("{}")
+  /// Full onboarding profile (approved client or vendor form). Sensitive parts live in sensitiveEnc.
+  profile           Json        @default("{}")
+  /// AES-256-GCM encrypted JSON with bank and tax details. Never returned to users without vendor_onboarding full access.
+  sensitiveEnc      String?
+  externalSource    String?
+  externalId        String?
   archivedAt        DateTime?
   createdById       String?
   createdAt         DateTime    @default(now())
@@ -293,6 +299,7 @@ model Company {
   bids     Bid[]
 
   @@unique([tenantId, code])
+  @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, name])
 }
 
@@ -333,6 +340,9 @@ model Rfq {
   assignedAt  DateTime?
   extracted   Json      @default("{}")
   duplicateOf String?
+  /// Set when the RFQ came from an integration such as SAMPFORCE
+  externalSource String?
+  externalId     String?
   version     Int       @default(1)
   createdById String?
   createdAt   DateTime  @default(now())
@@ -341,6 +351,7 @@ model Rfq {
   bids        Bid[]
 
   @@unique([tenantId, ref])
+  @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
 }
@@ -428,4 +439,324 @@ model Approval {
   decidedAt     DateTime?
 
   @@index([tenantId, status])
+}
+
+
+// ---------------------------------------------------------------- Round 2: communication, integrations, onboarding
+
+/// In-app notification. Text is rendered by the web app from type + params so it follows the user's language.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  tenantId  String?
+  category  String
+  type      String
+  params    Json      @default("{}")
+  link      String?
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+/// Console announcement sent to every user of selected (or all) tenants.
+model Announcement {
+  id        String   @id @default(uuid())
+  title     String
+  body      String
+  tenantIds String[]
+  byId      String
+  createdAt DateTime @default(now())
+}
+
+/// Uploaded file. Bytes are stored in the database (size-capped) and served only through access-checked endpoints.
+model Attachment {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  ownerId    String
+  /// support, chat, onboarding, email
+  scope      String
+  name       String
+  mime       String
+  size       Int
+  data       Bytes
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, scope])
+}
+
+model SupportTicket {
+  id          String    @id @default(uuid())
+  number      Int       @unique @default(autoincrement())
+  tenantId    String
+  subject     String
+  category    String    @default("GENERAL")
+  priority    String    @default("NORMAL")
+  /// OPEN, IN_PROGRESS, AWAITING_RESPONSE, RESOLVED, CLOSED
+  status      String    @default("OPEN")
+  createdById String
+  assigneeId  String?
+  lastMessageAt DateTime @default(now())
+  /// Last time each side read the ticket (read receipts)
+  tenantReadAt  DateTime?
+  consoleReadAt DateTime?
+  resolvedAt  DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  messages    SupportMessage[]
+
+  @@index([tenantId, status])
+  @@index([status, lastMessageAt])
+}
+
+model SupportMessage {
+  id          String        @id @default(uuid())
+  ticketId    String
+  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId    String
+  fromConsole Boolean
+  body        String
+  attachmentIds String[]
+  /// Status change notes are stored as system messages
+  system      Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+/// Workspace Chat conversation: DIRECT, GROUP, PROJECT or BID
+model Conversation {
+  id        String   @id @default(uuid())
+  tenantId  String
+  kind      String
+  title     String?
+  bidId     String?
+  rfqId     String?
+  createdById String
+  lastMessageAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  members   ConversationMember[]
+  messages  ChatMessage[]
+
+  @@index([tenantId, lastMessageAt])
+  @@index([tenantId, bidId])
+}
+
+model ConversationMember {
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  role           String       @default("MEMBER")
+  lastReadAt     DateTime?
+  joinedAt       DateTime     @default(now())
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tenantId       String
+  authorId       String
+  body           String
+  replyToId      String?
+  forwardedFromId String?
+  attachmentIds  String[]
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([tenantId])
+}
+
+/// One SMTP configuration per tenant. Password is AES-256-GCM encrypted and never returned.
+model SmtpConfig {
+  tenantId     String   @id
+  provider     String   @default("CUSTOM")
+  host         String
+  port         Int
+  /// SSL, TLS or STARTTLS
+  encryption   String   @default("STARTTLS")
+  authEnabled  Boolean  @default(true)
+  username     String?
+  passwordEnc  String?
+  fromName     String
+  fromEmail    String
+  replyTo      String?
+  timeoutSec   Int      @default(20)
+  /// NOT_TESTED, CONNECTED, ERROR, DISCONNECTED
+  status       String   @default("NOT_TESTED")
+  lastError    String?
+  lastTestedAt DateTime?
+  updatedById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model EmailLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  sentById  String
+  to        String[]
+  cc        String[]
+  bcc       String[]
+  subject   String
+  kind      String   @default("COMPOSED")
+  bidId     String?
+  attachmentIds String[]
+  /// SENT or FAILED
+  status    String
+  messageId String?
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+/// Connection to a Sampledge application (SAMPFORCE, SAMPTREK, SAMPCONNECT) for one tenant.
+model IntegrationConnection {
+  id             String    @id @default(uuid())
+  tenantId       String
+  provider       String
+  enabled        Boolean   @default(true)
+  baseUrl        String?
+  /// API_KEY, BEARER or BASIC
+  authType       String    @default("API_KEY")
+  /// Encrypted JSON { apiKey } / { token } / { username, password }
+  credentialsEnc String?
+  /// Shared secret used to verify signed webhooks from the provider (encrypted)
+  webhookSecretEnc String?
+  endpoints      Json      @default("{}")
+  options        Json      @default("{}")
+  /// Which lower workspaces may use this integration
+  access         Json      @default("{}")
+  /// NOT_CONFIGURED, CONFIGURED (saved, not tested), CONNECTED (last test passed), ERROR
+  status         String    @default("NOT_CONFIGURED")
+  lastError      String?
+  lastTestedAt   DateTime?
+  lastSyncAt     DateTime?
+  updatedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([tenantId, provider])
+}
+
+model IntegrationLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  provider   String
+  /// OUTBOUND or INBOUND
+  direction  String
+  action     String
+  /// SUCCESS, FAILED, SKIPPED, DUPLICATE, CONFLICT
+  status     String
+  entityType String?
+  entityId   String?
+  externalId String?
+  message    String?
+  payload    Json?
+  retryable  Boolean  @default(false)
+  retriedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, provider, createdAt])
+}
+
+/// Idempotency for inbound webhooks
+model WebhookEvent {
+  id        String   @id @default(uuid())
+  tenantId  String
+  provider  String
+  eventId   String
+  receivedAt DateTime @default(now())
+
+  @@unique([tenantId, provider, eventId])
+}
+
+/// Read-only mirror of a SAMPTREK project for a won bid (visibility only).
+model ProjectTracking {
+  id            String    @id @default(uuid())
+  tenantId      String
+  bidId         String
+  externalId    String?
+  name          String
+  /// PENDING_PUSH, PUSHED, PUSH_FAILED
+  pushStatus    String    @default("PENDING_PUSH")
+  /// What SampBidX sent (start date, expected completion, location, description, owner)
+  sentData      Json      @default("{}")
+  pushedAt      DateTime?
+  projectStatus String?
+  progressStatus String?
+  progress      Int?
+  startDate     DateTime?
+  expectedCompletion DateTime?
+  plannedCompletion  DateTime?
+  actualCompletion   DateTime?
+  paymentStatus String?
+  totalValue    Decimal?  @db.Decimal(18, 2)
+  paidAmount    Decimal?  @db.Decimal(18, 2)
+  outstandingAmount Decimal? @db.Decimal(18, 2)
+  nextPaymentDue DateTime?
+  currency      String?
+  completionStatus String?
+  closedAt      DateTime?
+  closureNote   String?
+  lastUpdateAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, bidId])
+  @@index([tenantId, projectStatus])
+}
+
+/// Shareable intake form per tenant and kind (CLIENT or VENDOR)
+model OnboardingForm {
+  id        String   @id @default(uuid())
+  tenantId  String
+  kind      String
+  token     String   @unique
+  enabled   Boolean  @default(false)
+  /// Optional HMAC secret for API/webhook submissions (encrypted)
+  secretEnc String?
+  /// Field mapping for API submissions { externalField: ourField }
+  mapping   Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, kind])
+}
+
+model OnboardingSubmission {
+  id           String    @id @default(uuid())
+  tenantId     String
+  kind         String
+  ref          String
+  /// DRAFT, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED
+  status       String    @default("DRAFT")
+  /// INTERNAL, LINK, API
+  source       String    @default("INTERNAL")
+  name         String
+  data         Json      @default("{}")
+  sensitiveEnc String?
+  attachmentIds String[]
+  duplicateOfCompanyId String?
+  companyId    String?
+  reviewNote   String?
+  createdById  String?
+  reviewedById String?
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  history      Json      @default("[]")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, kind, status])
 }

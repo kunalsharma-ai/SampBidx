@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Plan, Tenant } from "@prisma/client";
-import { ConsoleFeature, SYSTEM_FEATURES, SYSTEM_MODULES, WorkspaceLevel, AccessLevel } from "@sampbidx/core";
+import { ConsoleFeature, SYSTEM_FEATURES, SYSTEM_MODULES, RETIRED_FEATURES, WorkspaceLevel, AccessLevel } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 
 export interface Limits { managerWorkspaces: number; executiveWorkspaces: number; users: number; storageGb: number }
@@ -25,6 +25,8 @@ export class CatalogService {
         update: { implemented: f.implemented },
       });
     }
+    // Features replaced by finer-grained ones are soft-deleted (the Console can still restore them).
+    await this.prisma.feature.updateMany({ where: { key: { in: RETIRED_FEATURES }, isSystem: true, deletedAt: null }, data: { deletedAt: new Date(), implemented: false } });
     this.invalidate();
   }
 

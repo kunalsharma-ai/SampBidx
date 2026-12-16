@@ -7,11 +7,14 @@ import {
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
+import { NotifyService } from "../notifications/notify.service";
+import { IntegrationsService } from "../integrations/integrations.service";
+import { SmtpService } from "../smtp/smtp.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { nextRef } from "../common/counters";
-import { bidWhere } from "../common/scope";
+import { bidWhere, workspaceScope } from "../common/scope";
 
 const money = z.union([z.string(), z.number()]).transform(String).refine((v) => /^-?\d{1,12}(\.\d{1,6})?$/.test(v), "Enter a number");
 const lineSchema = z.object({
@@ -39,7 +42,7 @@ const snapshotHash = (input: unknown, result: unknown) => createHash("sha256").u
 
 @Controller("bids")
 export class BidsController {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService) {}
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
@@ -203,6 +206,22 @@ export class BidsController {
     return this.get(u, id);
   }
 
+  /** Hand a bid to another person in your team (they get a "bid assigned" notification). */
+  @RequireFeature("rfq_assignment", "edit")
+  @Post(":id/assign")
+  async assign(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ ownerId: z.string().uuid() }), body);
+    const bid = await this.load(u, id);
+    const target = await this.prisma.user.findFirst({ where: { id: b.ownerId, tenantId: u.tenantId as string, status: "ACTIVE" } });
+    if (!target) throw new BadRequestException("Person not found");
+    const scope = await workspaceScope(this.prisma, u);
+    if (scope && (!target.workspaceId || !scope.includes(target.workspaceId))) throw new ForbiddenException("You can only assign bids within your own team");
+    await this.prisma.bid.update({ where: { id }, data: { ownerId: target.id, workspaceId: target.workspaceId ?? bid.workspaceId } });
+    await this.audit.log(u, "bid.assigned", { entityType: "bid", entityId: id, details: { from: bid.ownerId, to: target.id } });
+    if (target.id !== u.id) await this.notify.send([target.id], { category: "rfq_assigned", type: "bid.assigned", params: { ref: bid.ref, title: bid.title }, link: `/bids/${id}`, tenantId: bid.tenantId });
+    return this.get(u, id);
+  }
+
   // ---------------- Multi-country smart setup ----------------
   private toSpecs(rows: { country: string; values: unknown; overridden: string[]; locked: boolean }[]): CountrySpec[] {
     return rows.map((r) => ({ country: r.country, values: (r.values ?? {}) as Record<string, unknown>, overridden: r.overridden, locked: r.locked }));
@@ -355,6 +374,7 @@ export class BidsController {
       await tx.bidStatusHistory.create({ data: { bidId: id, from: bid.status, to: "approval_pending", byId: u.id, note: b.note ?? "Submitted for approval" } });
     });
     await this.audit.log(u, "bid.submitted_for_approval", { entityType: "bid", entityId: id, details: { grandTotal: result.grandTotal } });
+    await this.notify.send((await this.notify.workspaceAudience(bid.tenantId, bid.workspaceId)).filter((x) => x !== u.id), { category: "approval", type: "approval.requested", params: { ref: bid.ref, title: bid.title }, link: `/bids/${id}`, tenantId: bid.tenantId });
     return this.get(u, id);
   }
 
@@ -389,6 +409,7 @@ export class BidsController {
       await tx.bidStatusHistory.create({ data: { bidId: id, from: "approval_pending", to: "approved", byId: u.id, note: b.comment ?? "Approved" } });
     });
     await this.audit.log(u, "bid.approved", { entityType: "bid", entityId: id, details: { hash, grandTotal: result.grandTotal, acknowledgedWarnings: result.warnings.filter((w) => w.requiresApproval).map((w) => w.code) } });
+    await this.notify.send([approval.requestedById, bid.ownerId].filter((x) => x !== u.id), { category: "approval", type: "approval.decided", params: { ref: bid.ref, decision: "approved" }, link: `/bids/${id}`, tenantId: bid.tenantId });
     return this.get(u, id);
   }
 
@@ -404,6 +425,7 @@ export class BidsController {
       await tx.bidStatusHistory.create({ data: { bidId: id, from: "approval_pending", to: "quotation_prepared", byId: u.id, note: `${b.reject ? "Rejected" : "Returned for revision"}: ${b.comment}` } });
     });
     await this.audit.log(u, b.reject ? "bid.rejected" : "bid.returned_for_revision", { entityType: "bid", entityId: id, details: { comment: b.comment } });
+    await this.notify.send([bid.ownerId].filter((x) => x !== u.id), { category: "approval", type: "approval.decided", params: { ref: bid.ref, decision: b.reject ? "rejected" : "returned for revision" }, link: `/bids/${id}`, tenantId: bid.tenantId });
     return this.get(u, id);
   }
 
@@ -429,6 +451,41 @@ export class BidsController {
       if (bid.rfqId && ["quotation_sent", "won", "lost", "partially_won", "no_bid"].includes(b.to)) await tx.rfq.update({ where: { id: bid.rfqId }, data: { status: b.to === "no_bid" ? "NO_BID" : b.to === "quotation_sent" ? "QUOTED" : "CLOSED" } });
     });
     await this.audit.log(u, "bid.status_changed", { entityType: "bid", entityId: id, details: { from, to: b.to, reason: b.reason } });
+    await this.notify.send([...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(bid.tenantId, bid.workspaceId))])].filter((x) => x !== u.id), { category: "bid_status", type: "bid.status", params: { ref: bid.ref, title: bid.title, status: b.to }, link: `/bids/${id}`, tenantId: bid.tenantId });
+    if (["won", "partially_won"].includes(b.to)) await this.integrations.onBidWon(bid.tenantId, id).catch(() => undefined);
+    return this.get(u, id);
+  }
+
+  /** Quotation Email: sends the approved, unchanged quotation through the organisation's SMTP server. */
+  @RequireFeature("mailer", "edit")
+  @Post(":id/email")
+  async email(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({
+      to: z.array(z.string().trim().toLowerCase().email("Enter valid email addresses")).min(1, "Add at least one recipient").max(20),
+      cc: z.array(z.string().trim().toLowerCase().email()).max(20).default([]), bcc: z.array(z.string().trim().toLowerCase().email()).max(20).default([]),
+      subject: z.string().trim().min(1).max(300), message: z.string().max(20000).default(""), markSent: z.boolean().default(true),
+    }), body);
+    const bid = await this.load(u, id);
+    const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string } | null;
+    if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult)) throw new ConflictException("Only the approved, unchanged quotation can be emailed");
+    const q = clientFacingQuote(snap.result);
+    const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+    const rows = q.lines.map((l) => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.quantity)}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.unitPrice)}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.lineTotal)}</td></tr>`).join("");
+    const html = `<div style="font-family:Arial,sans-serif;color:#0f172a">${esc(b.message).replace(/\n/g, "<br>")}<h3 style="margin-top:24px">Quotation ${esc(bid.ref)}: ${esc(bid.title)}</h3><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr style="background:#f1f5f9"><th style="padding:6px 10px;text-align:left">Item</th><th style="padding:6px 10px;text-align:right">Quantity</th><th style="padding:6px 10px;text-align:right">Unit price (${esc(q.currency)})</th><th style="padding:6px 10px;text-align:right">Total (${esc(q.currency)})</th></tr></thead><tbody>${rows}</tbody></table><p style="text-align:right;font-size:14px"><strong>Grand total: ${esc(q.currency)} ${esc(q.grandTotal)}</strong></p>${bid.validUntil ? `<p style="font-size:12px;color:#64748b">Valid until ${bid.validUntil.toISOString().slice(0, 10)}</p>` : ""}</div>`;
+    const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}`;
+    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", bidId: id });
+    await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
+    if (!r.ok) {
+      await this.notify.send([u.id, ...(await this.notify.superAdmins(bid.tenantId))], { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: `/bids/${id}`, tenantId: bid.tenantId });
+      throw new BadRequestException(r.error);
+    }
+    if (b.markSent && canTransition(bid.status as BidStatus, "quotation_sent") && can(u, "bids", "full")) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.bid.update({ where: { id }, data: { status: "quotation_sent" } });
+        await tx.bidStatusHistory.create({ data: { bidId: id, from: bid.status, to: "quotation_sent", byId: u.id, note: `Emailed to ${b.to.join(", ")}` } });
+        if (bid.rfqId) await tx.rfq.update({ where: { id: bid.rfqId }, data: { status: "QUOTED" } });
+      });
+    }
     return this.get(u, id);
   }
 }

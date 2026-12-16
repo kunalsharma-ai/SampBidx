@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoun
 import { extractRfq } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
+import { NotifyService } from "../notifications/notify.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
@@ -22,7 +23,7 @@ const rfqSchema = z.object({
 
 @Controller("rfqs")
 export class RfqsController {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService) {}
 
   @RequireFeature("rfqs", "view")
   @Post("extract")
@@ -96,6 +97,7 @@ export class RfqsController {
       });
     });
     await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, duplicateOf: dup?.ref } });
+    await this.notify.send((await this.notify.workspaceAudience(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
     return r;
   }
 
@@ -123,6 +125,8 @@ export class RfqsController {
     if (b.assigneeId && !(await this.prisma.user.findFirst({ where: { id: b.assigneeId, workspaceId: ws.id, status: "ACTIVE" } }))) throw new BadRequestException("That person is not in the chosen workspace");
     const updated = await this.prisma.rfq.update({ where: { id }, data: { workspaceId: ws.id, assigneeId: b.assigneeId ?? null, assignedAt: new Date(), status: r.status === "NEW" || r.status === "IN_REVIEW" ? "ASSIGNED" : r.status } });
     await this.audit.log(u, "rfq.assigned", { entityType: "rfq", entityId: id, details: { workspace: ws.name, assigneeId: b.assigneeId, note: b.note } });
+    const to = b.assigneeId ? [b.assigneeId] : (await this.prisma.user.findMany({ where: { workspaceId: ws.id, status: "ACTIVE" }, select: { id: true } })).map((x) => x.id);
+    await this.notify.send(to.filter((x) => x !== u.id), { category: "rfq_assigned", type: "rfq.assigned", params: { ref: r.ref, title: r.title, workspace: ws.name }, link: `/rfqs/${id}`, tenantId: u.tenantId });
     return updated;
   }
 

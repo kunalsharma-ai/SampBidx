@@ -1,0 +1,327 @@
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import type { Request } from "express";
+import { PROVIDERS, integrationStatus, providerByKey, type ProviderKey } from "@sampbidx/core";
+import { PrismaService } from "../common/prisma.service";
+import { AuditService } from "../common/audit.service";
+import { CurrentUser, Public, RequireFeature, SuperOnly } from "../common/decorators";
+import { can, type AuthUser } from "../common/context";
+import { parse, z } from "../common/zod";
+import { decryptSecret, encryptSecret } from "../common/crypto";
+import { bidWhere } from "../common/scope";
+import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
+
+const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
+
+function webhookUrl(provider: string, slug: string) {
+  return `${process.env.PUBLIC_API_URL ?? `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api`}/hooks/${provider}/${slug}`;
+}
+
+/** Settings > Integrations. Console authorises (plan allocation), the Super Workspace configures, lower levels use what they are granted. */
+@Controller("integrations")
+export class IntegrationsController {
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: IntegrationsService) {}
+
+  private provider(u: AuthUser, key: string, level: "view" | "edit" | "full" = "view") {
+    const p = providerByKey(parse(providerKey, key));
+    if (!p) throw new NotFoundException("Unknown integration");
+    // Hidden completely when the Console has not authorised it for this organisation
+    if (u.isPlatform || !u.access[p.feature] || u.access[p.feature].state === "hidden") throw new NotFoundException("Integration not available");
+    if (!can(u, p.feature, level)) throw new ForbiddenException("Your workspace does not have this level of access to the integration");
+    return p;
+  }
+
+  private present(u: AuthUser, c: Awaited<ReturnType<IntegrationsService["conn"]>>, slug: string, key: ProviderKey) {
+    const def = providerByKey(key)!;
+    const base = {
+      provider: key, name: def.name, tagline: def.tagline, sends: def.sends, receives: def.receives,
+      status: integrationStatus(true, c), lastTestedAt: c?.lastTestedAt ?? null, lastSyncAt: c?.lastSyncAt ?? null, lastError: c?.lastError ?? null,
+      access: u.access[def.feature]?.level ?? "none", canConfigure: u.level === "super" && can(u, def.feature, "full"),
+    };
+    if (u.level !== "super") return base;
+    return {
+      ...base,
+      config: c ? { baseUrl: c.baseUrl, authType: c.authType, enabled: c.enabled, endpoints: c.endpoints, options: c.options, hasCredentials: !!c.credentialsEnc, hasWebhookSecret: !!c.webhookSecretEnc } : null,
+      endpointDefs: def.endpoints, optionDefs: def.options, webhookEvents: def.webhookEvents, webhookUrl: webhookUrl(key, slug),
+    };
+  }
+
+  @Get()
+  async list(@CurrentUser() u: AuthUser) {
+    if (u.isPlatform) throw new ForbiddenException("Console accounts manage integrations from Feature & Integration Permissions");
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
+    const out = [];
+    for (const p of PROVIDERS) {
+      const a = u.access[p.feature];
+      if (!a || a.level === "none") continue;
+      out.push(this.present(u, await this.svc.conn(t.id, p.key), t.slug, p.key));
+    }
+    return out;
+  }
+
+  @Get(":provider")
+  async get(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
+    const p = this.provider(u, key);
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
+    return this.present(u, await this.svc.conn(t.id, p.key), t.slug, p.key);
+  }
+
+  @SuperOnly()
+  @Put(":provider")
+  async save(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Body() body: unknown) {
+    const p = this.provider(u, key, "full");
+    const b = parse(z.object({
+      baseUrl: z.string().trim().url("Enter a valid URL").max(500),
+      authType: z.enum(["API_KEY", "BEARER", "BASIC"]),
+      credentials: z.object({ apiKey: z.string().max(2000).optional(), token: z.string().max(4000).optional(), username: z.string().max(200).optional(), password: z.string().max(500).optional() }).optional(),
+      endpoints: z.record(z.string(), z.string().trim().max(300).regex(/^\/[^\s]*$/, "Paths start with /")).default({}),
+      options: z.record(z.string(), z.union([z.boolean(), z.number()])).default({}),
+      enabled: z.boolean().default(true),
+    }), body);
+    await assertSafeBaseUrl(b.baseUrl);
+    const tenantId = u.tenantId as string;
+    const existing = await this.svc.conn(tenantId, p.key);
+    const endpoints = Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
+    const options = Object.fromEntries(Object.entries(b.options).filter(([k]) => p.options.some((o) => o.key === k)));
+    const credsGiven = b.credentials && Object.values(b.credentials).some(Boolean);
+    if (!credsGiven && !existing?.credentialsEnc) throw new BadRequestException({ message: "Enter the credentials the other team gave you", fields: [{ path: "credentials", message: "Required" }] });
+    const changedConn = !existing || existing.baseUrl !== b.baseUrl.replace(/\/$/, "") || existing.authType !== b.authType || credsGiven || JSON.stringify(existing.endpoints) !== JSON.stringify(endpoints);
+    const data = {
+      baseUrl: b.baseUrl.replace(/\/$/, ""), authType: b.authType, enabled: b.enabled, endpoints, options,
+      credentialsEnc: credsGiven ? encryptSecret(JSON.stringify(b.credentials)) : existing?.credentialsEnc,
+      // A changed connection must be tested again before it can be called connected
+      ...(changedConn ? { status: "CONFIGURED", lastError: null } : {}), updatedById: u.id,
+    };
+    await this.prisma.integrationConnection.upsert({ where: { tenantId_provider: { tenantId, provider: p.key } }, create: { tenantId, provider: p.key, ...data }, update: data });
+    await this.audit.log(u, existing ? "integration.updated" : "integration.configured", { entityType: "Integration", entityId: p.key, details: { baseUrl: data.baseUrl, authType: b.authType, credentialsChanged: !!credsGiven, enabled: b.enabled, options } });
+    return this.get(u, key);
+  }
+
+  /** Creates a new webhook signing secret. It is shown once; give it to the other team. */
+  @SuperOnly()
+  @Post(":provider/webhook-secret")
+  async secret(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
+    const p = this.provider(u, key, "full");
+    const tenantId = u.tenantId as string;
+    const c = await this.svc.conn(tenantId, p.key);
+    if (!c) throw new BadRequestException("Save the connection settings first");
+    const secret = `whsec_${randomBytes(24).toString("base64url")}`;
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { webhookSecretEnc: encryptSecret(secret) } });
+    await this.audit.log(u, "integration.webhook_secret_rotated", { entityType: "Integration", entityId: p.key });
+    return { secret };
+  }
+
+  @SuperOnly()
+  @Post(":provider/test")
+  async test(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
+    const p = this.provider(u, key, "full");
+    const c = await this.svc.conn(u.tenantId as string, p.key);
+    if (!c?.baseUrl) throw new BadRequestException("Save the connection settings first");
+    const r = await this.svc.test(c);
+    await this.audit.log(u, r.status === "CONNECTED" ? "integration.test_passed" : "integration.test_failed", { entityType: "Integration", entityId: p.key, details: { error: r.lastError } });
+    return this.get(u, key);
+  }
+
+  @SuperOnly()
+  @Post(":provider/disconnect")
+  async disconnect(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
+    const p = this.provider(u, key, "full");
+    const c = await this.svc.conn(u.tenantId as string, p.key);
+    if (!c) throw new NotFoundException("Not configured");
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", credentialsEnc: null, webhookSecretEnc: null, lastError: null } });
+    await this.audit.log(u, "integration.disconnected", { entityType: "Integration", entityId: p.key });
+    return this.get(u, key);
+  }
+
+  @Get(":provider/logs")
+  async logs(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Query("status") status?: string) {
+    const p = this.provider(u, key);
+    const rows = await this.prisma.integrationLog.findMany({ where: { tenantId: u.tenantId as string, provider: p.key, ...(status ? { status } : {}) }, orderBy: { createdAt: "desc" }, take: 200 });
+    // Payloads are only shown to Super Workspace administrators
+    return rows.map((r) => (u.level === "super" ? r : { ...r, payload: null }));
+  }
+
+  @Post("logs/:id/retry")
+  async retry(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const l = await this.prisma.integrationLog.findFirst({ where: { id, tenantId: u.tenantId as string } });
+    if (!l) throw new NotFoundException("Log entry not found");
+    this.provider(u, l.provider, "edit");
+    const r = await this.svc.retry(u.tenantId as string, id);
+    await this.audit.log(u, "integration.retried", { entityType: "IntegrationLog", entityId: id, details: { provider: l.provider, action: l.action } });
+    return r;
+  }
+
+  // ----- SAMPFORCE
+  @Post("sampforce/sync")
+  async sync(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    this.provider(u, "sampforce", "edit");
+    const b = parse(z.object({ what: z.array(z.enum(["rfqs", "clients", "profiles"])).min(1).default(["clients", "profiles", "rfqs"]) }), body ?? {});
+    const r = await this.svc.sampforcePull(u.tenantId as string, u.id, b.what).catch((e) => { throw new BadRequestException((e as Error).message); });
+    await this.audit.log(u, "integration.sync", { entityType: "Integration", entityId: "sampforce", details: { ...r, what: b.what } });
+    return r;
+  }
+
+  @Post("sampforce/push")
+  async push(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    this.provider(u, "sampforce", "edit");
+    const b = parse(z.object({ kind: z.enum(["client", "profile", "bid", "document"]), id: z.string() }), body);
+    if ((b.kind === "client" || b.kind === "profile") && !can(u, "clients", "view")) throw new ForbiddenException("You cannot open clients");
+    if (b.kind === "bid" || b.kind === "document") {
+      const ok = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: b.id }), select: { id: true } });
+      if (!ok) throw new NotFoundException("Bid not found");
+    }
+    const r = await this.svc.sampforcePush(u.tenantId as string, b.kind, b.id, { selling: can(u, "view_selling") }).catch((e) => { throw new BadRequestException((e as Error).message); });
+    await this.audit.log(u, "integration.push", { entityType: "Integration", entityId: "sampforce", details: b });
+    return r;
+  }
+
+  // ----- SAMPTREK
+  @Post("samptrek/push/:bidId")
+  async pushProject(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string, @Body() body: unknown) {
+    this.provider(u, "samptrek", "edit");
+    const extra = parse(z.object({ projectName: z.string().trim().max(200).optional(), description: z.string().max(5000).optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), expectedCompletion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), location: z.string().max(300).optional(), documentUrls: z.array(z.string().url().startsWith("https://")).max(20).optional() }), body ?? {});
+    const ok = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } });
+    if (!ok) throw new NotFoundException("Bid not found");
+    const r = await this.svc.samptrekPush(u.tenantId as string, bidId, { ...extra, startDate: extra.startDate || undefined, expectedCompletion: extra.expectedCompletion || undefined });
+    await this.audit.log(u, "integration.push", { entityType: "Integration", entityId: "samptrek", details: { bidId } });
+    return r;
+  }
+
+  // ----- SAMPCONNECT
+  @Post("sampconnect/link")
+  async link(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    this.provider(u, "sampconnect", "edit");
+    const b = parse(z.object({ kind: z.enum(["chat", "call"]), userIds: z.array(z.string()).min(1).max(50), reference: z.object({ type: z.enum(["bid", "rfq", "client"]), id: z.string(), label: z.string().max(200).optional() }).optional() }), body);
+    const r = await this.svc.sampconnectLink(u.tenantId as string, b.kind, u, b.userIds, b.reference).catch((e) => { throw new BadRequestException((e as Error).message); });
+    await this.audit.log(u, "integration.link_created", { entityType: "Integration", entityId: "sampconnect", details: { kind: b.kind, participants: b.userIds.length } });
+    return r;
+  }
+
+  @SuperOnly()
+  @Post("sampconnect/sync-users")
+  async syncUsers(@CurrentUser() u: AuthUser) {
+    this.provider(u, "sampconnect", "full");
+    const r = await this.svc.sampconnectSyncUsers(u.tenantId as string).catch((e) => { throw new BadRequestException((e as Error).message); });
+    await this.audit.log(u, "integration.users_synced", { entityType: "Integration", entityId: "sampconnect", details: r });
+    return r;
+  }
+}
+
+/** Projects > SAMPTREK Tracking. Read-only visibility into execution; SAMPTREK stays the system of record. */
+@RequireFeature("samptrek", "view")
+@Controller("projects")
+export class ProjectsController {
+  constructor(private prisma: PrismaService) {}
+
+  @Get()
+  async list(@CurrentUser() u: AuthUser, @Query() q: Record<string, string>) {
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { status: { in: ["won", "partially_won", "converted_to_project"] } }), select: { id: true, ref: true, title: true, awardedValue: true, currency: true, clientId: true, client: { select: { name: true } }, ownerId: true } });
+    const bm = new Map(bids.map((b) => [b.id, b]));
+    const all = await this.prisma.projectTracking.findMany({ where: { tenantId: u.tenantId as string, bidId: { in: [...bm.keys()] } }, orderBy: { updatedAt: "desc" } });
+    const from = q.from ? new Date(q.from) : null;
+    const to = q.to ? new Date(`${q.to}T23:59:59Z`) : null;
+    const term = (q.q ?? "").toLowerCase();
+    const rows = all.filter((r) => {
+      const b = bm.get(r.bidId)!;
+      if (q.clientId && b.clientId !== q.clientId) return false;
+      if (q.status && (r.projectStatus ?? (r.pushStatus === "PUSHED" ? "awaiting_update" : "pending")) !== q.status) return false;
+      if (q.payment && (r.paymentStatus ?? "unknown") !== q.payment) return false;
+      if (term && !`${r.name} ${b.ref} ${b.client.name} ${r.externalId ?? ""}`.toLowerCase().includes(term)) return false;
+      if (from && r.createdAt < from) return false;
+      if (to && r.createdAt > to) return false;
+      return true;
+    });
+    const selling = can(u, "view_selling");
+    const money = (v: unknown) => (selling ? v : null);
+    const items = rows.map((r) => ({ ...r, totalValue: money(r.totalValue), paidAmount: money(r.paidAmount), outstandingAmount: money(r.outstandingAmount), bid: { ...bm.get(r.bidId), awardedValue: money(bm.get(r.bidId)?.awardedValue) } }));
+    const pushed = all.filter((r) => r.pushStatus === "PUSHED");
+    const st = (r: (typeof all)[number]) => (r.projectStatus ?? "").toLowerCase();
+    return {
+      items,
+      clients: [...new Map(bids.map((b) => [b.clientId, { id: b.clientId, name: b.client.name }])).values()],
+      kpis: {
+        transferred: pushed.length,
+        active: pushed.filter((r) => !r.closedAt && !["completed", "closed", "on_hold", "cancelled"].includes(st(r))).length,
+        inProgress: pushed.filter((r) => ["in_progress", "fieldwork", "active"].includes(st(r)) || ((r.progress ?? 0) > 0 && (r.progress ?? 0) < 100 && !r.closedAt)).length,
+        completed: all.filter((r) => st(r) === "completed" || r.progress === 100).length,
+        closed: all.filter((r) => r.closedAt).length,
+        pending: all.filter((r) => r.pushStatus !== "PUSHED").length,
+        paymentPending: all.filter((r) => r.paymentStatus && r.paymentStatus !== "paid").length,
+        fullyPaid: all.filter((r) => r.paymentStatus === "paid").length,
+        wonNotTracked: bids.filter((b) => !all.some((r) => r.bidId === b.id)).length,
+      },
+    };
+  }
+
+  @Get(":id")
+  async get(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const t = await this.prisma.projectTracking.findFirst({ where: { id, tenantId: u.tenantId as string } });
+    if (!t) throw new NotFoundException("Project not found");
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: t.bidId }), include: { client: { select: { name: true } } } });
+    if (!bid) throw new NotFoundException("Project not found");
+    const logs = await this.prisma.integrationLog.findMany({ where: { tenantId: t.tenantId, provider: "samptrek", OR: [{ entityId: t.bidId }, { externalId: t.externalId ?? "__none__" }] }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, direction: true, action: true, status: true, message: true, createdAt: true } });
+    const selling = can(u, "view_selling");
+    return { ...t, totalValue: selling ? t.totalValue : null, paidAmount: selling ? t.paidAmount : null, outstandingAmount: selling ? t.outstandingAmount : null, bid: { id: bid.id, ref: bid.ref, title: bid.title, client: bid.client.name, status: bid.status, currency: bid.currency, awardedValue: selling ? bid.awardedValue : null }, timeline: logs };
+  }
+}
+
+/**
+ * Inbound webhooks from Sampledge applications.
+ * Signed with HMAC-SHA256 over "<timestamp>.<raw body>" using the secret shown once in SampBidX.
+ * Headers: X-Samp-Timestamp (unix seconds), X-Samp-Event-Id (unique), X-Samp-Signature: sha256=<hex>.
+ */
+@Controller("hooks")
+export class WebhooksController {
+  constructor(private prisma: PrismaService, private svc: IntegrationsService, private audit: AuditService) {}
+
+  @Public()
+  @HttpCode(200)
+  @Post(":provider/:slug")
+  async receive(@Param("provider") provider: string, @Param("slug") slug: string, @Req() req: Request & { rawBody?: Buffer }, @Headers() h: Record<string, string>) {
+    const p = providerByKey(provider);
+    const tenant = p ? await this.prisma.tenant.findUnique({ where: { slug } }) : null;
+    if (!p || !tenant) throw new NotFoundException("Unknown endpoint");
+    const c = await this.svc.conn(tenant.id, p.key);
+    if (!c?.webhookSecretEnc || !c.enabled || !(await this.svc.allocated(tenant.id, p.key))) throw new NotFoundException("Unknown endpoint");
+    const ts = Number(h["x-samp-timestamp"]);
+    const eventId = String(h["x-samp-event-id"] ?? "").slice(0, 200);
+    const sig = String(h["x-samp-signature"] ?? "").replace(/^sha256=/, "");
+    const raw = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+    if (!ts || Math.abs(Date.now() / 1000 - ts) > 300) throw new ForbiddenException("Timestamp missing or outside the 5 minute window");
+    if (!eventId) throw new BadRequestException("X-Samp-Event-Id is required");
+    const expected = createHmac("sha256", decryptSecret(c.webhookSecretEnc)).update(`${ts}.`).update(raw).digest("hex");
+    if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+      await this.svc.writeLog(c, { direction: "INBOUND", action: "webhook", status: "FAILED", message: "Invalid signature" });
+      throw new ForbiddenException("Invalid signature");
+    }
+    try {
+      await this.prisma.webhookEvent.create({ data: { tenantId: tenant.id, provider: p.key, eventId } });
+    } catch {
+      return { ok: true, duplicate: true };
+    }
+    const body = (req.body ?? {}) as { event?: string; data?: Record<string, unknown> };
+    const event = String(body.event ?? "");
+    if (!p.webhookEvents.some((e) => e.event === event)) {
+      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event || "unknown"}`, status: "SKIPPED", externalId: eventId, message: "Event type not handled" });
+      return { ok: true, ignored: true };
+    }
+    const d = body.data ?? {};
+    try {
+      let result: unknown = null;
+      if (p.key === "sampforce") {
+        result = event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, null) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), null);
+      } else if (p.key === "samptrek") {
+        result = (await this.svc.samptrekEvent(tenant.id, event, d)).id;
+      } else {
+        result = "recorded";
+      }
+      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "SUCCESS", externalId: eventId, message: String(result) });
+      return { ok: true };
+    } catch (e) {
+      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "FAILED", externalId: eventId, message: (e as Error).message, payload: body as object });
+      // Allow the sender to retry with the same event id
+      await this.prisma.webhookEvent.deleteMany({ where: { tenantId: tenant.id, provider: p.key, eventId } });
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+}
