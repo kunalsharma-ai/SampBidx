@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
 import { join } from "path";
@@ -31,7 +32,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+    if (!backgroundJobs()) return;
     this.timer = setInterval(() => this.runDue().catch((e) => this.log.warn(String(e))), 60_000);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }

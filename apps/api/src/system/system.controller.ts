@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { createHash } from "crypto";
@@ -29,7 +30,7 @@ export class ArchiveService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Archive");
   private timer: NodeJS.Timeout | null = null;
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService) {}
-  onModuleInit() { if (process.env.NODE_ENV === "test" || process.env.VITEST) return; this.timer = setInterval(() => this.daily().catch((e) => this.log.warn(String(e))), 6 * 3600_000); }
+  onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.daily().catch((e) => this.log.warn(String(e))), 6 * 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   async settings(tenantId: string): Promise<ArchiveSettings> {

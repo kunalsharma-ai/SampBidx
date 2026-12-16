@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, ForbiddenException, Contr
 import { createHash } from "crypto";
 import {
   allocateSample, applyMaster, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec,
-  countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult,
+  countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine,
 } from "@sampbidx/core";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
@@ -80,7 +80,7 @@ export class BidsController {
       ...(mine === "true" ? { ownerId: u.id } : {}),
       ...(q ? { AND: [{ OR: [{ title: { contains: q, mode: "insensitive" } }, { ref: { contains: q, mode: "insensitive" } }] }] } : {}),
     });
-    const rows = await this.prisma.bid.findMany({ where, include: { client: { select: { id: true, name: true, logoUrl: true } }, _count: { select: { countries: true } } }, orderBy: { updatedAt: "desc" }, take: 500 });
+    const rows = await this.prisma.bid.findMany({ where, select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, awardedValue: true, dueAt: true, validUntil: true, updatedAt: true, ownerId: true, revision: true, client: { select: { id: true, name: true, logoUrl: true } }, _count: { select: { countries: true } } }, orderBy: { updatedAt: "desc" }, take: 500 });
     const seeSelling = can(u, "view_selling");
     const owners = new Map((await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.ownerId))] } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     return rows.map((b) => ({
@@ -103,6 +103,7 @@ export class BidsController {
       ...b,
       quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null,
       awardedValue: can(u, "view_selling") ? b.awardedValue?.toString() ?? null : null,
+      awardLines: can(u, "view_selling") ? b.awardLines : ((b.awardLines as AwardLine[] | null) ?? null)?.map((l) => ({ ...l, quotedValue: null, awardedValue: null })) ?? null,
       owner: people.get(b.ownerId),
       pricingInput: this.presentInput(u, b.pricingInput as QuoteInput | null),
       pricingResult: this.present(u, b.pricingResult as QuoteResult | null),
@@ -472,7 +473,24 @@ export class BidsController {
   @RequireFeature("bids", "edit")
   @Post(":id/status")
   async status(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ to: z.enum(BID_STATUSES), note: z.string().max(1000).optional(), reason: z.string().trim().max(300).optional(), awardedValue: money.optional() }), body);
+    const OUT = z.object({ primary: z.string().max(40).nullable().optional(), secondary: z.array(z.string().max(40)).max(10).optional(), custom: z.string().max(300).nullable().optional(), notDisclosed: z.boolean().optional(), clientCommunication: z.string().max(4000).nullable().optional(), internalAnalysis: z.string().max(4000).nullable().optional(), competitor: z.string().max(120).nullable().optional() });
+    const LINE = z.object({ scope: z.string().trim().min(1).max(80), level: z.enum(["country", "line", "quota", "methodology"]), quotedSample: z.number().int().min(0).nullable(), awardedSample: z.number().int().min(0).nullable(), quotedValue: money.nullable(), awardedValue: money.nullable() });
+    const b = parse(z.object({ to: z.enum(BID_STATUSES), note: z.string().max(1000).optional(), reason: z.string().trim().max(300).optional(), awardedValue: money.optional(), outcome: OUT.optional(), awardLines: z.array(LINE).max(300).optional() }), body);
+    // Structured outcome (spec 52): won, partially won, lost and no-bid need a reason from the list, a custom reason, or "not disclosed".
+    const kind = ["won", "partially_won"].includes(b.to) ? "won" : b.to === "lost" ? "lost" : b.to === "no_bid" ? "no_bid" : null;
+    let outcome: Outcome | null = null;
+    if (kind && (b.outcome || kind === "won")) {
+      const input = b.outcome ?? (b.reason ? { primary: "custom", custom: b.reason } : { notDisclosed: true });
+      const r = checkOutcome(kind, input);
+      if (!r.ok) throw new BadRequestException({ message: r.errors[0].message, fields: r.errors });
+      outcome = r.outcome; b.reason = r.label;
+    }
+    if (b.awardLines?.length) {
+      if (b.to !== "partially_won" && b.to !== "won") throw new BadRequestException("Award lines are only for won or partially won bids");
+      const sum = awardSummary(b.awardLines);
+      if (sum.errors.length) throw new BadRequestException({ message: sum.errors[0], fields: sum.errors.map((m) => ({ path: "awardLines", message: m })) });
+      if (b.awardedValue === undefined) b.awardedValue = sum.awardedValue;
+    }
     const bid = await this.load(u, id);
     const from = bid.status as BidStatus;
     const unschedule = from === "scheduled" && b.to === "approved";
@@ -486,7 +504,7 @@ export class BidsController {
     if (["lost", "no_bid", "cancelled"].includes(b.to) && !b.reason) throw new BadRequestException({ message: "Give a reason", fields: [{ path: "reason", message: "Required" }] });
     if (["won", "partially_won"].includes(b.to) && b.awardedValue === undefined) throw new BadRequestException({ message: "Enter the awarded value", fields: [{ path: "awardedValue", message: "Required" }] });
     await this.prisma.$transaction(async (tx) => {
-      await tx.bid.update({ where: { id }, data: { status: b.to, outcomeReason: b.reason ?? bid.outcomeReason, awardedValue: b.awardedValue ?? undefined, revision: b.to === "revised" ? { increment: 1 } : undefined } });
+      await tx.bid.update({ where: { id }, data: { status: b.to, outcomeReason: b.reason ?? bid.outcomeReason, outcome: outcome ? (outcome as object) : undefined, awardLines: b.awardLines ? (b.awardLines as object[]) : undefined, awardedValue: b.awardedValue ?? undefined, revision: b.to === "revised" ? { increment: 1 } : undefined } });
       await tx.bidStatusHistory.create({ data: { bidId: id, from, to: b.to, byId: u.id, note: [b.note, b.reason, unschedule ? "Scheduled e-mails cancelled" : null].filter(Boolean).join(" — ") || null } });
       if (unschedule || ["won", "lost", "partially_won", "no_bid", "cancelled", "on_hold"].includes(b.to)) await tx.scheduledSend.updateMany({ where: { bidId: id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: `Bid moved to ${b.to.replace(/_/g, " ")}` } });
       if (bid.rfqId && ["quotation_sent", "won", "lost", "partially_won", "no_bid"].includes(b.to)) await tx.rfq.update({ where: { id: bid.rfqId }, data: { status: b.to === "no_bid" ? "NO_BID" : b.to === "quotation_sent" ? "QUOTED" : "CLOSED" } });

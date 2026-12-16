@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
@@ -24,7 +25,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+    if (!backgroundJobs()) return;
     this.timer = setInterval(() => this.runDue().catch((e) => this.log.warn(String(e))), 60_000);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }

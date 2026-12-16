@@ -1,20 +1,52 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { randomUUID } from "crypto";
+import { Client } from "pg";
+import { pgUrl } from "../backup/backup";
 import { Subject, Observable, filter, map, merge, interval } from "rxjs";
 
 export interface RealtimeEvent { userId: string; type: string; data: unknown }
 
 /**
- * In-process event bus behind the server-sent events stream.
- * One API instance is assumed; with several instances put Redis pub/sub behind publish().
+ * Event bus behind the server-sent events stream.
+ * One instance: in-process. Several instances: set REALTIME_BUS=postgres and events are shared through
+ * PostgreSQL LISTEN/NOTIFY, so a notification raised on one instance reaches a person connected to another.
  */
 @Injectable()
-export class EventsService {
+export class EventsService implements OnModuleInit, OnModuleDestroy {
+  private log = new Logger("Events");
   private bus = new Subject<RealtimeEvent>();
   /** userId -> number of open streams */
   private online = new Map<string, number>();
+  private pg: Client | null = null;
+  private readonly instance = randomUUID();
+  private static CHANNEL = "sampbidx_events";
+
+  async onModuleInit() {
+    if (process.env.REALTIME_BUS !== "postgres") return;
+    this.pg = new Client({ connectionString: pgUrl() });
+    this.pg.on("error", (e) => this.log.warn(`Realtime bus: ${e.message}`));
+    this.pg.on("notification", (m) => {
+      try {
+        const e = JSON.parse(m.payload ?? "{}") as RealtimeEvent & { from: string };
+        if (e.from !== this.instance) this.bus.next({ userId: e.userId, type: e.type, data: e.data });
+      } catch { /* ignore malformed */ }
+    });
+    await this.pg.connect();
+    await this.pg.query(`LISTEN ${EventsService.CHANNEL}`);
+    this.log.log("Realtime events shared through PostgreSQL");
+  }
+  async onModuleDestroy() { await this.pg?.end().catch(() => undefined); }
 
   publish(userIds: string[] | string, type: string, data: unknown) {
-    for (const userId of Array.isArray(userIds) ? userIds : [userIds]) this.bus.next({ userId, type, data });
+    for (const userId of Array.isArray(userIds) ? userIds : [userIds]) {
+      this.bus.next({ userId, type, data });
+      if (this.pg) {
+        const payload = JSON.stringify({ from: this.instance, userId, type, data });
+        // NOTIFY payloads are limited to 8000 bytes; larger events are sent as a "refresh" hint.
+        const safe = payload.length < 7900 ? payload : JSON.stringify({ from: this.instance, userId, type: "refresh", data: { type } });
+        this.pg.query("SELECT pg_notify($1, $2)", [EventsService.CHANNEL, safe]).catch((e) => this.log.warn(String(e)));
+      }
+    }
   }
 
   stream(userId: string, onOpen: () => void, onClose: () => void): Observable<{ type: string; data: string }> {

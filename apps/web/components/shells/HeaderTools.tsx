@@ -1,4 +1,5 @@
 "use client";
+import { Tour } from "@/components/features/Tour";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -218,7 +219,8 @@ export function NotificationBell({ level }: { level: Level }) {
 
 export function HeaderTools({ level }: { level: Level }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2" data-tour="tools">
+      <Tour level={level} />
       <ThemeMenu />
       <LanguageMenu />
       <NotificationBell level={level} />

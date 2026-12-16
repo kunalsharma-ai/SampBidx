@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { Crown, FileStack, Inbox, Plus, Trophy, Users, Wallet } from "lucide-react";
 import { Button, Skeleton, Stagger } from "@/components/ui";
 import { AreaTrend, Donut, IsoBars, Ring } from "@/components/charts";
+import { Recommendations, WidgetBoard, recommend } from "@/components/features/WidgetBoard";
 import { Dash, Deadlines, Feed, Kpi, Panel, firstMoney, monthLabel } from "@/components/features/DashboardBits";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
@@ -46,7 +47,9 @@ export default function SuperHome() {
           </div>
         </div>
       </motion.section>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <WidgetBoard level="super" widgets={[
+        { id: "kpis", title: "Key figures", span: "full", node: (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Kpi label="Open RFQs" value={d.rfqs.awaitingQuotation} icon={<Inbox className="size-4" />} sub={`${d.rfqs.new} new, ${d.rfqs.inProgress} in progress`} tone="#6d4aff" href="/super/rfqs" />
         <Kpi label="Active bids" value={d.bids.active} icon={<FileStack className="size-4" />} sub={`${d.bids.awaitingApproval} waiting for approval`} tone="#ff5c8a" href="/super/bids" />
         <Kpi label="Win rate" value={d.bids.winRate ?? 0} decimals={1} suffix="%" icon={<Trophy className="size-4" />} sub={d.bids.winRate === null ? "No decided bids yet" : `${d.bids.won + d.bids.partiallyWon} won, ${d.bids.lost} lost`} tone="#10b981" />
@@ -54,21 +57,30 @@ export default function SuperHome() {
           : <Kpi label="Pipeline" value={pipeline?.val ?? 0} prefix={pipeline ? `${pipeline.cur} ` : ""} icon={<Wallet className="size-4" />} sub={d.values ? (pipeline?.more ? (conv && conv.missing.length ? `+${pipeline.more} other currencies. Rate missing: ${conv.missing.join(", ")}` : `+${pipeline.more} other currencies`) : "Open and submitted quotations") : "Prices hidden for you"} tone="#ffb020" />}
         <Kpi label="Team" value={d.team.managers + d.team.executives} icon={<Users className="size-4" />} sub={`${d.team.managers} in manager and ${d.team.executives} in executive workspaces`} tone="#22c1ee" href="/super/people" />
       </div>
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Panel title="Bids over the last six months" className="lg:col-span-2"><AreaTrend series={[d.monthly.map((m) => m.created), d.monthly.map((m) => m.won), d.monthly.map((m) => m.lost)]} names={["Created", "Won", "Lost"]} labels={d.monthly.map((m) => monthLabel(m.month))} colors={["#6d4aff", "#10b981", "#ff5c8a"]} height={230} /></Panel>
-        <Panel title="Bids by stage">{d.statusCounts.length ? <div className="flex flex-col items-center gap-4"><Donut data={d.statusCounts.map((s, i) => ({ label: s.label, value: s.count, color: DONUT[i % DONUT.length] }))} center={<div className="text-center"><div className="text-2xl font-extrabold">{d.bids.total}</div><div className="text-xs muted">bids</div></div>} /><div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">{d.statusCounts.map((s, i) => <span key={s.status} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: DONUT[i % DONUT.length] }} />{s.label} {s.count}</span>)}</div></div> : <p className="text-sm muted">No bids yet.</p>}</Panel>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Panel title={<span className="flex items-center gap-2"><Crown className="size-4 text-(--accent)" />Workspace performance</span>} className="lg:col-span-2" action={<Link href="/super/workspaces" className="text-xs font-semibold text-(--accent)">Manage</Link>}>
+        ) },
+        { id: "recs", title: "Recommended next steps", span: "full", node: <Recommendations items={recommend(d, "/super")} /> },
+        { id: "trend", title: "Bids over the last six months", span: "wide", node: (
+          <Panel title="Bids over the last six months"><AreaTrend series={[d.monthly.map((m) => m.created), d.monthly.map((m) => m.won), d.monthly.map((m) => m.lost)]} names={["Created", "Won", "Lost"]} labels={d.monthly.map((m) => monthLabel(m.month))} colors={["#6d4aff", "#10b981", "#ff5c8a"]} height={230} /></Panel>
+        ) },
+        { id: "stages", title: "Bids by stage", span: "third", node: (
+          <Panel title="Bids by stage">{d.statusCounts.length ? <div className="flex flex-col items-center gap-4"><Donut data={d.statusCounts.map((s, i) => ({ label: s.label, value: s.count, color: DONUT[i % DONUT.length] }))} center={<div className="text-center"><div className="text-2xl font-extrabold">{d.bids.total}</div><div className="text-xs muted">bids</div></div>} /><div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">{d.statusCounts.map((s, i) => <span key={s.status} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: DONUT[i % DONUT.length] }} />{s.label} {s.count}</span>)}</div></div> : <p className="text-sm muted">No bids yet.</p>}</Panel>
+        ) },
+        { id: "workspaces", title: "Workspace performance", span: "wide", node: (
+          <Panel title={<span className="flex items-center gap-2"><Crown className="size-4 text-(--accent)" />Workspace performance</span>} action={<Link href="/super/workspaces" className="text-xs font-semibold text-(--accent)">Manage</Link>}>
           {d.workspacePerformance.length ? <IsoBars data={d.workspacePerformance.map((w) => ({ label: w.name, value: w.bids }))} palette={["#6d4aff", "#ff5c8a", "#22c1ee", "#ffb020", "#10b981", "#a855f7"]} /> : <p className="text-sm muted">Create Bid Manager and Bid Executive workspaces to see how each performs.</p>}
           {d.workspacePerformance.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">{d.workspacePerformance.map((w) => <div key={w.id} className="rounded-xl bg-(--surface-2) px-3 py-2"><div className="truncate font-semibold">{w.name}</div><div className="muted">{w.users} people · {w.rfqs} RFQs · {w.bids} bids · {w.won} won</div></div>)}</div>}
         </Panel>
-        <Panel title="Deadlines, next 14 days"><Deadlines items={d.deadlines} base="/super" /></Panel>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Recent bid activity"><Feed items={d.recentActivity} base="/super" /></Panel>
-        <Panel title="Top clients">{d.topClients.length ? <ul className="space-y-2">{d.topClients.map((c) => <li key={c.id} className="flex items-center gap-3 text-sm"><span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#6d4aff,#ff5c8a)] text-xs font-bold text-white">{c.name[0]}</span><span className="flex-1 font-semibold">{c.name}</span><span className="muted">{c.bids} bids · {c.won} won</span></li>)}</ul> : <p className="text-sm muted">No client bids yet.</p>}</Panel>
-      </div>
+        ) },
+        { id: "deadlines", title: "Deadlines, next 14 days", span: "third", node: (
+          <Panel title="Deadlines, next 14 days"><Deadlines items={d.deadlines} base="/super" /></Panel>
+        ) },
+        { id: "activity", title: "Recent bid activity", span: "half", node: (
+          <Panel title="Recent bid activity"><Feed items={d.recentActivity} base="/super" /></Panel>
+        ) },
+        { id: "clients", title: "Top clients", span: "half", node: (
+          <Panel title="Top clients">{d.topClients.length ? <ul className="space-y-2">{d.topClients.map((c) => <li key={c.id} className="flex items-center gap-3 text-sm"><span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#6d4aff,#ff5c8a)] text-xs font-bold text-white">{c.name[0]}</span><span className="flex-1 font-semibold">{c.name}</span><span className="muted">{c.bids} bids · {c.won} won</span></li>)}</ul> : <p className="text-sm muted">No client bids yet.</p>}</Panel>
+        ) },
+      ]} />
     </Stagger>
   );
 }

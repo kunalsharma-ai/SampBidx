@@ -44,7 +44,8 @@ export const NOTIFICATION_CATEGORIES = [
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
-export interface NotificationPrefs { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: NotificationCategory[] }
+export interface QuietHours { enabled: boolean; start: string; end: string; timeZone: string; allowUrgent: boolean }
+export interface NotificationPrefs { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: NotificationCategory[]; quiet: QuietHours }
 
 export interface UserPreferences {
   theme: string;
@@ -53,6 +54,8 @@ export interface UserPreferences {
   custom?: CustomColors;
   language: LanguageCode;
   notifications: NotificationPrefs;
+  /** Saved dashboard layout per workspace level: widget order and hidden widgets. */
+  dashboard?: Record<string, { order: string[]; hidden: string[] }>;
   density: "comfortable" | "compact";
   animation: "full" | "subtle" | "off";
   highContrast: boolean;
@@ -60,7 +63,8 @@ export interface UserPreferences {
   fontScale: number;
 }
 
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { inApp: true, email: false, sound: true, frequency: "instant", muted: [] };
+export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, start: "21:00", end: "08:00", timeZone: "UTC", allowUrgent: true };
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { inApp: true, email: false, sound: true, frequency: "instant", muted: [], quiet: DEFAULT_QUIET_HOURS };
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: DEFAULT_THEME, colorMode: "system", language: "en", notifications: DEFAULT_NOTIFICATION_PREFS,
   density: "comfortable", animation: "full", highContrast: false, experience: "guided", fontScale: 1,
@@ -80,8 +84,20 @@ export function contrastRatio(a: string, b: string) {
 /** Black or white, whichever reads better on the given colour. */
 export const inkFor = (hex: string) => (contrastRatio(hex, "#ffffff") >= contrastRatio(hex, "#111111") ? "#ffffff" : "#111111");
 
+const validTimeZone = (tz: string) => { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return tz.length < 60; } catch { return false; } };
+
+/** True when `now` falls inside the person's quiet hours (handles windows that cross midnight). */
+export function inQuietHours(q: QuietHours, now = new Date()): boolean {
+  if (!q.enabled) return false;
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: q.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const hm = Number(parts.find((p) => p.type === "hour")!.value) * 60 + Number(parts.find((p) => p.type === "minute")!.value);
+  const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+  const a = m(q.start), b = m(q.end);
+  return a === b ? false : a < b ? hm >= a && hm < b : hm >= a || hm < b;
+}
+
 export function sanitizePreferences(input: Partial<UserPreferences>): UserPreferences {
-  const p: UserPreferences = { ...DEFAULT_PREFERENCES, notifications: { ...DEFAULT_NOTIFICATION_PREFS } };
+  const p: UserPreferences = { ...DEFAULT_PREFERENCES, notifications: { ...DEFAULT_NOTIFICATION_PREFS, quiet: { ...DEFAULT_QUIET_HOURS } } };
   if (input.theme && PALETTES.some((th) => th.key === input.theme)) p.theme = input.theme;
   if (input.colorMode && ["light", "dark", "system"].includes(input.colorMode)) p.colorMode = input.colorMode;
   if (input.accent && HEX.test(input.accent)) p.accent = input.accent;
@@ -97,7 +113,26 @@ export function sanitizePreferences(input: Partial<UserPreferences>): UserPrefer
     if (typeof n.email === "boolean") p.notifications.email = n.email;
     if (typeof n.sound === "boolean") p.notifications.sound = n.sound;
     if (n.frequency === "instant" || n.frequency === "daily") p.notifications.frequency = n.frequency;
+    const q = n.quiet as Partial<QuietHours> | undefined;
+    if (q && typeof q === "object") {
+      const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (typeof q.enabled === "boolean") p.notifications.quiet.enabled = q.enabled;
+      if (typeof q.allowUrgent === "boolean") p.notifications.quiet.allowUrgent = q.allowUrgent;
+      if (typeof q.start === "string" && HM.test(q.start)) p.notifications.quiet.start = q.start;
+      if (typeof q.end === "string" && HM.test(q.end)) p.notifications.quiet.end = q.end;
+      if (typeof q.timeZone === "string" && validTimeZone(q.timeZone)) p.notifications.quiet.timeZone = q.timeZone;
+    }
     if (Array.isArray(n.muted)) p.notifications.muted = n.muted.filter((m): m is NotificationCategory => (NOTIFICATION_CATEGORIES as readonly string[]).includes(m as string));
+  }
+  const dl = (input as { dashboard?: unknown }).dashboard;
+  if (dl && typeof dl === "object") {
+    const clean: Record<string, { order: string[]; hidden: string[] }> = {};
+    for (const [lvl, v] of Object.entries(dl as Record<string, { order?: unknown; hidden?: unknown }>).slice(0, 4)) {
+      if (!["super", "manager", "executive", "console"].includes(lvl) || !v || typeof v !== "object") continue;
+      const ids = (x: unknown) => (Array.isArray(x) ? x.filter((i): i is string => typeof i === "string" && /^[a-z0-9_-]{1,40}$/.test(i)).slice(0, 40) : []);
+      clean[lvl] = { order: ids(v.order), hidden: ids(v.hidden) };
+    }
+    p.dashboard = clean;
   }
   if (input.density && ["comfortable", "compact"].includes(input.density)) p.density = input.density;
   if (input.animation && ["full", "subtle", "off"].includes(input.animation)) p.animation = input.animation;

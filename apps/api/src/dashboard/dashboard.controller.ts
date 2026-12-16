@@ -17,13 +17,23 @@ const OPEN_RFQ = ["NEW", "IN_REVIEW", "ASSIGNED", "IN_PROGRESS"];
 export class DashboardController {
   constructor(private prisma: PrismaService, private catalog: CatalogService, private fx: FxService) {}
 
+  /** Sums gross profit per currency in the database, so large pricing documents are not loaded (performance, spec 77). */
+  private async expectedProfit(ids: string[]) {
+    if (!ids.length) return {};
+    const rows = await this.prisma.$queryRaw<{ currency: string; total: string | null }[]>`
+      SELECT currency, sum(("pricingResult"->'internal'->>'grossProfit')::numeric)::text AS total
+      FROM "Bid" WHERE id = ANY(${ids}::text[]) AND "pricingResult"->'internal'->>'grossProfit' IS NOT NULL GROUP BY currency`;
+    return Object.fromEntries(rows.filter((r) => r.total !== null).map((r) => [r.currency, Number(r.total).toFixed(2)]));
+  }
+
   @RequireFeature("dashboard", "view")
   @Get()
   async dashboard(@CurrentUser() u: AuthUser) {
     const now = new Date();
     const in14 = new Date(Date.now() + 14 * 86400_000);
+    const scopeWhere = await bidWhere(this.prisma, u, { archivedAt: null });
     const [bids, rfqs] = await Promise.all([
-      this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, awardedValue: true, pricingResult: true, dueAt: true, createdAt: true, updatedAt: true, ownerId: true, workspaceId: true, client: { select: { id: true, name: true } } } }),
+      this.prisma.bid.findMany({ where: scopeWhere, select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, awardedValue: true, dueAt: true, createdAt: true, updatedAt: true, ownerId: true, workspaceId: true, client: { select: { id: true, name: true } } } }),
       this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, priority: true, dueAt: true, createdAt: true, assigneeId: true, workspaceId: true } }),
     ]);
     const seeSelling = can(u, "view_selling");
@@ -72,7 +82,7 @@ export class DashboardController {
       ...bids.filter((b) => b.dueAt && OPEN_BID.includes(b.status) && b.dueAt <= in14).map((b) => ({ kind: "bid", id: b.id, ref: b.ref, title: b.title, dueAt: b.dueAt!, overdue: b.dueAt! < now })),
     ].sort((a, b) => +a.dueAt - +b.dueAt).slice(0, 12);
 
-    const history = await this.prisma.bidStatusHistory.findMany({ where: { bidId: { in: bids.map((b) => b.id) } }, orderBy: { at: "desc" }, take: 15, include: { bid: { select: { ref: true, title: true } } } });
+    const history = await this.prisma.bidStatusHistory.findMany({ where: { bid: scopeWhere }, orderBy: { at: "desc" }, take: 15, include: { bid: { select: { ref: true, title: true } } } });
     const people = new Map((await this.prisma.user.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true, workspaceId: true, title: true } })).map((p) => [p.id, p]));
 
     const base = {
@@ -102,7 +112,7 @@ export class DashboardController {
         quoted: sumBy(bids.filter((b) => !["draft", "cancelled", "no_bid"].includes(b.status)), (b) => b.quotedValue),
         pipeline: sumBy(bids.filter((b) => [...OPEN_BID, ...SUBMITTED].includes(b.status)), (b) => b.quotedValue),
         awarded: sumBy(bids, (b) => b.awardedValue),
-        expectedProfit: seeMargins ? sumBy(bids.filter((b) => [...OPEN_BID, ...SUBMITTED].includes(b.status)), (b) => (b.pricingResult as QuoteResult | null)?.internal?.grossProfit ?? null) : null,
+        expectedProfit: seeMargins ? await this.expectedProfit(bids.filter((b) => [...OPEN_BID, ...SUBMITTED].includes(b.status)).map((b) => b.id)) : null,
       } : null,
       statusCounts, categories, monthly: months,
       topClients: [...clientMap.values()].sort((a, b) => b.bids - a.bids).slice(0, 6),

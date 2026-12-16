@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
 import { NOTIFICATION_CATEGORIES } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, PageHeader, Select, Tabs, Toggle, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, PageHeader, Select, Tabs, Toggle, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -59,7 +59,7 @@ export function NotificationPrefs() {
   const t = useT();
   const toast = useToast();
   const { data: me, mutate } = useMe();
-  const [p, setP] = useState(me?.preferences.notifications);
+  const [p, setP] = useState(me ? { ...me.preferences.notifications, quiet: me.preferences.notifications.quiet ?? { enabled: false, start: "21:00", end: "08:00", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, allowUrgent: true } } : undefined);
   if (!me || !p) return null;
   const save = async () => {
     try { await put("/auth/preferences", { ...me.preferences, notifications: p }); await mutate(); toast({ tone: "ok", text: t("msg.saved") }); }
@@ -81,6 +81,17 @@ export function NotificationPrefs() {
           <Select value={p.frequency} onChange={(e) => setP({ ...p, frequency: e.target.value as "instant" | "daily" })}><option value="instant">{t("ntf.instant")}</option><option value="daily">{t("ntf.daily")}</option></Select>
         </Field>
       )}
+      <div className="mt-5 rounded-(--radius-sm) border p-4">
+        {row("Quiet hours", p.quiet.enabled, (v) => setP({ ...p, quiet: { ...p.quiet, enabled: v } }), "Notifications still arrive, but without sound, and e-mails wait until quiet hours end.")}
+        {p.quiet.enabled && (
+          <div className="mt-2 grid gap-3 sm:grid-cols-3">
+            <Field label="From"><Input type="time" value={p.quiet.start} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, start: e.target.value } })} /></Field>
+            <Field label="Until"><Input type="time" value={p.quiet.end} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, end: e.target.value } })} /></Field>
+            <Field label="Time zone"><Input value={p.quiet.timeZone} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, timeZone: e.target.value } })} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} /></Field>
+            <div className="sm:col-span-3">{row("Let urgent alerts through", p.quiet.allowUrgent, (v) => setP({ ...p, quiet: { ...p.quiet, allowUrgent: v } }), "Security, integration and backup failures, and urgent escalations.")}</div>
+          </div>
+        )}
+      </div>
       <div className="mt-4 text-sm font-semibold">{t("ntf.categories")}</div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {NOTIFICATION_CATEGORIES.map((c) => {

@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
 import { PrismaService } from "../common/prisma.service";
@@ -18,7 +19,7 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   constructor(private prisma: PrismaService, private smtp: SmtpService) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+    if (!backgroundJobs()) return;
     this.timer = setInterval(() => this.autoRemind().catch((e) => this.log.warn(String(e))), 60 * 60_000);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }

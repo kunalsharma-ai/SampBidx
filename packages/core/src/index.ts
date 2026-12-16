@@ -20,3 +20,7 @@ export * from "./reports";
 export * from "./followups";
 export * from "./studio";
 export * from "./fx";
+export * from "./outcomes";
+export * from "./insights";
+export * from "./escalation";
+export * from "./pageHelp";

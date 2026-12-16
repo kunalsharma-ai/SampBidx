@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { lookup } from "dns/promises";
 import { isIP } from "net";
@@ -46,7 +47,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+    if (!backgroundJobs()) return;
     this.timer = setInterval(() => { this.autoSync().catch((e) => this.log.warn(String(e))); }, 5 * 60_000);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }

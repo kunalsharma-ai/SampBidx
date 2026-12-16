@@ -3,6 +3,9 @@ import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttribu
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Loader2, X, CheckCircle2, AlertTriangle, Info } from "lucide-react";
 import { cx } from "@/lib/format";
+import { usePathname } from "next/navigation";
+import { helpForPath } from "@sampbidx/core";
+import { InfoTip } from "./InfoTip";
 
 /* ---------- Button ---------- */
 type Variant = "primary" | "ghost" | "soft" | "danger" | "outline";
@@ -175,11 +178,18 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
 }
 
 /* ---------- Page header ---------- */
+/** The page's own information icon, looked up from the route (spec 10). */
+function PageInfo() {
+  const path = usePathname();
+  const h = path ? helpForPath(path) : null;
+  return h ? <InfoTip entry={h.entry} /> : null;
+}
+
 export function PageHeader({ title, subtitle, actions, info }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; info?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight md:text-[1.75rem]">{title}{info}</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight md:text-[1.75rem]">{title}{info === undefined ? <PageInfo /> : info}</h1>
         {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

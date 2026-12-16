@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Info } from "lucide-react";
-import { HELP } from "@sampbidx/core";
+import { HELP, type HelpEntry } from "@sampbidx/core";
 
 /** The consistent ⓘ icon (spec section 10): What, Where, How, Why, Example, Permission, Impact. */
-export function InfoTip({ id, className }: { id: string; className?: string }) {
-  const h = HELP[id];
+export function InfoTip({ id, entry, className }: { id?: string; entry?: HelpEntry; className?: string }) {
+  const h = entry ?? (id ? HELP[id] : undefined);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -18,7 +18,7 @@ export function InfoTip({ id, className }: { id: string; className?: string }) {
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
   if (!h) return null;
-  const rows: [string, string][] = [["What", h.what], ["Where", h.where], ["How", h.how], ["Why", h.why], ["Example", h.example], ["Who can use it", h.permission], ["What happens", h.impact]];
+  const rows: [string, string][] = [["What", h.what], ["Where", h.where], ["How", h.how], ["Why", h.why], ["Example", h.example], ["Who can use it", h.permission], ["What happens", h.impact]].filter(([, v]) => !!v) as [string, string][];
   return (
     <span ref={ref} className={`relative inline-flex align-middle ${className ?? ""}`}>
       <button type="button" aria-label={`About ${h.title}`} aria-expanded={open} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); }}

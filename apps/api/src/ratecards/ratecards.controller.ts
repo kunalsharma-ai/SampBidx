@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
@@ -36,7 +37,7 @@ export function activeLines(c: Card): { lines: RateLine[]; version: number } | n
 export class RateCardService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   constructor(private prisma: PrismaService, private notify: NotifyService) {}
-  onModuleInit() { if (!process.env.VITEST) this.timer = setInterval(() => this.expiry().catch(() => undefined), 6 * 3600_000); }
+  onModuleInit() { if (backgroundJobs()) this.timer = setInterval(() => this.expiry().catch(() => undefined), 6 * 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   /** Expiry alerts 14 days ahead, and expired cards stop applying. */

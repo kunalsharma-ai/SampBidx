@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, Controller, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query } from "@nestjs/common";
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
@@ -34,7 +35,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   private running = new Set<string>();
   constructor(private prisma: PrismaService, private oauth: OAuthService, private followups: FollowUpsService, private notify: NotifyService, private workflows: WorkflowService, private audit: AuditService) {}
 
-  onModuleInit() { if (process.env.NODE_ENV === "test" || process.env.VITEST) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
+  onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   private async tick() {

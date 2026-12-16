@@ -2,6 +2,8 @@
  * Information icon content (spec section 10). Every important screen, field and action
  * references an entry here by id, so help text is maintained alongside the feature.
  */
+import { PAGE_HELP } from "./pageHelp";
+
 export interface HelpEntry {
   title: string;
   what: string;
@@ -327,7 +329,8 @@ export const HELP: Record<string, HelpEntry> = {
 
 export function searchHelp(q: string): { id: string; entry: HelpEntry }[] {
   const s = q.trim().toLowerCase();
-  const all = Object.entries(HELP).map(([id, entry]) => ({ id, entry }));
+  const pages = Object.entries(PAGE_HELP).filter(([, e]) => e.what).map(([k, entry]) => ({ id: `page.${k || "home"}`, entry }));
+  const all = [...Object.entries(HELP).map(([id, entry]) => ({ id, entry })), ...pages];
   if (!s) return all;
   return all.filter(({ entry }) => [entry.title, entry.what, entry.how, entry.why, entry.example].join(" ").toLowerCase().includes(s));
 }

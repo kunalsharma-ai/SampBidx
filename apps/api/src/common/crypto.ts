@@ -48,3 +48,14 @@ export function temporaryPassword(): string {
   }
   return chars.join("");
 }
+
+/** Key for database backup files: BACKUP_KEY (32 bytes, base64) if set, otherwise derived from the master key. */
+export function backupKey(): Buffer {
+  const raw = process.env.BACKUP_KEY;
+  if (raw) {
+    const k = Buffer.from(raw, "base64");
+    if (k.length !== 32) throw new Error("BACKUP_KEY must be 32 bytes, base64 encoded");
+    return k;
+  }
+  return createHash("sha256").update(Buffer.concat([Buffer.from("sampbidx-backup:"), masterKey()])).digest();
+}

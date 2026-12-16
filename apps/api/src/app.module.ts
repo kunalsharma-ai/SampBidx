@@ -9,6 +9,9 @@ import { PortalService, PortalController, PublicPortalController, ChangeOrdersCo
 import { ArchiveService, SystemController, ConsoleStorageController } from "./system/system.controller";
 import { WorkflowService, WorkflowsController } from "./workflows/workflows";
 import { FxService, FxController } from "./fx/fx";
+import { EscalationService, EscalationController } from "./escalation/escalation";
+import { BackupService, BackupController } from "./backup/backup";
+import { InsightsController } from "./insights/insights";
 import { InboxService, InboxController } from "./inbox/inbox";
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
@@ -52,10 +55,10 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
     AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
-    ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController,
+    ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
   ],
   providers: [
-    FxService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

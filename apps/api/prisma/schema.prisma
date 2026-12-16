@@ -381,6 +381,10 @@ model Bid {
   quotedValue      Decimal?  @db.Decimal(18, 4)
   awardedValue     Decimal?  @db.Decimal(18, 4)
   outcomeReason    String?
+  /// Structured outcome (spec 52): primary and secondary reason keys, custom text, not-disclosed flag, client communication, internal analysis
+  outcome          Json?
+  /// Partial award lines: scope (country, line, quota, methodology), quoted and awarded sample and value
+  awardLines       Json?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   archivedAt       DateTime?
@@ -418,6 +422,7 @@ model BidStatusHistory {
   at    DateTime @default(now())
 
   @@index([bidId])
+  @@index([at])
 }
 
 model Approval {
@@ -451,6 +456,8 @@ model Notification {
   link      String?
   readAt    DateTime?
   emailedAt DateTime?
+  /// normal, high or urgent. Urgent ignores quiet hours.
+  priority  String    @default("normal")
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
@@ -1612,4 +1619,63 @@ model ExchangeRate {
 
   @@unique([tenantId, base, currency, effectiveDate])
   @@index([tenantId, base, currency, effectiveDate])
+}
+
+/// Escalation rule set by the Super Workspace (spec 68): when something waits too long, tell more people.
+model EscalationRule {
+  id          String            @id @default(uuid())
+  tenantId    String
+  name        String
+  /// APPROVAL_WAITING, RFQ_UNASSIGNED, DEADLINE_NOT_SUBMITTED, CLIENT_NO_REPLY, VENDOR_NO_RESPONSE
+  trigger     String
+  afterHours  Int
+  /// OWNER, MANAGERS, SUPER_ADMINS or USERS
+  notify      String
+  userIds     String[]
+  priority    String            @default("high")
+  enabled     Boolean           @default(true)
+  createdById String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  events      EscalationEvent[]
+
+  @@index([tenantId, enabled])
+}
+
+/// One firing of an escalation rule for one record. Each rule fires once per record.
+model EscalationEvent {
+  id        String         @id @default(uuid())
+  ruleId    String
+  rule      EscalationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  tenantId  String
+  entityId  String
+  notified  Int
+  createdAt DateTime       @default(now())
+
+  @@unique([ruleId, entityId])
+  @@index([tenantId, createdAt])
+}
+
+/// Encrypted backup of the platform database (spec 72). Files live in BACKUP_DIR; this row is the catalogue.
+model BackupRun {
+  id          String    @id @default(uuid())
+  /// SCHEDULED or MANUAL
+  kind        String
+  /// RUNNING, OK, FAILED
+  status      String    @default("RUNNING")
+  fileName    String?
+  sizeBytes   BigInt?
+  sha256      String?
+  tables      Int?
+  rows        Int?
+  error       String?
+  verifiedAt  DateTime?
+  verifyOk    Boolean?
+  verifyNote  String?
+  startedById String?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  deletedAt   DateTime?
+
+  @@index([startedAt])
 }

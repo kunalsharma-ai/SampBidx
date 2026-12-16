@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { createHash, randomBytes } from "crypto";
@@ -426,7 +427,7 @@ export class ContractsController {
 export class ContractJobs implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   constructor(private prisma: PrismaService, private notify: NotifyService, private audit: AuditService) {}
-  onModuleInit() { if (process.env.NODE_ENV === "test" || process.env.VITEST) return; this.timer = setInterval(() => this.run().catch(() => undefined), 3600_000); }
+  onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.run().catch(() => undefined), 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   async run(now = new Date()) {
     const due = await this.prisma.contract.findMany({ where: { status: "ACTIVE", endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });

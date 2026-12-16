@@ -1,3 +1,4 @@
+import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Put } from "@nestjs/common";
 import {
   BID_STATUS_LABELS, canTransition, checkCondition, DEFAULT_SEQUENCE, localParts, validateWorkflow, WORKFLOW_ACTIONS, WORKFLOW_TRIGGERS, zonedTime,
@@ -23,7 +24,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Workflows");
   private timer: NodeJS.Timeout | null = null;
   constructor(private prisma: PrismaService, private notify: NotifyService, private docs: DocumentsService, private followups: FollowUpsService, private reports: ReportsService, private audit: AuditService) {}
-  onModuleInit() { if (process.env.NODE_ENV === "test" || process.env.VITEST) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
+  onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   /** Called by the app when something happens. Never throws into the caller. */

@@ -84,7 +84,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Currency conversion | Built | Dated exchange rates (manual or ECB daily import) convert dashboard and report totals to the reporting currency; a missing rate is shown, never guessed |
 | Awaiting partners | | Supply360 and SampleAudience show awaiting configuration |
 
-## V3 spec, section by section (checked 16 December 2026)
+## V3 spec, section by section (updated 16 December 2026, round 5)
 
 Done = built end to end. Partly = the core is built, the listed parts are not. Waiting = built on our side, needs a partner's API or key. Process = instructions to the developer, not a feature.
 
@@ -97,8 +97,8 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 7 Account setup and login | Done | |
 | 8 No-code integration centre | Done | |
 | 9 Design system and theme library | Done | |
-| 10 Information icon system | Partly | Help panels (what, where, how, why, example, permission, impact) cover the main features and the Help Center; not every single field and button has its own icon yet; no guided walkthroughs or video tutorials |
-| 11 Command centre dashboards | Partly | Role dashboards use real data; widgets cannot be dragged or saved as custom layouts; no "AI recommendations" widget |
+| 10 Information icon system | Done | Every page title has an ⓘ panel (what, where, how, why, example, who, impact), searchable in the Help Center; guided tour per workspace. Not done: video tutorials (no videos exist yet); individual fields have icons only on key settings; help panel text is in English |
+| 11 Command centre dashboards | Done | Drag-and-drop widget order and hide/show saved per person; rule-based "Recommended next steps" widget |
 | 12 Client and vendor directory and 360 view | Done | |
 | 13 SAMPFORCE CRM | Waiting | Needs a SampForce sandbox key to test live |
 | 14 Smart RFQ inbox | Done | Rule-based extraction; no OCR of scanned images |
@@ -107,7 +107,7 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 21 Product and service catalog | Done | |
 | 22 Multi-country setup | Done | |
 | 23 Sample allocation engine | Done | |
-| 24 Private proprietary AI | Partly | Extraction, matching, scoring, reply detection and recommendations are deterministic rules inside SampBidX. There are no trained models, no learning from history, no AI administration console and no local OCR |
+| 24 Private proprietary AI | Partly | Added: win-chance estimate and usual price range per country from your own past bids, unusual-price flags, and won/lost reasons suggested from client messages, all marked as estimates. Still no trained models, no AI administration console and no OCR of scanned images |
 | 25 Quotation generation | Done | |
 | 26 Client rate card intelligence | Done | |
 | 27 Shared rate cards and multi-client assignment | Done | |
@@ -122,7 +122,7 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 47 to 49 Follow-ups (client, bulk, vendor and internal) | Done | Client replies now also read from the mailbox (round 4) |
 | 50 Lifecycle | Done | |
 | 51 Client feedback and remarks | Done | |
-| 52 Won, lost and partial award intelligence | Partly | One outcome reason and awarded value per bid; no list of structured primary and secondary reasons, and partial awards are not split by country, line item or quota |
+| 52 Won, lost and partial award intelligence | Done | Main and other reasons from the spec lists, custom reason, not disclosed, competitor, client words, internal analysis; partial awards by country with quoted and awarded sample and value |
 | 53 Client portal | Done | |
 | 54 SAMPTREK project conversion | Waiting | Won bids are sent to SAMPTREK; the full handover package, PM assignment and PM acceptance steps need the SAMPTREK API |
 | 55 Change orders | Done | |
@@ -131,13 +131,13 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 58 to 63 Reporting, report library, exports, builder, schedules | Done | |
 | 64 to 66 Activity monitoring, log archiving, archive management | Done | |
 | 67 Storage and performance | Done | |
-| 68 Notifications and escalation | Partly | Bell, email and preferences are built; no escalation rules or quiet hours |
+| 68 Notifications and escalation | Done | Escalation rules (5 triggers, audiences, priority, once per record) and quiet hours per person with urgent override |
 | 69 Workflow builder | Done | |
 | 70 Sampledge ecosystem | Waiting | SAMPCONNECT, Supply360 and SampleAudience need partner APIs |
 | 71 Security architecture | Done | See docs/SECURITY.md |
-| 72 Backup and disaster recovery | Not done | Backups are left to the hosting database; no backup schedule, restore screens or recovery documentation in the app |
-| 73 to 75 Technology, database and event architecture | Done | No separate message bus: events go through the database, server-sent events and webhooks |
+| 72 Backup and disaster recovery | Done | Encrypted (AES-256-GCM) pg_dump backups, daily schedule, retention, integrity checks, restore CLI, docs/DISASTER-RECOVERY.md with RPO 24 h and RTO 2 h. Off-site copies are left to the host |
+| 73 to 75 Technology, database and event architecture | Done | Live events shared between API instances through PostgreSQL LISTEN/NOTIFY; no separate message broker |
 | 76 Navigation | Done | Left-hand menu in all four workspaces |
-| 77 Performance and scalability | Partly | Not load-tested |
-| 78 to 79 Testing and acceptance scenarios | Done | 76 core and 125 end-to-end tests |
+| 77 Performance and scalability | Done | Load-tested with 3,000 bids and 50 concurrent clients; slow queries fixed; several API instances supported. Results and limits in docs/PERFORMANCE.md |
+| 78 to 79 Testing and acceptance scenarios | Done | 85 core and 135 end-to-end tests |
 | 80 to 83 Delivery strategy, deliverables, rules | Process | Rules kept |

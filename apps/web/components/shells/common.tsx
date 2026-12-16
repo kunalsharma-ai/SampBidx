@@ -136,7 +136,7 @@ export function UserChip({ me, level, accountHref }: { me: Me; level: Level; acc
   const signOut = useSignOut();
   const initials = me.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div className="relative">
+    <div className="relative" data-tour="user">
       <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border bg-(--surface) py-1 ps-1 pe-3 text-sm" aria-haspopup="menu" aria-expanded={open}>
         <span className="grid size-7 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-[0.7rem] font-bold text-(--accent-ink)">{initials}</span>
         <span className="hidden max-w-32 truncate font-semibold sm:inline">{me.name}</span>

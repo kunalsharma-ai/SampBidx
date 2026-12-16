@@ -13,6 +13,10 @@
 | `DATABASE_URL` | PostgreSQL connection string |
 | `MASTER_KEY` | 32-byte key, base64 or hex, used to encrypt two-step secrets. Required in production. Generate one with `openssl rand -base64 32` |
 | `PORT` | API port. Default 4000 |
+| `BACKUP_DIR` | Folder for encrypted database backups. Put it on separate storage. Default `./backups` |
+| `BACKUP_KEY` | 32-byte key, base64, for backup files. If unset it is derived from `MASTER_KEY`. Keep a copy off the server |
+| `REALTIME_BUS` | Set to `postgres` when running more than one API instance, so live notifications reach everyone |
+| `BACKGROUND_JOBS` | Set to `false` on every API instance except one |
 | `WEB_ORIGIN` | Public URL of the web app. Used in sign-in links and CORS |
 | `COOKIE_SECURE` | Set to `true` behind HTTPS |
 

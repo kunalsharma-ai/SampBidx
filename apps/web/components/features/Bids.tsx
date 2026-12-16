@@ -16,6 +16,8 @@ import { ClientNegotiation, NewRequestModal } from "./Procurement";
 import { RateSuggestModal } from "./RateCards";
 import { DocumentsPanel, SmartMailer } from "./Mailer";
 import { BidRemarks } from "./FollowUps";
+import { InsightsPanel, OutcomeCard, OutcomeModal } from "./Outcome";
+import type { AwardLine } from "@sampbidx/core";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -23,7 +25,7 @@ type Line = { id?: string; label: string; component?: string; country?: string; 
 type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
 type Result = QuoteResult & { hidden?: boolean; message?: string };
 type Bid = BidRow & {
-  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null;
+  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
   approvals: { id: string; status: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
@@ -64,7 +66,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate } = useApi<Bid>(`/bids/${id}`);
-  const [tab, setTab] = useState<"countries" | "industry" | "feasibility" | "pricing" | "quotation" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history">("countries");
+  const [tab, setTab] = useState<"countries" | "industry" | "feasibility" | "pricing" | "quotation" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights">("countries");
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -94,7 +96,9 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(canUse(me, "industry_studio") ? [{ key: "industry" as const, label: "Industry fields" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(seeSelling && canUse(me, "client_portal") ? [{ key: "portal" as const, label: "Client portal" }] : []), ...(seeSelling && canUse(me, "change_orders") && ["won", "partially_won", "converted_to_project"].includes(bid.status) ? [{ key: "changes" as const, label: "Change orders" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and follow-ups" }, { key: "history", label: "History and approvals" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(canUse(me, "industry_studio") ? [{ key: "industry" as const, label: "Industry fields" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(seeSelling && canUse(me, "client_portal") ? [{ key: "portal" as const, label: "Client portal" }] : []), ...(seeSelling && canUse(me, "change_orders") && ["won", "partially_won", "converted_to_project"].includes(bid.status) ? [{ key: "changes" as const, label: "Change orders" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and follow-ups" }, { key: "insights" as const, label: "Estimates" }, { key: "history", label: "History and approvals" }]} /></div>
+      <OutcomeCard status={bid.status} currency={bid.currency} outcome={bid.outcome} reason={bid.outcomeReason} lines={bid.awardLines} />
+      {tab === "insights" && <InsightsPanel bidId={id} currency={bid.currency} />}
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
       {tab === "industry" && <BidIndustryPanel bidId={id} spec={bid.masterSpec as never} canEdit={canEdit && !bid.pricingLocked} onSaved={mutate} />}
       {tab === "feasibility" && <FeasibilityPanel bidId={id} />}
@@ -111,7 +115,8 @@ export function BidView({ base, id }: { base: string; id: string }) {
           <div className="card p-5"><div className="mb-3 font-bold">Approvals</div>{!bid.approvals.length ? <p className="text-sm muted">Not submitted for approval yet.</p> : bid.approvals.map((a) => <div key={a.id} className="mb-2 rounded-xl border p-3 text-sm"><div className="flex items-center justify-between"><StatusBadge status={a.status === "APPROVED" ? "approved" : a.status === "PENDING" ? "approval_pending" : a.status === "INVALIDATED" ? "expired" : "lost"} label={a.status.toLowerCase()} /><span className="text-xs muted">{fmtDateTime(a.createdAt)}</span></div><div className="mt-1 text-xs muted">Requested by {a.requestedBy}{a.decidedBy ? ` · decided by ${a.decidedBy}` : ""}</div>{a.comment && <div className="mt-1">{a.comment}</div>}</div>)}</div>
         </div>
       )}
-      {statusTo && <StatusModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
+      {statusTo && ["won", "partially_won", "lost"].includes(statusTo) && <OutcomeModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
+      {statusTo && !["won", "partially_won", "lost"].includes(statusTo) && <StatusModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
       {approve && <ApproveModal bid={bid} canApprove={canUse(me, "approvals", "full")} onClose={() => setApprove(false)} onDone={() => { setApprove(false); mutate(); }} />}
     </div>
   );
