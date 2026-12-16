@@ -24,7 +24,7 @@ function Remember({ value, onChange }: { value: boolean; onChange: (v: boolean) 
     <label className="flex cursor-pointer select-none items-center gap-2 text-sm">
       <input type="checkbox" className="size-4 accent-(--accent)" checked={value} onChange={(e) => onChange(e.target.checked)} />
       <span>Remember me</span>
-      <span className="text-xs muted">(30 days on this device)</span>
+      <span className="text-xs muted">30 days on this device</span>
     </label>
   );
 }

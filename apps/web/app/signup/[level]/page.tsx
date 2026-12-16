@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, BadgeCheck, Briefcase, CheckCircle2, Clock, KeyRound, ShieldCheck, Ticket, User } from "lucide-react";
-import { COUNTRIES, DIAL_CODES, LANGUAGES, REGISTRATION_FIELDS, type FieldRule, type RegistrationField } from "@sampbidx/core";
+import { COUNTRIES, DIAL_CODES, LANGUAGES, REGISTRATION_FIELDS, passwordProblems, type FieldRule, type RegistrationField } from "@sampbidx/core";
 import { Button, Field } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { cx } from "@/lib/format";
@@ -74,7 +74,11 @@ function Wizard({ levelParam }: { levelParam: string }) {
       if (f.type === "tel" && !/^[0-9 ()-]{5,20}$/.test(s)) e[f.key] = "Digits only, without the country code";
       if (f.key === "username" && !/^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])$/.test(s.toLowerCase())) e[f.key] = "3-32 lowercase letters, numbers, . _ -";
     }
-    if (g === "account") { if (!pw) e.password = "Required"; if (pw !== pw2) e.confirmPassword = "The passwords do not match"; }
+    if (g === "account") {
+      if (!pw) e.password = "Required";
+      else if (passwordProblems(pw, undefined, [String(v.email ?? "").split("@")[0], String(v.firstName ?? ""), String(v.lastName ?? "")]).length) e.password = "Choose a password that meets every rule below";
+      if (pw !== pw2) e.confirmPassword = "The passwords do not match";
+    }
     setFieldErr(e);
     return !Object.keys(e).length;
   };
@@ -217,7 +221,7 @@ function Wizard({ levelParam }: { levelParam: string }) {
             </form>
           )}
           {step === 5 && done && (
-            <div className="mx-auto mt-6 max-w-md space-y-5 text-center">
+            <div className="mx-auto mt-16 max-w-md space-y-5 text-center">
               <motion.div initial={{ scale: 0.5, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 150, damping: 11 }} className="relative mx-auto grid size-28 place-items-center">
                 <span className="absolute inset-0 animate-ping rounded-full opacity-30" style={{ background: "var(--accent)" }} />
                 <Mark size={72} animated />

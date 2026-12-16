@@ -1,4 +1,5 @@
 "use client";
+import { greetingFirstName, greetingWord } from "@sampbidx/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CalendarDays, Clock, Crown, LayoutDashboard, Sparkles, Users, X, Zap } from "lucide-react";
@@ -6,21 +7,10 @@ import { Logo } from "@/components/brand/Logo";
 import { GREET_FLAG } from "@/components/auth/forms";
 import type { Level, Me } from "@/lib/types";
 
-/** Names that are placeholders rather than a person's real name. We greet without a name instead. */
-const PLACEHOLDER = /^(platform owner|admin(istrator)?|user|owner|null|undefined|test)$/i;
+export { greetingWord } from "@sampbidx/core";
 
 export function firstName(me: Pick<Me, "name" | "email"> | undefined | null): string | null {
-  const n = (me?.name ?? "").trim();
-  if (!n || PLACEHOLDER.test(n) || n.includes("@") || n.toLowerCase() === (me?.email ?? "").toLowerCase()) return null;
-  const f = n.split(/\s+/)[0];
-  return f.length >= 1 && f.length <= 40 ? f : null;
-}
-
-export function greetingWord(hour: number): string {
-  if (hour >= 5 && hour < 12) return "Good morning";
-  if (hour >= 12 && hour < 17) return "Good afternoon";
-  if (hour >= 17 && hour < 22) return "Good evening";
-  return "Welcome back";
+  return greetingFirstName(me);
 }
 
 const ICON: Record<Level, React.ReactNode> = { console: <Zap className="size-5" />, super: <Crown className="size-5" />, manager: <Users className="size-5" />, executive: <LayoutDashboard className="size-5" /> };
@@ -62,7 +52,7 @@ export function WelcomeGreeting({ me, level, dark }: { me: Me | undefined; level
 
   const name = firstName(me);
   const d = now.current;
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone.replace("Calcutta", "Kolkata").replace("Saigon", "Ho_Chi_Minh").replace("Katmandu", "Kathmandu");
   const lang = typeof document !== "undefined" ? document.documentElement.lang || "en" : "en";
   const dateText = d.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const timeText = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
@@ -92,7 +82,8 @@ export function WelcomeGreeting({ me, level, dark }: { me: Me | undefined; level
               {ICON[level]}{PLACE[level]}
             </motion.div>
             <h1 className="text-4xl font-black leading-tight tracking-tight sm:text-5xl">
-              {headline.split(" ").map((w, i) => <span key={i} className="greet-word me-[0.25em] last:me-0" style={{ animationDelay: `${0.35 + i * 0.12}s` }}><span className={i === headline.split(" ").length - 1 && name ? "greet-glow" : undefined}>{w}</span></span>)}
+              <span className="greet-word" style={{ animationDelay: "0.35s" }}>{hello}</span>
+              {name ? <><span className="greet-word" style={{ animationDelay: "0.47s" }} aria-hidden>,&nbsp;</span><span className="greet-word" data-no-translate style={{ animationDelay: "0.59s" }}><span className="greet-glow">{name}</span>!</span></> : <span className="greet-word" style={{ animationDelay: "0.47s" }} aria-hidden>!</span>}
             </h1>
             {message && <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75 }} className="mx-auto mt-4 max-w-md text-base muted sm:text-lg">{message}</motion.p>}
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.95 }} className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold">
