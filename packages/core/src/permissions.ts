@@ -1,0 +1,177 @@
+/**
+ * Feature-inheritance permission engine (Kunal's brief section 7, spec sections 4-6).
+ *
+ *   Console Admin   -> owns the master feature library and subscription plans
+ *   Super Workspace -> receives only the features its plan (plus console overrides) allocates
+ *   Bid Manager / Bid Executive workspaces -> receive only what the Super Workspace grants them
+ *
+ * A lower level can never exceed the level above it. Switching a feature off higher up
+ * removes it below at once, because access is recomputed on every request.
+ */
+
+export type WorkspaceLevel = "super" | "manager" | "executive";
+export const ACCESS_LEVELS = ["none", "view", "edit", "full"] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+export type Visibility = "visible" | "hidden" | "locked";
+
+export const rank = (l: AccessLevel) => ACCESS_LEVELS.indexOf(l);
+export const atLeast = (have: AccessLevel, need: AccessLevel) => rank(have) >= rank(need);
+export const minLevel = (a: AccessLevel, b: AccessLevel): AccessLevel => (rank(a) <= rank(b) ? a : b);
+
+export interface FeatureDef {
+  key: string;
+  module: string;
+  name: string;
+  description: string;
+  icon: string;
+  /** Workspace levels that may ever receive this feature. */
+  levels: WorkspaceLevel[];
+  /** Highest access a manager/executive workspace may be granted. */
+  maxLevel: AccessLevel;
+  dependsOn: string[];
+  /** False for features planned in later phases: they can be allocated, and the UI says they are not live yet. */
+  implemented: boolean;
+}
+
+export const SYSTEM_MODULES: { key: string; name: string; icon: string }[] = [
+  { key: "overview", name: "Dashboards", icon: "gauge" },
+  { key: "rfq", name: "RFQ Management", icon: "inbox" },
+  { key: "bidding", name: "Bidding and Quotations", icon: "file-text" },
+  { key: "directory", name: "Clients and Vendors", icon: "building" },
+  { key: "commercial", name: "Commercial Controls", icon: "shield" },
+  { key: "team", name: "Team and Workspaces", icon: "users" },
+  { key: "insights", name: "Reports and Insights", icon: "chart" },
+  { key: "automation", name: "Automation and Integrations", icon: "zap" },
+  { key: "system", name: "Settings and Security", icon: "settings" },
+];
+
+const ALL: WorkspaceLevel[] = ["super", "manager", "executive"];
+const MGMT: WorkspaceLevel[] = ["super", "manager"];
+const f = (key: string, module: string, name: string, description: string, icon: string, levels: WorkspaceLevel[] = ALL, maxLevel: AccessLevel = "full", dependsOn: string[] = [], implemented = true): FeatureDef =>
+  ({ key, module, name, description, icon, levels, maxLevel, dependsOn, implemented });
+
+/** Built-in features. Their keys are referenced by the API; the Console can rename and re-describe them. */
+export const SYSTEM_FEATURES: FeatureDef[] = [
+  f("dashboard", "overview", "Dashboard", "Live status of RFQs, bids, deadlines and performance.", "gauge", ALL, "view"),
+  f("rfqs", "rfq", "RFQ Inbox", "Receive, extract and track client requests for quotation.", "inbox"),
+  f("rfq_assignment", "rfq", "RFQ Allocation", "Assign RFQs to Bid Executive workspaces and people.", "send", MGMT, "full", ["rfqs"]),
+  f("bids", "bidding", "Bids and Quotations", "Build bids in four categories with multi-country specifications and pricing.", "file-text", ALL, "full", ["rfqs"]),
+  f("approvals", "bidding", "Quotation Approval", "Approve, reject or return quotations before they are sent.", "check-circle", MGMT, "full", ["bids"]),
+  f("clients", "directory", "Clients", "Client companies, contacts, currency and commercial terms.", "building"),
+  f("vendors", "directory", "Vendors", "Suppliers, countries covered, methodologies and quality.", "truck"),
+  f("view_selling", "commercial", "See selling prices", "Show quotation values and selling prices.", "tag", ALL, "view"),
+  f("view_costs", "commercial", "See purchase costs", "Show vendor and internal costs. Hidden values are removed by the server.", "lock", ALL, "view"),
+  f("view_margins", "commercial", "See margins and profit", "Show gross margin, markup and profit figures.", "percent", ALL, "view"),
+  f("team_performance", "team", "Team Performance", "Workload and performance of executives.", "trending-up", MGMT, "view"),
+  f("users", "team", "User Management", "Create users, reset passwords and suspend access.", "user-plus", MGMT, "full"),
+  f("reports", "insights", "Reports", "Bid registers and performance reports with exports.", "chart", ALL, "full", [], false),
+  f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full", [], false),
+  f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors and compare quotations.", "shuffle", ALL, "full", ["vendors"], false),
+  f("mailer", "automation", "Smart Mailer", "Send approved quotations with tables and PDF.", "mail", ALL, "full", ["approvals"], false),
+  f("follow_ups", "automation", "Follow-Up Center", "Scheduled follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"], false),
+  f("integrations", "automation", "Integration Center", "No-code SampForce, Samptrek and REST integrations.", "plug", ["super"], "full", [], false),
+  f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
+  f("branding", "system", "Branding and Themes", "Workspace logo, name, theme and colours.", "palette", ["super"], "full"),
+];
+
+export const LEVEL_LABEL: Record<WorkspaceLevel, string> = { super: "Super Workspace", manager: "Bid Manager", executive: "Bid Executive" };
+
+/** A feature as the Console has configured it (database row merged with the system definition). */
+export interface ConsoleFeature extends FeatureDef {
+  enabled: boolean;
+  /** Console lock: clients still see it, with a lock, but nobody can use it. */
+  locked: boolean;
+}
+
+export interface WorkspaceGrant { level: AccessLevel; visibility: Visibility }
+export type WorkspaceGrants = Record<string, WorkspaceGrant>;
+
+export interface EffectiveFeature { key: string; level: AccessLevel; state: "active" | "locked" | "hidden" | "not_live"; reason?: string }
+
+/**
+ * Computes what one person can do with every feature.
+ * @param workspace null for Super Workspace administrators.
+ */
+export function effectiveAccess(
+  catalog: ConsoleFeature[],
+  tenantAllocation: Iterable<string>,
+  workspace: { level: Exclude<WorkspaceLevel, "super">; grants: WorkspaceGrants } | null,
+): Record<string, EffectiveFeature> {
+  const allocated = new Set(tenantAllocation);
+  const out: Record<string, EffectiveFeature> = {};
+  const byKey = new Map(catalog.map((c) => [c.key, c]));
+  const levelOf = (k: string): WorkspaceLevel => (workspace ? workspace.level : "super");
+
+  for (const feat of catalog) {
+    const k = feat.key;
+    const hidden = (reason: string): EffectiveFeature => ({ key: k, level: "none", state: "hidden", reason });
+    if (!feat.enabled) { out[k] = hidden("Switched off by the platform"); continue; }
+    if (!allocated.has(k)) { out[k] = hidden("Not included in your plan"); continue; }
+    if (!feat.levels.includes(levelOf(k))) { out[k] = hidden("Not available at this workspace level"); continue; }
+    if (feat.locked) { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by the platform" }; continue; }
+    let level: AccessLevel = "full";
+    if (workspace) {
+      const g = workspace.grants[k];
+      if (!g || g.level === "none" || g.visibility === "hidden") { out[k] = hidden("Not granted to this workspace"); continue; }
+      if (g.visibility === "locked") { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by your Super Workspace" }; continue; }
+      level = minLevel(g.level, feat.maxLevel);
+    } else {
+      level = feat.maxLevel === "view" ? "view" : "full";
+    }
+    out[k] = { key: k, level, state: feat.implemented ? "active" : "not_live" };
+  }
+  // Dependencies: a feature is unusable when something it needs is unusable.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const e of Object.values(out)) {
+      if (e.level === "none") continue;
+      const missing = (byKey.get(e.key)?.dependsOn ?? []).find((d) => !out[d] || out[d].level === "none");
+      if (missing) {
+        out[e.key] = { key: e.key, level: "none", state: "hidden", reason: `Needs ${byKey.get(missing)?.name ?? missing}` };
+        changed = true;
+      }
+    }
+  }
+  return out;
+}
+
+export interface GrantCheck { ok: boolean; problems: string[] }
+
+/** Validates grants a Super Workspace wants to give a manager or executive workspace. */
+export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">, grants: WorkspaceGrants): GrantCheck {
+  const allocated = new Set(tenantAllocation);
+  const byKey = new Map(catalog.map((c) => [c.key, c]));
+  const problems: string[] = [];
+  for (const [k, g] of Object.entries(grants)) {
+    if (!ACCESS_LEVELS.includes(g.level)) { problems.push(`${k}: unknown access level`); continue; }
+    if (!["visible", "hidden", "locked"].includes(g.visibility)) { problems.push(`${k}: unknown visibility`); continue; }
+    if (g.level === "none") continue;
+    const feat = byKey.get(k);
+    if (!feat) { problems.push(`${k}: no such feature`); continue; }
+    if (!feat.enabled) problems.push(`${feat.name} is switched off by the platform`);
+    else if (!allocated.has(k)) problems.push(`${feat.name} is not in your plan`);
+    else if (!feat.levels.includes(level)) problems.push(`${feat.name} cannot be given to ${LEVEL_LABEL[level]} workspaces`);
+    else if (rank(g.level) > rank(feat.maxLevel)) problems.push(`${feat.name} allows at most "${feat.maxLevel}" access`);
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+/** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
+export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
+  const allocated = new Set(tenantAllocation);
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view" };
+  const d = level === "manager" ? managerDefaults : execDefaults;
+  const out: WorkspaceGrants = {};
+  for (const feat of catalog) {
+    if (!feat.enabled || !allocated.has(feat.key) || !feat.levels.includes(level)) continue;
+    const want = d[feat.key];
+    if (want) out[feat.key] = { level: minLevel(want, feat.maxLevel), visibility: "visible" };
+  }
+  return out;
+}
+
+export function systemCatalog(): ConsoleFeature[] {
+  return SYSTEM_FEATURES.map((s) => ({ ...s, enabled: true, locked: false }));
+}

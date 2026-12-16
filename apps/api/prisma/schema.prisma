@@ -1,0 +1,431 @@
+// SampBidX transactional schema (spec section 74). Every tenant-owned table carries tenantId
+// and every query in the API filters on it (see src/common/tenant.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum WorkspaceType {
+  MANAGER
+  EXECUTIVE
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum CompanyType {
+  CLIENT
+  VENDOR
+  BOTH
+  PROSPECT
+  PARTNER
+}
+
+model SystemState {
+  id             Int       @id @default(1)
+  setupCompleted Boolean   @default(false)
+  setupAt        DateTime?
+  platformName   String    @default("SampBidX")
+  /// Global branding, policies, terms, privacy text (Console Admin, Global Settings)
+  settings       Json      @default("{}")
+  createdAt      DateTime  @default(now())
+}
+
+/// A client organisation. Its administrators use the Super Workspace.
+model Tenant {
+  id              String       @id @default(uuid())
+  name            String
+  slug            String       @unique
+  status          TenantStatus @default(ACTIVE)
+  planId          String?
+  plan            Plan?        @relation(fields: [planId], references: [id])
+  /// Console-level adjustments on top of the plan
+  extraFeatures   String[]
+  removedFeatures String[]
+  /// Limit overrides on top of the plan: managerWorkspaces, executiveWorkspaces, users, storageGb
+  limitOverrides  Json         @default("{}")
+  subscriptionStart DateTime   @default(now())
+  trialEndsAt     DateTime?
+  validUntil      DateTime?
+  contactName     String?
+  contactEmail    String?
+  phone           String?
+  country         String?
+  address         String?
+  taxId           String?
+  website         String?
+  branding        Json         @default("{}")
+  settings        Json         @default("{}")
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  users      User[]
+  workspaces Workspace[]
+  companies  Company[]
+  rfqs       Rfq[]
+  bids       Bid[]
+}
+
+/// Console-managed feature library. System features are referenced by key in the API.
+model FeatureModule {
+  key       String   @id
+  name      String
+  icon      String   @default("box")
+  sortOrder Int      @default(0)
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Feature {
+  key         String    @id
+  module      String
+  name        String
+  description String    @default("")
+  icon        String    @default("box")
+  levels      String[]
+  maxLevel    String    @default("full")
+  dependsOn   String[]
+  implemented Boolean   @default(false)
+  enabled     Boolean   @default(true)
+  locked      Boolean   @default(false)
+  sortOrder   Int       @default(0)
+  isSystem    Boolean   @default(false)
+  version     Int       @default(1)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Plan {
+  id              String    @id @default(uuid())
+  name            String
+  description     String    @default("")
+  price           Decimal   @db.Decimal(14, 2)
+  currency        String    @default("USD")
+  /// MONTHLY, QUARTERLY, ANNUAL or CUSTOM
+  billingCycle    String    @default("MONTHLY")
+  customCycleDays Int?
+  trialDays       Int       @default(0)
+  discountPercent Decimal   @default(0) @db.Decimal(5, 2)
+  features        String[]
+  /// managerWorkspaces, executiveWorkspaces, users, storageGb
+  limits          Json      @default("{}")
+  /// ACTIVE, INACTIVE or ARCHIVED
+  status          String    @default("ACTIVE")
+  /// Custom plan made for one client
+  forTenantId     String?
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  tenants         Tenant[]
+}
+
+/// Bid Manager or Bid Executive workspace inside a Super Workspace.
+model Workspace {
+  id        String        @id @default(uuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id])
+  type      WorkspaceType
+  name      String
+  /// Executive workspaces can report to a manager workspace
+  parentId  String?
+  parent    Workspace?    @relation("WorkspaceTree", fields: [parentId], references: [id])
+  children  Workspace[]   @relation("WorkspaceTree")
+  /// { featureKey: { level, visibility } }
+  grants    Json          @default("{}")
+  theme     String?
+  archivedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  users     User[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, type])
+}
+
+model User {
+  id                    String     @id @default(uuid())
+  tenantId              String?
+  tenant                Tenant?    @relation(fields: [tenantId], references: [id])
+  isPlatform            Boolean    @default(false)
+  platformRole          String?
+  email                 String     @unique
+  name                  String
+  passwordHash          String
+  mustChangePassword    Boolean    @default(true)
+  tempPasswordExpiresAt DateTime?
+  passwordChangedAt     DateTime?
+  status                UserStatus @default(ACTIVE)
+  failedLogins          Int        @default(0)
+  lockedUntil           DateTime?
+  mfaEnabled            Boolean    @default(false)
+  mfaSecretEnc          String?
+  mfaPendingSecretEnc   String?
+  preferences           Json       @default("{}")
+  /// SUPER_ADMIN for Super Workspace administrators, MEMBER for workspace users
+  tenantRole            String     @default("MEMBER")
+  workspaceId           String?
+  workspace             Workspace? @relation(fields: [workspaceId], references: [id])
+  title                 String?
+  createdById           String?
+  lastLoginAt           DateTime?
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  sessions Session[]
+
+  @@index([tenantId])
+}
+
+
+
+
+model Session {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  /// FULL, PASSWORD_CHANGE (temporary password used) or MFA (second step pending)
+  stage      String    @default("FULL")
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId])
+}
+
+model LoginEvent {
+  id        String   @id @default(uuid())
+  userId    String?
+  email     String
+  console   Boolean  @default(false)
+  success   Boolean
+  reason    String?
+  ip        String?
+  userAgent String?
+  at        DateTime @default(now())
+
+  @@index([userId, at])
+}
+
+/// Append-only. A database trigger (see migration) blocks UPDATE and DELETE.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  tenantId   String?
+  actorId    String?
+  actorEmail String?
+  action     String
+  entityType String?
+  entityId   String?
+  details    Json     @default("{}")
+  ip         String?
+  at         DateTime @default(now())
+
+  @@index([tenantId, at])
+  @@index([entityType, entityId])
+}
+
+model Counter {
+  tenantId String
+  name     String
+  value    Int    @default(0)
+
+  @@id([tenantId, name])
+}
+
+model Company {
+  id                String      @id @default(uuid())
+  tenantId          String
+  tenant            Tenant      @relation(fields: [tenantId], references: [id])
+  code              String
+  type              CompanyType
+  name              String
+  website           String?
+  logoUrl           String?
+  industry          String?
+  country           String?
+  region            String?
+  registeredAddress String?
+  billingAddress    String?
+  registrationNo    String?
+  taxId             String?
+  currency          String      @default("USD")
+  clientCategory    String?
+  clientGroup       String?
+  paymentTerms      String?
+  creditTerms       String?
+  salesOwnerId      String?
+  biddingOwnerId    String?
+  notes             String?
+  // Vendor capabilities
+  countriesCovered  String[]
+  methodologies     String[]
+  services          String[]
+  qualityScore      Int?
+  deliveryScore     Int?
+  riskLevel         String?
+  customFields      Json        @default("{}")
+  archivedAt        DateTime?
+  createdById       String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  contacts Contact[]
+  rfqs     Rfq[]
+  bids     Bid[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+}
+
+model Contact {
+  id          String   @id @default(uuid())
+  tenantId    String
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  designation String?
+  email       String?
+  phone       String?
+  kind        String   @default("GENERAL")
+  isPrimary   Boolean  @default(false)
+  defaultTo   Boolean  @default(false)
+  defaultCc   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, companyId])
+}
+
+model Rfq {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  ref         String
+  clientId    String?
+  client      Company?  @relation(fields: [clientId], references: [id])
+  title       String
+  source      String    @default("MANUAL")
+  sourceText  String?
+  priority    String    @default("NORMAL")
+  status      String    @default("NEW")
+  dueAt       DateTime?
+  ownerId     String?
+  workspaceId String?
+  assigneeId  String?
+  assignedAt  DateTime?
+  extracted   Json      @default("{}")
+  duplicateOf String?
+  version     Int       @default(1)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  archivedAt  DateTime?
+  bids        Bid[]
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, status])
+  @@index([tenantId, workspaceId])
+}
+
+model Bid {
+  id              String    @id @default(uuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+  ref             String
+  rfqId           String?
+  rfq             Rfq?      @relation(fields: [rfqId], references: [id])
+  clientId        String
+  client          Company   @relation(fields: [clientId], references: [id])
+  title           String
+  category        String
+  industry        String?
+  status          String    @default("draft")
+  currency        String
+  ownerId         String
+  workspaceId     String?
+  masterSpec      Json      @default("{}")
+  pricingInput    Json?
+  pricingResult   Json?
+  approvedSnapshot Json?
+  approvedAt      DateTime?
+  approvedById    String?
+  revision        Int       @default(1)
+  validUntil      DateTime?
+  dueAt           DateTime?
+  quotedValue     Decimal?  @db.Decimal(18, 4)
+  awardedValue    Decimal?  @db.Decimal(18, 4)
+  outcomeReason   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  archivedAt      DateTime?
+
+  countries BidCountry[]
+  history   BidStatusHistory[]
+  approvals Approval[]
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, status])
+  @@index([tenantId, ownerId])
+  @@index([tenantId, workspaceId])
+}
+
+model BidCountry {
+  id         String   @id @default(uuid())
+  bidId      String
+  bid        Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  country    String
+  values     Json     @default("{}")
+  overridden String[]
+  locked     Boolean  @default(false)
+
+  @@unique([bidId, country])
+}
+
+model BidStatusHistory {
+  id     String   @id @default(uuid())
+  bidId  String
+  bid    Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  from   String?
+  to     String
+  byId   String
+  note   String?
+  at     DateTime @default(now())
+
+  @@index([bidId])
+}
+
+model Approval {
+  id            String    @id @default(uuid())
+  tenantId      String
+  bidId         String
+  bid           Bid       @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  revision      Int
+  status        String    @default("PENDING")
+  requestedById String
+  decidedById   String?
+  comment       String?
+  snapshotHash  String
+  warnings      Json      @default("[]")
+  createdAt     DateTime  @default(now())
+  decidedAt     DateTime?
+
+  @@index([tenantId, status])
+}

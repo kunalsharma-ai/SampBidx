@@ -1,0 +1,172 @@
+import { Controller, Get } from "@nestjs/common";
+import Decimal from "decimal.js";
+import { BID_STATUS_LABELS, BidStatus, QuoteResult } from "@sampbidx/core";
+import { PrismaService } from "../common/prisma.service";
+import { CatalogService } from "../common/catalog.service";
+import { CurrentUser, RequireFeature } from "../common/decorators";
+import { can, type AuthUser } from "../common/context";
+import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
+
+const OPEN_BID = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "scheduled", "revised"];
+const SUBMITTED = ["quotation_sent", "awaiting_response", "negotiation"];
+const OPEN_RFQ = ["NEW", "IN_REVIEW", "ASSIGNED", "IN_PROGRESS"];
+
+/** Every figure here is computed from database records in the user's scope. */
+@Controller("dashboard")
+export class DashboardController {
+  constructor(private prisma: PrismaService, private catalog: CatalogService) {}
+
+  @RequireFeature("dashboard", "view")
+  @Get()
+  async dashboard(@CurrentUser() u: AuthUser) {
+    const now = new Date();
+    const in14 = new Date(Date.now() + 14 * 86400_000);
+    const [bids, rfqs] = await Promise.all([
+      this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, awardedValue: true, pricingResult: true, dueAt: true, createdAt: true, updatedAt: true, ownerId: true, workspaceId: true, client: { select: { id: true, name: true } } } }),
+      this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, priority: true, dueAt: true, createdAt: true, assigneeId: true, workspaceId: true } }),
+    ]);
+    const seeSelling = can(u, "view_selling");
+    const seeMargins = can(u, "view_margins");
+    const count = (s: string[]) => bids.filter((b) => s.includes(b.status)).length;
+    const won = count(["won", "converted_to_project"]);
+    const partial = count(["partially_won"]);
+    const lost = count(["lost"]);
+    const decided = won + partial + lost;
+    const sumBy = (rows: typeof bids, f: (b: (typeof bids)[number]) => unknown) => {
+      const out: Record<string, string> = {};
+      for (const b of rows) {
+        const v = f(b);
+        if (v === null || v === undefined) continue;
+        out[b.currency] = new Decimal(out[b.currency] ?? 0).add(String(v)).toFixed(2);
+      }
+      return out;
+    };
+
+    const months: { month: string; created: number; won: number; lost: number; submitted: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+      const inMonth = (x: Date) => x >= d && x < end;
+      months.push({
+        month: d.toISOString().slice(0, 7),
+        created: bids.filter((b) => inMonth(b.createdAt)).length,
+        won: bids.filter((b) => ["won", "partially_won", "converted_to_project"].includes(b.status) && inMonth(b.updatedAt)).length,
+        lost: bids.filter((b) => b.status === "lost" && inMonth(b.updatedAt)).length,
+        submitted: bids.filter((b) => SUBMITTED.includes(b.status) && inMonth(b.updatedAt)).length,
+      });
+    }
+
+    const statusCounts = Object.entries(bids.reduce<Record<string, number>>((a, b) => ((a[b.status] = (a[b.status] ?? 0) + 1), a), {})).map(([status, n]) => ({ status, label: BID_STATUS_LABELS[status as BidStatus] ?? status, count: n }));
+    const categories = ["quantitative", "qualitative", "mixed", "other"].map((c) => ({ category: c, count: bids.filter((b) => b.category === c).length, won: bids.filter((b) => b.category === c && ["won", "partially_won", "converted_to_project"].includes(b.status)).length }));
+    const clientMap = new Map<string, { id: string; name: string; bids: number; won: number }>();
+    for (const b of bids) {
+      const c = clientMap.get(b.client.id) ?? { id: b.client.id, name: b.client.name, bids: 0, won: 0 };
+      c.bids++;
+      if (["won", "partially_won", "converted_to_project"].includes(b.status)) c.won++;
+      clientMap.set(b.client.id, c);
+    }
+
+    const deadlines = [
+      ...rfqs.filter((r) => r.dueAt && OPEN_RFQ.includes(r.status) && r.dueAt <= in14).map((r) => ({ kind: "rfq", id: r.id, ref: r.ref, title: r.title, dueAt: r.dueAt!, overdue: r.dueAt! < now })),
+      ...bids.filter((b) => b.dueAt && OPEN_BID.includes(b.status) && b.dueAt <= in14).map((b) => ({ kind: "bid", id: b.id, ref: b.ref, title: b.title, dueAt: b.dueAt!, overdue: b.dueAt! < now })),
+    ].sort((a, b) => +a.dueAt - +b.dueAt).slice(0, 12);
+
+    const history = await this.prisma.bidStatusHistory.findMany({ where: { bidId: { in: bids.map((b) => b.id) } }, orderBy: { at: "desc" }, take: 15, include: { bid: { select: { ref: true, title: true } } } });
+    const people = new Map((await this.prisma.user.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true, workspaceId: true, title: true } })).map((p) => [p.id, p]));
+
+    const base = {
+      level: u.level,
+      rfqs: {
+        total: rfqs.length,
+        new: rfqs.filter((r) => r.status === "NEW").length,
+        underEvaluation: rfqs.filter((r) => ["IN_REVIEW", "ASSIGNED"].includes(r.status)).length,
+        inProgress: rfqs.filter((r) => r.status === "IN_PROGRESS").length,
+        quoted: rfqs.filter((r) => r.status === "QUOTED").length,
+        awaitingQuotation: rfqs.filter((r) => OPEN_RFQ.includes(r.status)).length,
+      },
+      bids: {
+        total: bids.length,
+        active: count(OPEN_BID),
+        drafts: count(["draft", "under_analysis", "procurement_pending"]),
+        prepared: count(["quotation_prepared"]),
+        awaitingApproval: count(["approval_pending"]),
+        approved: count(["approved", "scheduled"]),
+        submitted: count(SUBMITTED),
+        negotiation: count(["negotiation"]),
+        won, partiallyWon: partial, lost,
+        onHold: count(["on_hold"]), noBid: count(["no_bid"]), expired: count(["expired"]),
+        winRate: decided ? Math.round(((won + partial) / decided) * 1000) / 10 : null,
+      },
+      values: seeSelling ? {
+        quoted: sumBy(bids.filter((b) => !["draft", "cancelled", "no_bid"].includes(b.status)), (b) => b.quotedValue),
+        pipeline: sumBy(bids.filter((b) => [...OPEN_BID, ...SUBMITTED].includes(b.status)), (b) => b.quotedValue),
+        awarded: sumBy(bids, (b) => b.awardedValue),
+        expectedProfit: seeMargins ? sumBy(bids.filter((b) => [...OPEN_BID, ...SUBMITTED].includes(b.status)), (b) => (b.pricingResult as QuoteResult | null)?.internal?.grossProfit ?? null) : null,
+      } : null,
+      statusCounts, categories, monthly: months,
+      topClients: [...clientMap.values()].sort((a, b) => b.bids - a.bids).slice(0, 6),
+      deadlines,
+      recentActivity: history.map((h) => ({ at: h.at, ref: h.bid.ref, title: h.bid.title, bidId: h.bidId, from: h.from, to: h.to, toLabel: BID_STATUS_LABELS[h.to as BidStatus] ?? h.to, by: people.get(h.byId)?.name ?? "Someone", note: h.note })),
+    };
+
+    if (u.level === "super") {
+      const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, include: { plan: true } });
+      const workspaces = await this.prisma.workspace.findMany({ where: { tenantId: t.id, archivedAt: null }, include: { _count: { select: { users: true } } } });
+      const limits = this.catalog.limits(t);
+      const userCount = await this.prisma.user.count({ where: { tenantId: t.id, status: "ACTIVE" } });
+      const clients = await this.prisma.company.count({ where: { tenantId: t.id, type: { not: "VENDOR" }, archivedAt: null } });
+      return {
+        ...base,
+        organisation: { name: t.name, plan: t.plan?.name ?? null, validUntil: t.validUntil, status: t.status, clients },
+        capacity: {
+          managerWorkspaces: { allocated: limits.managerWorkspaces, used: workspaces.filter((w) => w.type === "MANAGER").length },
+          executiveWorkspaces: { allocated: limits.executiveWorkspaces, used: workspaces.filter((w) => w.type === "EXECUTIVE").length },
+          users: { allocated: limits.users, used: userCount },
+        },
+        team: {
+          managers: workspaces.filter((w) => w.type === "MANAGER").reduce((a, w) => a + w._count.users, 0),
+          executives: workspaces.filter((w) => w.type === "EXECUTIVE").reduce((a, w) => a + w._count.users, 0),
+        },
+        workspacePerformance: workspaces.map((w) => ({
+          id: w.id, name: w.name, type: w.type, users: w._count.users,
+          rfqs: rfqs.filter((r) => r.workspaceId === w.id).length,
+          bids: bids.filter((b) => b.workspaceId === w.id).length,
+          won: bids.filter((b) => b.workspaceId === w.id && ["won", "partially_won", "converted_to_project"].includes(b.status)).length,
+        })),
+      };
+    }
+
+    if (u.level === "manager") {
+      const scope = (await workspaceScope(this.prisma, u)) ?? [];
+      const team = [...people.values()].filter((p) => p.workspaceId && scope.includes(p.workspaceId) && p.workspaceId !== u.workspaceId);
+      return {
+        ...base,
+        teamWorkload: team.map((p) => ({
+          id: p.id, name: p.name, title: p.title,
+          openRfqs: rfqs.filter((r) => r.assigneeId === p.id && OPEN_RFQ.includes(r.status)).length,
+          activeBids: bids.filter((b) => b.ownerId === p.id && OPEN_BID.includes(b.status)).length,
+          submitted: bids.filter((b) => b.ownerId === p.id && SUBMITTED.includes(b.status)).length,
+          won: bids.filter((b) => b.ownerId === p.id && ["won", "partially_won", "converted_to_project"].includes(b.status)).length,
+        })),
+        unassignedRfqs: rfqs.filter((r) => !r.assigneeId && OPEN_RFQ.includes(r.status)).map((r) => ({ id: r.id, ref: r.ref, title: r.title, priority: r.priority, dueAt: r.dueAt })),
+        pendingApprovals: count(["approval_pending"]),
+      };
+    }
+
+    // executive
+    const mine = bids.filter((b) => b.ownerId === u.id);
+    const startToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    return {
+      ...base,
+      myWork: {
+        assignedRfqs: rfqs.filter((r) => r.assigneeId === u.id && OPEN_RFQ.includes(r.status)).map((r) => ({ id: r.id, ref: r.ref, title: r.title, priority: r.priority, dueAt: r.dueAt, status: r.status })),
+        newAssignments: rfqs.filter((r) => r.assigneeId === u.id && r.status === "ASSIGNED").length,
+        preparing: mine.filter((b) => ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised"].includes(b.status)).map((b) => ({ id: b.id, ref: b.ref, title: b.title, status: b.status, dueAt: b.dueAt })),
+        pendingQuotations: mine.filter((b) => ["quotation_prepared", "approval_pending"].includes(b.status)).length,
+        completed: mine.filter((b) => ["approved", "scheduled", ...SUBMITTED, "won", "partially_won", "lost"].includes(b.status)).length,
+        dueToday: deadlines.filter((d) => d.dueAt < new Date(startToday.getTime() + 86400_000)).length,
+        performance: { bids: mine.length, submitted: mine.filter((b) => SUBMITTED.includes(b.status)).length, won: mine.filter((b) => ["won", "partially_won", "converted_to_project"].includes(b.status)).length, lost: mine.filter((b) => b.status === "lost").length },
+      },
+    };
+  }
+}
