@@ -12,3 +12,5 @@ export * from "./extraction";
 export * from "./workspaceTheme";
 export * from "./integrations";
 export * from "./onboarding";
+export * from "./procurement";
+export * from "./rateCards";

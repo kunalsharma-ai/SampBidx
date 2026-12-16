@@ -47,31 +47,31 @@ model SystemState {
 
 /// A client organisation. Its administrators use the Super Workspace.
 model Tenant {
-  id              String       @id @default(uuid())
-  name            String
-  slug            String       @unique
-  status          TenantStatus @default(ACTIVE)
-  planId          String?
-  plan            Plan?        @relation(fields: [planId], references: [id])
+  id                String       @id @default(uuid())
+  name              String
+  slug              String       @unique
+  status            TenantStatus @default(ACTIVE)
+  planId            String?
+  plan              Plan?        @relation(fields: [planId], references: [id])
   /// Console-level adjustments on top of the plan
-  extraFeatures   String[]
-  removedFeatures String[]
+  extraFeatures     String[]
+  removedFeatures   String[]
   /// Limit overrides on top of the plan: managerWorkspaces, executiveWorkspaces, users, storageGb
-  limitOverrides  Json         @default("{}")
-  subscriptionStart DateTime   @default(now())
-  trialEndsAt     DateTime?
-  validUntil      DateTime?
-  contactName     String?
-  contactEmail    String?
-  phone           String?
-  country         String?
-  address         String?
-  taxId           String?
-  website         String?
-  branding        Json         @default("{}")
-  settings        Json         @default("{}")
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  limitOverrides    Json         @default("{}")
+  subscriptionStart DateTime     @default(now())
+  trialEndsAt       DateTime?
+  validUntil        DateTime?
+  contactName       String?
+  contactEmail      String?
+  phone             String?
+  country           String?
+  address           String?
+  taxId             String?
+  website           String?
+  branding          Json         @default("{}")
+  settings          Json         @default("{}")
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   users      User[]
   workspaces Workspace[]
@@ -112,47 +112,47 @@ model Feature {
 }
 
 model Plan {
-  id              String    @id @default(uuid())
+  id              String   @id @default(uuid())
   name            String
-  description     String    @default("")
-  price           Decimal   @db.Decimal(14, 2)
-  currency        String    @default("USD")
+  description     String   @default("")
+  price           Decimal  @db.Decimal(14, 2)
+  currency        String   @default("USD")
   /// MONTHLY, QUARTERLY, ANNUAL or CUSTOM
-  billingCycle    String    @default("MONTHLY")
+  billingCycle    String   @default("MONTHLY")
   customCycleDays Int?
-  trialDays       Int       @default(0)
-  discountPercent Decimal   @default(0) @db.Decimal(5, 2)
+  trialDays       Int      @default(0)
+  discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   features        String[]
   /// managerWorkspaces, executiveWorkspaces, users, storageGb
-  limits          Json      @default("{}")
+  limits          Json     @default("{}")
   /// ACTIVE, INACTIVE or ARCHIVED
-  status          String    @default("ACTIVE")
+  status          String   @default("ACTIVE")
   /// Custom plan made for one client
   forTenantId     String?
-  version         Int       @default(1)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
   tenants         Tenant[]
 }
 
 /// Bid Manager or Bid Executive workspace inside a Super Workspace.
 model Workspace {
-  id        String        @id @default(uuid())
-  tenantId  String
-  tenant    Tenant        @relation(fields: [tenantId], references: [id])
-  type      WorkspaceType
-  name      String
+  id         String        @id @default(uuid())
+  tenantId   String
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  type       WorkspaceType
+  name       String
   /// Executive workspaces can report to a manager workspace
-  parentId  String?
-  parent    Workspace?    @relation("WorkspaceTree", fields: [parentId], references: [id])
-  children  Workspace[]   @relation("WorkspaceTree")
+  parentId   String?
+  parent     Workspace?    @relation("WorkspaceTree", fields: [parentId], references: [id])
+  children   Workspace[]   @relation("WorkspaceTree")
   /// { featureKey: { level, visibility } }
-  grants    Json          @default("{}")
-  theme     String?
+  grants     Json          @default("{}")
+  theme      String?
   archivedAt DateTime?
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  users     User[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  users      User[]
 
   @@unique([tenantId, name])
   @@index([tenantId, type])
@@ -191,9 +191,6 @@ model User {
 
   @@index([tenantId])
 }
-
-
-
 
 model Session {
   id         String    @id @default(uuid())
@@ -322,33 +319,33 @@ model Contact {
 }
 
 model Rfq {
-  id          String    @id @default(uuid())
-  tenantId    String
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
-  ref         String
-  clientId    String?
-  client      Company?  @relation(fields: [clientId], references: [id])
-  title       String
-  source      String    @default("MANUAL")
-  sourceText  String?
-  priority    String    @default("NORMAL")
-  status      String    @default("NEW")
-  dueAt       DateTime?
-  ownerId     String?
-  workspaceId String?
-  assigneeId  String?
-  assignedAt  DateTime?
-  extracted   Json      @default("{}")
-  duplicateOf String?
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id])
+  ref            String
+  clientId       String?
+  client         Company?  @relation(fields: [clientId], references: [id])
+  title          String
+  source         String    @default("MANUAL")
+  sourceText     String?
+  priority       String    @default("NORMAL")
+  status         String    @default("NEW")
+  dueAt          DateTime?
+  ownerId        String?
+  workspaceId    String?
+  assigneeId     String?
+  assignedAt     DateTime?
+  extracted      Json      @default("{}")
+  duplicateOf    String?
   /// Set when the RFQ came from an integration such as SAMPFORCE
   externalSource String?
   externalId     String?
-  version     Int       @default(1)
-  createdById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  archivedAt  DateTime?
-  bids        Bid[]
+  version        Int       @default(1)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  archivedAt     DateTime?
+  bids           Bid[]
 
   @@unique([tenantId, ref])
   @@unique([tenantId, externalSource, externalId])
@@ -357,36 +354,36 @@ model Rfq {
 }
 
 model Bid {
-  id              String    @id @default(uuid())
-  tenantId        String
-  tenant          Tenant    @relation(fields: [tenantId], references: [id])
-  ref             String
-  rfqId           String?
-  rfq             Rfq?      @relation(fields: [rfqId], references: [id])
-  clientId        String
-  client          Company   @relation(fields: [clientId], references: [id])
-  title           String
-  category        String
-  industry        String?
-  status          String    @default("draft")
-  currency        String
-  ownerId         String
-  workspaceId     String?
-  masterSpec      Json      @default("{}")
-  pricingInput    Json?
-  pricingResult   Json?
+  id               String    @id @default(uuid())
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+  ref              String
+  rfqId            String?
+  rfq              Rfq?      @relation(fields: [rfqId], references: [id])
+  clientId         String
+  client           Company   @relation(fields: [clientId], references: [id])
+  title            String
+  category         String
+  industry         String?
+  status           String    @default("draft")
+  currency         String
+  ownerId          String
+  workspaceId      String?
+  masterSpec       Json      @default("{}")
+  pricingInput     Json?
+  pricingResult    Json?
   approvedSnapshot Json?
-  approvedAt      DateTime?
-  approvedById    String?
-  revision        Int       @default(1)
-  validUntil      DateTime?
-  dueAt           DateTime?
-  quotedValue     Decimal?  @db.Decimal(18, 4)
-  awardedValue    Decimal?  @db.Decimal(18, 4)
-  outcomeReason   String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  archivedAt      DateTime?
+  approvedAt       DateTime?
+  approvedById     String?
+  revision         Int       @default(1)
+  validUntil       DateTime?
+  dueAt            DateTime?
+  quotedValue      Decimal?  @db.Decimal(18, 4)
+  awardedValue     Decimal?  @db.Decimal(18, 4)
+  outcomeReason    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  archivedAt       DateTime?
 
   countries BidCountry[]
   history   BidStatusHistory[]
@@ -411,14 +408,14 @@ model BidCountry {
 }
 
 model BidStatusHistory {
-  id     String   @id @default(uuid())
-  bidId  String
-  bid    Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
-  from   String?
-  to     String
-  byId   String
-  note   String?
-  at     DateTime @default(now())
+  id    String   @id @default(uuid())
+  bidId String
+  bid   Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  from  String?
+  to    String
+  byId  String
+  note  String?
+  at    DateTime @default(now())
 
   @@index([bidId])
 }
@@ -440,7 +437,6 @@ model Approval {
 
   @@index([tenantId, status])
 }
-
 
 // ---------------------------------------------------------------- Round 2: communication, integrations, onboarding
 
@@ -473,73 +469,73 @@ model Announcement {
 
 /// Uploaded file. Bytes are stored in the database (size-capped) and served only through access-checked endpoints.
 model Attachment {
-  id         String   @id @default(uuid())
-  tenantId   String?
-  ownerId    String
+  id        String   @id @default(uuid())
+  tenantId  String?
+  ownerId   String
   /// support, chat, onboarding, email
-  scope      String
-  name       String
-  mime       String
-  size       Int
-  data       Bytes
-  createdAt  DateTime @default(now())
+  scope     String
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
 
   @@index([tenantId, scope])
 }
 
 model SupportTicket {
-  id          String    @id @default(uuid())
-  number      Int       @unique @default(autoincrement())
-  tenantId    String
-  subject     String
-  category    String    @default("GENERAL")
-  priority    String    @default("NORMAL")
+  id            String           @id @default(uuid())
+  number        Int              @unique @default(autoincrement())
+  tenantId      String
+  subject       String
+  category      String           @default("GENERAL")
+  priority      String           @default("NORMAL")
   /// OPEN, IN_PROGRESS, AWAITING_RESPONSE, RESOLVED, CLOSED
-  status      String    @default("OPEN")
-  createdById String
-  assigneeId  String?
-  lastMessageAt DateTime @default(now())
+  status        String           @default("OPEN")
+  createdById   String
+  assigneeId    String?
+  lastMessageAt DateTime         @default(now())
   /// Last time each side read the ticket (read receipts)
   tenantReadAt  DateTime?
   consoleReadAt DateTime?
-  resolvedAt  DateTime?
-  closedAt    DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  messages    SupportMessage[]
+  resolvedAt    DateTime?
+  closedAt      DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  messages      SupportMessage[]
 
   @@index([tenantId, status])
   @@index([status, lastMessageAt])
 }
 
 model SupportMessage {
-  id          String        @id @default(uuid())
-  ticketId    String
-  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  authorId    String
-  fromConsole Boolean
-  body        String
+  id            String        @id @default(uuid())
+  ticketId      String
+  ticket        SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId      String
+  fromConsole   Boolean
+  body          String
   attachmentIds String[]
   /// Status change notes are stored as system messages
-  system      Boolean       @default(false)
-  createdAt   DateTime      @default(now())
+  system        Boolean       @default(false)
+  createdAt     DateTime      @default(now())
 
   @@index([ticketId, createdAt])
 }
 
 /// Workspace Chat conversation: DIRECT, GROUP, PROJECT or BID
 model Conversation {
-  id        String   @id @default(uuid())
-  tenantId  String
-  kind      String
-  title     String?
-  bidId     String?
-  rfqId     String?
-  createdById String
-  lastMessageAt DateTime @default(now())
-  createdAt DateTime @default(now())
-  members   ConversationMember[]
-  messages  ChatMessage[]
+  id            String               @id @default(uuid())
+  tenantId      String
+  kind          String
+  title         String?
+  bidId         String?
+  rfqId         String?
+  createdById   String
+  lastMessageAt DateTime             @default(now())
+  createdAt     DateTime             @default(now())
+  members       ConversationMember[]
+  messages      ChatMessage[]
 
   @@index([tenantId, lastMessageAt])
   @@index([tenantId, bidId])
@@ -558,18 +554,18 @@ model ConversationMember {
 }
 
 model ChatMessage {
-  id             String       @id @default(uuid())
-  conversationId String
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  tenantId       String
-  authorId       String
-  body           String
-  replyToId      String?
+  id              String       @id @default(uuid())
+  conversationId  String
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tenantId        String
+  authorId        String
+  body            String
+  replyToId       String?
   forwardedFromId String?
-  attachmentIds  String[]
-  editedAt       DateTime?
-  deletedAt      DateTime?
-  createdAt      DateTime     @default(now())
+  attachmentIds   String[]
+  editedAt        DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime     @default(now())
 
   @@index([conversationId, createdAt])
   @@index([tenantId])
@@ -577,79 +573,79 @@ model ChatMessage {
 
 /// One SMTP configuration per tenant. Password is AES-256-GCM encrypted and never returned.
 model SmtpConfig {
-  tenantId     String   @id
-  provider     String   @default("CUSTOM")
+  tenantId     String    @id
+  provider     String    @default("CUSTOM")
   host         String
   port         Int
   /// SSL, TLS or STARTTLS
-  encryption   String   @default("STARTTLS")
-  authEnabled  Boolean  @default(true)
+  encryption   String    @default("STARTTLS")
+  authEnabled  Boolean   @default(true)
   username     String?
   passwordEnc  String?
   fromName     String
   fromEmail    String
   replyTo      String?
-  timeoutSec   Int      @default(20)
+  timeoutSec   Int       @default(20)
   /// NOT_TESTED, CONNECTED, ERROR, DISCONNECTED
-  status       String   @default("NOT_TESTED")
+  status       String    @default("NOT_TESTED")
   lastError    String?
   lastTestedAt DateTime?
   updatedById  String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
 model EmailLog {
-  id        String   @id @default(uuid())
-  tenantId  String
-  sentById  String
-  to        String[]
-  cc        String[]
-  bcc       String[]
-  subject   String
-  kind      String   @default("COMPOSED")
-  bidId     String?
+  id            String   @id @default(uuid())
+  tenantId      String
+  sentById      String
+  to            String[]
+  cc            String[]
+  bcc           String[]
+  subject       String
+  kind          String   @default("COMPOSED")
+  bidId         String?
   attachmentIds String[]
   /// SENT or FAILED
-  status    String
-  messageId String?
-  error     String?
-  createdAt DateTime @default(now())
+  status        String
+  messageId     String?
+  error         String?
+  createdAt     DateTime @default(now())
 
   @@index([tenantId, createdAt])
 }
 
 /// Connection to a Sampledge application (SAMPFORCE, SAMPTREK, SAMPCONNECT) for one tenant.
 model IntegrationConnection {
-  id             String    @id @default(uuid())
-  tenantId       String
-  provider       String
-  enabled        Boolean   @default(true)
-  baseUrl        String?
+  id               String    @id @default(uuid())
+  tenantId         String
+  provider         String
+  enabled          Boolean   @default(true)
+  baseUrl          String?
   /// API_KEY, BEARER or BASIC
-  authType       String    @default("API_KEY")
+  authType         String    @default("API_KEY")
   /// Encrypted JSON { apiKey } / { token } / { username, password }
-  credentialsEnc String?
+  credentialsEnc   String?
   /// Shared secret used to verify signed webhooks from the provider (encrypted)
   webhookSecretEnc String?
-  endpoints      Json      @default("{}")
-  options        Json      @default("{}")
+  endpoints        Json      @default("{}")
+  options          Json      @default("{}")
   /// Which lower workspaces may use this integration
-  access         Json      @default("{}")
+  access           Json      @default("{}")
   /// NOT_CONFIGURED, CONFIGURED (saved, not tested), CONNECTED (last test passed), ERROR
-  status         String    @default("NOT_CONFIGURED")
-  lastError      String?
-  lastTestedAt   DateTime?
-  lastSyncAt     DateTime?
-  updatedById    String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  status           String    @default("NOT_CONFIGURED")
+  lastError        String?
+  lastTestedAt     DateTime?
+  lastSyncAt       DateTime?
+  updatedById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@unique([tenantId, provider])
 }
 
 model IntegrationLog {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   tenantId   String
   provider   String
   /// OUTBOUND or INBOUND
@@ -662,19 +658,19 @@ model IntegrationLog {
   externalId String?
   message    String?
   payload    Json?
-  retryable  Boolean  @default(false)
+  retryable  Boolean   @default(false)
   retriedAt  DateTime?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
 
   @@index([tenantId, provider, createdAt])
 }
 
 /// Idempotency for inbound webhooks
 model WebhookEvent {
-  id        String   @id @default(uuid())
-  tenantId  String
-  provider  String
-  eventId   String
+  id         String   @id @default(uuid())
+  tenantId   String
+  provider   String
+  eventId    String
   receivedAt DateTime @default(now())
 
   @@unique([tenantId, provider, eventId])
@@ -682,35 +678,35 @@ model WebhookEvent {
 
 /// Read-only mirror of a SAMPTREK project for a won bid (visibility only).
 model ProjectTracking {
-  id            String    @id @default(uuid())
-  tenantId      String
-  bidId         String
-  externalId    String?
-  name          String
+  id                 String    @id @default(uuid())
+  tenantId           String
+  bidId              String
+  externalId         String?
+  name               String
   /// PENDING_PUSH, PUSHED, PUSH_FAILED
-  pushStatus    String    @default("PENDING_PUSH")
+  pushStatus         String    @default("PENDING_PUSH")
   /// What SampBidX sent (start date, expected completion, location, description, owner)
-  sentData      Json      @default("{}")
-  pushedAt      DateTime?
-  projectStatus String?
-  progressStatus String?
-  progress      Int?
-  startDate     DateTime?
+  sentData           Json      @default("{}")
+  pushedAt           DateTime?
+  projectStatus      String?
+  progressStatus     String?
+  progress           Int?
+  startDate          DateTime?
   expectedCompletion DateTime?
   plannedCompletion  DateTime?
   actualCompletion   DateTime?
-  paymentStatus String?
-  totalValue    Decimal?  @db.Decimal(18, 2)
-  paidAmount    Decimal?  @db.Decimal(18, 2)
-  outstandingAmount Decimal? @db.Decimal(18, 2)
-  nextPaymentDue DateTime?
-  currency      String?
-  completionStatus String?
-  closedAt      DateTime?
-  closureNote   String?
-  lastUpdateAt  DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  paymentStatus      String?
+  totalValue         Decimal?  @db.Decimal(18, 2)
+  paidAmount         Decimal?  @db.Decimal(18, 2)
+  outstandingAmount  Decimal?  @db.Decimal(18, 2)
+  nextPaymentDue     DateTime?
+  currency           String?
+  completionStatus   String?
+  closedAt           DateTime?
+  closureNote        String?
+  lastUpdateAt       DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@unique([tenantId, bidId])
   @@index([tenantId, projectStatus])
@@ -734,29 +730,234 @@ model OnboardingForm {
 }
 
 model OnboardingSubmission {
-  id           String    @id @default(uuid())
-  tenantId     String
-  kind         String
-  ref          String
+  id                   String    @id @default(uuid())
+  tenantId             String
+  kind                 String
+  ref                  String
   /// DRAFT, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED
-  status       String    @default("DRAFT")
+  status               String    @default("DRAFT")
   /// INTERNAL, LINK, API
-  source       String    @default("INTERNAL")
-  name         String
-  data         Json      @default("{}")
-  sensitiveEnc String?
-  attachmentIds String[]
+  source               String    @default("INTERNAL")
+  name                 String
+  data                 Json      @default("{}")
+  sensitiveEnc         String?
+  attachmentIds        String[]
   duplicateOfCompanyId String?
-  companyId    String?
-  reviewNote   String?
-  createdById  String?
-  reviewedById String?
-  submittedAt  DateTime?
-  reviewedAt   DateTime?
-  history      Json      @default("[]")
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  companyId            String?
+  reviewNote           String?
+  createdById          String?
+  reviewedById         String?
+  submittedAt          DateTime?
+  reviewedAt           DateTime?
+  history              Json      @default("[]")
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   @@unique([tenantId, ref])
   @@index([tenantId, kind, status])
+}
+
+// ------------------------------------------------------------------ Phase 4: procurement
+
+/// A sanitised request for quotation sent to vendors for one bid.
+model VendorRfq {
+  id            String         @id @default(uuid())
+  tenantId      String
+  ref           String
+  bidId         String
+  title         String
+  /// Sanitised brief that vendors see. The client's original RFQ stays on the bid.
+  brief         String
+  /// Per-country requirements: [{country, sampleSize, loi, ir, audience, notes}]
+  requirements  Json           @default("[]")
+  attachmentIds String[]
+  deadline      DateTime
+  /// Vendors see their price rank per country (reverse auction feedback). Prices of others are never shown.
+  rankFeedback  Boolean        @default(false)
+  status        String         @default("DRAFT")
+  createdById   String
+  sentAt        DateTime?
+  closedAt      DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  invites       VendorInvite[]
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, bidId])
+}
+
+model VendorInvite {
+  id             String        @id @default(uuid())
+  tenantId       String
+  vendorRfqId    String
+  vendorRfq      VendorRfq     @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  vendorId       String
+  email          String
+  contactName    String?
+  /// SHA-256 of the portal token. The token itself is only shown or emailed once.
+  tokenHash      String        @unique
+  /// Encrypted token so authorised staff can re-share the same link
+  tokenEnc       String
+  /// Countries this vendor is asked to quote (empty = all)
+  countries      String[]
+  status         String        @default("INVITED")
+  sentAt         DateTime      @default(now())
+  emailedAt      DateTime?
+  viewedAt       DateTime?
+  respondedAt    DateTime?
+  lastReminderAt DateTime?
+  declineReason  String?
+  createdAt      DateTime      @default(now())
+  quotes         VendorQuote[]
+
+  @@unique([vendorRfqId, vendorId])
+  @@index([tenantId, vendorId])
+}
+
+model VendorQuote {
+  id            String       @id @default(uuid())
+  tenantId      String
+  inviteId      String
+  invite        VendorInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  version       Int
+  currency      String
+  /// [{country, feasible, cpi, setupFee, note}]
+  lines         Json
+  timelineDays  Int?
+  paymentTerms  String?
+  validUntil    DateTime?
+  notes         String?
+  attachmentIds String[]
+  source        String       @default("PORTAL")
+  enteredById   String?
+  createdAt     DateTime     @default(now())
+
+  @@unique([inviteId, version])
+}
+
+/// Immutable negotiation history for vendors (VENDOR) and clients (CLIENT).
+model NegotiationEntry {
+  id              String   @id @default(uuid())
+  tenantId        String
+  scope           String
+  inviteId        String?
+  bidId           String?
+  kind            String
+  amount          Decimal? @db.Decimal(18, 4)
+  currency        String?
+  country         String?
+  note            String?
+  visibleToVendor Boolean  @default(false)
+  byUserId        String?
+  byVendor        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId, inviteId])
+  @@index([tenantId, bidId])
+}
+
+model PurchaseOrder {
+  id          String          @id @default(uuid())
+  tenantId    String
+  ref         String
+  vendorRfqId String?
+  inviteId    String?
+  vendorId    String
+  bidId       String?
+  currency    String
+  /// [{country, description, quantity, unitCost, total}]
+  lines       Json
+  total       Decimal         @db.Decimal(18, 4)
+  terms       String?
+  dueDate     DateTime?
+  status      String          @default("ISSUED")
+  issuedById  String
+  issuedAt    DateTime        @default(now())
+  acceptedAt  DateTime?
+  /// [{at, delivered, note, byVendor}]
+  deliveries  Json            @default("[]")
+  history     Json            @default("[]")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  invoices    VendorInvoice[]
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, vendorId])
+}
+
+model VendorInvoice {
+  id            String        @id @default(uuid())
+  tenantId      String
+  poId          String
+  po            PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  number        String
+  amount        Decimal       @db.Decimal(18, 4)
+  currency      String
+  attachmentIds String[]
+  status        String        @default("SUBMITTED")
+  note          String?
+  submittedAt   DateTime      @default(now())
+  decidedAt     DateTime?
+  decidedById   String?
+  paidAt        DateTime?
+  paymentRef    String?
+}
+
+// ------------------------------------------------------------------ Rate cards (client selling and vendor purchase)
+
+model RateCard {
+  id            String               @id @default(uuid())
+  tenantId      String
+  /// CLIENT (selling) or VENDOR (purchase). Never mixed.
+  kind          String
+  name          String
+  /// Vendor for VENDOR cards; owning client for individual CLIENT cards. Shared client cards use assignments.
+  companyId     String?
+  /// PROJECT, INDIVIDUAL, SHARED, GROUP or MASTER (pricing priority, spec 27.3)
+  scope         String               @default("INDIVIDUAL")
+  /// Optional bid for PROJECT scope
+  bidId         String?
+  /// How missing combinations are priced: exact, nearest, round_up, round_down, interpolate, manual
+  missingRule   String               @default("nearest")
+  /// Uploaded source document kept for reference
+  sourceFileId  String?
+  shared        Boolean              @default(false)
+  /// LOCKED (assigned clients follow the master), LINKED (follow until overridden), COPY (independent copy)
+  syncMode      String               @default("LOCKED")
+  parentId      String?
+  currency      String
+  version       Int                  @default(1)
+  status        String               @default("DRAFT")
+  validFrom     DateTime?
+  validTo       DateTime?
+  minimumCharge Decimal?             @db.Decimal(18, 4)
+  terms         String?
+  /// [{id, country, audience, component, loiMin, loiMax, irMin, irMax, minQty, maxQty, rate, unit, note}]
+  lines         Json                 @default("[]")
+  /// Previous approved versions: [{version, lines, approvedAt, approvedById}]
+  versions      Json                 @default("[]")
+  createdById   String
+  approvedById  String?
+  approvedAt    DateTime?
+  archivedAt    DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  assignments   RateCardAssignment[]
+
+  @@index([tenantId, kind])
+}
+
+model RateCardAssignment {
+  id          String   @id @default(uuid())
+  tenantId    String
+  rateCardId  String
+  rateCard    RateCard @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
+  /// Client company, or a client group name when clientGroup is set
+  clientId    String?
+  clientGroup String?
+  /// Line overrides for LINKED mode: {lineId: rate}
+  overrides   Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@unique([rateCardId, clientId])
 }

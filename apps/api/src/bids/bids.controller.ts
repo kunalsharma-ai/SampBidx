@@ -348,6 +348,42 @@ export class BidsController {
     return this.present(u, result);
   }
 
+  /** Applies selected vendor purchase costs to the pricing lines of matching countries (procurement selection). */
+  @RequireFeature("bids", "edit")
+  @Post(":id/costs")
+  async applyCosts(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    if (!can(u, "view_costs") || !can(u, "view_selling")) throw new ForbiddenException("You cannot set purchase costs");
+    const b = parse(z.object({ costs: z.array(z.object({ country: z.string().length(2), unitCost: z.string().regex(/^\d+(\.\d+)?$/), source: z.string().max(200), currency: z.string().length(3) })).min(1).max(200) }), body);
+    const bid = await this.load(u, id);
+    this.assertEditable(bid);
+    const wrong = b.costs.find((c) => c.currency !== bid.currency);
+    if (wrong) throw new BadRequestException(`The vendor quoted ${wrong.country} in ${wrong.currency} but the bid is in ${bid.currency}. Convert it or ask the vendor to quote in ${bid.currency}.`);
+    const prev = (bid.pricingInput as QuoteInput | null) ?? null;
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
+    const ts = tenant.settings as { minMarginPercent?: number; maxDiscountPercent?: number };
+    const byCountry = new Map(b.costs.map((c) => [c.country.toUpperCase(), c]));
+    const lines = [...(prev?.lines ?? [])];
+    const touched = new Set<string>();
+    for (let i = 0; i < lines.length; i++) {
+      const c = lines[i].country ? byCountry.get(lines[i].country as string) : undefined;
+      if (c) { lines[i] = { ...lines[i], unitCost: c.unitCost, rateSource: c.source, estimated: false }; touched.add(c.country.toUpperCase()); }
+    }
+    for (const [country, c] of byCountry) {
+      if (touched.has(country)) continue;
+      const bc = bid.countries.find((x) => x.country === country);
+      const qty = Number((bc?.values as Record<string, unknown> | undefined)?.sampleSize ?? 0) || 1;
+      lines.push({ id: `l-${country}-${Date.now()}`, label: `${country} sample`, component: bid.category === "qualitative" ? "qualitative" : bid.category === "other" ? "other" : "quantitative", country, quantity: String(qty), unitCost: c.unitCost, method: "margin", value: String(ts.minMarginPercent ?? 25), rateSource: c.source });
+    }
+    const input: QuoteInput = { discounts: [], charges: [], taxes: [], ...(prev ?? {}), currency: bid.currency, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
+    const result = calculateQuote(input);
+    const invalidated = await this.prisma.$transaction(async (tx) => {
+      await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal } });
+      return this.invalidateApproval(tx, u, bid, "Vendor costs applied");
+    });
+    await this.audit.log(u, "bid.vendor_costs_applied", { entityType: "bid", entityId: id, details: { countries: [...byCountry.keys()], approvalCancelled: invalidated } });
+    return this.present(u, result);
+  }
+
   @RequireFeature("bids", "view")
   @Post(":id/pricing/preview")
   async preview(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {

@@ -27,6 +27,9 @@ import { SmtpService } from "./smtp/smtp.service";
 import { SmtpController } from "./smtp/smtp.controller";
 import { IntegrationsService } from "./integrations/integrations.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
+import { ProcurementService } from "./procurement/procurement.service";
+import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
+import { RateCardService, RateCardsController } from "./ratecards/ratecards.controller";
 import { OnboardingService } from "./onboarding/onboarding.service";
 import { OnboardingController, PublicOnboardingController } from "./onboarding/onboarding.controller";
 
@@ -35,9 +38,10 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
     AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
+    ProcurementController, VendorPortalController, RateCardsController,
   ],
   providers: [
-    PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService,
+    PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],

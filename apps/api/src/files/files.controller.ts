@@ -6,7 +6,7 @@ import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
 
-const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp" };
+const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement" };
 
 @Controller("files")
 export class FilesController {
@@ -15,7 +15,7 @@ export class FilesController {
   /** Upload one file (base64 JSON body). The file is private until it is attached to a message or record. */
   @Post()
   async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
+    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
     if (u.isPlatform && b.scope !== "support") throw new ForbiddenException("Console accounts can only attach files to support tickets");
     if (!u.isPlatform) {
       const feat = SCOPE_FEATURE[b.scope];
@@ -56,6 +56,7 @@ export class FilesController {
       return can(u, s.kind === "VENDOR" ? "vendor_onboarding" : "client_onboarding", "view");
     }
     if (f.scope === "email") return u.level === "super";
+    if (f.scope === "procurement") return can(u, "procurement", "view");
     return false;
   }
 }

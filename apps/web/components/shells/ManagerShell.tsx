@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users } from "lucide-react";
+import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users , ShoppingCart, Table2 } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -12,6 +12,8 @@ const NAV: NavItem[] = [
   { href: "/manager", label: "nav.opsBoard", icon: <Gauge className="size-4" />, feature: "dashboard", section: "sec.overview" },
   { href: "/manager/rfqs", label: "nav.rfqInbox", icon: <Inbox className="size-4" />, feature: "rfqs", section: "sec.pipeline" },
   { href: "/manager/bids", label: "nav.bidsQuotes", icon: <FileStack className="size-4" />, feature: "bids", section: "sec.pipeline" },
+  { href: "/manager/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement", section: "sec.pipeline" },
+  { href: "/manager/rate-cards", label: "nav.rateCards", icon: <Table2 className="size-4" />, feature: "rate_cards", section: "sec.pipeline" },
   { href: "/manager/approvals", label: "nav.approvals", icon: <CheckSquare className="size-4" />, feature: "approvals", section: "sec.pipeline" },
   { href: "/manager/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek", section: "sec.pipeline" },
   { href: "/manager/team", label: "nav.team", icon: <Users className="size-4" />, feature: "team_performance", section: "sec.team" },

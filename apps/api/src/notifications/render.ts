@@ -19,6 +19,8 @@ const T: Record<string, string> = {
   "project.update": "SAMPTREK update for {name}: {status}",
   "payment.update": "Payment update for {name}: {status}",
   "announcement": "{title}",
+  "procurement.vendor_update": "{ref}: {what}",
+  "ratecard.expiring": "Rate card {name} expires on {date}",
 };
 export function renderNotification(type: string, params: Record<string, unknown> = {}) {
   return (T[type] ?? type).replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ""));

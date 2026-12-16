@@ -1,0 +1,229 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { AlertTriangle, Archive, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
+import { SCOPE_LABEL, type RateLine } from "@sampbidx/core";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { post, put } from "@/lib/api";
+import { canUse, useApi, useMe } from "@/lib/hooks";
+import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
+
+type Kind = "CLIENT" | "VENDOR";
+type Row = { id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
+type Card = {
+  id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; companyId: string | null; company: { id: string; name: string; code: string } | null; bidId: string | null; currency: string; version: number; status: string;
+  validFrom: string | null; validTo: string | null; minimumCharge: string | null; terms: string | null; lines: RateLine[]; missingRule: string; syncMode: string; versions: { version: number; lines: RateLine[]; approvedAt: string; note: string | null }[];
+  assignments: { id: string; clientId: string | null; clientGroup: string | null; client: { name: string; code: string } | null; overrides: Record<string, string> }[]; conflicts: { a: string; b: string; reason: string }[];
+  canEdit: boolean; canApprove: boolean; updatedAt: string;
+};
+const STATUS_TONE: Record<string, "neutral" | "info" | "ok" | "warn" | "bad"> = { DRAFT: "neutral", PENDING: "info", APPROVED: "ok", EXPIRED: "warn" };
+const RULES: Record<string, string> = { exact: "Exact match only", nearest: "Nearest slab (marked estimated)", round_up: "Round up to next slab", round_down: "Round down to previous slab", interpolate: "Interpolate between slabs", manual: "Ask for a manual rate" };
+const COLS: { k: keyof RateLine; label: string; w: string; num?: boolean }[] = [
+  { k: "country", label: "Country", w: "w-16" }, { k: "audience", label: "Audience", w: "w-32" }, { k: "component", label: "Component", w: "w-28" },
+  { k: "loiMin", label: "LOI from", w: "w-16", num: true }, { k: "loiMax", label: "LOI to", w: "w-16", num: true }, { k: "irMin", label: "IR from", w: "w-16", num: true }, { k: "irMax", label: "IR to", w: "w-16", num: true },
+  { k: "minQty", label: "Qty from", w: "w-16", num: true }, { k: "maxQty", label: "Qty to", w: "w-16", num: true }, { k: "rate", label: "Rate", w: "w-20" },
+];
+const human = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
+
+export function RateCardList({ base }: { base: string }) {
+  const { data: me } = useMe();
+  const vendorOk = canUse(me, "view_costs");
+  const sellOk = canUse(me, "view_selling");
+  const [kind, setKind] = useState<Kind>(sellOk || !vendorOk ? "CLIENT" : "VENDOR");
+  const [q, setQ] = useState("");
+  const { data, isLoading, error } = useApi<Row[]>(`/rate-cards?kind=${kind}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const canEdit = canUse(me, "rate_cards", "edit");
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Rate cards" subtitle="Client selling rates and vendor purchase rates are kept apart. Approved versions are used for pricing; edits start a new version that needs approval."
+        actions={canEdit && <><Button icon={<Upload className="size-4" />} onClick={() => setImporting(true)}>Import CSV or Excel</Button><Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New rate card</Button></>} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Tabs value={kind} onChange={setKind} tabs={[...(sellOk ? [{ key: "CLIENT" as Kind, label: "Client rate cards" }] : []), ...(vendorOk ? [{ key: "VENDOR" as Kind, label: "Vendor rate cards" }] : [])]} />
+        <Input className="ms-auto w-64" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {isLoading && <Skeleton className="h-40" />}
+      {error && <Empty title="Not available" text={errorText(error)} />}
+      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Build one, or import an existing CSV or Excel rate sheet." />}
+      {!!data?.length && (
+        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Name</th><th>Applies to</th><th>Rates</th><th>Valid</th><th>Version</th><th>Status</th></tr></thead>
+          <tbody>{data.map((r) => (
+            <tr key={r.id}><td><Link className="font-semibold text-(--accent) hover:underline" href={`${base}/rate-cards/${r.id}`}>{r.name}</Link><div className="text-xs muted">{SCOPE_LABEL[r.scope]}</div></td>
+              <td>{r.company ?? (r.assigned ? `${r.assigned} assignment(s)` : "—")}</td><td>{r.lineCount} {r.conflicts > 0 && <Badge tone="warn">{r.conflicts} conflicts</Badge>}</td>
+              <td className="text-xs">{r.validFrom || r.validTo ? `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` : "Open-ended"}</td><td>v{r.version}</td><td><Badge tone={STATUS_TONE[r.status]}>{human(r.status)}</Badge></td></tr>
+          ))}</tbody></table></div>
+      )}
+      {creating && <CardModal kind={kind} base={base} onClose={() => setCreating(false)} />}
+      {importing && <ImportModal kind={kind} base={base} onClose={() => setImporting(false)} />}
+    </div>
+  );
+}
+
+function CompanyPicker({ kind, value, onChange }: { kind: "clients" | "vendors"; value: string; onChange: (v: string) => void }) {
+  const { data } = useApi<{ id: string; name: string; code: string }[]>(`/companies?kind=${kind}`);
+  return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{(data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</Select>;
+}
+
+function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: string; onClose: () => void; lines?: RateLine[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [f, setF] = useState({ name: "", scope: kind === "VENDOR" ? "INDIVIDUAL" : "INDIVIDUAL", companyId: "", currency: "USD", missingRule: "nearest", validFrom: "", validTo: "" });
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal open onClose={onClose} title={kind === "CLIENT" ? "New client rate card" : "New vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={async () => {
+      setBusy(true);
+      try { const c = await post<{ id: string }>("/rate-cards", { kind, ...f, companyId: f.companyId || null, validFrom: f.validFrom || null, validTo: f.validTo || null, lines }); router.push(`${base}/rate-cards/${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+      setBusy(false);
+    }}>Create</Button></>}>
+      <div className="space-y-3">
+        <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={kind === "CLIENT" ? "e.g. Standard panel rates 2027" : "e.g. Vendor B2C rates"} /></Field>
+        {kind === "CLIENT" && <Field label="Type"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["INDIVIDUAL", "SHARED", "GROUP", "MASTER"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field>}
+        {(kind === "VENDOR" || f.scope === "INDIVIDUAL") && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><CompanyPicker kind={kind === "VENDOR" ? "vendors" : "clients"} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
+        <div className="grid grid-cols-3 gap-3"><Field label="Currency"><Input maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
+        <Field label="When a combination is missing"><Select value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+        {lines.length > 0 && <div className="text-sm muted">{lines.length} imported rates will be added as a draft.</div>}
+      </div>
+    </Modal>
+  );
+}
+
+function ImportModal({ kind, base, onClose }: { kind: Kind; base: string; onClose: () => void }) {
+  const toast = useToast();
+  const [res, setRes] = useState<{ lines: RateLine[]; errors: { row: number; message: string }[]; source: { file: string; sheet?: string } } | null>(null);
+  const [create, setCreate] = useState(false);
+  if (create && res) return <CardModal kind={kind} base={base} lines={res.lines} onClose={onClose} />;
+  return (
+    <Modal open onClose={onClose} wide title="Import rates" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!res?.lines.length} onClick={() => setCreate(true)}>Use {res?.lines.length ?? 0} valid rates</Button></>}>
+      <div className="space-y-3">
+        <p className="text-sm muted">Upload a CSV or Excel (.xlsx) sheet with columns such as Country, Audience, LOI min, LOI max, IR min, IR max, Qty min, Qty max and Rate. PDF, Word and scanned images are not read automatically; type those rates in the builder.</p>
+        <input type="file" accept=".csv,.xlsx,.txt" className="text-sm" onChange={async (e) => {
+          const file = e.target.files?.[0]; if (!file) return;
+          const b64 = await new Promise<string>((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1] ?? ""); fr.readAsDataURL(file); });
+          try { setRes(await post("/rate-cards/import", { kind, name: file.name, dataBase64: b64 })); } catch (er) { setRes(null); toast({ tone: "bad", text: errorText(er) }); }
+        }} />
+        {res && <>
+          <div className="flex gap-3 text-sm"><Badge tone="ok">{res.lines.length} valid</Badge>{res.errors.length > 0 && <Badge tone="bad">{res.errors.length} rows need fixing</Badge>}<span className="muted">{res.source.file}{res.source.sheet ? ` · sheet ${res.source.sheet}` : ""}</span></div>
+          {res.errors.length > 0 && <div className="max-h-32 overflow-auto rounded-lg border p-2 text-xs">{res.errors.map((e, i) => <div key={i}>Row {e.row}: {e.message}</div>)}</div>}
+          <div className="max-h-64 overflow-auto rounded-lg border"><table className="tbl text-xs"><thead><tr>{COLS.map((c) => <th key={c.k}>{c.label}</th>)}</tr></thead><tbody>{res.lines.slice(0, 200).map((l) => <tr key={l.id}>{COLS.map((c) => <td key={c.k}>{String(l[c.k] ?? "")}</td>)}</tr>)}</tbody></table></div>
+        </>}
+      </div>
+    </Modal>
+  );
+}
+
+export function RateCardDetail({ base, id }: { base: string; id: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const { data: c, mutate } = useApi<Card>(`/rate-cards/${id}`);
+  const [tab, setTab] = useState<"rates" | "assign" | "versions" | "terms">("rates");
+  const [lines, setLines] = useState<RateLine[] | null>(null);
+  const [busy, setBusy] = useState("");
+  if (!c) return <Skeleton className="h-96" />;
+  const rows = lines ?? c.lines;
+  const dirty = lines !== null;
+  const conflictIds = new Set(c.conflicts.flatMap((x) => [x.a, x.b]));
+  const set = (i: number, k: keyof RateLine, v: string) => setLines(rows.map((l, j) => (j === i ? { ...l, [k]: COLS.find((x) => x.k === k)?.num ? (v === "" ? null : Number(v)) : v } : l)));
+  const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast({ tone: "ok", text: ok }); setLines(null); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
+  return (
+    <div className="space-y-5">
+      <Link href={`${base}/rate-cards`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Rate cards</Link>
+      <PageHeader title={<>{c.name} <Badge tone={STATUS_TONE[c.status]}>{human(c.status)}</Badge> <span className="text-base font-normal muted">v{c.version}</span></>}
+        subtitle={<>{c.kind === "CLIENT" ? "Selling rates" : "Purchase rates"} · {SCOPE_LABEL[c.scope]}{c.company ? ` · ${c.company.name}` : ""} · {c.currency} · {RULES[c.missingRule]}</>}
+        actions={<>
+          <a href={`/api/rate-cards/${id}/export.xlsx`}><Button variant="ghost" icon={<Download className="size-4" />}>Excel</Button></a>
+          {c.canEdit && <Button variant="ghost" icon={<Copy className="size-4" />} onClick={() => act("dup", async () => { const d = await post<{ id: string }>(`/rate-cards/${id}/duplicate`); router.push(`${base}/rate-cards/${d.id}`); }, "Duplicated")}>Duplicate</Button>}
+          {c.canEdit && c.status === "DRAFT" && !dirty && <Button icon={<Send className="size-4" />} loading={busy === "submit"} onClick={() => act("submit", () => post(`/rate-cards/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
+          {c.canApprove && ["DRAFT", "PENDING"].includes(c.status) && !dirty && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "approve"} onClick={() => act("approve", () => post(`/rate-cards/${id}/approve`, { acknowledgeConflicts: c.conflicts.length > 0 && window.confirm(`${c.conflicts.length} conflicting slabs. Approve anyway?`) }), "Approved")}>Approve</Button>}
+          {c.canApprove && c.status === "PENDING" && <Button variant="ghost" onClick={() => act("reject", () => post(`/rate-cards/${id}/approve`, { reject: true }), "Returned to draft")}>Return</Button>}
+          {c.canEdit && <Button variant="ghost" icon={<Archive className="size-4" />} onClick={() => act("arch", async () => { await post(`/rate-cards/${id}/archive`); router.push(`${base}/rate-cards`); }, "Archived")}>Archive</Button>}
+        </>} />
+      {c.status === "DRAFT" && c.versions.length > 0 && <div className="card flex items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" />Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</div>}
+      {c.conflicts.length > 0 && <div className="card flex items-start gap-2 border-amber-500/40 p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 text-amber-600" /><div><b>{c.conflicts.length} conflicting or duplicate slabs</b>{c.conflicts.slice(0, 5).map((x, i) => <div key={i} className="muted">{x.reason}</div>)}</div></div>}
+      <Tabs value={tab} onChange={setTab} tabs={[{ key: "rates", label: `Rates (${rows.length})` }, ...(c.kind === "CLIENT" && ["SHARED", "GROUP"].includes(c.scope) ? [{ key: "assign" as const, label: `Assigned clients (${c.assignments.length})` }] : []), { key: "versions", label: `Versions (${c.versions.length})` }, { key: "terms", label: "Terms and validity" }]} />
+      {tab === "rates" && (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto"><table className="tbl text-sm"><thead><tr>{COLS.map((x) => <th key={x.k}>{x.label}</th>)}<th /></tr></thead>
+            <tbody>{rows.map((l, i) => (
+              <tr key={l.id} className={conflictIds.has(l.id) ? "bg-amber-500/10" : ""}>{COLS.map((x) => <td key={x.k}><input aria-label={x.label} disabled={!c.canEdit} className={`${x.w} rounded-md border bg-transparent px-1.5 py-1`} value={l[x.k] == null ? "" : String(l[x.k])} onChange={(e) => set(i, x.k, e.target.value)} /></td>)}
+                <td>{c.canEdit && <button aria-label="Remove rate" className="muted hover:text-red-600" onClick={() => setLines(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>}</td></tr>
+            ))}</tbody></table></div>
+          {c.canEdit && <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3">
+            <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setLines([...rows, { id: `r${Date.now()}`, country: "", rate: "0" }])}>Add rate</Button>
+            <div className="flex items-center gap-2">{dirty && <span className="text-xs muted">{c.status === "APPROVED" ? "Saving creates a new draft version." : "Unsaved changes"}</span>}<Button size="sm" variant="ghost" disabled={!dirty} onClick={() => setLines(null)}>Discard</Button><Button size="sm" variant="primary" disabled={!dirty} loading={busy === "save"} onClick={() => act("save", () => put(`/rate-cards/${id}`, { lines: rows }), "Saved")}>Save rates</Button></div>
+          </div>}
+        </div>
+      )}
+      {tab === "assign" && <AssignPanel c={c} onChange={mutate} />}
+      {tab === "versions" && (
+        <div className="card p-4">{!c.versions.length && <div className="text-sm muted">No approved versions yet.</div>}
+          {[...c.versions].reverse().map((v) => <div key={v.version} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm last:border-0"><div><b>v{v.version}</b> · {v.lines.length} rates · approved {fmtDateTime(v.approvedAt)}{v.note ? ` · ${v.note}` : ""}</div>{c.canApprove && v.version !== c.version && <Button size="sm" variant="ghost" onClick={() => act("rb", () => post(`/rate-cards/${id}/rollback`, { version: v.version }), `Rolled back to v${v.version}`)}>Roll back to this</Button>}</div>)}
+        </div>
+      )}
+      {tab === "terms" && <TermsPanel c={c} onSaved={mutate} />}
+    </div>
+  );
+}
+
+function TermsPanel({ c, onSaved }: { c: Card; onSaved: () => void }) {
+  const toast = useToast();
+  const [f, setF] = useState({ terms: c.terms ?? "", minimumCharge: c.minimumCharge ?? "", validFrom: c.validFrom?.slice(0, 10) ?? "", validTo: c.validTo?.slice(0, 10) ?? "", missingRule: c.missingRule });
+  return (
+    <div className="card max-w-2xl space-y-3 p-5">
+      <div className="grid grid-cols-2 gap-3"><Field label="Valid from"><Input type="date" disabled={!c.canEdit} value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to" hint="You are notified 14 days before expiry."><Input type="date" disabled={!c.canEdit} value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
+      <div className="grid grid-cols-2 gap-3"><Field label={`Minimum charge (${c.currency})`}><Input disabled={!c.canEdit} inputMode="decimal" value={f.minimumCharge} onChange={(e) => setF({ ...f, minimumCharge: e.target.value })} /></Field><Field label="Missing combinations"><Select disabled={!c.canEdit} value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></div>
+      <Field label="Terms"><Textarea disabled={!c.canEdit} rows={5} value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></Field>
+      {c.canEdit && <Button variant="primary" onClick={async () => { try { await put(`/rate-cards/${c.id}`, { terms: f.terms || null, minimumCharge: f.minimumCharge || null, validFrom: f.validFrom || null, validTo: f.validTo || null, missingRule: f.missingRule }); toast({ tone: "ok", text: "Saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save</Button>}
+    </div>
+  );
+}
+
+function AssignPanel({ c, onChange }: { c: Card; onChange: () => void }) {
+  const toast = useToast();
+  const { data: clients } = useApi<{ id: string; name: string; code: string }[]>("/companies?kind=clients");
+  const [sel, setSel] = useState<string[]>([]);
+  const [mode, setMode] = useState(c.syncMode);
+  const [preview, setPreview] = useState<{ clients: number; openBidsAffected: number; note: string } | null>(null);
+  const assigned = new Set(c.assignments.map((a) => a.clientId));
+  return (
+    <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+      <div className="card p-4">
+        <div className="mb-2 font-bold">Assigned clients</div>
+        {!c.assignments.length && <div className="text-sm muted">Not assigned to any client yet.</div>}
+        {c.assignments.map((a) => <div key={a.id} className="flex items-center justify-between border-b py-2 text-sm last:border-0"><div>{a.client?.name ?? `Group: ${a.clientGroup}`} {Object.keys(a.overrides ?? {}).length > 0 && <Badge tone="info">{Object.keys(a.overrides).length} overrides</Badge>}</div>{c.canEdit && a.clientId && <Button size="sm" variant="ghost" onClick={async () => { try { await post(`/rate-cards/${c.id}/assign`, { clientIds: [a.clientId], remove: true }); onChange(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Remove</Button>}</div>)}
+      </div>
+      {c.canEdit && (
+        <div className="card space-y-3 p-4">
+          <div className="font-bold">Assign to clients</div>
+          <div className="max-h-56 space-y-1 overflow-auto rounded-lg border p-2 text-sm">{(clients ?? []).filter((x) => !assigned.has(x.id)).map((x) => <label key={x.id} className="flex items-center gap-2"><input type="checkbox" checked={sel.includes(x.id)} onChange={(e) => setSel(e.target.checked ? [...sel, x.id] : sel.filter((y) => y !== x.id))} />{x.name}</label>)}</div>
+          <Field label="How changes flow to clients"><Select value={mode} onChange={(e) => setMode(e.target.value)}><option value="LOCKED">Locked: clients always follow this card</option><option value="LINKED">Linked: follow this card except client overrides</option><option value="COPY">Copy: each client gets an independent card</option></Select></Field>
+          {preview && <div className="rounded-lg bg-(--surface-2) p-3 text-sm"><Users className="me-1 inline size-4" />{preview.clients} clients, {preview.openBidsAffected} open bids would use these rates. {preview.note}</div>}
+          <div className="flex gap-2"><Button disabled={!sel.length} onClick={async () => setPreview(await post(`/rate-cards/${c.id}/assign`, { clientIds: sel, preview: true }))}>Preview impact</Button>
+            <Button variant="primary" disabled={!sel.length} onClick={async () => { try { await post(`/rate-cards/${c.id}/assign`, { clientIds: sel, syncMode: mode }); setSel([]); setPreview(null); onChange(); toast({ tone: "ok", text: "Assigned" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Assign</Button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "Fill from rate cards" for bid pricing: shows the suggestion per country with its source before applying. */
+export function RateSuggestModal({ bidId, onClose, onApply }: { bidId: string; onClose: () => void; onApply: (rows: { country: string; selling: string | null; cost: string | null }[]) => void }) {
+  const [mode, setMode] = useState("");
+  const { data, isLoading } = useApi<{ mode: string; currency: string; clientCards: { name: string; scope: string; version: number }[]; countries: { country: string; sampleSize: number; selling: { rate: string; currency: string; source: string; estimated: boolean; explanation: string } | null; cost: { rate: string; currency: string; vendor: string; estimated: boolean; explanation: string } | null }[] }>(`/rate-cards/suggest/${bidId}${mode ? `?mode=${mode}` : ""}`);
+  return (
+    <Modal open onClose={onClose} wide title="Fill from rate cards" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!data} onClick={() => data && onApply(data.countries.map((c) => ({ country: c.country, selling: c.selling && c.selling.currency === data.currency ? c.selling.rate : null, cost: c.cost && c.cost.currency === data.currency ? c.cost.rate : null })))}>Apply to price lines</Button></>}>
+      {isLoading && <Skeleton className="h-40" />}
+      {data && <div className="space-y-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3"><span>Pricing mode</span><Select className="w-56" value={mode || data.mode} onChange={(e) => setMode(e.target.value)}><option value="strict">Strict: approved card rates only</option><option value="hybrid">Hybrid: cards first, estimates marked</option><option value="judgment">Judgment: suggestions only</option></Select><span className="muted">{data.clientCards.length ? `Using ${data.clientCards.map((c) => `${c.name} v${c.version}`).join(", ")}` : "No approved client rate card applies to this client."}</span></div>
+        <table className="tbl"><thead><tr><th>Country</th><th>Sample</th><th>Selling rate</th><th>Best vendor cost</th></tr></thead>
+          <tbody>{data.countries.map((c) => (
+            <tr key={c.country}><td>{c.country}</td><td>{c.sampleSize}</td>
+              <td>{c.selling ? <><b>{c.selling.rate} {c.selling.currency}</b> {c.selling.estimated && <Badge tone="warn">Estimated</Badge>}<div className="text-xs muted">{c.selling.explanation}</div></> : <span className="muted">No rate</span>}</td>
+              <td>{c.cost ? <><b>{c.cost.rate} {c.cost.currency}</b> · {c.cost.vendor} {c.cost.estimated && <Badge tone="warn">Estimated</Badge>}<div className="text-xs muted">{c.cost.explanation}</div></> : <span className="muted">—</span>}</td></tr>
+          ))}</tbody></table>
+        <div className="text-xs muted">Rates in a currency other than {data.currency} are not applied. Nothing is saved until you save pricing.</div>
+      </div>}
+    </Modal>
+  );
+}

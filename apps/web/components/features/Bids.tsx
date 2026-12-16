@@ -10,6 +10,8 @@ import { post, put } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, COUNTRY_GROUPS, canTransition, countryByCode, type BidStatus, type QuoteResult } from "@sampbidx/core";
 import { NewBidModal } from "./Rfqs";
+import { ClientNegotiation, NewRequestModal } from "./Procurement";
+import { RateSuggestModal } from "./RateCards";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -58,7 +60,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate } = useApi<Bid>(`/bids/${id}`);
-  const [tab, setTab] = useState<"countries" | "pricing" | "quotation" | "history">("countries");
+  const [tab, setTab] = useState<"countries" | "pricing" | "quotation" | "vendors" | "negotiation" | "history">("countries");
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -88,10 +90,12 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), { key: "history", label: "History and approvals" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "history", label: "History and approvals" }]} /></div>
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
       {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
       {tab === "quotation" && <QuotationPanel id={id} />}
+      {tab === "vendors" && <BidVendorRequests base={base} bidId={id} canCreate={canUse(me, "procurement", "edit")} />}
+      {tab === "negotiation" && <ClientNegotiation bidId={id} editable={canEdit} />}
       {tab === "history" && (
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="card p-5"><div className="mb-3 font-bold">Stage history</div><ol className="space-y-3 border-l-2 border-(--border) pl-4">{bid.history.map((h) => <li key={h.id} className="relative text-sm"><span className="absolute -left-[22px] top-1 size-3 rounded-full border-2 border-(--surface-solid) bg-(--accent)" /><div className="font-semibold">{BID_STATUS_LABELS[h.to as BidStatus] ?? h.to}</div><div className="text-xs muted">{h.by} · {fmtDateTime(h.at)}</div>{h.note && <div className="mt-0.5 text-xs">{h.note}</div>}</li>)}</ol></div>
@@ -217,6 +221,7 @@ function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: boolean;
   const [preview, setPreview] = useState<Result | null>(bid.pricingResult);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [suggest, setSuggest] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const body = useMemo(() => ({ ...input, lines: input.lines.map((l) => ({ ...l, unitCost: !seeCosts ? undefined : l.unitCost === "" ? null : l.unitCost })), minimumCharge: input.minimumCharge || null }), [input, seeCosts]);
   useEffect(() => {
@@ -230,7 +235,8 @@ function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: boolean;
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
       <div className="card overflow-hidden">
-        <div className="flex items-center justify-between border-b px-4 py-3"><div className="font-bold">Price lines</div>{editable && <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setInput({ ...input, lines: [...input.lines, { id: `l-${Date.now()}`, label: "New line", component: "other", quantity: "1", unitCost: null, method: "manual", value: "0" }] })}>Add line</Button>}</div>
+        <div className="flex items-center justify-between border-b px-4 py-3"><div className="font-bold">Price lines</div><div className="flex gap-2">{editable && canUse(me, "rate_cards") && <Button size="sm" variant="ghost" onClick={() => setSuggest(true)}>Fill from rate cards</Button>}{editable && <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setInput({ ...input, lines: [...input.lines, { id: `l-${Date.now()}`, label: "New line", component: "other", quantity: "1", unitCost: null, method: "manual", value: "0" }] })}>Add line</Button>}</div></div>
+        {suggest && <RateSuggestModal bidId={bid.id} onClose={() => setSuggest(false)} onApply={(rows) => { setInput({ ...input, lines: input.lines.map((l) => { const r = rows.find((x) => x.country === l.country); if (!r) return l; return { ...l, ...(r.cost && seeCosts ? { unitCost: r.cost } : {}), ...(r.selling ? { method: "manual", value: r.selling } : {}) }; }) }); setSuggest(false); toast({ tone: "info", text: "Rates filled in. Review and save pricing." }); }} />}
         <div className="overflow-x-auto">
           <table className="tbl text-sm"><thead><tr><th>Line</th><th>Qty</th>{seeCosts && <th>Unit cost</th>}<th>Method</th><th>Value</th><th className="text-right">Total</th><th /></tr></thead>
             <tbody>{input.lines.map((l, i) => { const r = lineRes(l.id); return (
@@ -331,5 +337,19 @@ function EmailQuoteModal({ open, onClose, bid, onSent }: { open: boolean; onClos
         <Field label="Message"><Textarea rows={4} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
       </div>
     </Modal>
+  );
+}
+
+type VReq = { id: string; ref: string; title: string; status: string; deadline: string; invited: number; quoted: number };
+function BidVendorRequests({ base, bidId, canCreate }: { base: string; bidId: string; canCreate: boolean }) {
+  const { data } = useApi<VReq[]>(`/procurement/rfqs?bidId=${bidId}`);
+  const [creating, setCreating] = useState(false);
+  return (
+    <div className="space-y-3">
+      {canCreate && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Request vendor quotations</Button>}
+      {data?.length === 0 && <Empty title="No vendor requests for this bid" text="Ask vendors for feasibility and costs. The client's identity is removed automatically." />}
+      {!!data?.length && <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Reference</th><th>Request</th><th>Deadline</th><th>Quotes</th><th>Status</th></tr></thead><tbody>{data.map((r) => <tr key={r.id}><td className="font-mono"><Link className="text-(--accent)" href={`${base}/procurement/${r.id}`}>{r.ref}</Link></td><td>{r.title}</td><td>{fmtDate(r.deadline)}</td><td>{r.quoted}/{r.invited}</td><td><StatusBadge status={r.status.toLowerCase()} label={r.status.charAt(0) + r.status.slice(1).toLowerCase()} /></td></tr>)}</tbody></table></div>}
+      {creating && <NewRequestModal base={base} bidId={bidId} onClose={() => setCreating(false)} />}
+    </div>
   );
 }

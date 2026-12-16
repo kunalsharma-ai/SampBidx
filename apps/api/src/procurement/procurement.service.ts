@@ -1,0 +1,65 @@
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { createHash, randomBytes } from "crypto";
+import { PrismaService } from "../common/prisma.service";
+import { decryptSecret, encryptSecret } from "../common/crypto";
+import { SmtpService } from "../smtp/smtp.service";
+
+export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
+export const newToken = () => `vp_${randomBytes(32).toString("base64url")}`;
+export const portalUrl = (token: string) => `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/v/${token}`;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+
+/** Vendor e-mails and automatic reminders. Every vendor gets an individual e-mail; no vendor sees another. */
+@Injectable()
+export class ProcurementService implements OnModuleInit, OnModuleDestroy {
+  private log = new Logger("Procurement");
+  private timer: NodeJS.Timeout | null = null;
+  constructor(private prisma: PrismaService, private smtp: SmtpService) {}
+
+  onModuleInit() {
+    if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+    this.timer = setInterval(() => this.autoRemind().catch((e) => this.log.warn(String(e))), 60 * 60_000);
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  linkFor(invite: { tokenEnc: string }) { return portalUrl(decryptSecret(invite.tokenEnc)); }
+  mintToken() { const token = newToken(); return { token, tokenHash: hashToken(token), tokenEnc: encryptSecret(token) }; }
+
+  async smtpReady(tenantId: string) {
+    const c = await this.prisma.smtpConfig.findUnique({ where: { tenantId } });
+    return c?.status === "CONNECTED";
+  }
+
+  /** Sends the invitation or a reminder. Returns false when SMTP is not connected (the link can still be shared manually). */
+  async email(tenantId: string, userId: string, inviteId: string, kind: "invite" | "reminder" | "po") {
+    if (!(await this.smtpReady(tenantId))) return false;
+    const inv = await this.prisma.vendorInvite.findUniqueOrThrow({ where: { id: inviteId }, include: { vendorRfq: true } });
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+    const org = (t.branding as { displayName?: string }).displayName || t.name;
+    const url = this.linkFor(inv);
+    const due = inv.vendorRfq.deadline.toUTCString();
+    const subject = kind === "invite" ? `Request for quotation ${inv.vendorRfq.ref}: ${inv.vendorRfq.title}` : kind === "reminder" ? `Reminder: quotation ${inv.vendorRfq.ref} due ${due}` : `Purchase order from ${org} (${inv.vendorRfq.ref})`;
+    const intro = kind === "invite" ? `${org} invites you to quote for the project below.` : kind === "reminder" ? `This is a reminder that your quotation for ${inv.vendorRfq.ref} is due on ${due}.` : `${org} has issued a purchase order to you. Please review and accept it in the vendor portal.`;
+    const text = `Hello${inv.contactName ? ` ${inv.contactName}` : ""},\n\n${intro}\n\nProject: ${inv.vendorRfq.title}\nResponse deadline: ${due}\n\nOpen your secure vendor portal (no account needed):\n${url}\n\nThis link is personal to your company. Please do not forward it.\n\n${org}`;
+    const html = `<p>Hello${inv.contactName ? ` ${esc(inv.contactName)}` : ""},</p><p>${esc(intro)}</p><p><b>Project:</b> ${esc(inv.vendorRfq.title)}<br/><b>Response deadline:</b> ${esc(due)}</p><p><a href="${esc(url)}" style="display:inline-block;padding:10px 18px;background:#0f172a;color:#fff;border-radius:8px;text-decoration:none">Open vendor portal</a></p><p style="color:#64748b;font-size:12px">This link is personal to your company. Please do not forward it.</p><p>${esc(org)}</p>`;
+    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER" });
+    if (r.ok) await this.prisma.vendorInvite.update({ where: { id: inviteId }, data: kind === "reminder" ? { lastReminderAt: new Date() } : kind === "invite" ? { emailedAt: new Date() } : {} });
+    return r.ok;
+  }
+
+  /** Hourly: reminds vendors who have not answered when the deadline is within 24 hours. */
+  async autoRemind() {
+    const soon = new Date(Date.now() + 24 * 3_600_000);
+    const invites = await this.prisma.vendorInvite.findMany({
+      where: { status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT", deadline: { gt: new Date(), lt: soon } }, OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: new Date(Date.now() - 20 * 3_600_000) } }] },
+      include: { vendorRfq: true },
+    });
+    for (const i of invites) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder").catch(() => false);
+  }
+
+  assertOpen(rfq: { status: string; deadline: Date }) {
+    if (rfq.status !== "SENT") throw new BadRequestException("This request is not open for quotations");
+    if (rfq.deadline < new Date()) throw new BadRequestException("The response deadline has passed. Ask the buyer to extend it.");
+  }
+}

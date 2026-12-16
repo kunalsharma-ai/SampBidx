@@ -69,8 +69,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("team_performance", "team", "Team Performance", "Workload and performance of executives.", "trending-up", MGMT, "view"),
   f("users", "team", "User Management", "Create users, reset passwords and suspend access.", "user-plus", MGMT, "full"),
   f("reports", "insights", "Reports", "Bid registers and performance reports with exports.", "chart", ALL, "full", [], false),
-  f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full", [], false),
-  f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors and compare quotations.", "shuffle", ALL, "full", ["vendors"], false),
+  f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full"),
+  f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors, compare quotations, negotiate and issue purchase orders.", "shuffle", ALL, "full", ["vendors"]),
   f("mailer", "automation", "Quotation Email", "Email approved quotations to clients through your SMTP server.", "mail", ALL, "full", ["approvals", "smtp"]),
   f("follow_ups", "automation", "Follow-Up Center", "Scheduled follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"], false),
   f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
@@ -174,8 +174,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
   const allocated = new Set(tenantAllocation);
-  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit" };
-  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit" };
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view" };
   const d = level === "manager" ? managerDefaults : execDefaults;
   const out: WorkspaceGrants = {};
   for (const feat of catalog) {
