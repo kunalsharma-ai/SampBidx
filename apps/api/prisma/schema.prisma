@@ -1095,3 +1095,160 @@ model Suppression {
 
   @@unique([tenantId, email])
 }
+
+// ------------------------------------------------------------------ Reports
+model SavedReport {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String
+  name        String
+  description String?
+  /// Library report this was built from, if any
+  baseKey     String?
+  source      String
+  /// {columns, filters, groupBy, sort, calculated, chart, period, basis, branding, categoryStructure}
+  config      Json      @default("{}")
+  shared      Boolean   @default(false)
+  favorite    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  archivedAt  DateTime?
+
+  @@index([tenantId, ownerId])
+}
+
+model ReportExport {
+  id           String    @id @default(uuid())
+  tenantId     String
+  userId       String
+  reportKey    String
+  name         String
+  format       String
+  /// SHEETS (one workbook, sheet per category), COMBINED or FILES (zip, file per category)
+  structure    String    @default("SHEETS")
+  params       Json      @default("{}")
+  status       String    @default("QUEUED")
+  progress     Int       @default(0)
+  rows         Int?
+  attachmentId String?
+  /// SHA-256 of the one-off download token. Links expire.
+  tokenHash    String?   @unique
+  expiresAt    DateTime?
+  downloads    Int       @default(0)
+  error        String?
+  scheduleId   String?
+  createdAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  @@index([tenantId, userId, createdAt])
+  @@index([status])
+}
+
+model ReportSchedule {
+  id            String    @id @default(uuid())
+  tenantId      String
+  ownerId       String
+  name          String
+  reportKey     String
+  savedReportId String?
+  params        Json      @default("{}")
+  format        String    @default("xlsx")
+  structure     String    @default("SHEETS")
+  /// DAILY, WEEKLY, MONTHLY, QUARTERLY
+  frequency     String
+  weekday       Int?
+  monthDay      Int?
+  time          String    @default("09:00")
+  timezone      String    @default("UTC")
+  /// Tenant users only. Data is generated with the owner's permissions, and recipients must hold the reports feature.
+  recipientIds  String[]
+  /// EMAIL (attachment) or LINK (secure expiring link)
+  delivery      String    @default("LINK")
+  status        String    @default("ACTIVE")
+  approvedById  String?
+  nextRunAt     DateTime?
+  lastRunAt     DateTime?
+  lastStatus    String?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([status, nextRunAt])
+}
+
+// ------------------------------------------------------------------ Follow-ups and remarks
+model FollowUpSequence {
+  id           String          @id @default(uuid())
+  tenantId     String
+  /// CLIENT, VENDOR_INVITE, PURCHASE_ORDER, APPROVAL
+  target       String          @default("CLIENT")
+  bidId        String?
+  /// inviteId, purchase order id or approval id for non-client targets
+  targetId     String?
+  /// AUTO, SEMI, MANUAL, REMINDER
+  mode         String          @default("AUTO")
+  /// ACTIVE, AWAITING_APPROVAL, PAUSED, STOPPED, COMPLETED
+  status       String          @default("ACTIVE")
+  /// [{after, unit, subject, body, templateId, attachPdf}]
+  steps        Json            @default("[]")
+  /// Keep sending the last step until the client responds, up to maxAttempts
+  continuous   Boolean         @default(false)
+  maxAttempts  Int             @default(3)
+  /// After this many sends, each further send needs approval (0 = never)
+  reviewAfter  Int             @default(0)
+  recipients   String[]
+  attempts     Int             @default(0)
+  nextAt       DateTime?
+  lastSentAt   DateTime?
+  stopReason   String?
+  pendingDraft Json?
+  createdById  String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  events       FollowUpEvent[]
+
+  @@index([tenantId, status, nextAt])
+  @@index([tenantId, bidId])
+}
+
+model FollowUpEvent {
+  id         String           @id @default(uuid())
+  tenantId   String
+  sequenceId String
+  sequence   FollowUpSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  step       Int?
+  kind       String
+  note       String?
+  emailLogId String?
+  byId       String?
+  at         DateTime         @default(now())
+
+  @@index([sequenceId])
+}
+
+/// Bid remarks. Never overwritten: edits keep earlier text in history.
+model BidRemark {
+  id             String    @id @default(uuid())
+  tenantId       String
+  bidId          String
+  kind           String
+  text           String
+  /// Reply classification for client feedback (rule based)
+  classification String?
+  needsReview    Boolean   @default(false)
+  tags           String[]
+  mentions       String[]
+  priority       String    @default("NORMAL")
+  nextActionAt   DateTime?
+  attachmentIds  String[]
+  revision       Int?
+  /// Internal remarks are never shown to clients
+  clientVisible  Boolean   @default(false)
+  byId           String
+  history        Json      @default("[]")
+  createdAt      DateTime  @default(now())
+  editedAt       DateTime?
+
+  @@index([tenantId, bidId])
+}

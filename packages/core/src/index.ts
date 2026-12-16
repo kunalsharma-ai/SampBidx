@@ -16,3 +16,5 @@ export * from "./procurement";
 export * from "./rateCards";
 export * from "./documents";
 export * from "./scheduling";
+export * from "./reports";
+export * from "./followups";

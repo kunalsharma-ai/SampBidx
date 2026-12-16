@@ -68,7 +68,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("view_margins", "commercial", "See margins and profit", "Show gross margin, markup and profit figures.", "percent", ALL, "view"),
   f("team_performance", "team", "Team Performance", "Workload and performance of executives.", "trending-up", MGMT, "view"),
   f("users", "team", "User Management", "Create users, reset passwords and suspend access.", "user-plus", MGMT, "full"),
-  f("reports", "insights", "Reports", "Bid registers and performance reports with exports.", "chart", ALL, "full", [], false),
+  f("reports", "insights", "Reports", "Report library, custom report builder, exports and scheduled reports.", "chart", ALL, "full"),
   f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full"),
   f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors, compare quotations, negotiate and issue purchase orders.", "shuffle", ALL, "full", ["vendors"]),
   f("mailer", "automation", "Quotation Email", "Email approved quotations to clients through your SMTP server.", "mail", ALL, "full", ["approvals", "smtp"]),
@@ -76,7 +76,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("terms", "commercial", "Terms and Conditions Library", "Category terms with mandatory locked clauses, versions and client overrides.", "file-text", ALL, "full"),
   f("pdf_documents", "bidding", "Quotation PDFs", "Branded quotation and proposal PDFs from the approved snapshot.", "file-text", ALL, "full", ["bids"]),
   f("scheduling", "automation", "Bid Scheduling Center", "Schedule quotation e-mails with working hours, holidays and time zones.", "calendar", ALL, "full", ["mailer"]),
-  f("follow_ups", "automation", "Follow-Up Center", "Scheduled follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"], false),
+  f("follow_ups", "automation", "Follow-Up Center", "Client, vendor and internal follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"]),
   f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
   f("languages", "personalisation", "Multi-language", "Switch the interface language, including right-to-left Arabic.", "globe", ALL, "full"),
   f("notifications", "personalisation", "Notifications", "Notification bell, sound alerts, history and preferences.", "bell", ALL, "full"),
@@ -178,8 +178,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
   const allocated = new Set(tenantAllocation);
-  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view" };
-  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view" };
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit" };
   const d = level === "manager" ? managerDefaults : execDefaults;
   const out: WorkspaceGrants = {};
   for (const feat of catalog) {

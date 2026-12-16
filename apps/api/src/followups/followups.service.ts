@@ -1,0 +1,234 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
+import {
+  addInterval, classifyReply, DEFAULT_RULES, fillText, FOLLOWUP_ELIGIBLE_STATUSES, FOLLOWUP_EXCLUDED_REASON, REPLY_LABEL, REPLY_SUGGESTION,
+  type FollowUpStep, type FollowUpTarget, type WorkingRules,
+} from "@sampbidx/core";
+import { PrismaService } from "../common/prisma.service";
+import { can, type AuthUser } from "../common/context";
+import { bidWhere } from "../common/scope";
+import { AuditService } from "../common/audit.service";
+import { NotifyService } from "../notifications/notify.service";
+import { SmtpService } from "../smtp/smtp.service";
+import { DocumentsService } from "../documents/documents.service";
+
+export interface SequenceInput {
+  target: FollowUpTarget; bidId?: string | null; targetId?: string | null; mode: "AUTO" | "SEMI" | "MANUAL" | "REMINDER"; steps: FollowUpStep[];
+  continuous?: boolean; maxAttempts?: number; reviewAfter?: number; recipients?: string[]; replace?: boolean;
+}
+
+@Injectable()
+export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
+  private log = new Logger("FollowUps");
+  private timer: NodeJS.Timeout | null = null;
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService) {}
+
+  onModuleInit() {
+    if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
+    this.timer = setInterval(() => this.runDue().catch((e) => this.log.warn(String(e))), 60_000);
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  async rules(tenantId: string): Promise<WorkingRules> {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+    return { ...DEFAULT_RULES, ...((t.settings as { scheduling?: Partial<WorkingRules> }).scheduling ?? {}) };
+  }
+
+  /** Why a bid cannot be followed up, or null when it can. */
+  async ineligible(bid: { id: string; tenantId: string; status: string; clientId: string; validUntil: Date | null }) {
+    if (FOLLOWUP_EXCLUDED_REASON[bid.status]) return FOLLOWUP_EXCLUDED_REASON[bid.status];
+    if (!FOLLOWUP_ELIGIBLE_STATUSES.includes(bid.status)) return "The quotation has not been sent yet";
+    if (bid.validUntil && bid.validUntil < new Date()) return "Quotation expired: use reactivation instead";
+    return null;
+  }
+
+  private async clientRecipients(tenantId: string, clientId: string, wanted: string[] | undefined, u: AuthUser) {
+    const contacts = await this.prisma.contact.findMany({ where: { tenantId, companyId: clientId, email: { not: null } } });
+    const known = new Set(contacts.map((c) => c.email!.toLowerCase()));
+    const list = (wanted?.length ? wanted : contacts.filter((c) => c.defaultTo || c.isPrimary).map((c) => c.email!).slice(0, 3)).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    if (!list.length) throw new BadRequestException("The client has no contact e-mail. Add a contact first.");
+    const unknown = list.filter((e) => !known.has(e));
+    if (unknown.length && !can(u, "mailer", "full")) throw new ForbiddenException(`Only the client's saved contacts can receive follow-ups: ${unknown.join(", ")}`);
+    return list;
+  }
+
+  async create(u: AuthUser, b: SequenceInput) {
+    const tid = u.tenantId as string;
+    if (!b.steps.length) throw new BadRequestException("Add at least one follow-up step");
+    let bidId = b.bidId ?? null, targetId = b.targetId ?? null, recipients: string[] = [];
+    let from = new Date();
+    if (b.target === "CLIENT") {
+      if (!can(u, "follow_ups", "edit")) throw new ForbiddenException("You cannot set up client follow-ups");
+      const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId ?? "", archivedAt: null }), include: { history: { where: { to: "quotation_sent" }, orderBy: { at: "desc" }, take: 1 } } });
+      if (!bid) throw new NotFoundException("Bid not found");
+      const why = await this.ineligible(bid);
+      if (why) throw new ConflictException(why);
+      recipients = await this.clientRecipients(tid, bid.clientId, b.recipients, u);
+      const supp = await this.prisma.suppression.findMany({ where: { tenantId: tid, email: { in: recipients } } });
+      if (supp.length) throw new ConflictException(`These addresses opted out or bounced: ${supp.map((s) => s.email).join(", ")}`);
+      from = bid.history[0]?.at ?? new Date();
+    } else if (b.target === "VENDOR_INVITE") {
+      if (!can(u, "procurement", "edit")) throw new ForbiddenException("You cannot follow up vendors");
+      const inv = await this.prisma.vendorInvite.findFirst({ where: { id: targetId ?? "", tenantId: tid }, include: { vendorRfq: true } });
+      if (!inv || !(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: inv.vendorRfq.bidId }) }))) throw new NotFoundException("Vendor request not found");
+      if (!["INVITED", "VIEWED"].includes(inv.status)) throw new ConflictException("The vendor has already responded");
+      bidId = inv.vendorRfq.bidId; recipients = [inv.email]; from = inv.emailedAt ?? inv.sentAt;
+    } else if (b.target === "PURCHASE_ORDER") {
+      if (!can(u, "procurement", "edit") || !can(u, "view_costs")) throw new ForbiddenException("You cannot follow up purchase orders");
+      const po = await this.prisma.purchaseOrder.findFirst({ where: { id: targetId ?? "", tenantId: tid } });
+      if (!po) throw new NotFoundException("Purchase order not found");
+      if (po.status !== "ISSUED") throw new ConflictException("The purchase order is no longer waiting for acceptance");
+      const c = await this.prisma.contact.findMany({ where: { tenantId: tid, companyId: po.vendorId, email: { not: null } } });
+      recipients = b.recipients?.length ? b.recipients : c.filter((x) => x.isPrimary || x.defaultTo).map((x) => x.email!).slice(0, 2);
+      if (!recipients.length && b.mode === "AUTO") throw new BadRequestException("The vendor has no contact e-mail");
+      bidId = po.bidId; from = po.issuedAt;
+    } else if (b.target === "APPROVAL") {
+      if (!can(u, "bids", "edit")) throw new ForbiddenException("You cannot set approval reminders");
+      const ap = await this.prisma.approval.findFirst({ where: { id: targetId ?? "", tenantId: tid, status: "PENDING" } });
+      if (!ap || !(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: ap.bidId }) }))) throw new NotFoundException("Pending approval not found");
+      bidId = ap.bidId; from = ap.createdAt;
+      if (b.mode === "AUTO" || b.mode === "SEMI") b = { ...b, mode: "REMINDER" };
+    }
+    const dup = await this.prisma.followUpSequence.findFirst({ where: { tenantId: tid, target: b.target, ...(b.target === "CLIENT" ? { bidId } : { targetId }), status: { in: ["ACTIVE", "AWAITING_APPROVAL", "PAUSED"] } } });
+    if (dup) {
+      if (!b.replace) throw new ConflictException("A follow-up sequence already exists for this record");
+      if (!can(u, "follow_ups", "full")) throw new ForbiddenException("Replacing an existing sequence needs full follow-up access");
+      await this.stop(dup.id, "Replaced by a new sequence", u.id);
+    }
+    const rules = await this.rules(tid);
+    let nextAt = addInterval(from, b.steps[0].after, b.steps[0].unit, rules);
+    if (nextAt < new Date()) nextAt = addInterval(new Date(), 0, "hours", rules);
+    const s = await this.prisma.followUpSequence.create({
+      data: { tenantId: tid, target: b.target, bidId, targetId, mode: b.mode, steps: b.steps as object[], continuous: !!b.continuous, maxAttempts: Math.min(20, Math.max(1, b.maxAttempts ?? b.steps.length)), reviewAfter: Math.max(0, b.reviewAfter ?? 0), recipients, nextAt, createdById: u.id },
+    });
+    await this.event(s.id, tid, "STARTED", { byId: u.id, note: `${b.mode} sequence with ${b.steps.length} step(s)` });
+    await this.audit.log(u, "followup.create", { entityType: "followup", entityId: s.id, details: { target: b.target, bidId, mode: b.mode } });
+    return s;
+  }
+
+  private event(sequenceId: string, tenantId: string, kind: string, o: { step?: number; note?: string; byId?: string; emailLogId?: string } = {}) {
+    return this.prisma.followUpEvent.create({ data: { sequenceId, tenantId, kind, ...o } });
+  }
+
+  async stop(id: string, reason: string, byId?: string, status = "STOPPED") {
+    const s = await this.prisma.followUpSequence.update({ where: { id }, data: { status, stopReason: reason, nextAt: null, pendingDraft: Prisma.DbNull } });
+    await this.event(id, s.tenantId, status === "COMPLETED" ? "COMPLETED" : "STOPPED", { note: reason, byId });
+    return s;
+  }
+
+  /** Revalidates that the thing being chased is still outstanding. Returns a reason to finish, or null. */
+  async stillPending(s: { tenantId: string; target: string; bidId: string | null; targetId: string | null; lastSentAt: Date | null; createdAt: Date }) {
+    if (s.target === "CLIENT") {
+      const bid = await this.prisma.bid.findUnique({ where: { id: s.bidId ?? "" } });
+      if (!bid) return "The bid no longer exists";
+      const why = await this.ineligible(bid);
+      if (why) return why;
+      const reply = await this.prisma.bidRemark.findFirst({ where: { tenantId: s.tenantId, bidId: bid.id, kind: "CLIENT_FEEDBACK", createdAt: { gte: s.createdAt } } });
+      if (reply) return "The client replied";
+      return null;
+    }
+    if (s.target === "VENDOR_INVITE") { const i = await this.prisma.vendorInvite.findUnique({ where: { id: s.targetId ?? "" } }); return !i ? "Request removed" : ["INVITED", "VIEWED"].includes(i.status) ? null : "The vendor responded"; }
+    if (s.target === "PURCHASE_ORDER") { const p = await this.prisma.purchaseOrder.findUnique({ where: { id: s.targetId ?? "" } }); return !p ? "PO removed" : p.status === "ISSUED" ? null : "The vendor acted on the PO"; }
+    if (s.target === "APPROVAL") { const a = await this.prisma.approval.findUnique({ where: { id: s.targetId ?? "" } }); return a?.status === "PENDING" ? null : "The approval was decided"; }
+    return null;
+  }
+
+  async draft(s: { tenantId: string; target: string; bidId: string | null; targetId: string | null; steps: unknown; attempts: number; createdById: string }) {
+    const steps = s.steps as unknown as FollowUpStep[];
+    const step = steps[Math.min(s.attempts, steps.length - 1)];
+    const bid = s.bidId ? await this.prisma.bid.findUnique({ where: { id: s.bidId }, include: { client: { include: { contacts: true } }, history: { where: { to: "quotation_sent" }, orderBy: { at: "desc" }, take: 1 } } }) : null;
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: s.tenantId } });
+    const sender = await this.prisma.user.findUnique({ where: { id: s.createdById } });
+    const contact = bid?.client.contacts.find((c) => c.isPrimary) ?? bid?.client.contacts[0];
+    let vendorRef = "";
+    if (s.target === "VENDOR_INVITE" && s.targetId) vendorRef = (await this.prisma.vendorInvite.findUnique({ where: { id: s.targetId }, include: { vendorRfq: true } }))?.vendorRfq.ref ?? "";
+    if (s.target === "PURCHASE_ORDER" && s.targetId) vendorRef = (await this.prisma.purchaseOrder.findUnique({ where: { id: s.targetId } }))?.ref ?? "";
+    const vals: Record<string, string> = {
+      client_name: bid?.client.name ?? "", contact_name: s.target === "CLIENT" ? contact?.name ?? bid?.client.name ?? "" : "there", project_name: bid?.title ?? "", bid_ref: bid?.ref ?? "", reference: vendorRef || bid?.ref || "",
+      company_name: (t.branding as { displayName?: string }).displayName || t.name, sender_name: sender?.name ?? "", quote_date: bid?.history[0]?.at.toISOString().slice(0, 10) ?? "", validity: bid?.validUntil?.toISOString().slice(0, 10) ?? "",
+    };
+    const defaults: Record<string, [string, string]> = {
+      VENDOR_INVITE: ["Reminder: quotation request {{reference}}", "Hello,\n\nThis is a reminder that we are waiting for your quotation for request {{reference}}. Please use the link in our original e-mail to respond.\n\nThank you,\n{{sender_name}}\n{{company_name}}"],
+      PURCHASE_ORDER: ["Please confirm purchase order {{reference}}", "Hello,\n\nPlease confirm acceptance of purchase order {{reference}} at your earliest convenience.\n\nThank you,\n{{sender_name}}\n{{company_name}}"],
+      APPROVAL: ["Approval waiting: {{bid_ref}}", "Bid {{bid_ref}} ({{project_name}}) is still waiting for approval."],
+    };
+    const [ds, db] = defaults[s.target] ?? ["Following up: {{bid_ref}}", "Dear {{contact_name}},\n\nFollowing up on our quotation {{bid_ref}}.\n\nKind regards,\n{{sender_name}}"];
+    return { subject: fillText(step.subject || ds, vals).slice(0, 250), body: fillText(step.body || db, vals), step: s.attempts };
+  }
+
+  /** Sends (or reminds) for one sequence now. Used by the scheduler and by "send now"/"approve". */
+  async fire(id: string, opts: { force?: boolean; byId?: string; draft?: { subject: string; body: string } } = {}) {
+    const s = await this.prisma.followUpSequence.findUnique({ where: { id } });
+    if (!s) throw new NotFoundException("Sequence not found");
+    const done = await this.stillPending(s);
+    if (done) return this.stop(id, done, opts.byId, "COMPLETED");
+    const owner = await this.docs.actingUser(s.createdById);
+    const featureOk = owner && (s.target === "CLIENT" ? can(owner, "follow_ups", "edit") : s.target === "APPROVAL" ? can(owner, "bids", "edit") : can(owner, "procurement", "edit"));
+    if (!featureOk) return this.stop(id, "The owner no longer has permission", opts.byId, "PAUSED");
+    const d = opts.draft ?? (await this.draft(s));
+    // Mandatory review: semi-automatic sequences and sequences past the review threshold wait for a person.
+    if (!opts.force && (s.mode === "SEMI" || (s.mode === "AUTO" && s.reviewAfter > 0 && s.attempts >= s.reviewAfter))) {
+      await this.prisma.followUpSequence.update({ where: { id }, data: { status: "AWAITING_APPROVAL", pendingDraft: d, nextAt: null } });
+      await this.event(id, s.tenantId, "REVIEW", { step: s.attempts, note: "Waiting for approval before sending" });
+      await this.notify.send([s.createdById], { category: "deadline", type: "followup.review", params: { subject: d.subject }, link: "/follow-ups", tenantId: s.tenantId });
+      return this.prisma.followUpSequence.findUniqueOrThrow({ where: { id } });
+    }
+    if (s.mode === "MANUAL" || s.mode === "REMINDER" || s.target === "APPROVAL") {
+      let who = [s.createdById];
+      if (s.target === "APPROVAL") {
+        const approvers = await this.prisma.user.findMany({ where: { tenantId: s.tenantId, status: "ACTIVE", OR: [{ tenantRole: "SUPER_ADMIN" }, { workspace: { type: "MANAGER" } }] }, select: { id: true } });
+        who = approvers.map((a) => a.id);
+      }
+      await this.notify.send(who, { category: "deadline", type: "followup.reminder", params: { subject: d.subject }, link: s.target === "APPROVAL" ? "/approvals" : "/follow-ups", tenantId: s.tenantId });
+      await this.event(id, s.tenantId, "REMINDER", { step: s.attempts, note: d.subject, byId: opts.byId });
+    } else {
+      const supp = await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: s.recipients } } });
+      const to = s.recipients.filter((r) => !supp.some((x) => x.email === r));
+      if (!to.length) return this.stop(id, "All recipients opted out or bounced", opts.byId);
+      const r = await this.smtp.send(s.tenantId, s.createdById, { to, subject: d.subject, text: d.body }, { kind: "FOLLOW_UP", bidId: s.bidId ?? undefined });
+      if (!r.ok) {
+        const fails = await this.prisma.followUpEvent.count({ where: { sequenceId: id, kind: "FAILED", at: { gte: s.lastSentAt ?? s.createdAt } } });
+        await this.event(id, s.tenantId, "FAILED", { step: s.attempts, note: r.error, emailLogId: r.log.id });
+        if (fails >= 2) return this.stop(id, `Sending failed: ${r.error}`, opts.byId, "PAUSED");
+        return this.prisma.followUpSequence.update({ where: { id }, data: { nextAt: new Date(Date.now() + 3600_000), status: "ACTIVE", pendingDraft: Prisma.DbNull } });
+      }
+      await this.event(id, s.tenantId, "SENT", { step: s.attempts, note: d.subject, emailLogId: r.log.id, byId: opts.byId });
+    }
+    const attempts = s.attempts + 1;
+    const steps = s.steps as unknown as FollowUpStep[];
+    const more = attempts < s.maxAttempts && (attempts < steps.length || s.continuous);
+    const rules = await this.rules(s.tenantId);
+    const next = more ? steps[Math.min(attempts, steps.length - 1)] : null;
+    const upd = await this.prisma.followUpSequence.update({ where: { id }, data: { attempts, lastSentAt: new Date(), status: more ? "ACTIVE" : "COMPLETED", stopReason: more ? null : "All follow-ups sent", nextAt: next ? addInterval(new Date(), next.after, next.unit, rules) : null, pendingDraft: Prisma.DbNull } });
+    if (!more) await this.event(id, s.tenantId, "COMPLETED", { note: "All follow-ups sent" });
+    return upd;
+  }
+
+  async runDue(now = new Date()) {
+    const due = await this.prisma.followUpSequence.findMany({ where: { status: "ACTIVE", nextAt: { lte: now } }, take: 50, orderBy: { nextAt: "asc" } });
+    for (const s of due) { try { await this.fire(s.id); } catch (e) { this.log.warn(`${s.id}: ${String(e)}`); } }
+    return due.length;
+  }
+
+  /** Records a client reply: keeps the original text, classifies it with transparent rules and pauses automation for that bid. */
+  async recordReply(u: AuthUser, bidId: string, b: { text: string; fromEmail?: string | null; classification?: string | null; applyStatus?: boolean }) {
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }) });
+    if (!bid) throw new NotFoundException("Bid not found");
+    const auto = classifyReply(b.text);
+    const label = (b.classification && b.classification in REPLY_LABEL ? b.classification : auto.label) as keyof typeof REPLY_SUGGESTION;
+    const manual = !!b.classification;
+    const remark = await this.prisma.bidRemark.create({ data: { tenantId: bid.tenantId, bidId, kind: "CLIENT_FEEDBACK", text: b.text, classification: label, needsReview: !manual && auto.needsReview, revision: bid.revision, byId: u.id, tags: [REPLY_LABEL[label]] } });
+    const sug = REPLY_SUGGESTION[label];
+    const active = await this.prisma.followUpSequence.findMany({ where: { tenantId: bid.tenantId, bidId, target: "CLIENT", status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } } });
+    for (const s of active) {
+      await this.event(s.id, s.tenantId, "REPLY", { note: `Client replied: ${REPLY_LABEL[label]}`, byId: u.id });
+      if (sug.followUp === "stop" || label === "opt_out") await this.stop(s.id, `Client replied (${REPLY_LABEL[label]})`, u.id);
+      else if (sug.followUp === "snooze") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { nextAt: addInterval(new Date(), 7, "days", await this.rules(s.tenantId)), status: "ACTIVE" } });
+      else if (sug.followUp === "pause") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: "PAUSED", stopReason: "Client replied", nextAt: null } });
+    }
+    if (label === "opt_out" && b.fromEmail) await this.prisma.suppression.upsert({ where: { tenantId_email: { tenantId: bid.tenantId, email: b.fromEmail.toLowerCase() } }, create: { tenantId: bid.tenantId, email: b.fromEmail.toLowerCase(), reason: "Opted out in a reply" }, update: {} });
+    await this.audit.log(u, "bid.client_reply", { entityType: "bid", entityId: bidId, details: { classification: label, confidence: manual ? "manual" : auto.confidence } });
+    if (bid.ownerId !== u.id) await this.notify.send([bid.ownerId], { category: "bid_status", type: "followup.reply", params: { ref: bid.ref, label: REPLY_LABEL[label] }, link: `/bids/${bid.id}`, tenantId: bid.tenantId });
+    return { remark, classification: { label, labelText: REPLY_LABEL[label], confidence: manual ? "manual" : auto.confidence, needsReview: remark.needsReview, matches: auto.matches }, suggestion: sug, paused: active.length };
+  }
+}
