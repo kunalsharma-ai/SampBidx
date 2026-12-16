@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
@@ -7,25 +7,31 @@ import { CatalogService } from "../common/catalog.service";
 import { AllowStages, CurrentUser, Public } from "../common/decorators";
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { SESSION_COOKIE, SESSION_TTL_HOURS, SUPER_CONSOLE_LOGINS } from "../common/constants";
+import { SESSION_COOKIE } from "../common/constants";
+import { rateLimit } from "../common/ratelimit";
+import { consoleIpAllowed } from "../common/console-access";
+import { AccountService } from "./account.service";
+import { SampGuardService } from "../sampguard/sampguard.service";
 
-const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your email").max(254), password: z.string().min(1, "Enter your password").max(256) });
+const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your email or username").max(254), password: z.string().min(1, "Enter your password").max(256), remember: z.boolean().default(false) });
+
+/** Remember Me: a persistent cookie for the session's lifetime. Otherwise a browser-session cookie that ends when the browser closes. */
+export function setSessionCookie(res: Response, token: string, remember: boolean, maxAgeMs: number) {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/", ...(remember ? { maxAge: maxAgeMs } : {}),
+  });
+}
 
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService) {}
 
-  private setCookie(res: Response, token: string) {
-    res.cookie(SESSION_COOKIE, token, {
-      httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/", maxAge: SESSION_TTL_HOURS * 3600_000,
-    });
-  }
 
   @Public()
   @Get("status")
   async status() {
     const s = await this.prisma.systemState.findUnique({ where: { id: 1 } });
-    return { setupCompleted: !!s?.setupCompleted, consoleLogin: SUPER_CONSOLE_LOGINS[0] };
+    return { setupCompleted: !!s?.setupCompleted };
   }
 
   @Public()
@@ -33,8 +39,9 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(loginSchema, body);
-    const r = await this.auth.login(b.email, b.password, false, clientIp(req), req.headers["user-agent"]);
-    this.setCookie(res, r.token);
+    rateLimit(`login:${clientIp(req)}`, 30, 10 * 60_000);
+    const r = await this.auth.login(b.email, b.password, false, clientIp(req), req.headers["user-agent"], b.remember);
+    setSessionCookie(res, r.token, r.remember, r.maxAgeMs);
     return { stage: r.stage };
   }
 
@@ -43,18 +50,20 @@ export class AuthController {
   @HttpCode(200)
   async consoleLogin(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(loginSchema, body);
-    const r = await this.auth.login(b.email, b.password, true, clientIp(req), req.headers["user-agent"]);
-    this.setCookie(res, r.token);
+    if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
+    rateLimit(`console-login:${clientIp(req)}`, 10, 15 * 60_000);
+    const r = await this.auth.login(b.email, b.password, true, clientIp(req), req.headers["user-agent"], false);
+    setSessionCookie(res, r.token, false, r.maxAgeMs);
     return { stage: r.stage };
   }
 
   @Public()
   @Post("forgot-password")
   @HttpCode(200)
-  async forgot(@Body() body: unknown) {
-    parse(z.object({ email: z.string().max(254) }), body);
-    // Email delivery is not connected yet, so SampBidX does not pretend to send a link.
-    return { message: "Ask your company administrator to reset your password. They can issue a new temporary password from Administration, Users." };
+  async forgot(@Body() body: unknown, @Req() req: Request) {
+    const b = parse(z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email").max(254) }), body);
+    rateLimit(`otp:${clientIp(req)}`, 20, 3600_000);
+    return this.account.requestCode("RESET", b.email, clientIp(req));
   }
 
   @AllowStages("PASSWORD_CHANGE", "MFA")
@@ -64,7 +73,7 @@ export class AuthController {
     const features = u.isPlatform ? [] : await this.catalog.features();
     const pol = await this.policyFor(u);
     return {
-      id: user.id, email: user.email, name: user.name, title: user.title, isPlatform: user.isPlatform, platformRole: user.platformRole,
+      id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, branding: user.tenant.branding } : null,
       workspace: user.workspace ? { id: user.workspace.id, name: user.workspace.name, type: user.workspace.type, theme: user.workspace.theme } : null,
@@ -95,6 +104,7 @@ export class AuthController {
   @HttpCode(200)
   async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(u);
+    await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true };
   }

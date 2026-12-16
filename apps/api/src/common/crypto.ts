@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from "crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt } from "crypto";
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const newToken = () => randomBytes(32).toString("base64url");
@@ -58,4 +58,17 @@ export function backupKey(): Buffer {
     return k;
   }
   return createHash("sha256").update(Buffer.concat([Buffer.from("sampbidx-backup:"), masterKey()])).digest();
+}
+
+/** Keyed hash for one-time codes and invitation codes, so a database copy alone cannot be brute-forced offline. */
+export const keyedHash = (s: string) => createHmac("sha256", masterKey()).update(s).digest("hex");
+
+/** Numeric one-time code. */
+export const numericCode = (len = 6) => Array.from({ length: len }, () => randomInt(0, 10)).join("");
+
+/** Readable invitation code, e.g. SBX-7KQ2-M9TD-XA4P (no 0/O/1/I). */
+export function invitationCode(): string {
+  const A = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const part = () => Array.from({ length: 4 }, () => A[randomInt(0, A.length)]).join("");
+  return `SBX-${part()}-${part()}-${part()}`;
 }

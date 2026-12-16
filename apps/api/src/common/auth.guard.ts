@@ -4,9 +4,10 @@ import { AccessLevel, effectiveAccess, WorkspaceGrants } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
-import { SESSION_COOKIE } from "./constants";
+import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
+import { consoleIpAllowed } from "./console-access";
 import { ALLOW_STAGES, FEATURE, IS_PUBLIC, PLATFORM_ONLY, SUPER_ONLY } from "./decorators";
-import { can, type AuthUser, type Level } from "./context";
+import { can, clientIp, type AuthUser, type Level } from "./context";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -32,6 +33,13 @@ export class AuthGuard implements CanActivate {
     if (!session || session.revokedAt || session.expiresAt < now) throw new UnauthorizedException("Your session has ended. Please sign in again.");
     const u = session.user;
     if (u.status !== "ACTIVE") throw new UnauthorizedException("This account is suspended");
+    if (u.isPlatform) {
+      if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
+      if (now.getTime() - session.lastSeenAt.getTime() > CONSOLE_IDLE_MINUTES * 60_000) {
+        await this.prisma.session.update({ where: { id: session.id }, data: { revokedAt: now } });
+        throw new UnauthorizedException("Your Console session ended after a period without activity. Please sign in again.");
+      }
+    }
 
     let level: Level = "console";
     let access: AuthUser["access"] = {};
@@ -74,7 +82,7 @@ export class AuthGuard implements CanActivate {
       }
     }
 
-    if (now.getTime() - session.lastSeenAt.getTime() > 60_000) await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
+    if (now.getTime() - session.lastSeenAt.getTime() > (u.isPlatform ? 15_000 : 60_000)) await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
     return true;
   }
 }

@@ -24,3 +24,4 @@ export * from "./outcomes";
 export * from "./insights";
 export * from "./escalation";
 export * from "./pageHelp";
+export * from "./registration";

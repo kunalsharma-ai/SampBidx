@@ -10,3 +10,6 @@ export const SESSION_TTL_HOURS = 12;
 export const TEMP_PASSWORD_TTL_HOURS = 72;
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
+/** Console sessions are shorter and end after a period without activity. */
+export const CONSOLE_SESSION_HOURS = Number(process.env.CONSOLE_SESSION_HOURS ?? 8);
+export const CONSOLE_IDLE_MINUTES = Number(process.env.CONSOLE_IDLE_MINUTES ?? 30);
