@@ -276,4 +276,15 @@ export class FollowUpsController {
     const history = [...(r.history as object[]), { classification: r.classification, reviewedBy: u.id, at: new Date().toISOString() }];
     return this.prisma.bidRemark.update({ where: { id }, data: { classification: b.classification, needsReview: false, tags: [REPLY_LABEL[b.classification as keyof typeof REPLY_LABEL]], history } });
   }
+
+  /** People who can be mentioned on a bid: Super Workspace admins and people in the bid's workspace and the manager workspace above it. */
+  @RequireFeature("bids", "edit")
+  @Get("bids/:id/mentionable")
+  async mentionable(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), select: { workspaceId: true, tenantId: true } });
+    if (!bid) throw new NotFoundException("Bid not found");
+    const ws = bid.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: bid.workspaceId }, select: { id: true, parentId: true } }) : null;
+    const ids = [ws?.id, ws?.parentId].filter(Boolean) as string[];
+    return this.prisma.user.findMany({ where: { tenantId: bid.tenantId, status: "ACTIVE", OR: [{ tenantRole: "SUPER_ADMIN" }, { workspaceId: { in: ids } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  }
 }

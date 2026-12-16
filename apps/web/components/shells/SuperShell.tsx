@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale } from "lucide-react";
+import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3 } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import { HeaderTools } from "./HeaderTools";
 
 const NAV: NavItem[] = [
   { href: "/super", label: "nav.overview", icon: <LayoutGrid className="size-4" /> },
+  { href: "/super/reports", label: "nav.reports", icon: <BarChart3 className="size-4" />, feature: "reports" },
   { href: "/super/workspaces", label: "nav.workspaces", icon: <Crown className="size-4" /> },
   { href: "/super/people", label: "nav.people", icon: <Users className="size-4" />, feature: "users" },
   { href: "/super/rfqs", label: "nav.rfqs", icon: <Inbox className="size-4" />, feature: "rfqs" },
@@ -25,6 +26,7 @@ const NAV: NavItem[] = [
   { href: "/super/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp" },
   { href: "/super/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates" },
   { href: "/super/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling" },
+  { href: "/super/follow-ups", label: "nav.followUps", icon: <Repeat className="size-4" />, feature: "follow_ups" },
   { href: "/super/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms" },
   { href: "/super/branding", label: "nav.branding", icon: <Palette className="size-4" />, feature: "branding" },
   { href: "/super/activity", label: "nav.activity", icon: <Activity className="size-4" />, feature: "audit" },

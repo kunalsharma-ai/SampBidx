@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale } from "lucide-react";
+import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3 } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import { HeaderTools } from "./HeaderTools";
 
 const NAV: NavItem[] = [
   { href: "/manager", label: "nav.opsBoard", icon: <Gauge className="size-4" />, feature: "dashboard", section: "sec.overview" },
+  { href: "/manager/reports", label: "nav.reports", icon: <BarChart3 className="size-4" />, feature: "reports", section: "sec.overview" },
   { href: "/manager/rfqs", label: "nav.rfqInbox", icon: <Inbox className="size-4" />, feature: "rfqs", section: "sec.pipeline" },
   { href: "/manager/bids", label: "nav.bidsQuotes", icon: <FileStack className="size-4" />, feature: "bids", section: "sec.pipeline" },
   { href: "/manager/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement", section: "sec.pipeline" },
@@ -22,6 +23,7 @@ const NAV: NavItem[] = [
   { href: "/manager/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp", section: "sec.communication" },
   { href: "/manager/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates", section: "sec.communication" },
   { href: "/manager/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling", section: "sec.communication" },
+  { href: "/manager/follow-ups", label: "nav.followUps", icon: <Repeat className="size-4" />, feature: "follow_ups", section: "sec.communication" },
   { href: "/manager/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms", section: "sec.communication" },
   { href: "/manager/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect"], section: "sec.integrations" },
   { href: "/manager/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], section: "sec.directory" },

@@ -13,6 +13,7 @@ import { NewBidModal } from "./Rfqs";
 import { ClientNegotiation, NewRequestModal } from "./Procurement";
 import { RateSuggestModal } from "./RateCards";
 import { DocumentsPanel, SmartMailer } from "./Mailer";
+import { BidRemarks } from "./FollowUps";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -61,7 +62,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate } = useApi<Bid>(`/bids/${id}`);
-  const [tab, setTab] = useState<"countries" | "pricing" | "quotation" | "vendors" | "negotiation" | "history">("countries");
+  const [tab, setTab] = useState<"countries" | "pricing" | "quotation" | "vendors" | "negotiation" | "remarks" | "history">("countries");
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -91,12 +92,13 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "history", label: "History and approvals" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and follow-ups" }, { key: "history", label: "History and approvals" }]} /></div>
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
       {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
       {tab === "quotation" && <><QuotationPanel id={id} />{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
       {tab === "vendors" && <BidVendorRequests base={base} bidId={id} canCreate={canUse(me, "procurement", "edit")} />}
       {tab === "negotiation" && <ClientNegotiation bidId={id} editable={canEdit} />}
+      {tab === "remarks" && <BidRemarks bidId={id} bidStatus={bid.status} canEdit={canEdit} base={base} />}
       {tab === "history" && (
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="card p-5"><div className="mb-3 font-bold">Stage history</div><ol className="space-y-3 border-l-2 border-(--border) pl-4">{bid.history.map((h) => <li key={h.id} className="relative text-sm"><span className="absolute -left-[22px] top-1 size-3 rounded-full border-2 border-(--surface-solid) bg-(--accent)" /><div className="font-semibold">{BID_STATUS_LABELS[h.to as BidStatus] ?? h.to}</div><div className="text-xs muted">{h.by} · {fmtDateTime(h.at)}</div>{h.note && <div className="mt-0.5 text-xs">{h.note}</div>}</li>)}</ol></div>

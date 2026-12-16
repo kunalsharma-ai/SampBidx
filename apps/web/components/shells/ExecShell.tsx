@@ -3,7 +3,7 @@ import { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { Building2, FileStack, FolderKanban, Inbox, Mail, MessagesSquare, Plug, Plus, Sun, UserPlus , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale } from "lucide-react";
+import { Building2, FileStack, FolderKanban, Inbox, Mail, MessagesSquare, Plug, Plus, Sun, UserPlus , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3 } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { canUse } from "@/lib/hooks";
 import { useAppearance } from "@/lib/appearance";
@@ -13,6 +13,7 @@ import { HeaderTools } from "./HeaderTools";
 
 const NAV: NavItem[] = [
   { href: "/exec", label: "nav.today", icon: <Sun className="size-4" />, feature: "dashboard" },
+  { href: "/exec/reports", label: "nav.reports", icon: <BarChart3 className="size-4" />, feature: "reports" },
   { href: "/exec/rfqs", label: "nav.myRfqs", icon: <Inbox className="size-4" />, feature: "rfqs" },
   { href: "/exec/bids", label: "nav.myBids", icon: <FileStack className="size-4" />, feature: "bids" },
   { href: "/exec/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement" },
@@ -24,6 +25,7 @@ const NAV: NavItem[] = [
   { href: "/exec/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp" },
   { href: "/exec/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates" },
   { href: "/exec/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling" },
+  { href: "/exec/follow-ups", label: "nav.followUps", icon: <Repeat className="size-4" />, feature: "follow_ups" },
   { href: "/exec/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms" },
   { href: "/exec/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect"] },
 ];
