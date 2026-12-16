@@ -5,9 +5,10 @@ import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import {
   applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, PERIODS, Period, QuoteResult,
-  REPORTS, resolvePeriod, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, type CalcField, type DateBasis, type ReportDef,
+  REPORTS, resolvePeriod, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { FxService } from "../fx/fx";
 import { can, type AuthUser } from "../common/context";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 import { AuditService } from "../common/audit.service";
@@ -35,7 +36,7 @@ const num = (v: unknown) => (v == null || v === "" ? null : String(v));
 export class ReportsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Reports");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService, private fx: FxService) {}
 
   onModuleInit() {
     if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
@@ -147,6 +148,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         ...(p.minRevision ? { revision: { gte: Number(p.minRevision) || 1 } } : {}),
         ...(p.search ? { OR: [{ ref: { contains: p.search, mode: "insensitive" as const } }, { title: { contains: p.search, mode: "insensitive" as const } }] } : {}),
       });
+      const fx = await this.fx.table(tid);
       const bids = await this.prisma.bid.findMany({
         where, orderBy: { createdAt: "desc" },
         select: { id: true, ref: true, title: true, category: true, industry: true, status: true, currency: true, ownerId: true, workspaceId: true, revision: true, quotedValue: true, awardedValue: true, outcomeReason: true, pricingResult: true, createdAt: true,
@@ -191,6 +193,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
           reason: b.outcomeReason, followUps: fupByBid.get(b.id) ?? 0, lastRemark: lastRemark.get(b.id) ?? null, projectConverted: projectSet.has(b.id) || b.status === "converted_to_project" ? "Yes" : "No",
           responded: replied.has(b.id) ? 1 : 0,
         };
+        if (a.selling) Object.assign(base, { quotedValueBase: toBase(quoted, b.currency, fx), awardedValueBase: toBase(num(b.awardedValue ?? (["won", "converted_to_project"].includes(b.status) ? quoted : null)), b.currency, fx) });
         if (a.selling) Object.assign(base, { quotedValue: quoted, awardedValue: num(b.awardedValue ?? (["won", "converted_to_project"].includes(b.status) ? quoted : null)), lostValue, discount: r && Number(r.discountTotal) > 0 ? r.discountTotal : null });
         if (a.cost) Object.assign(base, { cost: r?.internal?.totalCost ?? null, procurementCost: poCost ? poCost.toFixed(2) : null });
         if (a.margin) Object.assign(base, { profit: r?.internal?.grossProfit ?? null, marginPct: r?.internal?.grossMarginPercent ?? null });

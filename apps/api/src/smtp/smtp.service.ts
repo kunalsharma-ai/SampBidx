@@ -3,10 +3,11 @@ import nodemailer from "nodemailer";
 import type { SmtpConfig } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { decryptSecret } from "../common/crypto";
+import { OAuthService } from "./oauth";
 
 export const SMTP_PRESETS: Record<string, { host: string; port: number; encryption: string; note: string }> = {
-  GMAIL: { host: "smtp.gmail.com", port: 587, encryption: "STARTTLS", note: "Use a Google app password (2-step verification must be on). OAuth sign-in is not available yet." },
-  OUTLOOK: { host: "smtp.office365.com", port: 587, encryption: "STARTTLS", note: "SMTP AUTH must be enabled for the mailbox in Microsoft 365. OAuth sign-in is not available yet." },
+  GMAIL: { host: "smtp.gmail.com", port: 587, encryption: "STARTTLS", note: "Sign in with Google (recommended), or use a Google app password (2-step verification must be on)." },
+  OUTLOOK: { host: "smtp.office365.com", port: 587, encryption: "STARTTLS", note: "Sign in with Microsoft 365 (recommended), or use a password if SMTP AUTH is enabled for the mailbox." },
   ZOHO: { host: "smtp.zoho.com", port: 465, encryption: "SSL", note: "Use your Zoho mail password or an application-specific password." },
   CUSTOM: { host: "", port: 587, encryption: "STARTTLS", note: "Any SMTP server that supports SSL/TLS or STARTTLS." },
 };
@@ -19,13 +20,16 @@ export interface OutgoingMail {
 /** Sends mail through the tenant's own SMTP server. Certificates are always validated. */
 @Injectable()
 export class SmtpService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private oauth: OAuthService) {}
 
-  transport(cfg: SmtpConfig) {
+  async transport(cfg: SmtpConfig) {
     const implicitTls = cfg.encryption === "SSL" || cfg.encryption === "TLS";
+    const auth = cfg.authType === "OAUTH2"
+      ? { type: "OAuth2" as const, user: cfg.oauthAccount as string, accessToken: await this.oauth.accessToken(cfg) }
+      : cfg.authEnabled && cfg.username ? { user: cfg.username, pass: cfg.passwordEnc ? decryptSecret(cfg.passwordEnc) : "" } : undefined;
     return nodemailer.createTransport({
       host: cfg.host, port: cfg.port, secure: implicitTls, requireTLS: !implicitTls && process.env.SMTP_ALLOW_PLAINTEXT !== "true",
-      auth: cfg.authEnabled && cfg.username ? { user: cfg.username, pass: cfg.passwordEnc ? decryptSecret(cfg.passwordEnc) : "" } : undefined,
+      auth,
       tls: { rejectUnauthorized: true, minVersion: "TLSv1.2", servername: cfg.host },
       connectionTimeout: cfg.timeoutSec * 1000, greetingTimeout: cfg.timeoutSec * 1000, socketTimeout: cfg.timeoutSec * 1000,
     });
@@ -33,7 +37,7 @@ export class SmtpService {
 
   async verify(cfg: SmtpConfig): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.transport(cfg).verify();
+      await (await this.transport(cfg)).verify();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: friendly(e) };
@@ -52,7 +56,7 @@ export class SmtpService {
       return { ok: false as const, error: "SMTP is not configured", log };
     }
     try {
-      const info = await this.transport(cfg).sendMail({
+      const info = await (await this.transport(cfg)).sendMail({
         from: { name: cfg.fromName, address: cfg.fromEmail }, replyTo: cfg.replyTo || undefined,
         to: mail.to, cc: mail.cc, bcc: mail.bcc, subject: mail.subject, text: mail.text, html: mail.html, attachments: mail.attachments,
       });

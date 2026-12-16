@@ -8,6 +8,8 @@ import { StudioController } from "./studio/studio.controller";
 import { PortalService, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, ContractJobs } from "./portal/portal.controller";
 import { ArchiveService, SystemController, ConsoleStorageController } from "./system/system.controller";
 import { WorkflowService, WorkflowsController } from "./workflows/workflows";
+import { FxService, FxController } from "./fx/fx";
+import { InboxService, InboxController } from "./inbox/inbox";
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { PrismaService } from "./common/prisma.service";
@@ -34,7 +36,8 @@ import { FilesController } from "./files/files.controller";
 import { SupportController, ConsoleSupportController } from "./support/support.controller";
 import { ChatController } from "./chat/chat.controller";
 import { SmtpService } from "./smtp/smtp.service";
-import { SmtpController } from "./smtp/smtp.controller";
+import { SmtpController, OAuthCallbackController } from "./smtp/smtp.controller";
+import { OAuthService } from "./smtp/oauth";
 import { IntegrationsService } from "./integrations/integrations.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { ProcurementService } from "./procurement/procurement.service";
@@ -49,10 +52,10 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
     AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
-    ProcurementController, VendorPortalController, RateCardsController,
+    ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController,
   ],
   providers: [
-    DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    FxService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

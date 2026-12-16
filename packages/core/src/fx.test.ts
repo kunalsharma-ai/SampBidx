@@ -35,3 +35,16 @@ describe("SampForce base URL", () => {
     expect(joinBaseUrl("https://sf.example/crm/api/v1/sampbidx", "/api/v1/sampbidx/clients")).toBe("https://sf.example/crm/api/v1/sampbidx/clients");
   });
 });
+
+import { stripQuotedReply, findBidRefs } from "./followups";
+describe("reading e-mail replies", () => {
+  it("keeps only the new text of a reply", () => {
+    expect(stripQuotedReply("We accept the UK part.\n\nOn Tue, 15 Dec 2026 at 10:00, Priya <p@x.com> wrote:\n> Please find our quote")).toBe("We accept the UK part.");
+    expect(stripQuotedReply("Too expensive.\r\n\r\nFrom: Priya\r\nSent: Monday\r\nTo: Omar\r\nSubject: Quote")).toBe("Too expensive.");
+    expect(stripQuotedReply("Fine by us\n-- \nOmar Ruiz")).toBe("Fine by us");
+    expect(stripQuotedReply("> only quoted")).toBe("> only quoted");
+  });
+  it("finds bid references", () => {
+    expect(findBidRefs("Re: Quotation BID-2026-0002 and bid-2026-0002 / BID-2026-0010")).toEqual(["BID-2026-0002", "BID-2026-0010"]);
+  });
+});

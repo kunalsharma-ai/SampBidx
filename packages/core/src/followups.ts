@@ -95,3 +95,26 @@ export function classifyReply(text: string): { label: ReplyClass; confidence: "h
 export const REMARK_KINDS = ["CLIENT_FEEDBACK", "INTERNAL", "MANAGER", "VENDOR", "FOLLOW_UP", "OUTCOME", "HANDOVER"] as const;
 export type RemarkKind = (typeof REMARK_KINDS)[number];
 export const REMARK_LABEL: Record<RemarkKind, string> = { CLIENT_FEEDBACK: "Client feedback", INTERNAL: "Internal remark", MANAGER: "Manager remark", VENDOR: "Vendor remark", FOLLOW_UP: "Follow-up remark", OUTCOME: "Won/lost remark", HANDOVER: "PM handover remark" };
+
+/** Keeps the new part of an e-mail reply: drops quoted lines and everything after a "wrote:" / "From:" header block or a signature marker. */
+export function stripQuotedReply(text: string): string {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const t = l.trim();
+    if (/^>/.test(t)) break;
+    if (/^On .{4,200}wrote:\s*$/i.test(t) || (/^On /i.test(t) && /wrote:\s*$/i.test(lines[i + 1] ?? ""))) break;
+    if (/^-{2,}\s*Original Message\s*-{2,}/i.test(t) || /^_{5,}$/.test(t)) break;
+    if (/^From:\s/i.test(t) && lines.slice(i + 1, i + 5).some((x) => /^(Sent|Date|To|Subject):\s/i.test(x.trim()))) break;
+    if (t === "--" || t === "-- ") break;
+    out.push(l);
+  }
+  const s = out.join("\n").trim();
+  return s || text.trim();
+}
+
+/** Bid references (BID-2026-0001) mentioned in a subject or body. */
+export function findBidRefs(text: string): string[] {
+  return [...new Set([...text.toUpperCase().matchAll(/\bBID-\d{4}-\d{3,6}\b/g)].map((m) => m[0]))];
+}

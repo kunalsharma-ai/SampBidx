@@ -1,6 +1,7 @@
 import { Controller, Get } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { BID_STATUS_LABELS, BidStatus, QuoteResult } from "@sampbidx/core";
+import { BID_STATUS_LABELS, BidStatus, QuoteResult, convertTotals } from "@sampbidx/core";
+import { FxService } from "../fx/fx";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -14,7 +15,7 @@ const OPEN_RFQ = ["NEW", "IN_REVIEW", "ASSIGNED", "IN_PROGRESS"];
 /** Every figure here is computed from database records in the user's scope. */
 @Controller("dashboard")
 export class DashboardController {
-  constructor(private prisma: PrismaService, private catalog: CatalogService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private fx: FxService) {}
 
   @RequireFeature("dashboard", "view")
   @Get()
@@ -108,6 +109,10 @@ export class DashboardController {
       deadlines,
       recentActivity: history.map((h) => ({ at: h.at, ref: h.bid.ref, title: h.bid.title, bidId: h.bidId, from: h.from, to: h.to, toLabel: BID_STATUS_LABELS[h.to as BidStatus] ?? h.to, by: people.get(h.byId)?.name ?? "Someone", note: h.note })),
     };
+    // One total in the reporting currency, only from stored exchange rates; currencies without a rate are listed, not guessed.
+    const fx = base.values ? await this.fx.table(u.tenantId as string) : null;
+    const converted = base.values && fx ? { base: fx.base, quoted: convertTotals(base.values.quoted, fx), pipeline: convertTotals(base.values.pipeline, fx), awarded: convertTotals(base.values.awarded, fx), expectedProfit: base.values.expectedProfit ? convertTotals(base.values.expectedProfit, fx) : null } : null;
+    Object.assign(base, { converted });
 
     if (u.level === "super") {
       const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, include: { plan: true } });

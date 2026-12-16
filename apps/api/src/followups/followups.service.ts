@@ -214,10 +214,18 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   async recordReply(u: AuthUser, bidId: string, b: { text: string; fromEmail?: string | null; classification?: string | null; applyStatus?: boolean }) {
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }) });
     if (!bid) throw new NotFoundException("Bid not found");
+    return this.applyReply(bid, b, { byId: u.id, actor: u });
+  }
+
+  /** Records a client reply on a bid: a client-feedback remark, follow-ups paused or stopped, opt-outs honoured, the owner told.
+   *  `actor` is null when the reply arrived by e-mail (the remark is then filed under the bid owner and tagged "By e-mail"). */
+  async applyReply(bid: { id: string; tenantId: string; ownerId: string; ref: string; revision: number }, b: { text: string; fromEmail?: string | null; classification?: string | null; source?: "EMAIL" }, who: { byId: string; actor: AuthUser | null }) {
+    const bidId = bid.id;
+    const u = { id: who.byId };
     const auto = classifyReply(b.text);
     const label = (b.classification && b.classification in REPLY_LABEL ? b.classification : auto.label) as keyof typeof REPLY_SUGGESTION;
     const manual = !!b.classification;
-    const remark = await this.prisma.bidRemark.create({ data: { tenantId: bid.tenantId, bidId, kind: "CLIENT_FEEDBACK", text: b.text, classification: label, needsReview: !manual && auto.needsReview, revision: bid.revision, byId: u.id, tags: [REPLY_LABEL[label]] } });
+    const remark = await this.prisma.bidRemark.create({ data: { tenantId: bid.tenantId, bidId, kind: "CLIENT_FEEDBACK", text: b.text, classification: label, needsReview: !manual && auto.needsReview, revision: bid.revision, byId: u.id, tags: [REPLY_LABEL[label], ...(b.source === "EMAIL" ? ["By e-mail"] : [])] } });
     const sug = REPLY_SUGGESTION[label];
     const active = await this.prisma.followUpSequence.findMany({ where: { tenantId: bid.tenantId, bidId, target: "CLIENT", status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } } });
     for (const s of active) {
@@ -227,8 +235,8 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       else if (sug.followUp === "pause") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: "PAUSED", stopReason: "Client replied", nextAt: null } });
     }
     if (label === "opt_out" && b.fromEmail) await this.prisma.suppression.upsert({ where: { tenantId_email: { tenantId: bid.tenantId, email: b.fromEmail.toLowerCase() } }, create: { tenantId: bid.tenantId, email: b.fromEmail.toLowerCase(), reason: "Opted out in a reply" }, update: {} });
-    await this.audit.log(u, "bid.client_reply", { entityType: "bid", entityId: bidId, details: { classification: label, confidence: manual ? "manual" : auto.confidence } });
-    if (bid.ownerId !== u.id) await this.notify.send([bid.ownerId], { category: "bid_status", type: "followup.reply", params: { ref: bid.ref, label: REPLY_LABEL[label] }, link: `/bids/${bid.id}`, tenantId: bid.tenantId });
+    await this.audit.log(who.actor, "bid.client_reply", { tenantId: bid.tenantId, entityType: "bid", entityId: bidId, details: { classification: label, confidence: manual ? "manual" : auto.confidence, source: b.source ?? "MANUAL", from: b.fromEmail ?? undefined } });
+    if (bid.ownerId !== u.id || !who.actor) await this.notify.send([bid.ownerId], { category: "bid_status", type: "followup.reply", params: { ref: bid.ref, label: REPLY_LABEL[label] }, link: `/bids/${bid.id}`, tenantId: bid.tenantId });
     return { remark, classification: { label, labelText: REPLY_LABEL[label], confidence: manual ? "manual" : auto.confidence, needsReview: remark.needsReview, matches: auto.matches }, suggestion: sug, paused: active.length };
   }
 }

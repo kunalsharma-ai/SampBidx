@@ -573,26 +573,38 @@ model ChatMessage {
 
 /// One SMTP configuration per tenant. Password is AES-256-GCM encrypted and never returned.
 model SmtpConfig {
-  tenantId     String    @id
-  provider     String    @default("CUSTOM")
-  host         String
-  port         Int
+  tenantId             String    @id
+  provider             String    @default("CUSTOM")
+  host                 String
+  port                 Int
   /// SSL, TLS or STARTTLS
-  encryption   String    @default("STARTTLS")
-  authEnabled  Boolean   @default(true)
-  username     String?
-  passwordEnc  String?
-  fromName     String
-  fromEmail    String
-  replyTo      String?
-  timeoutSec   Int       @default(20)
+  encryption           String    @default("STARTTLS")
+  authEnabled          Boolean   @default(true)
+  username             String?
+  passwordEnc          String?
+  fromName             String
+  fromEmail            String
+  replyTo              String?
+  timeoutSec           Int       @default(20)
+  /// PASSWORD or OAUTH2 (Gmail / Microsoft 365 sign-in)
+  authType             String    @default("PASSWORD")
+  /// GOOGLE or MICROSOFT when authType is OAUTH2
+  oauthProvider        String?
+  oauthClientId        String?
+  oauthClientSecretEnc String?
+  /// Microsoft tenant id or "common"
+  oauthTenant          String?
+  oauthRefreshTokenEnc String?
+  /// The mailbox that signed in
+  oauthAccount         String?
+  oauthConnectedAt     DateTime?
   /// NOT_TESTED, CONNECTED, ERROR, DISCONNECTED
-  status       String    @default("NOT_TESTED")
-  lastError    String?
-  lastTestedAt DateTime?
-  updatedById  String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  status               String    @default("NOT_TESTED")
+  lastError            String?
+  lastTestedAt         DateTime?
+  updatedById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 
 model EmailLog {
@@ -1521,4 +1533,83 @@ model WorkflowRun {
 
   @@index([tenantId, workflowId])
   @@index([status, resumeAt])
+}
+
+/// One-time state for an OAuth sign-in started from SampBidX (Gmail / Microsoft 365). Expires after 10 minutes.
+model OAuthState {
+  id        String   @id
+  tenantId  String
+  userId    String
+  provider  String
+  /// smtp
+  purpose   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+/// Incoming mailbox read over IMAP so client replies land on the right bid.
+model MailboxConfig {
+  tenantId     String    @id
+  enabled      Boolean   @default(true)
+  /// PASSWORD, or OAUTH2 to reuse the Gmail / Microsoft 365 sign-in of the SMTP settings
+  authType     String    @default("PASSWORD")
+  host         String
+  port         Int       @default(993)
+  username     String
+  passwordEnc  String?
+  folder       String    @default("INBOX")
+  pollMinutes  Int       @default(5)
+  /// Only messages received after this moment are read
+  since        DateTime  @default(now())
+  uidValidity  String?
+  lastUid      Int       @default(0)
+  /// NOT_TESTED, CONNECTED, ERROR
+  status       String    @default("NOT_TESTED")
+  lastError    String?
+  lastTestedAt DateTime?
+  lastPolledAt DateTime?
+  updatedById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+/// A message read from the mailbox. Matched messages become client replies on the bid.
+model InboundEmail {
+  id         String   @id @default(uuid())
+  tenantId   String
+  messageId  String
+  inReplyTo  String?
+  fromEmail  String
+  fromName   String?
+  subject    String
+  text       String
+  receivedAt DateTime
+  /// MATCHED, UNMATCHED, IGNORED
+  status     String
+  /// IN_REPLY_TO, REFERENCE, MANUAL
+  matchedBy  String?
+  bidId      String?
+  remarkId   String?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@unique([tenantId, messageId])
+  @@index([tenantId, status, receivedAt])
+}
+
+/// Exchange rate: 1 unit of `currency` equals `rate` units of `base` on `effectiveDate`.
+model ExchangeRate {
+  id            String   @id @default(uuid())
+  tenantId      String
+  base          String
+  currency      String
+  rate          Decimal  @db.Decimal(24, 10)
+  effectiveDate DateTime @db.Date
+  /// MANUAL or ECB
+  source        String
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@unique([tenantId, base, currency, effectiveDate])
+  @@index([tenantId, base, currency, effectiveDate])
 }
