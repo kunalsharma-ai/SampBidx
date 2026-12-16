@@ -32,13 +32,13 @@ This file reflects the code in this repository. **Built** means the feature work
 | Pricing: markup, margin, profit per unit, manual price; discounts, extra charges, taxes, minimum charge; live preview; warnings | Built | Costs and margins are removed by the server for people who may not see them |
 | Approval: submit, approve, return, reject; exceptions must be acknowledged; no self-approval; any change after approval cancels it | Built | |
 | Lifecycle: 19 stages with enforced transitions, reasons for lost, no-bid and cancelled, awarded value for won | Built | |
-| Client-facing quotation view (no costs or margins) with approval fingerprint | Built | PDF export is not built yet |
+| Client-facing quotation view (no costs or margins) with approval fingerprint | Built | Quotation PDF built in round 3, with a public verification page by reference |
 | Clients and vendors directory with contacts and duplicate checks | Built | |
 | Dashboards for Super, Manager and Executive levels | Built | Every figure is calculated from records in the person's scope |
 | Reports and exports | Configuration only | |
 | Rate card intelligence | Configuration only | |
 | Vendor procurement (sanitised RFQs to vendors, quote comparison) | Configuration only | |
-| Quotation email through the client's SMTP server | Built | Follow-up sequences are not built yet |
+| Quotation email through the client's SMTP server | Built | Follow-up sequences built in round 3 |
 | Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built, awaiting partner APIs | Shows Connected only after a real authenticated test |
 | File and document storage | Built for chat, support, onboarding and email attachments | 8 MB per file, stored in the database |
 
@@ -58,3 +58,27 @@ This file reflects the code in this repository. **Built** means the feature work
 | Client and vendor onboarding: forms, drafts, validation, duplicates, documents, review, approval, auto IDs, history | Built | Tax and bank details encrypted; revealing them requires full access and is audited |
 | Onboarding intake: shareable link, embed code, signed API with field mapping, intake log | Built | Links are closed until the Super Workspace opens them |
 | Console Feature & Integration Permissions: global switches, client-by-feature matrix, integration health and logs, announcements | Built | Console sees connection status only, never credentials or client records |
+
+## Round 3 (spec phases 4, 5, 8 and the remaining sections)
+
+| Area | Status | Notes |
+|---|---|---|
+| Vendor procurement: vendor RFQs from a bid, invitations, vendor portal, quotes with versions, decline | Built | Vendor links are single-purpose tokens, stored hashed and encrypted |
+| Vendor comparison with transparent weighted scoring, primary and backup selection, apply costs to the bid | Built | Rule-based scoring with visible weights; no external AI |
+| Negotiation (internal notes and vendor-visible counters), price rank feedback without other vendors' names or prices | Built | |
+| Purchase orders, vendor acceptance, delivery, invoices, approval and payment status | Built | Invoices above the PO value are refused |
+| Client and vendor rate cards: slabs by country and LOI, conflict checks, approval, versions, CSV/XLSX import | Built | |
+| Template and signature studio, terms library, quotation PDF, Smart Mailer, scheduled quotation sends | Built | Scheduled sends are blocked if the approved quotation changes |
+| Report library (40 reports), custom report builder with formulas, exports (CSV, XLSX, PDF), schedules with approval | Built | Cost and margin columns are removed server-side for people without cost access |
+| Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand or through the portal (no IMAP) |
+| Industry studio: custom pricing fields and formulas, validation, preview, publish | Built | |
+| Product and service catalog with tiers, CSV import | Built | Cost prices hidden without cost access |
+| Feasibility per bid | Built | |
+| Client portal: quotation view, PDF, accept, partial, reject, revision, feedback, PO upload, RFQ intake link | Built | Only client-facing prices; client confirms with an e-mail on file |
+| Change orders on awarded bids with repricing, second approver and client acceptance | Built | Sync to SAMPTREK only when SAMPTREK is connected |
+| Contracts (MSA, NDA, SOW and others) with approval, acceptance link, expiry alerts, termination | Built | |
+| Activity monitoring, log archive with retention, recycle bin, legal hold and password-confirmed purge | Built | Audit log stays append-only |
+| Storage dashboard (client) and storage overview (Console, usage only) | Built | |
+| Workflow builder: triggers, conditions, notifications, delays, test mode, run log, versions and rollback | Built | |
+| Page text translation in all workspaces and public pages | Built | See the Languages row above |
+| Not built | | FX conversion between currencies; IMAP inbox reading; Gmail/Outlook OAuth for SMTP. Supply360 and SampleAudience show awaiting configuration |
