@@ -10,6 +10,8 @@ import { post, put } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, COUNTRY_GROUPS, canTransition, countryByCode, type BidStatus, type QuoteResult } from "@sampbidx/core";
 import { NewBidModal } from "./Rfqs";
+import { BidIndustryPanel, FeasibilityPanel } from "./Studio";
+import { BidPortalPanel, ChangeOrdersPanel } from "./Portal";
 import { ClientNegotiation, NewRequestModal } from "./Procurement";
 import { RateSuggestModal } from "./RateCards";
 import { DocumentsPanel, SmartMailer } from "./Mailer";
@@ -62,7 +64,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate } = useApi<Bid>(`/bids/${id}`);
-  const [tab, setTab] = useState<"countries" | "pricing" | "quotation" | "vendors" | "negotiation" | "remarks" | "history">("countries");
+  const [tab, setTab] = useState<"countries" | "industry" | "feasibility" | "pricing" | "quotation" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history">("countries");
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -92,8 +94,12 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and follow-ups" }, { key: "history", label: "History and approvals" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(canUse(me, "industry_studio") ? [{ key: "industry" as const, label: "Industry fields" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(seeSelling && canUse(me, "client_portal") ? [{ key: "portal" as const, label: "Client portal" }] : []), ...(seeSelling && canUse(me, "change_orders") && ["won", "partially_won", "converted_to_project"].includes(bid.status) ? [{ key: "changes" as const, label: "Change orders" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and follow-ups" }, { key: "history", label: "History and approvals" }]} /></div>
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
+      {tab === "industry" && <BidIndustryPanel bidId={id} spec={bid.masterSpec as never} canEdit={canEdit && !bid.pricingLocked} onSaved={mutate} />}
+      {tab === "feasibility" && <FeasibilityPanel bidId={id} />}
+      {tab === "portal" && <BidPortalPanel bidId={id} canEdit={canUse(me, "client_portal", "edit")} />}
+      {tab === "changes" && <ChangeOrdersPanel bidId={id} bidStatus={bid.status} currency={bid.currency} />}
       {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
       {tab === "quotation" && <><QuotationPanel id={id} />{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
       {tab === "vendors" && <BidVendorRequests base={base} bidId={id} canCreate={canUse(me, "procurement", "edit")} />}

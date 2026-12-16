@@ -1,3 +1,3 @@
 "use client";
-import { ActivityPanel } from "@/components/features/Activity";
-export default function P() { return <ActivityPanel />; }
+import { ActivityMonitor } from "@/components/features/System";
+export default function P() { return <ActivityMonitor />; }

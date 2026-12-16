@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Activity, Boxes, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog } from "lucide-react";
+import { Activity, Boxes, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog, HardDrive } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -17,6 +17,7 @@ const NAV: NavItem[] = [
   { href: "/console/support", label: "nav.supportInbox", icon: <LifeBuoy className="size-[18px]" /> },
   { href: "/console/settings", label: "nav.settings", icon: <Settings2 className="size-[18px]" /> },
   { href: "/console/audit", label: "nav.audit", icon: <Activity className="size-[18px]" /> },
+  { href: "/console/storage", label: "nav.storage", icon: <HardDrive className="size-[18px]" /> },
   { href: "/console/account", label: "nav.security", icon: <UserCog className="size-[18px]" /> },
 ];
 

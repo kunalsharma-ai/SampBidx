@@ -1,4 +1,5 @@
 "use client";
+import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
 import { Archive, Building2, Plus, Search, Trash2, Truck } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
@@ -119,6 +120,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
             {c.contacts.map((ct) => <div key={ct.id} className="rounded-xl border px-3 py-2"><div className="font-semibold">{ct.name} {ct.isPrimary && <Badge tone="accent">Primary</Badge>}</div><div className="text-xs muted">{[ct.designation, ct.email, ct.phone].filter(Boolean).join(" · ")}</div></div>)}
           </div>
           <div className="space-y-4 text-sm">
+            {c.type !== "VENDOR" && <ClientRfqLink clientId={id} />}
             <div><div className="mb-2 font-bold">Bids</div>{!c.bids.length ? <p className="muted">No bids yet.</p> : c.bids.map((b) => <a key={b.id} href={`${base}/bids/${b.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{b.ref}</span><span className="flex-1 truncate">{b.title}</span>{b.quotedValue && <span className="text-xs">{fmtMoney(b.quotedValue, b.currency)}</span>}<StatusBadge status={b.status} /></a>)}</div>
             <div><div className="mb-2 font-bold">RFQs</div>{!c.rfqs.length ? <p className="muted">No RFQs yet.</p> : c.rfqs.map((r) => <a key={r.id} href={`${base}/rfqs/${r.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{r.ref}</span><span className="flex-1 truncate">{r.title}</span><span className="text-xs muted">{fmtDate(r.createdAt)}</span></a>)}</div>
           </div>

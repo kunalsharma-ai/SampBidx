@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3 } from "lucide-react";
+import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -15,6 +15,9 @@ const NAV: NavItem[] = [
   { href: "/manager/bids", label: "nav.bidsQuotes", icon: <FileStack className="size-4" />, feature: "bids", section: "sec.pipeline" },
   { href: "/manager/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement", section: "sec.pipeline" },
   { href: "/manager/rate-cards", label: "nav.rateCards", icon: <Table2 className="size-4" />, feature: "rate_cards", section: "sec.pipeline" },
+  { href: "/manager/catalog", label: "nav.catalog", icon: <Package className="size-4" />, feature: "catalog", section: "sec.pipeline" },
+  { href: "/manager/industries", label: "nav.industries", icon: <Factory className="size-4" />, feature: "industry_studio", section: "sec.pipeline" },
+  { href: "/manager/contracts", label: "nav.contracts", icon: <FileSignature className="size-4" />, feature: "contracts", section: "sec.pipeline" },
   { href: "/manager/approvals", label: "nav.approvals", icon: <CheckSquare className="size-4" />, feature: "approvals", section: "sec.pipeline" },
   { href: "/manager/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek", section: "sec.pipeline" },
   { href: "/manager/team", label: "nav.team", icon: <Users className="size-4" />, feature: "team_performance", section: "sec.team" },
@@ -24,6 +27,7 @@ const NAV: NavItem[] = [
   { href: "/manager/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates", section: "sec.communication" },
   { href: "/manager/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling", section: "sec.communication" },
   { href: "/manager/follow-ups", label: "nav.followUps", icon: <Repeat className="size-4" />, feature: "follow_ups", section: "sec.communication" },
+  { href: "/manager/workflows", label: "nav.workflows", icon: <GitBranch className="size-4" />, feature: "workflows", section: "sec.communication" },
   { href: "/manager/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms", section: "sec.communication" },
   { href: "/manager/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect"], section: "sec.integrations" },
   { href: "/manager/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], section: "sec.directory" },

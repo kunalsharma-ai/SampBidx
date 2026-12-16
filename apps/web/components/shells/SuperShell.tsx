@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3 } from "lucide-react";
+import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch, Archive, HardDrive } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -17,6 +17,9 @@ const NAV: NavItem[] = [
   { href: "/super/bids", label: "nav.bids", icon: <FileStack className="size-4" />, feature: "bids" },
   { href: "/super/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement" },
   { href: "/super/rate-cards", label: "nav.rateCards", icon: <Table2 className="size-4" />, feature: "rate_cards" },
+  { href: "/super/catalog", label: "nav.catalog", icon: <Package className="size-4" />, feature: "catalog" },
+  { href: "/super/industries", label: "nav.industries", icon: <Factory className="size-4" />, feature: "industry_studio" },
+  { href: "/super/contracts", label: "nav.contracts", icon: <FileSignature className="size-4" />, feature: "contracts" },
   { href: "/super/clients", label: "nav.clients", icon: <Building2 className="size-4" />, feature: "clients" },
   { href: "/super/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek" },
   { href: "/super/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"] },
@@ -27,9 +30,12 @@ const NAV: NavItem[] = [
   { href: "/super/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates" },
   { href: "/super/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling" },
   { href: "/super/follow-ups", label: "nav.followUps", icon: <Repeat className="size-4" />, feature: "follow_ups" },
+  { href: "/super/workflows", label: "nav.workflows", icon: <GitBranch className="size-4" />, feature: "workflows" },
   { href: "/super/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms" },
   { href: "/super/branding", label: "nav.branding", icon: <Palette className="size-4" />, feature: "branding" },
   { href: "/super/activity", label: "nav.activity", icon: <Activity className="size-4" />, feature: "audit" },
+  { href: "/super/system/archive", label: "nav.archive", icon: <Archive className="size-4" />, feature: "log_archive" },
+  { href: "/super/system/storage", label: "nav.storage", icon: <HardDrive className="size-4" />, feature: "storage" },
 ];
 
 /** Super Workspace: bright corporate SaaS with gradient mesh and pill navigation. */

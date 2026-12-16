@@ -19,7 +19,7 @@ export function ActivityPanel({ title = "Activity", subtitle = "Every change in 
   const { data, isLoading } = useApi<Row[]>(`/workspace/audit${q ? `?q=${encodeURIComponent(q)}` : ""}`);
   return (
     <div>
-      <PageHeader title={title} subtitle={subtitle} />
+      {title && <PageHeader title={title} subtitle={subtitle} />}
       <div className="card overflow-hidden">
         <div className="flex items-center gap-2 border-b px-4 py-3"><Search className="size-4 muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by action or person" className="flex-1 bg-transparent text-sm outline-none" aria-label="Filter activity" /></div>
         {isLoading && !data ? <div className="p-4"><Skeleton className="h-60" /></div> : !data?.length ? <Empty icon={<History className="size-7" />} title="No activity yet" /> : (
