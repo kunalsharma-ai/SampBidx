@@ -5,6 +5,7 @@ import { createHash, createHmac } from "crypto";
 import { createServer, type Server } from "http";
 import { AddressInfo } from "net";
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
+import request from "supertest";
 import { agent, makeApp, resetDb, signIn } from "./helpers";
 import { MEMORY_OUTBOX } from "../src/auth/mailer";
 import { resetRateLimits } from "../src/common/ratelimit";
@@ -79,6 +80,9 @@ function signed(body: object, secret: string, opts: { ts?: number; id?: string }
   const t = opts.ts ?? Math.floor(Date.now() / 1000);
   return { raw, headers: { "content-type": "application/json", "x-samp-timestamp": String(t), "x-samp-event-id": opts.id ?? (body as { id: string }).id, "x-samp-signature": `sha256=${createHmac("sha256", secret).update(`${t}.${raw}`).digest("hex")}` } };
 }
+
+/** SampGuard is a server: it sends no browser CSRF header and no cookie. */
+const hook = () => request(app.getHttpServer()).post("/api/integrations/sampguard/events");
 
 const lastCode = (to: string) => {
   const m = [...MEMORY_OUTBOX].reverse().find((x) => x.to === to);
@@ -341,39 +345,39 @@ describe("SampGuard events from the Sampledge website", () => {
   let secret = "";
   const enquiry = (id: string) => ({ id, type: "sampledge.enquiry.created", occurred_at: new Date().toISOString(), data: { enquiry_id: "ENQ-1001", full_name: "Lena Park", email: "lena@park.example", mobile: "+44 20 7946 0000", company_name: "Park Insights", country: "GB", source_website: "sampledge.com", requested_product: "SampBidX", enquiry_category: "Demo request", consents: { privacy: true, marketing: false } } });
   it("refuses events until a signing secret exists, and unsigned or tampered events after", async () => {
-    expect((await agent(app).post("/integrations/sampguard/events").send(enquiry("evt_000000001"))).status).toBe(401);
+    expect((await hook().send(enquiry("evt_000000001"))).status).toBe(401);
     secret = (await owner.post("/console/sampguard/webhook-secret")).body.secret;
     expect(secret).toMatch(/^sgwh_/);
-    expect((await agent(app).post("/integrations/sampguard/events").send(enquiry("evt_000000001"))).status).toBe(401);
+    expect((await hook().send(enquiry("evt_000000001"))).status).toBe(401);
     const s = signed(enquiry("evt_000000001"), secret);
     const tampered = s.raw.replace("Lena", "Evil");
-    expect((await agent(app).post("/integrations/sampguard/events").set(s.headers).send(tampered)).status).toBe(401);
+    expect((await hook().set(s.headers).send(tampered)).status).toBe(401);
     const old = signed(enquiry("evt_000000001"), secret, { ts: Math.floor(Date.now() / 1000) - 3600 });
-    expect((await agent(app).post("/integrations/sampguard/events").set(old.headers).send(old.raw)).status).toBe(401);
+    expect((await hook().set(old.headers).send(old.raw)).status).toBe(401);
   });
   it("stores an enquiry once and reports duplicates", async () => {
     const s = signed(enquiry("evt_000000001"), secret);
-    const r1 = await agent(app).post("/integrations/sampguard/events").set(s.headers).send(s.raw);
+    const r1 = await hook().set(s.headers).send(s.raw);
     expect(r1.status, JSON.stringify(r1.body)).toBe(202);
     expect(r1.body.duplicate).toBe(false);
-    const r2 = await agent(app).post("/integrations/sampguard/events").set(s.headers).send(s.raw);
+    const r2 = await hook().set(s.headers).send(s.raw);
     expect(r2.body.duplicate).toBe(true);
     expect(await prisma.sampGuardEvent.count({ where: { kind: "ENQUIRY" } })).toBe(1);
     expect(await prisma.user.findUnique({ where: { email: "lena@park.example" } })).toBeNull();
   });
   it("rejects invalid payloads and unknown event types with a clear reason", async () => {
     const bad = signed({ id: "evt_000000002", type: "sampledge.enquiry.created", data: { email: "not-an-email" } }, secret);
-    const r = await agent(app).post("/integrations/sampguard/events").set(bad.headers).send(bad.raw);
+    const r = await hook().set(bad.headers).send(bad.raw);
     expect(r.status).toBe(400);
     expect(r.body.message).toContain("Invalid enquiry");
     const unk = signed({ id: "evt_000000003", type: "sampledge.order.created", data: {} }, secret);
-    expect((await agent(app).post("/integrations/sampguard/events").set(unk.headers).send(unk.raw)).status).toBe(400);
+    expect((await hook().set(unk.headers).send(unk.raw)).status).toBe(400);
   });
   it("tracks registrations, their updates and turns one into a workspace request on review", async () => {
     const reg = signed({ id: "evt_000000004", type: "sampledge.registration.created", data: { registration_id: "REG-77", full_name: "Omar Haddad", email: "omar@haddad.example", company_name: "Haddad Data", country: "AE", account_type: "Business", registration_status: "submitted", verification_status: "pending", requested_product: "SampBidX" } }, secret);
-    expect((await agent(app).post("/integrations/sampguard/events").set(reg.headers).send(reg.raw)).status).toBe(202);
+    expect((await hook().set(reg.headers).send(reg.raw)).status).toBe(202);
     const upd = signed({ id: "evt_000000005", type: "sampledge.registration.updated", data: { registration_id: "REG-77", verification_status: "verified" } }, secret);
-    expect((await agent(app).post("/integrations/sampguard/events").set(upd.headers).send(upd.raw)).status).toBe(202);
+    expect((await hook().set(upd.headers).send(upd.raw)).status).toBe(202);
     const sum = (await owner.get("/console/sampguard/summary")).body;
     expect(sum).toMatchObject({ enquiries: 1, registrations: 1, pendingVerification: 0, website: "RECEIVING" });
     const list = (await owner.get("/console/sampguard/records?kind=REGISTRATION&q=haddad")).body;
@@ -393,7 +397,7 @@ describe("SampGuard events from the Sampledge website", () => {
     await ssoRound(a);
     expect((await a.get("/auth/me")).status).toBe(200);
     const s = signed({ id: "evt_000000006", type: "identity.account.status_changed", data: { sub: "sg-user-1", status: "disabled" } }, secret);
-    expect((await agent(app).post("/integrations/sampguard/events").set(s.headers).send(s.raw)).status).toBe(202);
+    expect((await hook().set(s.headers).send(s.raw)).status).toBe(202);
     expect((await a.get("/auth/me")).status).toBe(401);
     expect((await ssoRound(agent(app))).headers.location).toMatch(/sso=blocked/);
   });

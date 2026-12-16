@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, Headers, HttpCode, NotFound
 import type { Request, Response } from "express";
 import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
-import { CurrentUser, Platform, Public } from "../common/decorators";
+import { CurrentUser, Platform, Public, ServerToServer } from "../common/decorators";
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { PrismaService } from "../common/prisma.service";
@@ -86,7 +86,7 @@ export class SampGuardSsoController {
 export class SampGuardEventsController {
   constructor(private sg: SampGuardService) {}
 
-  @Public()
+  @ServerToServer()
   @Post("events")
   @HttpCode(202)
   async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers() h: Record<string, string>) {

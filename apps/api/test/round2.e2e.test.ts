@@ -1,3 +1,4 @@
+import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
@@ -274,14 +275,14 @@ describe("Integrations", () => {
     const body = JSON.stringify({ event: "rfq.created", data: { id: "SF-RFQ-2", title: "Brand tracker Brazil" } });
     const ts = Math.floor(Date.now() / 1000);
     const sig = createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex");
-    const send = (s: string) => agent(app).post(`/hooks/sampforce/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "evt-1").set("X-Samp-Signature", `sha256=${s}`).send(body);
+    const send = (s: string) => request(app.getHttpServer()).post(`/api/hooks/sampforce/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "evt-1").set("X-Samp-Signature", `sha256=${s}`).send(body);
     expect((await send("00".repeat(32))).status).toBe(403);
     expect((await send(sig)).status).toBe(200);
     expect((await send(sig)).body.duplicate).toBe(true);
     expect(await prisma.rfq.count({ where: { tenantId, externalId: "SF-RFQ-2" } })).toBe(1);
     const ping = JSON.stringify({ event: "sampforce.ping", data: {} });
     const psig = createHmac("sha256", secret).update(`${ts}.${ping}`).digest("hex");
-    const p = await agent(app).post(`/hooks/sampforce/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "evt-ping").set("X-Samp-Signature", `sha256=${psig}`).send(ping);
+    const p = await request(app.getHttpServer()).post(`/api/hooks/sampforce/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "evt-ping").set("X-Samp-Signature", `sha256=${psig}`).send(ping);
     expect(p.status).toBe(200);
     expect(p.body).toEqual({ ignored: true });
   });
@@ -298,7 +299,7 @@ describe("Integrations", () => {
     const secret = (await sup.post("/integrations/samptrek/webhook-secret")).body.secret as string;
     const body = JSON.stringify({ event: "project.payment_updated", data: { project_id: "TREK-77", payment_status: "partial", total_project_value: 12000, amount_received: 6000, outstanding_amount: 6000 } });
     const ts = Math.floor(Date.now() / 1000);
-    const r = await agent(app).post(`/hooks/samptrek/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "p-1").set("X-Samp-Signature", `sha256=${createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex")}`).send(body);
+    const r = await request(app.getHttpServer()).post(`/api/hooks/samptrek/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "p-1").set("X-Samp-Signature", `sha256=${createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex")}`).send(body);
     expect(r.status).toBe(200);
     const list = await mgr.get("/projects");
     expect(list.body.kpis.transferred).toBe(1);

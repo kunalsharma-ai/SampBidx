@@ -22,6 +22,25 @@ export function setSessionCookie(res: Response, token: string, remember: boolean
   });
 }
 
+export interface GreetingSettings { enabled: boolean; durationSeconds: number; messages: Record<string, string> }
+export const DEFAULT_GREETING: GreetingSettings = {
+  enabled: true, durationSeconds: 4,
+  messages: {
+    console: "Welcome to SampBidX Console Control. Your central administration workspace is ready.",
+    super: "Welcome back to your Super Workspace. Your bidding operations and workspace management are ready.",
+    manager: "Welcome back to your Bid Manager Workspace. Your team activities and bidding operations are ready.",
+    executive: "Welcome back to your Bid Executive Workspace. Let's make today productive!",
+  },
+};
+export function sanitizeGreeting(raw: unknown): GreetingSettings {
+  const g = (raw && typeof raw === "object" ? raw : {}) as Partial<GreetingSettings>;
+  const d = Number(g.durationSeconds);
+  const messages = { ...DEFAULT_GREETING.messages };
+  for (const k of Object.keys(messages)) { const m = g.messages?.[k]; if (typeof m === "string" && m.trim()) messages[k] = m.trim().slice(0, 240); }
+  return { enabled: g.enabled !== false, durationSeconds: Number.isFinite(d) ? Math.min(10, Math.max(1.5, d)) : DEFAULT_GREETING.durationSeconds, messages };
+}
+const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreeting(raw); return { enabled: g.enabled, durationSeconds: g.durationSeconds, message: g.messages[level] }; };
+
 @Controller("auth")
 export class AuthController {
   constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService) {}
@@ -72,7 +91,9 @@ export class AuthController {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { tenant: true, workspace: true } });
     const features = u.isPlatform ? [] : await this.catalog.features();
     const pol = await this.policyFor(u);
+    const sys = await this.prisma.systemState.findUnique({ where: { id: 1 } });
     return {
+      greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, branding: user.tenant.branding } : null,

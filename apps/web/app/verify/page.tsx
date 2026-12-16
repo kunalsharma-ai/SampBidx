@@ -2,7 +2,8 @@
 import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Smartphone } from "lucide-react";
-import { AuthFrame } from "@/components/auth/AuthFrame";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { useRememberedWorkspace } from "@/components/auth/forms";
 import { Button, Field, Input } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { homeFor } from "@/lib/routing";
@@ -11,6 +12,7 @@ import type { Me } from "@/lib/types";
 function Verify() {
   const router = useRouter();
   const isConsole = useSearchParams().get("console") === "1";
+  const ws = useRememberedWorkspace();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -27,7 +29,7 @@ function Verify() {
     }
   }
   return (
-    <AuthFrame variant={isConsole ? "console" : "workspace"}>
+    <AuthShell variant={isConsole ? "console" : ws}>
       <form onSubmit={submit} className="space-y-5">
         <div className="flex items-center gap-3">
           <div className="grid size-11 place-items-center rounded-2xl bg-[linear-gradient(135deg,#22d3ee,#6366f1)] text-white"><Smartphone className="size-5" /></div>
@@ -37,7 +39,7 @@ function Verify() {
         {err && <div role="alert" className="text-sm text-(--bad)">{err}</div>}
         <Button type="submit" size="lg" className="w-full" loading={busy} disabled={code.length < 6}>Verify</Button>
       </form>
-    </AuthFrame>
+    </AuthShell>
   );
 }
 export default function Page() {

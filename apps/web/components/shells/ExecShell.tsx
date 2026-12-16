@@ -1,4 +1,5 @@
 "use client";
+import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -44,6 +45,7 @@ export function ExecShell({ children }: { children: ReactNode }) {
   const sec = useSectionColors(nav, "exec", "/exec");
   return (
     <div className={`ws ws-exec exec-bg pb-24 md:pb-0 ${look.className}`} style={look.style}>
+      <WelcomeGreeting me={me} level="executive" dark={look.mode === "dark"} />
       <LogoIntro dark={look.mode === "dark"} />
       <div className="flex min-h-screen">
       <Sidebar nav={nav} variant="exec" root="/exec" mobileOpen={open} setMobileOpen={setOpen}

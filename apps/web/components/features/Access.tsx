@@ -1,0 +1,238 @@
+"use client";
+import { useState } from "react";
+import { Check, Copy, KeyRound, Mail, PartyPopper, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
+import { REGISTRATION_FIELDS, type FieldRule } from "@sampbidx/core";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { post, put } from "@/lib/api";
+import { useApi, useMe } from "@/lib/hooks";
+import { fmtDateTime, timeAgo } from "@/lib/format";
+
+const RULE_LABEL: Record<FieldRule, string> = { required: "Required", optional: "Optional", hidden: "Hidden" };
+const GROUP_LABEL: Record<string, string> = { personal: "Personal", professional: "Professional", account: "Account", consent: "Consent" };
+
+/** Required / optional / hidden picker for each sign-up field. Locked fields cannot change. */
+export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<string, FieldRule>; onChange: (r: Record<string, FieldRule>) => void; floor?: Record<string, FieldRule> }) {
+  return (
+    <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
+      {["personal", "professional", "account", "consent"].map((g) => (
+        <div key={g} className="mb-3">
+          <div className="mb-1 text-xs font-bold uppercase tracking-wider muted">{GROUP_LABEL[g]}</div>
+          {REGISTRATION_FIELDS.filter((f) => f.group === g).map((f) => (
+            <div key={f.key} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0">
+              <span className="truncate">{f.label}{floor && floor[f.key] !== rules[f.key] && <span className="ms-1 text-[10px] font-bold text-(--accent)">changed</span>}</span>
+              {f.locked ? <Badge>Always required</Badge> : (
+                <select className="inp w-32! py-1! text-xs" value={rules[f.key]} onChange={(e) => onChange({ ...rules, [f.key]: e.target.value as FieldRule })} aria-label={`${f.label} rule`}>
+                  {(["required", "optional", "hidden"] as FieldRule[]).map((r) => <option key={r} value={r}>{RULE_LABEL[r]}</option>)}
+                </select>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface AuthSettings {
+  usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; rules: Record<string, FieldRule>; mailServer: boolean; consoleRestricted: boolean; consoleHost: string | null;
+  greeting: { enabled: boolean; durationSeconds: number; messages: Record<string, string> };
+}
+
+/** Console: sign-in methods, public sign-up, sign-up fields and the welcome greeting. */
+export function SignInSettings() {
+  const toast = useToast();
+  const { data, mutate } = useApi<AuthSettings>("/console/auth-settings");
+  const [d, setD] = useState<AuthSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const cur = d ?? data;
+  const save = async () => {
+    setBusy(true);
+    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, fieldRules: cur.rules, greeting: cur.greeting }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  const row = (label: string, text: string, k: "usernameLogin" | "otpLogin" | "publicSignup") => (
+    <div className="flex items-start gap-3 py-2"><Toggle checked={cur[k]} onChange={(v) => setD({ ...cur, [k]: v })} label={label} /><div><div className="text-sm font-bold">{label}</div><div className="text-xs muted">{text}</div></div></div>
+  );
+  const levels: [string, string][] = [["console", "Console Admin"], ["super", "Super Workspace"], ["manager", "Bid Manager"], ["executive", "Bid Executive"]];
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Sign-in and sign-up" subtitle="How people sign in, who can create accounts, and the welcome they see." actions={<Button loading={busy} disabled={!d} onClick={save} icon={<Check className="size-4" />}>Save changes</Button>} />
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="card p-4"><div className="text-xs muted">Workspace sign-in address</div><div className="font-mono text-sm font-bold">/login</div><div className="text-xs muted">Super Workspace, Bid Manager and Bid Executive</div></div>
+        <div className="card p-4"><div className="text-xs muted">Console sign-in address</div><div className="font-mono text-sm font-bold">{cur.consoleHost ? `${cur.consoleHost}/console/login` : "/console/login"}</div><div className="text-xs muted">{cur.consoleHost ? "Only served on the Console host" : "Not linked anywhere. Set CONSOLE_HOST for a separate domain."}</div></div>
+        <div className="card p-4"><div className="text-xs muted">Account e-mails</div><div className="text-sm font-bold">{cur.mailServer ? <Badge tone="ok">Platform mail server set</Badge> : <Badge tone="warn">Platform mail server not set</Badge>}</div><div className="mt-1 text-xs muted">{cur.mailServer ? "Codes and reset e-mails can be sent." : "Set SYSTEM_SMTP_* on the server. Until then, codes go only through an organisation's own connected mail server."}</div></div>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="card p-5">
+          <div className="mb-2 font-bold">Sign-in methods</div>
+          {row("Username sign-in", "People can sign in with a username as well as their email.", "usernameLogin")}
+          {row("Email code sign-in", "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.", "otpLogin")}
+          {row("New Super Workspace requests", "Companies can request a workspace from the sign-up page. Each request waits for your approval.", "publicSignup")}
+          <p className="mt-2 text-xs muted">Bid Manager and Bid Executive accounts can only be created with an invitation code from their organisation. Console accounts are never created by sign-up.{cur.consoleRestricted && " Console sign-in is limited to the networks in CONSOLE_ALLOWED_IPS."}</p>
+        </div>
+        <div className="card space-y-3 p-5">
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><Toggle checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
+          <Field label="Shown for (seconds)" hint="1.5 to 10. People can always close it sooner."><Input type="number" min={1.5} max={10} step={0.5} value={cur.greeting.durationSeconds} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, durationSeconds: Number(e.target.value) } })} /></Field>
+          {levels.map(([k, label]) => (
+            <Field key={k} label={`${label} message`}><Textarea rows={2} maxLength={240} value={cur.greeting.messages[k] ?? ""} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, messages: { ...cur.greeting.messages, [k]: e.target.value } } })} /></Field>
+          ))}
+          <p className="text-xs muted">The headline is chosen from the person's local time (Good morning, Good afternoon, Good evening) with their first name.</p>
+        </div>
+      </div>
+      <div className="card p-5">
+        <div className="mb-1 font-bold">Sign-up fields</div>
+        <p className="mb-4 text-xs muted">Platform defaults. Each Super Workspace can adjust them for its own invitations.</p>
+        <FieldRulesEditor rules={cur.rules} onChange={(r) => setD({ ...cur, rules: r })} />
+      </div>
+    </div>
+  );
+}
+
+interface Reg { id: string; ref: string; source: string; status: string; email: string; username: string | null; name: string; phone: string | null; companyName: string | null; country: string | null; data: Record<string, string>; emailVerifiedAt: string | null; decidedAt: string | null; decisionNote: string | null; createdAt: string }
+
+/** Console: new Super Workspace requests from the sign-up page, SampGuard and Sampledge. */
+export function Registrations() {
+  const toast = useToast();
+  const [status, setStatus] = useState("PENDING_APPROVAL");
+  const { data, mutate } = useApi<Reg[]>(`/console/registrations?status=${status}`);
+  const { data: plans } = useApi<{ id: string; name: string; status: string }[]>("/console/plans");
+  const [open, setOpen] = useState<Reg | null>(null);
+  const [mode, setMode] = useState<"approve" | "reject">("approve");
+  const [form, setForm] = useState({ planId: "", slug: "", trial: true, note: "" });
+  const [cred, setCred] = useState<{ username: string; temporaryPassword: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const start = (r: Reg, m: "approve" | "reject") => { setOpen(r); setMode(m); setForm({ planId: plans?.find((p) => p.status === "ACTIVE")?.id ?? "", slug: (r.companyName ?? r.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40), trial: true, note: "" }); };
+  const decide = async () => {
+    if (!open) return;
+    setBusy(true);
+    try {
+      if (mode === "approve") { const r = await post<{ credentials: { username: string; temporaryPassword: string } | null; emailed: boolean }>(`/console/registrations/${open.id}/approve`, form); setCred(r.credentials); toast({ tone: "ok", text: r.emailed ? "Approved. The requester has been e-mailed." : "Approved. E-mail could not be sent; let them know directly." }); }
+      else { await post(`/console/registrations/${open.id}/reject`, { note: form.note }); toast({ tone: "ok", text: "Request declined" }); }
+      setOpen(null); mutate();
+    } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  const SRC: Record<string, string> = { SELF: "Sign-up page", SAMPGUARD: "SampGuard sign-in", SAMPLEDGE: "Sampledge website" };
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Workspace requests" subtitle="Companies asking for a Super Workspace. Approving creates the client on the plan you choose." />
+      <Tabs value={status} onChange={setStatus} tabs={[{ key: "PENDING_APPROVAL", label: "Waiting" }, { key: "APPROVED", label: "Approved" }, { key: "REJECTED", label: "Declined" }]} />
+      {!data ? null : data.length === 0 ? <Empty icon={<UserCheck className="size-6" />} title="Nothing here" text={status === "PENDING_APPROVAL" ? "New requests appear here after the requester verifies their email." : "No requests in this list yet."} /> : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {data.map((r) => (
+            <div key={r.id} className="card p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div><div className="text-lg font-extrabold">{r.companyName ?? r.name}</div><div className="text-sm muted">{r.name} · {r.data.designation ?? "-"}</div></div>
+                <div className="text-end"><Badge tone="accent">{SRC[r.source] ?? r.source}</Badge><div className="mt-1 font-mono text-xs muted">{r.ref}</div></div>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <dt className="muted">Email</dt><dd className="break-all">{r.email} {r.emailVerifiedAt ? <Badge tone="ok">verified</Badge> : <Badge tone="warn">not verified</Badge>}</dd>
+                <dt className="muted">Phone</dt><dd>{r.phone ?? "-"}</dd>
+                <dt className="muted">Country</dt><dd>{r.country ?? "-"}</dd>
+                <dt className="muted">Industry</dt><dd>{r.data.industry ?? "-"}</dd>
+                <dt className="muted">Website</dt><dd className="break-all">{r.data.website ?? "-"}</dd>
+                <dt className="muted">Received</dt><dd>{timeAgo(r.createdAt)}</dd>
+              </dl>
+              {r.decisionNote && <p className="mt-2 text-xs muted">Note: {r.decisionNote}</p>}
+              {r.status === "PENDING_APPROVAL" && <div className="mt-4 flex gap-2"><Button size="sm" icon={<UserCheck className="size-4" />} onClick={() => start(r, "approve")}>Approve</Button><Button size="sm" variant="ghost" icon={<UserX className="size-4" />} onClick={() => start(r, "reject")}>Decline</Button></div>}
+            </div>
+          ))}
+        </div>
+      )}
+      <Modal open={!!open} onClose={() => setOpen(null)} title={mode === "approve" ? `Approve ${open?.companyName ?? open?.name}` : "Decline request"} footer={<><Button variant="ghost" onClick={() => setOpen(null)}>Cancel</Button><Button loading={busy} variant={mode === "reject" ? "danger" : "primary"} onClick={decide}>{mode === "approve" ? "Create workspace" : "Decline"}</Button></>}>
+        {mode === "approve" ? (
+          <div className="space-y-3">
+            <Field label="Plan"><Select value={form.planId} onChange={(e) => setForm({ ...form, planId: e.target.value })}>{plans?.filter((p) => p.status === "ACTIVE").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+            <Field label="Workspace web address" hint="Lowercase letters, numbers and dashes"><Input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></Field>
+            <div className="flex items-center gap-2 text-sm"><Toggle checked={form.trial} onChange={(v) => setForm({ ...form, trial: v })} label="Start as a trial" />Start as a trial</div>
+            <p className="text-xs muted">The requester becomes the first Super Workspace administrator. They sign in with the password they chose at sign-up.</p>
+          </div>
+        ) : <Field label="Reason (kept in the record)"><Textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>}
+      </Modal>
+      <Modal open={!!cred} onClose={() => setCred(null)} title="Temporary password">
+        {cred && <div className="space-y-2 text-sm"><p>This request came without a password. Share these once; they must choose their own password at first sign-in.</p><div className="rounded-lg border p-3 font-mono">{cred.username}<br />{cred.temporaryPassword}</div></div>}
+      </Modal>
+    </div>
+  );
+}
+
+interface Invite { id: string; level: string; workspace: { id: string; name: string } | null; email: string | null; note: string | null; codeHint: string; expiresAt: string; createdAt: string; state: string }
+
+/** Super Workspace and Bid Managers: invitation codes for new people. */
+export function Invitations({ level }: { level: "super" | "manager" }) {
+  const toast = useToast();
+  const { data: me } = useMe();
+  const { data, mutate } = useApi<Invite[]>("/workspace/invitations");
+  const { data: ws } = useApi<{ id: string; name: string; type: string; archived: boolean }[]>("/workspace/workspaces");
+  const fields = useApi<{ rules: Record<string, FieldRule>; platformRules: Record<string, FieldRule> }>(level === "super" ? "/workspace/registration-fields" : null);
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ level: level === "super" ? "manager" : "executive", workspaceId: "", email: "", note: "", days: 7, send: true });
+  const [made, setMade] = useState<{ code: string; link: string; emailed: boolean } | null>(null);
+  const [rules, setRules] = useState<Record<string, FieldRule> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = me?.access?.users?.level === "edit" || me?.access?.users?.level === "full";
+  const options = (ws ?? []).filter((w) => !w.archived && (f.level === "manager" ? w.type === "MANAGER" : w.type === "EXECUTIVE"));
+  const create = async () => {
+    setBusy(true);
+    try { const r = await post<{ code: string; link: string; emailed: boolean }>("/workspace/invitations", { ...f, workspaceId: f.level === "super" ? null : f.workspaceId || options[0]?.id, email: f.email || undefined }); setMade(r); setOpen(false); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast({ tone: "ok", text: "Copied" }));
+  const tone: Record<string, "ok" | "warn" | "bad" | "neutral"> = { open: "ok", used: "neutral", expired: "warn", revoked: "bad" };
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Invitations" subtitle="People join with an invitation code. The code decides their workspace and role; they cannot choose more access." actions={canEdit && <Button icon={<Ticket className="size-4" />} onClick={() => setOpen(true)}>New invitation</Button>} />
+      <div className="card overflow-x-auto p-5">
+        {!data ? null : data.length === 0 ? <Empty icon={<Ticket className="size-6" />} title="No invitations yet" text="Create a code and share it, or send it by e-mail through your connected mail server." /> : (
+          <table className="w-full text-sm">
+            <thead className="text-xs muted"><tr><th className="pb-2 text-start">Code</th><th className="pb-2 text-start">Role</th><th className="pb-2 text-start">Workspace</th><th className="pb-2 text-start">For</th><th className="pb-2 text-start">Expires</th><th className="pb-2 text-start">State</th><th /></tr></thead>
+            <tbody>{data.map((i) => (
+              <tr key={i.id} className="border-t">
+                <td className="py-2 font-mono">••••-{i.codeHint}</td>
+                <td className="py-2">{i.level === "super" ? "Administrator" : i.level === "manager" ? "Bid Manager" : "Bid Executive"}</td>
+                <td className="py-2">{i.workspace?.name ?? "-"}</td>
+                <td className="py-2">{i.email ?? <span className="muted">Anyone with the code</span>}</td>
+                <td className="py-2">{fmtDateTime(i.expiresAt)}</td>
+                <td className="py-2"><Badge tone={tone[i.state]}>{i.state}</Badge></td>
+                <td className="py-2 text-end">{i.state === "open" && canEdit && <Button size="sm" variant="ghost" icon={<XCircle className="size-3.5" />} onClick={async () => { try { await post(`/workspace/invitations/${i.id}/revoke`); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Withdraw</Button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </div>
+      {level === "super" && fields.data && (
+        <div className="card p-5">
+          <div className="mb-1 flex items-center justify-between gap-3"><div className="font-bold">Sign-up form for your invitations</div><Button size="sm" disabled={!rules} onClick={async () => { try { await put("/workspace/registration-fields", { rules }); await fields.mutate(); setRules(null); toast({ tone: "ok", text: "Saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save</Button></div>
+          <p className="mb-4 text-xs muted">Choose which details invited people must give. Name, email, password and the terms are always required.</p>
+          <FieldRulesEditor rules={rules ?? fields.data.rules} onChange={setRules} floor={fields.data.platformRules} />
+        </div>
+      )}
+      <Modal open={open} onClose={() => setOpen(false)} title="New invitation" footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy} onClick={create} icon={<KeyRound className="size-4" />}>Create code</Button></>}>
+        <div className="space-y-3">
+          <Field label="Role">
+            <Select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value, workspaceId: "" })}>
+              {level === "super" && <option value="super">Super Workspace administrator</option>}
+              {level === "super" && <option value="manager">Bid Manager</option>}
+              <option value="executive">Bid Executive</option>
+            </Select>
+          </Field>
+          {f.level !== "super" && <Field label="Workspace"><Select value={f.workspaceId || options[0]?.id || ""} onChange={(e) => setF({ ...f, workspaceId: e.target.value })}>{options.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>}
+          <Field label="Email (optional)" hint="Only this email can use the code"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Valid for (days)"><Input type="number" min={1} max={30} value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })} /></Field>
+          {f.email && <div className="flex items-center gap-2 text-sm"><Toggle checked={f.send} onChange={(v) => setF({ ...f, send: v })} label="E-mail the invitation" />E-mail the invitation</div>}
+        </div>
+      </Modal>
+      <Modal open={!!made} onClose={() => setMade(null)} title="Invitation ready">
+        {made && (
+          <div className="space-y-3 text-sm">
+            <p>{made.emailed ? <span className="inline-flex items-center gap-1 text-(--ok)"><Mail className="size-4" />Sent by e-mail.</span> : "Share the code or link. It is shown only now."}</p>
+            <div className="flex items-center gap-2 rounded-lg border p-3"><span className="flex-1 font-mono text-lg font-bold tracking-wider">{made.code}</span><Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => copy(made.code)}>Copy</Button></div>
+            <div className="flex items-center gap-2 rounded-lg border p-3"><span className="flex-1 break-all text-xs">{made.link}</span><Button size="sm" variant="ghost" icon={<Send className="size-3.5" />} onClick={() => copy(made.link)}>Copy link</Button></div>
+            <p className="flex items-center gap-1 text-xs muted"><ShieldCheck className="size-3.5" />The person verifies their email before the account is created.</p>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

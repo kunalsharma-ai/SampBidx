@@ -4,7 +4,7 @@ import type { Request } from "express";
 import { PROVIDERS, integrationStatus, providerByKey, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { CurrentUser, Public, RequireFeature, SuperOnly } from "../common/decorators";
+import { CurrentUser, Public, RequireFeature, SuperOnly, ServerToServer } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { decryptSecret, encryptSecret } from "../common/crypto";
@@ -275,7 +275,7 @@ export class ProjectsController {
 export class WebhooksController {
   constructor(private prisma: PrismaService, private svc: IntegrationsService, private audit: AuditService) {}
 
-  @Public()
+  @ServerToServer()
   @HttpCode(200)
   @Post(":provider/:slug")
   async receive(@Param("provider") provider: string, @Param("slug") slug: string, @Req() req: Request & { rawBody?: Buffer }, @Headers() h: Record<string, string>) {

@@ -1,0 +1,129 @@
+/* -----------------------------------------------------------------
+   Sign-in, sign-up and welcome scenes. One visual identity per
+   workspace. Everything moves with transform/opacity only (GPU),
+   and stops for people who prefer reduced motion.
+------------------------------------------------------------------ */
+.auth-root { position: relative; min-height: 100vh; overflow: hidden; isolation: isolate; }
+.auth-root .scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+
+@keyframes sx-spin { to { transform: rotateX(68deg) rotateZ(360deg); } }
+@keyframes sx-spin-y { to { transform: rotateY(360deg); } }
+@keyframes sx-float { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -16px, 0); } }
+@keyframes sx-float-r { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); } 50% { transform: translate3d(0, -22px, 0) rotate(8deg); } }
+@keyframes sx-drift { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(6%, 4%, 0) scale(1.12); } 100% { transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes sx-scan { 0% { transform: translateY(-10vh); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(110vh); opacity: 0; } }
+@keyframes sx-ticker { to { transform: translateY(-50%); } }
+@keyframes sx-grow { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+@keyframes sx-pulse { 0%, 100% { opacity: 0.35; transform: scale(1); } 50% { opacity: 1; transform: scale(1.35); } }
+@keyframes sx-dash { to { stroke-dashoffset: 0; } }
+@keyframes sx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes sx-lane { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 8% { opacity: 1; } 30% { transform: translate3d(0, 0, 0); } 45% { transform: translate3d(118%, 0, 0); } 70% { transform: translate3d(118%, 0, 0); } 85% { transform: translate3d(236%, 0, 0); opacity: 1; } 100% { transform: translate3d(236%, 0, 0); opacity: 0; } }
+@keyframes sx-tick { 0%, 20% { transform: scale(0); } 30%, 100% { transform: scale(1); } }
+@keyframes sx-strike { 0%, 25% { width: 0; } 40%, 100% { width: 100%; } }
+@keyframes sx-plane { 0% { offset-distance: 0%; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes sx-hue { to { filter: hue-rotate(360deg); } }
+@keyframes sx-rise { from { opacity: 0; transform: translate3d(0, 24px, 0); } to { opacity: 1; transform: none; } }
+@keyframes sx-orbit { to { transform: rotate(360deg); } }
+
+/* ---------- Console: command bridge ---------- */
+.scene-console { background:
+  radial-gradient(900px 600px at 75% 30%, color-mix(in srgb, var(--accent-3) 18%, transparent), transparent 65%),
+  radial-gradient(700px 500px at 10% 90%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--bg); }
+.scene-console .grid-floor { position: absolute; left: -50%; right: -50%; bottom: -30%; height: 75%; transform: perspective(600px) rotateX(62deg); transform-origin: bottom;
+  background-image: linear-gradient(color-mix(in srgb, var(--accent-3) 30%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent-3) 30%, transparent) 1px, transparent 1px);
+  background-size: 60px 60px; mask-image: linear-gradient(to top, black, transparent 85%); opacity: .5; }
+.hero-globe { position: relative; width: min(30vw, 340px); aspect-ratio: 1; perspective: 1200px; margin: 0 0 28px 10px; }
+.hero-globe .globe-inner { position: absolute; inset: 0; transform-style: preserve-3d; animation: sx-spin-y 36s linear infinite; }
+.hero-globe .ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--accent-3) 55%, transparent); }
+.hero-globe .lat { position: absolute; left: 50%; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); transform: translateX(-50%) rotateX(90deg); }
+.hero-globe .core { position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent-3) 55%, transparent), transparent 60%), radial-gradient(circle, color-mix(in srgb, var(--accent) 25%, transparent), transparent 70%); filter: blur(6px); }
+.hero-globe .orbit { position: absolute; inset: -8%; border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); animation: sx-orbit 22s linear infinite; }
+.hero-globe .orbit::after { content: ""; position: absolute; top: 50%; left: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 18px var(--accent); }
+.hero-globe .orbit.o2 { inset: 8%; animation-duration: 14s; animation-direction: reverse; border-color: color-mix(in srgb, var(--accent-3) 45%, transparent); }
+.hero-globe .orbit.o2::after { background: var(--accent-3); box-shadow: 0 0 18px var(--accent-3); }
+.scene-console .scan { position: absolute; left: 0; right: 0; height: 120px; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent-3) 10%, transparent), transparent); animation: sx-scan 7s linear infinite; }
+.scene-console .ticker { position: absolute; right: 3%; top: 12%; bottom: 12%; width: 220px; overflow: hidden; mask-image: linear-gradient(transparent, black 15%, black 85%, transparent); font: 500 11px/2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--accent-3) 70%, var(--muted)); opacity: .55; }
+.scene-console .ticker > div { animation: sx-ticker 28s linear infinite; }
+.mode-light .scene-console .grid-floor { opacity: .35; }
+
+/* ---------- Super: bright corporate aurora + 3D bars ---------- */
+.scene-super { background: var(--bg); }
+.scene-super .blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(70px); opacity: .55; animation: sx-drift 18s ease-in-out infinite; }
+.scene-super .b1 { left: -20vmax; top: -25vmax; background: radial-gradient(circle, var(--accent), transparent 65%); }
+.scene-super .b2 { right: -22vmax; top: -10vmax; background: radial-gradient(circle, var(--accent-2), transparent 65%); animation-delay: -6s; }
+.scene-super .b3 { left: 20vmax; bottom: -35vmax; background: radial-gradient(circle, var(--accent-3), transparent 65%); animation-delay: -12s; }
+.mode-dark .scene-super .blob { opacity: .35; }
+.scene-super .bar { position: absolute; bottom: 0; width: 46px; height: 46px; transform-style: preserve-3d; }
+.scene-super .bar .col { position: absolute; left: 0; bottom: 0; width: 46px; height: 46px; transform-origin: bottom; }
+.scene-super .bar .top, .scene-super .bar .f1, .scene-super .bar .f2 { position: absolute; width: 46px; }
+.hero-kpis { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.hero-kpis .kpi { position: relative; border-radius: 20px; padding: 14px 16px; background: color-mix(in srgb, var(--surface-solid) 72%, transparent); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 30px 60px -30px color-mix(in srgb, var(--accent) 55%, transparent); animation: sx-float 7s ease-in-out infinite; }
+.scene-super .ring3d { position: absolute; border-radius: 50%; border: 18px solid transparent; border-top-color: var(--accent); border-right-color: var(--accent-2); animation: sx-orbit 16s linear infinite; opacity: .5; }
+
+/* ---------- Manager: structured operations board ---------- */
+.scene-manager { background:
+  linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent) 1px, transparent 1px) 0 0/28px 28px,
+  linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent) 1px, transparent 1px) 0 0/28px 28px, var(--bg); }
+.hero-board { position: relative; margin-top: 26px; transform: perspective(1400px) rotateY(-14deg) rotateX(6deg); transform-style: preserve-3d; }
+.hero-board .lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.hero-board .lane { position: relative; height: 250px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface-solid) 82%, transparent); padding: 38px 10px 10px; box-shadow: var(--shadow); }
+.hero-board .lane-h { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; font: 600 11px/1 "IBM Plex Sans", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hero-board .mcard { height: 54px; border-radius: 6px; margin-bottom: 9px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent); }
+.hero-board .mover { position: absolute; left: 10px; top: 38px; width: calc(100% - 20px); height: 54px; border-radius: 6px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 16px 30px -12px var(--accent); animation: sx-lane 9s cubic-bezier(.65,0,.35,1) infinite; z-index: 2; }
+.scene-manager .gauge { position: absolute; right: 3%; bottom: 5%; width: 150px; height: 150px; opacity: .55; }
+.scene-manager .gauge circle { fill: none; stroke-width: 12; }
+.scene-manager .gauge .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 440; stroke-dashoffset: 440; animation: sx-dash 3s ease-out forwards; }
+.scene-manager .flow { position: absolute; left: 0; right: 0; top: 18%; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), var(--accent-3), transparent); background-size: 200% 100%; animation: sx-shimmer 4s linear infinite; opacity: .6; }
+
+/* ---------- Executive: light, warm, task-focused ---------- */
+.scene-exec { background: radial-gradient(800px 500px at 90% 10%, color-mix(in srgb, var(--accent-2) 22%, transparent), transparent 60%), radial-gradient(700px 500px at 0% 100%, color-mix(in srgb, var(--accent-3) 14%, transparent), transparent 60%), var(--bg); }
+.scene-exec .clay { position: absolute; border-radius: 50%; animation: sx-float-r 9s ease-in-out infinite; box-shadow: inset -14px -18px 30px rgba(0,0,0,.18), inset 10px 12px 24px rgba(255,255,255,.55), 0 30px 40px -20px rgba(0,0,0,.25); }
+.scene-exec .clay.c1 { width: 120px; height: 120px; left: 7%; top: 14%; background: var(--accent-2); }
+.scene-exec .clay.c2 { width: 70px; height: 70px; right: 12%; bottom: 14%; background: var(--accent-3); animation-delay: -3s; }
+.scene-exec .clay.c3 { width: 46px; height: 46px; left: 42%; top: 8%; background: var(--accent); animation-delay: -5s; }
+.scene-exec .cube { position: absolute; width: 64px; height: 64px; border-radius: 16px; right: 30%; top: 12%; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, white), var(--accent)); transform: rotate(18deg); animation: sx-float-r 11s ease-in-out infinite; box-shadow: 0 24px 30px -18px var(--accent); }
+.scene-exec .todo { position: absolute; left: 6%; bottom: 10%; width: 270px; border-radius: 22px; padding: 18px; background: color-mix(in srgb, var(--surface-solid) 88%, transparent); box-shadow: 0 30px 60px -30px rgba(120, 60, 20, .45); animation: sx-float 8s ease-in-out infinite; }
+.scene-exec .todo li { list-style: none; display: flex; align-items: center; gap: 10px; padding: 7px 0; font: 600 13px/1.2 "Nunito Variable", sans-serif; color: var(--text); }
+.scene-exec .todo .box { width: 20px; height: 20px; border-radius: 7px; border: 2px solid var(--accent); display: grid; place-items: center; flex: none; }
+.scene-exec .todo .box i { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); animation: sx-tick 6s ease-out infinite; }
+.scene-exec .todo .txt { position: relative; }
+.scene-exec .todo .txt::after { content: ""; position: absolute; left: 0; top: 52%; height: 2px; background: var(--accent); animation: sx-strike 6s ease-out infinite; }
+.scene-exec .plane { position: absolute; width: 34px; height: 34px; offset-path: path("M 40 520 C 280 300, 520 620, 820 260 S 1240 120, 1500 220"); animation: sx-plane 10s ease-in-out infinite; color: var(--accent); }
+.scene-exec .cal { position: absolute; right: 7%; top: 18%; width: 150px; border-radius: 18px; overflow: hidden; background: var(--surface-solid); box-shadow: 0 24px 40px -24px rgba(120,60,20,.45); animation: sx-float 10s ease-in-out infinite; animation-delay: -4s; }
+
+/* ---------- Shared auth chrome ---------- */
+.auth-card { animation: sx-rise .55s cubic-bezier(.2,.8,.2,1) both; }
+.auth-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface-solid) 70%, transparent); backdrop-filter: blur(10px); transition: transform .2s, border-color .2s, background .2s; }
+.auth-chip:hover { transform: translateY(-1px); border-color: var(--accent); }
+.auth-chip[aria-pressed="true"] { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); border-color: transparent; }
+.otp-box { width: 3rem; height: 3.5rem; text-align: center; font-size: 1.5rem; font-weight: 800; border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: color-mix(in srgb, var(--surface-solid) 80%, transparent); color: var(--text); transition: border-color .15s, transform .15s; }
+.otp-box:focus { outline: none; border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 0 0 4px var(--ring); }
+.btn-glow { position: relative; overflow: hidden; }
+.btn-glow::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%); background-size: 250% 100%; animation: sx-shimmer 3.2s linear infinite; pointer-events: none; }
+.step-dot { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 2px solid var(--border); color: var(--muted); transition: all .3s; }
+.step-dot[data-state="done"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step-dot[data-state="current"] { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 5px var(--ring); }
+.strength > i { flex: 1; height: 5px; border-radius: 9px; background: var(--border); transition: background .3s; }
+.ws-console.auth-root .auth-panel { background: color-mix(in srgb, var(--surface-solid) 70%, transparent); }
+
+/* ---------- Welcome greeting ---------- */
+.greet-word { display: inline-block; animation: sx-rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.greet-glow { background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3), var(--accent)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sx-shimmer 6s linear infinite; }
+.confetti { position: absolute; top: -10px; width: 8px; height: 14px; border-radius: 2px; animation: sx-confetti linear forwards; }
+@keyframes sx-confetti { to { transform: translate3d(var(--dx, 0), 110vh, 0) rotate(720deg); opacity: .2; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-root *, .greet-root * { animation: none !important; transition: none !important; }
+  .scene-manager .gauge .arc { stroke-dashoffset: 120; }
+}
+@media (max-width: 1023px) {
+  .scene-console .ticker, .scene-manager .gauge, .scene-exec .todo, .scene-exec .cal, .scene-exec .plane { display: none; }
+}
+
+/* Super: pseudo-3D bar chart (front, side and top faces) */
+.hero-bars { position: relative; height: 230px; margin-top: 22px; display: flex; align-items: flex-end; gap: 30px; padding: 0 24px 26px; }
+.hero-bars::before { content: ""; position: absolute; left: 0; right: 60px; bottom: 6px; height: 40px; border-radius: 14px; transform: skewX(-40deg); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--accent-2) 10%, transparent)); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.bar3d { position: relative; width: 46px; height: var(--h); transform-origin: bottom; animation: sx-grow 5.5s ease-in-out infinite; background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-radius: 4px 0 0 0; box-shadow: 0 30px 40px -20px color-mix(in srgb, var(--accent) 60%, transparent); }
+.bar3d::before { content: ""; position: absolute; top: 0; right: -16px; width: 16px; height: 100%; transform: skewY(-45deg); transform-origin: left top; background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 70%, black), color-mix(in srgb, var(--accent) 65%, black)); }
+.bar3d::after { content: ""; position: absolute; top: -16px; left: 0; width: 46px; height: 16px; transform: skewX(-45deg); transform-origin: left bottom; background: color-mix(in srgb, var(--accent-2) 55%, white); }
+@media (max-width: 1699px) { .scene-console .ticker { display: none; } }

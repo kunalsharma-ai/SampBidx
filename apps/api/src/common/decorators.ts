@@ -1,7 +1,8 @@
-import { SetMetadata, createParamDecorator, ExecutionContext } from "@nestjs/common";
+import { applyDecorators, SetMetadata, createParamDecorator, ExecutionContext } from "@nestjs/common";
 import type { AccessLevel } from "@sampbidx/core";
 
 export const IS_PUBLIC = "sbx:public";
+export const SERVER_TO_SERVER = "sbx:s2s";
 export const PLATFORM_ONLY = "sbx:platform";
 export const FEATURE = "sbx:feature";
 export const SUPER_ONLY = "sbx:super";
@@ -19,3 +20,6 @@ export const RequireFeature = (key: string, level: AccessLevel = "view") => SetM
 export const AllowStages = (...stages: string[]) => SetMetadata(ALLOW_STAGES, stages);
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().user);
+
+/** Public endpoint called by another server and authenticated by a request signature, not a browser cookie. Exempt from the browser CSRF header. */
+export const ServerToServer = () => applyDecorators(SetMetadata(IS_PUBLIC, true), SetMetadata(SERVER_TO_SERVER, true));

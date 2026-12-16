@@ -7,6 +7,7 @@ export interface SystemMail { to: string; subject: string; text: string; html?: 
 
 /** Messages captured when SYSTEM_MAIL_TRANSPORT=memory (automated tests only). */
 export const MEMORY_OUTBOX: SystemMail[] = [];
+const memoryMode = () => process.env.SYSTEM_MAIL_TRANSPORT === "memory" && process.env.NODE_ENV === "test";
 
 /**
  * Sends account e-mails (sign-in codes, password reset, sign-up verification).
@@ -20,7 +21,7 @@ export class SystemMailer {
   constructor(private prisma: PrismaService, private smtp: SmtpService) {}
 
   platformConfigured() {
-    return process.env.SYSTEM_MAIL_TRANSPORT === "memory" || !!(process.env.SYSTEM_SMTP_HOST && process.env.SYSTEM_SMTP_FROM);
+    return memoryMode() || !!(process.env.SYSTEM_SMTP_HOST && process.env.SYSTEM_SMTP_FROM);
   }
 
   /** True when a code could be delivered to this person by some configured route. */
@@ -32,7 +33,7 @@ export class SystemMailer {
   }
 
   async send(mail: SystemMail, opts: { tenantId?: string | null; userId?: string | null } = {}): Promise<{ ok: boolean; via?: string; error?: string }> {
-    if (process.env.SYSTEM_MAIL_TRANSPORT === "memory") {
+    if (memoryMode()) {
       MEMORY_OUTBOX.push(mail);
       return { ok: true, via: "memory" };
     }

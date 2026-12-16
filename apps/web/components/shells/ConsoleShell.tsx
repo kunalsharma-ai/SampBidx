@@ -1,6 +1,7 @@
 "use client";
+import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useEffect, useState } from "react";
-import { Activity, Boxes, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog, HardDrive, DatabaseBackup } from "lucide-react";
+import { Activity, Boxes, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog, HardDrive, DatabaseBackup , UserPlus, Fingerprint, LogIn } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -13,6 +14,9 @@ const NAV: NavItem[] = [
   { href: "/console/clients", label: "nav.clients", icon: <Building2 className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/plans", label: "nav.plans", icon: <CreditCard className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/features", label: "nav.features", icon: <Boxes className="size-[18px]" />, section: "sec.platform" },
+  { href: "/console/registrations", label: "nav.registrations", icon: <UserPlus className="size-[18px]" />, section: "sec.commercial" },
+  { href: "/console/sampguard", label: "nav.sampguard", icon: <Fingerprint className="size-[18px]" />, section: "sec.platform" },
+  { href: "/console/sign-in", label: "nav.signIn", icon: <LogIn className="size-[18px]" />, section: "sec.security" },
   { href: "/console/permissions", label: "nav.permissions", icon: <KeySquare className="size-[18px]" />, section: "sec.platform" },
   { href: "/console/support", label: "nav.supportInbox", icon: <LifeBuoy className="size-[18px]" />, section: "sec.system" },
   { href: "/console/settings", label: "nav.settings", icon: <Settings2 className="size-[18px]" />, section: "sec.platform" },
@@ -43,6 +47,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const sec = useSectionColors(nav, "console", "/console");
   return (
     <div className={`ws ws-console console-bg ${look.className}`} style={look.style}>
+      <WelcomeGreeting me={me} level="console" dark={look.mode === "dark"} />
       <LogoIntro dark={look.mode === "dark"} />
       <div className="console-grid pointer-events-none fixed inset-0" />
       <div className="relative flex min-h-screen">

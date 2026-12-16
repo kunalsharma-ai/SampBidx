@@ -1,13 +1,9 @@
-import { AuthFrame } from "@/components/auth/AuthFrame";
-import { LoginForm } from "@/components/auth/LoginForm";
-import { WorkspaceSide } from "@/components/auth/Sides";
+import { Suspense } from "react";
+import { WorkspaceLogin } from "@/components/auth/WorkspaceLogin";
 
 export const metadata = { title: "Sign in" };
 
+/** One sign-in address for Super Workspace, Bid Manager and Bid Executive. The server decides the workspace. */
 export default function Login() {
-  return (
-    <AuthFrame side={<WorkspaceSide />}>
-      <LoginForm heading="Welcome back" sub="Sign in to your SampBidX workspace." />
-    </AuthFrame>
-  );
+  return <Suspense><WorkspaceLogin /></Suspense>;
 }

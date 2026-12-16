@@ -10,6 +10,7 @@ import { createUserWithTempPassword } from "../common/users";
 import { TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
 import { workspaceScope } from "../common/scope";
 import { AccountService } from "./account.service";
+import { sanitizeGreeting } from "./auth.controller";
 import { SystemMailer } from "./mailer";
 import { SampGuardService } from "../sampguard/sampguard.service";
 
@@ -22,17 +23,20 @@ export class ConsoleRegistrationsController {
   @Get("auth-settings")
   async getSettings() {
     const s = await this.account.settings();
-    return { ...s, rules: resolveFieldRules(s.fieldRules), fields: REGISTRATION_FIELDS, mailServer: this.mailer.platformConfigured() };
+    const st = await this.prisma.systemState.findUnique({ where: { id: 1 } });
+    return { ...s, rules: resolveFieldRules(s.fieldRules), fields: REGISTRATION_FIELDS, mailServer: this.mailer.platformConfigured(), greeting: sanitizeGreeting((st?.settings as { greeting?: unknown } | null)?.greeting), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
   }
 
   @Put("auth-settings")
   async putSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), fieldRules: z.record(z.string(), z.string()).optional() }), body);
+    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), fieldRules: z.record(z.string(), z.string()).optional(), greeting: z.object({ enabled: z.boolean(), durationSeconds: z.number(), messages: z.record(z.string(), z.string().max(240)) }).partial().optional() }), body);
     const st = await this.prisma.systemState.findUniqueOrThrow({ where: { id: 1 } });
     const settings = (st.settings ?? {}) as Record<string, unknown>;
     const cur = await this.account.settings();
-    const next = { ...cur, ...b, fieldRules: b.fieldRules ? sanitizeFieldRules(b.fieldRules) : cur.fieldRules };
-    await this.prisma.systemState.update({ where: { id: 1 }, data: { settings: { ...settings, auth: next } as object } });
+    const { greeting, ...authPart } = b;
+    const next = { ...cur, ...authPart, fieldRules: b.fieldRules ? sanitizeFieldRules(b.fieldRules) : cur.fieldRules };
+    const g = greeting ? sanitizeGreeting({ ...sanitizeGreeting(settings.greeting), ...greeting, messages: { ...sanitizeGreeting(settings.greeting).messages, ...(greeting.messages ?? {}) } }) : settings.greeting;
+    await this.prisma.systemState.update({ where: { id: 1 }, data: { settings: { ...settings, auth: next, ...(g ? { greeting: g } : {}) } as object } });
     await this.audit.log(u, "platform.auth_settings_changed", { tenantId: null, details: next });
     return this.getSettings();
   }

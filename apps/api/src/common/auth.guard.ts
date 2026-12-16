@@ -6,7 +6,7 @@ import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
 import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
 import { consoleIpAllowed } from "./console-access";
-import { ALLOW_STAGES, FEATURE, IS_PUBLIC, PLATFORM_ONLY, SUPER_ONLY } from "./decorators";
+import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY } from "./decorators";
 import { can, clientIp, type AuthUser, type Level } from "./context";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -20,7 +20,7 @@ export class AuthGuard implements CanActivate {
     const meta = <T>(key: string) => this.reflector.getAllAndOverride<T>(key, [ctx.getHandler(), ctx.getClass()]);
 
     // CSRF: browsers cannot add a custom header cross-site without a CORS preflight we do not allow.
-    if (MUTATING.has(req.method) && req.headers["x-sbx-csrf"] !== "1") throw new ForbiddenException("Missing request header x-sbx-csrf");
+    if (MUTATING.has(req.method) && req.headers["x-sbx-csrf"] !== "1" && !meta<boolean>(SERVER_TO_SERVER)) throw new ForbiddenException("Missing request header x-sbx-csrf");
     if (meta<boolean>(IS_PUBLIC)) return true;
 
     const token: string | undefined = req.cookies?.[SESSION_COOKIE] ?? (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined);
