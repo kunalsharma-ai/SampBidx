@@ -1,0 +1,137 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarClock, Download, FileText, Paperclip, Send, ShieldCheck } from "lucide-react";
+import { withIds, type Block } from "@sampbidx/core";
+import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { post } from "@/lib/api";
+import { canUse, useApi, useMe } from "@/lib/hooks";
+import { fmtDateTime } from "@/lib/format";
+import { EmailPreview, useEmailTemplates, useLibrary, useSignatures } from "./Templates";
+
+type Doc = { id: string; ref: string; type: string; typeLabel: string; theme: string; layout: string; version: number; attachmentId: string; createdAt: string; current: boolean };
+type BidLite = { id: string; ref: string; title: string; status: string; client: { name: string } };
+
+/** Generated PDF versions for a bid. Generated documents are immutable; a new one is a new version. */
+export function DocumentsPanel({ bidId, approved, canEdit }: { bidId: string; approved: boolean; canEdit: boolean }) {
+  const toast = useToast();
+  const { data: lib } = useLibrary();
+  const { data: docs, mutate } = useApi<Doc[]>(`/bids/${bidId}/documents`);
+  const [f, setF] = useState({ type: "QUOTATION", theme: "corporate", layout: "detailed", summary: "", timeline: "", deliverables: "", assumptions: "" });
+  const [sections, setSections] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const secs = sections ?? lib?.sections ?? [];
+  return (
+    <div className="mx-auto mt-5 grid max-w-5xl gap-4 lg:grid-cols-[1fr_340px]">
+      <div className="card p-4">
+        <div className="mb-3 flex items-center gap-2 font-bold"><FileText className="size-4" />Documents</div>
+        {!docs && <Skeleton className="h-20" />}
+        {docs?.length === 0 && <div className="text-sm muted">No PDF generated yet.</div>}
+        {docs?.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm last:border-0"><b>{d.typeLabel}</b><span className="font-mono text-xs">{d.ref}</span><span className="muted">v{d.version} · {d.theme} · {d.layout.replace("_", "-")} · {fmtDateTime(d.createdAt)}</span>{d.current ? <Badge tone="ok">Matches approval</Badge> : <Badge tone="warn">Older pricing</Badge>}<a className="ms-auto" href={`/api/files/${d.attachmentId}`}><Button size="sm" variant="ghost" icon={<Download className="size-3.5" />}>PDF</Button></a></div>)}
+      </div>
+      {canEdit && (
+        <div className="card space-y-2 p-4">
+          <div className="font-bold">Generate PDF</div>
+          {!approved && <div className="text-xs text-amber-700">Approve the quotation first. PDFs are made only from the approved figures.</div>}
+          <Field label="Document type"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{lib && Object.entries(lib.documentTypes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+          <div className="grid grid-cols-2 gap-2"><Field label="Theme"><Select value={f.theme} onChange={(e) => setF({ ...f, theme: e.target.value })}>{lib?.pdfThemes.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></Field>
+            <Field label="Layout"><Select value={f.layout} onChange={(e) => setF({ ...f, layout: e.target.value })}><option value="compact">Compact</option><option value="detailed">Detailed</option><option value="country_wise">Country-wise</option></Select></Field></div>
+          <details className="text-sm"><summary className="cursor-pointer muted">Sections and text</summary>
+            <div className="mt-2 grid grid-cols-2 gap-1">{lib?.sections.map((s) => <label key={s} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={secs.includes(s)} onChange={(e) => setSections(e.target.checked ? [...secs, s] : secs.filter((x) => x !== s))} />{s.replace(/_/g, " ")}</label>)}</div>
+            <Field label="Executive summary"><Textarea rows={2} value={f.summary} onChange={(e) => setF({ ...f, summary: e.target.value })} /></Field>
+            <Field label="Timeline"><Textarea rows={2} value={f.timeline} onChange={(e) => setF({ ...f, timeline: e.target.value })} /></Field>
+            <Field label="Deliverables"><Textarea rows={2} value={f.deliverables} onChange={(e) => setF({ ...f, deliverables: e.target.value })} /></Field>
+            <Field label="Assumptions"><Textarea rows={2} value={f.assumptions} onChange={(e) => setF({ ...f, assumptions: e.target.value })} /></Field>
+          </details>
+          <Button variant="primary" className="w-full" disabled={!approved} loading={busy} onClick={async () => { setBusy(true); try { await post(`/bids/${bidId}/documents`, { ...f, sections: secs }); toast({ tone: "ok", text: "PDF generated" }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Generate</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Smart Mailer: template, signature, recipients, quotation tables in the body, PDF attached, now or scheduled. */
+export function SmartMailer({ bid, onClose, onSent }: { bid: BidLite; onClose: () => void; onSent: () => void }) {
+  const toast = useToast();
+  const { data: me } = useMe();
+  const { data: lib } = useLibrary();
+  const { data: tpls } = useEmailTemplates();
+  const { data: sigs } = useSignatures();
+  const approvedTpls = (tpls ?? []).filter((t) => t.status === "APPROVED");
+  const def = approvedTpls.find((t) => t.isDefault);
+  const [source, setSource] = useState<string>("");
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [subject, setSubject] = useState("");
+  const [visual, setVisual] = useState("modern_corporate");
+  const [signatureId, setSignatureId] = useState<string>("");
+  const [to, setTo] = useState<string[]>([]);
+  const [cc, setCc] = useState("");
+  const [bcc, setBcc] = useState("");
+  const [attachPdf, setAttachPdf] = useState(true);
+  const [pdfTheme, setPdfTheme] = useState("corporate");
+  const [when, setWhen] = useState<"now" | "at" | "auto">("now");
+  const [sendAt, setSendAt] = useState("");
+  const [rec, setRec] = useState("");
+  const [preview, setPreview] = useState<{ html: string; contacts: { name: string; email: string; defaultTo: boolean; defaultCc: boolean }[]; latestDocument: Doc | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fill = (s: string) => s.replace(/\{\{\s*bid_ref\s*\}\}/g, bid.ref).replace(/\{\{\s*project_name\s*\}\}/g, bid.title).replace(/\{\{\s*client_name\s*\}\}/g, bid.client.name).replace(/\{\{\s*\w+\s*\}\}/g, "").trim();
+  useEffect(() => {
+    if (source || !lib || !tpls) return;
+    const start = def ? `tpl:${def.id}` : "style:professional";
+    choose(start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lib, tpls]);
+  const choose = (v: string) => {
+    setSource(v);
+    if (v.startsWith("tpl:")) { const t = approvedTpls.find((x) => x.id === v.slice(4)); if (t) { setBlocks(t.blocks); setSubject(fill(t.subject ?? "")); setVisual(t.visual); } }
+    else { const s = lib?.emailStyles.find((x) => x.key === v.slice(6)); if (s) { setBlocks(withIds(s.blocks.map(({ id: _i, ...b }) => b))); setSubject(fill(s.subject)); } }
+  };
+  const body = useMemo(() => ({ blocks, visual, signatureId: signatureId || null }), [blocks, visual, signatureId]);
+  useEffect(() => {
+    if (!blocks.length) return;
+    const h = setTimeout(async () => {
+      try {
+        const p = await post<NonNullable<typeof preview>>(`/mailer/quotation/${bid.id}/preview`, body);
+        setPreview(p);
+        if (!to.length) { setTo(p.contacts.filter((c) => c.defaultTo).map((c) => c.email)); setCc(p.contacts.filter((c) => c.defaultCc).map((c) => c.email).join(", ")); }
+      } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    }, 300);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [body, bid.id]);
+  const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const send = async () => {
+    setBusy(true);
+    try {
+      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc: list(cc), bcc: list(bcc), subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme, when, sendAt: when === "at" && sendAt ? new Date(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
+      toast({ tone: "ok", text: r.scheduled ? `Scheduled for ${fmtDateTime(r.sendAt)}` : "Accepted by your mail server for delivery" });
+      onSent(); onClose();
+    } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  const canSchedule = canUse(me, "scheduling", "edit");
+  return (
+    <Modal open onClose={onClose} wide title={`Send quotation ${bid.ref}`} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to.length || !subject} icon={when === "now" ? <Send className="size-4" /> : <CalendarClock className="size-4" />} onClick={send}>{when === "now" ? "Send now" : "Schedule"}</Button></>}>
+      <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+        <div className="space-y-3">
+          <Field label="E-mail body"><Select value={source} onChange={(e) => choose(e.target.value)}>{approvedTpls.length > 0 && <optgroup label="Your approved templates">{approvedTpls.map((t) => <option key={t.id} value={`tpl:${t.id}`}>{t.name}{t.isDefault ? " (default)" : ""}</option>)}</optgroup>}<optgroup label="Pre-built styles">{lib?.emailStyles.map((s) => <option key={s.key} value={`style:${s.key}`}>{s.name}</option>)}</optgroup></Select></Field>
+          <div className="grid grid-cols-2 gap-2"><Field label="Design"><Select value={visual} onChange={(e) => setVisual(e.target.value)}>{lib?.visualStyles.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}</Select></Field>
+            <Field label="Signature"><Select value={signatureId} onChange={(e) => setSignatureId(e.target.value)}><option value="">Automatic</option>{(sigs ?? []).filter((s) => s.status === "APPROVED").map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field></div>
+          <Field label="To" hint="The client's contacts. Others need full mailer access.">
+            <div className="space-y-1">{preview?.contacts.map((c) => <label key={c.email} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={to.includes(c.email)} onChange={(e) => setTo(e.target.checked ? [...to, c.email] : to.filter((x) => x !== c.email))} />{c.name} <span className="muted">{c.email}</span></label>)}
+              <Input placeholder="Other addresses, comma separated" onBlur={(e) => { const extra = list(e.target.value); if (extra.length) setTo([...new Set([...to, ...extra])]); e.target.value = ""; }} />
+              {to.filter((x) => !preview?.contacts.some((c) => c.email === x)).map((x) => <Badge key={x} tone="warn">{x}</Badge>)}</div>
+          </Field>
+          <div className="grid grid-cols-2 gap-2"><Field label="CC"><Input value={cc} onChange={(e) => setCc(e.target.value)} /></Field><Field label="BCC"><Input value={bcc} onChange={(e) => setBcc(e.target.value)} /></Field></div>
+          <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
+          <div className="rounded-xl border p-3"><Toggle checked={attachPdf} onChange={setAttachPdf} label="Attach quotation PDF" />{attachPdf && <div className="mt-2 flex items-center gap-2 text-xs"><Paperclip className="size-3.5" />{preview?.latestDocument?.current ? `${preview.latestDocument.ref} v${preview.latestDocument.version}` : <><span>New PDF, theme</span><Select className="h-8! w-32" value={pdfTheme} onChange={(e) => setPdfTheme(e.target.value)}>{lib?.pdfThemes.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></>}</div>}</div>
+          <Field label="When"><Select value={when} onChange={(e) => setWhen(e.target.value as typeof when)}><option value="now">Send now</option>{canSchedule && <option value="at">At a chosen time</option>}{canSchedule && <option value="auto">Automatically, next working slot</option>}</Select></Field>
+          {when === "at" && <Field label="Send at (your local time)"><Input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} /></Field>}
+          {when !== "now" && <Field label="Repeat"><Select value={rec} onChange={(e) => setRec(e.target.value)}><option value="">Do not repeat</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></Select></Field>}
+          <p className="flex items-start gap-1.5 text-xs muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />The tables in the e-mail and the PDF come from the same approved figures. If the quotation changes before a scheduled send, it is blocked.</p>
+          <Field label="Edit text"><Textarea rows={4} value={blocks.find((b) => b.type === "paragraph")?.text ?? ""} onChange={(e) => { const i = blocks.findIndex((b) => b.type === "paragraph"); if (i >= 0) setBlocks(blocks.map((b, j) => (j === i ? { ...b, text: e.target.value } : b))); }} /></Field>
+        </div>
+        {preview ? <EmailPreview html={preview.html} /> : <Skeleton className="h-96" />}
+      </div>
+    </Modal>
+  );
+}

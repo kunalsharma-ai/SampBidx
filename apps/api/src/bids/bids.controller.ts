@@ -472,7 +472,8 @@ export class BidsController {
     const b = parse(z.object({ to: z.enum(BID_STATUSES), note: z.string().max(1000).optional(), reason: z.string().trim().max(300).optional(), awardedValue: money.optional() }), body);
     const bid = await this.load(u, id);
     const from = bid.status as BidStatus;
-    if (["approved", "approval_pending"].includes(b.to)) throw new BadRequestException("Use Submit for approval or Approve instead");
+    const unschedule = from === "scheduled" && b.to === "approved";
+    if (["approved", "approval_pending"].includes(b.to) && !unschedule) throw new BadRequestException("Use Submit for approval or Approve instead");
     if (!canTransition(from, b.to)) throw new ConflictException(`A bid cannot move from "${from}" to "${b.to}"`);
     if (["quotation_sent", "scheduled"].includes(b.to)) {
       if (!can(u, "bids", "full")) throw new ForbiddenException("You need full bid access to mark a quotation as sent");
@@ -483,7 +484,8 @@ export class BidsController {
     if (["won", "partially_won"].includes(b.to) && b.awardedValue === undefined) throw new BadRequestException({ message: "Enter the awarded value", fields: [{ path: "awardedValue", message: "Required" }] });
     await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { status: b.to, outcomeReason: b.reason ?? bid.outcomeReason, awardedValue: b.awardedValue ?? undefined, revision: b.to === "revised" ? { increment: 1 } : undefined } });
-      await tx.bidStatusHistory.create({ data: { bidId: id, from, to: b.to, byId: u.id, note: [b.note, b.reason].filter(Boolean).join(" — ") || null } });
+      await tx.bidStatusHistory.create({ data: { bidId: id, from, to: b.to, byId: u.id, note: [b.note, b.reason, unschedule ? "Scheduled e-mails cancelled" : null].filter(Boolean).join(" — ") || null } });
+      if (unschedule || ["won", "lost", "partially_won", "no_bid", "cancelled", "on_hold"].includes(b.to)) await tx.scheduledSend.updateMany({ where: { bidId: id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: `Bid moved to ${b.to.replace(/_/g, " ")}` } });
       if (bid.rfqId && ["quotation_sent", "won", "lost", "partially_won", "no_bid"].includes(b.to)) await tx.rfq.update({ where: { id: bid.rfqId }, data: { status: b.to === "no_bid" ? "NO_BID" : b.to === "quotation_sent" ? "QUOTED" : "CLOSED" } });
     });
     await this.audit.log(u, "bid.status_changed", { entityType: "bid", entityId: id, details: { from, to: b.to, reason: b.reason } });

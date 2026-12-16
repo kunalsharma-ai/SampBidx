@@ -961,3 +961,137 @@ model RateCardAssignment {
 
   @@unique([rateCardId, clientId])
 }
+
+/// Email body, proposal and signature templates (spec 39-41). Pre-built library lives in @sampbidx/core.
+model Template {
+  id           String    @id @default(uuid())
+  tenantId     String
+  /// EMAIL, SIGNATURE, FOLLOW_UP or NEGOTIATION
+  kind         String
+  name         String
+  /// e-mail body style key or signature layout key
+  style        String
+  /// visual style key (VISUAL_STYLES)
+  visual       String    @default("modern_corporate")
+  subject      String?
+  blocks       Json      @default("[]")
+  /// Signature details (SignatureData)
+  signature    Json?
+  /// Signature hierarchy: COMPANY, BRAND, DEPARTMENT, USER, CLIENT, CAMPAIGN
+  scope        String?
+  userId       String?
+  clientId     String?
+  department   String?
+  brand        String?
+  /// DRAFT, PENDING, APPROVED
+  status       String    @default("DRAFT")
+  version      Int       @default(1)
+  versions     Json      @default("[]")
+  isDefault    Boolean   @default(false)
+  favoriteBy   String[]
+  validFrom    DateTime?
+  validTo      DateTime?
+  clicks       Int       @default(0)
+  archivedAt   DateTime?
+  createdById  String
+  approvedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Terms and conditions library (spec 45). Mandatory clauses can only be changed with full access.
+model TermsDoc {
+  id            String    @id @default(uuid())
+  tenantId      String
+  category      String
+  title         String
+  body          String
+  mandatory     Boolean   @default(false)
+  /// Comparable values used for conflict detection, e.g. {payment_days: "30"}
+  topics        Json      @default("{}")
+  clientId      String?
+  industry      String?
+  /// DRAFT, PENDING, APPROVED
+  status        String    @default("DRAFT")
+  version       Int       @default(1)
+  versions      Json      @default("[]")
+  legalReviewed Boolean   @default(false)
+  effectiveFrom DateTime?
+  effectiveTo   DateTime?
+  sortOrder     Int       @default(0)
+  archivedAt    DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, category])
+}
+
+/// Immutable generated quotation/proposal document (spec 44). Never updated; a new version is a new row.
+model QuoteDocument {
+  id           String   @id @default(uuid())
+  tenantId     String
+  bidId        String
+  ref          String
+  type         String
+  theme        String
+  layout       String
+  version      Int
+  snapshotHash String
+  attachmentId String
+  sections     String[]
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  @@unique([tenantId, ref])
+  @@index([bidId])
+}
+
+/// Scheduled quotation or vendor RFQ e-mail (spec 46). Revalidated right before sending.
+model ScheduledSend {
+  id           String    @id @default(uuid())
+  tenantId     String
+  bidId        String
+  kind         String    @default("QUOTATION")
+  /// SCHEDULED, PAUSED, SENDING, SENT, FAILED, CANCELLED, BLOCKED
+  status       String    @default("SCHEDULED")
+  sendAt       DateTime
+  timezone     String    @default("UTC")
+  /// MANUAL or AUTO (next working slot)
+  mode         String    @default("MANUAL")
+  recurrence   Json?
+  occurrences  Int       @default(0)
+  to           String[]
+  cc           String[]
+  bcc          String[]
+  subject      String
+  blocks       Json
+  visual       String
+  signatureId  String?
+  attachPdf    Boolean   @default(true)
+  documentType String    @default("QUOTATION")
+  pdfTheme     String    @default("corporate")
+  snapshotHash String
+  history      Json      @default("[]")
+  attempts     Int       @default(0)
+  lastError    String?
+  sentAt       DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId, status, sendAt])
+}
+
+/// Addresses that must not receive e-mail from this tenant (unsubscribes, hard bounces).
+model Suppression {
+  id        String   @id @default(uuid())
+  tenantId  String
+  email     String
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, email])
+}

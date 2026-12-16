@@ -14,3 +14,5 @@ export * from "./integrations";
 export * from "./onboarding";
 export * from "./procurement";
 export * from "./rateCards";
+export * from "./documents";
+export * from "./scheduling";

@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users , ShoppingCart, Table2 } from "lucide-react";
+import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -23,6 +23,9 @@ const NAV: NavItem[] = [
   { href: "/super/support", label: "nav.support", icon: <LifeBuoy className="size-4" />, feature: "support_chat" },
   { href: "/super/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect", "smtp"] },
   { href: "/super/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp" },
+  { href: "/super/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates" },
+  { href: "/super/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling" },
+  { href: "/super/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms" },
   { href: "/super/branding", label: "nav.branding", icon: <Palette className="size-4" />, feature: "branding" },
   { href: "/super/activity", label: "nav.activity", icon: <Activity className="size-4" />, feature: "audit" },
 ];

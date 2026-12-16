@@ -24,7 +24,7 @@ export class SmtpService {
   transport(cfg: SmtpConfig) {
     const implicitTls = cfg.encryption === "SSL" || cfg.encryption === "TLS";
     return nodemailer.createTransport({
-      host: cfg.host, port: cfg.port, secure: implicitTls, requireTLS: !implicitTls,
+      host: cfg.host, port: cfg.port, secure: implicitTls, requireTLS: !implicitTls && process.env.SMTP_ALLOW_PLAINTEXT !== "true",
       auth: cfg.authEnabled && cfg.username ? { user: cfg.username, pass: cfg.passwordEnc ? decryptSecret(cfg.passwordEnc) : "" } : undefined,
       tls: { rejectUnauthorized: true, minVersion: "TLSv1.2", servername: cfg.host },
       connectionTimeout: cfg.timeoutSec * 1000, greetingTimeout: cfg.timeoutSec * 1000, socketTimeout: cfg.timeoutSec * 1000,

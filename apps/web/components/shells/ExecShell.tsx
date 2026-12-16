@@ -3,7 +3,7 @@ import { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { Building2, FileStack, FolderKanban, Inbox, Mail, MessagesSquare, Plug, Plus, Sun, UserPlus , ShoppingCart, Table2 } from "lucide-react";
+import { Building2, FileStack, FolderKanban, Inbox, Mail, MessagesSquare, Plug, Plus, Sun, UserPlus , ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale } from "lucide-react";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { canUse } from "@/lib/hooks";
 import { useAppearance } from "@/lib/appearance";
@@ -22,6 +22,9 @@ const NAV: NavItem[] = [
   { href: "/exec/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek" },
   { href: "/exec/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"] },
   { href: "/exec/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp" },
+  { href: "/exec/templates", label: "nav.templates", icon: <LayoutTemplate className="size-4" />, feature: "templates" },
+  { href: "/exec/schedule", label: "nav.schedule", icon: <CalendarClock className="size-4" />, feature: "scheduling" },
+  { href: "/exec/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms" },
   { href: "/exec/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect"] },
 ];
 const MOBILE = 5;

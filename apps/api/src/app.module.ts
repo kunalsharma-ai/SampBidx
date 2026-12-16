@@ -1,3 +1,5 @@
+import { TemplatesController, PublicDocsController, TermsController, MailerController } from "./documents/documents.controller";
+import { DocumentsService } from "./documents/documents.service";
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { PrismaService } from "./common/prisma.service";
@@ -35,12 +37,14 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
 
 @Module({
   controllers: [
+    TemplatesController, PublicDocsController, TermsController, MailerController,
     AuthController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
     ProcurementController, VendorPortalController, RateCardsController,
   ],
   providers: [
+    DocumentsService,
     PrismaService, AuditService, CatalogService, AuthService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

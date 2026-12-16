@@ -12,6 +12,7 @@ import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, COUNTRY_GROUPS, canTra
 import { NewBidModal } from "./Rfqs";
 import { ClientNegotiation, NewRequestModal } from "./Procurement";
 import { RateSuggestModal } from "./RateCards";
+import { DocumentsPanel, SmartMailer } from "./Mailer";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -19,7 +20,7 @@ type Line = { id?: string; label: string; component?: string; country?: string; 
 type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
 type Result = QuoteResult & { hidden?: boolean; message?: string };
 type Bid = BidRow & {
-  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; rfqId: string | null; owner: string; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null;
+  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
   approvals: { id: string; status: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
@@ -77,7 +78,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
         subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>
           {canUse(me, "workspace_chat", "edit") && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} onClick={() => openChat("BID", id)}>Discuss</Button>}
-          {canUse(me, "mailer", "edit") && seeSelling && ["approved", "quotation_sent", "submitted_to_client"].includes(bid.status) && <Button variant="ghost" icon={<Mail className="size-4" />} onClick={() => setEmailing(true)}>Email quotation</Button>}
+          {canUse(me, "mailer", "edit") && seeSelling && ["approved", "scheduled", "quotation_sent", "awaiting_response", "negotiation"].includes(bid.status) && <Button variant="ghost" icon={<Mail className="size-4" />} onClick={() => setEmailing(true)}>Email quotation</Button>}
           {canEdit && bid.status === "quotation_prepared" && <Button icon={<Send className="size-4" />} onClick={async () => { try { await post(`/bids/${id}/submit`, {}); mutate(); toast({ tone: "ok", text: "Sent for approval" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Submit for approval</Button>}
           {bid.status === "approval_pending" && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
           {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
@@ -93,7 +94,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "history", label: "History and approvals" }]} /></div>
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
       {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
-      {tab === "quotation" && <QuotationPanel id={id} />}
+      {tab === "quotation" && <><QuotationPanel id={id} />{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
       {tab === "vendors" && <BidVendorRequests base={base} bidId={id} canCreate={canUse(me, "procurement", "edit")} />}
       {tab === "negotiation" && <ClientNegotiation bidId={id} editable={canEdit} />}
       {tab === "history" && (
@@ -318,26 +319,8 @@ export function ApprovalsPanel({ base }: { base: string }) {
 }
 
 function EmailQuoteModal({ open, onClose, bid, onSent }: { open: boolean; onClose: () => void; bid: Bid; onSent: () => void }) {
-  const toast = useToast();
-  const [f, setF] = useState({ to: "", cc: "", subject: `Quotation ${bid.ref}: ${bid.title}`, message: "Please find our quotation below. We look forward to working with you." });
-  const [busy, setBusy] = useState(false);
-  const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
-  const send = async () => {
-    setBusy(true);
-    try { await post(`/bids/${bid.id}/email`, { to: list(f.to), cc: list(f.cc), subject: f.subject, message: f.message, markSent: true }); toast({ tone: "ok", text: "Quotation emailed" }); onSent(); onClose(); }
-    catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); }
-  };
-  return (
-    <Modal open={open} onClose={onClose} title="Email the approved quotation" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.to} onClick={send}>Send</Button></>}>
-      <div className="space-y-3">
-        <p className="text-sm muted">Sent through your organisation's SMTP server. Only the approved client-facing quotation is included, never costs or margins.</p>
-        <Field label="To"><Input value={f.to} placeholder="name@client.com" onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
-        <Field label="CC"><Input value={f.cc} onChange={(e) => setF({ ...f, cc: e.target.value })} /></Field>
-        <Field label="Subject"><Input value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
-        <Field label="Message"><Textarea rows={4} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
-      </div>
-    </Modal>
-  );
+  if (!open) return null;
+  return <SmartMailer bid={bid} onClose={onClose} onSent={onSent} />;
 }
 
 type VReq = { id: string; ref: string; title: string; status: string; deadline: string; invited: number; quoted: number };

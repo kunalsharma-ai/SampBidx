@@ -5,6 +5,7 @@ import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
+import { bidWhere } from "../common/scope";
 
 const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement" };
 
@@ -57,6 +58,12 @@ export class FilesController {
     }
     if (f.scope === "email") return u.level === "super";
     if (f.scope === "procurement") return can(u, "procurement", "view");
+    if (f.scope === "documents") {
+      if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;
+      const d = await this.prisma.quoteDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string } });
+      return !!d && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: d.bidId }), select: { id: true } }));
+    }
+    if (f.scope === "asset") return true;
     return false;
   }
 }
