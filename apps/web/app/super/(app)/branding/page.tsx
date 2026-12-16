@@ -1,0 +1,59 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Button, Field, Input, PageHeader, Skeleton, errorText, useToast } from "@/components/ui";
+import { canUse, useApi, useMe } from "@/lib/hooks";
+import { put } from "@/lib/api";
+import { Logo } from "@/components/brand/Logo";
+
+type S = { name: string; slug: string; branding: { displayName?: string; accent?: string; logoUrl?: string }; settings: { defaultCurrency?: string; minMarginPercent?: number; maxDiscountPercent?: number; quoteValidityDays?: number } };
+
+export default function Branding() {
+  const { data: me, mutate: mMe } = useMe();
+  const { data, mutate } = useApi<S>("/workspace/settings");
+  const [b, setB] = useState<S["branding"]>({});
+  const [s, setS] = useState<S["settings"]>({});
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => { if (data) { setB(data.branding ?? {}); setS(data.settings ?? {}); } }, [data]);
+  if (!data) return <Skeleton className="h-96" />;
+  const canEdit = canUse(me, "branding", "edit");
+  return (
+    <div>
+      <PageHeader title="Branding and commercial rules" subtitle="How your workspace looks to your team, and the guardrails every quotation is checked against." actions={canEdit && <Button loading={busy} onClick={async () => {
+        setBusy(true);
+        try { await put("/workspace/settings", { branding: { ...b, logoUrl: b.logoUrl ?? "" }, settings: { ...s, minMarginPercent: Number(s.minMarginPercent ?? 15), maxDiscountPercent: Number(s.maxDiscountPercent ?? 20), quoteValidityDays: Number(s.quoteValidityDays ?? 30) } }); mutate(); mMe(); toast({ tone: "ok", text: "Saved" }); }
+        catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+        setBusy(false);
+      }}>Save</Button>} />
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-5">
+          <section className="card space-y-4 p-6">
+            <h3 className="font-bold">Branding</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Display name"><Input disabled={!canEdit} value={b.displayName ?? ""} placeholder={data.name} onChange={(e) => setB({ ...b, displayName: e.target.value })} /></Field>
+              <Field label="Accent colour"><div className="flex gap-2"><input aria-label="Pick accent colour" type="color" disabled={!canEdit} value={b.accent ?? "#6d4aff"} onChange={(e) => setB({ ...b, accent: e.target.value })} className="h-10 w-14 cursor-pointer rounded-lg border" /><Input disabled={!canEdit} value={b.accent ?? ""} placeholder="#6d4aff" onChange={(e) => setB({ ...b, accent: e.target.value })} /></div></Field>
+              <Field label="Logo URL" hint="A link to your logo image (PNG or SVG)" className="sm:col-span-2"><Input disabled={!canEdit} value={b.logoUrl ?? ""} onChange={(e) => setB({ ...b, logoUrl: e.target.value })} placeholder="https://…" /></Field>
+            </div>
+          </section>
+          <section className="card space-y-4 p-6">
+            <h3 className="font-bold">Commercial guardrails</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Default currency"><Input disabled={!canEdit} value={s.defaultCurrency ?? "USD"} maxLength={3} onChange={(e) => setS({ ...s, defaultCurrency: e.target.value.toUpperCase() })} /></Field>
+              <Field label="Quotation validity (days)"><Input disabled={!canEdit} type="number" value={s.quoteValidityDays ?? 30} onChange={(e) => setS({ ...s, quoteValidityDays: Number(e.target.value) })} /></Field>
+              <Field label="Minimum margin (%)" hint="Below this, approval needs an exception"><Input disabled={!canEdit} type="number" value={s.minMarginPercent ?? 15} onChange={(e) => setS({ ...s, minMarginPercent: Number(e.target.value) })} /></Field>
+              <Field label="Maximum discount (%)" hint="Above this, approval needs an exception"><Input disabled={!canEdit} type="number" value={s.maxDiscountPercent ?? 20} onChange={(e) => setS({ ...s, maxDiscountPercent: Number(e.target.value) })} /></Field>
+            </div>
+          </section>
+        </div>
+        <div className="card h-fit overflow-hidden">
+          <div className="border-b px-5 py-3 text-xs font-semibold uppercase tracking-widest muted">Preview</div>
+          <div className="p-5">
+            <div className="flex items-center gap-3 rounded-2xl border bg-white p-4">{b.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={b.logoUrl} alt="" className="h-8" /> : <Logo height={26} />}<div><div className="text-sm font-extrabold text-slate-900">{b.displayName || data.name}</div><div className="text-[0.65rem] font-bold uppercase tracking-widest" style={{ color: b.accent || "#6d4aff" }}>Super Workspace</div></div></div>
+            <div className="mt-4 h-11 rounded-xl" style={{ background: `linear-gradient(135deg, ${b.accent || "#6d4aff"}, #ff5c8a)` }} />
+            <p className="mt-3 text-xs muted">Sign-in link for your team: /w/{data.slug}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

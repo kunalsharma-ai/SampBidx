@@ -1,0 +1,72 @@
+"use client";
+import Link from "next/link";
+import { motion } from "motion/react";
+import { Crown, FileStack, Inbox, Plus, Trophy, Users, Wallet } from "lucide-react";
+import { Button, Skeleton, Stagger } from "@/components/ui";
+import { AreaTrend, Donut, IsoBars, Ring } from "@/components/charts";
+import { Dash, Deadlines, Feed, Kpi, Panel, firstMoney, monthLabel } from "@/components/features/DashboardBits";
+import { canUse, useApi, useMe } from "@/lib/hooks";
+import { fmtDate } from "@/lib/format";
+
+type SuperDash = Dash & {
+  organisation: { name: string; plan: string | null; validUntil: string | null; status: string; clients: number };
+  capacity: Record<"managerWorkspaces" | "executiveWorkspaces" | "users", { allocated: number; used: number }>;
+  team: { managers: number; executives: number };
+  workspacePerformance: { id: string; name: string; type: string; users: number; rfqs: number; bids: number; won: number }[];
+};
+const DONUT = ["#6d4aff", "#ff5c8a", "#22c1ee", "#ffb020", "#10b981", "#94a3b8", "#f97316", "#a855f7"];
+
+export default function SuperHome() {
+  const { data: me } = useMe();
+  const { data: d } = useApi<SuperDash>(canUse(me, "dashboard") ? "/dashboard" : null);
+  if (!me) return null;
+  if (!canUse(me, "dashboard")) return <div className="card p-8 text-sm muted">The dashboard is not part of your plan.</div>;
+  if (!d) return <div className="grid gap-5 md:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <Skeleton key={i} className="h-36" />)}</div>;
+  const pipeline = firstMoney(d.values?.pipeline);
+  const cap = [
+    { k: "managerWorkspaces" as const, label: "Bid Manager workspaces", color: "#6d4aff" },
+    { k: "executiveWorkspaces" as const, label: "Bid Executive workspaces", color: "#ff5c8a" },
+    { k: "users" as const, label: "Users", color: "#22c1ee" },
+  ];
+  return (
+    <Stagger className="space-y-6">
+      <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-[28px] bg-[linear-gradient(120deg,#6d4aff_0%,#9b4dff_45%,#ff5c8a_100%)] p-7 text-white shadow-[0_30px_60px_-30px_#6d4aff]">
+        <div className="pointer-events-none absolute -right-20 -top-24 size-80 rounded-full bg-white/15 blur-2xl" />
+        <div className="pointer-events-none absolute bottom-[-120px] left-1/3 size-72 rounded-full bg-[#ffb020]/30 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-[0.25em] text-white/80">Super Workspace</div>
+            <h1 className="mt-1 text-3xl font-extrabold tracking-tight md:text-4xl">Good to see you, {me.name.split(" ")[0]}</h1>
+            <p className="mt-1 text-white/85">{d.organisation.name} · {d.organisation.plan ?? "No plan"} plan · valid until {fmtDate(d.organisation.validUntil)}</p>
+            <div className="mt-4 flex flex-wrap gap-2"><Link href="/super/workspaces"><Button className="bg-white! text-[#3b1d9a]! shadow-none" icon={<Plus className="size-4" />}>New workspace</Button></Link><Link href="/super/people"><Button variant="ghost" className="text-white! ring-1 ring-white/40 hover:bg-white/10!">Add people</Button></Link></div>
+          </div>
+          <div className="flex gap-5">
+            {cap.map((c) => <div key={c.k} className="text-center"><Ring value={d.capacity[c.k].used} max={d.capacity[c.k].allocated} size={96} thickness={10} color="#fff" label={<span className="text-lg font-extrabold text-white">{d.capacity[c.k].used}<span className="text-xs text-white/70">/{d.capacity[c.k].allocated}</span></span>} /><div className="mt-1 w-24 text-[0.7rem] font-semibold leading-tight text-white/85">{c.label}</div></div>)}
+          </div>
+        </div>
+      </motion.section>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Kpi label="Open RFQs" value={d.rfqs.awaitingQuotation} icon={<Inbox className="size-4" />} sub={`${d.rfqs.new} new, ${d.rfqs.inProgress} in progress`} tone="#6d4aff" href="/super/rfqs" />
+        <Kpi label="Active bids" value={d.bids.active} icon={<FileStack className="size-4" />} sub={`${d.bids.awaitingApproval} waiting for approval`} tone="#ff5c8a" href="/super/bids" />
+        <Kpi label="Win rate" value={d.bids.winRate ?? 0} decimals={1} suffix="%" icon={<Trophy className="size-4" />} sub={d.bids.winRate === null ? "No decided bids yet" : `${d.bids.won + d.bids.partiallyWon} won, ${d.bids.lost} lost`} tone="#10b981" />
+        <Kpi label="Pipeline" value={pipeline?.val ?? 0} prefix={pipeline ? `${pipeline.cur} ` : ""} icon={<Wallet className="size-4" />} sub={d.values ? (pipeline?.more ? `+${pipeline.more} other currencies` : "Open and submitted quotations") : "Prices hidden for you"} tone="#ffb020" />
+        <Kpi label="Team" value={d.team.managers + d.team.executives} icon={<Users className="size-4" />} sub={`${d.team.managers} in manager and ${d.team.executives} in executive workspaces`} tone="#22c1ee" href="/super/people" />
+      </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Panel title="Bids over the last six months" className="lg:col-span-2"><AreaTrend series={[d.monthly.map((m) => m.created), d.monthly.map((m) => m.won), d.monthly.map((m) => m.lost)]} names={["Created", "Won", "Lost"]} labels={d.monthly.map((m) => monthLabel(m.month))} colors={["#6d4aff", "#10b981", "#ff5c8a"]} height={230} /></Panel>
+        <Panel title="Bids by stage">{d.statusCounts.length ? <div className="flex flex-col items-center gap-4"><Donut data={d.statusCounts.map((s, i) => ({ label: s.label, value: s.count, color: DONUT[i % DONUT.length] }))} center={<div className="text-center"><div className="text-2xl font-extrabold">{d.bids.total}</div><div className="text-xs muted">bids</div></div>} /><div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">{d.statusCounts.map((s, i) => <span key={s.status} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: DONUT[i % DONUT.length] }} />{s.label} {s.count}</span>)}</div></div> : <p className="text-sm muted">No bids yet.</p>}</Panel>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Panel title={<span className="flex items-center gap-2"><Crown className="size-4 text-(--accent)" />Workspace performance</span>} className="lg:col-span-2" action={<Link href="/super/workspaces" className="text-xs font-semibold text-(--accent)">Manage</Link>}>
+          {d.workspacePerformance.length ? <IsoBars data={d.workspacePerformance.map((w) => ({ label: w.name, value: w.bids }))} palette={["#6d4aff", "#ff5c8a", "#22c1ee", "#ffb020", "#10b981", "#a855f7"]} /> : <p className="text-sm muted">Create Bid Manager and Bid Executive workspaces to see how each performs.</p>}
+          {d.workspacePerformance.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">{d.workspacePerformance.map((w) => <div key={w.id} className="rounded-xl bg-(--surface-2) px-3 py-2"><div className="truncate font-semibold">{w.name}</div><div className="muted">{w.users} people · {w.rfqs} RFQs · {w.bids} bids · {w.won} won</div></div>)}</div>}
+        </Panel>
+        <Panel title="Deadlines, next 14 days"><Deadlines items={d.deadlines} base="/super" /></Panel>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel title="Recent bid activity"><Feed items={d.recentActivity} base="/super" /></Panel>
+        <Panel title="Top clients">{d.topClients.length ? <ul className="space-y-2">{d.topClients.map((c) => <li key={c.id} className="flex items-center gap-3 text-sm"><span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#6d4aff,#ff5c8a)] text-xs font-bold text-white">{c.name[0]}</span><span className="flex-1 font-semibold">{c.name}</span><span className="muted">{c.bids} bids · {c.won} won</span></li>)}</ul> : <p className="text-sm muted">No client bids yet.</p>}</Panel>
+      </div>
+    </Stagger>
+  );
+}

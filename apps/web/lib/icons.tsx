@@ -1,0 +1,12 @@
+import { Box, Building2, ChartColumn, CheckCircle2, FileText, Gauge, History, Inbox, Layers, Lock, Mail, Palette, Percent, Plug, Repeat, Send, Settings, Shield, Shuffle, Tag, TrendingUp, Truck, UserPlus, Users, Zap, Star, Globe, Briefcase, Calendar, Bell, Bot, Database, LucideIcon } from "lucide-react";
+
+export const ICONS: Record<string, LucideIcon> = {
+  box: Box, building: Building2, chart: ChartColumn, "check-circle": CheckCircle2, "file-text": FileText, gauge: Gauge, history: History, inbox: Inbox,
+  layers: Layers, lock: Lock, mail: Mail, palette: Palette, percent: Percent, plug: Plug, repeat: Repeat, send: Send, settings: Settings, shield: Shield,
+  shuffle: Shuffle, tag: Tag, "trending-up": TrendingUp, truck: Truck, "user-plus": UserPlus, users: Users, zap: Zap, star: Star, globe: Globe,
+  briefcase: Briefcase, calendar: Calendar, bell: Bell, bot: Bot, database: Database,
+};
+export function FeatureIcon({ name, className }: { name: string; className?: string }) {
+  const I = ICONS[name] ?? Box;
+  return <I className={className ?? "size-4"} />;
+}
