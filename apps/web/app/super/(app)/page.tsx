@@ -23,6 +23,7 @@ export default function SuperHome() {
   if (!canUse(me, "dashboard")) return <div className="card p-8 text-sm muted">The dashboard is not part of your plan.</div>;
   if (!d) return <div className="grid gap-5 md:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <Skeleton key={i} className="h-36" />)}</div>;
   const pipeline = firstMoney(d.values?.pipeline);
+  const conv = d.converted?.pipeline ?? null;
   const cap = [
     { k: "managerWorkspaces" as const, label: "Bid Manager workspaces", color: "#6d4aff" },
     { k: "executiveWorkspaces" as const, label: "Bid Executive workspaces", color: "#ff5c8a" },
@@ -49,7 +50,8 @@ export default function SuperHome() {
         <Kpi label="Open RFQs" value={d.rfqs.awaitingQuotation} icon={<Inbox className="size-4" />} sub={`${d.rfqs.new} new, ${d.rfqs.inProgress} in progress`} tone="#6d4aff" href="/super/rfqs" />
         <Kpi label="Active bids" value={d.bids.active} icon={<FileStack className="size-4" />} sub={`${d.bids.awaitingApproval} waiting for approval`} tone="#ff5c8a" href="/super/bids" />
         <Kpi label="Win rate" value={d.bids.winRate ?? 0} decimals={1} suffix="%" icon={<Trophy className="size-4" />} sub={d.bids.winRate === null ? "No decided bids yet" : `${d.bids.won + d.bids.partiallyWon} won, ${d.bids.lost} lost`} tone="#10b981" />
-        <Kpi label="Pipeline" value={pipeline?.val ?? 0} prefix={pipeline ? `${pipeline.cur} ` : ""} icon={<Wallet className="size-4" />} sub={d.values ? (pipeline?.more ? `+${pipeline.more} other currencies` : "Open and submitted quotations") : "Prices hidden for you"} tone="#ffb020" />
+        {conv && conv.complete && pipeline?.more ? <Kpi label="Pipeline" value={Number(conv.total)} prefix={`${conv.base} `} icon={<Wallet className="size-4" />} sub={`All currencies in ${conv.base}${conv.ratesAsOf ? `, rates as of ${fmtDate(conv.ratesAsOf)}` : ""}`} tone="#ffb020" href="/super/settings/currency" />
+          : <Kpi label="Pipeline" value={pipeline?.val ?? 0} prefix={pipeline ? `${pipeline.cur} ` : ""} icon={<Wallet className="size-4" />} sub={d.values ? (pipeline?.more ? (conv && conv.missing.length ? `+${pipeline.more} other currencies. Rate missing: ${conv.missing.join(", ")}` : `+${pipeline.more} other currencies`) : "Open and submitted quotations") : "Prices hidden for you"} tone="#ffb020" />}
         <Kpi label="Team" value={d.team.managers + d.team.executives} icon={<Users className="size-4" />} sub={`${d.team.managers} in manager and ${d.team.executives} in executive workspaces`} tone="#22c1ee" href="/super/people" />
       </div>
       <div className="grid gap-5 lg:grid-cols-3">

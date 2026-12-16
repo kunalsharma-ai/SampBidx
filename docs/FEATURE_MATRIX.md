@@ -51,7 +51,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Notification bell: unread count, history, mark read, 14 categories, preferences, sound, real-time | Built | Server-sent events; instant and digest email once SMTP is connected |
 | SAMPBIDX Help & Support (Console and Super Workspace only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
 | SAMPBIDX Workspace Chat (Super, Manager, Executive) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Workspace sets the chat rules |
-| SMTP configuration, test connection, test email, composer, delivery log | Built | Password encrypted with AES-256-GCM; TLS 1.2 or later with certificate validation. OAuth sign-in for Gmail and Outlook is not built yet (app passwords work) |
+| SMTP configuration, test connection, test email, composer, delivery log | Built | Password encrypted with AES-256-GCM; TLS 1.2 or later with certificate validation. Gmail and Microsoft 365 can also send through OAuth sign-in with the organisation's own app registration; client secret and refresh token encrypted; connected only after a successful test |
 | SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
 | SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
 | SAMPCONNECT: chat and call links, user sync | Built, awaiting SAMPCONNECT API | |
@@ -70,7 +70,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Client and vendor rate cards: slabs by country and LOI, conflict checks, approval, versions, CSV/XLSX import | Built | |
 | Template and signature studio, terms library, quotation PDF, Smart Mailer, scheduled quotation sends | Built | Scheduled sends are blocked if the approved quotation changes |
 | Report library (40 reports), custom report builder with formulas, exports (CSV, XLSX, PDF), schedules with approval | Built | Cost and margin columns are removed server-side for people without cost access |
-| Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand or through the portal (no IMAP) |
+| Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand, through the portal, or read from the mailbox over IMAP (TLS only) and matched to the bid by message thread or bid reference; unmatched replies wait for review |
 | Industry studio: custom pricing fields and formulas, validation, preview, publish | Built | |
 | Product and service catalog with tiers, CSV import | Built | Cost prices hidden without cost access |
 | Feasibility per bid | Built | |
@@ -81,4 +81,5 @@ This file reflects the code in this repository. **Built** means the feature work
 | Storage dashboard (client) and storage overview (Console, usage only) | Built | |
 | Workflow builder: triggers, conditions, notifications, delays, test mode, run log, versions and rollback | Built | |
 | Page text translation in all workspaces and public pages | Built | See the Languages row above |
-| Not built | | FX conversion between currencies; IMAP inbox reading; Gmail/Outlook OAuth for SMTP. Supply360 and SampleAudience show awaiting configuration |
+| Currency conversion | Built | Dated exchange rates (manual or ECB daily import) convert dashboard and report totals to the reporting currency; a missing rate is shown, never guessed |
+| Awaiting partners | | Supply360 and SampleAudience show awaiting configuration |

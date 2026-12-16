@@ -6,11 +6,13 @@ import { CalendarClock, Clock } from "lucide-react";
 import { AnimatedNumber, Empty, Item } from "@/components/ui";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 
+export type Converted = { base: string; total: string; missing: string[]; ratesAsOf: string | null; complete: boolean };
 export type Dash = {
   level: string;
   rfqs: { total: number; new: number; underEvaluation: number; inProgress: number; quoted: number; awaitingQuotation: number };
   bids: { total: number; active: number; drafts: number; prepared: number; awaitingApproval: number; approved: number; submitted: number; negotiation: number; won: number; partiallyWon: number; lost: number; onHold: number; noBid: number; expired: number; winRate: number | null };
   values: { quoted: Record<string, string>; pipeline: Record<string, string>; awarded: Record<string, string>; expectedProfit: Record<string, string> | null } | null;
+  converted?: { base: string; quoted: Converted; pipeline: Converted; awarded: Converted; expectedProfit: Converted | null } | null;
   statusCounts: { status: string; label: string; count: number }[];
   categories: { category: string; count: number; won: number }[];
   monthly: { month: string; created: number; won: number; lost: number; submitted: number }[];

@@ -36,7 +36,7 @@ export default function ManagerHome() {
         <Kpi label="Unassigned RFQs" value={d.unassignedRfqs.length} icon={<Inbox className="size-4" />} tone="#0d9488" sub="Waiting for an owner" />
         <Kpi label="Active bids" value={d.bids.active} icon={<FileStack className="size-4" />} tone="#0f766e" sub={`${d.bids.prepared} prepared`} />
         <Kpi label="Pending approval" value={d.pendingApprovals} icon={<CheckSquare className="size-4" />} tone="#d97706" sub="Need your decision" href="/manager/approvals" />
-        <Kpi label="With client" value={d.bids.submitted} icon={<Send className="size-4" />} tone="#2563eb" sub={pipe ? `Pipeline ${pipe.cur} ${Math.round(pipe.val).toLocaleString()}` : "Pipeline value hidden"} />
+        <Kpi label="With client" value={d.bids.submitted} icon={<Send className="size-4" />} tone="#2563eb" sub={d.converted?.pipeline.complete && pipe?.more ? `Pipeline ${d.converted.base} ${Math.round(Number(d.converted.pipeline.total)).toLocaleString()}` : pipe ? `Pipeline ${pipe.cur} ${Math.round(pipe.val).toLocaleString()}${pipe.more ? ` +${pipe.more} more` : ""}` : "Pipeline value hidden"} />
         <Kpi label="Win rate" value={d.bids.winRate ?? 0} decimals={1} suffix="%" icon={<Trophy className="size-4" />} tone="#16a34a" sub={d.bids.winRate === null ? "No decisions yet" : `${d.bids.won} won · ${d.bids.lost} lost`} />
       </div>
       <div className="grid gap-5 xl:grid-cols-3">

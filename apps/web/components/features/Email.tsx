@@ -7,9 +7,10 @@ import { useApi, useMe, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { uploadFiles, type UploadedFile } from "@/lib/upload";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { InboxPanel, OAuthPanel, type OAuthInfo, type SmtpOAuthView } from "./MailExtras";
 
-interface Smtp { provider: string; host: string; port: number; encryption: string; authEnabled: boolean; username: string | null; hasPassword: boolean; fromName: string; fromEmail: string; replyTo: string | null; timeoutSec: number; status: string; lastError: string | null; lastTestedAt: string | null }
-interface SmtpResp { config: Smtp | null; presets: Record<string, { host: string; port: number; encryption: string; note: string }>; canConfigure: boolean }
+interface Smtp extends SmtpOAuthView { provider: string; host: string; port: number; encryption: string; authEnabled: boolean; username: string | null; hasPassword: boolean; fromName: string; fromEmail: string; replyTo: string | null; timeoutSec: number; status: string; lastError: string | null; lastTestedAt: string | null }
+interface SmtpResp { config: Smtp | null; presets: Record<string, { host: string; port: number; encryption: string; note: string }>; canConfigure: boolean; oauth?: OAuthInfo }
 interface Log { id: string; to: string[]; cc: string[]; subject: string; kind: string; status: string; error: string | null; createdAt: string }
 
 const STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral"; icon: typeof CheckCircle2 }> = {
@@ -25,16 +26,33 @@ export function SmtpStatus({ c }: { c: Smtp | null }) {
 }
 
 /** Settings > Communication: SMTP configuration, composer and delivery logs. */
-export function EmailCenter({ initialTab = "compose" }: { initialTab?: "compose" | "smtp" | "logs" }) {
+type MailTab = "compose" | "smtp" | "oauth" | "inbox" | "logs";
+export function EmailCenter({ initialTab = "compose" }: { initialTab?: MailTab }) {
   const { data: me } = useMe();
+  const toast = useToast();
   const { data, mutate } = useApi<SmtpResp>("/smtp");
-  const [tab, setTab] = useState<"compose" | "smtp" | "logs">(initialTab);
+  const [tab, setTab] = useState<MailTab>(initialTab);
+  const isSuper = me?.level === "super";
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const r = q.get("oauth");
+    if (!r) return;
+    setTab("oauth");
+    if (r === "ok") toast({ tone: "ok", text: `Signed in as ${q.get("account") ?? "the mailbox"}. Now press "Test sending" to confirm.` });
+    else toast({ tone: "bad", text: q.get("message") ?? "Sign-in failed" });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const tabs: { key: MailTab; label: string }[] = [{ key: "compose", label: "Compose" }, { key: "smtp", label: "SMTP configuration" }, { key: "oauth", label: "Google / Microsoft sign-in" }];
+  if (isSuper) tabs.push({ key: "inbox", label: "Inbox replies" });
+  tabs.push({ key: "logs", label: "Delivery log" });
   return (
     <div className="space-y-5">
       <PageHeader title="Email and SMTP" subtitle="Send client, vendor, bid and onboarding emails from your own mail server." actions={<SmtpStatus c={data?.config ?? null} />} />
-      <Tabs tabs={[{ key: "compose", label: "Compose" }, { key: "smtp", label: "SMTP configuration" }, { key: "logs", label: "Delivery log" }]} value={tab} onChange={setTab} />
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === "compose" && (canUse(me, "smtp", "edit") ? <Composer ready={data?.config?.status === "CONNECTED"} onGoSetup={() => setTab("smtp")} /> : <Empty icon={<Mail className="size-6" />} title="You can view email activity only" text="Your Super Workspace has not given you permission to send email." />)}
       {tab === "smtp" && data && <SmtpConfigPanel data={data} reload={mutate} />}
+      {tab === "oauth" && data?.oauth && <OAuthPanel c={data.config} info={data.oauth} canConfigure={data.canConfigure} reload={mutate} />}
+      {tab === "inbox" && isSuper && <InboxPanel />}
       {tab === "logs" && <DeliveryLog />}
     </div>
   );
@@ -107,7 +125,7 @@ function SmtpConfigPanel({ data, reload }: { data: SmtpResp; reload: () => void 
           {c?.lastError && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-xs text-(--bad)"><b>Last error:</b> {c.lastError}</p>}
         </div>
         <div className="card p-5 text-xs leading-relaxed muted">
-          <b className="text-(--text)">Security</b><br />The password is encrypted with AES-256-GCM before it is stored and is never returned to the browser. SampBidX always checks the server's TLS certificate and refuses invalid certificates. OAuth sign-in for Gmail and Microsoft 365 is not available yet: use an app password.
+          <b className="text-(--text)">Security</b><br />The password is encrypted with AES-256-GCM before it is stored and is never returned to the browser. SampBidX always checks the server's TLS certificate and refuses invalid certificates. For Gmail and Microsoft 365 you can also sign in with Google or Microsoft instead of storing a password (see the sign-in tab).
         </div>
       </aside>
       <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test email" footer={<Button loading={busy === "mail"} disabled={!testTo} onClick={testEmail}>Send</Button>}>
