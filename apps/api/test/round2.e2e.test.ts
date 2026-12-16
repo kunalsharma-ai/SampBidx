@@ -19,6 +19,8 @@ let ids: Record<string, string> = {};
 let mock: Server; let mockUrl = "";
 const mockHits: { method: string; url: string; headers: Record<string, unknown>; body: string }[] = [];
 let mockMode: "ok" | "fail" = "ok";
+let sfWrongService = false, sfRateLimitOnce = false;
+const sfSeenKeys = new Set<string>();
 
 beforeAll(async () => {
   await resetDb();
@@ -31,10 +33,24 @@ beforeAll(async () => {
       mockHits.push({ method: req.method ?? "", url: req.url ?? "", headers: req.headers, body });
       if (mockMode === "fail") { res.writeHead(503).end("down"); return; }
       res.setHeader("Content-Type", "application/json");
+      res.setHeader("X-RateLimit-Limit", "120"); res.setHeader("X-RateLimit-Remaining", "119");
+      if (req.url?.startsWith("/api/v1/sampbidx/health")) return res.end(JSON.stringify(sfWrongService ? { ok: true } : { status: "ok", service: "SampForce", api_version: "1.0", organisation: { id: "org-1", name: "Northwind CRM" }, sandbox: true, key: { name: "SampBidX sandbox", prefix: "sbxk_ab12" }, server_time: new Date().toISOString() }));
       if (req.url?.startsWith("/api/v1/health")) return res.end(JSON.stringify({ ok: true }));
-      if (req.url?.startsWith("/api/v1/rfqs")) return res.end(JSON.stringify({ data: [{ id: "SF-RFQ-1", title: "Shopper study India", client: { id: "SF-C-9", name: "Acme Foods" }, due_at: new Date(Date.now() + 5 * 86400000).toISOString(), priority: "high", countries: ["IN"] }] }));
-      if (req.url?.startsWith("/api/v1/clients")) return res.end(JSON.stringify({ data: [{ id: "SF-C-9", name: "Acme Foods", country: "IN", contact_person: "R. Iyer", email: "r@acme.example" }] }));
-      if (req.url?.startsWith("/api/v1/company-profiles")) return res.end(JSON.stringify({ data: [] }));
+      if (req.url?.startsWith("/api/v1/sampbidx/rfqs")) {
+        if (!req.url.includes("cursor=")) return res.end(JSON.stringify({ data: [{ id: "SF-RFQ-1", title: "Shopper study India", reference_number: "RFQ-SBX-0001", client: { id: "SF-C-9", name: "Acme Foods" }, due_at: new Date(Date.now() + 5 * 86400000).toISOString(), countries: ["IN"] }], next_cursor: "page2", has_more: true }));
+        return res.end(JSON.stringify({ data: [{ id: "SF-RFQ-3", title: "Shopper study India", reference_number: "RFQ-SBX-0003", client: { id: "SF-C-9", name: "Acme Foods" } }], next_cursor: null, has_more: false }));
+      }
+      if (req.url?.startsWith("/api/v1/sampbidx/clients") && req.method === "GET") return res.end(JSON.stringify({ data: [{ id: "SF-C-9", name: "Acme Foods", code: "L-0009", relationship: "RFQ", country: "IN", contact_person: "R. Iyer", email: "r@acme.example" }], next_cursor: null, has_more: false }));
+      if (req.url?.startsWith("/api/v1/sampbidx/company-profiles") && req.method === "GET") return res.end(JSON.stringify({ data: [], next_cursor: null, has_more: false }));
+      if (req.url?.startsWith("/api/v1/sampbidx/clients") && req.method === "POST") {
+        if (sfRateLimitOnce) { sfRateLimitOnce = false; res.setHeader("Retry-After", "0"); res.writeHead(429); return res.end(JSON.stringify({ error: { code: "RATE_LIMITED", message: "Too many requests", requestId: "r-1" } })); }
+        const k = String(req.headers["idempotency-key"]);
+        if (sfSeenKeys.has(k)) res.setHeader("Idempotent-Replayed", "true");
+        sfSeenKeys.add(k);
+        return res.end(JSON.stringify({ id: "SF-C-NEW", created: false, matched_by: "NAME", filled: ["industry"], kept: [{ field: "website", sampforce: "https://acme.example", sampbidx: "https://other.example" }], contacts_added: 1 }));
+      }
+      if (req.url?.startsWith("/api/v1/sampbidx/bids")) return res.end(JSON.stringify({ id: "SF-BID-1", created: true, client_id: null, rfq_id: null, quotation_id: null }));
+      if (req.url?.startsWith("/api/v1/sampbidx/")) { res.writeHead(400); return res.end(JSON.stringify({ error: { code: "VALIDATION_FAILED", message: "The request contains invalid fields.", requestId: "r-2", details: [{ path: "type", message: "type must be CLIENT, VENDOR or BOTH." }] } })); }
       if (req.url?.startsWith("/api/v1/projects")) return res.end(JSON.stringify({ project_id: "TREK-77" }));
       res.end(JSON.stringify({ id: "X-1" }));
     });
@@ -204,9 +220,17 @@ describe("Integrations", () => {
     mockMode = "fail";
     expect((await sup.post("/integrations/sampforce/test")).body.status).toBe("CONNECTION_ERROR");
     mockMode = "ok";
+    sfWrongService = true;
+    const w = await sup.post("/integrations/sampforce/test");
+    expect(w.body.status).toBe("CONNECTION_ERROR");
+    expect(w.body.lastError).toContain("SampForce");
+    sfWrongService = false;
     const t = await sup.post("/integrations/sampforce/test");
     expect(t.body.status).toBe("CONNECTED");
+    expect(mockHits.at(-1)?.url).toBe("/api/v1/sampbidx/health");
     expect(mockHits.at(-1)?.headers["x-api-key"]).toBe("sf-key-123");
+    const conn = await prisma.integrationConnection.findFirstOrThrow({ where: { tenantId, provider: "sampforce" } });
+    expect((conn.options as { health: { sandbox: boolean; organisation: { name: string } } }).health).toMatchObject({ sandbox: true, organisation: { name: "Northwind CRM" } });
   });
   it("pulls RFQs and clients with duplicate-safe external ids", async () => {
     const r = await sup.post("/integrations/sampforce/sync").send({});
@@ -214,8 +238,36 @@ describe("Integrations", () => {
     expect(r.body.created).toBeGreaterThanOrEqual(2);
     const again = await sup.post("/integrations/sampforce/sync").send({});
     expect(again.body.created).toBe(0);
-    expect(await prisma.rfq.count({ where: { tenantId, externalSource: "SAMPFORCE" } })).toBe(1);
+    // Two pages: the second was fetched with the same updated_since and the cursor
+    const pages = mockHits.filter((h) => h.url.startsWith("/api/v1/sampbidx/rfqs"));
+    expect(pages.some((h) => h.url.includes("cursor=page2") && h.url.includes("updated_since=1970-01-01"))).toBe(true);
+    expect(await prisma.rfq.count({ where: { tenantId, externalSource: "SAMPFORCE" } })).toBe(2);
+    expect((await prisma.rfq.findFirstOrThrow({ where: { tenantId, externalId: "SF-RFQ-3" } })).duplicateOf).not.toBeNull();
+    const co = await prisma.company.findFirstOrThrow({ where: { tenantId, externalId: "SF-C-9" } });
+    expect(co.customFields).toMatchObject({ sampforceCode: "L-0009", sampforceRelationship: "RFQ" });
     expect(await prisma.company.count({ where: { tenantId, externalId: "SF-C-9" } })).toBe(1);
+  });
+  it("sends a client idempotently, waits out a 429 and shows values SAMPFORCE kept", async () => {
+    const co = await prisma.company.findFirstOrThrow({ where: { tenantId, externalId: "SF-C-9" } });
+    sfRateLimitOnce = true;
+    const r = await sup.post("/integrations/sampforce/push").send({ kind: "client", id: co.id });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ externalId: "SF-C-NEW", matchedBy: "NAME", filled: ["industry"] });
+    expect(r.body.kept[0].field).toBe("website");
+    const posts = mockHits.filter((h) => h.method === "POST" && h.url === "/api/v1/sampbidx/clients");
+    expect(posts.length).toBe(2);
+    expect(posts[0].headers["idempotency-key"]).toBe(posts[1].headers["idempotency-key"]);
+    expect(posts[0].headers["authorization"]).toBeUndefined();
+    const again = await sup.post("/integrations/sampforce/push").send({ kind: "client", id: co.id });
+    expect(again.body.replayed).toBe(true);
+    expect(await prisma.integrationLog.count({ where: { tenantId, provider: "sampforce", status: "KEPT" } })).toBeGreaterThan(0);
+  });
+  it("turns SampForce error bodies into readable messages", async () => {
+    const co = await prisma.company.findFirstOrThrow({ where: { tenantId, externalId: "SF-C-NEW" } });
+    const r = await sup.post("/integrations/sampforce/push").send({ kind: "profile", id: co.id });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toContain("VALIDATION_FAILED");
+    expect(r.body.message).toContain("type must be CLIENT, VENDOR or BOTH");
   });
   it("verifies webhook signatures and ignores replays", async () => {
     const secret = (await sup.post("/integrations/sampforce/webhook-secret")).body.secret as string;
@@ -227,6 +279,11 @@ describe("Integrations", () => {
     expect((await send(sig)).status).toBe(200);
     expect((await send(sig)).body.duplicate).toBe(true);
     expect(await prisma.rfq.count({ where: { tenantId, externalId: "SF-RFQ-2" } })).toBe(1);
+    const ping = JSON.stringify({ event: "sampforce.ping", data: {} });
+    const psig = createHmac("sha256", secret).update(`${ts}.${ping}`).digest("hex");
+    const p = await agent(app).post(`/hooks/sampforce/${slug}`).set("Content-Type", "application/json").set("X-Samp-Timestamp", String(ts)).set("X-Samp-Event-Id", "evt-ping").set("X-Samp-Signature", `sha256=${psig}`).send(ping);
+    expect(p.status).toBe(200);
+    expect(p.body).toEqual({ ignored: true });
   });
   it("won bid creates SAMPTREK tracking and SAMPTREK updates flow back", async () => {
     await sup.put("/integrations/samptrek").send({ baseUrl: mockUrl, authType: "BEARER", credentials: { token: "trek-tok" }, options: { autoPushWonBids: true } });

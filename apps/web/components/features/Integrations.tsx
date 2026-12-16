@@ -13,6 +13,7 @@ interface OptionDef { key: string; label: string; type: "boolean" | "number"; de
 interface Integration {
   provider: "sampforce" | "samptrek" | "sampconnect"; name: string; tagline: string; sends: string[]; receives: string[];
   status: Status; lastTestedAt: string | null; lastSyncAt: string | null; lastError: string | null; access: string; canConfigure: boolean;
+  health?: { sandbox?: boolean; apiVersion?: string; organisation?: { id?: string; name?: string }; key?: { name?: string; prefix?: string }; serverTime?: string; checkedAt?: string } | null;
   config?: { baseUrl: string; authType: string; enabled: boolean; endpoints: Record<string, string>; options: Record<string, boolean | number>; hasCredentials: boolean; hasWebhookSecret: boolean } | null;
   endpointDefs?: EndpointDef[]; optionDefs?: OptionDef[]; webhookEvents?: { event: string; label: string }[]; webhookUrl?: string;
 }
@@ -113,6 +114,12 @@ function Overview({ i }: { i: Integration }) {
           <dt className="text-[var(--muted)]">Last successful test</dt><dd>{fmtDateTime(i.lastTestedAt)}</dd>
           <dt className="text-[var(--muted)]">Last sync</dt><dd>{fmtDateTime(i.lastSyncAt)}</dd>
           {i.config && <><dt className="text-[var(--muted)]">Base URL</dt><dd className="break-all">{i.config.baseUrl}</dd></>}
+          {i.health && <>
+            <dt className="text-[var(--muted)]">Environment</dt><dd>{i.health.sandbox ? <Badge tone="warn">Sandbox, test data only</Badge> : <Badge tone="ok">Live</Badge>}</dd>
+            {i.health.organisation?.name && <><dt className="text-[var(--muted)]">Organisation in {i.name}</dt><dd>{i.health.organisation.name}</dd></>}
+            {i.health.key?.prefix && <><dt className="text-[var(--muted)]">API key</dt><dd>{i.health.key.name ? `${i.health.key.name} · ` : ""}<span className="font-mono">{i.health.key.prefix}…</span></dd></>}
+            {i.health.apiVersion && <><dt className="text-[var(--muted)]">API version</dt><dd>{i.health.apiVersion}</dd></>}
+          </>}
           {i.lastError && <><dt className="text-[var(--muted)]">Last error</dt><dd className="text-red-500">{i.lastError}</dd></>}
         </dl>
         {i.status !== "CONNECTED" && <p className="mt-4 rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">This integration is awaiting configuration. {i.canConfigure ? "Open Configuration, enter the API details provided by the " + i.name + " team, then run Test connection." : "Your Super Workspace administrator configures it."}</p>}
@@ -220,10 +227,35 @@ function Actions({ i, base, reload }: { i: Integration; base: string; reload: ()
 type RunFn = (k: string, fn: () => Promise<unknown>) => Promise<void>;
 type ToastFn = ReturnType<typeof useToast>;
 
+type PushResult = { externalId?: string; created?: boolean; matchedBy?: string | null; filled?: string[]; kept?: { field: string; sampforce?: unknown; sampbidx?: unknown }[]; contactsAdded?: number; replayed?: boolean; clientLinked?: boolean; rfqLinked?: boolean; quotationId?: string | null };
+
+function PushSummary({ r }: { r: PushResult }) {
+  const show = (v: unknown) => (v === null || v === undefined || v === "" ? "empty" : String(v));
+  return (
+    <div className="space-y-2 rounded-lg border border-[var(--line)] p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="ok">{r.created ? "Created" : "Updated"}</Badge>
+        {r.externalId && <span>SAMPFORCE ID <span className="font-mono">{r.externalId}</span></span>}
+        {r.matchedBy && <Badge tone="info">Matched by {human(r.matchedBy)}</Badge>}
+        {r.replayed && <Badge tone="neutral">Replayed, no change</Badge>}
+      </div>
+      {!!r.filled?.length && <p className="text-[var(--muted)]">Filled empty fields: {r.filled.map(human).join(", ")}</p>}
+      {!!r.contactsAdded && <p className="text-[var(--muted)]">Contacts added: {r.contactsAdded}</p>}
+      {!!r.kept?.length && <div>
+        <p className="font-medium">SAMPFORCE kept its own values for these fields</p>
+        <ul className="mt-1 space-y-1 text-xs">{r.kept.map((k) => <li key={k.field}><span className="font-medium">{human(k.field)}</span>: SAMPFORCE has {show(k.sampforce)}, SampBidX sent {show(k.sampbidx)}</li>)}</ul>
+      </div>}
+      {r.clientLinked === false && <p className="text-amber-600">SAMPFORCE could not match the client. Send the client first, then send this again.</p>}
+      {r.rfqLinked === false && <p className="text-amber-600">SAMPFORCE could not match the RFQ, so the bid is not linked to one there.</p>}
+    </div>
+  );
+}
+
 function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunFn; toast: ToastFn }) {
   const [what, setWhat] = useState({ clients: true, profiles: true, rfqs: true });
   const [kind, setKind] = useState<"client" | "profile" | "bid" | "document">("client");
   const [id, setId] = useState("");
+  const [res, setRes] = useState<PushResult | null>(null);
   const { data: clients } = useApi<{ id: string; name: string; code: string }[]>(kind === "client" || kind === "profile" ? "/companies?kind=clients" : null);
   const { data: bids } = useApi<{ id: string; ref: string; title: string; status: string }[]>(kind === "bid" || kind === "document" ? "/bids" : null);
   const options = kind === "client" || kind === "profile" ? (clients ?? []).map((c) => ({ id: c.id, label: `${c.code} ${c.name}` })) : (bids ?? []).filter((b) => kind === "bid" || ["approved", "quotation_sent", "submitted_to_client", "won", "partially_won"].includes(b.status)).map((b) => ({ id: b.id, label: `${b.ref} ${b.title}` }));
@@ -242,7 +274,8 @@ function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunF
         <h3 className="flex items-center gap-2 font-semibold"><ArrowUpFromLine className="size-4" />Send to SAMPFORCE</h3>
         <Field label="What to send"><Select value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setId(""); }}><option value="client">Client</option><option value="profile">Company profile</option><option value="bid">Bid information</option><option value="document">Quotation document</option></Select></Field>
         <Field label="Record"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</Select></Field>
-        <Button variant="primary" icon={<Send className="size-4" />} disabled={!id} loading={busy === "push"} onClick={() => run("push", async () => { await post("/integrations/sampforce/push", { kind, id }); toast({ tone: "ok", text: "Sent to SAMPFORCE" }); })}>Send</Button>
+        <Button variant="primary" icon={<Send className="size-4" />} disabled={!id} loading={busy === "push"} onClick={() => run("push", async () => { setRes(null); const r = await post<PushResult>("/integrations/sampforce/push", { kind, id }); setRes(r); toast({ tone: "ok", text: r.replayed ? "SAMPFORCE already had this exact version" : r.created ? "Created in SAMPFORCE" : "Updated in SAMPFORCE" }); })}>Send</Button>
+        {res && <PushSummary r={res} />}
       </div>
     </div>
   );

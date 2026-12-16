@@ -36,6 +36,7 @@ export class IntegrationsController {
     const base = {
       provider: key, name: def.name, tagline: def.tagline, sends: def.sends, receives: def.receives,
       status: integrationStatus(true, c), lastTestedAt: c?.lastTestedAt ?? null, lastSyncAt: c?.lastSyncAt ?? null, lastError: c?.lastError ?? null,
+      health: ((c?.options as Record<string, unknown> | undefined)?.health ?? null) as Record<string, unknown> | null,
       access: u.access[def.feature]?.level ?? "none", canConfigure: u.level === "super" && can(u, def.feature, "full"),
     };
     if (u.level !== "super") return base;
@@ -301,9 +302,13 @@ export class WebhooksController {
     }
     const body = (req.body ?? {}) as { event?: string; data?: Record<string, unknown> };
     const event = String(body.event ?? "");
+    if (event === "sampforce.ping") {
+      await this.svc.writeLog(c, { direction: "INBOUND", action: "webhook:sampforce.ping", status: "SUCCESS", externalId: eventId, message: "Test message received and signature verified. Nothing stored." });
+      return { ignored: true };
+    }
     if (!p.webhookEvents.some((e) => e.event === event)) {
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event || "unknown"}`, status: "SKIPPED", externalId: eventId, message: "Event type not handled" });
-      return { ok: true, ignored: true };
+      return { ignored: true };
     }
     const d = body.data ?? {};
     try {

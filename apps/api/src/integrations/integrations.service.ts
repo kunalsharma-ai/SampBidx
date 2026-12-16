@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { lookup } from "dns/promises";
 import { isIP } from "net";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import type { IntegrationConnection, Prisma } from "@prisma/client";
-import { providerByKey, type ProviderKey } from "@sampbidx/core";
+import { describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
@@ -34,6 +34,9 @@ export async function assertSafeBaseUrl(raw: string) {
 
 export interface SamptrekExtra { projectName?: string; description?: string; startDate?: string; expectedCompletion?: string; location?: string; documentUrls?: string[] }
 
+export interface SampforceUpsert { id?: string; created?: boolean; matched_by?: string; filled?: string[]; kept?: { field: string; sampforce: unknown; sampbidx: unknown }[]; contacts_added?: number }
+export interface CallMeta { status?: number; replayed?: boolean; rateLimit?: { limit: number; remaining: number } | null }
+
 type Creds = { apiKey?: string; token?: string; username?: string; password?: string };
 
 @Injectable()
@@ -60,34 +63,56 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** One HTTP call to the provider. Every call is written to the integration log. */
-  async call(c: IntegrationConnection, endpointKey: string, opts: { body?: unknown; params?: Record<string, string>; action?: string; entity?: { type: string; id: string }; log?: boolean } = {}) {
+  async call(c: IntegrationConnection, endpointKey: string, opts: { body?: unknown; params?: Record<string, string>; query?: Record<string, string>; idempotencyKey?: string; action?: string; entity?: { type: string; id: string }; log?: boolean; meta?: CallMeta } = {}) {
     const def = providerByKey(c.provider);
     const ep = def?.endpoints.find((e) => e.key === endpointKey);
     if (!def || !ep || !c.baseUrl) throw new IntegrationError("Integration is not configured", false);
-    const path = ((c.endpoints as Record<string, string>)[endpointKey] || ep.path).replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(opts.params?.[k] ?? ""));
+    const stored = (c.endpoints as Record<string, string>)[endpointKey];
+    // Connections saved before the partner published its API keep working: an untouched old default becomes the new default.
+    const tpl = stored && stored !== LEGACY_ENDPOINT_PATHS[c.provider]?.[endpointKey] ? stored : ep.path;
+    const path = tpl.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(opts.params?.[k] ?? ""));
     const url = new URL(path, c.baseUrl.endsWith("/") ? c.baseUrl : `${c.baseUrl}/`);
     if (url.origin !== new URL(c.baseUrl).origin) throw new IntegrationError("Endpoint path must stay on the configured base URL", false);
+    for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
     await assertSafeBaseUrl(url.origin);
-    const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "SampBidX-Integration/1.0", "X-Samp-Source": "sampbidx", "Idempotency-Key": randomUUID() };
+    const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "SampBidX-Integration/1.0", "X-Samp-Source": "sampbidx", "Idempotency-Key": opts.idempotencyKey ?? randomUUID() };
     const creds: Creds = c.credentialsEnc ? JSON.parse(decryptSecret(c.credentialsEnc)) : {};
     if (c.authType === "API_KEY" && creds.apiKey) headers["X-API-Key"] = creds.apiKey;
     if (c.authType === "BEARER" && creds.token) headers.Authorization = `Bearer ${creds.token}`;
     if (c.authType === "BASIC" && creds.username) headers.Authorization = `Basic ${Buffer.from(`${creds.username}:${creds.password ?? ""}`).toString("base64")}`;
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     const action = opts.action ?? endpointKey;
-    let status = 0;
+    const started = Date.now();
     try {
-      const res = await fetch(url, { method: ep.method, headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, redirect: "error", signal: AbortSignal.timeout(15_000) });
-      status = res.status;
-      const text = await res.text();
-      if (!res.ok) throw new IntegrationError(`${def.name} answered HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ""}`, res.status >= 500 || res.status === 429, res.status);
+      let res: Response | null = null, text = "";
+      // 429: wait for Retry-After (up to 30 s) and try once more with the same Idempotency-Key; longer waits are reported, not slept through.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        res = await fetch(url, { method: ep.method, headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, redirect: "error", signal: AbortSignal.timeout(15_000) });
+        text = await res.text();
+        if (res.status !== 429 || attempt === 1) break;
+        const wait = Number(res.headers.get("retry-after") ?? "60");
+        if (!(wait >= 0 && wait <= 30)) break;
+        await new Promise((r) => setTimeout(r, wait * 1000));
+      }
+      res = res!;
+      if (opts.meta) {
+        opts.meta.status = res.status;
+        opts.meta.replayed = res.headers.get("idempotent-replayed") === "true";
+        opts.meta.rateLimit = res.headers.get("x-ratelimit-limit") ? { limit: Number(res.headers.get("x-ratelimit-limit")), remaining: Number(res.headers.get("x-ratelimit-remaining")) } : null;
+      }
+      if (!res.ok) {
+        const e = describeApiError(res.status, text);
+        const wait = res.status === 429 ? ` Try again in ${res.headers.get("retry-after") ?? "a minute"} seconds.` : "";
+        throw new IntegrationError(`${def.name} answered HTTP ${res.status}${e.code ? ` ${e.code}` : ""}: ${e.message}${wait}${e.requestId ? ` (request ${e.requestId})` : ""}`, res.status >= 500 || res.status === 429, res.status);
+      }
       let data: unknown = null;
       try { data = text ? JSON.parse(text) : null; } catch { throw new IntegrationError(`${def.name} did not return JSON`, false, res.status); }
-      if (opts.log !== false) await this.writeLog(c, { direction: "OUTBOUND", action, status: "SUCCESS", entityType: opts.entity?.type, entityId: opts.entity?.id, message: `HTTP ${res.status}` });
+      const rl = opts.meta?.rateLimit;
+      if (opts.log !== false) await this.writeLog(c, { direction: "OUTBOUND", action, status: "SUCCESS", entityType: opts.entity?.type, entityId: opts.entity?.id, message: `HTTP ${res.status} in ${Date.now() - started} ms${opts.meta?.replayed ? " (replayed by idempotency key)" : ""}${rl ? ` · rate limit ${rl.remaining}/${rl.limit} left` : ""}`, payload: { idempotencyKey: headers["Idempotency-Key"] } });
       return data;
     } catch (e) {
       const err = e instanceof IntegrationError ? e : new IntegrationError(e instanceof Error ? (e.name === "TimeoutError" ? `${def.name} did not answer within 15 seconds` : e.message) : String(e), true);
-      await this.writeLog(c, { direction: "OUTBOUND", action, status: "FAILED", entityType: opts.entity?.type, entityId: opts.entity?.id, message: err.message, retryable: err.retryable, payload: opts.body !== undefined ? ({ endpointKey, body: opts.body } as object) : ({ endpointKey } as object) });
+      await this.writeLog(c, { direction: "OUTBOUND", action, status: "FAILED", entityType: opts.entity?.type, entityId: opts.entity?.id, message: err.message, retryable: err.retryable, payload: opts.body !== undefined ? ({ endpointKey, body: opts.body, idempotencyKey: headers["Idempotency-Key"] } as object) : ({ endpointKey, query: opts.query ?? {} } as object) });
       await this.failed(c, action, err.message);
       throw err;
     }
@@ -106,9 +131,17 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   /** Real test: calls the provider's health endpoint with the stored credentials. Connected only on HTTP 2xx. */
   async test(c: IntegrationConnection) {
     try {
-      await this.call(c, "health", { action: "test_connection" });
-      return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "CONNECTED", lastError: null, lastTestedAt: new Date() } });
+      const h = (await this.call(c, "health", { action: "test_connection" })) as Record<string, unknown> | null;
+      let health: Record<string, unknown> | undefined;
+      if (c.provider === "sampforce") {
+        // SampForce's health check names itself and the organisation the key belongs to. Anything else is not SampForce.
+        if (!h || h.status !== "ok" || h.service !== "SampForce") throw new IntegrationError("The address answered, but not as the SampForce SampBidX API (expected status ok and service SampForce)", false);
+        const org = (h.organisation ?? {}) as { id?: string; name?: string }, key = (h.key ?? {}) as { name?: string; prefix?: string };
+        health = { sandbox: h.sandbox === true, apiVersion: h.api_version ?? null, organisation: { id: org.id ?? null, name: org.name ?? null }, key: { name: key.name ?? null, prefix: key.prefix ?? null }, serverTime: h.server_time ?? null, checkedAt: new Date().toISOString() };
+      }
+      return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "CONNECTED", lastError: null, lastTestedAt: new Date(), ...(health ? { options: { ...(c.options as object), health } as object } : {}) } });
     } catch (e) {
+      if (e instanceof IntegrationError && !e.httpStatus) await this.writeLog(c, { direction: "OUTBOUND", action: "test_connection", status: "FAILED", message: e.message });
       return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "ERROR", lastError: (e as Error).message, lastTestedAt: new Date() } });
     }
   }
@@ -129,16 +162,23 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const summary = { created: 0, updated: 0, duplicates: 0, conflicts: 0, failed: 0 };
     const listOf = (d: unknown) => (Array.isArray(d) ? d : Array.isArray((d as { data?: unknown[] })?.data) ? (d as { data: unknown[] }).data : []) as Record<string, unknown>[];
     for (const kind of what) {
-      const data = await this.call(c, kind === "rfqs" ? "listRfqs" : kind === "clients" ? "listClients" : "listProfiles", { params: { since }, action: `pull_${kind}` });
-      for (const item of listOf(data)) {
-        try {
-          const r = kind === "rfqs" ? await this.upsertRfq(tenantId, actorId, item, c.lastSyncAt) : await this.upsertCompany(tenantId, actorId, item, kind === "profiles", c.lastSyncAt);
-          summary[r]++;
-        } catch (e) {
-          summary.failed++;
-          await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: (e as Error).message, payload: item as Prisma.InputJsonValue, retryable: false });
+      // Cursor pagination: keep the same updated_since and follow next_cursor until has_more is false.
+      let cursor: string | null = null, pages = 0;
+      do {
+        const data = (await this.call(c, kind === "rfqs" ? "listRfqs" : kind === "clients" ? "listClients" : "listProfiles", { params: { since }, query: { limit: "500", ...(cursor ? { cursor } : {}) }, action: `pull_${kind}` })) as { next_cursor?: string | null; has_more?: boolean } | unknown[] | null;
+        for (const item of listOf(data)) {
+          try {
+            const r = kind === "rfqs" ? await this.upsertRfq(tenantId, actorId, item, c.lastSyncAt) : await this.upsertCompany(tenantId, actorId, item, kind === "profiles", c.lastSyncAt);
+            summary[r]++;
+          } catch (e) {
+            summary.failed++;
+            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: (e as Error).message, payload: item as Prisma.InputJsonValue, retryable: false });
+          }
         }
-      }
+        const page = !Array.isArray(data) && data ? data : null;
+        cursor = page?.has_more && page.next_cursor ? String(page.next_cursor) : null;
+        if (++pages >= 500 && cursor) throw new IntegrationError(`Stopped after ${pages} pages of ${kind}; run the sync again to continue`, true);
+      } while (cursor);
     }
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastSyncAt: started } });
     await this.writeLog(c, { direction: "INBOUND", action: "sync", status: summary.failed ? "FAILED" : "SUCCESS", message: JSON.stringify(summary) });
@@ -157,14 +197,14 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       ...(isProfile ? { profile: { overview: item.overview ?? null, services: item.services ?? [], certifications: item.certifications ?? [], documents: item.documents ?? [], portfolio: item.portfolio ?? [], experience: item.experience ?? null, sampforce_profile_id: item.id } as object } : {}),
     };
     const contact = str(item.contact_person) ? { name: str(item.contact_person) as string, designation: str(item.designation), email: str(item.email), phone: str(item.phone), isPrimary: true } : null;
-    const taxIds = { gstin: str(item.gstin), pan: str(item.pan) };
+    const taxIds = { gstin: str(item.gstin), pan: str(item.pan), ...(str(item.code) ? { sampforceCode: str(item.code) } : {}), ...(str(item.relationship) ? { sampforceRelationship: str(item.relationship) } : {}) };
     const existing = await this.prisma.company.findFirst({ where: { tenantId, externalSource: "SAMPFORCE", externalId } });
     if (existing) {
       if (lastSyncAt && existing.updatedAt > lastSyncAt) {
         await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "conflict", status: "CONFLICT", entityType: "Company", entityId: existing.id, externalId, message: "Changed in both SampBidX and SAMPFORCE since the last sync. SampBidX kept its version.", payload: item as Prisma.InputJsonValue });
         return "conflicts";
       }
-      await this.prisma.company.update({ where: { id: existing.id }, data: { ...fields, ...(taxIds.gstin || taxIds.pan ? { customFields: { ...(existing.customFields as object), ...taxIds } } : {}) } });
+      await this.prisma.company.update({ where: { id: existing.id }, data: { ...fields, ...(Object.values(taxIds).some(Boolean) ? { customFields: { ...(existing.customFields as object), ...Object.fromEntries(Object.entries(taxIds).filter(([, v]) => v)) } } : {}) } });
       if (contact && !(await this.prisma.contact.findFirst({ where: { companyId: existing.id, email: contact.email ?? "__none__" } }))) await this.prisma.contact.create({ data: { tenantId, companyId: existing.id, ...contact } });
       return "updated";
     }
@@ -226,33 +266,49 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     return "created";
   }
 
-  /** Sends one SampBidX record to SAMPFORCE. */
+  /** Sends one SampBidX record to SAMPFORCE. Create-or-update; the Idempotency-Key is derived from the content, so a retry of the same send is answered once. */
   async sampforcePush(tenantId: string, kind: "client" | "profile" | "bid" | "document", id: string, visibility: { selling: boolean }) {
     const c = await this.conn(tenantId, "sampforce");
     this.requireConnected(c);
+    // The key follows the content we send, not the SampForce id we learn back, so a resend of the same data replays
+    const idem = (body: Record<string, unknown>) => { const { external_id: _x, ...rest } = body; return `sbx-${kind}-${id}-${createHash("sha256").update(JSON.stringify(rest)).digest("hex").slice(0, 24)}`; };
+    const meta: CallMeta = {};
     if (kind === "client" || kind === "profile") {
       const co = await this.prisma.company.findFirst({ where: { id, tenantId }, include: { contacts: true } });
       if (!co) throw new BadRequestException("Company not found");
-      const body = { sampbidx_id: co.id, external_id: co.externalId, code: co.code, name: co.name, type: co.type, website: co.website, industry: co.industry, country: co.country, address: co.registeredAddress, currency: co.currency, contacts: co.contacts.map((x) => ({ name: x.name, email: x.email, phone: x.phone, designation: x.designation })), ...(kind === "profile" ? { profile: co.profile } : {}) };
-      const r = (await this.call(c, kind === "client" ? "pushClient" : "pushProfile", { body, action: `push_${kind}`, entity: { type: "Company", id } })) as { id?: string } | null;
-      if (r?.id && !co.externalId) await this.prisma.company.update({ where: { id }, data: { externalSource: "SAMPFORCE", externalId: String(r.id) } });
-      return { ok: true, externalId: r?.id ?? co.externalId };
+      const cf = (co.customFields ?? {}) as Record<string, unknown>;
+      const body = {
+        sampbidx_id: co.id, external_id: co.externalSource === "SAMPFORCE" ? co.externalId : null, code: co.code, name: co.name, type: co.type, website: co.website, industry: co.industry, country: co.country,
+        address: co.registeredAddress, billing_address: co.billingAddress, currency: co.currency, tax_id: co.taxId, registration_number: co.registrationNo, gstin: cf.gstin ?? null, pan: cf.pan ?? null,
+        contacts: co.contacts.map((x) => ({ name: x.name, email: x.email, phone: x.phone, designation: x.designation })), ...(kind === "profile" ? { profile: co.profile } : {}),
+      };
+      const r = (await this.call(c, kind === "client" ? "pushClient" : "pushProfile", { body, idempotencyKey: idem(body), action: `push_${kind}`, entity: { type: "Company", id }, meta })) as SampforceUpsert | null;
+      if (r?.id && co.externalId !== String(r.id)) await this.prisma.company.update({ where: { id }, data: { externalSource: "SAMPFORCE", externalId: String(r.id) } });
+      const kept = Array.isArray(r?.kept) ? r!.kept : [];
+      // SampForce never overwrites its own values; differences come back under "kept" so people can see them.
+      if (kept.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "KEPT", entityType: "Company", entityId: id, externalId: r?.id, message: `SAMPFORCE kept its own value for ${kept.map((k) => k.field).join(", ")}`, payload: { kept } as object });
+      return { ok: true, externalId: r?.id ?? co.externalId, created: r?.created ?? null, matchedBy: r?.matched_by ?? null, filled: r?.filled ?? [], kept, contactsAdded: r?.contacts_added ?? 0, replayed: !!meta.replayed };
     }
     const bid = await this.prisma.bid.findFirst({ where: { id, tenantId }, include: { client: true, rfq: true } });
     if (!bid) throw new BadRequestException("Bid not found");
-    const snap = bid.approvedSnapshot as { result?: { grandTotal?: string } } | null;
+    const snap = bid.approvedSnapshot as { result?: { grandTotal?: string }; hash?: string } | null;
     if (kind === "document" && !snap) throw new BadRequestException("Only an approved quotation can be sent as a document");
+    if (kind === "document" && !visibility.selling) throw new BadRequestException("Sending a quotation needs access to selling prices");
+    const web = process.env.WEB_ORIGIN ?? "";
+    const doc = kind === "document" ? await this.prisma.quoteDocument.findFirst({ where: { bidId: bid.id, ...(snap?.hash ? { snapshotHash: snap.hash } : {}) }, orderBy: { createdAt: "desc" } }) : null;
     const body = {
       sampbidx_bid_id: bid.id, ref: bid.ref, title: bid.title, status: bid.status, category: bid.category, currency: bid.currency,
-      client: { sampbidx_id: bid.clientId, external_id: bid.client.externalId, name: bid.client.name },
-      rfq: bid.rfq ? { ref: bid.rfq.ref, external_id: bid.rfq.externalId } : null,
+      client: { sampbidx_id: bid.clientId, external_id: bid.client.externalSource === "SAMPFORCE" ? bid.client.externalId : null, name: bid.client.name },
+      rfq: bid.rfq ? { ref: bid.rfq.ref, external_id: bid.rfq.externalSource === "SAMPFORCE" ? bid.rfq.externalId : null } : null,
       // Only client-facing values; costs and margins never leave SampBidX
       quoted_value: visibility.selling ? bid.quotedValue?.toString() ?? null : null,
       awarded_value: visibility.selling ? bid.awardedValue?.toString() ?? null : null,
-      ...(kind === "document" ? { document: { type: "quotation", approved_at: bid.approvedAt, total: snap?.result?.grandTotal ?? null, url: `${process.env.WEB_ORIGIN ?? ""}/bids/${bid.id}` } } : {}),
+      ...(kind === "document" ? { document: { type: "quotation", reference: doc?.ref ?? null, approved_at: bid.approvedAt, total: snap?.result?.grandTotal ?? null, currency: bid.currency, url: doc ? `${web}/d/${encodeURIComponent(doc.ref)}` : `${web}/bids/${bid.id}` } } : {}),
     };
-    await this.call(c, kind === "bid" ? "pushBid" : "pushDocument", { body, action: `push_${kind}`, entity: { type: "Bid", id } });
-    return { ok: true };
+    const r = (await this.call(c, kind === "bid" ? "pushBid" : "pushDocument", { body, idempotencyKey: idem(body), action: `push_${kind}`, entity: { type: "Bid", id }, meta })) as { id?: string; created?: boolean; client_id?: string | null; rfq_id?: string | null; quotation_id?: string | null } | null;
+    const unmatched = [r && r.client_id === null ? "client" : null, r && body.rfq && r.rfq_id === null ? "RFQ" : null].filter(Boolean);
+    if (unmatched.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "WARNING", entityType: "Bid", entityId: id, externalId: r?.id, message: `Kept in SAMPFORCE, but no matching ${unmatched.join(" or ")} was found there. Send the client first, or sync RFQs.` });
+    return { ok: true, externalId: r?.id ?? null, created: r?.created ?? null, clientLinked: r?.client_id != null, rfqLinked: r?.rfq_id != null, quotationId: r?.quotation_id ?? null, replayed: !!meta.replayed };
   }
 
   // ---------------------------------------------------------------- SAMPTREK

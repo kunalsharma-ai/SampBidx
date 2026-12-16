@@ -52,7 +52,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | SAMPBIDX Help & Support (Console and Super Workspace only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
 | SAMPBIDX Workspace Chat (Super, Manager, Executive) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Workspace sets the chat rules |
 | SMTP configuration, test connection, test email, composer, delivery log | Built | Password encrypted with AES-256-GCM; TLS 1.2 or later with certificate validation. OAuth sign-in for Gmail and Outlook is not built yet (app passwords work) |
-| SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built, awaiting SAMPFORCE API | See docs/integrations |
+| SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
 | SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
 | SAMPCONNECT: chat and call links, user sync | Built, awaiting SAMPCONNECT API | |
 | Client and vendor onboarding: forms, drafts, validation, duplicates, documents, review, approval, auto IDs, history | Built | Tax and bank details encrypted; revealing them requires full access and is audited |

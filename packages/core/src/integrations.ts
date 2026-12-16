@@ -21,18 +21,19 @@ export const PROVIDERS: ProviderDef[] = [
     receives: ["RFQs", "Clients", "Company profiles"],
     sends: ["Clients", "Company profiles", "Bid information", "Quotation documents"],
     endpoints: [
-      { key: "health", method: "GET", path: "/api/v1/health", label: "Health check" },
-      { key: "listRfqs", method: "GET", path: "/api/v1/rfqs?updated_since={since}", label: "List RFQs changed since" },
-      { key: "listClients", method: "GET", path: "/api/v1/clients?updated_since={since}", label: "List clients changed since" },
-      { key: "listProfiles", method: "GET", path: "/api/v1/company-profiles?updated_since={since}", label: "List company profiles changed since" },
-      { key: "pushClient", method: "POST", path: "/api/v1/clients", label: "Create or update a client" },
-      { key: "pushProfile", method: "POST", path: "/api/v1/company-profiles", label: "Create or update a company profile" },
-      { key: "pushBid", method: "POST", path: "/api/v1/bids", label: "Send bid information" },
-      { key: "pushDocument", method: "POST", path: "/api/v1/documents", label: "Send a quotation document" },
+      { key: "health", method: "GET", path: "/api/v1/sampbidx/health", label: "Health check" },
+      { key: "listRfqs", method: "GET", path: "/api/v1/sampbidx/rfqs?updated_since={since}", label: "List RFQs changed since" },
+      { key: "listClients", method: "GET", path: "/api/v1/sampbidx/clients?updated_since={since}", label: "List clients changed since" },
+      { key: "listProfiles", method: "GET", path: "/api/v1/sampbidx/company-profiles?updated_since={since}", label: "List company profiles changed since" },
+      { key: "pushClient", method: "POST", path: "/api/v1/sampbidx/clients", label: "Create or update a client" },
+      { key: "pushProfile", method: "POST", path: "/api/v1/sampbidx/company-profiles", label: "Create or update a company profile" },
+      { key: "pushBid", method: "POST", path: "/api/v1/sampbidx/bids", label: "Send bid information" },
+      { key: "pushDocument", method: "POST", path: "/api/v1/sampbidx/documents", label: "Send a quotation document" },
     ],
     webhookEvents: [
       { event: "rfq.created", label: "New RFQ" }, { event: "rfq.updated", label: "RFQ changed" },
       { event: "client.upserted", label: "Client created or changed" }, { event: "company_profile.upserted", label: "Company profile created or changed" },
+      { event: "sampforce.ping", label: "Test message from SampForce (answered, nothing stored)" },
     ],
     options: [
       { key: "autoSync", label: "Automatic sync", type: "boolean", default: false, help: "Pull changes on a schedule in addition to real-time webhooks." },
@@ -86,4 +87,26 @@ export function integrationStatus(allocated: boolean, conn: { status: string; ba
   if (conn.status === "CONNECTED") return "CONNECTED";
   if (conn.status === "ERROR") return "CONNECTION_ERROR";
   return "CONFIGURATION_REQUIRED";
+}
+
+/** Endpoint paths used before the SampForce team published its API (16 Dec 2026). Stored copies are upgraded to the current defaults. */
+export const LEGACY_ENDPOINT_PATHS: Record<string, Record<string, string>> = {
+  sampforce: {
+    health: "/api/v1/health", listRfqs: "/api/v1/rfqs?updated_since={since}", listClients: "/api/v1/clients?updated_since={since}",
+    listProfiles: "/api/v1/company-profiles?updated_since={since}", pushClient: "/api/v1/clients", pushProfile: "/api/v1/company-profiles",
+    pushBid: "/api/v1/bids", pushDocument: "/api/v1/documents",
+  },
+};
+
+/** Turns an error body from a Sampledge API into one readable line. SampForce: {"error":{"code","message","requestId","details":[{path,message}]}}. */
+export function describeApiError(status: number, text: string): { code: string | null; message: string; requestId: string | null } {
+  try {
+    const j = JSON.parse(text) as { error?: { code?: string; message?: string; requestId?: string; details?: { path?: string; message?: string }[] } | string; message?: string };
+    if (j.error && typeof j.error === "object") {
+      const det = (j.error.details ?? []).map((d) => (d.path ? `${d.path}: ${d.message}` : d.message)).filter(Boolean).join("; ");
+      return { code: j.error.code ?? null, message: `${j.error.message ?? `HTTP ${status}`}${det ? ` (${det})` : ""}`, requestId: j.error.requestId ?? null };
+    }
+    if (typeof j.message === "string") return { code: typeof j.error === "string" ? j.error : null, message: j.message, requestId: null };
+  } catch { /* not JSON */ }
+  return { code: null, message: text ? text.slice(0, 200) : `HTTP ${status}`, requestId: null };
 }
