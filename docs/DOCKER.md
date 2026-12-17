@@ -17,6 +17,7 @@ SampBidX runs as four containers built from the one multi-stage `Dockerfile`.
 - Only `gateway` also joins the external `publicweb` network. Your edge proxy (TLS) on that network forwards to `gateway:80`
   (in the dev stack the container is named `samp-bidx-gateway`).
 - Routing on one domain: `[domain]/api/*` goes to `api`, everything else (`[domain]/*`) goes to `web`.
+  Because of this, only `WEB_ORIGIN` is needed: the API derives its public URLs (SampGuard redirect and events URL, webhook and OAuth callbacks) as `WEB_ORIGIN/api/...`. `PUBLIC_API_ORIGIN` is only for setups that host the API on a different domain.
 - The gateway trusts `X-Forwarded-For` / `X-Forwarded-Proto` only from private networks, so the API logs the real client IP
   and `CONSOLE_ALLOWED_IPS` works.
 
