@@ -28,6 +28,8 @@
 
 For the web app, set `API_URL` to the API's internal URL. Default `http://localhost:4000`.
 
+For containers (gateway, web, api, db) see [DOCKER.md](DOCKER.md).
+
 ## Steps
 
 ```bash

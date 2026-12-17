@@ -1,0 +1,66 @@
+# Docker
+
+SampBidX runs as four containers built from the one multi-stage `Dockerfile`.
+
+| Service | Image | Listens on (inside Docker only) |
+| --- | --- | --- |
+| `gateway` | `registry.sampledge.com/samp-bidx/gateway:1.0.0` (nginx) | 80 |
+| `web` | `registry.sampledge.com/samp-bidx/web:1.0.0` (Next.js standalone) | 3000 |
+| `api` | `registry.sampledge.com/samp-bidx/api:1.0.0` (NestJS, runs migrations on start) | 4000 |
+| `db` | `registry.sampledge.com/samp-bidx/db:1.0.0` (PostgreSQL 16) | 5432 |
+
+## Network policy
+
+- No service publishes a port (`ports:` is never used).
+- All services share the `samp-bidx` network and reach each other by service name.
+  It is not marked `internal: true`, because the API must reach mail servers, SampGuard and other integrations.
+- Only `gateway` also joins the external `publicweb` network. Your edge proxy (TLS) on that network forwards to `gateway:80`
+  (in the dev stack the container is named `samp-bidx-gateway`).
+- Routing on one domain: `[domain]/api/*` goes to `api`, everything else (`[domain]/*`) goes to `web`.
+- The gateway trusts `X-Forwarded-For` / `X-Forwarded-Proto` only from private networks, so the API logs the real client IP
+  and `CONSOLE_ALLOWED_IPS` works.
+
+## Files
+
+- `Dockerfile`: targets `api`, `web`, `gateway`, `db`.
+- `docker-compose-dev.yml`: builds every image locally. Starts without `MASTER_KEY` (dev key) and with non-secure cookies.
+- `docker-compose-prod.yml`: pulls the images from the registry. Requires `POSTGRES_PASSWORD`, `MASTER_KEY` and `WEB_ORIGIN`.
+- `docker-compose.yml` is git-ignored, for a machine-local copy of either file.
+- `.env.example`: copy to `.env` beside the compose file and fill it in. Variables are described in `DEPLOYMENT.md`.
+- `docker/nginx/`: gateway configuration. `docker/api-entrypoint.sh`: applies migrations (`RUN_MIGRATIONS=false` to skip).
+
+## Development
+
+```bash
+docker network create publicweb            # once
+docker compose -f docker-compose-dev.yml up -d --build
+docker compose -f docker-compose-dev.yml logs api | grep "Temporary password"
+# quick check through the gateway
+docker run --rm --network publicweb curlimages/curl -s http://samp-bidx-gateway/api/health
+```
+
+## Build and publish images
+
+```bash
+for s in api web gateway db; do
+  docker build --target $s -t registry.sampledge.com/samp-bidx/$s:1.0.0 .
+  docker push registry.sampledge.com/samp-bidx/$s:1.0.0
+done
+# or: docker compose -f docker-compose-dev.yml build && docker compose -f docker-compose-dev.yml push
+```
+
+Set `SAMPBIDX_VERSION` in `.env` to roll to another tag.
+
+## Production
+
+```bash
+cp .env.example .env    # set POSTGRES_PASSWORD, MASTER_KEY, WEB_ORIGIN=https://your-domain, COOKIE_SECURE=true
+docker compose -f docker-compose-prod.yml pull
+docker compose -f docker-compose-prod.yml up -d
+docker compose -f docker-compose-prod.yml logs api | grep "Temporary password"   # first start only
+```
+
+Point the edge proxy on `publicweb` at the gateway container (for example `samp-bidx-gateway-1:80`) and pass
+`X-Forwarded-For`, `X-Forwarded-Proto` and `Host`. Data lives in the `db-data` volume; backups in `api-backups`.
+Run maintenance commands inside the API container, for example
+`docker compose -f docker-compose-prod.yml exec api node dist/cli/reset-owner-password.js`.
