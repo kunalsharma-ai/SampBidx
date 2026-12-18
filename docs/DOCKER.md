@@ -34,7 +34,7 @@ SampBidX runs as four containers built from the one multi-stage `Dockerfile`.
 ```bash
 docker network create publicweb            # once
 docker compose -f docker-compose-dev.yml up -d --build
-docker compose -f docker-compose-dev.yml logs api | grep "Temporary password"
+docker compose -f docker-compose-dev.yml logs api | grep -A1 "Setup page"   # one-time Console Admin setup code
 # quick check through the gateway
 docker run --rm --network publicweb curlimages/curl -s http://samp-bidx-gateway/api/health
 ```
@@ -57,7 +57,7 @@ Set `SAMPBIDX_VERSION` in `.env` to roll to another tag.
 cp .env.example .env    # set POSTGRES_PASSWORD, MASTER_KEY, WEB_ORIGIN=https://your-domain, COOKIE_SECURE=true
 docker compose -f docker-compose-prod.yml pull
 docker compose -f docker-compose-prod.yml up -d
-docker compose -f docker-compose-prod.yml logs api | grep "Temporary password"   # first start only
+docker compose -f docker-compose-prod.yml logs api | grep -A1 "Setup page"   # first start only: Console Admin setup code
 ```
 
 Point the edge proxy on `publicweb` at the gateway container (for example `samp-bidx-gateway-1:80`) and pass

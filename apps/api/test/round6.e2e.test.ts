@@ -6,7 +6,7 @@ import { createServer, type Server } from "http";
 import { AddressInfo } from "net";
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
 import request from "supertest";
-import { agent, makeApp, resetDb, signIn } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 import { MEMORY_OUTBOX } from "../src/auth/mailer";
 import { resetRateLimits } from "../src/common/ratelimit";
 import { SampGuardService } from "../src/sampguard/sampguard.service";
@@ -100,7 +100,7 @@ beforeAll(async () => {
   await resetDb();
   const r = await makeApp();
   app = r.app;
-  owner = await signIn(app, "bids@frequentresearch.com", r.ownerTempPassword as string, true, PW);
+  owner = await setupConsole(app, r.setupCode as string, PW);
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   planId = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body.id;
   const c = (await owner.post("/console/clients").send({ name: "Six Co", slug: "six-co", planId, admin: { name: "Sana Admin", email: "sana@r6.example" } })).body;

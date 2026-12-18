@@ -12,6 +12,15 @@ import { rateLimit } from "../common/ratelimit";
 import { consoleIpAllowed } from "../common/console-access";
 import { AccountService } from "./account.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
+import { ConsoleSetupService } from "./console-setup.service";
+
+const setupSchema = z.object({
+  code: z.string().trim().min(1, "Enter the setup code from the API log").max(64),
+  name: z.string().trim().min(2, "Enter your full name").max(120),
+  email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
+  password: z.string().min(1, "Choose a password").max(256),
+  confirmPassword: z.string().max(256),
+}).refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "The passwords do not match" });
 
 const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your email or username").max(254), password: z.string().min(1, "Enter your password").max(256), remember: z.boolean().default(false) });
 
@@ -43,7 +52,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService) {}
 
 
   @Public()
@@ -71,7 +80,28 @@ export class AuthController {
     const b = parse(loginSchema, body);
     if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
     rateLimit(`console-login:${clientIp(req)}`, 10, 15 * 60_000);
-    const r = await this.auth.login(b.email, b.password, true, clientIp(req), req.headers["user-agent"], false);
+    const r = await this.auth.login(b.email, b.password, true, clientIp(req), req.headers["user-agent"], b.remember);
+    setSessionCookie(res, r.token, r.remember, r.maxAgeMs);
+    return { stage: r.stage };
+  }
+
+  /** Whether the first-run Console Admin setup page is open (only while no Console Admin exists). */
+  @Public()
+  @Get("console/setup")
+  async setupStatus(@Req() req: Request) {
+    if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
+    return this.setup.status();
+  }
+
+  /** Creates the first Console Admin with the one-time setup code from the API log, then signs them in to turn on two-step verification. */
+  @Public()
+  @Post("console/setup")
+  @HttpCode(200)
+  async completeSetup(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
+    rateLimit(`console-setup:${clientIp(req)}`, 10, 15 * 60_000);
+    const b = parse(setupSchema, body);
+    const r = await this.setup.complete(b, clientIp(req), req.headers["user-agent"]);
     setSessionCookie(res, r.token, false, r.maxAgeMs);
     return { stage: r.stage };
   }
@@ -82,10 +112,11 @@ export class AuthController {
   async forgot(@Body() body: unknown, @Req() req: Request) {
     const b = parse(z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email").max(254) }), body);
     rateLimit(`otp:${clientIp(req)}`, 20, 3600_000);
-    return this.account.requestCode("RESET", b.email, clientIp(req));
+    // The Console Admin can reset by e-mail too, but only from a network the Console accepts.
+    return this.account.requestCode("RESET", b.email, clientIp(req), { allowConsole: consoleIpAllowed(clientIp(req)) });
   }
 
-  @AllowStages("PASSWORD_CHANGE", "MFA")
+  @AllowStages("PASSWORD_CHANGE", "MFA", "MFA_SETUP")
   @Get("me")
   async me(@CurrentUser() u: AuthUser) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { tenant: true, workspace: true } });
@@ -120,7 +151,7 @@ export class AuthController {
     return this.auth.changePassword(u, b.currentPassword, b.newPassword);
   }
 
-  @AllowStages("PASSWORD_CHANGE", "MFA")
+  @AllowStages("PASSWORD_CHANGE", "MFA", "MFA_SETUP")
   @Post("logout")
   @HttpCode(200)
   async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
@@ -130,11 +161,13 @@ export class AuthController {
     return { ok: true };
   }
 
+  @AllowStages("MFA_SETUP")
   @Post("mfa/setup")
   startMfa(@CurrentUser() u: AuthUser) {
     return this.auth.startMfa(u);
   }
 
+  @AllowStages("MFA_SETUP")
   @Post("mfa/confirm")
   @HttpCode(200)
   confirmMfa(@CurrentUser() u: AuthUser, @Body() body: unknown) {
@@ -181,7 +214,7 @@ export class AuthController {
     return out;
   }
 
-  @AllowStages("PASSWORD_CHANGE", "MFA")
+  @AllowStages("PASSWORD_CHANGE", "MFA", "MFA_SETUP")
   @Get("appearance-policy")
   async appearancePolicy(@CurrentUser() u: AuthUser) {
     return this.policyFor(u);

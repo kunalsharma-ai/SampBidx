@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { agent, makeApp, resetDb, signIn } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 import { NotifyService } from "../src/notifications/notify.service";
 
 /** Structured outcomes, history-based estimates, escalation rules, quiet hours, dashboard layouts and encrypted backups. */
@@ -33,7 +33,7 @@ beforeAll(async () => {
   process.env.BACKUP_DIR = backupDir;
   const r = await makeApp();
   app = r.app;
-  owner = await signIn(app, "bids@frequentresearch.com", r.ownerTempPassword as string, true, "Qz7#Rv!kT2m-Lp9");
+  owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Five Co", slug: "five-co", planId: plan.id, admin: { name: "Fia Admin", email: "fia@r5.example" } })).body;

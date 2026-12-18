@@ -3,7 +3,7 @@ import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { createServer as createHttp, Server as HttpServer } from "http";
 import { createServer, Server, Socket, AddressInfo } from "net";
-import { agent, makeApp, resetDb, signIn } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 import { InboxService } from "../src/inbox/inbox";
 import { OAuthService } from "../src/smtp/oauth";
 
@@ -75,7 +75,7 @@ beforeAll(async () => {
   process.env.OAUTH_TOKEN_URL_GOOGLE = `${mockUrl}/token`;
   const r = await makeApp();
   app = r.app;
-  const owner = await signIn(app, "bids@frequentresearch.com", r.ownerTempPassword as string, true, "Qz7#Rv!kT2m-Lp9");
+  const owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Fx One", slug: "fx-one", planId: plan.id, admin: { name: "Fay Admin", email: "fay@r1.example" } })).body;
