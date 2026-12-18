@@ -33,6 +33,7 @@ function CreatePassword() {
     try {
       const r = await post<{ stage: string }>("/auth/change-password", { currentPassword: current, newPassword: next });
       if (r.stage === "MFA") return router.push(`/verify${isConsole ? "?console=1" : ""}`);
+      if (r.stage === "MFA_SETUP") return router.push("/console/setup");
       const me = await api<Me>("/auth/me");
       router.push(homeFor(me.level));
     } catch (e) {

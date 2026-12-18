@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { createServer, Server, Socket } from "net";
 import { AddressInfo } from "net";
 import { isWorkingTime } from "@sampbidx/core";
-import { agent, makeApp, resetDb, signIn } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 import { DocumentsService } from "../src/documents/documents.service";
 
 /**
@@ -68,7 +68,7 @@ beforeAll(async () => {
   await startSmtp();
   const r = await makeApp();
   app = r.app;
-  const owner = await signIn(app, "bids@frequentresearch.com", r.ownerTempPassword as string, true, "Qz7#Rv!kT2m-Lp9");
+  const owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Docs One", slug: "docs-one", planId: plan.id, admin: { name: "Dana Admin", email: "dana@d1.example" } })).body;

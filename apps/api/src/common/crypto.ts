@@ -72,3 +72,10 @@ export function invitationCode(): string {
   const part = () => Array.from({ length: 4 }, () => A[randomInt(0, A.length)]).join("");
   return `SBX-${part()}-${part()}-${part()}`;
 }
+
+/** One-time Console Admin setup code, e.g. SETUP-7KQ2-M9TD-XA4P-H3WN (80 bits, no 0/O/1/I). */
+export function setupCode(): string {
+  const A = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const part = () => Array.from({ length: 4 }, () => A[randomInt(0, A.length)]).join("");
+  return `SETUP-${part()}-${part()}-${part()}-${part()}`;
+}

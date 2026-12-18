@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { agent, makeApp, resetDb, signIn } from "./helpers";
+import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
 
 const OWNER = "bids@frequentresearch.com";
 let app: INestApplication;
-let ownerTemp: string;
+let setupCode: string;
 let owner: ReturnType<typeof agent>;
 const prisma = new PrismaClient();
 
@@ -26,7 +26,7 @@ beforeAll(async () => {
   await resetDb();
   const r = await makeApp();
   app = r.app;
-  ownerTemp = r.ownerTempPassword as string;
+  setupCode = r.setupCode as string;
 });
 afterAll(async () => {
   await app.close();
@@ -34,39 +34,31 @@ afterAll(async () => {
 });
 
 describe("Scenario 1: secure Console Admin setup", () => {
-  it("creates the owner with a temporary password and no default credentials", async () => {
-    expect(ownerTemp).toMatch(/^.{16}$/);
-    const u = await prisma.user.findUnique({ where: { email: OWNER } });
-    expect(u?.mustChangePassword).toBe(true);
-    expect(u?.passwordHash).not.toContain(ownerTemp);
-  });
-
-  it("only bids@frequentresearch.com can sign in to the console", async () => {
-    const a = agent(app);
-    const r = await a.post("/auth/console/login").send({ email: "someone@frequentresearch.com", password: ownerTemp });
-    expect(r.status).toBe(401);
+  it("has no Console Admin and no default credentials until setup", async () => {
+    expect(setupCode).toMatch(/^SETUP-([2-9A-HJ-NP-Z]{4}-){3}[2-9A-HJ-NP-Z]{4}$/);
+    expect(await prisma.user.count({ where: { isPlatform: true } })).toBe(0);
+    expect((await agent(app).post("/auth/console/login").send({ email: OWNER, password: "anything" })).status).toBe(401);
   });
 
   it("rejects requests without the CSRF header", async () => {
-    const r = await (await import("supertest")).default(app.getHttpServer()).post("/api/auth/console/login").send({ email: OWNER, password: ownerTemp });
+    const r = await (await import("supertest")).default(app.getHttpServer()).post("/api/auth/console/setup").send({ code: setupCode });
     expect(r.status).toBe(403);
   });
 
-  it("forces the owner to create a password before anything else", async () => {
-    const a = agent(app);
-    const r = await a.post("/auth/console/login").send({ email: OWNER, password: ownerTemp });
-    expect(r.body.stage).toBe("PASSWORD_CHANGE");
-    expect((await a.get("/console/overview")).status).toBe(403);
-    expect((await a.post("/auth/change-password").send({ currentPassword: ownerTemp, newPassword: "weak" })).status).toBe(400);
-    expect((await a.post("/auth/change-password").send({ currentPassword: ownerTemp, newPassword: "Kunal!Console-2026" })).status).toBe(200);
-    expect((await a.get("/console/overview")).status).toBe(200);
-    expect((await a.get("/auth/status")).body.setupCompleted).toBe(true);
-    owner = a;
+  it("creates the Console Admin with the setup code and requires two-step before anything else", async () => {
+    owner = await setupConsole(app, setupCode, "Qz7#Rv!kT2m-Lp9");
+    expect((await owner.get("/console/overview")).status).toBe(200);
+    expect((await owner.get("/auth/status")).body.setupCompleted).toBe(true);
   });
 
-  it("the temporary password no longer works", async () => {
-    const r = await agent(app).post("/auth/console/login").send({ email: OWNER, password: ownerTemp });
+  it("only bids@frequentresearch.com can sign in to the console", async () => {
+    const r = await agent(app).post("/auth/console/login").send({ email: "someone@frequentresearch.com", password: "Qz7#Rv!kT2m-Lp9" });
     expect(r.status).toBe(401);
+  });
+
+  it("the setup code no longer works", async () => {
+    const r = await agent(app).post("/auth/console/setup").send({ code: setupCode, name: "X Y", email: OWNER, password: "Another!Pass-2026", confirmPassword: "Another!Pass-2026" });
+    expect(r.status).toBe(410);
   });
 });
 

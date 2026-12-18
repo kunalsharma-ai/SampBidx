@@ -6,7 +6,8 @@ This file reflects the code in this repository. **Built** means the feature work
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Console sign-in limited to `bids@frequentresearch.com`, temporary password, forced password change | Built | Temporary password printed once in the server log, or reissued with the CLI |
+| Console sign-in limited to `bids@frequentresearch.com`, first-run setup page, mandatory two-step | Built | `/console/setup` with a one-time code from the API log (or `console:setup-code`); closes once the Console Admin exists |
+| Forgot password and Remember me on every sign-in page | Built | Console, common workspace sign-in and branded `/w/<slug>` sign-in |
 | Two-step sign-in (TOTP), session list, sign out everywhere, lockout after 5 failures | Built | All levels |
 | Console dashboard: clients, workspaces, users, plan mix, MRR, renewals, feature use, health, activity | Built | Storage usage shows "not measured" because file storage is not connected yet |
 | Feature library: create, rename, describe, icon, module, reorder, enable, lock, levels, highest access, dependencies, delete with typed confirmation, restore | Built | New features are configuration only until their screen is built |

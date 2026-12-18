@@ -5,6 +5,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
 import { PrismaClient } from "@prisma/client";
+import { authenticator } from "otplib";
 
 /** Empties every table so each scenario file starts from a fresh install. */
 export async function resetDb() {
@@ -14,12 +15,25 @@ export async function resetDb() {
   await prisma.$disconnect();
 }
 
-export async function makeApp(): Promise<{ app: INestApplication; ownerTempPassword: string | null }> {
+export async function makeApp(): Promise<{ app: INestApplication; setupCode: string | null }> {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = mod.createNestApplication({ logger: false, rawBody: true });
-  const ownerTempPassword = await configureApp(app, { quiet: true });
+  const setupCode = await configureApp(app, { quiet: true });
   await app.init();
-  return { app, ownerTempPassword };
+  return { app, setupCode };
+}
+
+export const CONSOLE_EMAIL = "bids@frequentresearch.com";
+
+/** First-run setup: creates the Console Admin with the setup code and turns on two-step. Returns the signed-in agent and its authenticator secret. */
+export async function setupConsole(app: INestApplication, code: string, password: string, name = "Console Owner") {
+  const a = agent(app);
+  const r = await a.post("/auth/console/setup").send({ code, name, email: CONSOLE_EMAIL, password, confirmPassword: password });
+  if (r.status !== 200 || r.body.stage !== "MFA_SETUP") throw new Error(`setup failed ${r.status} ${JSON.stringify(r.body)}`);
+  const s = await a.post("/auth/mfa/setup").send({});
+  const c = await a.post("/auth/mfa/confirm").send({ code: authenticator.generate(s.body.secret) });
+  if (c.status !== 200 || c.body.stage !== "FULL") throw new Error(`mfa failed ${c.status} ${JSON.stringify(c.body)}`);
+  return Object.assign(a, { mfaSecret: s.body.secret as string });
 }
 
 /** A cookie-keeping agent that sends the CSRF header on every request. */

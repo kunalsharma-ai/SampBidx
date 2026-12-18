@@ -27,6 +27,7 @@ import { CatalogService } from "./common/catalog.service";
 import { AuthGuard } from "./common/auth.guard";
 import { AllExceptionsFilter } from "./common/filters";
 import { AuthService } from "./auth/auth.service";
+import { ConsoleSetupService } from "./auth/console-setup.service";
 import { AuthController } from "./auth/auth.controller";
 import { ConsoleController } from "./console/console.controller";
 import { ConsoleExtrasController } from "./console/console-extras.controller";
@@ -65,7 +66,7 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
   ],
   providers: [
     FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],

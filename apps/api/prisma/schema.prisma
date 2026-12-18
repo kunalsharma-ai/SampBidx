@@ -39,6 +39,11 @@ model SystemState {
   id             Int       @id @default(1)
   setupCompleted Boolean   @default(false)
   setupAt        DateTime?
+  /// First-run Console Admin setup: keyed hash of the one-time code printed in the API log while no Console Admin exists
+  setupCodeHash      String?
+  setupCodeExpiresAt DateTime?
+  setupCodeAttempts  Int       @default(0)
+  setupCodeUsedAt    DateTime?
   platformName   String    @default("SampBidX")
   /// Global branding, policies, terms, privacy text (Console Admin, Global Settings)
   settings       Json      @default("{}")
