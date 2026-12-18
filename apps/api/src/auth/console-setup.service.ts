@@ -15,7 +15,7 @@ const NEW_CODE_HINT = "Restart the API, or run `pnpm --filter @sampbidx/api cons
  * First-run Console Admin setup.
  * While no Console Admin exists the API stores a keyed hash of a one-time setup code and prints the code in its log.
  * The person who runs the server opens /console/setup, enters that code with their name, email and password, and the
- * API creates the Console Admin. Two-step verification must then be turned on before the Console opens.
+ * API creates the Console Admin and signs them straight in. Two-step verification is optional, in My Security.
  * Once a Console Admin exists, setup is closed for good.
  */
 @Injectable()
@@ -80,6 +80,8 @@ export class ConsoleSetupService {
       });
     });
     await this.audit.log({ id: user.id, email: user.email, tenantId: null }, "platform.console_admin_created", { tenantId: null, ip, entityType: "user", entityId: user.id, details: { via: "setup_page" } });
+    await this.prisma.systemState.update({ where: { id: 1 }, data: { setupCompleted: true, setupAt: new Date() } });
+    await this.audit.log({ id: user.id, email: user.email, tenantId: null }, "platform.setup_completed", { tenantId: null });
     return this.auth.issueSession(user, { method: "PASSWORD", remember: false, ip, userAgent, console: true });
   }
 }

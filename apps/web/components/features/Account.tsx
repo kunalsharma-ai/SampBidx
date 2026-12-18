@@ -17,8 +17,6 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
   const { data: sess, mutate: reload } = useApi<Sessions>("/auth/sessions");
   const toast = useToast();
   const [pw, setPw] = useState({ current: "", next: "" });
-  const [mfa, setMfa] = useState<{ secret: string; qr: string } | null>(null);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function changePassword() {
@@ -30,18 +28,6 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
       reload();
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
-  }
-  async function startMfa() {
-    const r = await post<{ secret: string; otpauthUrl: string }>("/auth/mfa/setup");
-    setMfa({ secret: r.secret, qr: await QRCode.toDataURL(r.otpauthUrl, { margin: 1, width: 200 }) });
-  }
-  async function confirmMfa() {
-    try {
-      await post("/auth/mfa/confirm", { code });
-      toast({ tone: "ok", text: "Two-step verification is on" });
-      setMfa(null);
-      mutate();
-    } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
   }
   const prefs = me?.preferences;
   async function savePrefs(p: Partial<NonNullable<typeof prefs>>) {
@@ -65,23 +51,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
             <Button onClick={changePassword} loading={busy} disabled={!pw.current || !pw.next || problems.length > 0}>Update password</Button>
           </div>
         </section>
-        <section className="card p-6">
-          <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><ShieldCheck className="size-5 text-(--ok)" />Two-step verification <InfoTip id="auth.mfa" /></h2>
-          <p className="mb-4 text-sm muted">Status: {me?.mfaEnabled ? <Badge tone="ok">On</Badge> : <Badge tone="warn">Off</Badge>}</p>
-          {!me?.mfaEnabled && !mfa && <Button icon={<Smartphone className="size-4" />} onClick={startMfa}>Set up with an authenticator app</Button>}
-          {mfa && (
-            <div className="flex flex-wrap items-start gap-5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mfa.qr} alt="QR code for your authenticator app" className="rounded-xl bg-white p-2" width={180} height={180} />
-              <div className="min-w-48 flex-1 space-y-3">
-                <p className="text-sm">Scan the code, or enter this key: <code className="break-all rounded bg-(--surface-2) px-1.5 py-0.5 text-xs">{mfa.secret}</code></p>
-                <Field label="6-digit code"><Input inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={8} /></Field>
-                <Button onClick={confirmMfa} disabled={code.length < 6}>Turn on</Button>
-              </div>
-            </div>
-          )}
-          {me?.mfaEnabled && <MfaOff onDone={mutate} />}
-        </section>
+        <TwoStepSection />
         {showThemes && prefs && (
           <section className="card p-6 lg:col-span-2">
             <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Display <InfoTip id="preferences.theme" /></h2>
@@ -125,5 +95,58 @@ function MfaOff({ onDone }: { onDone: () => void }) {
       <Field label="Password to turn off" className="flex-1"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
       <Button variant="outline" disabled={!pw} onClick={async () => { try { await post("/auth/mfa/disable", { password: pw }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Turn off</Button>
     </div>
+  );
+}
+
+/** Two-step verification on/off for the signed-in person. Used in My Security and in Console Settings. */
+export function TwoStepSection({ className = "card p-6" }: { className?: string }) {
+  const { data: me, mutate } = useMe();
+  const toast = useToast();
+  const [mfa, setMfa] = useState<{ secret: string; qr: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function startMfa(reset = false) {
+    setBusy(true);
+    try {
+      const r = await post<{ secret: string; otpauthUrl: string }>("/auth/mfa/setup", reset ? { reset: true } : {});
+      setMfa({ secret: r.secret, qr: await QRCode.toDataURL(r.otpauthUrl, { margin: 1, width: 200 }) });
+      setCode("");
+    } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  }
+  async function confirmMfa() {
+    setBusy(true);
+    try {
+      await post("/auth/mfa/confirm", { code });
+      toast({ tone: "ok", text: "Two-step verification is on" });
+      setMfa(null); setCode("");
+      mutate();
+    } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  }
+  return (
+    <section className={className}>
+      <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><ShieldCheck className="size-5 text-(--ok)" />Two-step verification <InfoTip id="auth.mfa" /></h2>
+      <p className="mb-1 text-sm muted">Status: {me?.mfaEnabled ? <Badge tone="ok">On</Badge> : <Badge tone="warn">Off</Badge>}</p>
+      <p className="mb-4 text-xs muted">Optional. When on, sign-in asks for a 6-digit code from an authenticator app after your password.</p>
+      {!me?.mfaEnabled && !mfa && <Button icon={<Smartphone className="size-4" />} loading={busy} onClick={() => startMfa()}>Set up with an authenticator app</Button>}
+      {mfa && !me?.mfaEnabled && (
+        <div className="flex flex-wrap items-start gap-5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={mfa.qr} alt="QR code for your authenticator app" className="rounded-xl bg-white p-2" width={180} height={180} />
+          <div className="min-w-48 flex-1 space-y-3">
+            <p className="text-sm">Scan the code, or enter this key: <code className="break-all rounded bg-(--surface-2) px-1.5 py-0.5 text-xs" data-no-translate>{mfa.secret}</code></p>
+            <p className="text-xs muted">Enter the 6-digit code your app shows for SampBidX now. It changes every 30 seconds. If you scanned an earlier SampBidX code, delete that entry in the app first.</p>
+            <Field label="6-digit code"><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={8} /></Field>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={confirmMfa} loading={busy} disabled={code.length < 6}>Turn on</Button>
+              <Button variant="outline" disabled={busy} onClick={() => startMfa(true)}>Show a new QR code</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => { setMfa(null); setCode(""); }}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {me?.mfaEnabled && <MfaOff onDone={mutate} />}
+    </section>
   );
 }
