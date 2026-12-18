@@ -35,7 +35,8 @@ export class AuthGuard implements CanActivate {
     if (u.status !== "ACTIVE") throw new UnauthorizedException("This account is suspended");
     if (u.isPlatform) {
       if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
-      if (now.getTime() - session.lastSeenAt.getTime() > CONSOLE_IDLE_MINUTES * 60_000) {
+      // Remember Me sessions skip the idle limit; they still end after CONSOLE_REMEMBER_DAYS and need two-step verification.
+      if (!session.remember && now.getTime() - session.lastSeenAt.getTime() > CONSOLE_IDLE_MINUTES * 60_000) {
         await this.prisma.session.update({ where: { id: session.id }, data: { revokedAt: now } });
         throw new UnauthorizedException("Your Console session ended after a period without activity. Please sign in again.");
       }
@@ -67,7 +68,7 @@ export class AuthGuard implements CanActivate {
     if (session.stage !== "FULL") {
       const allowed = meta<string[]>(ALLOW_STAGES) ?? [];
       if (!allowed.includes(session.stage)) {
-        throw new ForbiddenException({ message: session.stage === "PASSWORD_CHANGE" ? "Please create your new password first" : "Please enter your verification code", stage: session.stage });
+        throw new ForbiddenException({ message: session.stage === "PASSWORD_CHANGE" ? "Please create your new password first" : session.stage === "MFA_SETUP" ? "Please turn on two-step verification first" : "Please enter your verification code", stage: session.stage });
       }
     }
 

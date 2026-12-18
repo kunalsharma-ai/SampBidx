@@ -20,7 +20,7 @@ export function proxy(req: NextRequest) {
   if (isConsolePath && !onConsoleHost) return new NextResponse("Not found", { status: 404 });
   if (onConsoleHost && !isConsolePath && !SHARED.test(path)) {
     if (path === "/" || path === "/login") return NextResponse.redirect(new URL("/console/login", req.url));
-    if (path === "/create-password" || path === "/verify") return res;
+    if (path === "/create-password" || path === "/verify" || path === "/forgot-password") return res;
     return new NextResponse("Not found", { status: 404 });
   }
   return res;

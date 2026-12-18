@@ -1,6 +1,8 @@
 # Security
 
-- **No default credentials.** The Console owner gets a random 16-character temporary password, valid for 72 hours, printed once in the server log. The CLI can reissue it. A new password is required at first sign-in.
+- **No default credentials.** No Console Admin exists until someone creates it at `/console/setup` with the one-time setup code printed in the API log (80-bit code, keyed hash stored, valid 24 hours, 10 wrong tries cancel it, works once, re-checked inside a transaction). The setup page closes for good once a Console Admin exists.
+- **Console two-step is mandatory.** A Console account without two-step verification can only turn it on; it cannot be switched off. Console Remember Me keeps the session for `CONSOLE_REMEMBER_DAYS` (default 7) without the idle limit, and two-step is still asked at each sign-in.
+- **Console password reset by e-mail** works only from networks allowed by `CONSOLE_ALLOWED_IPS` and only when the platform mail server (`SYSTEM_SMTP_*`) is set. Otherwise use `owner:reset-password` on the server.
 - **Passwords** are hashed with argon2id. The policy requires at least 12 characters with upper and lower case letters, a digit and a symbol, and the password must not contain parts of the person's name or email.
 - **Two-step sign-in** uses TOTP. Secrets are encrypted at rest with AES-256-GCM using `MASTER_KEY`.
 - **Sessions** use random opaque tokens. Only their SHA-256 is stored. The cookie is httpOnly and SameSite=Lax, and is Secure when `COOKIE_SECURE=true`. Every change request needs the `x-sbx-csrf` header.

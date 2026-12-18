@@ -1,0 +1,111 @@
+# SampBidX development stack: builds every image locally from the one Dockerfile.
+#   docker network create publicweb          # once, if it does not exist yet
+#   docker compose -f docker-compose-dev.yml up -d --build
+# No service publishes a port. Reach the app through the gateway on the
+# "publicweb" network (for example from your edge proxy, or:
+#   docker run --rm --network publicweb curlimages/curl http://samp-bidx-gateway/api/health).
+
+name: samp-bidx-dev
+
+services:
+  db:
+    image: registry.sampledge.com/samp-bidx/db:${SAMPBIDX_VERSION:-1.0.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sampbidx}
+      POSTGRES_USER: ${POSTGRES_USER:-sampbidx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sampbidx-dev}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - samp-bidx
+
+  api:
+    image: registry.sampledge.com/samp-bidx/api:${SAMPBIDX_VERSION:-1.0.0}
+    init: true
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # "development" lets the API start without MASTER_KEY (it derives a dev-only key).
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sampbidx}:${POSTGRES_PASSWORD:-sampbidx-dev}@db:5432/${POSTGRES_DB:-sampbidx}?schema=public
+      MASTER_KEY: ${MASTER_KEY:-}
+      BACKUP_KEY: ${BACKUP_KEY:-}
+      BACKUP_DIR: /data/backups
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CONSOLE_HOST: ${CONSOLE_HOST:-}
+      CONSOLE_ALLOWED_IPS: ${CONSOLE_ALLOWED_IPS:-}
+      SYSTEM_SMTP_HOST: ${SYSTEM_SMTP_HOST:-}
+      SYSTEM_SMTP_PORT: ${SYSTEM_SMTP_PORT:-587}
+      SYSTEM_SMTP_USER: ${SYSTEM_SMTP_USER:-}
+      SYSTEM_SMTP_PASSWORD: ${SYSTEM_SMTP_PASSWORD:-}
+      SYSTEM_SMTP_FROM: ${SYSTEM_SMTP_FROM:-}
+      SYSTEM_SMTP_SECURE: ${SYSTEM_SMTP_SECURE:-false}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+    volumes:
+      - api-backups:/data/backups
+    networks:
+      - samp-bidx
+
+  web:
+    image: registry.sampledge.com/samp-bidx/web:${SAMPBIDX_VERSION:-1.0.0}
+    init: true
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      PORT: 3000
+      API_URL: http://api:4000
+      CONSOLE_HOST: ${CONSOLE_HOST:-}
+    networks:
+      - samp-bidx
+
+  gateway:
+    image: registry.sampledge.com/samp-bidx/gateway:${SAMPBIDX_VERSION:-1.0.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: gateway
+    container_name: samp-bidx-gateway
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+      web:
+        condition: service_started
+    networks:
+      - samp-bidx
+      - publicweb
+
+volumes:
+  db-data:
+  api-backups:
+
+networks:
+  samp-bidx:
+    name: samp-bidx
+    driver: bridge
+  publicweb:
+    external: true

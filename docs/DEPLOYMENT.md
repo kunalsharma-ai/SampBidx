@@ -28,6 +28,8 @@
 
 For the web app, set `API_URL` to the API's internal URL. Default `http://localhost:4000`.
 
+For containers (gateway, web, api, db) see [DOCKER.md](DOCKER.md).
+
 ## Steps
 
 ```bash
@@ -45,9 +47,9 @@ pnpm --filter @sampbidx/web start  # web
 
 ## First sign-in
 
-1. Start the API once. The log prints `Temporary password: …` for `bids@frequentresearch.com`.
-2. Open `/console/login`, sign in with that password, and create your own.
-3. Turn on two-step sign-in under **My Security**.
+1. Start the API once. The log prints `One-time code: SETUP-…` and the setup page address.
+2. Open `/console/setup`, enter the code, your name, the Console email (`bids@frequentresearch.com`) and your password.
+3. Scan the QR code with an authenticator app and enter its 6-digit code. Two-step verification is required for the Console.
 4. Create plans, then clients. Each new client gives you a sign-in link (`/w/<slug>`), a username and a temporary password for its administrator.
 
-If the temporary password is lost or expires, run `pnpm --filter @sampbidx/api owner:reset-password` on the server.
+If the setup code is lost or expires, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. After setup, a forgotten Console password can be reset from **Forgot password?** on the Console sign-in (needs the platform mail server) or with `pnpm --filter @sampbidx/api owner:reset-password` on the server.

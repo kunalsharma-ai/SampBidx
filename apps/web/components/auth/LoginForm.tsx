@@ -19,12 +19,12 @@ const SSO_MESSAGES: Record<string, { tone: "bad" | "info"; text: string }> = {
   unavailable: { tone: "bad", text: "SampGuard sign-in is not available right now." },
 };
 
-function Remember({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+function Remember({ value, onChange, days = 30 }: { value: boolean; onChange: (v: boolean) => void; days?: number }) {
   return (
     <label className="flex cursor-pointer select-none items-center gap-2 text-sm">
       <input type="checkbox" className="size-4 accent-(--accent)" checked={value} onChange={(e) => onChange(e.target.checked)} />
       <span>Remember me</span>
-      <span className="text-xs muted">30 days on this device</span>
+      <span className="text-xs muted">{days === 7 ? "7 days on this device" : "30 days on this device"}</span>
     </label>
   );
 }
@@ -45,6 +45,8 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
   const sso = params.get("sso");
 
   useEffect(() => { if (!isConsole) api<Options>("/auth/options").then(setOpts).catch(() => undefined); }, [isConsole]);
+  // Until the Console Admin exists, the Console sign-in sends the visitor to first-run setup.
+  useEffect(() => { if (isConsole) api<{ required: boolean }>("/auth/console/setup").then((s) => { if (s.required) router.replace("/console/setup"); }).catch(() => undefined); }, [isConsole, router]);
 
   const fail = (e: unknown) => { setErr(e instanceof ApiError ? e.message : "Could not sign in. Check your connection and try again."); setBusy(false); };
 
@@ -53,7 +55,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
     if (!id.trim() || !password) return setErr(isConsole ? "Enter your password" : "Enter your email or username and your password");
     setBusy(true); setErr(null);
     try {
-      const r = await post<{ stage: string }>(isConsole ? "/auth/console/login" : "/auth/login", { email: id, password, remember: !isConsole && remember });
+      const r = await post<{ stage: string }>(isConsole ? "/auth/console/login" : "/auth/login", { email: id, password, remember });
       await finishSignIn(r.stage, !!isConsole, router.push);
     } catch (e) { fail(e); }
   }
@@ -102,12 +104,10 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
               </div>
             </Field>
             <Field label="Password"><PasswordInput value={password} onChange={setPassword} /></Field>
-            {!isConsole && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Remember value={remember} onChange={setRemember} />
-                <Link href={forgotHref} className="text-sm font-semibold text-(--accent) underline-offset-4 hover:underline">Forgot password?</Link>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Remember value={remember} onChange={setRemember} days={isConsole ? 7 : 30} />
+              <Link href={forgotHref} className="text-sm font-semibold text-(--accent) underline-offset-4 hover:underline">Forgot password?</Link>
+            </div>
             {err && <Alert>{err}</Alert>}
             <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<ShieldCheck className="size-4" />}>{isConsole ? "Enter Console" : "Sign in securely"}</Button>
           </motion.form>
@@ -142,7 +142,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
       {!isConsole && (
         <p className="text-center text-sm muted">New to SampBidX? <Link href={`/signup?ws=${variant}`} className="inline-flex items-center gap-1 font-bold text-(--accent) underline-offset-4 hover:underline"><UserPlus className="size-3.5" />Create an account</Link></p>
       )}
-      {isConsole && <p className="text-center text-xs muted">First time? Use the temporary password from your server setup; you will choose your own password next. Forgotten password: run the reset command on the server.</p>}
+      {isConsole && <p className="text-center text-xs muted">Two-step verification is asked at every Console sign-in. Remember me keeps you signed in on this device only.</p>}
     </div>
   );
 }

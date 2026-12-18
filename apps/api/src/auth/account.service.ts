@@ -66,20 +66,21 @@ export class AccountService {
     return row;
   }
 
-  private async eligibleUser(email: string) {
+  private async eligibleUser(email: string, allowConsole = false) {
     const user = await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } });
-    if (!user || user.isPlatform || user.status !== "ACTIVE") return null;
+    if (!user || (user.isPlatform && !allowConsole) || user.status !== "ACTIVE") return null;
     if (user.tenant && (user.tenant.status === "SUSPENDED" || user.tenant.status === "INACTIVE")) return null;
     return user;
   }
 
   // ------------------------------------------------------------------ email code sign-in and password reset
 
-  async requestCode(purpose: "LOGIN" | "RESET", emailIn: string, ip?: string) {
+  /** allowConsole: password reset only, from a network the Console accepts. Console sign-in still needs two-step verification afterwards. */
+  async requestCode(purpose: "LOGIN" | "RESET", emailIn: string, ip?: string, o: { allowConsole?: boolean } = {}) {
     const email = emailIn.trim().toLowerCase();
     const st = await this.settings();
     if (purpose === "LOGIN" && !st.otpLogin) throw new ForbiddenException("Sign-in with an email code is switched off");
-    const user = await this.eligibleUser(email);
+    const user = await this.eligibleUser(email, purpose === "RESET" && !!o.allowConsole);
     if (user && (await this.mailer.canDeliver(user.tenantId))) {
       const r = await this.issueCode(purpose, email, ip, { userId: user.id }, (code) => {
         const m = purpose === "LOGIN"

@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { createServer, Server } from "http";
 import { AddressInfo } from "net";
 import { createHmac } from "crypto";
-import { agent, makeApp, resetDb, signIn } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 
 /**
  * Round 2: notifications, Help & Support, Workspace Chat, SMTP, integrations, onboarding and Console authorisation.
@@ -61,7 +61,7 @@ beforeAll(async () => {
 
   const r = await makeApp();
   app = r.app;
-  owner = await signIn(app, "bids@frequentresearch.com", r.ownerTempPassword as string, true, "Qz7#Rv!kT2m-Lp9");
+  owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Tenant One", slug: "tenant-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@t1.example" } })).body;
