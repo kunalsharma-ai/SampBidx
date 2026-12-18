@@ -103,7 +103,6 @@ export async function finishSignIn(stage: string, isConsole: boolean, push: (hre
   sessionStorage.setItem(GREET_FLAG, String(Date.now()));
   if (stage === "PASSWORD_CHANGE") return push(`/create-password${isConsole ? "?console=1" : ""}`);
   if (stage === "MFA") return push(`/verify${isConsole ? "?console=1" : ""}`);
-  if (stage === "MFA_SETUP") return push("/console/setup");
   const me = await api<Me>("/auth/me");
   const a = readAuthAppearance();
   if (a && me.appearancePolicy?.canCustomise && me.preferences.theme === "signature" && me.preferences.colorMode === "system" && (a.theme !== "signature" || a.colorMode !== "system")) {

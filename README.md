@@ -28,7 +28,7 @@ pnpm dev:api                                 # http://localhost:4000
 pnpm dev:web                                 # http://localhost:3000
 ```
 
-On first start, while no Console Admin exists, the API prints a **one-time setup code** in its log (only a hash is stored). Open `/console/setup`, enter the code with your name, email and password, then turn on two-step verification with an authenticator app. The Console opens and the setup page closes for good. To print a new setup code before setup is done, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. No password is hard-coded anywhere. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+On first start, while no Console Admin exists, the API prints a **one-time setup code** in its log (only a hash is stored). Open `/console/setup`, enter the code with your name, email and password. You are signed straight in and the setup page closes for good. Two-step verification is optional: turn it on in **Console Settings** or **My Security**. To print a new setup code before setup is done, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. No password is hard-coded anywhere. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Tests
 

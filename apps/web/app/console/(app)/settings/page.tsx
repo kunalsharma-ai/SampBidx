@@ -4,6 +4,7 @@ import { Button, Field, Input, PageHeader, Select, Skeleton, Textarea, Toggle, e
 import { useApi } from "@/lib/hooks";
 import { patch } from "@/lib/api";
 import { THEMES } from "@sampbidx/core";
+import { TwoStepSection } from "@/components/features/Account";
 
 type Settings = { platformName: string; defaultTheme?: string; supportEmail?: string; termsText?: string; privacyText?: string; subscriptionPolicy?: string; dataRetentionDays?: number; passwordMinLength?: number; requireMfaForAdmins?: boolean; maintenanceBanner?: string };
 
@@ -36,6 +37,7 @@ export default function SettingsPage() {
           <Field label="Data retention for sign-in history (days)"><Input type="number" min={30} value={f.dataRetentionDays ?? 365} onChange={s("dataRetentionDays")} /></Field>
           <div className="flex items-center justify-between rounded-xl border px-4 py-3"><div><div className="text-sm font-semibold">Require two-step sign-in for administrators</div><div className="text-xs muted">Applies to Super Workspace administrators.</div></div><Toggle checked={!!f.requireMfaForAdmins} onChange={(v) => setF({ ...f, requireMfaForAdmins: v })} /></div>
         </section>
+        <TwoStepSection className="card p-6 lg:col-span-2" />
         <section className="card space-y-4 p-6 lg:col-span-2">
           <h3 className="font-bold">Policies</h3>
           <div className="grid gap-4 lg:grid-cols-3">
