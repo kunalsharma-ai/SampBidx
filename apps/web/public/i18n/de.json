@@ -10,7 +10,6 @@
 "6-digit code": "6-stelliger Code",
 "7 days on this device": "7 Tage auf diesem Gerät",
 "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.": "Ein 6-stelliger Code per E-Mail statt Passwort. 10 Minuten gültig, 5 Versuche.",
-"A Console Admin already exists, so this setup page is closed for good.": "Ein Konsolenadministrator existiert bereits, daher ist diese Seite dauerhaft geschlossen.",
 "A link to your logo image (PNG or SVG)": "Link zu Ihrem Logo (PNG oder SVG)",
 "A region": "Eine Region",
 "A specific person": "Eine bestimmte Person",
@@ -500,7 +499,6 @@
 "Create new industry verticals with their own fields, conditions, units and pricing formula. Formulas use a safe calculator; no code is ever executed.": "Legen Sie neue Branchen mit eigenen Feldern, Bedingungen, Einheiten und Preisformel an. Formeln nutzen einen sicheren Rechner; es wird nie Code ausgeführt.",
 "Create one in the Industry studio.": "Legen Sie eine im Branchen-Studio an.",
 "Create plan": "Tarif anlegen",
-"Create the SampBidX Console Admin. This page is available only until the Console Admin exists.": "Legen Sie den SampBidX-Konsolenadministrator an. Diese Seite ist nur verfügbar, bis er existiert.",
 "Create ticket": "Ticket erstellen",
 "Create workspace": "Arbeitsbereich erstellen",
 "Create workspace request": "Arbeitsbereich-Anfrage erstellen",
@@ -2262,5 +2260,11 @@
 "won": "gewonnen",
 "won or partial": "gewonnen oder teilweise",
 "workspaces in use": "Bereiche in Nutzung",
-"· for bid": "· für Angebot"
+"· for bid": "· für Angebot",
+"A Console Admin already exists, so this setup page is closed. Sign in with the email you chose during setup. To start over with a new Console Admin, run the Console reset command on the server.": "Ein Konsolenadministrator existiert bereits, daher ist diese Einrichtungsseite geschlossen. Melden Sie sich mit der bei der Einrichtung gewählten E-Mail-Adresse an. Um mit einem neuen Konsolenadministrator neu zu beginnen, führen Sie auf dem Server den Befehl zum Zurücksetzen der Konsole aus.",
+"Create the SampBidX Console Admin with your own email. This page is available only until the Console Admin exists.": "Legen Sie den SampBidX-Konsolenadministrator mit Ihrer eigenen E-Mail-Adresse an. Diese Seite ist nur verfügbar, bis der Konsolenadministrator existiert.",
+"Your email (you sign in with this)": "Ihre E-Mail-Adresse (damit melden Sie sich an)",
+"From now on, sign in to the Console with this email:": "Melden Sie sich ab jetzt mit dieser E-Mail-Adresse bei der Konsole an:",
+"Enter a valid email address": "Geben Sie eine gültige E-Mail-Adresse ein",
+"Your Console email": "Ihre Konsolen-E-Mail-Adresse"
 }

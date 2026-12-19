@@ -1,9 +1,7 @@
 /**
- * The Super Console accepts exactly these sign-in names (Kunal's requirement).
- * Changing this list needs a code change and review, not an environment edit.
+ * There is no built-in Console Admin email. The first-run setup page records the email the Console Admin
+ * chooses, and the Console sign-in accepts only Console Admin accounts (never a workspace account).
  */
-export const SUPER_CONSOLE_LOGINS = ["bids@frequentresearch.com"] as const;
-export const OWNER_LOGIN = SUPER_CONSOLE_LOGINS[0];
 
 export const SESSION_COOKIE = "sbx_session";
 export const SESSION_TTL_HOURS = 12;

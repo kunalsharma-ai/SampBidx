@@ -10,7 +10,6 @@
 "6-digit code": "رمز من 6 أرقام",
 "7 days on this device": "7 أيام على هذا الجهاز",
 "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.": "رمز من 6 أرقام بالبريد بدل كلمة المرور. صالح 10 دقائق و5 محاولات.",
-"A Console Admin already exists, so this setup page is closed for good.": "يوجد مسؤول لوحدة التحكم بالفعل، لذا أُغلقت صفحة الإعداد نهائيًا.",
 "A link to your logo image (PNG or SVG)": "رابط صورة شعارك (PNG أو SVG)",
 "A region": "منطقة",
 "A specific person": "شخص محدد",
@@ -500,7 +499,6 @@
 "Create new industry verticals with their own fields, conditions, units and pricing formula. Formulas use a safe calculator; no code is ever executed.": "أنشئ قطاعات جديدة بحقولها وشروطها ووحداتها ومعادلة تسعيرها. تستخدم المعادلات حاسبة آمنة ولا يُنفّذ أي كود.",
 "Create one in the Industry studio.": "أنشئ واحدًا في استوديو القطاعات.",
 "Create plan": "إنشاء خطة",
-"Create the SampBidX Console Admin. This page is available only until the Console Admin exists.": "أنشئ مسؤول وحدة تحكم SampBidX. هذه الصفحة متاحة فقط إلى أن يتم إنشاؤه.",
 "Create ticket": "إنشاء تذكرة",
 "Create workspace": "إنشاء مساحة العمل",
 "Create workspace request": "إنشاء طلب مساحة عمل",
@@ -2262,5 +2260,11 @@
 "won": "فائزة",
 "won or partial": "فائز أو جزئي",
 "workspaces in use": "مساحات قيد الاستخدام",
-"· for bid": "· للعرض"
+"· for bid": "· للعرض",
+"A Console Admin already exists, so this setup page is closed. Sign in with the email you chose during setup. To start over with a new Console Admin, run the Console reset command on the server.": "يوجد مسؤول لوحدة التحكم بالفعل، لذا صفحة الإعداد هذه مغلقة. سجّل الدخول بالبريد الإلكتروني الذي اخترته أثناء الإعداد. للبدء من جديد بمسؤول جديد، شغّل أمر إعادة تعيين وحدة التحكم على الخادم.",
+"Create the SampBidX Console Admin with your own email. This page is available only until the Console Admin exists.": "أنشئ مسؤول وحدة تحكم SampBidX باستخدام بريدك الإلكتروني. هذه الصفحة متاحة فقط حتى يتم إنشاء مسؤول وحدة التحكم.",
+"Your email (you sign in with this)": "بريدك الإلكتروني (تسجّل الدخول به)",
+"From now on, sign in to the Console with this email:": "من الآن فصاعدًا، سجّل الدخول إلى وحدة التحكم بهذا البريد:",
+"Enter a valid email address": "أدخل عنوان بريد إلكتروني صالحًا",
+"Your Console email": "بريدك الإلكتروني لوحدة التحكم"
 }

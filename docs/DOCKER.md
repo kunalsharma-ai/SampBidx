@@ -65,3 +65,12 @@ Point the edge proxy on `publicweb` at the gateway container (for example `samp-
 `X-Forwarded-For`, `X-Forwarded-Proto` and `Host`. Data lives in the `db-data` volume; backups in `api-backups`.
 Run maintenance commands inside the API container, for example
 `docker compose -f docker-compose-prod.yml exec api node dist/cli/reset-owner-password.js`.
+
+To start over with a new Console Admin (removes the current one and reopens `/console/setup` with a new code):
+
+```bash
+docker compose -f docker-compose-prod.yml exec api node dist/cli/console-reset.js --yes
+```
+
+Without shell access, set `CONSOLE_RESET_TOKEN` in `.env` to any new value and run `docker compose -f docker-compose-prod.yml up -d api`;
+the new setup code is in `docker compose -f docker-compose-prod.yml logs api`.

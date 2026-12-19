@@ -48,8 +48,26 @@ pnpm --filter @sampbidx/web start  # web
 ## First sign-in
 
 1. Start the API once. The log prints `One-time code: SETUP-…` and the setup page address.
-2. Open `/console/setup`, enter the code, your name and a password. Setup does not ask for an email: the Console Admin is always created on the authorised Console login, and that is the email you use on `/console/login` afterwards.
+2. Open `/console/setup`, enter the code, **your own email**, your full name and a password. There is no built-in Console email: the email you enter here is the one you use on `/console/login` afterwards.
 3. You are signed straight in. To add two-step verification, open **Console Settings** (or **My Security**), scan the QR code with an authenticator app and enter its 6-digit code.
 4. Create plans, then clients. Each new client gives you a sign-in link (`/w/<slug>`), a username and a temporary password for its administrator.
 
 If the setup code is lost or expires, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. After setup, a forgotten Console password can be reset from **Forgot password?** on the Console sign-in (needs the platform mail server) or with `pnpm --filter @sampbidx/api owner:reset-password` on the server.
+
+## Fresh start (new Console Admin)
+
+Use this when you want to remove the current Console Admin and create a new one with a different email (for example,
+servers that still have the Console Admin from an older release, which used a fixed built-in email).
+
+- **Automatic on upgrade.** The migration `20261219140000_fresh_console_admin` removes the old Console Admin account,
+  its sessions, sign-in codes and Console sign-in history, and reopens `/console/setup`. After deploying, read the new
+  setup code from the API log and complete setup with your own email.
+- **Any time later, with shell access:** `pnpm --filter @sampbidx/api console:reset`
+  (in Docker: `docker compose -f docker-compose-prod.yml exec api node dist/cli/console-reset.js --yes`).
+  It removes every Console Admin account, reopens `/console/setup` and prints a new one-time setup code.
+- **Any time later, without shell access:** set `CONSOLE_RESET_TOKEN` to any new value (for example today's date) and
+  restart the API. The reset runs once for that value and the new setup code appears in the API log. Leaving the
+  variable set does not reset again; set a different value to reset again.
+
+Client workspaces, their users and all their data are never touched by a reset. The audit log is append-only and keeps
+its history, including a `platform.console_reset` entry.

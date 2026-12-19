@@ -22,12 +22,13 @@ export async function makeApp(): Promise<{ app: INestApplication; setupCode: str
   return { app, setupCode };
 }
 
-export const CONSOLE_EMAIL = "bids@frequentresearch.com";
+/** Any email works: the Console Admin chooses it at setup. Tests use this one. */
+export const CONSOLE_EMAIL = "owner@console.example";
 
 /** First-run setup: creates the Console Admin with the setup code. Returns the signed-in agent. */
-export async function setupConsole(app: INestApplication, code: string, password: string, name = "Console Owner") {
+export async function setupConsole(app: INestApplication, code: string, password: string, name = "Console Owner", email = CONSOLE_EMAIL) {
   const a = agent(app);
-  const r = await a.post("/auth/console/setup").send({ code, name, email: CONSOLE_EMAIL, password, confirmPassword: password });
+  const r = await a.post("/auth/console/setup").send({ code, name, email, password, confirmPassword: password });
   if (r.status !== 200 || r.body.stage !== "FULL") throw new Error(`setup failed ${r.status} ${JSON.stringify(r.body)}`);
   return a;
 }

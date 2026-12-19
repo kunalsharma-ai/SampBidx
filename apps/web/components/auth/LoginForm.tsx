@@ -81,7 +81,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
     } catch (e) { fail(e); setCode(""); }
   }
 
-  const idLabel = isConsole ? "Console username" : opts?.usernameLogin === false ? "Email" : "Email or username";
+  const idLabel = isConsole ? "Your Console email" : opts?.usernameLogin === false ? "Email" : "Email or username";
   const forgotHref = `/forgot-password?ws=${variant}`;
 
   return (

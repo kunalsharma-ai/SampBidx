@@ -6,7 +6,7 @@ import { createServer, type Server } from "http";
 import { AddressInfo } from "net";
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
 import request from "supertest";
-import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
+import { CONSOLE_EMAIL, agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 import { MEMORY_OUTBOX } from "../src/auth/mailer";
 import { resetRateLimits } from "../src/common/ratelimit";
 import { SampGuardService } from "../src/sampguard/sampguard.service";
@@ -116,18 +116,18 @@ afterAll(async () => { await app.close(); await prisma.$disconnect(); idp.close(
 describe("Separate Console sign-in and the common workspace sign-in", () => {
   it("does not reveal the Console sign-in name on public endpoints", async () => {
     const s = await agent(app).get("/auth/status");
-    expect(JSON.stringify(s.body)).not.toContain("frequentresearch");
+    expect(JSON.stringify(s.body)).not.toContain(CONSOLE_EMAIL);
     const o = (await agent(app).get("/auth/options")).body;
     expect(o).toMatchObject({ usernameLogin: true, otpLogin: true, emailCodes: true, sso: { sampguard: false } });
   });
   it("keeps Console and workspace accounts on their own sign-in", async () => {
-    expect((await agent(app).post("/auth/login").send({ email: "bids@frequentresearch.com", password: PW })).status).toBe(401);
+    expect((await agent(app).post("/auth/login").send({ email: CONSOLE_EMAIL, password: PW })).status).toBe(401);
     expect((await agent(app).post("/auth/console/login").send({ email: "mona@r6.example", password: PW })).status).toBe(401);
   });
   it("can restrict the Console to an allow-list of networks", async () => {
     process.env.CONSOLE_ALLOWED_IPS = "10.9.9.0/24";
     try {
-      expect((await agent(app).post("/auth/console/login").send({ email: "bids@frequentresearch.com", password: PW })).status).toBe(403);
+      expect((await agent(app).post("/auth/console/login").send({ email: CONSOLE_EMAIL, password: PW })).status).toBe(403);
       expect((await owner.get("/console/overview")).status).toBe(403);
     } finally { delete process.env.CONSOLE_ALLOWED_IPS; }
     expect((await owner.get("/console/overview")).status).toBe(200);

@@ -11,7 +11,7 @@ let app: INestApplication;
 let code: string;
 let secret: string;
 const prisma = new PrismaClient();
-const body = (o: Partial<{ code: string; name: string; password: string; confirmPassword: string }> = {}) => ({ code, name: "Kunal Sharma", password: PW, confirmPassword: PW, ...o });
+const body = (o: Partial<{ code: string; name: string; email: string; password: string; confirmPassword: string }> = {}) => ({ code, name: "Kunal Sharma", email: CONSOLE_EMAIL, password: PW, confirmPassword: PW, ...o });
 const lastCode = (to: string) => [...MEMORY_OUTBOX].reverse().find((x) => x.to === to)?.text.match(/\b(\d{6})\b/)?.[1];
 
 beforeAll(async () => {
@@ -33,7 +33,7 @@ describe("First-run Console Admin setup", () => {
     expect(st.setupCodeHash).toBeTruthy();
     expect(st.setupCodeHash).not.toContain(code.slice(6, 10));
     const s = await agent(app).get("/auth/console/setup");
-    expect(s.body).toEqual({ required: true }); // setup never reveals or asks for the Console email
+    expect(s.body).toEqual({ required: true }); // setup never reveals any Console email
   });
 
   it("a restart issues a new code and cancels the old one", async () => {
@@ -51,7 +51,12 @@ describe("First-run Console Admin setup", () => {
     expect((await prisma.systemState.findUniqueOrThrow({ where: { id: 1 } })).setupCodeAttempts).toBe(2); // the cancelled code above counted too
   });
 
-  it("checks the form: matching passwords, strong password", async () => {
+  it("checks the form: a valid email, matching passwords, strong password", async () => {
+    const { email: _e, ...noEmail } = body();
+    expect((await agent(app).post("/auth/console/setup").send(noEmail)).status).toBe(400);
+    const bad = await agent(app).post("/auth/console/setup").send(body({ email: "not-an-email" }));
+    expect(bad.status).toBe(400);
+    expect(bad.body.fields[0].path).toBe("email");
     expect((await agent(app).post("/auth/console/setup").send(body({ confirmPassword: "x" }))).status).toBe(400);
     expect((await agent(app).post("/auth/console/setup").send(body({ password: "weakpass", confirmPassword: "weakpass" }))).status).toBe(400);
     expect(await prisma.user.count({ where: { isPlatform: true } })).toBe(0);
@@ -63,6 +68,8 @@ describe("First-run Console Admin setup", () => {
     const r = await a.post("/auth/console/setup").send(body({ code: code.toLowerCase().replace(/-/g, " ") }));
     expect(r.status).toBe(200);
     expect(r.body.stage).toBe("FULL");
+    // The Console Admin is created on the email they entered, nothing built in.
+    expect((await prisma.user.findMany({ where: { isPlatform: true }, select: { email: true } })).map((u) => u.email)).toEqual([CONSOLE_EMAIL]);
     const st = await prisma.systemState.findUniqueOrThrow({ where: { id: 1 } });
     expect(st.setupCodeUsedAt).toBeTruthy();
     expect(st.setupCodeHash).toBeNull();
@@ -171,5 +178,75 @@ describe("Console sign-in with two-step on: Remember me, Forgot password", () =>
 
   it("the Console account still cannot use the workspace sign-in", async () => {
     await expect(signIn(app, CONSOLE_EMAIL, "Fresh!Console-Pass-27")).rejects.toThrow(/401/);
+  });
+});
+
+describe("Fresh start: Console reset", () => {
+  const NEW_EMAIL = "Kunal.Personal@Mail.Example";
+  const NEW_PW = "Brand!New-Console-41";
+
+  it("an email that belongs to a workspace account cannot become the Console Admin", async () => {
+    const svc = app.get(ConsoleSetupService);
+    await svc.resetConsole("cli");
+    const fresh = (await svc.issueCode()) as string;
+    await prisma.user.create({ data: { email: "worker@ws.example", name: "Wanda Worker", passwordHash: "x", isPlatform: false } });
+    const r = await agent(app).post("/auth/console/setup").send(body({ code: fresh, email: "worker@ws.example" }));
+    expect(r.status).toBe(400);
+    expect(r.body.fields[0].path).toBe("email");
+    code = fresh;
+  });
+
+  it("removes the old Console Admin, its sessions and Console sign-in history, and reopens setup", async () => {
+    // Set up an admin, then reset it away.
+    const a = agent(app);
+    expect((await a.post("/auth/console/setup").send(body())).status).toBe(200);
+    expect((await a.get("/console/overview")).status).toBe(200);
+    const svc = app.get(ConsoleSetupService);
+    const r = await svc.resetConsole("cli");
+    expect(r.removed).toEqual([CONSOLE_EMAIL]);
+    expect(r.code).toMatch(/^SETUP-/);
+    expect(await prisma.user.count({ where: { isPlatform: true } })).toBe(0);
+    expect(await prisma.session.count({ where: { user: { isPlatform: true } } })).toBe(0);
+    expect(await prisma.loginEvent.count({ where: { console: true } })).toBe(0);
+    expect(await prisma.authCode.count({ where: { email: CONSOLE_EMAIL } })).toBe(0);
+    // Workspace accounts are not touched.
+    expect(await prisma.user.count({ where: { email: "worker@ws.example" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "platform.console_reset" } })).toBeGreaterThan(0);
+    // The old session and old sign-in are gone; setup is open again.
+    expect((await a.get("/console/overview")).status).toBe(401);
+    expect((await agent(app).post("/auth/console/login").send({ email: CONSOLE_EMAIL, password: PW })).status).toBe(401);
+    expect((await agent(app).get("/auth/console/setup")).body).toEqual({ required: true });
+    expect((await prisma.systemState.findUniqueOrThrow({ where: { id: 1 } })).setupCompleted).toBe(false);
+    code = r.code;
+  });
+
+  it("the new Console Admin signs in directly with their own email", async () => {
+    const r = await agent(app).post("/auth/console/setup").send(body({ name: "Kunal Sharma", email: NEW_EMAIL, password: NEW_PW, confirmPassword: NEW_PW }));
+    expect(r.status).toBe(200);
+    const login = await agent(app).post("/auth/console/login").send({ email: NEW_EMAIL.toLowerCase(), password: NEW_PW });
+    expect(login.status).toBe(200);
+    expect(login.body.stage).toBe("FULL");
+    // Typed with different capitals works too; the old email does not.
+    expect((await agent(app).post("/auth/console/login").send({ email: NEW_EMAIL, password: NEW_PW })).status).toBe(200);
+    expect((await agent(app).post("/auth/console/login").send({ email: CONSOLE_EMAIL, password: NEW_PW })).status).toBe(401);
+    expect((await agent(app).get("/auth/console/setup")).body).toEqual({ required: false });
+  });
+
+  it("CONSOLE_RESET_TOKEN resets once per value, so leaving it set is safe", async () => {
+    const svc = app.get(ConsoleSetupService);
+    process.env.CONSOLE_RESET_TOKEN = "2026-12-19";
+    try {
+      const first = await svc.resetFromEnvIfRequested();
+      expect(first?.removed).toEqual([NEW_EMAIL.toLowerCase()]);
+      expect(await prisma.user.count({ where: { isPlatform: true } })).toBe(0);
+      // Create a new admin; a restart with the same token value must not remove it.
+      code = first!.code;
+      expect((await agent(app).post("/auth/console/setup").send(body())).status).toBe(200);
+      expect(await svc.resetFromEnvIfRequested()).toBeNull();
+      expect(await prisma.user.count({ where: { isPlatform: true } })).toBe(1);
+      process.env.CONSOLE_RESET_TOKEN = "second-reset";
+      expect((await svc.resetFromEnvIfRequested())?.removed).toEqual([CONSOLE_EMAIL]);
+    } finally { delete process.env.CONSOLE_RESET_TOKEN; }
+    expect(await svc.resetFromEnvIfRequested()).toBeNull();
   });
 });
