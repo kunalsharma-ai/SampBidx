@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Mail, ShieldCheck, Terminal, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, ShieldCheck, Terminal, User } from "lucide-react";
 import { Button, Field } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
@@ -12,7 +12,7 @@ import { Alert, GREET_FLAG, PasswordInput, StrengthMeter } from "@/components/au
 import type { Me } from "@/lib/types";
 
 const STEPS = ["Setup code", "Your details", "Done"];
-type Status = { required: boolean; consoleEmails?: string[] };
+type Status = { required: boolean };
 
 /**
  * First-run Console Admin setup. Open only while no Console Admin exists; creating the admin signs them straight in
@@ -24,7 +24,6 @@ export default function ConsoleSetup() {
   const [step, setStep] = useState(0);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,7 +35,6 @@ export default function ConsoleSetup() {
       const me = await api<Me>("/auth/me").catch(() => null);
       if (me?.level === "console" && me.stage === "FULL") { router.replace("/console"); return; }
       const s = await api<Status>("/auth/console/setup").catch(() => ({ required: false }) as Status);
-      if (s.consoleEmails?.length === 1) setEmail(s.consoleEmails[0]);
       setState(s.required ? "open" : "closed");
     })();
   }, [router]);
@@ -63,7 +61,7 @@ export default function ConsoleSetup() {
     if (pw !== pw2) return setErr("The passwords do not match");
     setBusy(true); setErr(null); setFieldErr({});
     try {
-      await post<{ stage: string }>("/auth/console/setup", { code, name, email, password: pw, confirmPassword: pw2 });
+      await post<{ stage: string }>("/auth/console/setup", { code, name, password: pw, confirmPassword: pw2 });
       setPw(""); setPw2(""); setStep(2);
       sessionStorage.setItem(GREET_FLAG, String(Date.now()));
       setTimeout(() => router.push("/console"), 1600);
@@ -113,11 +111,8 @@ export default function ConsoleSetup() {
                   <Field label="Full name" error={fieldErr.name}>
                     <div className="relative"><User className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
                   </Field>
-                  <Field label="Console email" error={fieldErr.email} hint="Only the authorised Console email can be used.">
-                    <div className="relative"><Mail className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-                  </Field>
                   <Field label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" invalid={!!fieldErr.password} /></Field>
-                  <StrengthMeter password={pw} context={[email.split("@")[0], ...name.split(/\s+/)]} />
+                  <StrengthMeter password={pw} context={name.split(/\s+/)} />
                   <Field label="Confirm password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
                   {err && <Alert>{err}</Alert>}
                   <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<KeyRound className="size-4" />}>Create Console Admin</Button>

@@ -48,7 +48,7 @@ pnpm --filter @sampbidx/web start  # web
 ## First sign-in
 
 1. Start the API once. The log prints `One-time code: SETUP-…` and the setup page address.
-2. Open `/console/setup`, enter the code, your name, the Console email (`bids@frequentresearch.com`) and your password.
+2. Open `/console/setup`, enter the code, your name and a password. Setup does not ask for an email: the Console Admin is always created on the authorised Console login, and that is the email you use on `/console/login` afterwards.
 3. You are signed straight in. To add two-step verification, open **Console Settings** (or **My Security**), scan the QR code with an authenticator app and enter its 6-digit code.
 4. Create plans, then clients. Each new client gives you a sign-in link (`/w/<slug>`), a username and a temporary password for its administrator.
 
