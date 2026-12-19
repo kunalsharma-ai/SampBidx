@@ -5,7 +5,7 @@ import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { hashPassword } from "../common/users";
 import { keyedHash, setupCode } from "../common/crypto";
-import { SETUP_CODE_MAX_ATTEMPTS, SETUP_CODE_TTL_HOURS, SUPER_CONSOLE_LOGINS } from "../common/constants";
+import { OWNER_LOGIN, SETUP_CODE_MAX_ATTEMPTS, SETUP_CODE_TTL_HOURS } from "../common/constants";
 import { AuthService } from "./auth.service";
 
 const normalise = (c: string) => c.trim().toUpperCase().replace(/[\s-]+/g, "").replace(/^SETUP/, "");
@@ -14,8 +14,8 @@ const NEW_CODE_HINT = "Restart the API, or run `pnpm --filter @sampbidx/api cons
 /**
  * First-run Console Admin setup.
  * While no Console Admin exists the API stores a keyed hash of a one-time setup code and prints the code in its log.
- * The person who runs the server opens /console/setup, enters that code with their name, email and password, and the
- * API creates the Console Admin and signs them straight in. Two-step verification is optional, in My Security.
+ * The person who runs the server opens /console/setup, enters that code with their name and password, and the
+ * API creates the Console Admin on the authorised Console login (setup never asks for the email) and signs them straight in. Two-step verification is optional, in My Security.
  * Once a Console Admin exists, setup is closed for good.
  */
 @Injectable()
@@ -40,11 +40,10 @@ export class ConsoleSetupService {
   }
 
   async status() {
-    const required = !(await this.consoleAdminExists());
-    return { required, ...(required ? { consoleEmails: [...SUPER_CONSOLE_LOGINS] } : {}) };
+    return { required: !(await this.consoleAdminExists()) };
   }
 
-  async complete(input: { code: string; name: string; email: string; password: string }, ip?: string, userAgent?: string) {
+  async complete(input: { code: string; name: string; password: string }, ip?: string, userAgent?: string) {
     if (await this.consoleAdminExists()) throw new GoneException("Setup is already complete. Sign in at the Console sign-in page.");
     const state = await this.prisma.systemState.findUnique({ where: { id: 1 } });
     const codeErr = (m: string) => new UnauthorizedException({ message: m, fields: [{ path: "code", message: m }] });
@@ -61,11 +60,9 @@ export class ConsoleSetupService {
       throw codeErr(left > 0 ? `That setup code is not correct. ${left} ${left === 1 ? "try" : "tries"} left.` : `Too many wrong setup codes. ${NEW_CODE_HINT}`);
     }
 
-    const email = input.email.trim().toLowerCase();
+    // The Console Admin always uses the single authorised Console login; setup does not ask for it.
+    const email = OWNER_LOGIN;
     const name = input.name.trim();
-    if (!(SUPER_CONSOLE_LOGINS as readonly string[]).includes(email)) {
-      throw new BadRequestException({ message: "This email is not authorised for the Console Admin", fields: [{ path: "email", message: `Use ${SUPER_CONSOLE_LOGINS.join(" or ")}` }] });
-    }
     const problems = passwordProblems(input.password, undefined, [email.split("@")[0], ...name.split(/\s+/)]);
     if (problems.length) throw new BadRequestException({ message: "Please choose a stronger password", fields: problems.map((m) => ({ path: "password", message: m })) });
 

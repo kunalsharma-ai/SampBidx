@@ -17,7 +17,6 @@ import { ConsoleSetupService } from "./console-setup.service";
 const setupSchema = z.object({
   code: z.string().trim().min(1, "Enter the setup code from the API log").max(64),
   name: z.string().trim().min(2, "Enter your full name").max(120),
-  email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
   password: z.string().min(1, "Choose a password").max(256),
   confirmPassword: z.string().max(256),
 }).refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "The passwords do not match" });

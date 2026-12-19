@@ -11,7 +11,7 @@ let app: INestApplication;
 let code: string;
 let secret: string;
 const prisma = new PrismaClient();
-const body = (o: Partial<{ code: string; name: string; email: string; password: string; confirmPassword: string }> = {}) => ({ code, name: "Kunal Sharma", email: CONSOLE_EMAIL, password: PW, confirmPassword: PW, ...o });
+const body = (o: Partial<{ code: string; name: string; password: string; confirmPassword: string }> = {}) => ({ code, name: "Kunal Sharma", password: PW, confirmPassword: PW, ...o });
 const lastCode = (to: string) => [...MEMORY_OUTBOX].reverse().find((x) => x.to === to)?.text.match(/\b(\d{6})\b/)?.[1];
 
 beforeAll(async () => {
@@ -33,7 +33,7 @@ describe("First-run Console Admin setup", () => {
     expect(st.setupCodeHash).toBeTruthy();
     expect(st.setupCodeHash).not.toContain(code.slice(6, 10));
     const s = await agent(app).get("/auth/console/setup");
-    expect(s.body).toEqual({ required: true, consoleEmails: [CONSOLE_EMAIL] });
+    expect(s.body).toEqual({ required: true }); // setup never reveals or asks for the Console email
   });
 
   it("a restart issues a new code and cancels the old one", async () => {
@@ -51,11 +51,8 @@ describe("First-run Console Admin setup", () => {
     expect((await prisma.systemState.findUniqueOrThrow({ where: { id: 1 } })).setupCodeAttempts).toBe(2); // the cancelled code above counted too
   });
 
-  it("checks the form: matching passwords, Console email, strong password", async () => {
+  it("checks the form: matching passwords, strong password", async () => {
     expect((await agent(app).post("/auth/console/setup").send(body({ confirmPassword: "x" }))).status).toBe(400);
-    const e = await agent(app).post("/auth/console/setup").send(body({ email: "someone@example.com" }));
-    expect(e.status).toBe(400);
-    expect(e.body.fields[0].path).toBe("email");
     expect((await agent(app).post("/auth/console/setup").send(body({ password: "weakpass", confirmPassword: "weakpass" }))).status).toBe(400);
     expect(await prisma.user.count({ where: { isPlatform: true } })).toBe(0);
   });
