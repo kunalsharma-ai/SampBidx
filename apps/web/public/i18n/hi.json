@@ -10,7 +10,6 @@
 "6-digit code": "6-अंकीय कोड",
 "7 days on this device": "इस डिवाइस पर 7 दिन",
 "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.": "पासवर्ड की जगह ईमेल से 6 अंकों का कोड। कोड 10 मिनट चलते हैं, हर कोड के 5 प्रयास।",
-"A Console Admin already exists, so this setup page is closed for good.": "कंसोल एडमिन पहले से मौजूद है, इसलिए यह सेटअप पेज स्थायी रूप से बंद है।",
 "A link to your logo image (PNG or SVG)": "आपकी लोगो छवि का लिंक (PNG या SVG)",
 "A region": "एक क्षेत्र",
 "A specific person": "एक विशेष व्यक्ति",
@@ -500,7 +499,6 @@
 "Create new industry verticals with their own fields, conditions, units and pricing formula. Formulas use a safe calculator; no code is ever executed.": "अपने फ़ील्ड, शर्तों, इकाइयों और मूल्य सूत्र के साथ नए इंडस्ट्री वर्टिकल बनाएँ। सूत्र एक सुरक्षित कैलकुलेटर उपयोग करते हैं; कोई कोड कभी नहीं चलता।",
 "Create one in the Industry studio.": "इंडस्ट्री स्टूडियो में एक बनाएँ।",
 "Create plan": "प्लान बनाएँ",
-"Create the SampBidX Console Admin. This page is available only until the Console Admin exists.": "SampBidX कंसोल एडमिन बनाएं। यह पेज केवल तब तक उपलब्ध है जब तक कंसोल एडमिन मौजूद नहीं है।",
 "Create ticket": "टिकट बनाएँ",
 "Create workspace": "वर्कस्पेस बनाएँ",
 "Create workspace request": "वर्कस्पेस अनुरोध बनाएँ",
@@ -2262,5 +2260,11 @@
 "won": "जीती",
 "won or partial": "जीती या आंशिक",
 "workspaces in use": "उपयोग में वर्कस्पेस",
-"· for bid": "· बोली के लिए"
+"· for bid": "· बोली के लिए",
+"A Console Admin already exists, so this setup page is closed. Sign in with the email you chose during setup. To start over with a new Console Admin, run the Console reset command on the server.": "कंसोल एडमिन पहले से मौजूद है, इसलिए यह सेटअप पेज बंद है। सेटअप के दौरान चुने गए ईमेल से साइन इन करें। नए कंसोल एडमिन के साथ फिर से शुरू करने के लिए सर्वर पर कंसोल रीसेट कमांड चलाएँ।",
+"Create the SampBidX Console Admin with your own email. This page is available only until the Console Admin exists.": "अपने ईमेल से SampBidX कंसोल एडमिन बनाएँ। यह पेज केवल तब तक उपलब्ध है जब तक कंसोल एडमिन नहीं बन जाता।",
+"Your email (you sign in with this)": "आपका ईमेल (इसी से साइन इन करेंगे)",
+"From now on, sign in to the Console with this email:": "अब से इस ईमेल से कंसोल में साइन इन करें:",
+"Enter a valid email address": "मान्य ईमेल पता दर्ज करें",
+"Your Console email": "आपका कंसोल ईमेल"
 }

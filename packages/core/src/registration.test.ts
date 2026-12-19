@@ -15,7 +15,7 @@ describe("welcome greeting", () => {
   it("uses the real first name and never a placeholder", () => {
     expect(greetingFirstName({ name: "Priya Raman", email: "priya@x.example" })).toBe("Priya");
     expect(greetingFirstName({ name: "  Arjun  ", email: "a@x.example" })).toBe("Arjun");
-    for (const name of ["", "   ", "Platform Owner", "admin", "Administrator", "undefined", "null", "user", "bids@frequentresearch.com"]) expect(greetingFirstName({ name, email: "bids@frequentresearch.com" })).toBeNull();
+    for (const name of ["", "   ", "Platform Owner", "admin", "Administrator", "undefined", "null", "user", "owner@console.example"]) expect(greetingFirstName({ name, email: "owner@console.example" })).toBeNull();
     expect(greetingFirstName({ name: "a@b.example", email: "a@b.example" })).toBeNull();
     expect(greetingFirstName(undefined)).toBeNull();
     expect(greetingFirstName({ name: null })).toBeNull();

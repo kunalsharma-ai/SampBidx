@@ -10,7 +10,6 @@
 "6-digit code": "Code à 6 chiffres",
 "7 days on this device": "7 jours sur cet appareil",
 "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.": "Un code à 6 chiffres par e-mail au lieu d'un mot de passe. Valable 10 minutes, 5 essais.",
-"A Console Admin already exists, so this setup page is closed for good.": "Un administrateur de la Console existe déjà : cette page est fermée définitivement.",
 "A link to your logo image (PNG or SVG)": "Lien vers l'image de votre logo (PNG ou SVG)",
 "A region": "Une région",
 "A specific person": "Une personne précise",
@@ -500,7 +499,6 @@
 "Create new industry verticals with their own fields, conditions, units and pricing formula. Formulas use a safe calculator; no code is ever executed.": "Créez de nouveaux secteurs avec leurs propres champs, conditions, unités et formule de prix. Les formules utilisent un calculateur sécurisé ; aucun code n'est jamais exécuté.",
 "Create one in the Industry studio.": "Créez-en un dans le Studio sectoriel.",
 "Create plan": "Créer une formule",
-"Create the SampBidX Console Admin. This page is available only until the Console Admin exists.": "Créez l'administrateur de la Console SampBidX. Cette page n'est disponible que tant qu'il n'existe pas.",
 "Create ticket": "Créer un ticket",
 "Create workspace": "Créer l'espace",
 "Create workspace request": "Créer une demande d'espace",
@@ -2262,5 +2260,11 @@
 "won": "gagnées",
 "won or partial": "gagnée ou partielle",
 "workspaces in use": "espaces utilisés",
-"· for bid": "· pour l'offre"
+"· for bid": "· pour l'offre",
+"A Console Admin already exists, so this setup page is closed. Sign in with the email you chose during setup. To start over with a new Console Admin, run the Console reset command on the server.": "Un administrateur de la Console existe déjà : cette page de configuration est fermée. Connectez-vous avec l'e-mail choisi lors de la configuration. Pour repartir avec un nouvel administrateur, exécutez la commande de réinitialisation de la Console sur le serveur.",
+"Create the SampBidX Console Admin with your own email. This page is available only until the Console Admin exists.": "Créez l'administrateur de la Console SampBidX avec votre propre e-mail. Cette page n'est disponible que tant que l'administrateur n'existe pas.",
+"Your email (you sign in with this)": "Votre e-mail (vous vous connectez avec)",
+"From now on, sign in to the Console with this email:": "Désormais, connectez-vous à la Console avec cet e-mail :",
+"Enter a valid email address": "Saisissez une adresse e-mail valide",
+"Your Console email": "Votre e-mail de Console"
 }

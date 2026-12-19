@@ -6,7 +6,7 @@ This file reflects the code in this repository. **Built** means the feature work
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Console sign-in limited to `bids@frequentresearch.com`, first-run setup page, optional two-step in Console Settings | Built | `/console/setup` with a one-time code from the API log (or `console:setup-code`); closes once the Console Admin exists |
+| Console sign-in with the email chosen at first-run setup (no built-in email), optional two-step in Console Settings, fresh-start reset | Built | `/console/setup` takes a one-time code from the API log (or `console:setup-code`) plus the admin's own email, name and password; closes once the Console Admin exists; `console:reset` or `CONSOLE_RESET_TOKEN` reopens it |
 | Forgot password and Remember me on every sign-in page | Built | Console, common workspace sign-in and branded `/w/<slug>` sign-in |
 | Two-step sign-in (TOTP), session list, sign out everywhere, lockout after 5 failures | Built | All levels |
 | Console dashboard: clients, workspaces, users, plan mix, MRR, renewals, feature use, health, activity | Built | Storage usage shows "not measured" because file storage is not connected yet |

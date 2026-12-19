@@ -6,7 +6,7 @@ import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { decryptSecret, encryptSecret, newToken, sha256, temporaryPassword } from "../common/crypto";
 import { REMEMBER_ME_DAYS } from "@sampbidx/core";
-import { CONSOLE_REMEMBER_DAYS, CONSOLE_SESSION_HOURS, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, SESSION_TTL_HOURS, SUPER_CONSOLE_LOGINS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { CONSOLE_REMEMBER_DAYS, CONSOLE_SESSION_HOURS, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, SESSION_TTL_HOURS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
 import type { AuthUser } from "../common/context";
 
 // Accept the code before, the current one and the next one either side (±60 s) so small clock differences do not lock people out.
@@ -41,7 +41,7 @@ export class AuthService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
   /** Issues a new temporary password for the owner. Only reachable from the server command line. */
-  async resetOwnerPassword(): Promise<string> {
+  async resetOwnerPassword(): Promise<{ email: string; password: string }> {
     const pw = temporaryPassword();
     const owner = await this.prisma.user.findFirst({ where: { isPlatform: true, platformRole: "OWNER" } });
     if (!owner) throw new Error("No Console Admin exists yet. Open /console/setup with the setup code from the API log, or run: pnpm --filter @sampbidx/api console:setup-code");
@@ -53,7 +53,7 @@ export class AuthService {
       this.prisma.session.updateMany({ where: { userId: owner.id, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.log(null, "platform.owner_password_reset_cli", { tenantId: null, entityType: "user", entityId: owner.id });
-    return pw;
+    return { email: owner.email, password: pw };
   }
 
   /** Finds a workspace user by email or, when username sign-in is on, by username. */
@@ -92,8 +92,7 @@ export class AuthService {
       await this.prisma.loginEvent.create({ data: { email, userId, console: consoleLogin, success: false, reason, ip, userAgent } });
       return new UnauthorizedException("Email or password is incorrect");
     };
-    if (consoleLogin && !(SUPER_CONSOLE_LOGINS as readonly string[]).includes(email)) throw await fail("not_console_login");
-
+    // The Console sign-in has no fixed email: it accepts only an existing Console Admin account (checked below).
     const user = consoleLogin ? await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } }) : await this.findByIdentifier(email, await this.usernameLoginEnabled());
     if (!user) {
       await argon2.hash(password); // keep timing similar for unknown accounts
