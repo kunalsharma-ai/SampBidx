@@ -65,10 +65,18 @@ export class AuthGuard implements CanActivate {
     };
     req.user = user;
 
+    // An earlier build made the Console Admin turn on two-step right after setup. Two-step is optional now,
+    // so a session left at that stage (already past the password) simply continues.
+    if (session.stage === "MFA_SETUP") {
+      await this.prisma.session.update({ where: { id: session.id }, data: { stage: "FULL" } });
+      session.stage = "FULL";
+      user.stage = "FULL";
+    }
+
     if (session.stage !== "FULL") {
       const allowed = meta<string[]>(ALLOW_STAGES) ?? [];
       if (!allowed.includes(session.stage)) {
-        throw new ForbiddenException({ message: session.stage === "PASSWORD_CHANGE" ? "Please create your new password first" : session.stage === "MFA_SETUP" ? "Please turn on two-step verification first" : "Please enter your verification code", stage: session.stage });
+        throw new ForbiddenException({ message: session.stage === "PASSWORD_CHANGE" ? "Please create your new password first" : "Please enter your verification code", stage: session.stage });
       }
     }
 

@@ -1,9 +1,11 @@
-# syntax=docker/dockerfile:1.7
 # SampBidX: one multi-stage Dockerfile for every service.
 #   docker build --target api     -t registry.sampledge.com/samp-bidx/api:1.0.0 .
 #   docker build --target web     -t registry.sampledge.com/samp-bidx/web:1.0.0 .
 #   docker build --target gateway -t registry.sampledge.com/samp-bidx/gateway:1.0.0 .
 #   docker build --target db      -t registry.sampledge.com/samp-bidx/db:1.0.0 .
+#
+# No "# syntax=" line on purpose: Docker's built-in Dockerfile frontend is used,
+# so a build never has to pull docker/dockerfile from Docker Hub first.
 
 ARG NODE_VERSION=22
 ARG NGINX_VERSION=1.29
@@ -58,7 +60,8 @@ WORKDIR /app
 COPY --from=api-build /app ./
 RUN mkdir -p /data/backups && chown -R node:node /data
 WORKDIR /app/apps/api
-COPY --chmod=755 docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
+COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
+RUN chmod 755 /usr/local/bin/api-entrypoint.sh
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

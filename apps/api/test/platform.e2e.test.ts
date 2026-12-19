@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
+import { CONSOLE_EMAIL, agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
 
-const OWNER = "bids@frequentresearch.com";
+const OWNER = CONSOLE_EMAIL;
 let app: INestApplication;
 let setupCode: string;
 let owner: ReturnType<typeof agent>;
@@ -51,9 +51,10 @@ describe("Scenario 1: secure Console Admin setup", () => {
     expect((await owner.get("/auth/status")).body.setupCompleted).toBe(true);
   });
 
-  it("only bids@frequentresearch.com can sign in to the console", async () => {
-    const r = await agent(app).post("/auth/console/login").send({ email: "someone@frequentresearch.com", password: "Qz7#Rv!kT2m-Lp9" });
+  it("only the email chosen at setup can sign in to the console", async () => {
+    const r = await agent(app).post("/auth/console/login").send({ email: "someone@console.example", password: "Qz7#Rv!kT2m-Lp9" });
     expect(r.status).toBe(401);
+    expect((await agent(app).post("/auth/console/login").send({ email: OWNER, password: "Qz7#Rv!kT2m-Lp9" })).body.stage).toBe("FULL");
   });
 
   it("the setup code no longer works", async () => {

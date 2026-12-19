@@ -19,9 +19,9 @@ export interface HelpEntry {
 export const HELP: Record<string, HelpEntry> = {
   "setup.wizard": {
     title: "First-time setup",
-    what: "Activates the Super Console for the platform owner account bids@frequentresearch.com.",
-    where: "Shown once at /setup before any account exists.",
-    how: "Paste the one-time installation code printed in the server log, then sign in with the temporary password it gave you.",
+    what: "Creates the Console Admin with the email, full name and password you choose.",
+    where: "Shown at /console/setup while no Console Admin exists.",
+    how: "Paste the one-time setup code printed in the server log, then enter your own email, full name and password. You are signed straight in; afterwards you sign in with that email at /console/login.",
     why: "No default password ships with SampBidX, so nobody can take over a fresh installation.",
     example: "After deploying, the operator reads the code from the API log and completes setup in the browser.",
     permission: "Anyone holding the one-time installation code, until setup is complete.",

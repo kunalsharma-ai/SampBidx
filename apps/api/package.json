@@ -11,6 +11,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "owner:reset-password": "node dist/cli/reset-owner-password.js",
     "console:setup-code": "node dist/cli/console-setup-code.js",
+    "console:reset": "node dist/cli/console-reset.js --yes",
     "backup": "node dist/cli/backup.js"
   },
   "dependencies": {

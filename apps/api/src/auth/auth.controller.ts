@@ -17,7 +17,7 @@ import { ConsoleSetupService } from "./console-setup.service";
 const setupSchema = z.object({
   code: z.string().trim().min(1, "Enter the setup code from the API log").max(64),
   name: z.string().trim().min(2, "Enter your full name").max(120),
-  email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
   password: z.string().min(1, "Choose a password").max(256),
   confirmPassword: z.string().max(256),
 }).refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "The passwords do not match" });
@@ -116,7 +116,7 @@ export class AuthController {
     return this.account.requestCode("RESET", b.email, clientIp(req), { allowConsole: consoleIpAllowed(clientIp(req)) });
   }
 
-  @AllowStages("PASSWORD_CHANGE", "MFA", "MFA_SETUP")
+  @AllowStages("PASSWORD_CHANGE", "MFA")
   @Get("me")
   async me(@CurrentUser() u: AuthUser) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { tenant: true, workspace: true } });
@@ -151,7 +151,7 @@ export class AuthController {
     return this.auth.changePassword(u, b.currentPassword, b.newPassword);
   }
 
-  @AllowStages("PASSWORD_CHANGE", "MFA", "MFA_SETUP")
+  @AllowStages("PASSWORD_CHANGE", "MFA")
   @Post("logout")
   @HttpCode(200)
   async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
@@ -161,13 +161,11 @@ export class AuthController {
     return { ok: true };
   }
 
-  @AllowStages("MFA_SETUP")
   @Post("mfa/setup")
-  startMfa(@CurrentUser() u: AuthUser) {
-    return this.auth.startMfa(u);
+  startMfa(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    return this.auth.startMfa(u, (body as { reset?: unknown } | null)?.reset === true);
   }
 
-  @AllowStages("MFA_SETUP")
   @Post("mfa/confirm")
   @HttpCode(200)
   confirmMfa(@CurrentUser() u: AuthUser, @Body() body: unknown) {
@@ -214,7 +212,7 @@ export class AuthController {
     return out;
   }
 
-  @AllowStages("PASSWORD_CHANGE", "MFA", "MFA_SETUP")
+  @AllowStages("PASSWORD_CHANGE", "MFA")
   @Get("appearance-policy")
   async appearancePolicy(@CurrentUser() u: AuthUser) {
     return this.policyFor(u);

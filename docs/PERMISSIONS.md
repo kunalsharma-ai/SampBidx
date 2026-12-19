@@ -4,7 +4,7 @@
 
 | Level | Who | Sees |
 | --- | --- | --- |
-| Console Admin | `bids@frequentresearch.com` only | Clients, plans, features, usage and Console audit. Never a client's RFQs, bids, prices or contacts |
+| Console Admin | The email chosen at `/console/setup` | Clients, plans, features, usage and Console audit. Never a client's RFQs, bids, prices or contacts |
 | Super Workspace | Client administrators | Everything in their own organisation |
 | Bid Manager | Members of a manager workspace | Their workspace and the executive workspaces that report to it |
 | Bid Executive | Members of an executive workspace | Their own workspace's work |

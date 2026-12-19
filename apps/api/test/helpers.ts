@@ -5,7 +5,6 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
 import { PrismaClient } from "@prisma/client";
-import { authenticator } from "otplib";
 
 /** Empties every table so each scenario file starts from a fresh install. */
 export async function resetDb() {
@@ -23,17 +22,15 @@ export async function makeApp(): Promise<{ app: INestApplication; setupCode: str
   return { app, setupCode };
 }
 
-export const CONSOLE_EMAIL = "bids@frequentresearch.com";
+/** Any email works: the Console Admin chooses it at setup. Tests use this one. */
+export const CONSOLE_EMAIL = "owner@console.example";
 
-/** First-run setup: creates the Console Admin with the setup code and turns on two-step. Returns the signed-in agent and its authenticator secret. */
-export async function setupConsole(app: INestApplication, code: string, password: string, name = "Console Owner") {
+/** First-run setup: creates the Console Admin with the setup code. Returns the signed-in agent. */
+export async function setupConsole(app: INestApplication, code: string, password: string, name = "Console Owner", email = CONSOLE_EMAIL) {
   const a = agent(app);
-  const r = await a.post("/auth/console/setup").send({ code, name, email: CONSOLE_EMAIL, password, confirmPassword: password });
-  if (r.status !== 200 || r.body.stage !== "MFA_SETUP") throw new Error(`setup failed ${r.status} ${JSON.stringify(r.body)}`);
-  const s = await a.post("/auth/mfa/setup").send({});
-  const c = await a.post("/auth/mfa/confirm").send({ code: authenticator.generate(s.body.secret) });
-  if (c.status !== 200 || c.body.stage !== "FULL") throw new Error(`mfa failed ${c.status} ${JSON.stringify(c.body)}`);
-  return Object.assign(a, { mfaSecret: s.body.secret as string });
+  const r = await a.post("/auth/console/setup").send({ code, name, email, password, confirmPassword: password });
+  if (r.status !== 200 || r.body.stage !== "FULL") throw new Error(`setup failed ${r.status} ${JSON.stringify(r.body)}`);
+  return a;
 }
 
 /** A cookie-keeping agent that sends the CSRF header on every request. */

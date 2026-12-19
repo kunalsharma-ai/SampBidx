@@ -26,13 +26,11 @@ export function useGuard(expected: Level | Level[]) {
     if (error) {
       if (body?.stage === "PASSWORD_CHANGE") router.replace("/create-password");
       else if (body?.stage === "MFA") router.replace("/verify");
-      else if (body?.stage === "MFA_SETUP") router.replace("/console/setup");
       else if (status === 401 || status === 403) router.replace(loginFor(allowed[0]));
       return;
     }
     if (me && me.stage === "PASSWORD_CHANGE") router.replace(`/create-password${me.level === "console" ? "?console=1" : ""}`);
     else if (me && me.stage === "MFA") router.replace("/verify");
-    else if (me && me.stage === "MFA_SETUP") router.replace("/console/setup");
     else if (me && !allowed.includes(me.level)) router.replace(homeFor(me.level));
   }, [me, error, isLoading, router, allowed]);
   const ready = !!me && me.stage === "FULL" && allowed.includes(me.level);

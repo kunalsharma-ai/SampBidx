@@ -81,7 +81,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
     } catch (e) { fail(e); setCode(""); }
   }
 
-  const idLabel = isConsole ? "Console username" : opts?.usernameLogin === false ? "Email" : "Email or username";
+  const idLabel = isConsole ? "Your Console email" : opts?.usernameLogin === false ? "Email" : "Email or username";
   const forgotHref = `/forgot-password?ws=${variant}`;
 
   return (
@@ -142,7 +142,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
       {!isConsole && (
         <p className="text-center text-sm muted">New to SampBidX? <Link href={`/signup?ws=${variant}`} className="inline-flex items-center gap-1 font-bold text-(--accent) underline-offset-4 hover:underline"><UserPlus className="size-3.5" />Create an account</Link></p>
       )}
-      {isConsole && <p className="text-center text-xs muted">Two-step verification is asked at every Console sign-in. Remember me keeps you signed in on this device only.</p>}
+      {isConsole && <p className="text-center text-xs muted">Remember me keeps you signed in on this device only. Two-step verification can be turned on in Console Settings.</p>}
     </div>
   );
 }

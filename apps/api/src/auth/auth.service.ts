@@ -6,10 +6,31 @@ import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { decryptSecret, encryptSecret, newToken, sha256, temporaryPassword } from "../common/crypto";
 import { REMEMBER_ME_DAYS } from "@sampbidx/core";
-import { CONSOLE_REMEMBER_DAYS, CONSOLE_SESSION_HOURS, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, SESSION_TTL_HOURS, SUPER_CONSOLE_LOGINS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { CONSOLE_REMEMBER_DAYS, CONSOLE_SESSION_HOURS, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, SESSION_TTL_HOURS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
 import type { AuthUser } from "../common/context";
 
-authenticator.options = { window: 1 };
+// Accept the code before, the current one and the next one either side (±60 s) so small clock differences do not lock people out.
+authenticator.options = { window: 2 };
+
+/**
+ * When a code is rejected, looks up to ±15 minutes either side to tell a wrong code apart from a clock difference
+ * between this server and the phone. Returns the difference in whole minutes, or null when the code matches nowhere.
+ */
+export function clockDriftMinutes(code: string, secret: string, now = Date.now()): number | null {
+  for (let step = 3; step <= 30; step++) {
+    for (const dir of [-1, 1]) {
+      if (authenticator.clone({ epoch: now + dir * step * 30_000 }).generate(secret) === code) return Math.round((dir * step * 30) / 60);
+    }
+  }
+  return null;
+}
+
+function wrongCode(code: string, secret: string, log: Logger): string {
+  const drift = clockDriftMinutes(code, secret);
+  if (drift === null) return "That code is not correct. Use the newest code for SampBidX in your authenticator app.";
+  log.warn(`Authenticator code matched ${drift} minute(s) away from server time ${new Date().toISOString()}. Check the server clock (NTP) and the phone's clock.`);
+  return `That code is about ${Math.abs(drift)} minute${Math.abs(drift) === 1 ? "" : "s"} ${drift > 0 ? "ahead of" : "behind"} this server's clock. Set your phone's date and time to automatic. If it already is, the server's clock is wrong and needs fixing (server time now: ${new Date().toISOString().slice(0, 19).replace("T", " ")} UTC).`;
+}
 
 export { hashPassword } from "../common/users";
 import { hashPassword } from "../common/users";
@@ -20,7 +41,7 @@ export class AuthService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
 
   /** Issues a new temporary password for the owner. Only reachable from the server command line. */
-  async resetOwnerPassword(): Promise<string> {
+  async resetOwnerPassword(): Promise<{ email: string; password: string }> {
     const pw = temporaryPassword();
     const owner = await this.prisma.user.findFirst({ where: { isPlatform: true, platformRole: "OWNER" } });
     if (!owner) throw new Error("No Console Admin exists yet. Open /console/setup with the setup code from the API log, or run: pnpm --filter @sampbidx/api console:setup-code");
@@ -32,7 +53,7 @@ export class AuthService {
       this.prisma.session.updateMany({ where: { userId: owner.id, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.log(null, "platform.owner_password_reset_cli", { tenantId: null, entityType: "user", entityId: owner.id });
-    return pw;
+    return { email: owner.email, password: pw };
   }
 
   /** Finds a workspace user by email or, when username sign-in is on, by username. */
@@ -51,8 +72,8 @@ export class AuthService {
   /** Creates a session after a successful first factor. Remember Me sessions last REMEMBER_ME_DAYS. */
   async issueSession(user: { id: string; email: string; tenantId: string | null; mustChangePassword: boolean; mfaEnabled: boolean; isPlatform: boolean }, o: { method: "PASSWORD" | "OTP" | "SSO"; remember: boolean; ip?: string; userAgent?: string; console: boolean }) {
     // A one-time code or SampGuard sign-in already proves the person; a temporary password still has to be replaced.
-    // Console accounts must have two-step verification: until it is on, the only stage is turning it on.
-    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "SSO" ? "MFA" : user.isPlatform && !user.mfaEnabled ? "MFA_SETUP" : "FULL";
+    // Two-step is optional for every account (Console included); it is turned on in My Security.
+    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "SSO" ? "MFA" : "FULL";
     const remember = o.remember;
     const hours = remember ? (user.isPlatform ? CONSOLE_REMEMBER_DAYS : REMEMBER_ME_DAYS) * 24 : user.isPlatform ? CONSOLE_SESSION_HOURS : SESSION_TTL_HOURS;
     const token = newToken();
@@ -71,8 +92,7 @@ export class AuthService {
       await this.prisma.loginEvent.create({ data: { email, userId, console: consoleLogin, success: false, reason, ip, userAgent } });
       return new UnauthorizedException("Email or password is incorrect");
     };
-    if (consoleLogin && !(SUPER_CONSOLE_LOGINS as readonly string[]).includes(email)) throw await fail("not_console_login");
-
+    // The Console sign-in has no fixed email: it accepts only an existing Console Admin account (checked below).
     const user = consoleLogin ? await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } }) : await this.findByIdentifier(email, await this.usernameLoginEnabled());
     if (!user) {
       await argon2.hash(password); // keep timing similar for unknown accounts
@@ -103,9 +123,11 @@ export class AuthService {
   async verifyMfa(u: AuthUser, code: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     if (!user.mfaEnabled || !user.mfaSecretEnc) throw new BadRequestException("Two-step verification is not set up");
-    if (!authenticator.check(code.replace(/\s/g, ""), decryptSecret(user.mfaSecretEnc))) {
+    const clean = code.replace(/\s/g, "");
+    const secret = decryptSecret(user.mfaSecretEnc);
+    if (!authenticator.check(clean, secret)) {
       await this.audit.log(u, "auth.mfa_failed");
-      throw new UnauthorizedException("That code is not correct. Check your authenticator app and try again.");
+      throw new UnauthorizedException(wrongCode(clean, secret, this.log));
     }
     await this.prisma.session.update({ where: { id: u.sessionId }, data: { stage: "FULL" } });
     await this.prisma.user.update({ where: { id: u.id }, data: { lastLoginAt: new Date() } });
@@ -119,7 +141,7 @@ export class AuthService {
     if (current === next) throw new BadRequestException({ message: "Choose a password different from the current one", fields: [{ path: "newPassword", message: "Same as current" }] });
     const problems = passwordProblems(next, undefined, [user.email.split("@")[0], ...user.name.split(/\s+/)]);
     if (problems.length) throw new BadRequestException({ message: "Please choose a stronger password", fields: problems.map((m) => ({ path: "newPassword", message: m })) });
-    const stage = user.mfaEnabled ? "MFA" : user.isPlatform ? "MFA_SETUP" : "FULL";
+    const stage = user.mfaEnabled ? "MFA" : "FULL";
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: u.id }, data: { passwordHash: await hashPassword(next), mustChangePassword: false, tempPasswordExpiresAt: null, passwordChangedAt: new Date(), lastLoginAt: stage === "FULL" ? new Date() : undefined } }),
       this.prisma.session.updateMany({ where: { userId: u.id, id: { not: u.sessionId }, revokedAt: null }, data: { revokedAt: new Date() } }),
@@ -129,7 +151,17 @@ export class AuthService {
     return { stage };
   }
 
-  async startMfa(u: AuthUser) {
+  /**
+   * Starts two-step setup. Opening the page again (reload, second tab, signing in later) shows the same key, so a code
+   * from the app that already scanned it keeps working. Only an explicit reset issues a new key.
+   */
+  async startMfa(u: AuthUser, reset = false) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+    if (user.mfaEnabled) throw new BadRequestException("Two-step verification is already on");
+    if (!reset && user.mfaPendingSecretEnc) {
+      const secret = decryptSecret(user.mfaPendingSecretEnc);
+      return { secret, otpauthUrl: authenticator.keyuri(u.email, "SampBidX", secret) };
+    }
     const secret = authenticator.generateSecret();
     await this.prisma.user.update({ where: { id: u.id }, data: { mfaPendingSecretEnc: encryptSecret(secret) } });
     return { secret, otpauthUrl: authenticator.keyuri(u.email, "SampBidX", secret) };
@@ -139,28 +171,15 @@ export class AuthService {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     if (!user.mfaPendingSecretEnc) throw new BadRequestException("Start two-step setup first");
     const secret = decryptSecret(user.mfaPendingSecretEnc);
-    if (!authenticator.check(code.replace(/\s/g, ""), secret)) throw new BadRequestException("That code is not correct. Make sure your phone's clock is set automatically.");
-    await this.prisma.user.update({ where: { id: u.id }, data: { mfaEnabled: true, mfaSecretEnc: encryptSecret(secret), mfaPendingSecretEnc: null, lastLoginAt: u.stage === "MFA_SETUP" ? new Date() : undefined } });
+    const clean = code.replace(/\s/g, "");
+    if (!authenticator.check(clean, secret)) throw new BadRequestException({ message: wrongCode(clean, secret, this.log), fields: [{ path: "code", message: "Not correct" }] });
+    await this.prisma.user.update({ where: { id: u.id }, data: { mfaEnabled: true, mfaSecretEnc: encryptSecret(secret), mfaPendingSecretEnc: null, } });
     await this.audit.log(u, "auth.mfa_enabled");
-    let stage = u.stage;
-    if (u.stage === "MFA_SETUP") {
-      await this.prisma.session.update({ where: { id: u.sessionId }, data: { stage: "FULL" } });
-      stage = "FULL";
-    }
-    // The Console Admin's first two-step confirmation finishes first-run setup; the setup page stays closed from then on.
-    if (user.isPlatform && user.platformRole === "OWNER") {
-      const state = await this.prisma.systemState.findUnique({ where: { id: 1 } });
-      if (!state?.setupCompleted) {
-        await this.prisma.systemState.update({ where: { id: 1 }, data: { setupCompleted: true, setupAt: new Date() } });
-        await this.audit.log(u, "platform.setup_completed", { tenantId: null });
-      }
-    }
-    return { mfaEnabled: true, stage };
+    return { mfaEnabled: true };
   }
 
   async disableMfa(u: AuthUser, password: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
-    if (user.isPlatform) throw new ForbiddenException("Two-step verification is required for the Console Admin and cannot be turned off");
     if (!(await argon2.verify(user.passwordHash, password))) throw new BadRequestException("Your password is not correct");
     await this.prisma.user.update({ where: { id: u.id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null } });
     await this.audit.log(u, "auth.mfa_disabled");

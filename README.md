@@ -2,7 +2,7 @@
 
 Bid, RFQ and quotation management for market research and sample businesses, with a four-level workspace model:
 
-1. **Console Admin** (Frequent Research). Sign-in is limited to `bids@frequentresearch.com`.
+1. **Console Admin**: the platform operator. There is no built-in Console email; the Console Admin signs in with the email they chose at first-run setup.
 2. **Super Workspace**: one per paying client (tenant).
 3. **Bid Manager workspaces**, created by the Super Workspace within its limits.
 4. **Bid Executive workspaces**, which can report to a Bid Manager workspace.
@@ -28,7 +28,7 @@ pnpm dev:api                                 # http://localhost:4000
 pnpm dev:web                                 # http://localhost:3000
 ```
 
-On first start, while no Console Admin exists, the API prints a **one-time setup code** in its log (only a hash is stored). Open `/console/setup`, enter the code with your name, email and password, then turn on two-step verification with an authenticator app. The Console opens and the setup page closes for good. To print a new setup code before setup is done, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. No password is hard-coded anywhere. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+On first start, while no Console Admin exists, the API prints a **one-time setup code** in its log (only a hash is stored). Open `/console/setup`, enter the code with **your own email**, full name and password. You are signed straight in, and from then on you sign in with that email at `/console/login`. The setup page stays closed while a Console Admin exists. Two-step verification is optional: turn it on in **Console Settings** or **My Security**. To print a new setup code before setup is done, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. No email or password is hard-coded anywhere. To start over with a new Console Admin, run `pnpm --filter @sampbidx/api console:reset` on the server (see [Fresh start](docs/DEPLOYMENT.md#fresh-start-new-console-admin)). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Tests
 
