@@ -361,6 +361,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     let lastError = "";
     let lastFailure: SmtpFailure = "transient";
     let limitedUntil = null as Date | null;
+    let lastCfg = null as SmtpConfig | null;
     for (const cfg of chain) {
       const limited = await this.providerLimitHit(cfg);
       if (limited) { limitedUntil = !limitedUntil || limited < limitedUntil ? limited : limitedUntil; lastError = `${cfg.name}: the provider's sending limit is reached`; continue; }
@@ -382,16 +383,20 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       } catch (e) {
         lastError = friendly(e);
         lastFailure = classifySmtpError(e as never);
-        if (cfg.id !== ENV_CONFIG_ID) {
+        lastCfg = cfg;
+        // A refused recipient or message says nothing about the connection itself, so its state is left alone.
+        if (cfg.id !== ENV_CONFIG_ID && lastFailure !== "permanent") {
           const status = lastFailure === "auth" ? "AUTH_FAILED" : lastFailure === "transient" ? "ERROR" : cfg.status;
           await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status, lastError } }).catch(() => undefined);
-          if (lastFailure !== "permanent") await this.alertConfigFailure(cfg, lastError);
+          await this.alertConfigFailure(cfg, lastError);
         }
         // The server refused this message itself (bad recipient, content): another server would refuse it too.
         if (lastFailure === "permanent") break;
       }
     }
-    if (lastFailure === "permanent") return fail(lastError, null);
+    // Record which connection refused it, so history and analytics can show it.
+    const via: Prisma.EmailLogUpdateInput = lastCfg && lastCfg.id !== ENV_CONFIG_ID ? { configId: lastCfg.id, configScope: lastCfg.scope, provider: lastCfg.provider, fromName: lastCfg.fromName, fromEmail: lastCfg.fromEmail } : {};
+    if (lastFailure === "permanent") return fail(lastError, null, via);
     if (limitedUntil && lastError.includes("sending limit")) return fail(`${lastError}. It goes out automatically when the limit allows.`, limitedUntil, { attempts: { decrement: 1 } });
     return fail(lastError, this.retryAt(row.attempts));
   }

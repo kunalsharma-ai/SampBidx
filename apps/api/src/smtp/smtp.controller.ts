@@ -79,12 +79,15 @@ export class SmtpController {
     const personal = actor.level === "super" ? [] : await this.smtp.personalConfigs(u.id);
     const resolved = await this.smtp.resolve(this.tid(u), u.id, { kind: "COMPOSED" });
     const settings = await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } });
-    const sending = resolved.chain[0] ?? null;
+    // Delivery falls back along the chain, so show the first connection that works (or the first one when none has passed a test).
+    const firstWorking = <T extends { status: string }>(list: T[]) => list.find((c) => c.status === "CONNECTED") ?? list[0] ?? null;
+    const sending = firstWorking(resolved.chain);
+    const orgFirst = firstWorking(chain);
     return {
       level: actor.level,
       policy: eff,
       config: presentConfig(org, { details: eff.showOrgDetails }),
-      organisation: chain[0] ? presentConfig(chain[0], { details: eff.showOrgDetails }) : null,
+      organisation: orgFirst ? presentConfig(orgFirst, { details: eff.showOrgDetails }) : null,
       personal: personal.map((c) => ({ ...presentConfig(c, { details: true, webhook: true }), usable: eff.mode !== "ORG_ONLY" })),
       sending: sending ? { ...presentConfig(sending, { details: sending.scope === "USER" || eff.showOrgDetails }), source: resolved.source } : null,
       settings: settings ?? { source: "ORG", signatureHtml: null, replyTo: null, confirmBeforeSend: true },

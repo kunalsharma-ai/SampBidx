@@ -1,3 +1,2 @@
-"use client";
-import { EmailCenter } from "@/components/features/Email";
-export default function P() { return <EmailCenter initialTab="smtp" />; }
+import { redirect } from "next/navigation";
+export default function P() { redirect("/exec/email/settings"); }
