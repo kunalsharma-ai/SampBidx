@@ -37,7 +37,7 @@ const ACCENT: Record<string, string> = { sampforce: "from-sky-500 to-indigo-600"
 export function IntegrationsHub({ base }: { base: string }) {
   const { data: me } = useMe();
   const { data, isLoading } = useApi<Integration[]>("/integrations");
-  const { data: smtp } = useApi<{ config: { status: string; host: string; lastTestedAt: string | null } | null }>(canUse(me, "smtp") ? "/smtp" : null);
+  const { data: smtp } = useApi<{ config: { status: string; host?: string; fromEmail?: string; lastTestedAt: string | null } | null }>(canUse(me, "smtp") ? "/smtp" : null);
   return (
     <div className="space-y-5">
       <PageHeader title="Integrations" subtitle="Sampledge applications and email. An integration only shows Connected after SampBidX has authenticated and tested it." />
@@ -67,14 +67,14 @@ export function IntegrationsHub({ base }: { base: string }) {
           </Link>
         ))}
         {canUse(me, "smtp") && (
-          <Link href={`${base}/email`} className="card group relative overflow-hidden p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
+          <Link href={`${base}/email/${me?.level === "super" ? "connections" : "settings"}`} className="card group relative overflow-hidden p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
             <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-500 to-orange-600" />
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow"><Mail className="size-5" /></div>
-                <div><div className="font-semibold tracking-wide">SMTP</div><div className="text-xs text-[var(--muted)]">{smtp?.config?.host ?? "No mail server saved"}</div></div>
+                <div><div className="font-semibold tracking-wide">SMTP</div><div className="text-xs text-[var(--muted)]">{smtp?.config ? smtp.config.host ?? smtp.config.fromEmail ?? "Managed by your Super Workspace" : "No mail server saved"}</div></div>
               </div>
-              <IntegrationStatusBadge s={!smtp?.config ? "NOT_CONNECTED" : smtp.config.status === "CONNECTED" ? "CONNECTED" : smtp.config.status === "ERROR" ? "CONNECTION_ERROR" : smtp.config.status === "DISCONNECTED" ? "NOT_CONNECTED" : "CONFIGURATION_REQUIRED"} />
+              <IntegrationStatusBadge s={!smtp?.config ? "NOT_CONNECTED" : smtp.config.status === "CONNECTED" ? "CONNECTED" : smtp.config.status === "ERROR" || smtp.config.status === "AUTH_FAILED" ? "CONNECTION_ERROR" : smtp.config.status === "DISCONNECTED" ? "NOT_CONNECTED" : "CONFIGURATION_REQUIRED"} />
             </div>
             <p className="mt-3 text-sm text-[var(--muted)]">Your own mail server for quotations, follow-ups, onboarding and notification emails.</p>
             <div className="mt-4 text-xs text-[var(--muted)]">Last test: {smtp?.config?.lastTestedAt ? timeAgo(smtp.config.lastTestedAt) : "never"}</div>

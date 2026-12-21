@@ -183,7 +183,7 @@ describe("Gmail and Microsoft 365 sign-in", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(JSON.stringify(r.body)).not.toContain("s3cret-app");
     expect(r.body).toMatchObject({ authType: "OAUTH2", host: "smtp.gmail.com", hasClientSecret: true, oauthSignedIn: false });
-    const stored = await prisma.smtpConfig.findUniqueOrThrow({ where: { tenantId } });
+    const stored = await prisma.smtpConfig.findFirstOrThrow({ where: { tenantId } });
     expect(stored.oauthClientSecretEnc).not.toContain("s3cret-app");
   });
   it("sends the person to Google with a one-time state", async () => {
@@ -204,7 +204,7 @@ describe("Gmail and Microsoft 365 sign-in", () => {
     expect(ok.headers.location).toContain("oauth=ok");
     const call = tokenCalls.find((c) => c.get("grant_type") === "authorization_code")!;
     expect(call.get("client_secret")).toBe("s3cret-app");
-    const stored = await prisma.smtpConfig.findUniqueOrThrow({ where: { tenantId } });
+    const stored = await prisma.smtpConfig.findFirstOrThrow({ where: { tenantId } });
     expect(stored.oauthAccount).toBe("bids@r1.example");
     expect(stored.oauthRefreshTokenEnc).not.toContain("rt-secret-1");
     expect(stored.status).toBe("NOT_TESTED");
@@ -213,8 +213,8 @@ describe("Gmail and Microsoft 365 sign-in", () => {
   });
   it("refreshes the access token and reuses the sign-in for the mailbox", async () => {
     const svc = app.get(OAuthService);
-    svc.forget(tenantId);
-    const cfg = await prisma.smtpConfig.findUniqueOrThrow({ where: { tenantId } });
+    const cfg = await prisma.smtpConfig.findFirstOrThrow({ where: { tenantId } });
+    svc.forget(cfg.id);
     expect(await svc.accessToken(cfg)).toBe("at-2");
     expect(tokenCalls.some((c) => c.get("grant_type") === "refresh_token")).toBe(true);
     const r = await sup.put("/inbox").send({ authType: "OAUTH2", folder: "INBOX" });

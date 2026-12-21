@@ -25,7 +25,7 @@ export class AccountController {
   @Get("options")
   async options() {
     const s = await this.account.settings();
-    return { usernameLogin: s.usernameLogin, otpLogin: s.otpLogin, publicSignup: s.publicSignup, emailCodes: this.mailer.platformConfigured(), sso: { sampguard: await this.sampguard.ssoAvailable() } };
+    return { usernameLogin: s.usernameLogin, otpLogin: s.otpLogin, publicSignup: s.publicSignup, emailCodes: await this.mailer.platformConfigured(), sso: { sampguard: await this.sampguard.ssoAvailable() } };
   }
 
   @Public()
@@ -55,6 +55,15 @@ export class AccountController {
     const b = parse(z.object({ email, code }), body);
     rateLimit(`otp-verify:${clientIp(req)}`, 30, 15 * 60_000);
     return this.account.verifyResetCode(b.email, b.code);
+  }
+
+  /** The reset page checks the link before asking for a new password. Does not use the link up. */
+  @Public()
+  @Get("password/link")
+  async checkLink(@Query("token") token: string | undefined, @Req() req: Request) {
+    rateLimit(`reset-link:${clientIp(req)}`, 60, 15 * 60_000);
+    if (!token || token.length < 20 || token.length > 200) return { valid: false };
+    return this.account.checkResetLink(token);
   }
 
   @Public()

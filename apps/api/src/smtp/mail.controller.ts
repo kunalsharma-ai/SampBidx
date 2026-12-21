@@ -1,0 +1,511 @@
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
+import type { EmailLog, Prisma } from "@prisma/client";
+import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, attachmentAllowed, extractPlaceholders, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
+import { PrismaService } from "../common/prisma.service";
+import { AuditService } from "../common/audit.service";
+import { CurrentUser, RequireFeature, SuperOnly } from "../common/decorators";
+import type { AuthUser } from "../common/context";
+import { parse, z } from "../common/zod";
+import { SmtpService } from "./smtp.service";
+import { MailPolicyService, type EffectiveMailPolicy, type MailActor } from "./policy";
+import { mailContext } from "./smtp.controller";
+import { FilesService } from "../files/files.service";
+import { sanitizeMailHtml } from "./sanitize";
+
+const addressList = z.union([z.string(), z.array(z.string())]).optional().transform((v) => splitEmails(v ?? []));
+const messageSchema = z.object({
+  to: addressList, cc: addressList, bcc: addressList,
+  subject: z.string().trim().max(300).default(""),
+  html: z.string().max(500_000).default(""),
+  attachmentIds: z.array(z.string().uuid()).max(20).default([]),
+  /** ORG or PERSONAL, when the policy lets the person choose */
+  source: z.enum(["ORG", "PERSONAL"]).nullable().optional(),
+  configId: z.string().uuid().nullable().optional(),
+  templateId: z.string().nullable().optional(),
+  vars: z.record(z.string(), z.string().max(2000)).default({}),
+  replyTo: z.string().trim().toLowerCase().email("Enter a valid reply-to address").nullable().optional().or(z.literal("")),
+  includeSignature: z.boolean().default(true),
+  scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
+  bidId: z.string().uuid().nullable().optional(),
+  idempotencyKey: z.string().min(8).max(100).nullable().optional(),
+});
+type MessageInput = z.infer<typeof messageSchema>;
+const FOLDERS: Record<string, string[]> = {
+  sent: ["SENT", "DELIVERED", "BOUNCED"], drafts: ["DRAFT"], scheduled: ["SCHEDULED"], outbox: ["QUEUED", "SENDING", "RETRYING"], failed: ["FAILED", "BOUNCED"], cancelled: ["CANCELLED"],
+};
+
+/** The composer, mailbox (sent, drafts, scheduled, failed), templates, personal settings and analytics. */
+@Controller("mail")
+export class MailController {
+  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService) {}
+
+  private tid = (u: AuthUser) => u.tenantId as string;
+
+  /** Messages this person may see: Super Workspace everything in the organisation, a Bid Manager their own and their workspaces', a Bid Executive their own. */
+  private async visible(u: AuthUser, actor: MailActor): Promise<Prisma.EmailLogWhereInput> {
+    const base = { tenantId: this.tid(u) };
+    if (actor.level === "super") return base;
+    if (actor.level === "manager" && actor.workspaceId) {
+      const kids = await this.prisma.workspace.findMany({ where: { tenantId: this.tid(u), parentId: actor.workspaceId }, select: { id: true } });
+      return { ...base, OR: [{ sentById: u.id }, { workspaceId: { in: [actor.workspaceId, ...kids.map((k) => k.id)] }, kind: { not: "ACCOUNT" }, status: { not: "DRAFT" } }] };
+    }
+    return { ...base, sentById: u.id };
+  }
+
+  private present(m: EmailLog, full = false) {
+    const secret = m.kind === "ACCOUNT";
+    const { bodyEnc: _b, idempotencyKey: _i, lockedUntil: _l, ...rest } = m;
+    return { ...rest, html: secret || !full ? undefined : m.html, text: secret || !full ? undefined : m.text, subject: m.subject, secret, accepted: !!m.sentAt, delivered: !!m.deliveredAt, bounced: !!m.bouncedAt, opened: !!m.openedAt };
+  }
+
+  @RequireFeature("smtp", "view")
+  @Get("messages")
+  async messages(@CurrentUser() u: AuthUser, @Query() q: Record<string, string | undefined>) {
+    const { actor, eff } = await mailContext(this.policies, u);
+    if (!eff.features.history && actor.level !== "super") throw new ForbiddenException("Your Super Workspace has not given you access to e-mail history");
+    const where: Prisma.EmailLogWhereInput = { AND: [await this.visible(u, actor)] };
+    const and = where.AND as Prisma.EmailLogWhereInput[];
+    if (q.folder && FOLDERS[q.folder]) and.push({ status: { in: FOLDERS[q.folder] } });
+    else and.push({ status: { notIn: ["DRAFT"] } });
+    if (q.folder === "drafts") and.push({ sentById: u.id });
+    if (q.status) and.push({ status: q.status });
+    if (q.kind) and.push({ kind: q.kind });
+    if (q.userId && actor.level !== "executive") and.push({ sentById: q.userId });
+    if (q.workspaceId && actor.level !== "executive") and.push({ workspaceId: q.workspaceId });
+    if (q.from) and.push({ createdAt: { gte: new Date(q.from) } });
+    if (q.to) and.push({ createdAt: { lte: new Date(q.to) } });
+    if (q.q) {
+      const s = q.q.trim().slice(0, 200);
+      and.push({ OR: [{ subject: { contains: s, mode: "insensitive" } }, { to: { has: s.toLowerCase() } }, { cc: { has: s.toLowerCase() } }, { fromEmail: { contains: s, mode: "insensitive" } }] });
+    }
+    const page = Math.max(1, Number(q.page ?? 1) || 1);
+    const [rows, total, counts] = await Promise.all([
+      this.prisma.emailLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * 50, take: 50 }),
+      this.prisma.emailLog.count({ where }),
+      this.prisma.emailLog.groupBy({ by: ["status"], where: { AND: [await this.visible(u, actor), { OR: [{ status: { not: "DRAFT" } }, { sentById: u.id }] }] }, _count: true }),
+    ]);
+    const senders = new Map((await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.sentById).filter(Boolean) as string[])] } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
+    const c = Object.fromEntries(counts.map((x) => [x.status, x._count]));
+    const folderCounts = Object.fromEntries(Object.entries(FOLDERS).map(([k, v]) => [k, v.reduce((s, st) => s + (c[st] ?? 0), 0)]));
+    return { rows: rows.map((r) => ({ ...this.present(r), senderName: r.sentById ? senders.get(r.sentById) ?? null : "SampBidX" })), total, page, pages: Math.max(1, Math.ceil(total / 50)), folders: folderCounts };
+  }
+
+  private async own(u: AuthUser, id: string, write = false) {
+    const { actor, eff } = await mailContext(this.policies, u);
+    const m = await this.prisma.emailLog.findFirst({ where: { AND: [{ id }, await this.visible(u, actor)] } });
+    if (!m) throw new NotFoundException("E-mail not found");
+    if (write && m.sentById !== u.id && actor.level !== "super") throw new ForbiddenException("Only the sender can change this e-mail");
+    return { m, actor, eff };
+  }
+
+  @RequireFeature("smtp", "view")
+  @Get("messages/:id")
+  async message(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const { m } = await this.own(u, id);
+    const files = await this.files.meta(m.attachmentIds);
+    const sender = m.sentById ? await this.prisma.user.findUnique({ where: { id: m.sentById }, select: { name: true, email: true } }) : null;
+    return { ...this.present(m, true), attachments: files, sender };
+  }
+
+  /** Checks recipients, attachments, placeholders and limits, and builds the stored message. */
+  private async prepare(u: AuthUser, actor: MailActor, eff: EffectiveMailPolicy, b: MessageInput, mode: "draft" | "send" | "schedule") {
+    if (!eff.features.compose) throw new ForbiddenException("Your Super Workspace has not allowed you to send e-mail from SampBidX");
+    if (eff.suspended && mode !== "draft") throw new ForbiddenException(eff.suspended);
+    const all = [...b.to, ...b.cc, ...b.bcc];
+    const bad = all.filter((e) => !isEmail(e));
+    if (bad.length) throw new BadRequestException({ message: `Check these addresses: ${bad.slice(0, 5).join(", ")}`, fields: [{ path: "to", message: "Not a valid e-mail address" }] });
+    if (mode !== "draft") {
+      if (!b.to.length) throw new BadRequestException({ message: "Add at least one recipient", fields: [{ path: "to", message: "Required" }] });
+      if (!b.subject) throw new BadRequestException({ message: "Add a subject", fields: [{ path: "subject", message: "Required" }] });
+      if (!b.html.replace(/<[^>]+>/g, "").trim() && !/<img/i.test(b.html)) throw new BadRequestException({ message: "Write a message", fields: [{ path: "html", message: "Required" }] });
+      if (all.length > eff.limits.maxRecipients) throw new BadRequestException({ message: `A message can have at most ${eff.limits.maxRecipients} recipients`, fields: [{ path: "to", message: "Too many recipients" }] });
+    }
+    if (b.attachmentIds.length && !eff.features.attachments) throw new ForbiddenException("Your Super Workspace has not allowed attachments");
+    const ids = await this.files.ownIds(u, "email", b.attachmentIds);
+    const files = ids.length ? await this.prisma.attachment.findMany({ where: { id: { in: ids } }, select: { name: true, size: true } }) : [];
+    const platform = await this.policies.platform();
+    const blocked = files.filter((f) => !attachmentAllowed(f.name, platform.blockedExtensions));
+    if (blocked.length) throw new BadRequestException(`These files cannot be e-mailed: ${blocked.map((f) => f.name).join(", ")}. Allowed: PDF, Word, Excel, PowerPoint, CSV, text, images and ZIP.`);
+    if (files.reduce((s, f) => s + f.size, 0) > eff.limits.maxAttachmentMb * 1024 * 1024) throw new BadRequestException(`Attachments can be at most ${eff.limits.maxAttachmentMb} MB in total`);
+    // Inline images must be the sender's own uploads.
+    const inline = [...b.html.matchAll(/\/api\/files\/([0-9a-f-]{36})/g)].map((m) => m[1]);
+    if (inline.length) await this.files.ownIds(u, "email", [...new Set(inline)]).catch(() => { throw new BadRequestException("An image in the message is not available. Insert it again."); });
+
+    let subject = b.subject;
+    let html = sanitizeMailHtml(b.html);
+    let templateId: string | null = null;
+    if (b.templateId) {
+      const t = await this.templateFor(u, actor, b.templateId);
+      templateId = t.id && !t.id.startsWith("default:") ? t.id : null;
+    }
+    if (mode !== "draft") {
+      const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
+      const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) } });
+      const ws = actor.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: actor.workspaceId } }) : null;
+      const vars = { sender_name: me?.name, company_name: (tenant?.branding as { displayName?: string } | null)?.displayName || tenant?.name, workspace_name: ws?.name ?? "Super Workspace", login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`, ...b.vars };
+      const r = renderMailTemplate(subject, html, vars);
+      if (r.unknown.length) throw new BadRequestException({ message: `Unknown placeholders: ${r.unknown.map((k) => `{{${k}}}`).join(", ")}`, fields: [{ path: "html", message: "Unknown placeholder" }] });
+      if (r.missing.length) throw new BadRequestException({ message: `Fill in these placeholders before sending: ${r.missing.map((k) => `{{${k}}}`).join(", ")}`, fields: r.missing.map((k) => ({ path: `vars.${k}`, message: "Needs a value" })), missing: r.missing });
+      subject = r.subject; html = r.html;
+    }
+    let signatureHtml: string | null = null;
+    if (b.includeSignature) {
+      const s = await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } });
+      if (s?.signatureHtml) signatureHtml = s.signatureHtml;
+      else {
+        const chain = (await this.smtp.resolve(this.tid(u), u.id, { configId: b.configId, source: b.source ?? null, kind: "COMPOSED" })).chain;
+        signatureHtml = chain[0]?.signatureHtml ?? null;
+      }
+    }
+    let scheduledAt: Date | null = null;
+    if (mode === "schedule") {
+      if (!eff.features.schedule) throw new ForbiddenException("Your Super Workspace has not allowed scheduled e-mail");
+      scheduledAt = b.scheduledAt ? new Date(b.scheduledAt) : null;
+      if (!scheduledAt || scheduledAt.getTime() < Date.now() + 30_000) throw new BadRequestException({ message: "Choose a time at least one minute from now", fields: [{ path: "scheduledAt", message: "In the future" }] });
+      if (scheduledAt.getTime() > Date.now() + 366 * 86400_000) throw new BadRequestException({ message: "Schedule within the next year", fields: [{ path: "scheduledAt", message: "Too far ahead" }] });
+      const pending = await this.prisma.emailLog.count({ where: { tenantId: this.tid(u), status: "SCHEDULED", ...(actor.level === "super" ? {} : { sentById: u.id }) } });
+      if (eff.limits.maxScheduled > 0 && pending >= eff.limits.maxScheduled) throw new HttpException(`You can have at most ${eff.limits.maxScheduled} scheduled e-mails`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (mode === "send") {
+      const q = await this.smtp.quotaProblem(this.tid(u), actor, all.length, "COMPOSED");
+      if (q) throw new HttpException({ message: q.message, retryAt: q.retryAt }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (b.configId && actor.level !== "super") {
+      const mine = await this.prisma.smtpConfig.findFirst({ where: { id: b.configId, scope: "USER", ownerUserId: u.id } });
+      if (!mine) throw new ForbiddenException("You can only choose your own SMTP connection");
+    }
+    return { subject, html, ids, signatureHtml, scheduledAt, templateId, replyTo: b.replyTo || (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.replyTo || null };
+  }
+
+  @RequireFeature("smtp", "edit")
+  @Post("messages")
+  @HttpCode(200)
+  async compose(@CurrentUser() u: AuthUser, @Body() body: unknown, @Query("action") actionQ?: string) {
+    const raw = body as { action?: string };
+    const action = (raw?.action ?? actionQ ?? "send") as "send" | "schedule" | "draft";
+    if (!["send", "schedule", "draft"].includes(action)) throw new BadRequestException("Unknown action");
+    const b = parse(messageSchema, body);
+    const { actor, eff } = await mailContext(this.policies, u);
+    const p = await this.prepare(u, actor, eff, b, action);
+    if (b.bidId && !(await this.prisma.bid.findFirst({ where: { id: b.bidId, tenantId: this.tid(u) } }))) throw new NotFoundException("Bid not found");
+    const r = await this.smtp.send(this.tid(u), u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: p.subject, html: p.html }, {
+      kind: "COMPOSED", attachmentIds: p.ids, configId: b.configId ?? null, source: b.source ?? null, templateId: p.templateId, replyTo: p.replyTo, signatureHtml: p.signatureHtml,
+      idempotencyKey: b.idempotencyKey ?? null, bidId: b.bidId ?? undefined,
+    }, { draft: action === "draft", scheduledAt: p.scheduledAt });
+    await this.audit.log(u, action === "draft" ? "email.draft_saved" : action === "schedule" ? "email.scheduled" : r.ok ? "email.sent" : r.queued ? "email.queued" : "email.failed", { entityType: "EmailLog", entityId: r.log.id, details: { to: b.to.length, cc: b.cc.length, bcc: b.bcc.length, attachments: p.ids.length, scheduledAt: p.scheduledAt, error: r.ok ? undefined : r.error } });
+    if (!r.ok && !r.queued) throw new BadRequestException({ message: r.error, id: r.log.id });
+    return { ok: r.ok, queued: !r.ok && r.queued, message: r.ok ? undefined : r.error, id: r.log.id, status: r.log.status, log: this.present(r.log) };
+  }
+
+  /** Plain-text composer of earlier builds: sends straight away. */
+  @RequireFeature("smtp", "edit")
+  @Post("send")
+  async sendPlain(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ to: z.array(z.string()).min(1, "Add at least one recipient").max(50), cc: z.array(z.string()).default([]), bcc: z.array(z.string()).default([]), subject: z.string().trim().min(1, "Add a subject").max(300), body: z.string().min(1, "Write a message").max(100000), attachmentIds: z.array(z.string()).max(10).optional() }), body);
+    const html = `<p>${b.body.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string).replace(/\n/g, "<br>")}</p>`;
+    const r = await this.compose(u, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, html, attachmentIds: b.attachmentIds ?? [], includeSignature: false, action: "send" });
+    return { ok: true, id: r.id, queued: r.queued };
+  }
+
+  /** Changes a draft or a scheduled e-mail. */
+  @RequireFeature("smtp", "edit")
+  @Put("messages/:id")
+  async edit(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const { m, actor, eff } = await this.own(u, id, true);
+    if (m.status !== "DRAFT" && m.status !== "SCHEDULED") throw new BadRequestException("Only drafts and scheduled e-mails can be changed");
+    const b = parse(messageSchema, body);
+    const mode = m.status === "SCHEDULED" && b.scheduledAt ? "schedule" : "draft";
+    const p = await this.prepare(u, actor, eff, b, mode);
+    const upd = await this.prisma.emailLog.updateMany({ where: { id, status: m.status }, data: {
+      to: b.to, cc: b.cc, bcc: b.bcc, subject: p.subject, html: p.html, text: null, attachmentIds: p.ids, configId: b.configId ?? null, source: b.source ?? null, templateId: p.templateId, replyTo: p.replyTo,
+      signatureHtml: p.signatureHtml, scheduledAt: mode === "schedule" ? p.scheduledAt : null, status: mode === "schedule" ? "SCHEDULED" : "DRAFT",
+    } });
+    if (!upd.count) throw new BadRequestException("This e-mail was sent or changed in the meantime");
+    await this.audit.log(u, "email.updated", { entityType: "EmailLog", entityId: id });
+    return this.present(await this.prisma.emailLog.findUniqueOrThrow({ where: { id } }), true);
+  }
+
+  /** Sends a draft or a scheduled e-mail now. */
+  @RequireFeature("smtp", "edit")
+  @Post("messages/:id/send")
+  @HttpCode(200)
+  async sendNow(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const { m, actor, eff } = await this.own(u, id, true);
+    if (m.status !== "DRAFT" && m.status !== "SCHEDULED") throw new BadRequestException("This e-mail is not a draft or scheduled");
+    const b = parse(messageSchema, { to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, html: m.html ?? "", attachmentIds: m.attachmentIds, source: m.source as "ORG" | "PERSONAL" | null, configId: m.configId, replyTo: m.replyTo, includeSignature: false });
+    const p = await this.prepare(u, actor, eff, b, "send");
+    const upd = await this.prisma.emailLog.updateMany({ where: { id, status: m.status }, data: { status: "QUEUED", subject: p.subject, html: p.html, scheduledAt: null, nextAttemptAt: new Date() } });
+    if (!upd.count) throw new BadRequestException("This e-mail was sent or changed in the meantime");
+    const r = await this.smtp.deliver(id);
+    await this.audit.log(u, r.ok ? "email.sent" : "email.failed", { entityType: "EmailLog", entityId: id, details: { error: r.ok ? undefined : r.error } });
+    if (!r.ok && !r.queued) throw new BadRequestException(r.error);
+    return { ok: r.ok, queued: !r.ok && r.queued, message: r.ok ? undefined : r.error, status: r.log.status };
+  }
+
+  @RequireFeature("smtp", "edit")
+  @Post("messages/:id/cancel")
+  @HttpCode(200)
+  async cancel(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ toDraft: z.boolean().default(false) }), body ?? {});
+    const { m } = await this.own(u, id, true);
+    const upd = await this.prisma.emailLog.updateMany({ where: { id, status: { in: ["SCHEDULED", "QUEUED", "RETRYING"] } }, data: { status: b.toDraft ? "DRAFT" : "CANCELLED", scheduledAt: null, nextAttemptAt: null } });
+    if (!upd.count) throw new BadRequestException(m.status === "SENDING" ? "This e-mail is being sent right now" : "Only scheduled or waiting e-mails can be cancelled");
+    await this.audit.log(u, "email.cancelled", { entityType: "EmailLog", entityId: id, details: { toDraft: b.toDraft } });
+    return { ok: true };
+  }
+
+  /** Tries a failed (or waiting) e-mail again. The send is claimed atomically, so it can never go out twice. */
+  @RequireFeature("smtp", "edit")
+  @Post("messages/:id/retry")
+  @HttpCode(200)
+  async retry(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const { m } = await this.own(u, id, true);
+    if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be sent again from here. Ask for a new code or link instead.");
+    const upd = await this.prisma.emailLog.updateMany({ where: { id, status: { in: ["FAILED", "RETRYING"] } }, data: { status: "QUEUED", nextAttemptAt: new Date(), attempts: 0, error: null } });
+    if (!upd.count) throw new BadRequestException(["SENT", "DELIVERED"].includes(m.status) ? "This e-mail was already sent. Use Resend to send a new copy." : "Only failed e-mails can be retried");
+    const r = await this.smtp.deliver(id);
+    await this.audit.log(u, r.ok ? "email.retry_sent" : "email.retry_failed", { entityType: "EmailLog", entityId: id, details: { error: r.ok ? undefined : r.error } });
+    return { ok: r.ok, queued: !r.ok && r.queued, message: r.ok ? undefined : r.error, status: r.log.status };
+  }
+
+  /** Sends a new copy of an e-mail (the original stays as it was). */
+  @RequireFeature("smtp", "edit")
+  @Post("messages/:id/resend")
+  @HttpCode(200)
+  async resend(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ idempotencyKey: z.string().min(8).max(100).optional() }), body ?? {});
+    const { m, actor, eff } = await this.own(u, id, true);
+    if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be resent from here");
+    const input = parse(messageSchema, { to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), attachmentIds: m.sentById === u.id ? m.attachmentIds : [], source: m.source as "ORG" | "PERSONAL" | null, replyTo: m.replyTo, includeSignature: false });
+    const p = await this.prepare(u, actor, eff, input, "send");
+    const r = await this.smtp.send(this.tid(u), u.id, { to: m.to, cc: m.cc, bcc: m.bcc, subject: p.subject, html: p.html }, { kind: "COMPOSED", attachmentIds: p.ids, source: input.source ?? null, replyTo: p.replyTo, signatureHtml: m.signatureHtml, copiedFromId: m.id, idempotencyKey: b.idempotencyKey ?? null, bidId: m.bidId ?? undefined });
+    await this.audit.log(u, "email.resent", { entityType: "EmailLog", entityId: r.log.id, details: { from: id, error: r.ok ? undefined : r.error } });
+    if (!r.ok && !r.queued) throw new BadRequestException(r.error);
+    return { ok: r.ok, queued: !r.ok && r.queued, id: r.log.id, status: r.log.status };
+  }
+
+  /** Copies an e-mail into a new draft. */
+  @RequireFeature("smtp", "edit")
+  @Post("messages/:id/duplicate")
+  @HttpCode(200)
+  async duplicate(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const { m } = await this.own(u, id);
+    if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be copied");
+    const row = await this.prisma.emailLog.create({ data: {
+      tenantId: this.tid(u), sentById: u.id, workspaceId: u.workspaceId, to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, kind: "COMPOSED", status: "DRAFT",
+      html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), attachmentIds: m.sentById === u.id ? m.attachmentIds : [], replyTo: m.replyTo, signatureHtml: m.signatureHtml, source: m.source, copiedFromId: m.id,
+    } });
+    await this.audit.log(u, "email.duplicated", { entityType: "EmailLog", entityId: row.id, details: { from: id } });
+    return { id: row.id };
+  }
+
+  @RequireFeature("smtp", "edit")
+  @Delete("messages/:id")
+  async discard(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    await this.own(u, id, true);
+    const del = await this.prisma.emailLog.deleteMany({ where: { id, status: { in: ["DRAFT", "CANCELLED"] } } });
+    if (!del.count) throw new BadRequestException("Only drafts and cancelled e-mails can be deleted; sent e-mails stay in the history");
+    await this.audit.log(u, "email.draft_deleted", { entityType: "EmailLog", entityId: id });
+    return { ok: true };
+  }
+
+  /** Preview with placeholders filled in (sample values for anything not given) and the signature. */
+  @RequireFeature("smtp", "view")
+  @Post("preview")
+  @HttpCode(200)
+  async preview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional() }), body);
+    const samples = Object.fromEntries(MAIL_PLACEHOLDERS.map((p) => [p.key, p.sample]));
+    const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
+    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, sender_name: me?.name, ...b.vars });
+    let signature: string | null = null;
+    if (b.includeSignature) signature = (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.signatureHtml ?? (await this.smtp.resolve(this.tid(u), u.id, { source: b.source ?? null, configId: b.configId, kind: "COMPOSED" })).chain[0]?.signatureHtml ?? null;
+    return { subject: r.subject, html: `${r.html}${signature ? `<div style="margin-top:18px">${signature}</div>` : ""}`, unknown: r.unknown, missing: extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars)) };
+  }
+
+  @RequireFeature("smtp", "view")
+  @Get("quota")
+  async quota(@CurrentUser() u: AuthUser) {
+    const { actor, eff } = await mailContext(this.policies, u);
+    return { limits: eff.limits, usage: await this.smtp.usage(this.tid(u), actor), suspended: eff.suspended };
+  }
+
+  // ------------------------------------------------------------------ personal settings
+
+  @RequireFeature("smtp", "view")
+  @Get("settings")
+  async settings(@CurrentUser() u: AuthUser) {
+    return (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } })) ?? { source: "ORG", signatureHtml: null, replyTo: null, confirmBeforeSend: true };
+  }
+
+  @RequireFeature("smtp", "view")
+  @Put("settings")
+  async saveSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ source: z.enum(["ORG", "PERSONAL"]).default("ORG"), signatureHtml: z.string().max(20000).nullable().optional(), replyTo: z.string().trim().toLowerCase().email("Enter a valid reply-to address").nullable().optional().or(z.literal("")), confirmBeforeSend: z.boolean().default(true) }), body);
+    const { eff } = await mailContext(this.policies, u);
+    if (b.source === "PERSONAL" && eff.mode !== "CHOOSE" && eff.mode !== "PERSONAL") throw new ForbiddenException("Your Super Workspace sends all e-mail through the organisation's SMTP");
+    const data = { source: b.source, signatureHtml: b.signatureHtml ? sanitizeMailHtml(b.signatureHtml) : null, replyTo: b.replyTo || null, confirmBeforeSend: b.confirmBeforeSend };
+    const row = await this.prisma.mailUserSettings.upsert({ where: { userId: u.id }, create: { userId: u.id, tenantId: this.tid(u), ...data }, update: data });
+    await this.audit.log(u, "email.settings_updated", { details: { source: b.source, signature: !!data.signatureHtml, replyTo: !!data.replyTo } });
+    return row;
+  }
+
+  // ------------------------------------------------------------------ templates
+
+  /** Built-in templates (as the organisation edited them), the organisation's shared templates and the person's own. */
+  @RequireFeature("smtp", "view")
+  @Get("templates")
+  async templates(@CurrentUser() u: AuthUser) {
+    const { actor, eff } = await mailContext(this.policies, u);
+    const rows = await this.prisma.mailTemplate.findMany({ where: { tenantId: this.tid(u) }, orderBy: [{ category: "asc" }, { name: "asc" }] });
+    const visible = rows.filter((t) => actor.level === "super" ? t.scope === "ORG" || t.ownerUserId === u.id : (t.scope === "ORG" && t.active && t.sharedWith.includes(actor.level)) || t.ownerUserId === u.id);
+    const builtIns = DEFAULT_MAIL_TEMPLATES.map((d) => {
+      const custom = rows.find((r) => r.key === d.key && r.scope === "ORG");
+      return { id: custom?.id ?? `default:${d.key}`, key: d.key, category: d.category, name: d.name, description: d.description, subject: custom?.subject ?? d.subject, html: custom?.html ?? d.html, active: custom ? custom.active : true, builtIn: true, customised: !!custom, scope: "ORG", sharedWith: custom?.sharedWith ?? ["manager", "executive"], ownerUserId: null, updatedAt: custom?.updatedAt ?? null };
+    }).filter((t) => actor.level === "super" || (t.active && t.sharedWith.includes(actor.level) && t.category !== "ACCOUNT"));
+    const custom = visible.filter((t) => !t.key || !DEFAULT_MAIL_TEMPLATES.some((d) => d.key === t.key)).map((t) => ({ ...t, builtIn: false, customised: false, description: "", mine: t.ownerUserId === u.id }));
+    return { templates: [...builtIns, ...custom], placeholders: MAIL_PLACEHOLDERS, canCreate: actor.level === "super" || eff.features.templates, level: actor.level };
+  }
+
+  private async templateFor(u: AuthUser, actor: MailActor, id: string) {
+    if (id.startsWith("default:")) {
+      const d = DEFAULT_MAIL_TEMPLATES.find((t) => `default:${t.key}` === id);
+      if (!d) throw new NotFoundException("Template not found");
+      return { id, subject: d.subject, html: d.html };
+    }
+    const t = await this.prisma.mailTemplate.findFirst({ where: { id, tenantId: this.tid(u) } });
+    if (!t) throw new NotFoundException("Template not found");
+    const ok = actor.level === "super" ? t.scope === "ORG" || t.ownerUserId === u.id : t.ownerUserId === u.id || (t.scope === "ORG" && t.active && t.sharedWith.includes(actor.level));
+    if (!ok) throw new NotFoundException("Template not found");
+    return t;
+  }
+
+  private templateSchema = z.object({
+    name: z.string().trim().min(2, "Name the template").max(120), category: z.enum(["ACCOUNT", "RFQ", "BIDDING", "INTERNAL", "GENERAL"]).default("GENERAL"),
+    subject: z.string().trim().min(1, "Add a subject").max(300), html: z.string().min(1, "Write the template").max(200_000),
+    key: z.string().max(60).nullable().optional(), sharedWith: z.array(z.enum(["manager", "executive"])).default([]), active: z.boolean().default(true),
+  });
+
+  private validatePlaceholders(subject: string, html: string) {
+    const r = renderMailTemplate(subject, html, {});
+    if (r.unknown.length) throw new BadRequestException({ message: `Unknown placeholders: ${r.unknown.map((k) => `{{${k}}}`).join(", ")}. Use the placeholder list.`, fields: [{ path: "html", message: "Unknown placeholder" }] });
+  }
+
+  @RequireFeature("smtp", "edit")
+  @Post("templates")
+  async createTemplate(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(this.templateSchema, body);
+    const { actor, eff } = await mailContext(this.policies, u);
+    const isSuper = actor.level === "super";
+    if (!isSuper && !eff.features.templates) throw new ForbiddenException("Your Super Workspace has not allowed you to create templates");
+    this.validatePlaceholders(b.subject, b.html);
+    if (b.key) {
+      if (!isSuper) throw new ForbiddenException("Only the Super Workspace can change built-in templates");
+      if (!DEFAULT_MAIL_TEMPLATES.some((d) => d.key === b.key)) throw new BadRequestException("Unknown built-in template");
+      if (await this.prisma.mailTemplate.findFirst({ where: { tenantId: this.tid(u), key: b.key, scope: "ORG" } })) throw new BadRequestException("This built-in template was already customised; edit that one");
+    }
+    const t = await this.prisma.mailTemplate.create({ data: {
+      tenantId: this.tid(u), key: b.key ?? null, category: b.key ? DEFAULT_MAIL_TEMPLATES.find((d) => d.key === b.key)!.category : b.category === "ACCOUNT" && !isSuper ? "GENERAL" : b.category,
+      name: b.name, subject: b.subject, html: sanitizeMailHtml(b.html), scope: isSuper ? "ORG" : "USER", ownerUserId: isSuper ? null : u.id, workspaceId: actor.workspaceId,
+      sharedWith: isSuper ? b.sharedWith : [], active: b.active, createdById: u.id,
+    } });
+    await this.audit.log(u, "email.template_created", { entityType: "MailTemplate", entityId: t.id, details: { name: t.name, key: t.key, scope: t.scope } });
+    return t;
+  }
+
+  private async templateGuard(u: AuthUser, id: string) {
+    const { actor } = await mailContext(this.policies, u);
+    const t = await this.prisma.mailTemplate.findFirst({ where: { id, tenantId: this.tid(u) } });
+    if (!t) throw new NotFoundException("Template not found");
+    if (t.scope === "ORG" ? actor.level !== "super" : t.ownerUserId !== u.id) throw new ForbiddenException("You cannot change this template");
+    return t;
+  }
+
+  @RequireFeature("smtp", "edit")
+  @Put("templates/:id")
+  async updateTemplate(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const t = await this.templateGuard(u, id);
+    const b = parse(this.templateSchema, body);
+    this.validatePlaceholders(b.subject, b.html);
+    const saved = await this.prisma.mailTemplate.update({ where: { id }, data: { name: b.name, subject: b.subject, html: sanitizeMailHtml(b.html), ...(t.key ? {} : { category: b.category }), sharedWith: t.scope === "ORG" ? b.sharedWith : [], active: b.active, updatedById: u.id } });
+    await this.audit.log(u, "email.template_updated", { entityType: "MailTemplate", entityId: id, details: { name: b.name, active: b.active, sharedWith: saved.sharedWith } });
+    return saved;
+  }
+
+  /** Deleting a customised built-in template puts the original back. */
+  @RequireFeature("smtp", "edit")
+  @Delete("templates/:id")
+  async deleteTemplate(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const t = await this.templateGuard(u, id);
+    await this.prisma.mailTemplate.delete({ where: { id } });
+    await this.audit.log(u, "email.template_deleted", { entityType: "MailTemplate", entityId: id, details: { name: t.name, key: t.key } });
+    return { ok: true, restoredDefault: !!t.key };
+  }
+
+  // ------------------------------------------------------------------ analytics (Super Workspace)
+
+  /**
+   * Accepted means the SMTP server took the message. Delivered, bounced and opened are counted only from provider
+   * events or bounce messages SampBidX actually received; without them those numbers stay empty, not guessed.
+   */
+  @SuperOnly()
+  @RequireFeature("email_analytics", "view")
+  @Get("analytics")
+  async analytics(@CurrentUser() u: AuthUser, @Query() q: Record<string, string | undefined>) {
+    const tenantId = this.tid(u);
+    const to = q.to ? new Date(q.to) : new Date();
+    const from = q.from ? new Date(q.from) : new Date(to.getTime() - 29 * 86400_000);
+    const where: Prisma.EmailLogWhereInput = {
+      tenantId, createdAt: { gte: from, lte: to }, status: { not: "DRAFT" },
+      ...(q.workspaceId ? { workspaceId: q.workspaceId } : {}), ...(q.userId ? { sentById: q.userId } : {}), ...(q.provider ? { provider: q.provider } : {}),
+      ...(q.status ? { status: q.status } : {}), ...(q.sender ? { fromEmail: q.sender.toLowerCase() } : {}), ...(q.kind ? { kind: q.kind } : {}),
+    };
+    const rows = await this.prisma.emailLog.findMany({ where, select: { status: true, kind: true, sentAt: true, deliveredAt: true, bouncedAt: true, openedAt: true, createdAt: true, workspaceId: true, sentById: true, provider: true, fromEmail: true, configId: true }, take: 200_000 });
+    const pending = new Set(["QUEUED", "SENDING", "RETRYING", "SCHEDULED"]);
+    const totals = { total: rows.length, accepted: 0, delivered: 0, bounced: 0, failed: 0, pending: 0, opened: 0, cancelled: 0 };
+    const days = new Map<string, { accepted: number; failed: number; bounced: number; delivered: number }>();
+    const bump = <K extends string>(m: Map<K, Record<string, number>>, k: K, f: string) => { const x = m.get(k) ?? { total: 0, accepted: 0, failed: 0, bounced: 0, delivered: 0 }; x.total++; if (f) x[f] = (x[f] ?? 0) + 1; m.set(k, x); };
+    const byWs = new Map<string, Record<string, number>>(), byUser = new Map<string, Record<string, number>>(), byProvider = new Map<string, Record<string, number>>(), bySender = new Map<string, Record<string, number>>(), byKind = new Map<string, Record<string, number>>();
+    for (let d = new Date(from); d <= to; d = new Date(d.getTime() + 86400_000)) days.set(d.toISOString().slice(0, 10), { accepted: 0, failed: 0, bounced: 0, delivered: 0 });
+    for (const r of rows) {
+      let f = "";
+      if (r.sentAt) { totals.accepted++; f = "accepted"; }
+      if (r.deliveredAt) totals.delivered++;
+      if (r.bouncedAt || r.status === "BOUNCED") { totals.bounced++; f = "bounced"; }
+      if (r.openedAt) totals.opened++;
+      if (r.status === "FAILED") { totals.failed++; f = "failed"; }
+      if (pending.has(r.status)) totals.pending++;
+      if (r.status === "CANCELLED") totals.cancelled++;
+      const day = days.get((r.sentAt ?? r.createdAt).toISOString().slice(0, 10));
+      if (day) { if (r.sentAt) day.accepted++; if (r.status === "FAILED") day.failed++; if (r.bouncedAt) day.bounced++; if (r.deliveredAt) day.delivered++; }
+      bump(byWs, r.workspaceId ?? "super", f); bump(byUser, r.sentById ?? "system", f); bump(byProvider, r.provider ?? "—", f); bump(bySender, r.fromEmail ?? "—", f); bump(byKind, r.kind, f);
+      if (r.deliveredAt) { byWs.get(r.workspaceId ?? "super")!.delivered++; byProvider.get(r.provider ?? "—")!.delivered++; }
+    }
+    const [wsNames, userNames, configs] = await Promise.all([
+      this.prisma.workspace.findMany({ where: { tenantId }, select: { id: true, name: true, type: true } }),
+      this.prisma.user.findMany({ where: { tenantId }, select: { id: true, name: true, email: true } }),
+      this.prisma.smtpConfig.findMany({ where: { tenantId } }),
+    ]);
+    const ws = new Map(wsNames.map((w) => [w.id, w])); const us = new Map(userNames.map((x) => [x.id, x]));
+    const list = (m: Map<string, Record<string, number>>, label: (k: string) => string) => [...m.entries()].map(([k, v]) => ({ key: k, label: label(k), ...v } as { key: string; label: string; total: number } & Record<string, number | string>)).sort((a, b) => b.total - a.total).slice(0, 50);
+    const attempted = totals.accepted + totals.failed;
+    const evidence = configs.some((c) => c.eventTokenHash) || rows.some((r) => r.deliveredAt || r.bouncedAt);
+    const since7 = new Date(Date.now() - 7 * 86400_000);
+    const health = await Promise.all(configs.map(async (c) => ({
+      id: c.id, name: c.name, scope: c.scope, provider: c.provider, status: c.status, active: c.active, isDefault: c.isDefault, lastTestedAt: c.lastTestedAt, lastError: c.scope === "USER" ? null : c.lastError,
+      owner: c.ownerUserId ? us.get(c.ownerUserId)?.name ?? null : null, events: !!c.eventTokenHash,
+      sent7: await this.prisma.emailLog.count({ where: { configId: c.id, sentAt: { gte: since7 } } }), failed7: await this.prisma.emailLog.count({ where: { configId: c.id, status: "FAILED", updatedAt: { gte: since7 } } }),
+    })));
+    return {
+      range: { from, to }, totals,
+      rates: { acceptance: attempted ? totals.accepted / attempted : null, delivery: evidence && totals.accepted ? totals.delivered / totals.accepted : null, bounce: evidence && totals.accepted ? totals.bounced / totals.accepted : null, open: totals.opened && totals.accepted ? totals.opened / totals.accepted : null },
+      evidence,
+      daily: [...days.entries()].map(([day, v]) => ({ day, ...v })),
+      byWorkspace: list(byWs, (k) => (k === "super" ? "Super Workspace / system" : ws.get(k)?.name ?? "Removed workspace")),
+      byUser: list(byUser, (k) => (k === "system" ? "SampBidX (account e-mails)" : us.get(k)?.name ?? "Former user")),
+      byProvider: list(byProvider, (k) => k), bySender: list(bySender, (k) => k), byKind: list(byKind, (k) => k),
+      health,
+      filters: { workspaces: wsNames, users: userNames.map((x) => ({ id: x.id, name: x.name })), providers: [...new Set(configs.map((c) => c.provider))], senders: [...new Set(configs.map((c) => c.fromEmail).filter(Boolean))] },
+    };
+  }
+}

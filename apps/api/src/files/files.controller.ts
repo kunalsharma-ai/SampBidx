@@ -56,7 +56,19 @@ export class FilesController {
       if (!s) return false;
       return can(u, s.kind === "VENDOR" ? "vendor_onboarding" : "client_onboarding", "view");
     }
-    if (f.scope === "email") return u.level === "super";
+    if (f.scope === "email") {
+      if (u.level === "super") return true;
+      // Anyone who can see an e-mail that carries this file (a Bid Manager sees their workspaces' e-mails).
+      const m = await this.prisma.emailLog.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { sentById: true, workspaceId: true } });
+      if (!m) return false;
+      if (m.sentById === u.id) return true;
+      if (u.level === "manager" && u.workspaceId && m.workspaceId) {
+        if (m.workspaceId === u.workspaceId) return true;
+        const ws = await this.prisma.workspace.findFirst({ where: { id: m.workspaceId, parentId: u.workspaceId } });
+        return !!ws;
+      }
+      return false;
+    }
     if (f.scope === "procurement") return can(u, "procurement", "view");
     if (f.scope === "documents") {
       if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;

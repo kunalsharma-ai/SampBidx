@@ -71,8 +71,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async email(tenantId: string, userId: string, to: string, rows: { type: string; params: unknown; link: string | null }[]) {
-    const cfg = await this.smtp.config(tenantId);
-    if (!cfg || cfg.status !== "CONNECTED") return;
+    if (!(await this.smtp.orgChain(tenantId)).some((c) => c.status === "CONNECTED")) return;
     const lines = rows.map((r) => renderNotification(r.type, r.params as Record<string, unknown>));
     const base = process.env.WEB_ORIGIN ?? "http://localhost:3000";
     const r = await this.smtp.send(tenantId, userId, {

@@ -16,6 +16,7 @@ import { OAUTH, OAuthService, type OAuthProvider } from "../smtp/oauth";
 import { FollowUpsService } from "../followups/followups.service";
 import { NotifyService } from "../notifications/notify.service";
 import { WorkflowService } from "../workflows/workflows";
+import { MailEventsService } from "../smtp/events";
 
 /** A message as read from the mailbox, before matching. */
 export interface IncomingMessage { messageId: string; inReplyTo?: string | null; references?: string[]; fromEmail: string; fromName?: string | null; subject: string; text: string; receivedAt: Date; autoReply?: boolean }
@@ -33,7 +34,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Inbox");
   private timer?: NodeJS.Timeout;
   private running = new Set<string>();
-  constructor(private prisma: PrismaService, private oauth: OAuthService, private followups: FollowUpsService, private notify: NotifyService, private workflows: WorkflowService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private oauth: OAuthService, private followups: FollowUpsService, private notify: NotifyService, private workflows: WorkflowService, private audit: AuditService, private mailEvents: MailEventsService) {}
 
   onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -46,7 +47,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   private async client(cfg: MailboxConfig) {
     let auth: { user: string; pass?: string; accessToken?: string };
     if (cfg.authType === "OAUTH2") {
-      const smtp = await this.prisma.smtpConfig.findUnique({ where: { tenantId: cfg.tenantId } });
+      const smtp = await this.prisma.smtpConfig.findFirst({ where: { tenantId: cfg.tenantId, scope: "ORG" }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
       if (!smtp || smtp.authType !== "OAUTH2") throw new Error("Sign in with Google or Microsoft in the e-mail settings first");
       auth = { user: smtp.oauthAccount as string, accessToken: await this.oauth.accessToken(smtp) };
     } else {
@@ -115,12 +116,17 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   /** Stores and matches messages. Safe to run twice: a message id is only ever stored once per organisation. */
   async ingest(tenantId: string, messages: IncomingMessage[]) {
     const counts = { read: messages.length, matched: 0, unmatched: 0, ignored: 0 };
-    const smtp = await this.prisma.smtpConfig.findUnique({ where: { tenantId }, select: { fromEmail: true, oauthAccount: true } });
+    const smtp = await this.prisma.smtpConfig.findFirst({ where: { tenantId, scope: "ORG" }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { fromEmail: true, oauthAccount: true } });
     const own = new Set([smtp?.fromEmail, smtp?.oauthAccount].filter(Boolean).map((x) => String(x).toLowerCase()));
     for (const m of messages) {
       const messageId = norm(m.messageId);
       if (!messageId || (await this.prisma.inboundEmail.findUnique({ where: { tenantId_messageId: { tenantId, messageId } } }))) continue;
       const base = { tenantId, messageId, inReplyTo: m.inReplyTo ? norm(m.inReplyTo) : null, fromEmail: m.fromEmail.toLowerCase(), fromName: m.fromName ?? null, subject: m.subject.slice(0, 500), text: stripQuotedReply(m.text).slice(0, 20_000), receivedAt: m.receivedAt };
+      // A bounce (delivery status notification) for an e-mail SampBidX sent: record it on that e-mail.
+      if (await this.mailEvents.fromBounceMail(tenantId, m)) {
+        await this.prisma.inboundEmail.create({ data: { ...base, status: "IGNORED", note: "Bounce message: the original e-mail is now marked as bounced" } });
+        counts.ignored++; continue;
+      }
       if (own.has(base.fromEmail) || m.autoReply) {
         await this.prisma.inboundEmail.create({ data: { ...base, status: "IGNORED", note: m.autoReply ? "Automatic reply" : "Sent from this organisation's own address" } });
         counts.ignored++; continue;
@@ -201,7 +207,7 @@ export class InboxController {
     const tenantId = u.tenantId as string;
     const [cfg, smtp, counts] = await Promise.all([
       this.prisma.mailboxConfig.findUnique({ where: { tenantId } }),
-      this.prisma.smtpConfig.findUnique({ where: { tenantId }, select: { authType: true, oauthProvider: true, oauthAccount: true, fromEmail: true } }),
+      this.prisma.smtpConfig.findFirst({ where: { tenantId, scope: "ORG" }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { authType: true, oauthProvider: true, oauthAccount: true, fromEmail: true } }),
       this.prisma.inboundEmail.groupBy({ by: ["status"], where: { tenantId }, _count: true }),
     ]);
     const prov = smtp?.authType === "OAUTH2" && smtp.oauthProvider ? OAUTH[smtp.oauthProvider as OAuthProvider] : null;
@@ -215,7 +221,7 @@ export class InboxController {
     const existing = await this.prisma.mailboxConfig.findUnique({ where: { tenantId } });
     let host = b.host?.toLowerCase() ?? "", port = b.port, username = b.username ?? "";
     if (b.authType === "OAUTH2") {
-      const smtp = await this.prisma.smtpConfig.findUnique({ where: { tenantId } });
+      const smtp = await this.prisma.smtpConfig.findFirst({ where: { tenantId, scope: "ORG" }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
       if (!smtp || smtp.authType !== "OAUTH2" || !smtp.oauthAccount) throw new BadRequestException("Sign in with Google or Microsoft in the e-mail settings first");
       const p = OAUTH[smtp.oauthProvider as OAuthProvider];
       host = p.imap.host; port = p.imap.port; username = smtp.oauthAccount;

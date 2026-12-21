@@ -48,7 +48,7 @@ function Forgot() {
         <motion.div key={step} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.25 }}>
           {step === 0 && (
             <form onSubmit={send} noValidate className="space-y-4">
-              <p className="text-sm muted">Enter the email you sign in with. We will send a 6-digit code to confirm it is you.</p>
+              <p className="text-sm muted">Enter the email you sign in with. We will email you a 6-digit code and a reset link. Either one works, once, for 10 minutes.</p>
               <Field label="Email"><div className="relative"><Mail className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></div></Field>
               {err && <Alert>{err}</Alert>}
               <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<MailCheck className="size-4" />}>Send reset code</Button>

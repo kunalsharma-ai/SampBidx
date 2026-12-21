@@ -26,3 +26,4 @@ export * from "./escalation";
 export * from "./pageHelp";
 export * from "./registration";
 export * from "./greeting";
+export * from "./mail";

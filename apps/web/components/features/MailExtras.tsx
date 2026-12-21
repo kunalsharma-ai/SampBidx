@@ -6,72 +6,13 @@ import { post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
-export interface OAuthInfo { redirectUri: string; providers: Record<string, { name: string; console: string; smtp: { host: string }; imap: { host: string } }> }
-export interface SmtpOAuthView { authType?: string; oauthProvider?: string | null; oauthClientId?: string | null; oauthTenant?: string | null; oauthAccount?: string | null; oauthConnectedAt?: string | null; hasClientSecret?: boolean; oauthSignedIn?: boolean; fromName?: string; replyTo?: string | null; status?: string }
-
-/** Gmail / Microsoft 365 sign-in using the organisation's own OAuth app. */
-export function OAuthPanel({ c, info, canConfigure, reload }: { c: SmtpOAuthView | null; info: OAuthInfo; canConfigure: boolean; reload: () => void }) {
-  const toast = useToast();
-  const [f, setF] = useState({ provider: c?.oauthProvider ?? "GOOGLE", clientId: c?.oauthClientId ?? "", clientSecret: "", tenant: c?.oauthTenant ?? "", fromName: c?.fromName ?? "", replyTo: c?.replyTo ?? "" });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const p = info.providers[f.provider];
-  const configured = c?.authType === "OAUTH2" && c.oauthProvider === f.provider && c.hasClientSecret;
-  const run = async (k: string, fn: () => Promise<unknown>) => { setBusy(k); try { await fn(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); } };
-  const save = () => run("save", async () => { await put("/smtp/oauth", { ...f, clientSecret: f.clientSecret || null, tenant: f.tenant || null, replyTo: f.replyTo || null }); setF({ ...f, clientSecret: "" }); reload(); toast({ tone: "ok", text: `Saved. Now sign in with ${p.name}.` }); });
-  const signIn = () => run("go", async () => { const r = await post<{ url: string }>("/smtp/oauth/start"); window.location.href = r.url; });
-  const test = () => run("test", async () => { const r = await post<{ ok: boolean; error?: string }>("/smtp/test-connection"); reload(); toast(r.ok ? { tone: "ok", text: "Connected. Google or Microsoft accepted the sign-in for sending." } : { tone: "bad", text: r.error ?? "Connection failed" }); });
-  return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-      <div className="card p-6">
-        <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><KeyRound className="size-5 text-(--accent)" />Sign in with Google or Microsoft 365</h2>
-        <p className="mb-5 text-sm muted">No mailbox password is stored. Your IT team registers an app with Google or Microsoft once, you enter its client ID and secret here, then the mailbox owner signs in. The same sign-in sends quotations and reads client replies.</p>
-        <div className="mb-5 grid grid-cols-2 gap-2">
-          {Object.entries(info.providers).map(([k, v]) => <button key={k} disabled={!canConfigure} onClick={() => setF({ ...f, provider: k })} className={cx("rounded-(--radius-sm) border px-3 py-3 text-sm font-bold transition hover:border-(--accent)", f.provider === k && "border-(--accent) bg-(--surface-2) text-(--accent) ring-2 ring-(--ring)")}>{v.name}</button>)}
-        </div>
-        <ol className="mb-5 list-decimal space-y-1 ps-5 text-sm">
-          <li>In <b>{p.console}</b>, create an app for SampBidX.</li>
-          <li>Add this redirect address exactly:
-            <div className="mt-1 flex items-center gap-2"><code className="flex-1 truncate rounded bg-(--surface-2) px-2 py-1 text-xs" data-no-translate>{info.redirectUri}</code><Button size="sm" variant="soft" onClick={() => { void navigator.clipboard?.writeText(info.redirectUri); setCopied(true); }}>{copied ? "Copied" : "Copy"}</Button></div></li>
-          <li>{f.provider === "GOOGLE" ? "Allow the Gmail scope (https://mail.google.com/)." : "Add delegated permissions SMTP.Send, IMAP.AccessAsUser.All and offline_access, and make sure SMTP AUTH is allowed for the mailbox."}</li>
-          <li>Copy the client ID and secret below, save, then sign in.</li>
-        </ol>
-        <fieldset disabled={!canConfigure} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Client ID"><Input value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value })} autoComplete="off" /></Field>
-          <Field label="Client secret" hint={configured ? "Stored encrypted. Leave empty to keep it." : "Stored encrypted. It is never shown again."}><Input type="password" value={f.clientSecret} onChange={(e) => setF({ ...f, clientSecret: e.target.value })} autoComplete="new-password" placeholder={configured ? "••••••••" : ""} /></Field>
-          {f.provider === "MICROSOFT" && <Field label="Directory (tenant) ID" hint="Leave empty to allow any work account"><Input value={f.tenant} onChange={(e) => setF({ ...f, tenant: e.target.value })} placeholder="common" /></Field>}
-          <Field label="Sender name"><Input value={f.fromName} onChange={(e) => setF({ ...f, fromName: e.target.value })} /></Field>
-          <Field label="Reply-to email"><Input type="email" value={f.replyTo} onChange={(e) => setF({ ...f, replyTo: e.target.value })} placeholder="Optional" /></Field>
-        </fieldset>
-        {canConfigure && <div className="mt-6 flex flex-wrap gap-2">
-          <Button loading={busy === "save"} disabled={!f.clientId || !f.fromName} onClick={save}>Save app details</Button>
-          <Button variant="soft" icon={<LogIn className="size-4" />} loading={busy === "go"} disabled={!configured} onClick={signIn}>Sign in with {p.name}</Button>
-          <Button variant="soft" icon={<PlugZap className="size-4" />} loading={busy === "test"} disabled={!c?.oauthSignedIn} onClick={test}>Test sending</Button>
-        </div>}
-      </div>
-      <aside className="space-y-4">
-        <div className="card p-5 text-sm">
-          <div className="mb-2 font-bold">Sign-in status</div>
-          {c?.authType === "OAUTH2" && c.oauthSignedIn ? <Badge tone="ok"><CheckCircle2 className="me-1 size-3.5" />Signed in</Badge> : <Badge tone="neutral"><Unplug className="me-1 size-3.5" />Not signed in</Badge>}
-          <dl className="mt-4 space-y-2">
-            <div className="flex justify-between gap-2"><dt className="muted">Mailbox</dt><dd className="truncate font-semibold">{c?.oauthAccount ?? "—"}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="muted">Signed in</dt><dd>{c?.oauthConnectedAt ? timeAgo(c.oauthConnectedAt) : "—"}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="muted">Sending</dt><dd>{c?.authType === "OAUTH2" ? (c.status === "CONNECTED" ? "Tested" : "Not tested yet") : "Uses a password"}</dd></div>
-          </dl>
-        </div>
-        <div className="card p-5 text-xs leading-relaxed muted"><b className="text-(--text)">Security</b><br />The client secret and the refresh token are encrypted with AES-256-GCM and never sent to the browser. Each sign-in link works once and expires after 10 minutes. Sending is shown as connected only after a successful test.</div>
-      </aside>
-    </div>
-  );
-}
-
 interface InboxCfg { enabled: boolean; authType: string; host: string; port: number; username: string; hasPassword: boolean; folder: string; pollMinutes: number; status: string; lastError: string | null; lastTestedAt: string | null; lastPolledAt: string | null; since: string }
 interface InboxResp { config: InboxCfg | null; oauth: { provider: string; name: string; account: string; imap: { host: string; port: number } } | null; counts: Record<string, number> }
 interface Msg { id: string; fromEmail: string; fromName: string | null; subject: string; text: string; receivedAt: string; status: string; matchedBy: string | null; note: string | null; bid: { id: string; ref: string; title: string } | null }
 
 const BY: Record<string, string> = { IN_REPLY_TO: "Reply to the quotation e-mail", REFERENCE: "Same e-mail thread", SUBJECT: "Bid reference in the subject", MANUAL: "Assigned by hand" };
 
-/** Mailbox settings and the queue of replies that could not be matched to a bid. */
+/** IMAP inbox: replies matched to bids. */
 export function InboxPanel() {
   const toast = useToast();
   const { data, mutate } = useApi<InboxResp>("/inbox");

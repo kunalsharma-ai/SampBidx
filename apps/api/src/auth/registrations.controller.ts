@@ -24,7 +24,7 @@ export class ConsoleRegistrationsController {
   async getSettings() {
     const s = await this.account.settings();
     const st = await this.prisma.systemState.findUnique({ where: { id: 1 } });
-    return { ...s, rules: resolveFieldRules(s.fieldRules), fields: REGISTRATION_FIELDS, mailServer: this.mailer.platformConfigured(), greeting: sanitizeGreeting((st?.settings as { greeting?: unknown } | null)?.greeting), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
+    return { ...s, rules: resolveFieldRules(s.fieldRules), fields: REGISTRATION_FIELDS, mailServer: await this.mailer.platformConfigured(), greeting: sanitizeGreeting((st?.settings as { greeting?: unknown } | null)?.greeting), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
   }
 
   @Put("auth-settings")
@@ -82,7 +82,8 @@ export class ConsoleRegistrationsController {
     });
     await this.audit.log(u, "registration.approved", { tenantId: r.tenant.id, entityType: "registration", entityId: id, details: { ref: reg.ref, plan: plan.name, slug: b.slug } });
     const loginUrl = `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`;
-    const mailed = await this.mailer.send({ to: reg.email, subject: "Your SampBidX workspace is ready", text: `Hello ${reg.name},\n\nYour SampBidX Super Workspace for ${r.tenant.name} has been approved.\nSign in at ${loginUrl} with ${reg.email}${reg.passwordHash ? " and the password you chose." : ". Your administrator will share a temporary password with you separately."}\n\nWelcome to SampBidX.` });
+    // Account activation: the new organisation has no mail server yet, so this goes through the platform connection.
+    const mailed = await this.mailer.sendTemplate("ACCOUNT_ACTIVATED", reg.email, { user_name: reg.name, company_name: r.tenant.name, login_url: loginUrl, message: `Sign in with ${reg.email}${reg.passwordHash ? " and the password you chose." : ". Your administrator will share a temporary password with you separately."}` }, { tenantId: null });
     await this.sampguard.enqueue("sampbidx.registration.decided", { registration_ref: reg.ref, registration_id: reg.externalId, decision: "approved", organisation: r.tenant.name });
     await this.sampguard.enqueue("sampbidx.account.created", { user_id: r.user.id, email: r.user.email, name: r.user.name, organisation: r.tenant.name, workspace_level: "super", created_via: "approval" });
     return { client: { id: r.tenant.id, name: r.tenant.name, slug: r.tenant.slug }, emailed: mailed.ok, credentials: r.temporaryPassword ? { loginUrl, username: r.user.email, temporaryPassword: r.temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS } : null };
@@ -140,7 +141,7 @@ export class InvitationsController {
     let emailed = false;
     if (b.send && b.email) {
       const org = (t.branding as { displayName?: string })?.displayName || t.name;
-      const m = await this.mailer.send({ to: b.email, subject: `${u.name} invited you to ${org} on SampBidX`, text: `${u.name} invited you to join ${org} on SampBidX.\n\nCreate your account here: ${r.link}\nInvitation code: ${r.code}\n\nThe invitation expires on ${r.inv.expiresAt.toUTCString()}.` }, { tenantId: t.id, userId: u.id });
+      const m = await this.mailer.sendTemplate("INVITATION", b.email, { inviter_name: u.name, company_name: org, invitation_url: r.link, invitation_code: r.code, expires_on: r.inv.expiresAt.toUTCString() }, { tenantId: t.id, userId: u.id });
       emailed = m.ok;
     }
     return { id: r.inv.id, code: r.code, link: r.link, expiresAt: r.inv.expiresAt, emailed };

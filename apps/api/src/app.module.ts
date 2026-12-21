@@ -48,6 +48,10 @@ import { ChatController } from "./chat/chat.controller";
 import { SmtpService } from "./smtp/smtp.service";
 import { SmtpController, OAuthCallbackController } from "./smtp/smtp.controller";
 import { OAuthService } from "./smtp/oauth";
+import { MailPolicyService } from "./smtp/policy";
+import { MailController } from "./smtp/mail.controller";
+import { MailEventsController, MailEventsService } from "./smtp/events";
+import { ConsoleEmailController } from "./console/console-email.controller";
 import { IntegrationsService } from "./integrations/integrations.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { ProcurementService } from "./procurement/procurement.service";
@@ -63,9 +67,10 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
     ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    MailController, MailEventsController, ConsoleEmailController,
   ],
   providers: [
-    FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

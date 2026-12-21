@@ -45,7 +45,7 @@ export function AreaTrend({ series, labels, height = 200, colors = ["var(--accen
           return (
             <g key={l}>
               <rect x={x - 20} y={0} width={40} height={height} fill="transparent" onMouseEnter={() => setHover(i)} />
-              <text x={x} y={height - 4} textAnchor="middle" fontSize="11" fill="var(--muted)">{l}</text>
+              {(labels.length <= 12 || i % Math.ceil(labels.length / 10) === 0 || i === labels.length - 1) && <text x={x} y={height - 4} textAnchor="middle" fontSize="11" fill="var(--muted)">{l}</text>}
             </g>
           );
         })}
