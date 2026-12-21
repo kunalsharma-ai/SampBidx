@@ -187,7 +187,7 @@ describe("SMTP", () => {
     expect(r.status).toBe(200);
     expect(JSON.stringify(r.body)).not.toContain("S3cret");
     expect(r.body.hasPassword).toBe(true);
-    const row = await prisma.smtpConfig.findUnique({ where: { tenantId } });
+    const row = await prisma.smtpConfig.findFirst({ where: { tenantId } });
     expect(row?.passwordEnc).not.toContain("S3cret");
   });
   it("a failed connection test is reported as an error, never as connected", async () => {
@@ -197,10 +197,14 @@ describe("SMTP", () => {
     const n = await sup.get("/notifications");
     expect(n.body.items.some((x: { category: string }) => x.category === "smtp_failure")).toBe(true);
   });
-  it("composer refuses to pretend: send fails with a logged error", async () => {
+  it("composer refuses to pretend: an unreachable server is never reported as sent; the e-mail waits in the retry queue", async () => {
     const r = await mgr.post("/mail/send").send({ to: ["client@x.example"], subject: "Hi", body: "Hello" });
-    expect(r.status).toBe(400);
-    expect((await prisma.emailLog.findFirst({ where: { tenantId, status: "FAILED" } }))).toBeTruthy();
+    expect(r.status).toBe(201);
+    expect(r.body.queued).toBe(true);
+    const log = await prisma.emailLog.findFirstOrThrow({ where: { id: r.body.id } });
+    expect(log.status).toBe("RETRYING");
+    expect(log.sentAt).toBeNull();
+    expect(log.error).toBeTruthy();
   });
 });
 

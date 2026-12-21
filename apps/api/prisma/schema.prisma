@@ -595,8 +595,23 @@ model ChatMessage {
 }
 
 /// One SMTP configuration per tenant. Password is AES-256-GCM encrypted and never returned.
+/// An outgoing mail connection. Scope decides who owns it:
+/// PLATFORM (Console default for account e-mails, tenantId null), ORG (Super Workspace, shared by every workspace),
+/// WORKSPACE (a Super-managed connection for one Bid Manager or Bid Executive workspace) or USER (a person's own, only when the policy allows it).
 model SmtpConfig {
-  tenantId             String    @id
+  id                   String    @id @default(uuid())
+  tenantId             String?
+  /// PLATFORM, ORG, WORKSPACE or USER
+  scope                String    @default("ORG")
+  workspaceId          String?
+  ownerUserId          String?
+  name                 String    @default("Organisation SMTP")
+  /// The connection used when nothing more specific applies (one per tenant, workspace or person)
+  isDefault            Boolean   @default(false)
+  /// Switched off connections are kept but never used
+  active               Boolean   @default(true)
+  /// Tried in this order when the connection in use cannot be reached. Null: not a fallback.
+  fallbackOrder        Int?
   provider             String    @default("CUSTOM")
   host                 String
   port                 Int
@@ -608,6 +623,12 @@ model SmtpConfig {
   fromName             String
   fromEmail            String
   replyTo              String?
+  defaultCc            String[]  @default([])
+  defaultBcc           String[]  @default([])
+  signatureHtml        String?
+  /// The provider's own sending limits. 0 means not set. SampBidX never sends past them.
+  providerDailyLimit   Int       @default(0)
+  providerPerMinute    Int       @default(0)
   timeoutSec           Int       @default(20)
   /// PASSWORD or OAUTH2 (Gmail / Microsoft 365 sign-in)
   authType             String    @default("PASSWORD")
@@ -621,33 +642,153 @@ model SmtpConfig {
   /// The mailbox that signed in
   oauthAccount         String?
   oauthConnectedAt     DateTime?
-  /// NOT_TESTED, CONNECTED, ERROR, DISCONNECTED
+  /// Delivery event webhook: keyed hash of the secret URL token, and the token itself encrypted so it can be shown again
+  eventTokenHash       String?   @unique
+  eventTokenEnc        String?
+  /// NOT_TESTED (pending verification), CONNECTED, ERROR (connection failed), AUTH_FAILED, DISCONNECTED, SUSPENDED
   status               String    @default("NOT_TESTED")
   lastError            String?
   lastTestedAt         DateTime?
+  createdById          String?
   updatedById          String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
+
+  @@index([tenantId, scope])
+  @@index([ownerUserId])
 }
 
+/// Every e-mail SampBidX sends or holds: drafts, scheduled, queued, retrying, sent, failed and bounced.
+/// SENT means the SMTP server accepted it. DELIVERED, BOUNCED and opens are only recorded from real provider or bounce evidence.
 model EmailLog {
-  id            String   @id @default(uuid())
-  tenantId      String
-  sentById      String
-  to            String[]
-  cc            String[]
-  bcc           String[]
-  subject       String
-  kind          String   @default("COMPOSED")
-  bidId         String?
-  attachmentIds String[]
-  /// SENT or FAILED
-  status        String
-  messageId     String?
-  error         String?
-  createdAt     DateTime @default(now())
+  id             String    @id @default(uuid())
+  /// Null for platform account e-mails (Console, new workspace requests)
+  tenantId       String?
+  workspaceId    String?
+  /// Null for automatic account e-mails
+  sentById       String?
+  to             String[]
+  cc             String[]
+  bcc            String[]
+  subject        String
+  kind           String    @default("COMPOSED")
+  bidId          String?
+  attachmentIds  String[]
+  /// DRAFT, SCHEDULED, QUEUED, SENDING, RETRYING, SENT, DELIVERED, FAILED, BOUNCED, CANCELLED
+  status         String
+  messageId      String?
+  error          String?
+  configId       String?
+  /// ORG, WORKSPACE, USER, PLATFORM or ENV (server environment)
+  configScope    String?
+  provider       String?
+  fromName       String?
+  fromEmail      String?
+  replyTo        String?
+  html           String?
+  text           String?
+  /// Account e-mails (codes, reset links): body kept encrypted only until delivered, never shown in the app
+  bodyEnc        String?
+  /// ORG or PERSONAL: what the sender asked for
+  source         String?
+  templateId     String?
+  signatureHtml  String?
+  scheduledAt    DateTime?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime?
+  lockedUntil    DateTime?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  bouncedAt      DateTime?
+  openedAt       DateTime?
+  /// Provider and bounce events: [{ type, at, detail, source }]
+  events         Json      @default("[]")
+  smtpResponse   String?
+  /// Sent by the composer so a double click or a retried request never sends twice
+  idempotencyKey String?
+  copiedFromId   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
 
+  @@unique([sentById, idempotencyKey])
   @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@index([status, nextAttemptAt])
+  @@index([messageId])
+}
+
+/// The Super Workspace's e-mail rules for its Bid Manager and Bid Executive workspaces.
+model EmailPolicy {
+  tenantId               String    @id
+  /// ORG_ONLY (Super Workspace SMTP only), PERSONAL (own SMTP, organisation SMTP as backup) or CHOOSE (the person chooses)
+  managerMode            String    @default("ORG_ONLY")
+  executiveMode          String    @default("ORG_ONLY")
+  managerCanEdit         Boolean   @default(true)
+  managerCanDelete       Boolean   @default(true)
+  executiveCanEdit       Boolean   @default(true)
+  executiveCanDelete     Boolean   @default(true)
+  /// Lets members see the organisation connection's host and account (never the password)
+  showOrgDetails         Boolean   @default(false)
+  /// { userId: { mode?: "INHERIT"|"ORG_ONLY"|"PERSONAL"|"CHOOSE", suspended?: boolean, dailyLimit?: number } }
+  userOverrides          Json      @default("{}")
+  /// { workspaceId: { suspended?: boolean, dailyLimit?: number } }
+  workspaceOverrides     Json      @default("{}")
+  /// { manager: { compose, schedule, attachments, templates, history }, executive: {...} }
+  features               Json      @default("{}")
+  /// Sending limits. 0 means no limit.
+  dailyLimit             Int       @default(0)
+  monthlyLimit           Int       @default(0)
+  perUserDailyLimit      Int       @default(0)
+  perWorkspaceDailyLimit Int       @default(0)
+  perMinuteLimit         Int       @default(0)
+  maxRecipients          Int       @default(50)
+  maxAttachmentMb        Int       @default(20)
+  maxScheduled           Int       @default(100)
+  suspended              Boolean   @default(false)
+  suspendedUntil         DateTime?
+  suspendReason          String?
+  /// E-mail people when their account signs in from a new device or network
+  loginAlerts            Boolean   @default(true)
+  updatedById            String?
+  updatedAt              DateTime  @updatedAt
+}
+
+/// Account, notification and business e-mail templates with {{placeholders}}.
+model MailTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  /// Built-in template this replaces (FORGOT_PASSWORD, BID_ASSIGNMENT...), or null for a custom one
+  key         String?
+  /// ACCOUNT, RFQ, BIDDING, INTERNAL or GENERAL
+  category    String   @default("GENERAL")
+  name        String
+  subject     String
+  html        String
+  /// ORG (made by the Super Workspace) or USER (a person's own)
+  scope       String   @default("ORG")
+  ownerUserId String?
+  workspaceId String?
+  /// Workspace levels an ORG template is shared with: manager, executive
+  sharedWith  String[] @default([])
+  active      Boolean  @default(true)
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, key])
+}
+
+/// A person's own e-mail preferences.
+model MailUserSettings {
+  userId            String   @id
+  tenantId          String
+  /// ORG or PERSONAL, used when the policy lets the person choose
+  source            String   @default("ORG")
+  signatureHtml     String?
+  replyTo           String?
+  confirmBeforeSend Boolean  @default(true)
+  updatedAt         DateTime @updatedAt
 }
 
 /// Connection to a Sampledge application (SAMPFORCE, SAMPTREK, SAMPCONNECT) for one tenant.
@@ -1562,6 +1703,8 @@ model WorkflowRun {
 model OAuthState {
   id        String   @id
   tenantId  String
+  /// The SMTP connection being signed in
+  configId  String?
   userId    String
   provider  String
   /// smtp

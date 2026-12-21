@@ -52,13 +52,13 @@ export class OAuthService {
   private cache = new Map<string, { token: string; until: number }>();
   constructor(private prisma: PrismaService) {}
 
-  async start(tenantId: string, userId: string) {
-    const cfg = await this.prisma.smtpConfig.findUnique({ where: { tenantId } });
+  async start(configId: string, userId: string) {
+    const cfg = await this.prisma.smtpConfig.findUnique({ where: { id: configId } });
     if (!cfg || cfg.authType !== "OAUTH2" || !cfg.oauthProvider || !cfg.oauthClientId || !cfg.oauthClientSecretEnc) throw new BadRequestException("Save the Google or Microsoft app details first");
     const p = OAUTH[cfg.oauthProvider as OAuthProvider];
     const id = randomBytes(24).toString("base64url");
     await this.prisma.oAuthState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-    await this.prisma.oAuthState.create({ data: { id, tenantId, userId, provider: cfg.oauthProvider, purpose: "smtp", expiresAt: new Date(Date.now() + 10 * 60_000) } });
+    await this.prisma.oAuthState.create({ data: { id, tenantId: cfg.tenantId ?? "", configId: cfg.id, userId, provider: cfg.oauthProvider, purpose: "smtp", expiresAt: new Date(Date.now() + 10 * 60_000) } });
     const q = new URLSearchParams({ client_id: cfg.oauthClientId, redirect_uri: redirectUri(), response_type: "code", scope: p.scope, state: id, ...p.extra, ...(cfg.oauthAccount ? { login_hint: cfg.oauthAccount } : {}) });
     return { url: `${p.authUrl(cfg.oauthTenant || "common")}?${q.toString()}` };
   }
@@ -82,38 +82,38 @@ export class OAuthService {
   async callback(code: string | undefined, state: string | undefined, error?: string) {
     const st = state ? await this.prisma.oAuthState.findUnique({ where: { id: state } }) : null;
     if (st) await this.prisma.oAuthState.delete({ where: { id: st.id } });
-    if (!st || st.expiresAt < new Date()) return { ok: false as const, error: "This sign-in link expired. Start again from SampBidX.", tenantId: st?.tenantId ?? null, userId: st?.userId ?? null };
-    if (error || !code) return { ok: false as const, error: error === "access_denied" ? "Sign-in was cancelled" : `The provider returned: ${error ?? "no code"}`, tenantId: st.tenantId, userId: st.userId };
-    const cfg = await this.prisma.smtpConfig.findUnique({ where: { tenantId: st.tenantId } });
-    if (!cfg || cfg.oauthProvider !== st.provider) return { ok: false as const, error: "The mail settings changed during sign-in. Start again.", tenantId: st.tenantId, userId: st.userId };
+    if (!st || st.expiresAt < new Date()) return { ok: false as const, error: "This sign-in link expired. Start again from SampBidX.", tenantId: st?.tenantId ?? null, userId: st?.userId ?? null, configId: st?.configId ?? null };
+    if (error || !code) return { ok: false as const, error: error === "access_denied" ? "Sign-in was cancelled" : `The provider returned: ${error ?? "no code"}`, tenantId: st.tenantId, userId: st.userId, configId: st.configId };
+    const cfg = st.configId ? await this.prisma.smtpConfig.findUnique({ where: { id: st.configId } }) : null;
+    if (!cfg || cfg.oauthProvider !== st.provider) return { ok: false as const, error: "The mail settings changed during sign-in. Start again.", tenantId: st.tenantId, userId: st.userId, configId: st.configId };
     try {
       const t = await this.token(cfg, { grant_type: "authorization_code", code, redirect_uri: redirectUri() });
       if (!t.refresh_token) throw new Error("No refresh token was returned. Make sure offline access is allowed for the app.");
       const account = emailFromIdToken(t.id_token);
       if (!account) throw new Error("The provider did not say which mailbox signed in");
-      await this.prisma.smtpConfig.update({ where: { tenantId: st.tenantId }, data: {
+      await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: {
         oauthRefreshTokenEnc: encryptSecret(t.refresh_token), oauthAccount: account, oauthConnectedAt: new Date(),
         username: account, fromEmail: cfg.fromEmail || account, status: "NOT_TESTED", lastError: null,
       } });
-      this.cache.set(st.tenantId, { token: t.access_token as string, until: Date.now() + Math.max(60, (t.expires_in ?? 3600) - 120) * 1000 });
-      return { ok: true as const, account, tenantId: st.tenantId, userId: st.userId };
+      this.cache.set(cfg.id, { token: t.access_token as string, until: Date.now() + Math.max(60, (t.expires_in ?? 3600) - 120) * 1000 });
+      return { ok: true as const, account, tenantId: st.tenantId, userId: st.userId, configId: cfg.id };
     } catch (e) {
       this.log.warn(`OAuth sign-in failed for ${st.tenantId}: ${(e as Error).message}`);
-      return { ok: false as const, error: `Sign-in failed: ${(e as Error).message.slice(0, 200)}`, tenantId: st.tenantId, userId: st.userId };
+      return { ok: false as const, error: `Sign-in failed: ${(e as Error).message.slice(0, 200)}`, tenantId: st.tenantId, userId: st.userId, configId: cfg.id };
     }
   }
 
   /** A fresh access token for SMTP or IMAP, refreshed from the stored refresh token. */
   async accessToken(cfg: SmtpConfig): Promise<string> {
     if (!cfg.oauthRefreshTokenEnc || !cfg.oauthAccount) throw new Error(`Sign in with ${OAUTH[cfg.oauthProvider as OAuthProvider]?.name ?? "the provider"} first`);
-    const c = this.cache.get(cfg.tenantId);
+    const c = this.cache.get(cfg.id);
     if (c && c.until > Date.now()) return c.token;
     const t = await this.token(cfg, { grant_type: "refresh_token", refresh_token: decryptSecret(cfg.oauthRefreshTokenEnc), ...(cfg.oauthProvider === "MICROSOFT" ? { scope: OAUTH.MICROSOFT.scope } : {}) });
     // Microsoft may rotate the refresh token.
-    if (t.refresh_token) await this.prisma.smtpConfig.update({ where: { tenantId: cfg.tenantId }, data: { oauthRefreshTokenEnc: encryptSecret(t.refresh_token) } });
-    this.cache.set(cfg.tenantId, { token: t.access_token as string, until: Date.now() + Math.max(60, (t.expires_in ?? 3600) - 120) * 1000 });
+    if (t.refresh_token) await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { oauthRefreshTokenEnc: encryptSecret(t.refresh_token) } });
+    this.cache.set(cfg.id, { token: t.access_token as string, until: Date.now() + Math.max(60, (t.expires_in ?? 3600) - 120) * 1000 });
     return t.access_token as string;
   }
 
-  forget(tenantId: string) { this.cache.delete(tenantId); }
+  forget(configId: string) { this.cache.delete(configId); }
 }

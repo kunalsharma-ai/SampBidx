@@ -33,12 +33,41 @@ function wrongCode(code: string, secret: string, log: Logger): string {
 }
 
 export { hashPassword } from "../common/users";
+import { SystemMailer } from "./mailer";
+
+/** "Chrome on Windows" from a user agent string. */
+export function describeAgent(ua?: string | null) {
+  if (!ua) return "Unknown device";
+  const b = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : ua.split(/[\s/]/)[0].slice(0, 40);
+  const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${b} on ${os}` : b;
+}
 import { hashPassword } from "../common/users";
 
 @Injectable()
 export class AuthService {
   private log = new Logger("Auth");
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private mailer: SystemMailer) {}
+
+  /**
+   * Login security notification: an account that has signed in before now signs in from a browser and network
+   * combination it has never used. The first sign-in of an account never alerts. The Super Workspace can switch alerts off.
+   */
+  private async loginAlert(user: { id: string; email: string; tenantId: string | null }, ip?: string, userAgent?: string) {
+    const earlier = await this.prisma.loginEvent.findMany({ where: { userId: user.id, success: true }, orderBy: { at: "desc" }, take: 200, select: { ip: true, userAgent: true } });
+    if (earlier.length < 2) return; // the event just written is the first one
+    if (earlier.slice(1).some((e) => e.ip === (ip ?? null) && e.userAgent === (userAgent ?? null))) return;
+    if (user.tenantId) {
+      const p = await this.prisma.emailPolicy.findUnique({ where: { tenantId: user.tenantId } });
+      if (p && !p.loginAlerts) return;
+    }
+    const u = await this.prisma.user.findUnique({ where: { id: user.id } });
+    const origin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+    await this.mailer.sendTemplate("LOGIN_ALERT", user.email, {
+      user_name: u?.name ?? user.email, sign_in_time: new Date().toUTCString(), ip_address: ip ?? "unknown", device: describeAgent(userAgent),
+      reset_password_url: `${origin}/forgot-password?ws=${u?.isPlatform ? "console" : "super"}`,
+    }, { tenantId: user.tenantId, userId: user.id, queue: true }).catch((e) => this.log.warn(`Login alert not queued: ${String(e)}`));
+  }
 
   /** Issues a new temporary password for the owner. Only reachable from the server command line. */
   async resetOwnerPassword(): Promise<{ email: string; password: string }> {
@@ -82,6 +111,7 @@ export class AuthService {
     });
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: stage === "FULL" ? new Date() : undefined } });
     await this.prisma.loginEvent.create({ data: { email: user.email, userId: user.id, console: o.console, success: true, reason: `${o.method}:${stage}`, ip: o.ip, userAgent: o.userAgent } });
+    await this.loginAlert(user, o.ip, o.userAgent);
     await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.login", { ip: o.ip, details: { stage, console: o.console, method: o.method, remember } });
     return { token, stage, remember, maxAgeMs: hours * 3600_000 };
   }
@@ -148,6 +178,8 @@ export class AuthService {
       this.prisma.session.update({ where: { id: u.sessionId }, data: { stage } }),
     ]);
     await this.audit.log(u, "auth.password_changed");
+    // Password change confirmation. A first password that replaces a temporary one is not a change the person needs warning about.
+    if (!user.mustChangePassword) await this.mailer.sendTemplate("PASSWORD_CHANGED", user.email, { user_name: user.name, sign_in_time: new Date().toUTCString(), login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}${user.isPlatform ? "/console/login" : "/login"}` }, { tenantId: user.tenantId, userId: user.id, queue: true }).catch(() => undefined);
     return { stage };
   }
 

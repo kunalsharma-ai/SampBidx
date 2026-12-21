@@ -105,7 +105,7 @@ export class ConsoleExtrasController {
   async integrations(@Query("tenantId") tenantId?: string) {
     const tenants = await this.prisma.tenant.findMany({ where: tenantId ? { id: tenantId } : {}, include: { plan: true }, orderBy: { name: "asc" } });
     const conns = await this.prisma.integrationConnection.findMany({ where: { tenantId: { in: tenants.map((t) => t.id) } } });
-    const smtp = await this.prisma.smtpConfig.findMany({ where: { tenantId: { in: tenants.map((t) => t.id) } }, select: { tenantId: true, status: true, provider: true, lastTestedAt: true, lastError: true } });
+    const smtp = await this.prisma.smtpConfig.findMany({ where: { tenantId: { in: tenants.map((t) => t.id) }, scope: "ORG" }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { tenantId: true, status: true, provider: true, lastTestedAt: true, lastError: true } });
     const since = new Date(Date.now() - 7 * 86400_000);
     const failures = await this.prisma.integrationLog.groupBy({ by: ["tenantId", "provider"], where: { status: "FAILED", createdAt: { gte: since } }, _count: true });
     const fail = new Map(failures.map((f) => [`${f.tenantId}:${f.provider}`, f._count]));

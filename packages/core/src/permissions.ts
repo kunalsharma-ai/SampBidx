@@ -83,6 +83,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("support_chat", "communication", "Help and Support", "Support tickets and chat between the Super Workspace and the SampBidX Console.", "shield", ["super"], "full"),
   f("workspace_chat", "communication", "Workspace Chat", "Direct, group and bid conversations between Super, Manager and Executive workspaces.", "send", ALL, "full"),
   f("smtp", "communication", "Email and SMTP", "Connect your outgoing mail server and send email from SampBidX.", "mail", ALL, "full"),
+  f("smtp_personal", "communication", "Personal SMTP Connections", "Lets the Super Workspace allow Bid Managers and Bid Executives to connect their own mail servers.", "mail-plus", ["super"], "full", ["smtp"]),
+  f("email_analytics", "communication", "Email Analytics", "Delivery, failure, bounce and usage reports for every workspace, user and provider.", "bar-chart-3", ["super"], "view", ["smtp"]),
   f("sampforce", "integrations", "SAMPFORCE", "Receive RFQs, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
   f("samptrek", "integrations", "SAMPTREK", "Send won bids to SAMPTREK and track project progress, payments and closure.", "trending-up", ALL, "full"),
   f("sampconnect", "integrations", "SAMPCONNECT", "Open chats and calls in SAMPCONNECT from bids, clients and projects.", "users", ALL, "full"),
@@ -188,7 +190,7 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
   const allocated = new Set(tenantAllocation);
   const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view" };
-  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", smtp: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view" };
   const d = level === "manager" ? managerDefaults : execDefaults;
   const out: WorkspaceGrants = {};
   for (const feat of catalog) {

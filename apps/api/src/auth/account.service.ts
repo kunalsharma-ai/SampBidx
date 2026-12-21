@@ -10,7 +10,7 @@ import { NotifyService } from "../notifications/notify.service";
 import { hashPassword } from "../common/users";
 import { invitationCode, keyedHash, newToken, numericCode, sha256 } from "../common/crypto";
 import { AuthService } from "./auth.service";
-import { SystemMailer, codeMail } from "./mailer";
+import { SystemMailer } from "./mailer";
 import { SampGuardService } from "../sampguard/sampguard.service";
 
 type Purpose = "LOGIN" | "RESET" | "SIGNUP";
@@ -82,15 +82,31 @@ export class AccountService {
     if (purpose === "LOGIN" && !st.otpLogin) throw new ForbiddenException("Sign-in with an email code is switched off");
     const user = await this.eligibleUser(email, purpose === "RESET" && !!o.allowConsole);
     if (user && (await this.mailer.canDeliver(user.tenantId))) {
-      const r = await this.issueCode(purpose, email, ip, { userId: user.id }, (code) => {
-        const m = purpose === "LOGIN"
-          ? codeMail(code, "Your sign-in code", "Use this code to sign in to SampBidX.", OTP_TTL_MINUTES)
-          : codeMail(code, "Reset your password", "Use this code to confirm it is you and choose a new SampBidX password.", OTP_TTL_MINUTES);
-        return this.mailer.send({ to: email, subject: purpose === "LOGIN" ? `${code} is your SampBidX sign-in code` : "Your SampBidX password reset code", ...m }, { tenantId: user.tenantId, userId: user.id });
+      const r = await this.issueCode(purpose, email, ip, { userId: user.id }, async (code) => {
+        if (purpose === "LOGIN") return this.mailer.sendTemplate("OTP_LOGIN", email, { user_name: user.name, verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: user.tenantId, userId: user.id });
+        // Password reset: the e-mail carries both the code and a single-use link. Using either one retires the other.
+        const link = await this.resetLink(user, ip);
+        return this.mailer.sendTemplate("FORGOT_PASSWORD", email, { user_name: user.name, verification_code: code, reset_password_url: link, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: user.tenantId, userId: user.id });
       });
       await this.audit.log({ id: user.id, email, tenantId: user.tenantId }, purpose === "LOGIN" ? "auth.otp_requested" : "auth.reset_requested", { ip, details: { sent: r.sent, reason: r.reason } });
     }
-    return { message: GENERIC, resendInSeconds: OTP_RESEND_SECONDS, expiresInMinutes: OTP_TTL_MINUTES, deliveryAvailable: this.mailer.platformConfigured() };
+    return { message: GENERIC, resendInSeconds: OTP_RESEND_SECONDS, expiresInMinutes: OTP_TTL_MINUTES, deliveryAvailable: await this.mailer.platformConfigured() };
+  }
+
+  /** A single-use, time-limited reset link. Only a hash of the token is stored; a newer link retires the older ones. */
+  private async resetLink(user: { id: string; email: string; isPlatform: boolean; tenantRole: string; workspaceId: string | null }, ip?: string) {
+    await this.prisma.authCode.updateMany({ where: { email: user.email, purpose: "RESET_LINK", consumedAt: null }, data: { consumedAt: new Date() } });
+    const token = newToken();
+    await this.prisma.authCode.create({ data: { email: user.email, purpose: "RESET_LINK", codeHash: sha256(token), userId: user.id, ip, expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000) } });
+    const ws = user.isPlatform ? "console" : user.tenantRole === "SUPER_ADMIN" ? "super" : (await this.prisma.workspace.findUnique({ where: { id: user.workspaceId ?? "" } }))?.type === "EXECUTIVE" ? "executive" : "manager";
+    return `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/reset-password?ws=${ws}&token=${encodeURIComponent(token)}`;
+  }
+
+  /** Checks a reset link without using it, so the page can say straight away when it has expired. */
+  async checkResetLink(token: string) {
+    const row = await this.prisma.authCode.findFirst({ where: { purpose: "RESET_LINK", codeHash: sha256(token), consumedAt: null } });
+    if (!row || row.expiresAt < new Date()) return { valid: false as const };
+    return { valid: true as const, email: row.email.replace(/^(.).*?(.)?@/, (_, a: string, b?: string) => `${a}•••${b ?? ""}@`), expiresAt: row.expiresAt };
   }
 
   async verifyLoginCode(emailIn: string, code: string, remember: boolean, ip?: string, userAgent?: string) {
@@ -116,7 +132,7 @@ export class AccountService {
   }
 
   async completeReset(token: string, newPassword: string, ip?: string) {
-    const grant = await this.prisma.authCode.findFirst({ where: { purpose: "RESET_GRANT", codeHash: sha256(token), consumedAt: null } });
+    const grant = await this.prisma.authCode.findFirst({ where: { purpose: { in: ["RESET_GRANT", "RESET_LINK"] }, codeHash: sha256(token), consumedAt: null } });
     if (!grant || grant.expiresAt < new Date() || !grant.userId) throw new UnauthorizedException("This reset link has expired. Start again from Forgot password.");
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: grant.userId } });
     const problems = passwordProblems(newPassword, undefined, [user.email.split("@")[0], ...user.name.split(/\s+/)]);
@@ -124,10 +140,11 @@ export class AccountService {
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword), mustChangePassword: false, tempPasswordExpiresAt: null, passwordChangedAt: new Date(), failedLogins: 0, lockedUntil: null, emailVerifiedAt: user.emailVerifiedAt ?? new Date() } }),
       this.prisma.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
-      this.prisma.authCode.update({ where: { id: grant.id }, data: { consumedAt: new Date() } }),
+      // Every outstanding code, link and grant for this account stops working.
+      this.prisma.authCode.updateMany({ where: { userId: user.id, purpose: { in: ["RESET", "RESET_LINK", "RESET_GRANT"] }, consumedAt: null }, data: { consumedAt: new Date() } }),
     ]);
-    await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.password_reset_by_email", { ip });
-    await this.mailer.send({ to: user.email, subject: "Your SampBidX password was changed", text: "Your SampBidX password was just changed and every signed-in device was signed out. If this was not you, contact your administrator straight away." }, { tenantId: user.tenantId, userId: user.id });
+    await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.password_reset_by_email", { ip, details: { via: grant.purpose === "RESET_LINK" ? "link" : "code" } });
+    await this.mailer.sendTemplate("PASSWORD_CHANGED", user.email, { user_name: user.name, sign_in_time: new Date().toUTCString(), login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}${user.isPlatform ? "/console/login" : "/login"}` }, { tenantId: user.tenantId, userId: user.id });
     return { ok: true };
   }
 
@@ -175,7 +192,7 @@ export class AccountService {
         rules: await this.rulesFor(f.tenant.id), publicSignup: st.publicSignup, emailDelivery: await this.mailer.canDeliver(f.tenant.id),
       };
     }
-    return { invitation: null, rules: await this.rulesFor(null), publicSignup: st.publicSignup, emailDelivery: this.mailer.platformConfigured() };
+    return { invitation: null, rules: await this.rulesFor(null), publicSignup: st.publicSignup, emailDelivery: await this.mailer.platformConfigured() };
   }
 
   async startSignup(body: { level: SignupLevel; invitationCode?: string; values: Record<string, string | boolean>; password: string; confirmPassword: string }, ip?: string) {
@@ -208,7 +225,7 @@ export class AccountService {
     if (pending) throw new ConflictException({ message: `A request for this email is already waiting for approval (${pending.ref}).`, fields: [{ path: "email", message: "Request already pending" }] });
 
     const tenantId = invitation?.tenant.id ?? null;
-    const route = invitation ? await this.mailer.canDeliver(tenantId) : this.mailer.platformConfigured();
+    const route = invitation ? await this.mailer.canDeliver(tenantId) : await this.mailer.platformConfigured();
     if (!route) throw new ServiceUnavailableException("We cannot send the verification code because e-mail is not set up yet. Ask your administrator to connect a mail server, or try again later.");
 
     // Replace an earlier unverified attempt for the same email.
@@ -224,7 +241,7 @@ export class AccountService {
       },
     });
     const r = await this.issueCode("SIGNUP", email, ip, { registrationId: reg.id }, (code) =>
-      this.mailer.send({ to: email, subject: `${code} is your SampBidX verification code`, ...codeMail(code, "Verify your email", "Enter this code to confirm your email address and finish creating your SampBidX account.", OTP_TTL_MINUTES) }, { tenantId, userId: invitation?.inv.createdById }));
+      this.mailer.sendTemplate("EMAIL_VERIFICATION", email, { verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId }));
     if (!r.sent && r.reason === "delivery") throw new ServiceUnavailableException(`We could not send the verification code: ${r.error}`);
     return { registrationId: reg.id, ref: reg.ref, email, level, expiresInMinutes: OTP_TTL_MINUTES, resendInSeconds: OTP_RESEND_SECONDS, needsApproval: !invitation };
   }
@@ -232,9 +249,8 @@ export class AccountService {
   async resendSignupCode(registrationId: string, ip?: string) {
     const reg = await this.prisma.registration.findUnique({ where: { id: registrationId } });
     if (!reg || reg.status !== "PENDING_VERIFICATION") throw new NotFoundException("This sign-up has already finished or expired. Start again.");
-    const inv = reg.invitationId ? await this.prisma.invitation.findUnique({ where: { id: reg.invitationId } }) : null;
     const r = await this.issueCode("SIGNUP", reg.email, ip, { registrationId: reg.id }, (code) =>
-      this.mailer.send({ to: reg.email, subject: `${code} is your SampBidX verification code`, ...codeMail(code, "Verify your email", "Enter this code to confirm your email address and finish creating your SampBidX account.", OTP_TTL_MINUTES) }, { tenantId: reg.tenantId, userId: inv?.createdById }));
+      this.mailer.sendTemplate("EMAIL_VERIFICATION", reg.email, { verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: reg.tenantId }));
     if (r.reason === "too_soon") throw new HttpException({ message: `Please wait ${OTP_RESEND_SECONDS} seconds before asking for another code.` }, HttpStatus.TOO_MANY_REQUESTS);
     if (r.reason === "hourly_limit") throw new HttpException({ message: "Too many codes requested. Try again in an hour." }, HttpStatus.TOO_MANY_REQUESTS);
     if (!r.sent) throw new ServiceUnavailableException(`We could not send the code: ${r.error}`);
@@ -252,6 +268,7 @@ export class AccountService {
       const owners = await this.prisma.user.findMany({ where: { isPlatform: true, status: "ACTIVE" }, select: { id: true } });
       await this.notify.send(owners.map((o) => o.id), { tenantId: null, category: "announcement", type: "account.signup", params: { company: upd.companyName ?? upd.name, ref: upd.ref }, link: "/console/registrations" });
       await this.audit.log(null, "registration.verified", { tenantId: null, entityType: "registration", entityId: reg.id, ip, details: { ref: reg.ref, level: reg.requestedLevel } });
+      await this.mailer.sendTemplate("REGISTRATION_RECEIVED", upd.email, { user_name: upd.name, company_name: upd.companyName ?? upd.name, reference: upd.ref }, { tenantId: null });
       await this.sampguard.enqueue("sampbidx.registration.created", { registration_ref: upd.ref, email: upd.email, name: upd.name, company_name: upd.companyName, country: upd.country, requested_workspace: upd.requestedLevel, status: "pending_approval" });
       return { status: "PENDING_APPROVAL" as const, ref: upd.ref };
     }
@@ -280,6 +297,7 @@ export class AccountService {
     await this.audit.log({ id: user.id, email: user.email, tenantId: tenant.id }, "user.joined_by_invitation", { entityType: "user", entityId: user.id, ip, details: { invitationId: inv.id, level: inv.level, workspaceId: inv.workspaceId } });
     const ws = inv.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: inv.workspaceId } }) : null;
     await this.notify.send([inv.createdById], { tenantId: tenant.id, category: "announcement", type: "account.joined", params: { name: user.name, workspace: ws?.name ?? "Super Workspace" }, link: "/super/people" });
+    await this.mailer.sendTemplate("WELCOME", user.email, { user_name: user.name, workspace_name: ws?.name ?? "Super Workspace" }, { tenantId: tenant.id, userId: user.id });
     await this.sampguard.enqueue("sampbidx.account.created", { user_id: user.id, email: user.email, name: user.name, organisation: tenant.name, workspace_level: inv.level, created_via: "invitation" });
     const s = await this.auth.issueSession(user, { method: "OTP", remember, ip, userAgent, console: false });
     return { status: "ACTIVE" as const, ...s };
