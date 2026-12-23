@@ -116,7 +116,7 @@ function Overview({ i }: { i: Integration }) {
         <h3 className="font-semibold">Connection</h3>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <dt className="text-[var(--muted)]">Status</dt><dd><IntegrationStatusBadge s={i.status} /></dd>
-          <dt className="text-[var(--muted)]">Last successful test</dt><dd>{fmtDateTime(i.lastTestedAt)}</dd>
+          <dt className="text-[var(--muted)]">Last test</dt><dd>{fmtDateTime(i.lastTestedAt)}</dd>
           <dt className="text-[var(--muted)]">Last sync</dt><dd>{fmtDateTime(i.lastSyncAt)}</dd>
           {i.config && <><dt className="text-[var(--muted)]">Base URL</dt><dd className="break-all">{i.config.baseUrl}</dd></>}
           {i.health && <>

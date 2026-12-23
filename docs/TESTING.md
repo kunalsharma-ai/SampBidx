@@ -40,6 +40,7 @@ After both were combined, a production build was driven in Chromium with a fresh
 - Pasted e-mail to Won between a Bid Manager and a Bid Executive, including reserved editing, approval and submission.
 - A signed form delivery to approved client, then the client's window (registered address and history) and a new RFQ for that client.
 - Chat, support, client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
+- Fifteen main screens in dark mode, checked by eye and for text contrast.
 - Databases filled by the previous version were upgraded with both migrations: no rows lost and no schema drift. A backup was created and restored.
 
 ### SAMPCONNECT (23 December 2026)

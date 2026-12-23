@@ -929,7 +929,6 @@
 "Last name *": "उपनाम *",
 "Last sign-in": "अंतिम साइन-इन",
 "Last successful sync": "अंतिम सफल सिंक",
-"Last successful test": "अंतिम सफल परीक्षण",
 "Last sync": "अंतिम सिंक",
 "Last sync:": "अंतिम सिंक:",
 "Last test:": "अंतिम परीक्षण:",
@@ -2879,5 +2878,6 @@
 "Each event must carry a valid Sampledge-Signature. Events older than 5 minutes are rejected and repeated ones are ignored. The text of a message is never stored here.": "हर इवेंट में मान्य Sampledge-Signature होना चाहिए। 5 मिनट से पुराने इवेंट अस्वीकार होते हैं और दोहराए गए अनदेखे किए जाते हैं। संदेश का टेक्स्ट यहाँ कभी सहेजा नहीं जाता।",
 "Open the SAMPCONNECT chat of a bid, RFQ or client, already signed in.": "किसी बिड, RFQ या क्लाइंट की SAMPCONNECT चैट साइन इन के साथ खोलें।",
 "Names and emails of your people, Bid, RFQ and client titles with a link back": "आपके लोगों के नाम और ईमेल, बिड, RFQ और क्लाइंट के शीर्षक, वापसी लिंक के साथ",
-"Chat of the record, New message notices, without the text": "रिकॉर्ड की चैट, नए संदेशों की सूचना, बिना टेक्स्ट के"
+"Chat of the record, New message notices, without the text": "रिकॉर्ड की चैट, नए संदेशों की सूचना, बिना टेक्स्ट के",
+"Last test": "पिछला परीक्षण"
 }

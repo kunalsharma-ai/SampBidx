@@ -929,7 +929,6 @@
 "Last name *": "اسم العائلة *",
 "Last sign-in": "آخر تسجيل دخول",
 "Last successful sync": "آخر مزامنة ناجحة",
-"Last successful test": "آخر اختبار ناجح",
 "Last sync": "آخر مزامنة",
 "Last sync:": "آخر مزامنة:",
 "Last test:": "آخر اختبار:",
@@ -2879,5 +2878,6 @@
 "Each event must carry a valid Sampledge-Signature. Events older than 5 minutes are rejected and repeated ones are ignored. The text of a message is never stored here.": "يجب أن يحمل كل حدث توقيع Sampledge-Signature صالحًا. تُرفض الأحداث الأقدم من 5 دقائق ويُتجاهل المكرر منها. لا يُخزَّن نص الرسالة هنا أبدًا.",
 "Open the SAMPCONNECT chat of a bid, RFQ or client, already signed in.": "فتح محادثة SAMPCONNECT لعرض أو طلب عرض سعر أو عميل وأنت مسجل الدخول.",
 "Names and emails of your people, Bid, RFQ and client titles with a link back": "أسماء فريقك وعناوين بريدهم، عناوين العروض والطلبات والعملاء مع رابط للعودة",
-"Chat of the record, New message notices, without the text": "محادثة السجل، إشعارات بالرسائل الجديدة دون النص"
+"Chat of the record, New message notices, without the text": "محادثة السجل، إشعارات بالرسائل الجديدة دون النص",
+"Last test": "آخر اختبار"
 }
