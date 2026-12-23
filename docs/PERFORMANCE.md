@@ -56,4 +56,4 @@ One desk with 20,031 RFQs on a small test machine, one user at a time, median of
 | Analytics, this quarter | 202 ms | 121 ms |
 | Workload | 192 ms | not available |
 
-Lists are paged and filtered in the database, which has indexes for owner, stage, workspace and deadline.
+Lists are paged and filtered in the database, which has indexes for stage, owner, received date and deadline.
