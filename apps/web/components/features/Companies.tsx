@@ -5,6 +5,7 @@ import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
 import { Archive, Building2, Plus, Search, Trash2, Truck, History } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { SampConnectButton } from "@/components/features/SampConnect";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { fmtDate, fmtMoney } from "@/lib/format";
@@ -113,7 +114,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
   const toast = useToast();
   return (
     <Modal open onClose={onClose} wide title={c ? <span className="flex items-center gap-2">{c.name}<Badge>{c.code}</Badge></span> : "Loading"}
-      footer={c && canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "full") ? <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button> : undefined}>
+      footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}{canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "full") && <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button>}</>}>
       {!c ? <Skeleton className="h-60" /> : (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">

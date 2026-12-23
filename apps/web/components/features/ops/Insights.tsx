@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, BarChart3, Download, History, ThumbsDown, TrendingDown, TrendingUp, Truck } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, StatusBadge, Tabs } from "@/components/ui";
+import { SampConnectButton } from "@/components/features/SampConnect";
 import { AreaTrend, HBars, Sparkline } from "@/components/charts";
 import { Panel } from "@/components/features/DashboardBits";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -82,7 +83,7 @@ export function ClientHistory({ base, id }: { base: string; id: string }) {
   return (
     <div>
       <Link href={`${base}/clients`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Clients</Link>
-      <PageHeader title={<span data-no-translate>{c.name}</span>} subtitle={[c.industry, c.country && countryNames([c.country])].filter(Boolean).join(" · ") || "Client history"} />
+      <PageHeader title={<span data-no-translate>{c.name}</span>} subtitle={[c.industry, c.country && countryNames([c.country])].filter(Boolean).join(" · ") || "Client history"} actions={<SampConnectButton type="client" id={id} />} />
       {d.limited && <p className="mb-4 rounded-xl bg-(--surface-2) px-4 py-2 text-xs muted">Counts cover the whole organisation. The lists show only the RFQs and bids you can open.</p>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><Metric label="RFQs" value={t.rfqs} /><Metric label="Bids" value={t.bids} tone="#6366f1" /><Metric label="Won / lost" text={`${t.won} / ${t.lost}`} tone="#16a34a" /><Metric label="Win rate" text={t.winRate === null ? "–" : `${t.winRate}%`} sub={t.winRate === null ? "No decisions yet" : undefined} tone="#0d9488" />{t.quotedValue !== null && <><Metric label="Total quoted value" text={fmtMoney(t.quotedValue, d.base)} tone="#2563eb" /><Metric label="Total won value" text={fmtMoney(t.wonValue, d.base)} tone="#16a34a" /></>}</div>
       <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "rfqs", label: `RFQs (${d.rfqs.length})` }, { key: "bids", label: `Bids (${d.bids.length})` }, ...(d.rates.length ? [{ key: "rates" as const, label: "Past prices" }] : []), { key: "talk", label: "Discussions and follow-ups" }]} /></div>

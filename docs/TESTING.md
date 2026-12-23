@@ -2,8 +2,8 @@
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 123 passed (23 December 2026) |
-| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 292 passed (23 December 2026) |
+| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 126 passed (23 December 2026) |
+| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 315 passed (23 December 2026) |
 | Type checks for API and web | `pnpm typecheck` | Clean |
 | Web production build | `pnpm --filter @sampbidx/web build` | Clean |
 
@@ -41,6 +41,10 @@ After both were combined, a production build was driven in Chromium with a fresh
 - A signed form delivery to approved client, then the client's window (registered address and history) and a new RFQ for that client.
 - Chat, support, client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
 - Databases filled by the previous version were upgraded with both migrations: no rows lost and no schema drift. A backup was created and restored.
+
+### SAMPCONNECT (23 December 2026)
+
+`apps/api/test/sampconnect.e2e.test.ts` (23 tests) runs against a stand-in that answers like SAMPCONNECT's module API. The same flow was then driven in Chromium against the real SAMPCONNECT application (its `main` at 268710e, started locally with MongoDB and Redis, unchanged except that the web build skipped type checking, which fails there): wrong key, a key of another module, connecting, confirming private channels, user sync, opening bid, RFQ and client chats already signed in, a message logged without its text, refusal without record access or without an account, privacy for other members, the link back, and a replaced key. Not tested: a live SAMPCONNECT installation over HTTPS.
 
 ## Onboarding Hub
 

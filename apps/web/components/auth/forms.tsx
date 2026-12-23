@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Check, Eye, EyeOff, Lock, X } from "lucide-react";
 import { passwordProblems } from "@sampbidx/core";
 import { api, put } from "@/lib/api";
-import { homeFor } from "@/lib/routing";
+import { homeFor, takeTarget } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import type { Me } from "@/lib/types";
 import { readAuthAppearance, type AuthVariant } from "./AuthShell";
@@ -109,7 +109,7 @@ export async function finishSignIn(stage: string, isConsole: boolean, push: (hre
     await put("/auth/preferences", { ...me.preferences, theme: a.theme, colorMode: a.colorMode }).catch(() => undefined);
   }
   if (me.level !== "console") rememberWorkspace(me.level);
-  push(homeFor(me.level));
+  push((me.level !== "console" && takeTarget()) || homeFor(me.level));
 }
 
 /** Remembered workspace style, read after hydration so server and browser render the same first frame. */

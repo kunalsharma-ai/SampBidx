@@ -40,7 +40,7 @@ node apps/api/dist/main.js        # API
 pnpm --filter @sampbidx/web start  # web
 ```
 
-Back up the database before upgrading an existing installation (Console > Backups, or `pnpm --filter @sampbidx/api backup create`) and stop the API while the migrations run. Two run in this order, and neither deletes records: `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs, and `20261223170000_onboarding_hub` moves existing onboarding records into the Hub. No new environment variables are needed.
+Back up the database before upgrading an existing installation (Console > Backups, or `pnpm --filter @sampbidx/api backup create`) and stop the API while the migrations run. Three run in this order, and none deletes records: `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs, `20261223170000_onboarding_hub` moves existing onboarding records into the Hub, and `20261223200000_sampconnect` adds the list of linked SAMPCONNECT users and asks for a new connection test if SAMPCONNECT was connected before. No new environment variables are needed.
 
 There is no down migration. To go back, restore the backup into a new database (see [DISASTER-RECOVERY.md](DISASTER-RECOVERY.md)) and start the previous version against it.
 

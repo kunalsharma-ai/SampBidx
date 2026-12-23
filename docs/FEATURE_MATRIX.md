@@ -40,7 +40,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Rate card intelligence | Built | See round 3 |
 | Vendor procurement (sanitised RFQs to vendors, quote comparison) | Built | See round 3 |
 | Quotation email through the client's SMTP server | Built | Follow-up sequences built in round 3 |
-| Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built, awaiting partner APIs | Shows Connected only after a real authenticated test |
+| Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built; SAMPFORCE awaits a key, SAMPTREK awaits its API | Shows Connected only after a real authenticated test |
 | File and document storage | Built | Chat, support, onboarding, email, procurement, portal and contract files; 8 MB per file, stored in the database |
 
 ## Round 2 (December 2026)
@@ -55,7 +55,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Universal SMTP and email (round 9): organisation, workspace, personal and platform connections; default and backup order with automatic fallback; Super Workspace policy (organisation only / own SMTP / choose, edit and delete rights, features per level, per-person and per-workspace overrides, pauses); quotas and provider limits; queue with retries and duplicate-send protection; rich composer with attachments, inline images, templates with checked placeholders, signatures, drafts and scheduling; history and delivery logs with retry, resend, duplicate, cancel; template library; analytics; Console module, plan entitlements, platform rules and platform connection; single-use reset links | Built | See docs/EMAIL.md. Passwords AES-256-GCM, never returned. "Accepted" = SMTP accepted; delivered, bounced and opened only from provider webhooks or bounce messages. Gmail and Microsoft 365 can use OAuth with the organisation's own app |
 | SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
 | SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
-| SAMPCONNECT: chat and call links, user sync | Built, awaiting SAMPCONNECT API | |
+| SAMPCONNECT: one chat per bid, RFQ and client opened already signed in; user links by email; signed notices of new messages without the text | Built on the API SAMPCONNECT has; run against its real code locally, not yet against a live installation | Call links, account creation and chats without a record are not possible without changes in SAMPCONNECT. See docs/integrations/SAMPCONNECT-SETUP.md |
 | Onboarding Hub for clients and vendors: dashboard, new submissions, lists, profile, documents with versions, status board, duplicates, merge, history, Excel and CSV export | Built | Tax and bank details encrypted and masked; revealing them needs full access and is audited. Files are checked by content; there is no virus scanner |
 | Add to Clients or Vendors from an approved record | Built | Through the same service as the Clients page; links an existing company instead of adding it twice. Creates no workspace and no user |
 | Onboarding intake: connected forms with a signature or token, delivery log with retries, field and document mapping, scheduled pull, JSON import, add by hand, SampBidX's own form and share link | Built, live portal not connected | Tested with signed samples. The portal still needs its second-copy change; see docs/ONBOARDING-INTEGRATION.md |
@@ -166,7 +166,7 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 67 Storage and performance | Done | |
 | 68 Notifications and escalation | Done | Escalation rules (5 triggers, audiences, priority, once per record) and quiet hours per person with urgent override |
 | 69 Workflow builder | Done | |
-| 70 Sampledge ecosystem | Waiting | SAMPCONNECT, Supply360 and SampleAudience need partner APIs |
+| 70 Sampledge ecosystem | Partly | SAMPCONNECT is connected; Supply360 and SampleAudience need partner APIs |
 | 71 Security architecture | Done | See docs/SECURITY.md |
 | 72 Backup and disaster recovery | Done | Encrypted (AES-256-GCM) pg_dump backups, daily schedule, retention, integrity checks, restore CLI, docs/DISASTER-RECOVERY.md with RPO 24 h and RTO 2 h. Off-site copies are left to the host |
 | 73 to 75 Technology, database and event architecture | Done | Live events shared between API instances through PostgreSQL LISTEN/NOTIFY; no separate message broker |

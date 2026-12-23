@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, ArrowLeft, BellRing, Building2, CheckSquare, FileStack, History, MessageSquare, Plus, Save, UserCheck, Users } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { SampConnectButton } from "@/components/features/SampConnect";
 import { ExtractionView, NewBidModal } from "@/components/features/Rfqs";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { del, patch, post, put } from "@/lib/api";
@@ -42,6 +43,7 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
       <Link href={`${base}/rfqs`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />RFQs</Link>
       <PageHeader title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{r.title}</span><StageBadge stage={r.stage} label={w.stageLabel} /><PriorityBadge p={r.priority} /></span>} subtitle={<><span className="whitespace-nowrap font-mono">{r.ref}</span> · <span data-no-translate>{r.client?.name ?? r.clientCompany ?? "No client yet"}</span> · <span>{r.assignee ? <>Assigned to <b data-no-translate>{r.assignee.name}</b></> : "Unassigned"}</span></>}
         actions={<>
+          <SampConnectButton type="rfq" id={id} />
           {w.rights.claim && open && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${id}/claim`); await reload(); }, "This RFQ is yours now")}>Take this RFQ</Button>}
           {w.rights.assign && open && r.assigneeId && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${id}`), "Reminder sent")}>Remind</Button>}
           {w.rights.assign && open && <Button variant={r.assigneeId ? "outline" : "primary"} icon={<Users className="size-4" />} onClick={() => setDlg("assign")}>{r.assigneeId ? "Reassign" : "Assign"}</Button>}

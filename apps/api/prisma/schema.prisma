@@ -913,6 +913,20 @@ model IntegrationLog {
   @@index([tenantId, provider, createdAt])
 }
 
+/// Whether a SampBidX user has an account in a connected application (SAMPCONNECT). Filled by the user sync and by opening a chat.
+model IntegrationUserLink {
+  id         String   @id @default(uuid())
+  tenantId   String
+  provider   String
+  userId     String
+  /// LINKED, or NO_ACCOUNT when the application has nobody with this email
+  status     String
+  externalId String?
+  checkedAt  DateTime @default(now())
+
+  @@unique([tenantId, provider, userId])
+}
+
 /// Idempotency for inbound webhooks
 model WebhookEvent {
   id         String   @id @default(uuid())
