@@ -14,7 +14,7 @@ export function TermsLibrary() {
   const toast = useToast();
   const [cat, setCat] = useState<string>("quantitative");
   const [archived, setArchived] = useState(false);
-  const { data, mutate } = useApi<{ items: Clause[]; library: number; canEdit: boolean; canApprove: boolean }>(`/terms?category=${cat}${archived ? "&archived=1" : ""}`);
+  const { data, mutate, error } = useApi<{ items: Clause[]; library: number; canEdit: boolean; canApprove: boolean }>(`/terms?category=${cat}${archived ? "&archived=1" : ""}`);
   const [edit, setEdit] = useState<Partial<Clause> | null>(null);
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast({ tone: "ok", text: ok }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
@@ -23,7 +23,7 @@ export function TermsLibrary() {
         actions={data && <>{data.canApprove && <Button icon={<BookOpen className="size-4" />} onClick={() => run(async () => { const r = await post<{ added: number }>("/terms/load-library"); toast({ tone: "info", text: `${r.added} pre-built clauses added as drafts` }); }, "Library loaded")}>Load pre-built clauses ({data.library})</Button>}
           {data.canEdit && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ category: cat, title: "", body: "", mandatory: false, topics: {} })}>New clause</Button>}</>} />
       <div className="flex flex-wrap items-center gap-3"><Tabs value={cat} onChange={setCat} tabs={TERMS_CATEGORIES.map((c) => ({ key: c, label: CAT_LABEL[c] }))} /><label className="ms-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />Archived</label></div>
-      {!data && <Skeleton className="h-40" />}
+      {!data && (error ? <div className="card"><Empty icon={<Lock className="size-6" />} title="Not available" text={errorText(error)} /></div> : <Skeleton className="h-40" />)}
       {data?.items.length === 0 && <Empty icon={<Scale className="size-6" />} title="No clauses in this category" text="Add your own or load the pre-built clauses." />}
       <div className="space-y-3">{data?.items.map((c) => (
         <div key={c.id} className="card p-4">

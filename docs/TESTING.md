@@ -2,8 +2,8 @@
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 115 passed |
-| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 255 passed |
+| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 123 passed (23 December 2026) |
+| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 292 passed (23 December 2026) |
 | Type checks for API and web | `pnpm typecheck` | Clean |
 | Web production build | `pnpm --filter @sampbidx/web build` | Clean |
 
@@ -31,6 +31,16 @@ Screenshots were taken of all four workspace levels with no browser console erro
 ### Bid workspaces (23 December 2026)
 
 A Bid Manager and a Bid Executive were signed in side by side in a browser: pasted e-mail, assignment, reserved editing and takeover, requirement review, vendor price, clarification, bid, cost sheet, approval, submission, follow-up, won, import, bulk assignment, workload, dashboard figure to list, lost connection, and manager pages refused to the executive. Every menu link in the three workspaces was opened by clicking. The main screens were also checked in dark mode and at phone width.
+
+### Bid workspaces and Onboarding Hub together (23 December 2026)
+
+After both were combined, a production build was driven in Chromium with a fresh database:
+
+- Console setup, first sign-in of every level, and every menu link clicked in all four workspaces (98 links), the remaining pages opened by address, and the main pages at phone width.
+- Pasted e-mail to Won between a Bid Manager and a Bid Executive, including reserved editing, approval and submission.
+- A signed form delivery to approved client, then the client's window (registered address and history) and a new RFQ for that client.
+- Chat, support, client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
+- Databases filled by the previous version were upgraded with both migrations: no rows lost and no schema drift. A backup was created and restored.
 
 ## Onboarding Hub
 

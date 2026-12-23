@@ -40,7 +40,11 @@ node apps/api/dist/main.js        # API
 pnpm --filter @sampbidx/web start  # web
 ```
 
-Back up the database before upgrading an existing installation. The migration `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs in one step; stop the API while it runs. No new environment variables are needed.
+Back up the database before upgrading an existing installation (Console > Backups, or `pnpm --filter @sampbidx/api backup create`) and stop the API while the migrations run. Two run in this order, and neither deletes records: `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs, and `20261223170000_onboarding_hub` moves existing onboarding records into the Hub. No new environment variables are needed.
+
+There is no down migration. To go back, restore the backup into a new database (see [DISASTER-RECOVERY.md](DISASTER-RECOVERY.md)) and start the previous version against it.
+
+The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
 
 After that upgrade, Bid Executives see only their own, shared and unassigned RFQs. Turn on record sharing for a workspace if its executives should keep seeing the whole desk.
 

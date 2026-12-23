@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { AlertTriangle, CheckCircle2, Clock, Flag, History, Inbox, MessageSquareReply, Pause, Play, Plus, Repeat, Send, SkipForward, Square, Tag, X } from "lucide-react";
+import { Lock, AlertTriangle, CheckCircle2, Clock, Flag, History, Inbox, MessageSquareReply, Pause, Play, Plus, Repeat, Send, SkipForward, Square, Tag, X } from "lucide-react";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -59,7 +59,7 @@ export function FollowUpCenter({ base }: { base: string }) {
   const toast = useToast();
   const [tab, setTab] = useState<"sequences" | "recovery" | "vendor">("sequences");
   const [status, setStatus] = useState("");
-  const { data, mutate } = useApi<ListRes>(`/followups${status ? `?status=${status}` : ""}`);
+  const { data, mutate, error } = useApi<ListRes>(`/followups${status ? `?status=${status}` : ""}`);
   const [open, setOpen] = useState<Seq | null>(null);
   const canEdit = canUse(me, "follow_ups", "edit");
   const act = async (s: Seq, action: string, extra: object = {}) => { try { await patch(`/followups/${s.id}`, { action, ...extra }); toast({ tone: "ok", text: action === "send_now" || action === "approve" ? "Follow-up processed" : "Updated" }); mutate(); setOpen(null); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
@@ -88,7 +88,7 @@ export function FollowUpCenter({ base }: { base: string }) {
         ))}
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[{ key: "sequences", label: `Client follow-ups (${client.length})` }, ...(canEdit ? [{ key: "recovery" as const, label: "Opportunity recovery and bulk" }] : []), { key: "vendor", label: `Vendor and internal (${other.length})` }]} />
-      {!data && <Skeleton className="h-64" />}
+      {!data && (error ? <div className="card"><Empty icon={<Lock className="size-6" />} title="Not available" text={errorText(error)} /></div> : <Skeleton className="h-64" />)}
       {data && tab === "sequences" && (client.length ? <div className="card divide-y">{client.map(row)}</div> : <Empty icon={<Repeat className="size-6" />} title="No client follow-ups" text="Start one from a sent quotation (Remarks and follow-ups tab) or assign them in bulk." />)}
       {data && tab === "vendor" && (other.length ? <div className="card divide-y">{other.map(row)}</div> : <Empty icon={<Clock className="size-6" />} title="No vendor or internal reminders" text="Start one from a vendor request, purchase order or pending approval." />)}
       {data && tab === "recovery" && <Recovery base={base} defaults={data.defaults} modes={data.modes} onDone={() => { mutate(); setTab("sequences"); }} />}
