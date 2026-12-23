@@ -42,6 +42,9 @@ export class FilesController {
   }
 
   private async allowed(u: AuthUser, f: { id: string; ownerId: string; tenantId: string | null; scope: string }) {
+    // Onboarding documents open through the Onboarding Hub, which checks the side and records every download.
+    if (f.scope === "onboarding_hub") return false;
+    if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
     if (f.ownerId === u.id) return true;
     if (f.scope === "support") {
       const m = await this.prisma.supportMessage.findFirst({ where: { attachmentIds: { has: f.id } }, include: { ticket: true } });

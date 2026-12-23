@@ -36,6 +36,19 @@ export function decryptSecret(blob: string): string {
   return Buffer.concat([d.update(Buffer.from(data, "base64")), d.final()]).toString("utf8");
 }
 
+/** The same encryption for larger bodies kept as bytes: 12-byte IV, 16-byte tag, then the data. */
+export function encryptBytes(plain: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", masterKey(), iv);
+  const enc = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), enc]);
+}
+export function decryptBytes(blob: Buffer): Buffer {
+  const d = createDecipheriv("aes-256-gcm", masterKey(), blob.subarray(0, 12));
+  d.setAuthTag(blob.subarray(12, 28));
+  return Buffer.concat([d.update(blob.subarray(28)), d.final()]);
+}
+
 /** Readable temporary password that always satisfies the default password policy. */
 export function temporaryPassword(): string {
   const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "!@#$%*?"];

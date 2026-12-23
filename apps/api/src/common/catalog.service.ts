@@ -6,6 +6,8 @@ import { PrismaService } from "./prisma.service";
 export interface Limits { managerWorkspaces: number; executiveWorkspaces: number; users: number; storageGb: number }
 export const DEFAULT_LIMITS: Limits = { managerWorkspaces: 1, executiveWorkspaces: 3, users: 10, storageGb: 5 };
 
+const ONBOARDING_SIDES = ["client_onboarding", "vendor_onboarding"];
+
 /** Loads the Console's feature library and resolves what each tenant has been allocated. */
 @Injectable()
 export class CatalogService {
@@ -48,6 +50,8 @@ export class CatalogService {
 
   allocation(t: Tenant & { plan: Plan | null }): string[] {
     const set = new Set([...(t.plan?.features ?? []), ...t.extraFeatures]);
+    // The Console approves the two onboarding sides only; connecting forms comes with either of them.
+    if (ONBOARDING_SIDES.some((k) => set.has(k) && !t.removedFeatures.includes(k))) set.add("onboarding_connections");
     for (const r of t.removedFeatures) set.delete(r);
     return [...set];
   }

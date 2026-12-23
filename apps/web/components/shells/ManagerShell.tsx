@@ -39,7 +39,7 @@ const NAV: NavItem[] = [
   { href: "/manager/workflows", label: "nav.workflows", icon: <GitBranch className="size-4" />, feature: "workflows", section: "sec.communication" },
   { href: "/manager/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms", section: "sec.communication" },
   { href: "/manager/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect"], section: "sec.integrations" },
-  { href: "/manager/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], section: "sec.directory" },
+  { href: "/manager/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], badge: "onboarding", section: "sec.directory" },
   { href: "/manager/clients", label: "nav.directory", icon: <Building2 className="size-4" />, feature: "clients", section: "sec.directory" },
   { href: "/manager/activity", label: "nav.activityLog", icon: <History className="size-4" />, feature: "audit", section: "sec.directory" },
 ];

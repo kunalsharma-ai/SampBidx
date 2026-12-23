@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
 import { Archive, Building2, Plus, Search, Trash2, Truck, History } from "lucide-react";
@@ -21,7 +22,8 @@ export function CompaniesPanel({ base }: { base: string }) {
   const [q, setQ] = useState("");
   const { data, mutate, isLoading } = useApi<Company[]>(`/companies?kind=${kind}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  // The Onboarding Hub links to a company with ?open=<id>
+  const [open, setOpen] = useState<string | null>(useSearchParams().get("open"));
   const canEdit = canUse(me, kind, "edit");
   return (
     <div>
@@ -115,7 +117,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
       {!c ? <Skeleton className="h-60" /> : (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">
-            {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
+            {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
             {c.type !== "VENDOR" && canUse(me, "client_history") && <Link href={`/${me?.level === "executive" ? "exec" : me?.level}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />RFQs, bids, past prices and results</Link>}
             {c.type !== "CLIENT" && canUse(me, "vendor_rate_history") && <Link href={`/${me?.level === "executive" ? "exec" : me?.level}/vendor-rates?vendor=${encodeURIComponent(c.name)}`} className="flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Rate history</Link>}
             <div className="pt-2 font-bold">Contacts</div>

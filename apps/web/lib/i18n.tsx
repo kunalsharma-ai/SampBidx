@@ -11,7 +11,7 @@ type Dict = Record<string, string>;
 const en: Dict = {
   // navigation
   "nav.overview": "Overview", "nav.workspaces": "Workspaces", "nav.people": "People", "nav.rfqs": "RFQs", "nav.bids": "Bids", "nav.clients": "Clients",
-  "nav.branding": "Branding", "nav.activity": "Activity", "nav.projects": "Projects", "nav.onboarding": "Onboarding", "nav.chat": "Workspace Chat",
+  "nav.branding": "Branding", "nav.activity": "Activity", "nav.projects": "Projects", "nav.onboarding": "Onboarding Hub", "nav.chat": "Workspace Chat",
   "nav.support": "Help & Support", "nav.integrations": "Integrations", "nav.email": "Email", "nav.notifications": "Notifications",
   "nav.today": "Today", "nav.myRfqs": "My RFQs", "nav.myBids": "My bids", "nav.opsBoard": "Operations board", "nav.rfqInbox": "RFQ Inbox",
   "nav.bidsQuotes": "Bids and quotations", "nav.approvals": "Approvals", "nav.team": "Team", "nav.directory": "Clients and vendors", "nav.activityLog": "Activity log",
@@ -39,7 +39,7 @@ const en: Dict = {
   "n.bid.status": "Bid {ref} moved to {status}", "n.approval.requested": "Bid {ref} is waiting for your approval", "n.approval.decided": "Bid {ref} was {decision}",
   "n.chat.message": "{from} sent you a message", "n.support.message": "New reply on support ticket #{number}", "n.support.ticket": "New support ticket #{number} from {tenant}",
   "n.support.status": "Support ticket #{number} is now {status}", "n.onboarding.client": "New client onboarding: {name}", "n.onboarding.vendor": "New vendor onboarding: {name}",
-  "n.onboarding.decided": "Onboarding {ref} was {decision}", "n.integration.failure": "{provider}: {action} failed", "n.smtp.failure": "Email could not be sent: {error}",
+  "n.onboarding.updated": "{name} ({ref}) sent changed onboarding details", "n.onboarding.assigned": "Onboarding {ref} was assigned to you: {name}", "n.onboarding.followup": "Follow-up due for {name} ({ref})", "n.onboarding.delivery_failed": "{name}: a submission could not be stored. {error}", "n.onboarding.decided": "Onboarding {ref} was {decision}", "n.integration.failure": "{provider}: {action} failed", "n.smtp.failure": "Email could not be sent: {error}",
   "n.project.update": "SAMPTREK update for {name}: {status}", "n.payment.update": "Payment update for {name}: {status}", "n.announcement": "{title}",
   // common
   "btn.save": "Save", "btn.cancel": "Cancel", "btn.send": "Send", "btn.submit": "Submit", "btn.saveDraft": "Save as draft", "btn.edit": "Edit", "btn.approve": "Approve", "btn.reject": "Reject",
@@ -56,7 +56,7 @@ const en: Dict = {
 
 const hi: Dict = {
   "nav.overview": "अवलोकन", "nav.workspaces": "वर्कस्पेस", "nav.people": "लोग", "nav.rfqs": "आरएफक्यू", "nav.bids": "बोलियाँ", "nav.clients": "क्लाइंट",
-  "nav.branding": "ब्रांडिंग", "nav.activity": "गतिविधि", "nav.projects": "प्रोजेक्ट", "nav.onboarding": "ऑनबोर्डिंग", "nav.chat": "वर्कस्पेस चैट",
+  "nav.branding": "ब्रांडिंग", "nav.activity": "गतिविधि", "nav.projects": "प्रोजेक्ट", "nav.onboarding": "ऑनबोर्डिंग हब", "nav.chat": "वर्कस्पेस चैट",
   "nav.support": "सहायता और समर्थन", "nav.integrations": "इंटीग्रेशन", "nav.email": "ईमेल", "nav.notifications": "सूचनाएँ",
   "nav.today": "आज", "nav.myRfqs": "मेरे आरएफक्यू", "nav.myBids": "मेरी बोलियाँ", "nav.opsBoard": "संचालन बोर्ड", "nav.rfqInbox": "आरएफक्यू इनबॉक्स",
   "nav.bidsQuotes": "बोलियाँ और कोटेशन", "nav.approvals": "स्वीकृतियाँ", "nav.team": "टीम", "nav.directory": "क्लाइंट और वेंडर", "nav.activityLog": "गतिविधि लॉग",
@@ -80,7 +80,7 @@ const hi: Dict = {
   "n.bid.status": "बोली {ref} अब {status} में है", "n.approval.requested": "बोली {ref} आपकी स्वीकृति की प्रतीक्षा में है", "n.approval.decided": "बोली {ref}: {decision}",
   "n.chat.message": "{from} ने आपको संदेश भेजा", "n.support.message": "सहायता टिकट #{number} पर नया उत्तर", "n.support.ticket": "{tenant} से नया सहायता टिकट #{number}",
   "n.support.status": "सहायता टिकट #{number} अब {status} है", "n.onboarding.client": "नया क्लाइंट ऑनबोर्डिंग: {name}", "n.onboarding.vendor": "नया वेंडर ऑनबोर्डिंग: {name}",
-  "n.onboarding.decided": "ऑनबोर्डिंग {ref}: {decision}", "n.integration.failure": "{provider}: {action} विफल", "n.smtp.failure": "ईमेल नहीं भेजा जा सका: {error}",
+  "n.onboarding.updated": "{name} ({ref}) ने बदली हुई ऑनबोर्डिंग जानकारी भेजी", "n.onboarding.assigned": "ऑनबोर्डिंग {ref} आपको सौंपी गई: {name}", "n.onboarding.followup": "{name} ({ref}) के लिए फ़ॉलो-अप का समय हो गया है", "n.onboarding.delivery_failed": "{name}: एक सबमिशन सहेजा नहीं जा सका। {error}", "n.onboarding.decided": "ऑनबोर्डिंग {ref}: {decision}", "n.integration.failure": "{provider}: {action} विफल", "n.smtp.failure": "ईमेल नहीं भेजा जा सका: {error}",
   "n.project.update": "{name} के लिए SAMPTREK अपडेट: {status}", "n.payment.update": "{name} के लिए भुगतान अपडेट: {status}",
   "btn.save": "सहेजें", "btn.cancel": "रद्द करें", "btn.send": "भेजें", "btn.submit": "जमा करें", "btn.saveDraft": "ड्राफ़्ट सहेजें", "btn.edit": "संपादित करें", "btn.approve": "स्वीकृत करें", "btn.reject": "अस्वीकार करें",
   "btn.test": "कनेक्शन जाँचें", "btn.disconnect": "डिस्कनेक्ट करें", "btn.configure": "कॉन्फ़िगर करें", "btn.retry": "पुनः प्रयास", "btn.sync": "अभी सिंक करें", "btn.new": "नया", "btn.reply": "उत्तर दें", "btn.forward": "आगे भेजें",
@@ -94,7 +94,7 @@ const hi: Dict = {
 
 const fr: Dict = {
   "nav.overview": "Vue d'ensemble", "nav.workspaces": "Espaces de travail", "nav.people": "Personnes", "nav.rfqs": "Appels d'offres", "nav.bids": "Offres", "nav.clients": "Clients",
-  "nav.branding": "Image de marque", "nav.activity": "Activité", "nav.projects": "Projets", "nav.onboarding": "Intégration", "nav.chat": "Messagerie d'équipe",
+  "nav.branding": "Image de marque", "nav.activity": "Activité", "nav.projects": "Projets", "nav.onboarding": "Centre d'intégration", "nav.chat": "Messagerie d'équipe",
   "nav.support": "Aide et support", "nav.integrations": "Intégrations", "nav.email": "E-mail", "nav.notifications": "Notifications",
   "nav.today": "Aujourd'hui", "nav.myRfqs": "Mes appels d'offres", "nav.myBids": "Mes offres", "nav.opsBoard": "Tableau des opérations", "nav.rfqInbox": "Boîte des appels d'offres",
   "nav.bidsQuotes": "Offres et devis", "nav.approvals": "Validations", "nav.team": "Équipe", "nav.directory": "Clients et fournisseurs", "nav.activityLog": "Journal d'activité",
@@ -118,7 +118,7 @@ const fr: Dict = {
   "n.bid.status": "L'offre {ref} est passée à {status}", "n.approval.requested": "L'offre {ref} attend votre validation", "n.approval.decided": "Offre {ref} : {decision}",
   "n.chat.message": "{from} vous a envoyé un message", "n.support.message": "Nouvelle réponse sur le ticket #{number}", "n.support.ticket": "Nouveau ticket #{number} de {tenant}",
   "n.support.status": "Le ticket #{number} est maintenant {status}", "n.onboarding.client": "Nouvelle intégration client : {name}", "n.onboarding.vendor": "Nouvelle intégration fournisseur : {name}",
-  "n.onboarding.decided": "Intégration {ref} : {decision}", "n.integration.failure": "{provider} : échec de {action}", "n.smtp.failure": "L'e-mail n'a pas pu être envoyé : {error}",
+  "n.onboarding.updated": "{name} ({ref}) a envoyé des informations d'intégration modifiées", "n.onboarding.assigned": "L'intégration {ref} vous a été attribuée : {name}", "n.onboarding.followup": "Relance à faire pour {name} ({ref})", "n.onboarding.delivery_failed": "{name} : un envoi n'a pas pu être enregistré. {error}", "n.onboarding.decided": "Intégration {ref} : {decision}", "n.integration.failure": "{provider} : échec de {action}", "n.smtp.failure": "L'e-mail n'a pas pu être envoyé : {error}",
   "n.project.update": "Mise à jour SAMPTREK pour {name} : {status}", "n.payment.update": "Paiement pour {name} : {status}",
   "btn.save": "Enregistrer", "btn.cancel": "Annuler", "btn.send": "Envoyer", "btn.submit": "Soumettre", "btn.saveDraft": "Enregistrer le brouillon", "btn.edit": "Modifier", "btn.approve": "Valider", "btn.reject": "Refuser",
   "btn.test": "Tester la connexion", "btn.disconnect": "Déconnecter", "btn.configure": "Configurer", "btn.retry": "Réessayer", "btn.sync": "Synchroniser", "btn.new": "Nouveau", "btn.reply": "Répondre", "btn.forward": "Transférer",
@@ -132,7 +132,7 @@ const fr: Dict = {
 
 const es: Dict = {
   "nav.overview": "Resumen", "nav.workspaces": "Espacios de trabajo", "nav.people": "Personas", "nav.rfqs": "Solicitudes", "nav.bids": "Ofertas", "nav.clients": "Clientes",
-  "nav.branding": "Marca", "nav.activity": "Actividad", "nav.projects": "Proyectos", "nav.onboarding": "Alta", "nav.chat": "Chat del equipo",
+  "nav.branding": "Marca", "nav.activity": "Actividad", "nav.projects": "Proyectos", "nav.onboarding": "Centro de altas", "nav.chat": "Chat del equipo",
   "nav.support": "Ayuda y soporte", "nav.integrations": "Integraciones", "nav.email": "Correo", "nav.notifications": "Notificaciones",
   "nav.today": "Hoy", "nav.myRfqs": "Mis solicitudes", "nav.myBids": "Mis ofertas", "nav.opsBoard": "Tablero de operaciones", "nav.rfqInbox": "Bandeja de solicitudes",
   "nav.bidsQuotes": "Ofertas y cotizaciones", "nav.approvals": "Aprobaciones", "nav.team": "Equipo", "nav.directory": "Clientes y proveedores", "nav.activityLog": "Registro de actividad",
@@ -156,7 +156,7 @@ const es: Dict = {
   "n.bid.status": "La oferta {ref} pasó a {status}", "n.approval.requested": "La oferta {ref} espera su aprobación", "n.approval.decided": "Oferta {ref}: {decision}",
   "n.chat.message": "{from} le envió un mensaje", "n.support.message": "Nueva respuesta en el ticket #{number}", "n.support.ticket": "Nuevo ticket #{number} de {tenant}",
   "n.support.status": "El ticket #{number} ahora está {status}", "n.onboarding.client": "Nueva alta de cliente: {name}", "n.onboarding.vendor": "Nueva alta de proveedor: {name}",
-  "n.onboarding.decided": "Alta {ref}: {decision}", "n.integration.failure": "{provider}: falló {action}", "n.smtp.failure": "No se pudo enviar el correo: {error}",
+  "n.onboarding.updated": "{name} ({ref}) envió datos de alta modificados", "n.onboarding.assigned": "Se te asignó el alta {ref}: {name}", "n.onboarding.followup": "Seguimiento pendiente para {name} ({ref})", "n.onboarding.delivery_failed": "{name}: no se pudo guardar un envío. {error}", "n.onboarding.decided": "Alta {ref}: {decision}", "n.integration.failure": "{provider}: falló {action}", "n.smtp.failure": "No se pudo enviar el correo: {error}",
   "n.project.update": "Actualización de SAMPTREK para {name}: {status}", "n.payment.update": "Pago de {name}: {status}",
   "btn.save": "Guardar", "btn.cancel": "Cancelar", "btn.send": "Enviar", "btn.submit": "Enviar solicitud", "btn.saveDraft": "Guardar borrador", "btn.edit": "Editar", "btn.approve": "Aprobar", "btn.reject": "Rechazar",
   "btn.test": "Probar conexión", "btn.disconnect": "Desconectar", "btn.configure": "Configurar", "btn.retry": "Reintentar", "btn.sync": "Sincronizar", "btn.new": "Nuevo", "btn.reply": "Responder", "btn.forward": "Reenviar",
@@ -170,7 +170,7 @@ const es: Dict = {
 
 const ar: Dict = {
   "nav.overview": "نظرة عامة", "nav.workspaces": "مساحات العمل", "nav.people": "الأشخاص", "nav.rfqs": "طلبات العروض", "nav.bids": "العروض", "nav.clients": "العملاء",
-  "nav.branding": "الهوية", "nav.activity": "النشاط", "nav.projects": "المشاريع", "nav.onboarding": "التسجيل", "nav.chat": "دردشة الفريق",
+  "nav.branding": "الهوية", "nav.activity": "النشاط", "nav.projects": "المشاريع", "nav.onboarding": "مركز التسجيل", "nav.chat": "دردشة الفريق",
   "nav.support": "المساعدة والدعم", "nav.integrations": "التكاملات", "nav.email": "البريد", "nav.notifications": "الإشعارات",
   "nav.today": "اليوم", "nav.myRfqs": "طلباتي", "nav.myBids": "عروضي", "nav.opsBoard": "لوحة العمليات", "nav.rfqInbox": "صندوق الطلبات",
   "nav.bidsQuotes": "العروض والتسعيرات", "nav.approvals": "الموافقات", "nav.team": "الفريق", "nav.directory": "العملاء والموردون", "nav.activityLog": "سجل النشاط",
@@ -194,7 +194,7 @@ const ar: Dict = {
   "n.bid.status": "انتقل العرض {ref} إلى {status}", "n.approval.requested": "العرض {ref} بانتظار موافقتك", "n.approval.decided": "العرض {ref}: {decision}",
   "n.chat.message": "أرسل لك {from} رسالة", "n.support.message": "رد جديد على تذكرة الدعم #{number}", "n.support.ticket": "تذكرة دعم جديدة #{number} من {tenant}",
   "n.support.status": "تذكرة الدعم #{number} الآن {status}", "n.onboarding.client": "تسجيل عميل جديد: {name}", "n.onboarding.vendor": "تسجيل مورد جديد: {name}",
-  "n.onboarding.decided": "التسجيل {ref}: {decision}", "n.integration.failure": "{provider}: فشل {action}", "n.smtp.failure": "تعذّر إرسال البريد: {error}",
+  "n.onboarding.updated": "أرسل {name} ({ref}) بيانات تسجيل معدّلة", "n.onboarding.assigned": "تم إسناد التسجيل {ref} إليك: {name}", "n.onboarding.followup": "حان موعد المتابعة مع {name} ({ref})", "n.onboarding.delivery_failed": "{name}: تعذّر حفظ أحد الطلبات. {error}", "n.onboarding.decided": "التسجيل {ref}: {decision}", "n.integration.failure": "{provider}: فشل {action}", "n.smtp.failure": "تعذّر إرسال البريد: {error}",
   "n.project.update": "تحديث SAMPTREK لـ {name}: {status}", "n.payment.update": "تحديث الدفع لـ {name}: {status}",
   "btn.save": "حفظ", "btn.cancel": "إلغاء", "btn.send": "إرسال", "btn.submit": "تقديم", "btn.saveDraft": "حفظ كمسودة", "btn.edit": "تعديل", "btn.approve": "موافقة", "btn.reject": "رفض",
   "btn.test": "اختبار الاتصال", "btn.disconnect": "قطع الاتصال", "btn.configure": "إعداد", "btn.retry": "إعادة المحاولة", "btn.sync": "مزامنة الآن", "btn.new": "جديد", "btn.reply": "رد", "btn.forward": "إعادة توجيه",
@@ -208,7 +208,7 @@ const ar: Dict = {
 
 const de: Dict = {
   "nav.overview": "Übersicht", "nav.workspaces": "Arbeitsbereiche", "nav.people": "Personen", "nav.rfqs": "Anfragen", "nav.bids": "Angebote", "nav.clients": "Kunden",
-  "nav.branding": "Branding", "nav.activity": "Aktivität", "nav.projects": "Projekte", "nav.onboarding": "Onboarding", "nav.chat": "Team-Chat",
+  "nav.branding": "Branding", "nav.activity": "Aktivität", "nav.projects": "Projekte", "nav.onboarding": "Onboarding Hub", "nav.chat": "Team-Chat",
   "nav.support": "Hilfe und Support", "nav.integrations": "Integrationen", "nav.email": "E-Mail", "nav.notifications": "Benachrichtigungen",
   "nav.today": "Heute", "nav.myRfqs": "Meine Anfragen", "nav.myBids": "Meine Angebote", "nav.opsBoard": "Betriebsübersicht", "nav.rfqInbox": "Anfragen-Eingang",
   "nav.bidsQuotes": "Angebote und Kalkulationen", "nav.approvals": "Freigaben", "nav.team": "Team", "nav.directory": "Kunden und Lieferanten", "nav.activityLog": "Aktivitätsprotokoll",
@@ -232,7 +232,7 @@ const de: Dict = {
   "n.bid.status": "Angebot {ref} ist jetzt {status}", "n.approval.requested": "Angebot {ref} wartet auf Ihre Freigabe", "n.approval.decided": "Angebot {ref}: {decision}",
   "n.chat.message": "{from} hat Ihnen geschrieben", "n.support.message": "Neue Antwort zu Ticket #{number}", "n.support.ticket": "Neues Ticket #{number} von {tenant}",
   "n.support.status": "Ticket #{number} ist jetzt {status}", "n.onboarding.client": "Neues Kunden-Onboarding: {name}", "n.onboarding.vendor": "Neues Lieferanten-Onboarding: {name}",
-  "n.onboarding.decided": "Onboarding {ref}: {decision}", "n.integration.failure": "{provider}: {action} fehlgeschlagen", "n.smtp.failure": "E-Mail konnte nicht gesendet werden: {error}",
+  "n.onboarding.updated": "{name} ({ref}) hat geänderte Onboarding-Angaben gesendet", "n.onboarding.assigned": "Onboarding {ref} wurde Ihnen zugewiesen: {name}", "n.onboarding.followup": "Wiedervorlage fällig für {name} ({ref})", "n.onboarding.delivery_failed": "{name}: Eine Einsendung konnte nicht gespeichert werden. {error}", "n.onboarding.decided": "Onboarding {ref}: {decision}", "n.integration.failure": "{provider}: {action} fehlgeschlagen", "n.smtp.failure": "E-Mail konnte nicht gesendet werden: {error}",
   "n.project.update": "SAMPTREK-Update für {name}: {status}", "n.payment.update": "Zahlung für {name}: {status}",
   "btn.save": "Speichern", "btn.cancel": "Abbrechen", "btn.send": "Senden", "btn.submit": "Einreichen", "btn.saveDraft": "Als Entwurf speichern", "btn.edit": "Bearbeiten", "btn.approve": "Freigeben", "btn.reject": "Ablehnen",
   "btn.test": "Verbindung testen", "btn.disconnect": "Trennen", "btn.configure": "Konfigurieren", "btn.retry": "Erneut versuchen", "btn.sync": "Jetzt synchronisieren", "btn.new": "Neu", "btn.reply": "Antworten", "btn.forward": "Weiterleiten",

@@ -31,3 +31,14 @@ Screenshots were taken of all four workspace levels with no browser console erro
 ### Bid workspaces (23 December 2026)
 
 A Bid Manager and a Bid Executive were signed in side by side in a browser: pasted e-mail, assignment, reserved editing and takeover, requirement review, vendor price, clarification, bid, cost sheet, approval, submission, follow-up, won, import, bulk assignment, workload, dashboard figure to list, lost connection, and manager pages refused to the executive. Every menu link in the three workspaces was opened by clicking. The main screens were also checked in dark mode and at phone width.
+
+## Onboarding Hub
+
+`apps/api/test/onboarding-hub.e2e.test.ts` (37 tests) covers signatures and replay, repeats and changed copies, side and organisation isolation, encryption, masking, file checks, retries, mapping, pull refusals, import, workflow, merge and adding to the directory. A browser run then went from the Console's approval to the client appearing in the list, for the Super Workspace, a Bid Manager and a Bid Executive, on a phone size and in Arabic, with no console errors.
+
+Not tested, because it needs systems outside this repository:
+
+- A delivery from the live onboarding portal. The tests use signed samples in the format the build brief describes.
+- The scheduled pull against a real form server.
+- The largest uploads through the production reverse proxy. The nginx change has not run on a server.
+- Viruses in documents: there is no scanner.

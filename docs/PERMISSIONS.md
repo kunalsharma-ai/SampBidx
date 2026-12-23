@@ -33,3 +33,13 @@ Every endpoint declares the feature and level it needs (`@RequireFeature`). Beca
 ## Records inside a workspace
 
 Feature rights decide what a person may do; ownership decides on which RFQs. A Bid Executive sees their own, shared and unassigned RFQs, and changes only those they own or were added to as collaborator or backup. Managers see their own desk. See [BID-WORKSPACES.md](BID-WORKSPACES.md) for ownership, locking and the approval rules.
+
+## Onboarding Hub
+
+| Level | Client Onboarding / Vendor Onboarding |
+| --- | --- |
+| View | Read submissions, documents and history. Tax and bank details are masked |
+| Edit | Also edit, assign, change status, add notes, documents and pending actions, and add by hand |
+| Full | Also see tax and bank details, approve, reject, merge and archive. Adding to the directory also needs edit access to Clients or Vendors |
+
+Bid Executives see only submissions assigned to them. **Onboarding forms and connections** is a separate feature for connecting forms, rotating secrets, mapping, import and logs; it cannot be given to Bid Executives. A side the Console has not allowed is shown locked with the reason. The Console sees no submission, document or secret.
