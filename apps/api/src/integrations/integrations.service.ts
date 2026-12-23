@@ -1,3 +1,4 @@
+import { openRfq, textHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { lookup } from "dns/promises";
@@ -257,7 +258,10 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const dup = await this.prisma.rfq.findFirst({ where: { tenantId, title: { equals: fields.title, mode: "insensitive" }, clientId, archivedAt: null, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } } });
     const rfq = await this.prisma.$transaction(async (tx) => {
       const ref = await nextRef(tx, tenantId, "rfq", "RFQ");
-      return tx.rfq.create({ data: { tenantId, ref, source: "SAMPFORCE", status: "NEW", ...fields, duplicateOf: dup?.id ?? null, externalSource: "SAMPFORCE", externalId, createdById: actorId } });
+      const f = fields.extracted as { sampforce: { industry: unknown; countries: unknown; estimatedBudget: unknown } };
+      const made = await tx.rfq.create({ data: { tenantId, ref, source: "SAMPFORCE", status: "NEW", ...fields, description: fields.sourceText, textHash: textHash(fields.sourceText), industry: typeof f.sampforce.industry === "string" ? f.sampforce.industry.slice(0, 80) : null, countries: Array.isArray(f.sampforce.countries) ? f.sampforce.countries.filter((c): c is string => typeof c === "string" && /^[A-Z]{2}$/.test(c)) : [], duplicateOf: dup?.id ?? null, externalSource: "SAMPFORCE", externalId, createdById: actorId } });
+      await openRfq(tx, made, actorId, "Received from SAMPFORCE");
+      return made;
     });
     await this.notify.send(await this.notify.superAdmins(tenantId), { category: "rfq_received", type: "rfq.received", params: { ref: rfq.ref, title: rfq.title, source: "SAMPFORCE" }, link: `/rfqs/${rfq.id}`, tenantId });
     if (dup) {

@@ -1,3 +1,4 @@
+import { recordBidStatus, snapshotHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
@@ -17,7 +18,7 @@ import { SmtpService } from "../smtp/smtp.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 
-export const snapshotHash = (input: unknown, result: unknown) => createHash("sha256").update(JSON.stringify({ input, result })).digest("hex");
+export { snapshotHash } from "../ops/flow";
 const FONTS = join(__dirname, "..", "..", "assets", "fonts");
 const webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3000").replace(/\/$/, "");
 export const SECTION_KEYS = ["cover", "client", "summary", "requirements", "quotation", "country_breakdown", "commercial", "timeline", "deliverables", "assumptions", "terms", "validity", "acceptance", "contact", "qr"] as const;
@@ -56,7 +57,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     if (!bid) throw new NotFoundException("Bid not found");
     const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string; approvedAt: string } | null;
     if (!snap) throw new ConflictException("The quotation must be approved first");
-    if (snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult)) throw new ConflictException("The pricing changed after approval. It must be approved again.");
+    if (snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("The pricing changed after approval. It must be approved again.");
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: bid.tenantId } });
     const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string };
     const contact = bid.client.contacts.find((c) => c.isPrimary) ?? bid.client.contacts[0];
@@ -109,7 +110,11 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const version = (await this.prisma.quoteDocument.count({ where: { bidId } })) + 1;
     const ref = `${await this.prisma.$transaction((tx) => nextRef(tx, bid.tenantId, "quote_document", "DOC"))}-${randomBytes(3).toString("hex").toUpperCase()}`;
     const sections = (o.sections?.length ? o.sections : [...SECTION_KEYS]).filter((s) => (SECTION_KEYS as readonly string[]).includes(s));
-    const pdf = await this.pdf(snapshot, { ...o, sections }, ref, version, brandAccent);
+    // Scope, timeline and conditions written on the bid fill the matching PDF sections unless the person typed something else here.
+    const d = ((bid.approvedSnapshot as { details?: Record<string, string> } | null)?.details ?? {}) as Record<string, string | undefined>;
+    const join2 = (rows: [string, string | undefined][]) => rows.filter(([, v]) => v?.trim()).map(([k, v]) => `${k}: ${v}`).join("\n") || undefined;
+    const filled: PdfOptions = { ...o, sections, summary: o.summary || d.scope, timeline: o.timeline || d.timeline, deliverables: o.deliverables || join2([["Methodology", d.methodology], ["Country coverage", d.coverage]]), assumptions: o.assumptions || join2([["Payment terms", d.paymentTerms], ["Commercial conditions", d.conditions], ["Notes", d.notes]]) };
+    const pdf = await this.pdf(snapshot, filled, ref, version, brandAccent);
     const name = `${bid.ref} ${DOCUMENT_TYPES[o.type]} v${version}.pdf`;
     const att = await this.prisma.attachment.create({ data: { tenantId: bid.tenantId, ownerId: u.id, scope: "documents", name, mime: "application/pdf", size: pdf.length, data: new Uint8Array(pdf) } });
     const doc = await this.prisma.quoteDocument.create({ data: { tenantId: bid.tenantId, bidId, ref, type: o.type, theme: o.theme, layout: o.layout, version, snapshotHash: snapshot.hash ?? "", attachmentId: att.id, sections, createdById: u.id } });
@@ -256,8 +261,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     if (canTransition(bid.status as BidStatus, "quotation_sent")) {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: "quotation_sent" } });
-        await tx.bidStatusHistory.create({ data: { bidId: bid.id, from: bid.status, to: "quotation_sent", byId: u.id, note: `E-mailed to ${job.to.join(", ")}` } });
-        if (bid.rfqId) await tx.rfq.update({ where: { id: bid.rfqId }, data: { status: "QUOTED" } });
+        await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: "quotation_sent", byId: u.id, note: `E-mailed to ${job.to.join(", ")}` });
       });
     }
     return { ok: true, messageId: res.log.messageId, hash: snapshot.hash };

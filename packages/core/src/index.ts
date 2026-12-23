@@ -27,3 +27,4 @@ export * from "./pageHelp";
 export * from "./registration";
 export * from "./greeting";
 export * from "./mail";
+export * from "./bidOps";

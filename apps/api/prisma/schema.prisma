@@ -36,18 +36,18 @@ enum CompanyType {
 }
 
 model SystemState {
-  id             Int       @id @default(1)
-  setupCompleted Boolean   @default(false)
-  setupAt        DateTime?
+  id                 Int       @id @default(1)
+  setupCompleted     Boolean   @default(false)
+  setupAt            DateTime?
   /// First-run Console Admin setup: keyed hash of the one-time code printed in the API log while no Console Admin exists
   setupCodeHash      String?
   setupCodeExpiresAt DateTime?
   setupCodeAttempts  Int       @default(0)
   setupCodeUsedAt    DateTime?
-  platformName   String    @default("SampBidX")
+  platformName       String    @default("SampBidX")
   /// Global branding, policies, terms, privacy text (Console Admin, Global Settings)
-  settings       Json      @default("{}")
-  createdAt      DateTime  @default(now())
+  settings           Json      @default("{}")
+  createdAt          DateTime  @default(now())
 }
 
 /// A client organisation. Its administrators use the Super Workspace.
@@ -142,22 +142,24 @@ model Plan {
 
 /// Bid Manager or Bid Executive workspace inside a Super Workspace.
 model Workspace {
-  id         String        @id @default(uuid())
-  tenantId   String
-  tenant     Tenant        @relation(fields: [tenantId], references: [id])
-  type       WorkspaceType
-  name       String
+  id           String        @id @default(uuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  type         WorkspaceType
+  name         String
   /// Executive workspaces can report to a manager workspace
-  parentId   String?
-  parent     Workspace?    @relation("WorkspaceTree", fields: [parentId], references: [id])
-  children   Workspace[]   @relation("WorkspaceTree")
+  parentId     String?
+  parent       Workspace?    @relation("WorkspaceTree", fields: [parentId], references: [id])
+  children     Workspace[]   @relation("WorkspaceTree")
   /// { featureKey: { level, visibility } }
-  grants     Json          @default("{}")
-  theme      String?
-  archivedAt DateTime?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
-  users      User[]
+  grants       Json          @default("{}")
+  /// Executives normally see only their own, shared and unassigned RFQs. Turn on to let everyone in this workspace see all of its records.
+  shareRecords Boolean       @default(false)
+  theme        String?
+  archivedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  users        User[]
 
   @@unique([tenantId, name])
   @@index([tenantId, type])
@@ -193,6 +195,13 @@ model User {
   /// Registration details: first/last name, country, company, designation and so on
   profile               Json       @default("{}")
   emailVerifiedAt       DateTime?
+  /// Team details used by the bid workspaces
+  employeeCode          String?
+  department            String?
+  projectCategories     String[]   @default([])
+  responsibilities      String?
+  /// Work points this person can carry at once (workload balancing). Null uses the organisation default.
+  capacity              Int?
   createdById           String?
   lastLoginAt           DateTime?
   createdAt             DateTime   @default(now())
@@ -245,15 +254,22 @@ model AuditLog {
   tenantId   String?
   actorId    String?
   actorEmail String?
+  actorName  String?
+  actorRole  String?
   action     String
   entityType String?
   entityId   String?
   details    Json     @default("{}")
+  rfqId      String?
+  /// Previous and new values of what changed
+  before     Json?
+  after      Json?
   ip         String?
   at         DateTime @default(now())
 
   @@index([tenantId, at])
   @@index([entityType, entityId])
+  @@index([rfqId, at])
 }
 
 model Counter {
@@ -361,10 +377,53 @@ model Rfq {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   archivedAt     DateTime?
-  bids           Bid[]
+
+  /// Lifecycle stage (packages/core bidOps). `status` above is kept in step for older screens and reports.
+  stage            String    @default("REGISTERED")
+  stageChangedAt   DateTime  @default(now())
+  contactName      String?
+  contactEmail     String?
+  contactPhone     String?
+  /// Client company as written in the request, when it is not in the directory yet
+  clientCompany    String?
+  countries        String[]  @default([])
+  industry         String?
+  projectCategory  String?
+  receivedAt       DateTime  @default(now())
+  projectStartAt   DateTime? @db.Date
+  projectDuration  String?
+  description      String?
+  budget           Decimal?  @db.Decimal(18, 2)
+  currency         String?
+  emailSubject     String?
+  senderName       String?
+  senderEmail      String?
+  /// The team's own deadline, before the client's
+  internalDeadline DateTime?
+  instructions     String?
+  /// Sample size, audience, methodology, IR, LOI, targets, languages, timeline
+  spec             Json      @default("{}")
+  /// Requirement review filled in by the executive
+  review           Json      @default("{}")
+  attachmentIds    String[]  @default([])
+  textHash         String?
+  submittedAt      DateTime?
+  closedAt         DateTime?
+
+  assignments  RfqAssignment[]
+  stageHistory RfqStageHistory[]
+  notes        RfqNote[]
+  vendors      RfqVendor[]
+  followUps    FollowUpTask[]
+  bids         Bid[]
 
   @@unique([tenantId, ref])
   @@unique([tenantId, externalSource, externalId])
+  @@index([tenantId, stage])
+  @@index([tenantId, assigneeId])
+  @@index([tenantId, receivedAt])
+  @@index([tenantId, dueAt])
+  @@index([tenantId, textHash])
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
 }
@@ -401,15 +460,25 @@ model Bid {
   outcome          Json?
   /// Partial award lines: scope (country, line, quota, methodology), quoted and awarded sample and value
   awardLines       Json?
+  /// Client-facing quotation details: scope, methodology, coverage, timeline, payment terms, conditions, notes
+  quoteDetails     Json      @default("{}")
+  submittedAt      DateTime?
+  decidedAt        DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   archivedAt       DateTime?
 
-  countries BidCountry[]
-  history   BidStatusHistory[]
-  approvals Approval[]
+  countries   BidCountry[]
+  history     BidStatusHistory[]
+  costSheet   CostSheet?
+  versions    QuoteVersion[]
+  submissions BidSubmission[]
+  approvals   Approval[]
 
   @@unique([tenantId, ref])
+  @@index([tenantId, submittedAt])
+  @@index([tenantId, decidedAt])
+  @@index([rfqId])
   @@index([tenantId, status])
   @@index([tenantId, ownerId])
   @@index([tenantId, workspaceId])
@@ -453,6 +522,9 @@ model Approval {
   comment       String?
   snapshotHash  String
   warnings      Json      @default("[]")
+  /// MANAGER or SUPER: who has to decide, from the approval policy or an escalation
+  level         String    @default("MANAGER")
+  reason        String?
   createdAt     DateTime  @default(now())
   decidedAt     DateTime?
 
@@ -2034,4 +2106,249 @@ model SampGuardOutbox {
   createdAt DateTime  @default(now())
 
   @@index([status, nextAt])
+}
+
+// ---------------------------------------------------------------- Bid operations
+
+/// Who works on an RFQ. Ended rows are kept as the assignment history.
+model RfqAssignment {
+  id           String    @id @default(uuid())
+  tenantId     String
+  rfqId        String
+  rfq          Rfq       @relation(fields: [rfqId], references: [id])
+  userId       String
+  /// OWNER, COLLABORATOR, BACKUP or VIEWER
+  role         String
+  assignedById String?
+  assignedAt   DateTime  @default(now())
+  deadline     DateTime?
+  priority     String?
+  instructions String?
+  endedAt      DateTime?
+  endReason    String?
+
+  @@index([rfqId, endedAt])
+  @@index([tenantId, userId, endedAt])
+}
+
+/// Append-only (database trigger).
+model RfqStageHistory {
+  id    String   @id @default(uuid())
+  rfqId String
+  rfq   Rfq      @relation(fields: [rfqId], references: [id])
+  from  String?
+  to    String
+  byId  String?
+  note  String?
+  at    DateTime @default(now())
+
+  @@index([rfqId, at])
+  @@index([at])
+}
+
+/// Internal discussion on an RFQ. Never shown to clients.
+model RfqNote {
+  id           String    @id @default(uuid())
+  tenantId     String
+  rfqId        String
+  rfq          Rfq       @relation(fields: [rfqId], references: [id])
+  /// COMMENT, CLARIFICATION, INSTRUCTION or MANAGEMENT (managers and administrators only)
+  kind         String
+  text         String
+  byId         String
+  recipientIds String[]
+  parentId     String?
+  resolvedAt   DateTime?
+  resolvedById String?
+  createdAt    DateTime  @default(now())
+
+  @@index([rfqId, createdAt])
+  @@index([tenantId, kind, resolvedAt])
+}
+
+/// Short lease held by the person who is editing an RFQ and its bids.
+model WorkLock {
+  /// rfq:<id> or bid:<id>
+  key        String   @id
+  tenantId   String
+  userId     String
+  userName   String
+  acquiredAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+}
+
+model SavedFilter {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  view      String
+  name      String
+  query     Json
+  createdAt DateTime @default(now())
+
+  @@unique([userId, view, name])
+}
+
+/// Vendor contacted for an RFQ, with what they answered.
+model RfqVendor {
+  id            String    @id @default(uuid())
+  tenantId      String
+  rfqId         String
+  rfq           Rfq       @relation(fields: [rfqId], references: [id])
+  companyId     String?
+  company       String
+  contactName   String?
+  email         String?
+  country       String?
+  scope         String?
+  targetSample  Int?
+  cpi           Decimal?  @db.Decimal(18, 4)
+  totalCost     Decimal?  @db.Decimal(18, 2)
+  currency      String    @default("USD")
+  feasibility   String?
+  timelineDays  Int?
+  respondedAt   DateTime?
+  remarks       String?
+  attachmentIds String[]
+  status        String    @default("NOT_CONTACTED")
+  createdById   String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  archivedAt    DateTime?
+
+  @@index([rfqId])
+  @@index([tenantId, country])
+}
+
+model CostSheet {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  bidId              String   @unique
+  bid                Bid      @relation(fields: [bidId], references: [id])
+  currency           String
+  items              Json     @default("[]")
+  contingencyPercent Decimal  @default(0) @db.Decimal(6, 2)
+  /// Exchange rates used, item currency to bid currency
+  rates              Json     @default("{}")
+  totalCost          Decimal? @db.Decimal(18, 2)
+  notes              String?
+  version            Int      @default(1)
+  updatedById        String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+/// Quotation as it stood when it was sent for approval, approved, submitted or revised.
+model QuoteVersion {
+  id          String   @id @default(uuid())
+  tenantId    String
+  bidId       String
+  bid         Bid      @relation(fields: [bidId], references: [id])
+  number      Int
+  revision    Int
+  event       String
+  currency    String
+  grandTotal  Decimal? @db.Decimal(18, 4)
+  details     Json
+  result      Json
+  hash        String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([bidId, number])
+}
+
+/// Append-only decisions (database trigger): approvals, reviews and escalations.
+model ApprovalEvent {
+  id       String   @id @default(uuid())
+  tenantId String
+  rfqId    String?
+  bidId    String?
+  reviewId String?
+  kind     String
+  /// REQUESTED, APPROVED, AUTO_APPROVED, REJECTED, CHANGES_REQUESTED, RETURNED, COMMENTED, ESCALATED, INVALIDATED
+  action   String
+  byId     String?
+  comment  String?
+  details  Json     @default("{}")
+  at       DateTime @default(now())
+
+  @@index([bidId, at])
+  @@index([rfqId, at])
+  @@index([reviewId, at])
+  @@index([tenantId, at])
+}
+
+/// Something a manager is asked to look at before the quotation itself.
+model ReviewRequest {
+  id            String    @id @default(uuid())
+  tenantId      String
+  rfqId         String?
+  bidId         String?
+  kind          String
+  summary       String
+  /// PENDING, APPROVED, REJECTED, CHANGES_REQUESTED or CANCELLED
+  status        String    @default("PENDING")
+  level         String    @default("MANAGER")
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  comment       String?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, status])
+  @@index([rfqId])
+  @@index([bidId])
+}
+
+model BidSubmission {
+  id              String    @id @default(uuid())
+  tenantId        String
+  bidId           String
+  bid             Bid       @relation(fields: [bidId], references: [id])
+  revision        Int
+  method          String
+  submittedAt     DateTime
+  submittedById   String
+  recipient       String?
+  confirmationRef String?
+  attachmentIds   String[]
+  notes           String?
+  clientResponse  String?
+  respondedAt     DateTime?
+  snapshotHash    String
+  createdAt       DateTime  @default(now())
+
+  @@index([bidId, submittedAt])
+  @@index([tenantId, submittedAt])
+}
+
+model FollowUpTask {
+  id           String    @id @default(uuid())
+  tenantId     String
+  rfqId        String?
+  rfq          Rfq?      @relation(fields: [rfqId], references: [id])
+  bidId        String?
+  type         String
+  contactName  String?
+  contactEmail String?
+  dueAt        DateTime
+  previous     String?
+  nextAction   String
+  remarks      String?
+  assigneeId   String
+  /// PENDING, COMPLETED, RESCHEDULED or CANCELLED. Overdue is worked out from dueAt.
+  status       String    @default("PENDING")
+  outcome      String?
+  completedAt  DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId, status, dueAt])
+  @@index([assigneeId, status, dueAt])
+  @@index([rfqId])
+  @@index([bidId])
 }

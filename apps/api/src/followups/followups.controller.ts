@@ -1,3 +1,4 @@
+import { WriteRule } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import {
   addInterval, classifyReply, DEFAULT_SEQUENCE, FOLLOWUP_MODE_LABEL, FOLLOWUP_TARGET_LABEL, REMARK_KINDS, REMARK_LABEL, REPLY_LABEL, REPLY_SUGGESTION,
@@ -232,6 +233,7 @@ export class FollowUpsController {
   }
 
   @RequireFeature("bids", "edit")
+  @WriteRule("team")
   @Post("bids/:id/remarks")
   async addRemark(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(remarkBody, body);
@@ -262,6 +264,7 @@ export class FollowUpsController {
   }
 
   @RequireFeature("bids", "edit")
+  @WriteRule("team")
   @Post("bids/:id/client-reply")
   async reply(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ text: z.string().min(1).max(20000), fromEmail: z.string().email().nullish(), classification: z.enum(Object.keys(REPLY_LABEL) as [string, ...string[]]).nullish() }), body);

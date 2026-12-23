@@ -200,7 +200,7 @@ export class SuperController {
       orderBy: [{ tenantRole: "desc" }, { name: "asc" }],
     });
     return users.map((x) => ({
-      id: x.id, name: x.name, email: x.email, title: x.title, tenantRole: x.tenantRole, workspace: x.workspace, status: x.status,
+      id: x.id, name: x.name, email: x.email, title: x.title, department: x.department, employeeCode: x.employeeCode, phone: x.phone, tenantRole: x.tenantRole, workspace: x.workspace, status: x.status,
       mustChangePassword: x.mustChangePassword, mfaEnabled: x.mfaEnabled, locked: !!(x.lockedUntil && x.lockedUntil > new Date()), lastLoginAt: x.lastLoginAt, createdAt: x.createdAt,
     }));
   }
@@ -214,6 +214,7 @@ export class SuperController {
       title: z.string().trim().max(80).optional(),
       superAdmin: z.boolean().default(false),
       workspaceId: z.string().uuid().nullable().optional(),
+      department: z.string().trim().max(80).nullable().optional(), employeeCode: z.string().trim().max(40).nullable().optional(), phone: z.string().trim().max(40).nullable().optional(),
     }), body);
     const t = await this.tenant(u);
     const limits = this.catalog.limits(t);
@@ -229,6 +230,7 @@ export class SuperController {
     }
     if (await this.prisma.user.findUnique({ where: { email: b.email } })) throw new BadRequestException({ message: "Someone already uses this email", fields: [{ path: "email", message: "Already in use" }] });
     const r = await this.prisma.$transaction((tx) => createUserWithTempPassword(tx, { tenantId: t.id, email: b.email, name: b.name, title: b.title, tenantRole: b.superAdmin ? "SUPER_ADMIN" : "MEMBER", workspaceId: b.superAdmin ? null : b.workspaceId, createdById: u.id }));
+    if (b.department || b.employeeCode || b.phone) await this.prisma.user.update({ where: { id: r.user.id }, data: { department: b.department || null, employeeCode: b.employeeCode || null, phone: b.phone || null } });
     await this.audit.log(u, "user.created", { entityType: "user", entityId: r.user.id, details: { email: r.user.email, superAdmin: b.superAdmin, workspaceId: b.workspaceId } });
     return { id: r.user.id, username: r.user.email, temporaryPassword: r.temporaryPassword, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${t.slug}`, expiresInHours: TEMP_PASSWORD_TTL_HOURS };
   }
@@ -236,7 +238,7 @@ export class SuperController {
   @RequireFeature("users", "edit")
   @Patch("users/:id")
   async updateUser(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), title: z.string().trim().max(80).nullable().optional(), status: z.enum(["ACTIVE", "SUSPENDED"]).optional(), workspaceId: z.string().uuid().optional() }), body);
+    const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), title: z.string().trim().max(80).nullable().optional(), status: z.enum(["ACTIVE", "SUSPENDED"]).optional(), workspaceId: z.string().uuid().optional(), department: z.string().trim().max(80).nullable().optional(), employeeCode: z.string().trim().max(40).nullable().optional(), phone: z.string().trim().max(40).nullable().optional() }), body);
     const target = await this.assertCanManage(u, id);
     if (b.workspaceId) {
       if (target.tenantRole === "SUPER_ADMIN") throw new BadRequestException("Administrators are not placed in a workspace");
