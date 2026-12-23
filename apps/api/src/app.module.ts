@@ -1,3 +1,10 @@
+import { OpsController } from "./ops/ops.controller";
+import { CommercialController } from "./ops/commercial.controller";
+import { InsightController } from "./ops/insight.controller";
+import { OpsQuery } from "./ops/query";
+import { OpsJobs } from "./ops/jobs";
+import { RfqService } from "./ops/rfq.service";
+import { OwnershipGuard, OwnershipService } from "./ops/ownership.guard";
 import { AccountController } from "./auth/account.controller";
 import { AccountService } from "./auth/account.service";
 import { SystemMailer } from "./auth/mailer";
@@ -68,11 +75,14 @@ import { OnboardingController, PublicOnboardingController } from "./onboarding/o
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController,
     ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     MailController, MailEventsController, ConsoleEmailController,
+    OpsController, CommercialController, InsightController,
   ],
   providers: [
     MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    OwnershipService, OpsQuery, OpsJobs, RfqService,
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

@@ -1,3 +1,4 @@
+import { OwnershipService } from "../ops/ownership.guard";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -18,7 +19,7 @@ import { parse, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
 import { nextRef } from "../common/counters";
 import { encryptSecret, decryptSecret } from "../common/crypto";
-import { snapshotHash } from "../documents/documents.service";
+import { openRfq, recordBidStatus, snapshotHash, textHash } from "../ops/flow";
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 const origin = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
@@ -58,7 +59,7 @@ export class PortalController {
       const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: b.bidId ?? "" }) });
       if (!bid) throw new NotFoundException("Bid not found");
       const snap = bid.approvedSnapshot as { hash: string } | null;
-      if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult)) throw new ConflictException("Only an approved, unchanged quotation can be shared");
+      if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("Only an approved, unchanged quotation can be shared");
       if (!["approved", "scheduled", ...SENT].includes(bid.status)) throw new ConflictException("This quotation cannot be shared in its current stage");
       const l = await this.portal.createLink(u, "QUOTE", bid.clientId, { bidId: bid.id, days: b.days });
       await this.audit.log(u, "portal.link", { entityType: "bid", entityId: bid.id, details: { kind: "QUOTE", days: b.days } });
@@ -113,7 +114,7 @@ export class PublicPortalController {
     }
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: link.bidId! }, include: { countries: { select: { country: true } } } });
     const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string } | null;
-    const valid = !!snap && snap.hash === snapshotHash(bid.pricingInput, bid.pricingResult);
+    const valid = !!snap && snap.hash === snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
     const doc = await this.prisma.quoteDocument.findFirst({ where: { bidId: bid.id, ...(snap ? { snapshotHash: snap.hash } : {}) }, orderBy: { createdAt: "desc" } });
     const project = await this.prisma.projectTracking.findFirst({ where: { bidId: bid.id }, select: { projectStatus: true, progressStatus: true, updatedAt: true } });
     const decided = ["won", "partially_won", "lost", "cancelled", "converted_to_project"].includes(bid.status);
@@ -178,7 +179,7 @@ export class PublicPortalController {
     const decisive = ["ACCEPT", "PARTIAL", "REJECT"].includes(b.kind);
     let to: BidStatus | null = null, awarded: string | null = null;
     if (decisive) {
-      if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult)) throw new ConflictException("This quotation changed. Ask your contact for the current version.");
+      if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("This quotation changed. Ask your contact for the current version.");
       if (bid.validUntil && bid.validUntil < new Date()) throw new ConflictException("This quotation has expired");
       if (b.kind !== "REJECT" && !b.agree) throw new BadRequestException("Confirm that you accept the quotation and its terms");
       to = b.kind === "ACCEPT" ? "won" : b.kind === "PARTIAL" ? "partially_won" : "lost";
@@ -203,7 +204,7 @@ export class PublicPortalController {
     if (to) {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: to!, awardedValue: awarded ?? undefined, outcomeReason: b.kind === "REJECT" ? (b.note || "Rejected by the client in the portal").slice(0, 300) : bid.outcomeReason } });
-        await tx.bidStatusHistory.create({ data: { bidId: bid.id, from: bid.status, to: to!, byId: link.createdById, note: `Client portal: ${b.name} <${b.email}> (${ip})` } });
+        await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: to!, byId: link.createdById, note: `Client portal: ${b.name} <${b.email}> (${ip})` });
         await tx.scheduledSend.updateMany({ where: { bidId: bid.id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: "Client decided in the portal" } });
       });
       if (to !== "lost") await this.integrations.onBidWon(bid.tenantId, bid.id).catch((e) => this.log.warn(String(e)));
@@ -228,7 +229,9 @@ export class PublicPortalController {
     const due = b.dueAt ? new Date(b.dueAt) : null;
     const r = await this.prisma.$transaction(async (tx) => {
       const ref = await nextRef(tx, link.tenantId, "rfq", "RFQ");
-      return tx.rfq.create({ data: { tenantId: link.tenantId, ref, clientId: link.clientId, title: b.title, source: "CLIENT_PORTAL", sourceText: `${b.details}\n\nSubmitted by ${b.name} <${b.email}>${ids.length ? `\nAttachments: ${ids.length}` : ""}`, dueAt: due && !isNaN(+due) ? due : null, createdById: link.createdById, extracted: { portalAttachmentIds: ids } } });
+      const made = await tx.rfq.create({ data: { tenantId: link.tenantId, ref, textHash: textHash(b.details), contactName: b.name, contactEmail: b.email.toLowerCase(), senderName: b.name, senderEmail: b.email.toLowerCase(), description: b.details, attachmentIds: ids, clientId: link.clientId, title: b.title, source: "CLIENT_PORTAL", sourceText: `${b.details}\n\nSubmitted by ${b.name} <${b.email}>${ids.length ? `\nAttachments: ${ids.length}` : ""}`, dueAt: due && !isNaN(+due) ? due : null, createdById: link.createdById, extracted: { portalAttachmentIds: ids } } });
+      await openRfq(tx, made, link.createdById, "Sent by the client through the portal");
+      return made;
     });
     await this.prisma.portalAction.create({ data: { tenantId: link.tenantId, linkId: link.id, kind: "RFQ", name: b.name, email: b.email.toLowerCase(), note: b.title, attachmentIds: ids, ip: (req.ip ?? "").slice(0, 60) } });
     await this.audit.log(null, "portal.rfq", { tenantId: link.tenantId, entityType: "rfq", entityId: r.id, details: { email: b.email } });
@@ -242,7 +245,7 @@ const lineSchema = z.object({ id: z.string().max(60).optional(), label: z.string
 
 @Controller()
 export class ChangeOrdersController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private own: OwnershipService) {}
   private view(u: AuthUser, c: { pricingResult: unknown; baseSnapshot: unknown; deltaValue: Decimal | null; [k: string]: unknown }) {
     const vis = { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
     const base = c.baseSnapshot as { result: QuoteResult | null; awardedValue: string | null };
@@ -271,6 +274,7 @@ export class ChangeOrdersController {
     const b = parse(z.object({ title: z.string().trim().min(3).max(200), reason: z.string().trim().min(3).max(2000), changes: z.string().trim().min(3).max(10000) }), body);
     if (!can(u, "view_selling")) throw new ForbiddenException("Change orders need access to selling prices");
     const bid = await this.bid(u, id);
+    await this.own.assertBid(u, id, "team");
     if (!["won", "partially_won", "converted_to_project"].includes(bid.status)) throw new ConflictException("Change orders are for awarded bids");
     if (await this.prisma.changeOrder.findFirst({ where: { bidId: id, status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } } })) throw new ConflictException("Finish the open change order first");
     const last = await this.prisma.changeOrder.findFirst({ where: { bidId: id, status: "CLIENT_ACCEPTED" }, orderBy: { number: "desc" } });
@@ -289,6 +293,7 @@ export class ChangeOrdersController {
     const c = await this.prisma.changeOrder.findFirst({ where: { id, tenantId: u.tenantId as string } });
     if (!c) throw new NotFoundException("Change order not found");
     const bid = await this.bid(u, c.bidId);
+    await this.own.assertBid(u, c.bidId, "team");
     if (c.status !== "DRAFT") throw new ConflictException("Only draft change orders can be repriced");
     if (!can(u, "view_selling")) throw new ForbiddenException("You cannot price change orders");
     const prev = new Map((((c.pricingInput as QuoteInput | null)?.lines ?? []) as QuoteInput["lines"]).map((l) => [l.id, l]));
@@ -311,6 +316,7 @@ export class ChangeOrdersController {
     const c = await this.prisma.changeOrder.findFirst({ where: { id, tenantId: u.tenantId as string } });
     if (!c) throw new NotFoundException("Change order not found");
     const bid = await this.bid(u, c.bidId);
+    await this.own.assertBid(u, c.bidId, "team");
     const hist = (event: string) => [...(c.history as object[]), { at: new Date().toISOString(), by: u.name, event, comment: b.comment }];
     let data: Record<string, unknown>;
     if (step === "submit") {

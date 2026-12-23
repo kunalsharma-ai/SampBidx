@@ -22,7 +22,7 @@ const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex")
 const PROTECTED = ["auth", "security", "contract", "procurement", "invoice", "po", "user", "console", "platform"];
 export interface ArchiveSettings { retentionDays: number; autoArchive: boolean; autoDeleteDays: number | null; protectedRetentionDays: number; recycleDays: number }
 const DEFAULTS: ArchiveSettings = { retentionDays: 7, autoArchive: true, autoDeleteDays: null, protectedRetentionDays: 365, recycleDays: 30 };
-type LogRow = { id: string; tenantId: string | null; actorId: string | null; actorEmail: string | null; action: string; entityType: string | null; entityId: string | null; details: unknown; ip: string | null; at: string };
+type LogRow = { id: string; tenantId: string | null; actorId: string | null; actorEmail: string | null; action: string; entityType: string | null; entityId: string | null; details: unknown; ip: string | null; at: string; actorName?: string | null; actorRole?: string | null; rfqId?: string | null; before?: unknown; after?: unknown };
 const moduleOf = (action: string) => action.split(".")[0];
 
 @Injectable()
@@ -267,7 +267,7 @@ export class SystemController {
       else if (b.action === "hold" || b.action === "release") await this.prisma.logArchive.update({ where: { id: a.id }, data: { legalHold: b.action === "hold" } });
       else if (b.action === "restore") {
         const rows = this.svc.rows(a);
-        await this.prisma.auditLog.createMany({ data: rows.map((r) => ({ id: BigInt(r.id), tenantId: r.tenantId, actorId: r.actorId, actorEmail: r.actorEmail, action: r.action, entityType: r.entityType, entityId: r.entityId, details: (r.details ?? {}) as object, ip: r.ip, at: new Date(r.at) })), skipDuplicates: true });
+        await this.prisma.auditLog.createMany({ data: rows.map((r) => ({ id: BigInt(r.id), tenantId: r.tenantId, actorId: r.actorId, actorEmail: r.actorEmail, actorName: r.actorName, actorRole: r.actorRole, rfqId: r.rfqId, before: (r.before ?? undefined) as object | undefined, after: (r.after ?? undefined) as object | undefined, action: r.action, entityType: r.entityType, entityId: r.entityId, details: (r.details ?? {}) as object, ip: r.ip, at: new Date(r.at) })), skipDuplicates: true });
       }
       done.push(a.id);
     }

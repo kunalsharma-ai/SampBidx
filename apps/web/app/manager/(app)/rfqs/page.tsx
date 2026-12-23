@@ -1,3 +1,4 @@
 "use client";
-import { RfqList } from "@/components/features/Rfqs";
-export default function P() { return <RfqList base="/manager" title="RFQ Inbox" subtitle="Every RFQ in your team. Assign unallocated ones to an executive workspace." />; }
+import { Suspense } from "react";
+import { RfqTable } from "@/components/features/ops/RfqTable";
+export default function P() { return <Suspense><RfqTable base="/manager" title="RFQ Inbox" subtitle="Every RFQ in your team, with its owner, stage and deadline." /></Suspense>; }

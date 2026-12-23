@@ -1,13 +1,13 @@
-import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Res } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { PrismaService } from "../common/prisma.service";
 import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
-import { bidWhere } from "../common/scope";
+import { bidWhere, rfqWhere } from "../common/scope";
 
-const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts" };
+const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions" };
 
 @Controller("files")
 export class FilesController {
@@ -16,7 +16,7 @@ export class FilesController {
   /** Upload one file (base64 JSON body). The file is private until it is attached to a message or record. */
   @Post()
   async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement", "remark", "contract"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
+    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement", "remark", "contract", "rfq", "vendor_quote", "submission"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
     if (u.isPlatform && b.scope !== "support") throw new ForbiddenException("Console accounts can only attach files to support tickets");
     if (!u.isPlatform) {
       const feat = SCOPE_FEATURE[b.scope];
@@ -28,12 +28,15 @@ export class FilesController {
 
   /** Download: only people who can see the message or record the file belongs to. */
   @Get(":id")
-  async download(@CurrentUser() u: AuthUser, @Param("id") id: string, @Res() res: Response) {
+  async download(@CurrentUser() u: AuthUser, @Param("id") id: string, @Res() res: Response, @Query("inline") inline?: string) {
     const f = await this.prisma.attachment.findUnique({ where: { id } });
     if (!f) throw new NotFoundException("File not found");
     if (!(await this.allowed(u, f))) throw new NotFoundException("File not found");
     res.setHeader("Content-Type", f.mime);
-    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(f.name)}"`);
+    // Only types a browser shows without running anything can open in place; everything else downloads.
+    const preview = inline === "1" && ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"].includes(f.mime);
+    if (preview && f.mime !== "application/pdf") res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader("Content-Disposition", `${preview ? "inline" : "attachment"}; filename="${encodeURIComponent(f.name)}"`);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.send(Buffer.from(f.data));
   }
@@ -80,11 +83,24 @@ export class FilesController {
       const c = await this.prisma.contract.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } } });
       return !!c && can(u, "contracts", "view") && (!c.confidential || c.ownerId === u.id || can(u, "contracts", "full"));
     }
+    if (f.scope === "rfq" || f.scope === "portal") {
+      const rfq = await this.prisma.rfq.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { id: true } });
+      if (rfq) return can(u, "rfqs", "view") && !!(await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id: rfq.id }), select: { id: true } }));
+      if (f.scope === "rfq") return false;
+    }
+    if (f.scope === "vendor_quote") {
+      const v = await this.prisma.rfqVendor.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { rfqId: true } });
+      return !!v && can(u, "vendor_coordination", "view") && !!(await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id: v.rfqId }), select: { id: true } }));
+    }
+    if (f.scope === "submission") {
+      const s = await this.prisma.bidSubmission.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
+      return !!s && can(u, "submissions", "view") && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: s.bidId }), select: { id: true } }));
+    }
     if (f.scope === "portal") {
       if (!can(u, "client_portal", "view") && !can(u, "rfqs", "view")) return false;
       const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
       if (r) return !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), select: { id: true } }));
-      return f.tenantId === u.tenantId && can(u, "rfqs", "view");
+      return u.level !== "executive" && f.tenantId === u.tenantId && can(u, "rfqs", "view");
     }
     if (f.scope === "remark") {
       const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });

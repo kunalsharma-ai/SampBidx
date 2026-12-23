@@ -29,3 +29,7 @@ Every endpoint declares the feature and level it needs (`@RequireFeature`). Beca
 | See selling prices | Values, totals and pricing screens are removed from API responses |
 | See purchase costs | Unit costs are replaced with "hidden"; the person cannot set costs, and previous values are kept |
 | See margins and profit | Margin, markup, cost and profit figures are removed, including from approval warnings |
+
+## Records inside a workspace
+
+Feature rights decide what a person may do; ownership decides on which RFQs. A Bid Executive sees their own, shared and unassigned RFQs, and changes only those they own or were added to as collaborator or backup. Managers see their own desk. See [BID-WORKSPACES.md](BID-WORKSPACES.md) for ownership, locking and the approval rules.

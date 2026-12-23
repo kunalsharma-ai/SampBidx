@@ -1,3 +1,5 @@
+import { OwnershipService } from "../ops/ownership.guard";
+import { recordBidStatus } from "../ops/flow";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import Decimal from "decimal.js";
@@ -28,16 +30,17 @@ type Line = { country: string; feasible?: number | null; cpi?: string | null; se
 @RequireFeature("procurement", "view")
 @Controller("procurement")
 export class ProcurementController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   private edit(u: AuthUser) { if (!can(u, "procurement", "edit")) throw new ForbiddenException("Your workspace can only view procurement"); }
 
-  private async rfq(u: AuthUser, id: string) {
+  private async rfq(u: AuthUser, id: string, write = false) {
     const r = await this.prisma.vendorRfq.findFirst({ where: { id, tenantId: this.tid(u) } });
     if (!r) throw new NotFoundException("Vendor request not found");
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), include: { client: { include: { contacts: true } }, countries: true } });
     if (!bid) throw new NotFoundException("Vendor request not found");
+    if (write) await this.own.assertBid(u, bid.id);
     return { r, bid };
   }
 
@@ -119,6 +122,7 @@ export class ProcurementController {
     const b = parse(z.object({ bidId: z.string(), title: z.string().trim().min(3).max(200), brief: z.string().max(20000).default(""), requirements: z.array(requirement).min(1, "Add at least one country").max(200), deadline: z.coerce.date(), attachmentIds: z.array(z.string()).max(20).default([]), rankFeedback: z.boolean().default(false) }), body);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: b.bidId }), include: { client: { include: { contacts: true } } } });
     if (!bid) throw new NotFoundException("Bid not found");
+    await this.own.assertBid(u, bid.id);
     if (b.deadline <= new Date()) throw new BadRequestException({ message: "The deadline must be in the future", fields: [{ path: "deadline", message: "Must be in the future" }] });
     // The server sanitises again: a user cannot paste client details back in
     const s = sanitizeForVendors(b.brief, this.confidential(bid));
@@ -128,8 +132,10 @@ export class ProcurementController {
       return tx.vendorRfq.create({ data: { tenantId: this.tid(u), ref, bidId: bid.id, title: t2.text, brief: s.text, requirements: b.requirements as object, deadline: b.deadline, attachmentIds: b.attachmentIds, rankFeedback: b.rankFeedback, createdById: u.id } });
     });
     if (["draft", "under_analysis"].includes(bid.status)) {
-      await this.prisma.bid.update({ where: { id: bid.id }, data: { status: "procurement_pending" } });
-      await this.prisma.bidStatusHistory.create({ data: { bidId: bid.id, from: bid.status, to: "procurement_pending", byId: u.id, note: `Vendor request ${rfq.ref} created` } });
+      await this.prisma.$transaction(async (tx) => {
+        await tx.bid.update({ where: { id: bid.id }, data: { status: "procurement_pending" } });
+        await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: "procurement_pending", byId: u.id, note: `Vendor request ${rfq.ref} created` });
+      });
     }
     await this.audit.log(u, "procurement.rfq_created", { entityType: "VendorRfq", entityId: rfq.id, details: { ref: rfq.ref, bidId: bid.id, removed: s.removed.length + t2.removed.length } });
     return { ...rfq, removed: [...t2.removed, ...s.removed] };
@@ -169,7 +175,7 @@ export class ProcurementController {
   @Put("rfqs/:id")
   async update(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u);
-    const { r, bid } = await this.rfq(u, id);
+    const { r, bid } = await this.rfq(u, id, true);
     const b = parse(z.object({ title: z.string().trim().min(3).max(200).optional(), brief: z.string().max(20000).optional(), requirements: z.array(requirement).min(1).max(200).optional(), deadline: z.coerce.date().optional(), attachmentIds: z.array(z.string()).max(20).optional(), rankFeedback: z.boolean().optional() }), body);
     if (["AWARDED", "CANCELLED"].includes(r.status)) throw new BadRequestException("This request is closed");
     if (r.status !== "DRAFT" && (b.requirements || b.brief !== undefined || b.title)) throw new BadRequestException("After sending you can only change the deadline. Create a new request for different requirements.");
@@ -189,7 +195,7 @@ export class ProcurementController {
   @Post("rfqs/:id/invite")
   async invite(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u);
-    const { r } = await this.rfq(u, id);
+    const { r } = await this.rfq(u, id, true);
     if (["AWARDED", "CANCELLED", "CLOSED"].includes(r.status)) throw new BadRequestException("This request is closed");
     const b = parse(z.object({ vendors: z.array(z.object({ vendorId: z.string(), email: z.string().email().optional(), countries: z.array(z.string().length(2)).default([]) })).min(1).max(200) }), body);
     const vendors = await this.prisma.company.findMany({ where: { tenantId: this.tid(u), id: { in: b.vendors.map((v) => v.vendorId) }, type: { in: ["VENDOR", "BOTH"] }, archivedAt: null }, include: { contacts: true } });
@@ -215,7 +221,7 @@ export class ProcurementController {
   @Post("rfqs/:id/send")
   async send(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     this.edit(u);
-    const { r } = await this.rfq(u, id);
+    const { r } = await this.rfq(u, id, true);
     if (r.status !== "DRAFT") throw new BadRequestException("This request was already sent");
     if (r.deadline <= new Date()) throw new BadRequestException("Move the deadline into the future first");
     const invites = await this.prisma.vendorInvite.findMany({ where: { vendorRfqId: id } });
@@ -231,7 +237,7 @@ export class ProcurementController {
   @Post("rfqs/:id/close")
   async close(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u);
-    const { r } = await this.rfq(u, id);
+    const { r } = await this.rfq(u, id, true);
     const { cancel } = parse(z.object({ cancel: z.boolean().default(false) }), body ?? {});
     if (["AWARDED", "CANCELLED"].includes(r.status)) throw new BadRequestException("Already closed");
     await this.prisma.vendorRfq.update({ where: { id }, data: { status: cancel ? "CANCELLED" : "CLOSED", closedAt: new Date() } });
@@ -251,7 +257,7 @@ export class ProcurementController {
   @Post("invites/:id/rotate-link")
   async rotate(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     this.edit(u);
-    await this.invite_(u, id);
+    await this.invite_(u, id, true);
     const tok = this.svc.mintToken();
     await this.prisma.vendorInvite.update({ where: { id }, data: { tokenHash: tok.tokenHash, tokenEnc: tok.tokenEnc } });
     await this.audit.log(u, "procurement.link_rotated", { entityType: "VendorInvite", entityId: id });
@@ -261,7 +267,7 @@ export class ProcurementController {
   @Post("invites/:id/remind")
   async remind(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     this.edit(u);
-    const inv = await this.invite_(u, id);
+    const inv = await this.invite_(u, id, true);
     if (inv.vendorRfq.status !== "SENT") throw new BadRequestException("Send the request first");
     const ok = await this.svc.email(this.tid(u), u.id, id, "reminder");
     if (!ok) throw new BadRequestException("SMTP is not connected. Copy the vendor's link and send it yourself.");
@@ -269,10 +275,10 @@ export class ProcurementController {
     return { ok: true };
   }
 
-  private async invite_(u: AuthUser, id: string) {
+  private async invite_(u: AuthUser, id: string, write = false) {
     const inv = await this.prisma.vendorInvite.findFirst({ where: { id, tenantId: this.tid(u) }, include: { vendorRfq: true } });
     if (!inv) throw new NotFoundException("Invitation not found");
-    await this.rfq(u, inv.vendorRfqId);
+    await this.rfq(u, inv.vendorRfqId, write);
     return inv;
   }
 
@@ -281,7 +287,7 @@ export class ProcurementController {
   async manualQuote(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u);
     if (!can(u, "view_costs")) throw new ForbiddenException("You cannot enter purchase costs");
-    const inv = await this.invite_(u, id);
+    const inv = await this.invite_(u, id, true);
     const b = parse(quoteSchema, body);
     const q = await this.saveQuote(inv, b, "MANUAL", u.id);
     await this.audit.log(u, "procurement.quote_entered", { entityType: "VendorInvite", entityId: id, details: { version: q.version } });
@@ -304,7 +310,7 @@ export class ProcurementController {
   @Post("invites/:id/negotiate")
   async negotiate(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u);
-    const inv = await this.invite_(u, id);
+    const inv = await this.invite_(u, id, true);
     const b = parse(z.object({ kind: z.enum(["COUNTER", "TARGET", "NOTE", "AGREED"]), amount: money.optional(), country: z.string().length(2).optional(), note: z.string().max(2000).optional(), visibleToVendor: z.boolean().default(true) }), body);
     if (b.kind !== "NOTE" && !b.amount) throw new BadRequestException("Enter an amount");
     if (b.amount && !can(u, "view_costs")) throw new ForbiddenException("You cannot negotiate purchase prices");
@@ -320,7 +326,7 @@ export class ProcurementController {
   async select(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u);
     if (!can(u, "view_costs")) throw new ForbiddenException("Selecting vendors needs access to purchase costs");
-    const { r, bid } = await this.rfq(u, id);
+    const { r, bid } = await this.rfq(u, id, true);
     const b = parse(z.object({ allocations: z.array(z.object({ country: z.string().length(2), inviteId: z.string(), backupInviteId: z.string().nullable().optional(), quantity: z.number().int().min(0).optional() })).min(1).max(200), close: z.boolean().default(true) }), body);
     const invites = await this.prisma.vendorInvite.findMany({ where: { vendorRfqId: r.id }, include: { quotes: { orderBy: { version: "desc" }, take: 1 } } });
     const vendors = new Map((await this.prisma.company.findMany({ where: { id: { in: invites.map((i) => i.vendorId) } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
@@ -354,7 +360,7 @@ export class ProcurementController {
     this.edit(u);
     if (!can(u, "view_costs")) throw new ForbiddenException("Purchase orders need access to purchase costs");
     const b = parse(z.object({ inviteId: z.string(), lines: z.array(z.object({ country: z.string().max(2).optional(), description: z.string().min(1).max(300), quantity: z.number().min(0), unitCost: money })).min(1).max(200), terms: z.string().max(5000).optional(), dueDate: z.coerce.date().optional() }), body);
-    const inv = await this.invite_(u, b.inviteId);
+    const inv = await this.invite_(u, b.inviteId, true);
     if (inv.status !== "SELECTED") throw new BadRequestException("Select this vendor before issuing a purchase order");
     const quote = await this.prisma.vendorQuote.findFirst({ where: { inviteId: inv.id }, orderBy: { version: "desc" } });
     const lines = b.lines.map((l) => ({ ...l, total: new Decimal(l.unitCost).mul(l.quantity).toFixed(2) }));
@@ -418,6 +424,7 @@ export class ProcurementController {
     if (!can(u, "view_selling")) throw new ForbiddenException("Client negotiation needs access to selling prices");
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true, currency: true } });
     if (!bid) throw new NotFoundException("Bid not found");
+    await this.own.assertBid(u, bidId, "team");
     const b = parse(z.object({ kind: z.enum(["ORIGINAL", "CLIENT_COUNTER", "REVISED", "DISCOUNT", "AGREED", "NOTE"]), amount: money.optional(), note: z.string().max(2000).optional() }), body);
     if (b.kind !== "NOTE" && !b.amount) throw new BadRequestException("Enter an amount");
     const e = await this.prisma.negotiationEntry.create({ data: { tenantId: this.tid(u), scope: "CLIENT", bidId, kind: b.kind, amount: b.amount ?? null, currency: bid.currency, note: b.note ?? null, visibleToVendor: false, byUserId: u.id } });
