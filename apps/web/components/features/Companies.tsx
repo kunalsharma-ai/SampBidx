@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
 import { Archive, Building2, Plus, Search, Trash2, Truck } from "lucide-react";
@@ -20,7 +21,8 @@ export function CompaniesPanel({ base }: { base: string }) {
   const [q, setQ] = useState("");
   const { data, mutate, isLoading } = useApi<Company[]>(`/companies?kind=${kind}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  // The Onboarding Hub links to a company with ?open=<id>
+  const [open, setOpen] = useState<string | null>(useSearchParams().get("open"));
   const canEdit = canUse(me, kind, "edit");
   return (
     <div>
@@ -114,7 +116,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
       {!c ? <Skeleton className="h-60" /> : (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">
-            {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
+            {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
             <div className="pt-2 font-bold">Contacts</div>
             {!c.contacts.length && <p className="muted">No contacts yet.</p>}
             {c.contacts.map((ct) => <div key={ct.id} className="rounded-xl border px-3 py-2"><div className="font-semibold">{ct.name} {ct.isPrimary && <Badge tone="accent">Primary</Badge>}</div><div className="text-xs muted">{[ct.designation, ct.email, ct.phone].filter(Boolean).join(" · ")}</div></div>)}

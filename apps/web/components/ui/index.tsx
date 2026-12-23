@@ -134,10 +134,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
+      {/* Outside the workspace element, so its colour variables may be missing here */}
       <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
         <AnimatePresence>
           {items.map((t) => (
-            <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 bg-(--surface-solid)! px-4 py-3 text-sm">
+            <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 rounded-xl! border-black/10! bg-[var(--surface-solid,#ffffff)]! px-4 py-3 text-sm text-[var(--text,#0f172a)] shadow-xl!">
               {t.tone === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--ok)" /> : t.tone === "bad" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--bad)" /> : <Info className="mt-0.5 size-4 shrink-0 text-(--accent)" />}
               <span>{t.text}</span>
             </motion.div>
@@ -200,7 +201,7 @@ export function PageHeader({ title, subtitle, actions, info }: { title: ReactNod
 /* ---------- Error helper ---------- */
 export function errorText(e: unknown) {
   const err = e as { message?: string; problems?: string[]; fields?: { message: string }[] };
-  const extra = err.problems?.length ? `: ${err.problems.join("; ")}` : err.fields?.length ? `: ${err.fields.map((f) => f.message).join("; ")}` : "";
+  const extra = err.problems?.length ? `: ${err.problems.join("; ")}` : err.fields?.some((f) => f.message !== err.message) ? `: ${err.fields.map((f) => f.message).join("; ")}` : "";
   return `${err.message ?? "Something went wrong"}${extra}`;
 }
 

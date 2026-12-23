@@ -12,7 +12,7 @@ import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
 
-export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean }
+export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean; badge?: "onboarding" }
 
 /** Loads the signed-in user and sends them to the right place if they do not belong here. */
 export function useGuard(expected: Level | Level[]) {
@@ -74,14 +74,13 @@ export function isActive(pathname: string, href: string, root: string) {
   return href === root ? pathname === root : pathname === href || pathname.startsWith(href + "/");
 }
 
+/** Fades the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease: "easeOut" }}>
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+      {children}
+    </motion.div>
   );
 }
 
