@@ -66,7 +66,7 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
     warn: "bg-[color-mix(in_oklab,var(--warn)_16%,transparent)] text-(--warn) border-[color-mix(in_oklab,var(--warn)_30%,transparent)]",
     bad: "bg-[color-mix(in_oklab,var(--bad)_14%,transparent)] text-(--bad) border-[color-mix(in_oklab,var(--bad)_30%,transparent)]",
     accent: "bg-[color-mix(in_oklab,var(--accent)_14%,transparent)] text-(--accent) border-[color-mix(in_oklab,var(--accent)_30%,transparent)]",
-    info: "bg-[color-mix(in_oklab,var(--accent-3)_14%,transparent)] text-(--accent-3) border-[color-mix(in_oklab,var(--accent-3)_30%,transparent)]",
+    info: "bg-[color-mix(in_oklab,var(--accent-3)_14%,transparent)] text-[color-mix(in_oklab,var(--accent-3)_60%,var(--text))] border-[color-mix(in_oklab,var(--accent-3)_30%,transparent)]",
   }[tone];
   return <span className={cx("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.72rem] font-semibold whitespace-nowrap", t, className)}>{children}</span>;
 }

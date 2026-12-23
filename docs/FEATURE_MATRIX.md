@@ -100,6 +100,22 @@ This file reflects the code in this repository. **Built** means the feature work
 | Sampledge enquiries and registrations through SampGuard; SampGuard Console section | Built, waiting | Signed events, duplicates ignored, records, logs, CSV export; needs SampGuard to start sending |
 | Integration documents | Done | `docs/integrations/SampGuard-SampBidX-OIDC-Integration-Specification.docx`, `docs/integrations/Sampledge-SampGuard-Website-Integration-Specification.docx` |
 
+## Round 10: Bid Manager and Bid Executive workspaces (23 December 2026)
+
+Details in [BID-WORKSPACES.md](BID-WORKSPACES.md).
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Manager and executive dashboards with live, clickable figures | Built | Numbers and lists share one condition |
+| E-mail transfer, `.eml`, inbox to RFQ, import, duplicate detection | Built | Fixed rules, no AI |
+| Assignment, sharing, bulk assignment, workload balancing | Built | Suggestions show their reasons |
+| Ownership, editing lock and manager takeover | Built | Covers older routes and the mailer |
+| RFQ lifecycle with configurable stages | Built | System > Bidding rules |
+| Vendor coordination, cost sheet, quotation versions, submissions, follow-ups | Built | |
+| Approval and review center with limits and escalation | Built | |
+| Analytics, lost bid analysis, client history, vendor rate history | Built | Vendor rates need "See purchase costs" |
+| Translations of the new screens | Partly built | Labels and messages; longer help texts are English |
+
 ## V3 spec, section by section (updated 16 December 2026, round 5)
 
 Done = built end to end. Partly = the core is built, the listed parts are not. Waiting = built on our side, needs a partner's API or key. Process = instructions to the developer, not a feature.

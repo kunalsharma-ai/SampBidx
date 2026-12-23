@@ -43,3 +43,17 @@ On this single 4-core test machine three instances gave only about 20% more thro
 - Reports return at most 500 rows on screen; exports run as background jobs.
 - Files are stored in the database (8 MB each). For heavy document use, move them to object storage.
 - Not tested: a full browser-level test with many users, or a separate database server.
+
+## Bid workspaces with 20,000 RFQs (23 December 2026)
+
+One desk with 20,031 RFQs on a small test machine, one user at a time, median of seven requests through the web server.
+
+| Request | Bid Manager | Bid Executive |
+| --- | --- | --- |
+| RFQ list, first page | 49 ms | 42 ms |
+| RFQ list, text search | 124 ms | 98 ms |
+| Dashboard | 304 ms | 85 ms |
+| Analytics, this quarter | 202 ms | 121 ms |
+| Workload | 192 ms | not available |
+
+Lists are paged and filtered in the database, which has indexes for owner, stage, workspace and deadline.

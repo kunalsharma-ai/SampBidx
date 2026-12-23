@@ -40,6 +40,10 @@ node apps/api/dist/main.js        # API
 pnpm --filter @sampbidx/web start  # web
 ```
 
+Back up the database before upgrading an existing installation. The migration `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs in one step; stop the API while it runs. No new environment variables are needed.
+
+After that upgrade, Bid Executives see only their own, shared and unassigned RFQs. Turn on record sharing for a workspace if its executives should keep seeing the whole desk.
+
 ## Sign-in addresses
 
 - Workspaces (Super, Bid Manager, Bid Executive) share `/login`. The server sends each person to their own workspace after sign-in.
