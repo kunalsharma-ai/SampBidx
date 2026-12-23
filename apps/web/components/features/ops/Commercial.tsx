@@ -71,7 +71,7 @@ export function CostingPanel({ bidId, currency, blocked, onSaved }: { bidId: str
   const c = ok ? calculateCostSheet({ currency: cur, items, contingencyPercent: /^\d+(\.\d+)?$/.test(cont) ? cont : "0", rates: used }, canUse(me, "view_selling") ? d.quotedNet ?? null : null) : null;
   const row = (l: string, v: string | null | undefined, strong?: boolean) => <div className={cx("flex justify-between gap-3 text-sm", strong && "border-t pt-2 font-bold")}><span className={strong ? "" : "muted"}>{l}</span><span className="tabular-nums">{v ? fmtMoney(v, cur) : "–"}</span></div>;
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="card space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Internal cost sheet</h3><Badge tone="warn">Never shown to the client</Badge></div>
         {d.locked && <p className="rounded-xl bg-(--surface-2) px-3 py-2 text-sm">Costs are fixed because the quotation is waiting for approval, approved or sent. Return it or create a revision to change them.</p>}

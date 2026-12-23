@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from
 import { Loader2, X, CheckCircle2, AlertTriangle, Info } from "lucide-react";
 import { cx } from "@/lib/format";
 import { usePathname } from "next/navigation";
+import { createPortal } from "react-dom";
 import { helpForPath } from "@sampbidx/core";
 import { InfoTip } from "./InfoTip";
 
@@ -126,7 +127,10 @@ const ToastCtx = createContext<(t: Omit<Toast, "id">) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
+  // Colours are defined on the open workspace, so the messages are shown inside it.
+  const [host, setHost] = useState<Element | null>(null);
   const push = useCallback((t: Omit<Toast, "id">) => {
+    setHost(document.querySelector(".ws") ?? document.body);
     const id = Date.now() + Math.random();
     setItems((s) => [...s, { ...t, id }]);
     setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), 4200);
@@ -134,16 +138,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
-        <AnimatePresence>
-          {items.map((t) => (
-            <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 bg-(--surface-solid)! px-4 py-3 text-sm">
-              {t.tone === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--ok)" /> : t.tone === "bad" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--bad)" /> : <Info className="mt-0.5 size-4 shrink-0 text-(--accent)" />}
-              <span>{t.text}</span>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+      {host && createPortal(
+        <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
+          <AnimatePresence>
+            {items.map((t) => (
+              <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 bg-(--surface-solid)! px-4 py-3 text-sm">
+                {t.tone === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--ok)" /> : t.tone === "bad" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--bad)" /> : <Info className="mt-0.5 size-4 shrink-0 text-(--accent)" />}
+                <span>{t.text}</span>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>,
+        host,
+      )}
     </ToastCtx.Provider>
   );
 }
@@ -208,5 +215,6 @@ export function Stagger({ children, className }: { children: ReactNode; classNam
   return <motion.div className={className} initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05 } } }}>{children}</motion.div>;
 }
 export function Item({ children, className }: { children: ReactNode; className?: string }) {
-  return <motion.div className={className} variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 260, damping: 26 } } }}>{children}</motion.div>;
+  // Starts itself instead of waiting for the parent, so cards that load later never stay invisible.
+  return <motion.div className={className} initial="hidden" animate="show" variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 260, damping: 26 } } }}>{children}</motion.div>;
 }
