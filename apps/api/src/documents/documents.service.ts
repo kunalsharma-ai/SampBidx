@@ -1,4 +1,4 @@
-import { recordBidStatus, snapshotHash } from "../ops/flow";
+import { recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
@@ -262,6 +262,8 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: "quotation_sent" } });
         await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: "quotation_sent", byId: u.id, note: `E-mailed to ${job.to.join(", ")}` });
+        await tx.bidSubmission.create({ data: { tenantId: bid.tenantId, bidId: bid.id, revision: bid.revision, method: "EMAIL", submittedAt: new Date(), submittedById: u.id, recipient: job.to.join(", ").slice(0, 300), confirmationRef: res.log.messageId?.slice(0, 200), snapshotHash: snapshot.hash ?? "" } });
+        await saveQuoteVersion(tx, bid.id, "SUBMITTED", u.id, snapshot.hash ?? "");
       });
     }
     return { ok: true, messageId: res.log.messageId, hash: snapshot.hash };

@@ -1,3 +1,4 @@
 "use client";
-import { RfqNew } from "@/components/features/Rfqs";
-export default function P() { return <RfqNew base="/super" />; }
+import { Suspense } from "react";
+import { RfqCreate } from "@/components/features/ops/RfqForm";
+export default function P() { return <Suspense><RfqCreate base="/super" /></Suspense>; }

@@ -112,6 +112,7 @@ export class BidsController {
       history: history.map((h) => ({ ...h, by: people.get(h.byId) })),
       approvals: approvals.map((a) => ({ ...a, requestedBy: people.get(a.requestedById), decidedBy: a.decidedById ? people.get(a.decidedById) : null })),
       pricingLocked: LOCKED_PRICING.includes(b.status as BidStatus),
+      canChange: await this.own.mayWrite(u, { rfqId: b.rfqId, ownerId: b.ownerId }),
       categoryLabel: BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES],
     };
   }
@@ -565,6 +566,11 @@ export class BidsController {
       if (!same.count) throw new ConflictException("Someone just changed this bid. Reload and try again.");
       await tx.bid.update({ where: { id }, data: { status: b.to, outcomeReason: b.reason ?? bid.outcomeReason, outcome: outcome ? (outcome as object) : undefined, awardLines: b.awardLines ? (b.awardLines as object[]) : undefined, awardedValue: b.awardedValue ?? undefined, revision: b.to === "revised" ? { increment: 1 } : undefined } });
       await recordBidStatus(tx, { bidId: id, from, to: b.to, byId: u.id, note: [b.note, b.reason, unschedule ? "Scheduled e-mails cancelled" : null].filter(Boolean).join(" — ") || null });
+      if (b.to === "quotation_sent") {
+        const hash = (bid.approvedSnapshot as { hash: string }).hash;
+        await tx.bidSubmission.create({ data: { tenantId: bid.tenantId, bidId: id, revision: bid.revision, method: "OTHER", submittedAt: new Date(), submittedById: u.id, notes: b.note, snapshotHash: hash } });
+        await saveQuoteVersion(tx, id, "SUBMITTED", u.id, hash);
+      }
       if (unschedule || ["won", "lost", "partially_won", "no_bid", "cancelled", "on_hold"].includes(b.to)) await tx.scheduledSend.updateMany({ where: { bidId: id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: `Bid moved to ${b.to.replace(/_/g, " ")}` } });
     });
     await this.audit.log(u, "bid.status_changed", { entityType: "bid", entityId: id, details: { from, to: b.to, reason: b.reason } });
