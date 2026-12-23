@@ -36,18 +36,18 @@ enum CompanyType {
 }
 
 model SystemState {
-  id             Int       @id @default(1)
-  setupCompleted Boolean   @default(false)
-  setupAt        DateTime?
+  id                 Int       @id @default(1)
+  setupCompleted     Boolean   @default(false)
+  setupAt            DateTime?
   /// First-run Console Admin setup: keyed hash of the one-time code printed in the API log while no Console Admin exists
   setupCodeHash      String?
   setupCodeExpiresAt DateTime?
   setupCodeAttempts  Int       @default(0)
   setupCodeUsedAt    DateTime?
-  platformName   String    @default("SampBidX")
+  platformName       String    @default("SampBidX")
   /// Global branding, policies, terms, privacy text (Console Admin, Global Settings)
-  settings       Json      @default("{}")
-  createdAt      DateTime  @default(now())
+  settings           Json      @default("{}")
+  createdAt          DateTime  @default(now())
 }
 
 /// A client organisation. Its administrators use the Super Workspace.
@@ -905,32 +905,208 @@ model OnboardingForm {
   @@unique([tenantId, kind])
 }
 
+/// One client or vendor record in the Onboarding Hub. Client and vendor data never mix: every query filters by tenantId and kind.
 model OnboardingSubmission {
   id                   String    @id @default(uuid())
   tenantId             String
   kind                 String
+  /// Our number: ONB-000001 (clients) or VEN-000001 (vendors). Records from before the Hub keep their OBC/OBV number.
   ref                  String
-  /// DRAFT, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED
+  /// The form's own reference
+  formRef              String?
+  /// DRAFT (own form only), NEW, UNDER_REVIEW, INFO_REQUIRED, DOCS_PENDING, COMMERCIAL, APPROVED, REJECTED, ADDED
   status               String    @default("DRAFT")
-  /// INTERNAL, LINK, API
+  /// INTERNAL, LINK, API, WEBHOOK, PULL, IMPORT, MANUAL
   source               String    @default("INTERNAL")
+  integrationId        String?
   name                 String
+  /// Answers of SampBidX's own form as typed (also holds drafts). Empty for records from connected forms.
   data                 Json      @default("{}")
+  /// Encrypted JSON with the sensitive profile fields (tax, PAN, bank)
   sensitiveEnc         String?
+  /// Profile fields { key: text | list }, without the sensitive ones
+  profile              Json      @default("{}")
+  /// Fields a person changed: { key: { at, by } }. The form's own values are in formProfileEnc.
+  edited               Json      @default("{}")
+  /// Encrypted JSON: the profile as the form last sent it
+  formProfileEnc       String?
+  /// Encrypted JSON: every answer exactly as sent (files are listed by name)
+  originalEnc          String?
+  /// Encrypted JSON: answers with no profile field
+  extraEnc             String?
+  /// SHA-256 of the last content received, for recognising repeats
+  contentHash          String?
+  /// Used for search and filters
+  contactName          String?
+  email                String?
+  country              String?
+  services             String[]
+  /// Normalised email, website, registration number, name, reference and tax hash
+  dupKeys              String[]
+  /// Possible duplicates: [{ id, reasons }]
+  duplicates           Json      @default("[]")
+  mergedIntoId         String?
+  /// 0 low, 1 normal, 2 high, 3 urgent
+  priority             Int       @default(1)
+  assigneeId           String?
+  followUpAt           DateTime?
+  followUpNotifiedAt   DateTime?
+  pendingAction        String?
+  remarks              String?
+  unread               Boolean   @default(false)
   attachmentIds        String[]
   duplicateOfCompanyId String?
   companyId            String?
+  contactId            String?
   reviewNote           String?
   createdById          String?
   reviewedById         String?
   submittedAt          DateTime?
+  receivedAt           DateTime  @default(now())
   reviewedAt           DateTime?
+  approvedAt           DateTime?
+  addedAt              DateTime?
   history              Json      @default("[]")
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
+  documents  OnboardingDocument[]
+  notes      OnboardingNote[]
+  activities OnboardingActivity[]
+
   @@unique([tenantId, ref])
+  @@unique([tenantId, kind, formRef])
   @@index([tenantId, kind, status])
+  @@index([tenantId, kind, receivedAt])
+  @@index([dupKeys], type: Gin)
+}
+
+/// A connected form. Clients and vendors have separate connections, each with its own address and secret.
+model OnboardingIntegration {
+  id              String    @id @default(uuid())
+  tenantId        String
+  kind            String
+  name            String
+  formUrl         String?
+  /// FR_PORTAL, GENERIC
+  provider        String    @default("GENERIC")
+  enabled         Boolean   @default(true)
+  /// HMAC_TIMESTAMP, HMAC_BODY, TOKEN
+  authMode        String    @default("HMAC_TIMESTAMP")
+  signatureHeader String
+  secretEnc       String
+  secretLast4     String
+  /// { enabled, url, keyHeader, keyEnc, keyLast4, itemsPath, idPath, intervalMinutes, lastRunAt, lastResult }
+  pull            Json      @default("{}")
+  /// { answerPath: profileField | "_extra" }
+  fieldMap        Json      @default("{}")
+  autoMap         Boolean   @default(true)
+  /// [{ path, label, count, lastSeenAt }]
+  seenPaths       Json      @default("[]")
+  /// { uploadField: category }
+  docMap          Json      @default("{}")
+  seenFileFields  String[]
+  lastSuccessAt   DateTime?
+  lastFailureAt   DateTime?
+  lastError       String?
+  receivedCount   Int       @default(0)
+  failedCount     Int       @default(0)
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  @@index([tenantId, kind])
+}
+
+/// Every incoming delivery, written before anything else happens with it.
+model OnboardingDelivery {
+  id            String    @id @default(uuid())
+  tenantId      String
+  kind          String
+  integrationId String?
+  /// webhook, pull, import, api
+  via           String
+  /// RECEIVED, STORED, DUPLICATE, UPDATED, FAILED, REJECTED, TEST
+  state         String    @default("RECEIVED")
+  formRef       String?
+  /// AES-256-GCM encrypted body. Removed once the submission is stored; never kept for rejected deliveries.
+  payloadEnc    Bytes?
+  httpStatus    Int?
+  bytes         Int       @default(0)
+  fileCount     Int       @default(0)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  error         String?
+  submissionId  String?
+  receivedAt    DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, kind, receivedAt])
+  @@index([state, nextAttemptAt])
+}
+
+model OnboardingDocument {
+  id           String               @id @default(uuid())
+  tenantId     String
+  kind         String
+  submissionId String
+  submission   OnboardingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  /// Null when the file itself was not received
+  attachmentId String?
+  category     String               @default("OTHER")
+  label        String?
+  name         String
+  mime         String?
+  size         Int                  @default(0)
+  sha256       String?
+  /// The form's upload field
+  fieldName    String?
+  versionGroup String
+  version      Int                  @default(1)
+  current      Boolean              @default(true)
+  /// Null when it came with the form
+  addedById    String?
+  missing      Boolean              @default(false)
+  missingWhy   String?
+  createdAt    DateTime             @default(now())
+
+  @@index([tenantId, kind, category])
+  @@index([submissionId])
+  @@index([attachmentId])
+}
+
+model OnboardingNote {
+  id           String               @id @default(uuid())
+  tenantId     String
+  kind         String
+  submissionId String
+  submission   OnboardingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  body         String
+  authorId     String?
+  createdAt    DateTime             @default(now())
+
+  @@index([submissionId])
+}
+
+/// Every change to a record. `formKind` is the client or vendor side; `action` is what happened.
+model OnboardingActivity {
+  id           String               @id @default(uuid())
+  tenantId     String
+  formKind     String
+  submissionId String
+  submission   OnboardingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  action       String
+  field        String?
+  from         String?
+  to           String?
+  note         String?
+  /// Null when the form or the system did it
+  actorId      String?
+  at           DateTime             @default(now())
+
+  @@index([submissionId, at])
+  @@index([tenantId, formKind, action, at])
 }
 
 // ------------------------------------------------------------------ Phase 4: procurement

@@ -114,7 +114,7 @@ describe("Console authorisation of the new features", () => {
   it("console accounts cannot read client business data through the new modules", async () => {
     expect((await owner.get("/chat/conversations")).status).toBe(403);
     expect((await owner.get("/smtp")).status).toBe(403);
-    expect((await owner.get("/onboarding/submissions")).status).toBe(403);
+    expect((await owner.get("/onboarding/clients/submissions")).status).toBe(403);
   });
 });
 
@@ -339,10 +339,10 @@ describe("Onboarding", () => {
     expect((await mgr.get(`/onboarding/submissions/${subId}?reveal=1`)).status).toBe(403);
   });
   it("approval creates the vendor with an automatic ID", async () => {
-    const r = await sup.post(`/onboarding/submissions/${subId}/review`).send({ decision: "APPROVE" });
-    expect(r.status).toBe(201);
-    expect(r.body.status).toBe("APPROVED");
-    expect(r.body.company.code).toMatch(/^VN-\d{4}-\d{4}$/);
+    expect((await sup.patch(`/onboarding/vendors/submissions/${subId}`).send({ status: "APPROVED" })).body.status).toBe("APPROVED");
+    const r = await sup.post(`/onboarding/vendors/submissions/${subId}/add`).send({});
+    expect(r.status).toBe(200);
+    expect(r.body.code).toMatch(/^VN-\d{4}-\d{4}$/);
   });
   it("shareable link works only when enabled, and detects duplicates", async () => {
     const forms = (await sup.get("/onboarding/forms")).body;

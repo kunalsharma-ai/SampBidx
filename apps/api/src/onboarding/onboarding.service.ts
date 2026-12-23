@@ -1,19 +1,16 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { createHash } from "crypto";
 import { splitSensitive, validateOnboarding, onboardingDocs, type OnboardingKind } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { encryptSecret } from "../common/crypto";
-import { nextRef } from "../common/counters";
 import { NotifyService } from "../notifications/notify.service";
+import { featureFor, HubService, taxHash } from "./hub.service";
 
-export const featureFor = (k: OnboardingKind) => (k === "CLIENT" ? "client_onboarding" : "vendor_onboarding");
-const taxHash = (v?: string) => (v ? createHash("sha256").update(`tax:${v.toUpperCase().replace(/\s/g, "")}`).digest("hex") : null);
-
+/** SampBidX's own client and vendor forms: the internal form with drafts, the shareable link and the signed API. Submitted records continue in the Onboarding Hub. */
 @Injectable()
 export class OnboardingService {
-  constructor(private prisma: PrismaService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private notify: NotifyService, private hub: HubService) {}
 
-  /** Validates, encrypts the sensitive part and computes duplicate keys. */
+  /** Validates and encrypts the sensitive part. */
   prepare(kind: OnboardingKind, data: Record<string, unknown>, mode: "draft" | "submit") {
     const v = validateOnboarding(kind, data, mode);
     if (!v.ok) throw new BadRequestException({ message: "Please check the highlighted fields", fields: v.errors });
@@ -33,8 +30,8 @@ export class OnboardingService {
     return out;
   }
 
-  /** Looks for an existing company or submission with the same name, tax id, email domain or website. */
-  async duplicates(tenantId: string, kind: OnboardingKind, open: Record<string, unknown>, excludeId?: string) {
+  /** Existing companies and Hub records with the same name, website or tax number. */
+  async duplicates(tenantId: string, kind: OnboardingKind, open: Record<string, unknown>, sub?: { duplicates: unknown }) {
     const name = String(open.companyName ?? "");
     const hashes = (open._taxHashes as string[]) ?? [];
     const site = String(open.website ?? "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0].toLowerCase();
@@ -43,39 +40,47 @@ export class OnboardingService {
       select: { id: true, code: true, name: true }, take: 5,
     });
     const taxMatches = hashes.length ? await this.prisma.company.findMany({ where: { tenantId, OR: hashes.map((h) => ({ customFields: { path: ["_taxHashes"], array_contains: [h] } })) }, select: { id: true, code: true, name: true }, take: 5 }) : [];
-    const subs = await this.prisma.onboardingSubmission.findMany({
-      where: { tenantId, kind, id: excludeId ? { not: excludeId } : undefined, status: { in: ["SUBMITTED", "UNDER_REVIEW"] }, OR: [{ name: { equals: name, mode: "insensitive" } }, ...hashes.map((h) => ({ data: { path: ["_taxHashes"], array_contains: [h] } }))] },
-      select: { id: true, ref: true, name: true }, take: 5,
-    });
-    const all = new Map([...companies, ...taxMatches].map((c) => [c.id, c]));
-    return { companies: [...all.values()], submissions: subs };
+    const ids = ((sub?.duplicates ?? []) as { id: string }[]).map((d) => d.id);
+    const subs = ids.length ? await this.prisma.onboardingSubmission.findMany({ where: { tenantId, kind, id: { in: ids } }, select: { id: true, ref: true, name: true }, take: 5 }) : [];
+    return { companies: [...new Map([...companies, ...taxMatches].map((c) => [c.id, c])).values()], submissions: subs };
   }
 
-  async create(tenantId: string, kind: OnboardingKind, input: { data: Record<string, unknown>; documents?: Record<string, string[]>; submit: boolean; source: "INTERNAL" | "LINK" | "API"; createdById?: string | null }) {
+  async create(tenantId: string, kind: OnboardingKind, input: { data: Record<string, unknown>; documents?: Record<string, string[]>; submit: boolean; source: "INTERNAL" | "LINK" | "API"; createdById?: string | null; assigneeId?: string | null }) {
     const p = this.prepare(kind, input.data, input.submit ? "submit" : "draft");
     const documents = this.documentsCheck(kind, input.documents);
-    const dups = input.submit ? await this.duplicates(tenantId, kind, p.open) : { companies: [], submissions: [] };
-    const now = new Date();
     const sub = await this.prisma.$transaction(async (tx) => {
-      const ref = await nextRef(tx, tenantId, `onboarding_${kind}`, kind === "CLIENT" ? "OBC" : "OBV");
-      return tx.onboardingSubmission.create({
+      const s = await tx.onboardingSubmission.create({
         data: {
-          tenantId, kind, ref, name: p.name, source: input.source, status: input.submit ? "SUBMITTED" : "DRAFT",
-          data: { ...p.open, _documents: documents } as object, sensitiveEnc: p.sensitiveEnc, attachmentIds: Object.values(documents).flat(),
-          duplicateOfCompanyId: dups.companies[0]?.id ?? null, createdById: input.createdById ?? null, submittedAt: input.submit ? now : null,
-          history: [{ at: now, by: input.createdById ?? input.source, action: input.submit ? "submitted" : "draft_saved", source: input.source }] as object,
+          tenantId, kind, ref: await this.hub.nextNumber(tx, tenantId, kind), name: p.name, source: input.source, status: "DRAFT", data: { ...p.open, _documents: documents } as object, sensitiveEnc: p.sensitiveEnc,
+          attachmentIds: Object.values(documents).flat(), createdById: input.createdById ?? null, assigneeId: input.assigneeId ?? null,
         },
       });
-    });
-    if (input.submit) await this.announce(tenantId, sub);
-    return { submission: sub, duplicates: dups };
+      return input.submit ? this.hub.fromOwnForm(tx, s, documents, input.createdById ?? null) : s;
+    }, { timeout: 60_000 });
+    return this.submitted(sub, p.open, input.submit);
   }
 
-  async announce(tenantId: string, sub: { id: string; kind: string; name: string; ref: string }) {
-    const feature = featureFor(sub.kind as OnboardingKind);
-    // Super admins plus anyone whose workspace was granted this onboarding form
-    const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, include: { workspace: true } });
-    const ids = users.filter((u) => u.tenantRole === "SUPER_ADMIN" || ((u.workspace?.grants as Record<string, { level: string; visibility: string }> | undefined)?.[feature]?.level ?? "none") !== "none").map((u) => u.id);
-    await this.notify.send(ids, { category: sub.kind === "CLIENT" ? "client_onboarding" : "vendor_onboarding", type: sub.kind === "CLIENT" ? "onboarding.client" : "onboarding.vendor", params: { name: sub.name, ref: sub.ref }, link: `/onboarding/${sub.id}`, tenantId });
+  /** Saves a draft; submitting moves it into the Hub. */
+  async update(s: { id: string; tenantId: string; kind: string }, data: Record<string, unknown>, docs: Record<string, string[]> | undefined, submit: boolean, actorId: string) {
+    const kind = s.kind as OnboardingKind;
+    const p = this.prepare(kind, data, submit ? "submit" : "draft");
+    const documents = this.documentsCheck(kind, docs);
+    const up = await this.prisma.$transaction(async (tx) => {
+      const claim = await tx.onboardingSubmission.updateMany({ where: { id: s.id, status: "DRAFT" }, data: { name: p.name, data: { ...p.open, _documents: documents } as object, sensitiveEnc: p.sensitiveEnc, attachmentIds: Object.values(documents).flat() } });
+      if (!claim.count) throw new BadRequestException("This record was already submitted");
+      const row = await tx.onboardingSubmission.findUniqueOrThrow({ where: { id: s.id } });
+      return submit ? this.hub.fromOwnForm(tx, row, documents, actorId) : row;
+    }, { timeout: 60_000 });
+    return this.submitted(up, p.open, submit);
+  }
+
+  private async submitted(sub: { id: string }, open: Record<string, unknown>, submit: boolean) {
+    let s = await this.prisma.onboardingSubmission.findUniqueOrThrow({ where: { id: sub.id } });
+    if (!submit) return { submission: s, duplicates: { companies: [], submissions: [] } };
+    const duplicates = await this.duplicates(s.tenantId, s.kind as OnboardingKind, open, s);
+    if (duplicates.companies[0]) s = await this.prisma.onboardingSubmission.update({ where: { id: s.id }, data: { duplicateOfCompanyId: duplicates.companies[0].id } });
+    await this.hub.announce(s, false);
+    return { submission: s, duplicates };
   }
 }
+export { featureFor };

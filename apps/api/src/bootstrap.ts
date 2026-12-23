@@ -1,6 +1,9 @@
 import { INestApplication, Logger } from "@nestjs/common";
 import cookieParser from "cookie-parser";
+import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import { HooksService } from "./onboarding/hooks.controller";
+import { MAX_BODY_BYTES } from "./onboarding/hub.service";
 import { ConsoleSetupService } from "./auth/console-setup.service";
 import { CatalogService } from "./common/catalog.service";
 import { SETUP_CODE_TTL_HOURS } from "./common/constants";
@@ -8,6 +11,14 @@ import { SETUP_CODE_TTL_HOURS } from "./common/constants";
 export async function configureApp(app: INestApplication, opts: { quiet?: boolean } = {}) {
   app.use(helmet());
   app.use(cookieParser());
+  // Onboarding deliveries and imports may be large (files inside the JSON); each has its own checks before the body is read.
+  const hooks = app.get(HooksService);
+  app.use("/api/v1/hooks/onboarding", hooks.gate());
+  const large = express.json({ limit: MAX_BODY_BYTES }), session = hooks.sessionGate();
+  app.use("/api/onboarding", (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== "POST" || !/^\/(clients|vendors)\/(import|submissions\/[^/]+\/documents)\/?$/.test(req.path)) return next();
+    void session(req, res, () => large(req, res, next));
+  });
   // Room for base64 file uploads (8 MB files)
   (app as unknown as { useBodyParser: (t: string, o: object) => void }).useBodyParser("json", { limit: "12mb" });
   app.setGlobalPrefix("api");
