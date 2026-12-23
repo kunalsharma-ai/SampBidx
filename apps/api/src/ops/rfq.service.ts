@@ -28,7 +28,7 @@ export const RFQ_FIELDS = z.object({
   dueAt: z.coerce.date().nullable().optional(),
   extracted: z.record(z.string(), z.unknown()).optional(),
   clientCompany: txt(200), contactName: txt(120), contactEmail: email, contactPhone: txt(40),
-  countries: z.array(z.string().length(2).toUpperCase()).max(250).optional(), industry: txt(80), projectCategory: txt(80),
+  countries: z.array(z.string().length(2).toUpperCase()).max(250).transform((v) => [...new Set(v)]).optional(), industry: txt(80), projectCategory: txt(80),
   receivedAt: z.coerce.date().optional(), projectStartAt: z.coerce.date().nullable().optional(), projectDuration: txt(80), description: txt(50_000),
   budget: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d{1,14}(\.\d{1,2})?$/.test(v), "Enter a number").nullable().optional(), currency: z.string().length(3).toUpperCase().nullable().optional(),
   emailSubject: txt(300), senderName: txt(120), senderEmail: email,

@@ -77,11 +77,10 @@ export function isActive(pathname: string, href: string, root: string) {
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease: "easeOut" }}>
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    // Entry animation only: waiting for an exit animation could leave the next page invisible when it loads its own data.
+    <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+      {children}
+    </motion.div>
   );
 }
 

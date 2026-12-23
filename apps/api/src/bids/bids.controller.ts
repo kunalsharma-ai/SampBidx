@@ -169,6 +169,7 @@ export class BidsController {
       if (ex.audience && master.audience === undefined) master.audience = ex.audience.value;
       if (ex.ageRange && master.age === undefined) master.age = ex.ageRange.value;
     }
+    countries = [...new Set(countries)];
     for (const c of countries) if (!countryByCode(c)) throw new BadRequestException(`Unknown country code ${c}`);
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     const validityDays = (tenant.settings as { quoteValidityDays?: number }).quoteValidityDays ?? 30;

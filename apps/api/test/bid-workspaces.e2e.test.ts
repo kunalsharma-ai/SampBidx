@@ -59,6 +59,10 @@ describe("RFQ intake", () => {
     const again = await mgr.post("/rfqs").send({ title: "Something else", clientId, sourceText: text });
     expect(again.status).toBe(400); expect(again.body.duplicates[0]).toMatchObject({ ref: r.ref, score: 100 });
   });
+  it("keeps a country once when it is entered twice, so the RFQ can become a bid", async () => {
+    const r = await rfq(mgr, "Doubled country study", { countries: ["CH", "ch", "AT"] }); expect(r.countries).toEqual(["CH", "AT"]);
+    ok(await mgr.post("/bids").send({ title: "Doubled country study", clientId, category: "quantitative", rfqId: r.id, countries: ["CH", "CH"] }));
+  });
   it("reads an .eml file with its attachment", async () => {
     const eml = ["From: Omar Ruiz <omar@orbit.example>", "To: bids@ops.example", "Subject: Healthcare IDIs", "Date: Mon, 21 Dec 2026 09:00:00 +0000", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="x"', "", "--x", "Content-Type: text/plain", "", "12 interviews with doctors in Germany please.", "--x", 'Content-Type: text/plain; name="guide.txt"', 'Content-Disposition: attachment; filename="guide.txt"', "", "Discussion guide", "--x--", ""].join("\r\n");
     const p = ok(await mgr.post("/ops/rfqs/parse-email").send({ emlBase64: Buffer.from(eml).toString("base64") }));
