@@ -56,8 +56,9 @@ This file reflects the code in this repository. **Built** means the feature work
 | SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
 | SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
 | SAMPCONNECT: chat and call links, user sync | Built, awaiting SAMPCONNECT API | |
-| Client and vendor onboarding: forms, drafts, validation, duplicates, documents, review, approval, auto IDs, history | Built | Tax and bank details encrypted; revealing them requires full access and is audited |
-| Onboarding intake: shareable link, embed code, signed API with field mapping, intake log | Built | Links are closed until the Super Workspace opens them |
+| Onboarding Hub for clients and vendors: dashboard, new submissions, lists, profile, documents with versions, status board, duplicates, merge, history, Excel and CSV export | Built | Tax and bank details encrypted and masked; revealing them needs full access and is audited. Files are checked by content; there is no virus scanner |
+| Add to Clients or Vendors from an approved record | Built | Through the same service as the Clients page; links an existing company instead of adding it twice. Creates no workspace and no user |
+| Onboarding intake: connected forms with a signature or token, delivery log with retries, field and document mapping, scheduled pull, JSON import, add by hand, SampBidX's own form and share link | Built, live portal not connected | Tested with signed samples. The portal still needs its second-copy change; see docs/ONBOARDING-INTEGRATION.md |
 | Console Feature & Integration Permissions: global switches, client-by-feature matrix, integration health and logs, announcements | Built | Console sees connection status only, never credentials or client records |
 
 ## Round 3 (spec phases 4, 5, 8 and the remaining sections)
