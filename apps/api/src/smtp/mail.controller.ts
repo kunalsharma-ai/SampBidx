@@ -328,6 +328,8 @@ export class MailController {
   async preview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional(), templateId: z.string().max(100).nullable().optional(), templateKey: z.string().max(60).nullable().optional() }), body);
     const samples = Object.fromEntries(MAIL_PLACEHOLDERS.map((p) => [p.key, p.sample]));
+    if (/^INVITE_(PRIMARY|SUPER)/.test(b.templateKey ?? "")) samples.role_name = "Super Admin";
+    if (b.templateKey === "INVITE_MEMBER") samples.role_name = "Member";
     const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
     const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, sender_name: me?.name, ...b.vars });
     let signature: string | null = null;
