@@ -70,3 +70,7 @@ Not tested, because it needs systems outside this repository:
 - `subscription.e2e.test.ts` (13) moves the server clock over two organisations with different rules and a trial: 31, 30 and 1 days before, expired, grace, read-only and full lock, unlock, renewal, double clicks, audit log.
 - In Chromium with nine organisations at different stages: every banner, the card for each role, both kinds of lock, renewal from request to open workspace, animations play once and stop, none with reduced motion, a wrong device clock changes nothing, phone widths 390 and 320, and the e-mails at 375 pixels.
 - Not tested: a live mailbox, a real low-end phone, a live SAMPCONNECT chat address.
+
+### Everything together (24 December 2026)
+
+- After joining roles, email design, subscription end and the chat directory: 390 API tests in 17 suites and 149 core tests pass, type checks and the web build pass, and all 105 menu pages of the four roles open from the menu without errors.
