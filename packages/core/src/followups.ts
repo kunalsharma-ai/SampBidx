@@ -94,7 +94,7 @@ export function classifyReply(text: string): { label: ReplyClass; confidence: "h
 
 export const REMARK_KINDS = ["CLIENT_FEEDBACK", "INTERNAL", "MANAGER", "VENDOR", "FOLLOW_UP", "OUTCOME", "HANDOVER"] as const;
 export type RemarkKind = (typeof REMARK_KINDS)[number];
-export const REMARK_LABEL: Record<RemarkKind, string> = { CLIENT_FEEDBACK: "Client feedback", INTERNAL: "Internal remark", MANAGER: "Manager remark", VENDOR: "Vendor remark", FOLLOW_UP: "Follow-up remark", OUTCOME: "Won/lost remark", HANDOVER: "PM handover remark" };
+export const REMARK_LABEL: Record<RemarkKind, string> = { CLIENT_FEEDBACK: "Client feedback", INTERNAL: "Internal remark", MANAGER: "Admin remark", VENDOR: "Vendor remark", FOLLOW_UP: "Follow-up remark", OUTCOME: "Won/lost remark", HANDOVER: "PM handover remark" };
 
 /** Keeps the new part of an e-mail reply: drops quoted lines and everything after a "wrote:" / "From:" header block or a signature marker. */
 export function stripQuotedReply(text: string): string {

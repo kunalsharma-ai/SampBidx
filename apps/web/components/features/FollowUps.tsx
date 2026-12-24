@@ -238,7 +238,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
   const add = async () => { try { await post(`/bids/${bidId}/remarks`, { kind, text, tags: tags.split(",").map((t) => t.trim()).filter(Boolean), priority, nextActionAt: next || null, mentions }); setText(""); setTags(""); setNext(""); setMentions([]); mutate(); toast({ tone: "ok", text: "Remark added" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const active = data?.followUps.find((f) => ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"].includes(f.status));
   const canFollow = canUse(me, "follow_ups", "edit") && ["quotation_sent", "awaiting_response", "negotiation", "revised"].includes(bidStatus);
-  const kinds = Object.entries(data?.kinds ?? {}).filter(([k]) => k !== "CLIENT_FEEDBACK" && (k !== "MANAGER" || me?.level !== "executive"));
+  const kinds = Object.entries(data?.kinds ?? {}).filter(([k]) => k !== "CLIENT_FEEDBACK" && (k !== "MANAGER" || me?.level !== "member"));
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
       <div className="space-y-4">

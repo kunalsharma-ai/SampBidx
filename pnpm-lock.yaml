@@ -113,12 +113,18 @@ importers:
       '@types/sanitize-html':
         specifier: ^2.16.2
         version: 2.16.2
+      '@types/smtp-server':
+        specifier: ^3.5.13
+        version: 3.5.13
       '@types/supertest':
         specifier: 6.0.3
         version: 6.0.3
       prisma:
         specifier: 6.19.3
         version: 6.19.3(typescript@5.9.3)
+      smtp-server:
+        specifier: ^3.23.1
+        version: 3.23.1
       supertest:
         specifier: 7.3.2
         version: 7.3.2
@@ -1019,6 +1025,9 @@ packages:
 
   '@types/serve-static@2.2.0':
     resolution: {integrity: sha512-8mam4H1NHLtu7nmtalF7eyBH14QyOASmcxHhSfEoRyr0nP/YdoesEtU+uSRvMe96TW/HPTtkoKqQLl53N7UXMQ==}
+
+  '@types/smtp-server@3.5.13':
+    resolution: {integrity: sha512-S3rGl2KbViH+98/CgHipPIWgtAFnjxLsppxIRbgJHNuZL7Y+py+7kZjT7xS+wOmCxYTn4O7IqLqkvekg99MDVQ==}
 
   '@types/superagent@8.1.11':
     resolution: {integrity: sha512-KA7srSW/HENDtOw9DOqaFLgWuMqN9WgjEw62lh9dpvRaZDkhdOkazASd7X7i2eMUYLHa1U37ZttnePsH5zTDHw==}
@@ -2216,6 +2225,10 @@ packages:
     resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
     engines: {node: '>=20.0.0'}
 
+  nodemailer@11.1.0:
+    resolution: {integrity: sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w==}
+    engines: {node: '>=20.0.0'}
+
   nodemailer@7.0.13:
     resolution: {integrity: sha512-PNDFSJdP+KFgdsG3ZzMXCgquO7I6McjY2vlqILjtJd0hy8wEvtugS9xKRF2NWlPNGxvLCXlTNIae4serI7dinw==}
     engines: {node: '>=6.0.0'}
@@ -2639,6 +2652,10 @@ packages:
   smart-buffer@4.2.0:
     resolution: {integrity: sha512-94hK0Hh8rPqQl2xXc3HsaBoOXKV20MToPkcXvwbISWLEs+64sBq5kFgn2kJDHb1Pry9yrP0dxrCI9RRci7RXKg==}
     engines: {node: '>= 6.0.0', npm: '>= 3.0.0'}
+
+  smtp-server@3.23.1:
+    resolution: {integrity: sha512-6Y/fYd3ijO+d3+3/ac2MK8pXhYz6w8J3Q5IAHzxuydfzBsaWp+1pNKFqq4urjcWPvg8uMhuA2zhQF0vpgARs0w==}
+    engines: {node: '>=20.0.0'}
 
   socks@2.8.9:
     resolution: {integrity: sha512-LJhUYUvItdQ0LkJTmPeaEObWXAqFyfmP85x0tch/ez9cahmhlBBLbIqDFnvBnUJGagb0JbIQrkBs1wJ+yRYpEw==}
@@ -3688,6 +3705,11 @@ snapshots:
     dependencies:
       '@types/http-errors': 2.0.5
       '@types/node': 22.20.8
+
+  '@types/smtp-server@3.5.13':
+    dependencies:
+      '@types/node': 22.20.8
+      '@types/nodemailer': 8.0.2
 
   '@types/superagent@8.1.11':
     dependencies:
@@ -4978,6 +5000,8 @@ snapshots:
 
   nodemailer@10.6.7: {}
 
+  nodemailer@11.1.0: {}
+
   nodemailer@7.0.13: {}
 
   normalize-path@3.0.0: {}
@@ -5489,6 +5513,11 @@ snapshots:
   siginfo@2.0.0: {}
 
   smart-buffer@4.2.0: {}
+
+  smtp-server@3.23.1:
+    dependencies:
+      nodemailer: 11.1.0
+      punycode.js: 2.3.1
 
   socks@2.8.9:
     dependencies:

@@ -10,7 +10,8 @@ import { useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { startPreview, type AppearanceInput } from "@/lib/appearance";
-import { playChime, routeFor, useRealtime } from "@/lib/realtime";
+import { playChime, useRealtime } from "@/lib/realtime";
+import { homeFor, routeFor } from "@/lib/routing";
 import { timeAgo, cx } from "@/lib/format";
 import type { Level, Me } from "@/lib/types";
 import { useToast } from "@/components/ui";
@@ -171,7 +172,7 @@ export function NotificationBell({ level }: { level: Level }) {
     toast({ tone: "info", text: t(`n.${note.type}`, note.params) });
   });
   if (!enabled) return null;
-  const base = level === "console" ? "/console" : level === "super" ? "/super" : level === "manager" ? "/manager" : "/exec";
+  const base = homeFor(level);
   const open = async (n: Note, close: () => void) => {
     if (!n.readAt) { await post(`/notifications/${n.id}/read`); mutate(); }
     const href = routeFor(level, n.link);

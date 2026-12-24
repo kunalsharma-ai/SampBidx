@@ -14,13 +14,13 @@ const COMMON: Step[] = [
   { sel: '[data-tour="user"]', title: "Your account", text: "Password, two-step sign-in, sessions and sign-out are here." },
 ];
 const EXTRA: Record<string, Step[]> = {
-  super: [{ sel: 'a[href="/super/workspaces"]', title: "Your team structure", text: "Create Bid Manager and Bid Executive workspaces and choose exactly which features each one gets." }],
-  manager: [{ sel: 'a[href="/manager/approvals"]', title: "Approvals", text: "Bids from your team that need your commercial decision wait here." }],
-  executive: [{ sel: 'a[href="/exec/rfqs"]', title: "Your RFQs", text: "Requests assigned to you. Create a bid from each one." }],
-  console: [{ sel: 'a[href="/console/clients"]', title: "Clients", text: "Each paying organisation, its plan and its Super Workspace." }],
+  super: [{ sel: 'a[href="/app/people"]', title: "Your people", text: "Add Super Admins, Admins and Members up to your plan's number of users, and decide what each of them may do." }],
+  admin: [{ sel: 'a[href="/app/approvals"]', title: "Approvals", text: "Bids from your team that need your commercial decision wait here." }],
+  member: [{ sel: 'a[href="/app/rfqs"]', title: "Your RFQs", text: "Requests assigned to you. Create a bid from each one." }],
+  console: [{ sel: 'a[href="/console/clients"]', title: "Clients", text: "Each paying organisation, its plan and its number of users." }],
 };
 
-/** A short guided walkthrough of the workspace (spec 10). Starts by itself once for people who chose the beginner experience. */
+/** A short guided walkthrough (spec 10). Starts by itself once for people who chose the beginner experience. */
 export function Tour({ level }: { level: string }) {
   const { data: me } = useMe();
   const [i, setI] = useState<number | null>(null);
@@ -48,7 +48,7 @@ export function Tour({ level }: { level: string }) {
   const beside = box && box.height > window.innerHeight * 0.5;
   const tipLeft = !box ? window.innerWidth / 2 - 170 : beside ? Math.min(box.right + 16, window.innerWidth - 352) : Math.max(12, Math.min(box.left, window.innerWidth - 352));
   const top = beside ? Math.max(12, Math.min(box!.top + 40, window.innerHeight - TIP_H - 12)) : tipTop;
-  // Portal into the workspace root so the tip keeps the workspace's colours (the header's blur would trap a fixed element).
+  // Portal into the application root so the tip keeps its colours (the header's blur would trap a fixed element).
   const root = typeof document !== "undefined" ? (document.querySelector(".ws") as HTMLElement | null) ?? document.body : null;
   return (
     <>

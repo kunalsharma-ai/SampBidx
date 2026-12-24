@@ -65,7 +65,7 @@ export class ConsoleSetupService {
     const email = input.email.trim().toLowerCase();
     const name = input.name.trim();
     if (await this.prisma.user.findUnique({ where: { email } })) {
-      const m = "This email already belongs to a SampBidX workspace account. Use a different email for the Console Admin.";
+      const m = "This email already belongs to an account in a client organisation. Use a different email for the Console Admin.";
       throw new BadRequestException({ message: m, fields: [{ path: "email", message: m }] });
     }
     const problems = passwordProblems(input.password, undefined, [email.split("@")[0], ...name.split(/\s+/)]);
@@ -79,7 +79,7 @@ export class ConsoleSetupService {
       if (used.count !== 1) throw codeErr(`This setup code has already been used. ${NEW_CODE_HINT}`);
       if (await tx.user.findUnique({ where: { email } })) throw new BadRequestException({ message: "This email is already in use", fields: [{ path: "email", message: "This email is already in use" }] });
       return tx.user.create({
-        data: { email, name, isPlatform: true, platformRole: "OWNER", passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: new Date() },
+        data: { email, name, isPlatform: true, platformRole: "OWNER", passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: new Date() },
       });
     });
     await this.audit.log({ id: user.id, email: user.email, tenantId: null }, "platform.console_admin_created", { tenantId: null, ip, entityType: "user", entityId: user.id, details: { via: "setup_page", email } });

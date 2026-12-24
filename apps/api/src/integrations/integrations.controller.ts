@@ -20,7 +20,7 @@ function webhookUrl(provider: string, slug: string) {
   return `${process.env.PUBLIC_API_URL ?? `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api`}/hooks/${provider}/${slug}`;
 }
 
-/** Settings > Integrations. Console authorises (plan allocation), the Super Workspace configures, lower levels use what they are granted. */
+/** Settings > Integrations. Console authorises (plan allocation), the Super Admin configures, lower levels use what they are granted. */
 @Controller("integrations")
 export class IntegrationsController {
   constructor(private prisma: PrismaService, private audit: AuditService, private svc: IntegrationsService) {}
@@ -162,7 +162,7 @@ export class IntegrationsController {
   async logs(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Query("status") status?: string) {
     const p = this.provider(u, key);
     const rows = await this.prisma.integrationLog.findMany({ where: { tenantId: u.tenantId as string, provider: p.key, ...(status ? { status } : {}) }, orderBy: { createdAt: "desc" }, take: 200 });
-    // Payloads are only shown to Super Workspace administrators
+    // Payloads are only shown to Super Admins
     return rows.map((r) => (u.level === "super" ? r : { ...r, payload: null }));
   }
 

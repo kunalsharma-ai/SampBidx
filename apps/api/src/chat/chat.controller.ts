@@ -1,25 +1,26 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
-import { effectiveAccess, type WorkspaceGrants } from "@sampbidx/core";
+import { levelOfRole } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, RequireFeature, SuperOnly } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { bidWhere } from "../common/scope";
+import { bidWhere, workspaceScope } from "../common/scope";
+import { teamAdmins } from "../common/organisation";
 import { NotifyService } from "../notifications/notify.service";
 import { EventsService } from "../realtime/events.service";
 import { FilesService } from "../files/files.service";
 
-export interface ChatPolicy { execCanMessageSuper: boolean; execCanCreateGroups: boolean; managerCanCreateGroups: boolean; crossDeskExecutives: boolean }
-export const DEFAULT_CHAT_POLICY: ChatPolicy = { execCanMessageSuper: true, execCanCreateGroups: false, managerCanCreateGroups: true, crossDeskExecutives: false };
+export interface ChatPolicy { memberCanMessageSuper: boolean; memberCanCreateGroups: boolean; adminCanCreateGroups: boolean; crossTeamMembers: boolean }
+export const DEFAULT_CHAT_POLICY: ChatPolicy = { memberCanMessageSuper: true, memberCanCreateGroups: false, adminCanCreateGroups: true, crossTeamMembers: false };
 
-type Peer = { id: string; name: string; title: string | null; tenantRole: string; workspaceId: string | null };
+type Peer = { id: string; name: string; title: string | null; role: string; workspaceId: string | null };
 
 /**
- * SAMPBIDX Workspace Chat. Who can talk to whom follows the workspace tree:
- * Super admins reach everyone; managers reach super admins, their own desk and the executive desks under it;
- * executives reach their own desk, their manager desk and (if the Super Workspace allows) super admins.
+ * SAMPBIDX Team Chat. Who can talk to whom inside one organisation:
+ * Super Admins reach everyone; Admins reach Super Admins, other Admins and the people they look after;
+ * Members reach their own team, the Admins who look after it and (if a Super Admin allows) Super Admins and other teams.
  */
 @RequireFeature("workspace_chat", "view")
 @Controller("chat")
@@ -37,23 +38,20 @@ export class ChatController {
     const pol = await this.policy(tenantId);
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
     const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", id: { not: u.id } }, include: { workspace: true }, orderBy: { name: "asc" } });
-    const me = u.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: u.workspaceId } }) : null;
-    const catalog = await this.catalog.features();
-    const alloc = this.catalog.allocation(tenant);
+    const scope = u.level === "admin" ? await workspaceScope(this.prisma, u) : null;
+    const myAdmins = new Set(u.level === "member" ? await teamAdmins(this.prisma, tenantId, u.workspaceId) : []);
     const out: Peer[] = [];
     for (const p of users) {
-      const pLevel = p.tenantRole === "SUPER_ADMIN" ? "super" : p.workspace && !p.workspace.archivedAt ? (p.workspace.type === "MANAGER" ? "manager" : "executive") : null;
-      if (!pLevel) continue;
-      const acc = effectiveAccess(catalog, alloc, pLevel === "super" ? null : { level: pLevel, grants: (p.workspace?.grants ?? {}) as unknown as WorkspaceGrants });
+      const pLevel = levelOfRole(p.role ?? "MEMBER");
+      const team = p.workspace && !p.workspace.archivedAt ? p.workspaceId : null;
+      const acc = await this.catalog.accessOf(tenant, p);
       if (!acc.workspace_chat || acc.workspace_chat.level === "none") continue;
       let ok = false;
       if (u.level === "super") ok = true;
-      else if (pLevel === "super") ok = u.level === "manager" || pol.execCanMessageSuper;
-      else if (u.level === "manager") ok = p.workspaceId === u.workspaceId || p.workspace?.parentId === u.workspaceId;
-      else {
-        ok = p.workspaceId === u.workspaceId || (!!me?.parentId && p.workspaceId === me.parentId) || (pol.crossDeskExecutives && !!me?.parentId && p.workspace?.parentId === me.parentId);
-      }
-      if (ok) out.push({ id: p.id, name: p.name, title: p.title, tenantRole: p.tenantRole, workspaceId: p.workspaceId });
+      else if (pLevel === "super") ok = u.level === "admin" || pol.memberCanMessageSuper;
+      else if (u.level === "admin") ok = pLevel === "admin" || scope === null || (!!team && scope.includes(team));
+      else ok = pLevel === "admin" ? myAdmins.has(p.id) || (!!team && team === u.workspaceId) : pol.crossTeamMembers || team === u.workspaceId;
+      if (ok) out.push({ id: p.id, name: p.name, title: p.title, role: p.role ?? "MEMBER", workspaceId: team });
     }
     return out;
   }
@@ -72,7 +70,7 @@ export class ChatController {
   @SuperOnly()
   @Put("policy")
   async setPolicy(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ execCanMessageSuper: z.boolean(), execCanCreateGroups: z.boolean(), managerCanCreateGroups: z.boolean(), crossDeskExecutives: z.boolean() }), body);
+    const b = parse(z.object({ memberCanMessageSuper: z.boolean(), memberCanCreateGroups: z.boolean(), adminCanCreateGroups: z.boolean(), crossTeamMembers: z.boolean() }), body);
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
     await this.prisma.tenant.update({ where: { id: t.id }, data: { settings: { ...(t.settings as object), chatPolicy: b } } });
     await this.audit.log(u, "chat.policy_updated", { entityType: "Tenant", entityId: t.id, details: b as unknown as Record<string, unknown> });
@@ -82,9 +80,9 @@ export class ChatController {
   @Get("contacts")
   async contacts(@CurrentUser() u: AuthUser) {
     const peers = await this.peers(u);
-    const ws = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true, type: true } });
+    const ws = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true } });
     const wn = new Map(ws.map((w) => [w.id, w]));
-    return peers.map((p) => ({ ...p, workspace: p.workspaceId ? wn.get(p.workspaceId)?.name : "Super Workspace", online: this.events.isOnline(p.id) }));
+    return peers.map((p) => ({ ...p, team: p.workspaceId ? wn.get(p.workspaceId)?.name ?? null : null, online: this.events.isOnline(p.id) }));
   }
 
   @Get("conversations")
@@ -127,7 +125,7 @@ export class ChatController {
       return this.prisma.conversation.create({ data: { tenantId, kind: "DIRECT", createdById: u.id, members: { create: [{ userId: u.id }, { userId: b.userId }] } } });
     }
     const pol = await this.policy(tenantId);
-    if ((u.level === "executive" && !pol.execCanCreateGroups) || (u.level === "manager" && !pol.managerCanCreateGroups)) throw new ForbiddenException("Your Super Workspace has not allowed you to create groups");
+    if ((u.level === "member" && !pol.memberCanCreateGroups) || (u.level === "admin" && !pol.adminCanCreateGroups)) throw new ForbiddenException("Your Super Admin has not allowed you to create groups");
     const bad = b.userIds.find((id) => !allowed.has(id));
     if (bad) throw new ForbiddenException("One or more people cannot be added to your conversations");
     const c = await this.prisma.conversation.create({ data: { tenantId, kind: "GROUP", title: b.title, createdById: u.id, members: { create: [{ userId: u.id, role: "OWNER" }, ...[...new Set(b.userIds)].map((userId) => ({ userId }))] } } });

@@ -1,9 +1,10 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import type { Plan, Tenant } from "@prisma/client";
-import { htmlToText, subscriptionMail, subscriptionMoment, subscriptionText, type SubscriptionAudience, type SubscriptionMoment, type SubscriptionRules, type SubscriptionView } from "@sampbidx/core";
+import { subscriptionMail, subscriptionMoment, subscriptionText, type SubscriptionAudience, type SubscriptionMoment, type SubscriptionRules, type SubscriptionView } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { backgroundJobs } from "../common/jobs";
+import { isClosed } from "../common/organisation";
 import { NotifyService } from "../notifications/notify.service";
 import { EventsService } from "../realtime/events.service";
 import { SystemMailer } from "../auth/mailer";
@@ -16,7 +17,7 @@ const AUTO_ACTION: Record<SubscriptionMoment, string> = {
   reminder: "platform.subscription_reminder_sent", expired: "platform.subscription_grace_started", locked: "platform.subscription_locked", renewed: "platform.subscription_reopened",
 };
 
-export const audienceOf = (u: { tenantRole: string; workspace: { type: string } | null }): SubscriptionAudience => (u.tenantRole === "SUPER_ADMIN" ? "super" : u.workspace?.type === "MANAGER" ? "admin" : "member");
+export const audienceOf = (u: { role: string | null }): SubscriptionAudience => (u.role === "SUPER_ADMIN" ? "super" : u.role === "ADMIN" ? "admin" : "member");
 
 /**
  * Runs the end of a subscription by itself: reminders, grace period, lock, and opening again after renewal.
@@ -49,7 +50,7 @@ export class SubscriptionService implements OnModuleInit, OnModuleDestroy {
   /** Brings one client up to date: records a change of stage and announces it once. */
   async process(tenantId: string, o: { renewed?: boolean } = {}) {
     const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } });
-    if (!t || t.status === "SUSPENDED" || t.status === "INACTIVE") return;
+    if (!t || isClosed(t.status)) return;
     await this.prisma.subscriptionState.createMany({ data: [{ tenantId }], skipDuplicates: true });
     const { state, rules, view } = await this.access.read(t);
     if (!state) return;
@@ -103,8 +104,8 @@ export class SubscriptionService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** In-app notification and e-mail to everyone in the organisation, worded for each person's role. */
-  async deliver(tenantId: string, o: { inApp: boolean; email: (a: SubscriptionAudience) => boolean; only?: SubscriptionAudience; write: (a: SubscriptionAudience, userName: string) => { title: string; body: string; mail: { subject: string; html: string } } }) {
-    const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, include: { workspace: { select: { type: true } } } });
+  async deliver(tenantId: string, o: { inApp: boolean; email: (a: SubscriptionAudience) => boolean; only?: SubscriptionAudience; write: (a: SubscriptionAudience, userName: string) => { title: string; body: string; mail: { subject: string; html: string; text: string } } }) {
+    const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", activatedAt: { not: null } }, select: { id: true, email: true, name: true, role: true } });
     // These notices come from the platform, so its own mail server is used first; the client's is the fallback.
     const via = (await this.mailer.platformConfigured()) ? null : tenantId;
     const canMail = await this.mailer.canDeliver(via);
@@ -116,7 +117,7 @@ export class SubscriptionService implements OnModuleInit, OnModuleDestroy {
       try {
         if (o.inApp) { await this.notify.send([u.id], { category: "announcement", type: "subscription.notice", params: { title, body }, tenantId, priority: "high", email: false }); inApp++; }
         if (canMail && o.email(audience)) {
-          const r = await this.mailer.send({ to: u.email, subject: mail.subject, html: mail.html, text: htmlToText(mail.html) }, { tenantId: via, userId: u.id, queue: true });
+          const r = await this.mailer.send({ to: u.email, subject: mail.subject, html: mail.html, text: mail.text }, { tenantId: via, userId: u.id, queue: true });
           if (r.ok) emails++; else failed++;
         }
       } catch (e) { failed++; this.log.warn(`notice to one person of client ${tenantId} failed: ${String(e)}`); }

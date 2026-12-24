@@ -1,3 +1,4 @@
+import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, Controller, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query } from "@nestjs/common";
 import { ImapFlow } from "imapflow";
@@ -40,7 +41,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   private async tick() {
-    const due = await this.prisma.mailboxConfig.findMany({ where: { enabled: true, status: "CONNECTED" } });
+    const due = await this.prisma.mailboxConfig.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, enabled: true, status: "CONNECTED" } });
     for (const c of due) if (!c.lastPolledAt || Date.now() - c.lastPolledAt.getTime() >= c.pollMinutes * 60_000) await this.poll(c.tenantId).catch((e) => this.log.warn(`${c.tenantId}: ${String(e)}`));
   }
 
@@ -140,7 +141,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       await this.attach(row.id, match.bidId, null);
       counts.matched++;
     }
-    if (counts.unmatched) await this.notify.send(await this.notify.superAdmins(tenantId), { category: "bid_status", type: "inbox.unmatched", params: { count: counts.unmatched }, link: "/super/settings/inbox", tenantId });
+    if (counts.unmatched) await this.notify.send(await this.notify.superAdmins(tenantId), { category: "bid_status", type: "inbox.unmatched", params: { count: counts.unmatched }, link: "/settings/inbox", tenantId });
     return counts;
   }
 
@@ -195,7 +196,7 @@ function present(c: MailboxConfig | null) {
   return { ...rest, hasPassword: !!passwordEnc };
 }
 
-/** Settings > Communication > Inbox. Super Workspace administrators connect the mailbox and work the unmatched queue. */
+/** Settings > Communication > Inbox. Super Admins connect the mailbox and work the unmatched queue. */
 @SuperOnly()
 @RequireFeature("smtp", "full")
 @Controller("inbox")

@@ -2,13 +2,14 @@
  * Subscription end: which stage an organisation is in, the Console Admin's rules, and the wording of every notice.
  * Pure functions only. The caller always passes the server's clock; the browser's clock is never used for a decision.
  */
-import { escapeHtml, mailLayout } from "./mail";
+import { escapeHtml, htmlToText, mailPreheader } from "./mail";
+import { mailButton, mailFacts, mailLayout, mailSmall, type MailLook } from "./mailDesign";
 
 const DAY = 86400_000;
 
 export type SubscriptionPhase = "NONE" | "ACTIVE" | "EXPIRING" | "GRACE" | "LOCKED";
 export type LockMode = "READ_ONLY" | "FULL";
-/** Super Admin: the client owner. Admin: runs a manager workspace. Member: everyone else. */
+/** The three roles of a client. The client owner is a Super Admin. */
 export type SubscriptionAudience = "super" | "admin" | "member";
 export type SubscriptionMoment = "reminder" | "expired" | "locked" | "renewed";
 export const SUBSCRIPTION_MOMENTS: SubscriptionMoment[] = ["reminder", "expired", "locked", "renewed"];
@@ -146,7 +147,7 @@ export function renewedEnd(o: { endsAt: Date | null; now: Date; billingCycle: st
 
 export const subscriptionMoment = (phase: SubscriptionPhase): SubscriptionMoment | null => (phase === "EXPIRING" ? "reminder" : phase === "GRACE" ? "expired" : phase === "LOCKED" ? "locked" : null);
 
-const dateText = (d: Date | null) => (d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
+const dateText = (d: Date | null) => (d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "further notice");
 export const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 /** Fills the wording for one audience. */
@@ -156,23 +157,27 @@ export function subscriptionText(w: SubscriptionWording, audience: SubscriptionA
   return { title: fill(w.title), body: fill(audience === "super" ? w.superText : w.teamText) };
 }
 
-const TONE: Record<SubscriptionMoment, { bg: string; ink: string }> = {
-  reminder: { bg: "#fffbeb", ink: "#b45309" }, expired: { bg: "#fef2f2", ink: "#b91c1c" }, locked: { bg: "#fef2f2", ink: "#b91c1c" }, renewed: { bg: "#ecfdf5", ink: "#047857" },
+const LOOK: Record<SubscriptionMoment, Omit<MailLook, "title">> = {
+  reminder: { art: "clock", tone: "amber", eyebrow: "Subscription reminder" }, expired: { art: "hourglass", tone: "red", eyebrow: "Subscription ended" },
+  locked: { art: "lock", tone: "red", eyebrow: "Workspaces locked" }, renewed: { art: "back", tone: "green", eyebrow: "Subscription renewed" },
 };
 
-/** The e-mail for one stage. Fluid tables and inline styles only, so it reads well on phones. */
+/** An e-mail in the shared SampBidX design whose words come from the Console Admin instead of a template. */
+export function noticeMail(title: string, bodyHtml: string, look: Omit<MailLook, "title">, subject = title) {
+  const text = htmlToText(bodyHtml);
+  return { subject, text: `${title}\n\n${text}`, html: mailLayout(bodyHtml, { look, title, preheader: mailPreheader(text) }) };
+}
+
+/** The e-mail for one stage. */
 export function subscriptionMail(o: { moment: SubscriptionMoment; audience: SubscriptionAudience; text: { title: string; body: string }; userName: string; company: string; plan: string; view: SubscriptionView; lockMode: LockMode; url: string }) {
-  const { view } = o;
-  const facts: [string, string][] = [["Organisation", o.company], ["Plan", o.plan], [o.moment === "renewed" ? "Renewed until" : o.moment === "reminder" ? "Ends on" : "Ended on", dateText(view.endsAt)]];
-  if (o.moment === "expired") facts.push(["Workspaces lock on", dateText(view.locksAt)], ["Grace period left", dayCount(view.graceDaysLeft)]);
-  if (o.moment === "locked") facts.push(["Workspaces", o.lockMode === "READ_ONLY" ? "Read-only" : "Locked"], ["Your data", "Safe and kept"]);
-  const rows = facts.map(([k, v]) => `<tr><td style="padding:9px 0;color:#64748b;font-size:14px;border-bottom:1px solid #e2e8f0">${escapeHtml(k)}</td><td align="right" style="padding:9px 0;font-weight:700;font-size:14px;border-bottom:1px solid #e2e8f0">${escapeHtml(v)}</td></tr>`).join("");
-  const label = o.moment === "renewed" ? "Open SampBidX" : o.audience === "super" ? "Renew now" : "Open SampBidX";
-  const t = TONE[o.moment];
-  const body = `<p style="margin:0 0 16px">Hello ${escapeHtml(o.userName)},</p>
-<div style="background:${t.bg};border-radius:14px;padding:18px 20px;margin:0 0 18px"><h1 style="margin:0 0 6px;font-size:21px;line-height:1.3;color:${t.ink}">${escapeHtml(o.text.title)}</h1><p style="margin:0">${escapeHtml(o.text.body)}</p></div>
-<table width="100%" cellpadding="0" cellspacing="0">${rows}</table>
-<p style="margin:24px 0 0"><a href="${escapeHtml(o.url)}" style="display:block;background:#f97316;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;text-align:center">${label}</a></p>
-${o.audience !== "super" && o.moment !== "renewed" ? `<p style="margin:16px 0 0;color:#64748b;font-size:13px">Only your Super Admin can renew the subscription.</p>` : ""}`;
-  return { subject: o.moment === "expired" || o.moment === "locked" ? `${o.company}: ${o.text.title}` : o.text.title, html: mailLayout(body).replace("<html>", `<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>`) };
+  const { view, moment } = o;
+  const facts: [string, string][] = [["Organisation", o.company], ["Plan", o.plan], [moment === "renewed" ? "Renewed until" : moment === "reminder" ? "Ends on" : "Ended on", dateText(view.endsAt)]];
+  if (moment === "expired") facts.push(["Workspaces lock on", dateText(view.locksAt)], ["Grace period left", dayCount(view.graceDaysLeft)]);
+  if (moment === "locked") facts.push(["Workspaces", o.lockMode === "READ_ONLY" ? "Read-only" : "Locked"], ["Your data", "Safe and kept"]);
+  const button = moment !== "renewed" && o.audience === "super" ? "Renew now" : "Open SampBidX";
+  const html = `<p>Hello ${escapeHtml(o.userName)},</p><p>${escapeHtml(o.text.body)}</p>${mailButton(escapeHtml(o.url), button)}${mailFacts(facts.map(([k, v]) => [k, escapeHtml(v)]))}${o.audience !== "super" && moment !== "renewed" ? mailSmall("Only your Super Admin can renew the subscription.") : ""}`;
+  const over = moment === "expired" || moment === "locked";
+  // A calm reminder turns amber, then red, as the date comes closer: the same steps as the banner.
+  const tone = moment !== "reminder" ? LOOK[moment].tone : (view.daysLeft ?? 0) > 7 ? "teal" : (view.daysLeft ?? 0) > 3 ? "amber" : "red";
+  return noticeMail(o.text.title, html, { ...LOOK[moment], tone }, over ? `${o.company}: ${o.text.title}` : o.text.title);
 }

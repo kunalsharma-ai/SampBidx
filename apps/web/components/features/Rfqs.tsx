@@ -33,7 +33,7 @@ export function ExtractionView({ ex }: { ex: Partial<ExtractionResult> }) {
       {!!ex.methodologies?.length && <div><div className="mb-1 text-xs font-semibold muted">Methods</div><div className="flex flex-wrap gap-1.5">{ex.methodologies.map((c) => <Badge key={c.value}>{c.value}</Badge>)}</div></div>}
       {!!ex.conflicts?.length && <div className="rounded-xl border border-(--bad) p-3 text-sm"><div className="flex items-center gap-1.5 font-semibold text-(--bad)"><AlertTriangle className="size-4" />Conflicts to check</div><ul className="mt-1 list-disc pl-5">{ex.conflicts.map((c) => <li key={c}>{c}</li>)}</ul></div>}
       {!!ex.missing?.length && <p className="text-xs muted">Not in the text: {ex.missing.join(", ")}. Ask the client or fill these in on the bid.</p>}
-      {ex.engine && <p className="text-[0.7rem] muted">Read by SampBidX’s built-in rules. Nothing leaves your workspace.</p>}
+      {ex.engine && <p className="text-[0.7rem] muted">Read by SampBidX’s built-in rules. Nothing leaves SampBidX.</p>}
     </div>
   );
 }

@@ -9,12 +9,12 @@ In SAMPCONNECT, as an administrator, under **Integrations > Sampledge modules > 
 1. Enable the module and set **New record channels** to **Private**. The default is public, which lets everyone in the organisation read a bid's chat. Channels made before this change keep their setting.
 2. Under **Keys & test**, issue the Connect API key (`sk_...`). It is shown once. Issuing a new key stops the old one at once.
 
-In SampBidX, in the Super Workspace, under **Integrations > SAMPCONNECT > Configuration**:
+In SampBidX, as a Super Admin, under **Integrations > SAMPCONNECT > Configuration**:
 
 3. Enter the SAMPCONNECT address and the key as Bearer token, save, and run **Test connection**. Connected appears only when SAMPCONNECT confirms that the key is for SampBidX. The Overview then names the organisation it belongs to.
 4. Turn on **New record channels are set to Private** and save. SampBidX cannot read that setting, so the chat buttons stay hidden until it is confirmed. A key of another SAMPCONNECT organisation asks for this again.
 5. Under **Sync and actions**, run **Sync users now**. It links people by email and lists those without a SAMPCONNECT account. Invite them there and sync again.
-6. Give the Bid Manager and Bid Executive workspaces the SAMPCONNECT feature with **Edit** where they should open chats.
+6. Give the teams the SAMPCONNECT feature with **Edit** where they should open chats.
 
 For notices of new messages (optional): in SAMPCONNECT, under **Webhooks**, add the webhook URL shown in SampBidX with the event `message.created` and the module SampBidX. Paste its signing secret into SampBidX.
 

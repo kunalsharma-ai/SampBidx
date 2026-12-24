@@ -13,11 +13,11 @@ This file reflects the code in this repository. **Built** means the feature work
 | Feature library: create, rename, describe, icon, module, reorder, enable, lock, levels, highest access, dependencies, delete with typed confirmation, restore | Built | New features are configuration only until their screen is built |
 | Modules: create, rename, icon, delete when empty | Built | |
 | Plans: price, currency, billing cycle (monthly, quarterly, annual, custom), trial days, discount, features, limits, duplicate, activate or deactivate | Built | |
-| Clients: create with Super Workspace and administrator credentials, plan change, validity and extension, trial end, capacity overrides, per-client feature additions and removals, suspend, deactivate, reactivate, add administrators, reset passwords | Built | Suspending or deactivating signs every user of that client out at once |
+| Clients: create with Super Admin and administrator credentials, plan change, validity and extension, trial end, capacity overrides, per-client feature additions and removals, suspend, deactivate, reactivate, add administrators, reset passwords | Built | Suspending or deactivating signs every user of that client out at once |
 | Global settings and the Console audit log with sign-in history | Built | |
-| Super Workspace: capacity rings, create, rename and archive Bid Manager and Bid Executive workspaces within limits | Built | Limits enforced by the API |
-| Feature distribution matrix: Off, View, Edit or Full per workspace, plus shown, shown but locked, or hidden | Built | The server rejects anything the plan does not include |
-| People: add, temporary passwords, reset, suspend, reactivate, unlock, sign out everywhere | Built | Bid Managers can manage people in their own team only |
+| Super Admin: capacity rings, create, rename, nest and archive teams | Built | Teams are optional; only the total number of users is limited |
+| Feature distribution matrix: Off, View, Edit or Full per role and per person, plus shown, shown but locked, or hidden | Built | The server rejects anything the plan does not include |
+| People: add, invitation by email, reset, suspend, reactivate, unlock, sign out everywhere | Built | Admins manage the Members of the teams they look after |
 | Branding (display name, accent colour, logo link) and commercial guardrails (minimum margin, maximum discount, validity) | Built | |
 | Activity log per organisation | Built | Append-only, enforced by a database trigger |
 
@@ -50,9 +50,9 @@ This file reflects the code in this repository. **Built** means the feature work
 | Header theme: light, dark, system; 10 palettes plus custom colours; preview, reset, contrast check | Built | Console controls which palettes and languages are offered and whether users may customise |
 | Languages: English, Hindi, French, Spanish, Arabic (right to left), German | Built | App frame from lib/i18n; page text from static phrase lists in apps/web/public/i18n/<lang>.json (1,765 phrases each), applied by components/PageTranslator.tsx. Dates follow the language. Public pages (client portal, vendor portal, onboarding forms, sign-in) have their own language picker. Names, numbers, prices and anything people typed (chat, remarks, terms) are never translated. New English text added later stays English until its phrase is added to the lists. |
 | Notification bell: unread count, history, mark read, 14 categories, preferences, sound, real-time | Built | Server-sent events; instant and digest email once SMTP is connected |
-| SAMPBIDX Help & Support (Console and Super Workspace only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
-| SAMPBIDX Workspace Chat (Super, Manager, Executive) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Workspace sets the chat rules |
-| Universal SMTP and email (round 9): organisation, workspace, personal and platform connections; default and backup order with automatic fallback; Super Workspace policy (organisation only / own SMTP / choose, edit and delete rights, features per level, per-person and per-workspace overrides, pauses); quotas and provider limits; queue with retries and duplicate-send protection; rich composer with attachments, inline images, templates with checked placeholders, signatures, drafts and scheduling; history and delivery logs with retry, resend, duplicate, cancel; template library; analytics; Console module, plan entitlements, platform rules and platform connection; single-use reset links | Built | See docs/EMAIL.md. Passwords AES-256-GCM, never returned. "Accepted" = SMTP accepted; delivered, bounced and opened only from provider webhooks or bounce messages. Gmail and Microsoft 365 can use OAuth with the organisation's own app |
+| SAMPBIDX Help & Support (Console and Super Admin only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
+| SAMPBIDX Team Chat (Super Admin, Admin, Member) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Admin sets the chat rules |
+| Universal SMTP and email (round 9): organisation, team, personal and platform connections; default and backup order with automatic fallback; Super Admin policy (organisation only / own SMTP / choose, edit and delete rights, features per level, per-person and per-workspace overrides, pauses); quotas and provider limits; queue with retries and duplicate-send protection; rich composer with attachments, inline images, templates with checked placeholders, signatures, drafts and scheduling; history and delivery logs with retry, resend, duplicate, cancel; template library; analytics; Console module, plan entitlements, platform rules and platform connection; single-use reset links | Built | See docs/EMAIL.md. Passwords AES-256-GCM, never returned. "Accepted" = SMTP accepted; delivered, bounced and opened only from provider webhooks or bounce messages. Gmail and Microsoft 365 can use OAuth with the organisation's own app |
 | SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
 | SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
 | SAMPCONNECT: one chat per bid, RFQ and client opened already signed in; user links by email; signed notices of new messages without the text | Built on the API SAMPCONNECT has; run against its real code locally, not yet against a live installation | Call links, account creation and chats without a record are not possible without changes in SAMPCONNECT. See docs/integrations/SAMPCONNECT-SETUP.md |
@@ -91,17 +91,17 @@ This file reflects the code in this repository. **Built** means the feature work
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Separate Console sign-in address, common workspace sign-in with role redirect | Built | `/console/login` and `/login`; optional `CONSOLE_HOST` and `CONSOLE_ALLOWED_IPS` |
-| Four animated sign-in, sign-up and password-reset designs | Built | Console, Super, Bid Manager and Bid Executive each have their own layout and scene |
+| Four animated sign-in, sign-up and password-reset designs | Built | Console, Super, Admin and Member each have their own layout and scene |
 | Light, dark, system and 22 colour palettes on sign-in pages; 6 languages | Built | Choice carries into the account on first sign-in |
 | Email and password, username and password, email code sign-in, Remember me, forgot password | Built | Codes need a mail server (`SYSTEM_SMTP_*` or the organisation's own) |
-| Full sign-up with configurable fields (required, optional, hidden) | Built | Console sets platform defaults; each Super Workspace sets its invitation form |
-| Super Workspace requests with Console approval; invitations for Bid Managers and Executives | Built | |
+| Full sign-up with configurable fields (required, optional, hidden) | Built | Console sets platform defaults; each Super Admin sets its invitation form |
+| Super Admin requests with Console approval; invitations for Admins and Executives | Built | |
 | Welcome greeting after every sign-in in all four workspaces | Built | Time of day, first name, date, time zone, workspace; configurable text and duration |
 | SampGuard OIDC single sign-on | Built, waiting | Tested against a local standards-compliant OIDC provider; needs SampGuard's issuer, client ID and secret to go live |
 | Sampledge enquiries and registrations through SampGuard; SampGuard Console section | Built, waiting | Signed events, duplicates ignored, records, logs, CSV export; needs SampGuard to start sending |
 | Integration documents | Done | `docs/integrations/SampGuard-SampBidX-OIDC-Integration-Specification.docx`, `docs/integrations/Sampledge-SampGuard-Website-Integration-Specification.docx` |
 
-## Round 10: Bid Manager and Bid Executive workspaces (23 December 2026)
+## Round 10: teams (23 December 2026)
 
 Details in [BID-WORKSPACES.md](BID-WORKSPACES.md).
 
@@ -174,3 +174,14 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 77 Performance and scalability | Done | Load-tested with 3,000 bids and 50 concurrent clients; slow queries fixed; several API instances supported. Results and limits in docs/PERFORMANCE.md |
 | 78 to 79 Testing and acceptance scenarios | Done | 85 core and 135 end-to-end tests |
 | 80 to 83 Delivery strategy, deliverables, rules | Process | Rules kept |
+
+## Round 13: one role model, invitations and email design (24 December 2026)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Console Admin, Super Admin, Admin, Member in one application | Built | [PERMISSIONS.md](PERMISSIONS.md). Replaces the workspace levels of the earlier rounds |
+| One total user capacity; archive, restore and separately confirmed deletion | Built | |
+| Invitations with activation links, resend, withdraw, expiry | Built | [EMAIL.md](EMAIL.md) |
+| Console email section: tested connection, delivery log, retry | Built | Tested against local mail servers, not a live mailbox |
+| One design for every email | Built | 27 editable templates plus notifications, reports, follow-ups, quotations, vendor and test emails |
+| Longer help texts in five languages | Partly | Some feature descriptions and page introductions are still English |

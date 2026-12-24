@@ -10,7 +10,8 @@ import { api, del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
-import { base, ConnectionStatus, QuotaBar, newKey, splitList, type Message, type Overview } from "./common";
+import { ConnectionStatus, QuotaBar, newKey, splitList, type Message, type Overview } from "./common";
+import { APP } from "@/lib/routing";
 
 interface Template { id: string; key?: string | null; name: string; category: string; subject: string; html: string; active: boolean; builtIn: boolean }
 interface TemplatesResp { templates: Template[]; placeholders: { key: string; label: string; sample: string }[]; canCreate: boolean }
@@ -167,7 +168,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
 
   const addFiles = useCallback(async (list: FileList | File[]) => {
     const arr = [...list];
-    if (!p.features.attachments) return toast({ tone: "bad", text: "Your Super Workspace has not allowed attachments" });
+    if (!p.features.attachments) return toast({ tone: "bad", text: "A Super Admin has not allowed attachments" });
     const rejected = arr.filter((x) => !ALLOWED.includes(x.name.split(".").pop()?.toLowerCase() ?? ""));
     if (rejected.length) toast({ tone: "bad", text: `Not allowed: ${rejected.map((x) => x.name).join(", ")}. Use PDF, Word, Excel, PowerPoint, CSV, images or ZIP.` });
     const ok = arr.filter((x) => !rejected.includes(x));
@@ -196,7 +197,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const reset = () => {
     setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "" })); setVars({}); setFiles([]); setWhen(""); setErrors({});
     key.current = newKey();
-    if (draftId) router.replace(`${base(ov.level)}/email/compose`);
+    if (draftId) router.replace(`${APP}/email/compose`);
   };
 
   const fail = (e: unknown) => {
@@ -215,7 +216,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
       }
       const r = await post<{ ok: boolean; queued: boolean; message?: string; id: string; status: string }>("/mail/messages", body(action));
       if (draftId && action !== "draft") await del(`/mail/messages/${draftId}`).catch(() => undefined);
-      if (action === "draft") { toast({ tone: "ok", text: "Draft saved" }); router.replace(`${base(ov.level)}/email/compose?draft=${r.id}`); key.current = newKey(); return; }
+      if (action === "draft") { toast({ tone: "ok", text: "Draft saved" }); router.replace(`${APP}/email/compose?draft=${r.id}`); key.current = newKey(); return; }
       if (action === "schedule") toast({ tone: "ok", text: `Scheduled for ${fmtDateTime(when)}` });
       else if (r.ok) toast({ tone: "ok", text: "Sent. The mail server accepted your email." });
       else toast({ tone: "info", text: `Not sent yet: ${r.message ?? "the mail server is not reachable"}. SampBidX will retry automatically; see Outbox.` });
@@ -227,11 +228,11 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
 
   const showPreview = async () => {
     setBusy("preview");
-    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null })); }
+    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null })); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
-  if (!p.features.compose) return <Empty icon={<Send className="size-6" />} title="Composing is switched off for you" text="Your Super Workspace has not allowed sending email from SampBidX. You can still see your history if it is shared with you." />;
+  if (!p.features.compose) return <Empty icon={<Send className="size-6" />} title="Composing is switched off for you" text="A Super Admin has not allowed sending email from SampBidX. You can still see your history if it is shared with you." />;
 
   const ready = !!sending && sending.status === "CONNECTED" && sending.active;
   const canSend = !!f.to.trim() && !!f.subject.trim() && !!f.html.replace(/<[^>]+>/g, "").trim() && !p.suspended;
@@ -251,7 +252,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-(--radius-sm) border border-(--warn) bg-(--surface-2) px-4 py-3 text-sm">
             <AlertTriangle className="size-5 shrink-0 text-(--warn)" />
             <span className="flex-1">{sending ? "The SMTP connection has not passed a test yet. Emails wait in the Outbox and are retried until it works." : "No working SMTP connection is available, so emails cannot be sent yet."}</span>
-            <Button size="sm" variant="soft" onClick={() => router.push(`${base(ov.level)}/email/${ov.level === "super" ? "connections" : "settings"}`)}>Open SMTP settings</Button>
+            <Button size="sm" variant="soft" onClick={() => router.push(`${APP}/email/${ov.level === "super" ? "connections" : "settings"}`)}>Open SMTP settings</Button>
           </div>
         )}
         {draftId && <div className="mb-3 text-xs font-semibold text-(--accent)">Editing a draft</div>}
@@ -389,7 +390,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <div>
             {(preview.missing.length > 0 || preview.unknown.length > 0) && <p className="mb-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-xs">Sample values are shown for: {[...preview.missing, ...preview.unknown].map((k) => `{{${k}}}`).join(", ")}. {preview.unknown.length ? "Unknown placeholders will stop the email from sending." : ""}</p>}
             <div className="mb-3 text-lg font-bold" data-no-translate>{preview.subject || "(no subject)"}</div>
-            <iframe title="Email preview" sandbox="allow-same-origin" className="h-[60vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;padding:16px">${preview.html}</body>`} />
+            <iframe title="Email preview" sandbox="allow-same-origin" className="h-[60vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={preview.html} />
             {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((x) => <a key={x.id} href={fileUrl(x.id)} target="_blank" rel="noreferrer" className="rounded-full bg-(--surface-2) px-3 py-1 text-xs"><Paperclip className="me-1 inline size-3" />{x.name}</a>)}</div>}
           </div>
         )}

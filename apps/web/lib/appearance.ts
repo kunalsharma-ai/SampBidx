@@ -6,8 +6,8 @@ import type { Me } from "./types";
 export type Mode = "light" | "dark";
 export interface AppearanceInput { theme: string; colorMode: string; custom?: CustomColors }
 
-/** The mode each workspace was designed in. Users can flip it. */
-export const NATIVE_MODE: Record<string, Mode> = { console: "dark", super: "light", manager: "light", executive: "light" };
+/** The mode the Console and the application were designed in. Users can flip it. */
+export const NATIVE_MODE: Record<string, Mode> = { console: "dark", super: "light", admin: "light", member: "light" };
 const MODE_BG: Record<Mode, string> = { light: "#ffffff", dark: "#0d1426" };
 
 export function useSystemDark() {

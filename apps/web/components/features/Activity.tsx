@@ -16,7 +16,7 @@ export function describe(r: Row) {
 
 export function ActivityPanel({ title = "Activity", subtitle = "Every change in your organisation. Entries are permanent and cannot be edited." }: { title?: string; subtitle?: string }) {
   const [q, setQ] = useState("");
-  const { data, isLoading } = useApi<Row[]>(`/workspace/audit${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+  const { data, isLoading } = useApi<Row[]>(`/org/audit${q ? `?q=${encodeURIComponent(q)}` : ""}`);
   return (
     <div>
       {title && <PageHeader title={title} subtitle={subtitle} />}

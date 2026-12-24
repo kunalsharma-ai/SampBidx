@@ -1,14 +1,17 @@
+import { isClosed } from "../common/organisation";
 import { HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
+import { isIP } from "net";
 import nodemailer from "nodemailer";
 import type { EmailLog, Prisma, SmtpConfig } from "@prisma/client";
-import { MAX_SEND_ATTEMPTS, RETRY_BACKOFF_MINUTES, SMTP_PROVIDERS, classifySmtpError, htmlToText, type SmtpFailure } from "@sampbidx/core";
+import { MAX_SEND_ATTEMPTS, RETRY_BACKOFF_MINUTES, SMTP_PROVIDERS, classifySmtpError, cleanSmtpPassword, htmlToText, smtpEncryption, type SmtpFailure } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { decryptSecret, encryptSecret } from "../common/crypto";
 import { backgroundJobs } from "../common/jobs";
 import { OAuthService } from "./oauth";
 import { MailPolicyService, type MailActor } from "./policy";
 import { sanitizeMailHtml } from "./sanitize";
+import { artAttachments, brandOf, frameMail } from "./frame";
 
 /** Kept for the settings pages of earlier builds. */
 export const SMTP_PRESETS: Record<string, { host: string; port: number; encryption: string; note: string }> = Object.fromEntries(SMTP_PROVIDERS.map((p) => [p.key, { host: p.host, port: p.port, encryption: p.encryption, note: p.note }]));
@@ -27,6 +30,8 @@ export interface SendMeta {
   templateId?: string | null; replyTo?: string | null; signatureHtml?: string | null;
   /** Account e-mails: body stored encrypted until delivered and never shown */
   secret?: boolean;
+  /** The account an automatic e-mail is about, and which e-mail it is */
+  userId?: string | null; templateKey?: string | null;
   /** Platform account e-mail (no organisation): send through the platform connection */
   platform?: boolean;
   idempotencyKey?: string | null; workspaceId?: string | null; copiedFromId?: string | null;
@@ -40,16 +45,52 @@ const DUE_STATES = ["QUEUED", "RETRYING", "SCHEDULED"];
 const COUNTED = ["SENT", "DELIVERED", "BOUNCED", "SENDING"];
 const ENV_CONFIG_ID = "env";
 
+/** The saved password was encrypted with another key than the one the server has now. */
+class UnreadableSecret extends Error { code = "ESECRET"; }
+
+/** What went wrong, in words that say what to change. Never contains the password. */
 export function friendly(e: unknown): string {
-  const err = e as { code?: string; responseCode?: number; message?: string; response?: string };
-  const m = err?.message ?? String(e);
-  if (err?.code === "EAUTH") return `Authentication failed: the server rejected the username or password (${m.slice(0, 160)})`;
-  if (err?.code === "ETIMEDOUT" || err?.code === "ETIMEOUT") return "The server did not answer in time. Check host, port and firewall.";
-  if (err?.code === "ECONNREFUSED" || /ECONNREFUSED/.test(m)) return "Connection refused. Check host and port.";
-  if (err?.code === "EDNS" || err?.code === "ENOTFOUND") return "The host name could not be found.";
-  if (/certificate|self[- ]signed|CERT_/i.test(m)) return `The server's TLS certificate is not valid: ${m.slice(0, 160)}`;
+  const err = e as { code?: string; responseCode?: number; message?: string; command?: string };
+  const m = (err?.message ?? String(e)).replace(/\s+/g, " ").trim();
+  const said = m.slice(0, 200);
+  if (err?.code === "ESECRET") return "The saved password can no longer be read because the server's encryption key changed. Enter the password again and save.";
+  if (/wrong version number|packet length too long|unknown protocol|SSL routines.*(wrong|record)/i.test(m)) return "The encryption setting does not fit this port. Use SSL/TLS with port 465, or STARTTLS with port 587.";
+  if (/STARTTLS/i.test(m) && (err?.code === "ETLS" || /not (offered|supported|available)|Upgrad/i.test(m) || err?.command === "STARTTLS")) return "The server does not offer STARTTLS on this port, so the connection would not be encrypted. Try SSL/TLS with port 465, or ask your mail provider.";
+  if (err?.code === "EAUTH" || err?.responseCode === 535) {
+    const hint = /gmail|google|gsmtp/i.test(m) ? " Google needs an app password (Google Account > Security > App passwords), not your normal password."
+      : /outlook|office365|5\.7\.139|SmtpClientAuthentication/i.test(m) ? " For Microsoft 365, SMTP AUTH must be allowed for this mailbox, or use Sign in with Microsoft."
+        : " Check both. Many providers need an app password or SMTP key instead of the normal password.";
+    return `Authentication failed: the server rejected the username or password.${hint} (${said.slice(0, 160)})`;
+  }
+  if (err?.responseCode === 530) return `Authentication failed: the server wants a sign-in first. Switch authentication on. (${said})`;
+  if (err?.code === "ETIMEDOUT" || err?.code === "ETIMEOUT" || /timeout/i.test(m)) return "The server did not answer in time. Check host and port. Many hosting providers block outgoing mail on ports 25, 465 and 587: ask yours to open them, or try port 2525 if your mail provider has it.";
+  if (/ECONNREFUSED/.test(`${err?.code} ${m}`)) return "Connection refused: nothing accepts mail on this host and port. Check both.";
+  if (err?.code === "EDNS" || err?.code === "ENOTFOUND" || /ENOTFOUND|EAI_AGAIN/.test(m)) return "The host name could not be found. Check the spelling of the SMTP host.";
+  if (/certificate|self[- ]signed|CERT_|altnames/i.test(m)) return `The server's TLS certificate is not valid for this host: ${said}`;
+  if (/^MAIL FROM/i.test(err?.command ?? "") || /SendAsDenied|not allowed to send as|sender address rejected/i.test(m)) return `The server does not let this account send with this sender e-mail. Use the account's own address or verify the sender with your provider. (${said})`;
+  if (/^RCPT TO/i.test(err?.command ?? "")) return `The server refused the recipient: ${said}`;
+  if (/ECONNRESET|EPIPE|socket hang up|closed unexpectedly/i.test(`${err?.code} ${m}`)) return "The server closed the connection. The encryption setting may not fit this port: use SSL/TLS with port 465, or STARTTLS with port 587.";
   return m.slice(0, 300);
 }
+
+/** The server's own words for the delivery log: reply code and text, or the network error code. */
+const serverReply = (e: unknown) => { const x = e as { response?: string; code?: string; responseCode?: number }; return (x?.response ?? [x?.code, x?.responseCode].filter(Boolean).join(" ")).toString().slice(0, 300) || null; };
+
+/** The name SampBidX introduces itself with. A container's own host name is not a real one and some servers refuse it. */
+function ownName(fromEmail: string): string {
+  if (process.env.SMTP_EHLO_NAME) return process.env.SMTP_EHLO_NAME;
+  try {
+    const h = new URL(process.env.WEB_ORIGIN ?? "").hostname;
+    if (h.includes(".") && !isIP(h)) return h;
+  } catch { /* no public address set */ }
+  return fromEmail.split("@")[1] || "localhost";
+}
+
+export interface ConnectionStep { key: "connection" | "encryption" | "sign_in"; ok: boolean | null; detail: string }
+export interface ConnectionCheck { ok: boolean; error?: string; failure?: SmtpFailure; steps: ConnectionStep[] }
+
+/** Account e-mails whose body holds a code or link. It is deleted as soon as the message is delivered or given up. */
+const SECRET_BODIES = (key: string | null) => !key || ["OTP_LOGIN", "FORGOT_PASSWORD", "EMAIL_VERIFICATION", "INVITATION", "PASSWORD_SETUP", "INVITATION_RESENT", "ACCOUNT_ACTIVATION"].includes(key) || key.startsWith("INVITE_");
 
 const dayStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
@@ -69,32 +110,81 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (!backgroundJobs()) return;
+    void this.checkServerMail();
     this.timer = setInterval(() => { void this.processDue().catch((e) => this.log.warn(String(e))); }, 15_000);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   // ------------------------------------------------------------------ connections
 
-  async transport(cfg: SmtpConfig) {
-    const implicitTls = cfg.encryption === "SSL" || cfg.encryption === "TLS";
-    const auth = cfg.authType === "OAUTH2"
+  async transport(cfg: SmtpConfig, o: { signIn?: boolean } = {}) {
+    const implicitTls = smtpEncryption(cfg.port, cfg.encryption) === "SSL";
+    const password = () => {
+      if (!cfg.passwordEnc) return "";
+      try { return cleanSmtpPassword(cfg.host, decryptSecret(cfg.passwordEnc)); } catch { throw new UnreadableSecret("The saved password cannot be decrypted"); }
+    };
+    const auth = o.signIn === false ? undefined : cfg.authType === "OAUTH2"
       ? { type: "OAuth2" as const, user: cfg.oauthAccount as string, accessToken: await this.oauth.accessToken(cfg) }
-      : cfg.authEnabled && cfg.username ? { user: cfg.username, pass: cfg.passwordEnc ? decryptSecret(cfg.passwordEnc) : "" } : undefined;
+      : cfg.authEnabled && cfg.username ? { user: cfg.username, pass: password() } : undefined;
     return nodemailer.createTransport({
       host: cfg.host, port: cfg.port, secure: implicitTls, requireTLS: !implicitTls && process.env.SMTP_ALLOW_PLAINTEXT !== "true",
-      auth,
-      tls: { rejectUnauthorized: true, minVersion: "TLSv1.2", servername: cfg.host },
+      auth, name: ownName(cfg.fromEmail),
+      tls: { rejectUnauthorized: true, minVersion: "TLSv1.2", ...(isIP(cfg.host) ? {} : { servername: cfg.host }) },
       connectionTimeout: cfg.timeoutSec * 1000, greetingTimeout: cfg.timeoutSec * 1000, socketTimeout: cfg.timeoutSec * 1000,
     });
   }
 
-  async verify(cfg: SmtpConfig): Promise<{ ok: boolean; error?: string; failure?: SmtpFailure }> {
+  /** Really connects and signs in, and says which of the steps worked. */
+  async verify(cfg: SmtpConfig): Promise<ConnectionCheck> {
+    const tls = smtpEncryption(cfg.port, cfg.encryption) === "SSL" ? "SSL/TLS" : "STARTTLS";
+    const needsSignIn = cfg.authType === "OAUTH2" || (cfg.authEnabled && !!cfg.username);
+    const reached = `${cfg.host}, port ${cfg.port}`;
+    const step = (key: ConnectionStep["key"], ok: boolean | null, detail: string): ConnectionStep => ({ key, ok, detail });
     try {
       await (await this.transport(cfg)).verify();
-      return { ok: true };
+      return { ok: true, steps: [step("connection", true, reached), step("encryption", true, tls), step("sign_in", needsSignIn ? true : null, needsSignIn ? "Accepted" : "This connection is set up without a sign-in")] };
     } catch (e) {
-      return { ok: false, error: friendly(e), failure: classifySmtpError(e as never) };
+      const error = friendly(e);
+      const failure = classifySmtpError(e as never);
+      if (failure === "auth") {
+        const unreadable = (e as { code?: string }).code === "ESECRET";
+        return { ok: false, error, failure, steps: [step("connection", unreadable ? null : true, unreadable ? "Not tried" : reached), step("encryption", unreadable ? null : true, unreadable ? "Not tried" : tls), step("sign_in", false, error)] };
+      }
+      const encryption = /encryption|STARTTLS|certificate/i.test(error);
+      return { ok: false, error, failure, steps: [step("connection", encryption ? true : false, encryption ? reached : error), step("encryption", encryption ? false : null, encryption ? error : "Not reached"), step("sign_in", null, "Not reached")] };
     }
+  }
+
+  /** Checks a saved connection and stores the outcome. Only this and a message the server accepted make it "Connected". */
+  async check(cfg: SmtpConfig) {
+    const result = await this.verify(cfg);
+    const config = await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: result.ok ? "CONNECTED" : result.failure === "auth" ? "AUTH_FAILED" : "ERROR", lastError: result.error ?? null, lastTestedAt: new Date() } });
+    if (!result.ok) this.log.warn(`SMTP check failed for "${cfg.name}" (${cfg.host}:${cfg.port}): ${result.error}`);
+    return { result, config };
+  }
+
+  /** The last message a connection's server accepted, and the last one that failed. */
+  async lastMessages(cfg: Pick<SmtpConfig, "id">) {
+    const where = cfg.id === ENV_CONFIG_ID ? { configScope: "ENV" } : { configId: cfg.id };
+    const [accepted, failed] = await Promise.all([
+      this.prisma.emailLog.findFirst({ where: { ...where, status: { in: ["SENT", "DELIVERED", "BOUNCED"] } }, orderBy: { sentAt: "desc" }, select: { sentAt: true, kind: true } }),
+      this.prisma.emailLog.findFirst({ where: { ...where, status: { in: ["FAILED", "RETRYING"] } }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true, error: true } }),
+    ]);
+    return { lastAcceptedAt: accepted?.sentAt ?? null, lastFailedAt: failed?.updatedAt ?? null, lastFailure: failed?.error ?? null };
+  }
+
+  /** SYSTEM_SMTP_* has no row in the database, so what is known about it lives here until the next start. */
+  private server: Pick<SmtpConfig, "status" | "lastError" | "lastTestedAt"> = { status: "NOT_TESTED", lastError: null, lastTestedAt: null };
+  private noteServer(status: string, lastError: string | null) { this.server = { status, lastError, lastTestedAt: new Date() }; }
+
+  async checkServerMail() {
+    if (process.env.SYSTEM_SMTP_HOST && !this.envConfig()) this.log.warn("SYSTEM_SMTP_HOST is set, but there is no sender address. Set SYSTEM_SMTP_FROM, otherwise the server mail settings are not used.");
+    const env = this.envConfig();
+    if (!env) return null;
+    const r = await this.verify(env);
+    this.noteServer(r.ok ? "CONNECTED" : r.failure === "auth" ? "AUTH_FAILED" : "ERROR", r.error ?? null);
+    this.log[r.ok ? "log" : "warn"](r.ok ? `Server mail settings work (${env.host}:${env.port})` : `Server mail settings do not work (${env.host}:${env.port}): ${r.error}`);
+    return r;
   }
 
   /** The organisation's default connection (or its first working one). Used by older modules for "is e-mail set up". */
@@ -109,18 +199,20 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
 
   /** The server environment's mail settings (SYSTEM_SMTP_*), presented as a connection. */
   envConfig(): SmtpConfig | null {
-    if (!process.env.SYSTEM_SMTP_HOST || !process.env.SYSTEM_SMTP_FROM) return null;
-    const port = Number(process.env.SYSTEM_SMTP_PORT ?? 587);
-    const from = process.env.SYSTEM_SMTP_FROM;
+    const user = process.env.SYSTEM_SMTP_USER || null;
+    // Without a sender address, an account name that is an address is what the provider expects as the sender anyway.
+    const from = process.env.SYSTEM_SMTP_FROM || (user?.includes("@") ? user : "");
+    if (!process.env.SYSTEM_SMTP_HOST || !from) return null;
+    const port = Number(process.env.SYSTEM_SMTP_PORT) || 587;
     const m = /^(.*)<([^>]+)>\s*$/.exec(from);
     const now = new Date();
     return {
       id: ENV_CONFIG_ID, tenantId: null, scope: "PLATFORM", workspaceId: null, ownerUserId: null, name: "Server mail settings", isDefault: true, active: true, fallbackOrder: null,
-      provider: "CUSTOM", host: process.env.SYSTEM_SMTP_HOST, port, encryption: port === 465 || process.env.SYSTEM_SMTP_SECURE === "true" ? "SSL" : "STARTTLS",
-      authEnabled: !!process.env.SYSTEM_SMTP_USER, username: process.env.SYSTEM_SMTP_USER ?? null, passwordEnc: process.env.SYSTEM_SMTP_PASSWORD ? encryptSecret(process.env.SYSTEM_SMTP_PASSWORD) : null,
+      provider: "CUSTOM", host: process.env.SYSTEM_SMTP_HOST.trim(), port, encryption: smtpEncryption(port, process.env.SYSTEM_SMTP_SECURE === "true" ? "SSL" : "STARTTLS"),
+      authEnabled: !!user, username: user, passwordEnc: process.env.SYSTEM_SMTP_PASSWORD ? encryptSecret(process.env.SYSTEM_SMTP_PASSWORD) : null,
       fromName: m ? m[1].trim().replace(/^"|"$/g, "") || "SampBidX" : "SampBidX", fromEmail: m ? m[2].trim() : from, replyTo: null, defaultCc: [], defaultBcc: [], signatureHtml: null,
       providerDailyLimit: 0, providerPerMinute: 0, timeoutSec: 20, authType: "PASSWORD", oauthProvider: null, oauthClientId: null, oauthClientSecretEnc: null, oauthTenant: null,
-      oauthRefreshTokenEnc: null, oauthAccount: null, oauthConnectedAt: null, eventTokenHash: null, eventTokenEnc: null, status: "CONNECTED", lastError: null, lastTestedAt: null,
+      oauthRefreshTokenEnc: null, oauthAccount: null, oauthConnectedAt: null, eventTokenHash: null, eventTokenEnc: null, ...this.server,
       createdById: null, updatedById: null, createdAt: now, updatedAt: now,
     };
   }
@@ -144,7 +236,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * The connections a message may go through, best first. Applies the Super Workspace policy at the moment of sending,
+   * The connections a message may go through, best first. Applies the Super Admin policy at the moment of sending,
    * so a permission that was taken away stops personal connections at once.
    */
   async resolve(tenantId: string | null, userId: string | null, meta: Pick<SendMeta, "configId" | "source" | "platform" | "kind"> = {}): Promise<{ chain: SmtpConfig[]; source: "ORG" | "PERSONAL" | "PLATFORM"; actor: MailActor | null }> {
@@ -177,32 +269,39 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     return out;
   }
 
-  /** True when an account e-mail for this organisation (or the platform) has somewhere to go. */
+  /**
+   * True when an account e-mail for this organisation (or the platform) has somewhere to go. The state of a connection
+   * does not matter here: one failed message must not silently stop every password reset and invitation after it.
+   */
   async canDeliverAccountMail(tenantId?: string | null) {
     if (tenantId) {
-      const chain = (await this.orgChain(tenantId)).filter((c) => c.status === "CONNECTED");
-      if (chain.length) return true;
+      if ((await this.orgChain(tenantId)).length) return true;
       if (!(await this.policies.platform()).tenantPlatformFallback) return false;
     }
-    return (await this.platformChain()).some((c) => c.id === ENV_CONFIG_ID || c.status === "CONNECTED");
+    return (await this.platformChain()).length > 0;
   }
 
   /** Test e-mail through one particular connection (no fallback), recorded like any other message. */
   async testSend(cfg: SmtpConfig, to: string, by: { id: string; tenantId: string | null } | null) {
     const log = await this.prisma.emailLog.create({ data: {
       tenantId: cfg.tenantId, sentById: by?.id ?? null, to: [to], cc: [], bcc: [], subject: "SampBidX test email", kind: "TEST", attachmentIds: [], status: "SENDING", attempts: 1,
-      text: `This is a test email from SampBidX sent through "${cfg.name}". Your SMTP settings work.`, configId: cfg.id, configScope: cfg.scope, provider: cfg.provider, fromName: cfg.fromName, fromEmail: cfg.fromEmail,
+      text: `This is a test email from SampBidX sent through "${cfg.name}". Your SMTP settings work.`, configId: cfg.id === ENV_CONFIG_ID ? null : cfg.id, configScope: cfg.id === ENV_CONFIG_ID ? "ENV" : cfg.scope, provider: cfg.provider, fromName: cfg.fromName, fromEmail: cfg.fromEmail,
     } });
+    const tenant = cfg.tenantId ? await this.prisma.tenant.findUnique({ where: { id: cfg.tenantId }, select: { name: true, branding: true } }) : null;
+    const testHtml = frameMail(log, { html: null, text: log.text }, brandOf(tenant)) as string;
     try {
-      const info = await (await this.transport(cfg)).sendMail({ from: { name: cfg.fromName, address: cfg.fromEmail }, replyTo: cfg.replyTo || undefined, to, subject: log.subject, text: log.text as string, headers: { "X-SampBidX-Message": log.id } });
+      const info = await (await this.transport(cfg)).sendMail({ from: { name: cfg.fromName, address: cfg.fromEmail }, replyTo: cfg.replyTo || undefined, to, subject: log.subject, text: log.text as string, html: testHtml, attachments: artAttachments(testHtml), headers: { "X-SampBidX-Message": log.id } });
       await this.prisma.emailLog.update({ where: { id: log.id }, data: { status: "SENT", sentAt: new Date(), messageId: info.messageId, smtpResponse: String(info.response ?? "").slice(0, 300), events: [{ type: "accepted", at: new Date().toISOString(), source: "smtp" }] } });
-      await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: "CONNECTED", lastError: null, lastTestedAt: new Date() } });
-      return { ok: true as const };
+      if (cfg.id === ENV_CONFIG_ID) this.noteServer("CONNECTED", null);
+      else await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: "CONNECTED", lastError: null, lastTestedAt: new Date() } });
+      return { ok: true as const, response: String(info.response ?? "").slice(0, 300) };
     } catch (e) {
       const error = friendly(e);
       const failure = classifySmtpError(e as never);
-      await this.prisma.emailLog.update({ where: { id: log.id }, data: { status: "FAILED", error, events: [{ type: "failed", at: new Date().toISOString(), detail: error.slice(0, 200), source: "smtp" }] } });
-      await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: failure === "auth" ? "AUTH_FAILED" : "ERROR", lastError: error, lastTestedAt: new Date() } });
+      await this.prisma.emailLog.update({ where: { id: log.id }, data: { status: "FAILED", error, smtpResponse: serverReply(e), events: [{ type: "failed", at: new Date().toISOString(), detail: error.slice(0, 200), source: "smtp" }] } });
+      const status = failure === "auth" ? "AUTH_FAILED" : "ERROR";
+      if (cfg.id === ENV_CONFIG_ID) this.noteServer(status, error);
+      else await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status, lastError: error, lastTestedAt: new Date() } });
       return { ok: false as const, error };
     }
   }
@@ -212,6 +311,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   /** Null when the message may be sent now; otherwise why not, and when it could be. */
   async quotaProblem(tenantId: string, actor: MailActor | null, recipients: number, kind: string): Promise<{ message: string; retryAt: Date } | null> {
     if (EXEMPT_KINDS.has(kind)) return null;
+    // Waiting mail of a closed organisation stays in the queue and goes out when the organisation is open again.
+    if (isClosed((await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { status: true } }))?.status)) return { message: "Your organisation is not active", retryAt: new Date(Date.now() + 3600_000) };
     const p = await this.policies.policy(tenantId);
     const now = new Date();
     const tomorrow = new Date(dayStart(now).getTime() + 86400_000);
@@ -231,7 +332,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     }
     if (actor && eff) {
       if (eff.limits.perUserDaily > 0 && (await count({ sentById: actor.id, sentAt: { gte: dayStart(now) } })) >= eff.limits.perUserDaily) return { message: `You can send at most ${eff.limits.perUserDaily} e-mails a day`, retryAt: tomorrow };
-      if (actor.workspaceId && eff.limits.perWorkspaceDaily > 0 && (await count({ workspaceId: actor.workspaceId, sentAt: { gte: dayStart(now) } })) >= eff.limits.perWorkspaceDaily) return { message: `This workspace can send at most ${eff.limits.perWorkspaceDaily} e-mails a day`, retryAt: tomorrow };
+      if (actor.workspaceId && eff.limits.perWorkspaceDaily > 0 && (await count({ workspaceId: actor.workspaceId, sentAt: { gte: dayStart(now) } })) >= eff.limits.perWorkspaceDaily) return { message: `Your team can send at most ${eff.limits.perWorkspaceDaily} e-mails a day`, retryAt: tomorrow };
     }
     return null;
   }
@@ -293,7 +394,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
           attachmentIds: [...(meta.attachmentIds ?? []), ...extraIds], status, scheduledAt: status === "SCHEDULED" ? o.scheduledAt : null,
           html: secret ? null : html, text: secret ? null : text, bodyEnc: secret ? encryptSecret(JSON.stringify({ html, text })) : null,
           configId: meta.configId ?? null, source: meta.platform ? "PLATFORM" : meta.source ?? null, templateId: meta.templateId ?? null, replyTo: meta.replyTo ?? null,
-          signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
+          userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
         },
       });
     } catch (e) {
@@ -352,16 +453,19 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       body = { html: `${body.html ?? ""}<div class="sbx-signature" style="margin-top:18px">${row.signatureHtml}</div>`, text: `${body.text ?? ""}\n\n-- \n${htmlToText(row.signatureHtml)}` };
     }
     const files = row.attachmentIds.length ? await this.prisma.attachment.findMany({ where: { id: { in: row.attachmentIds } } }) : [];
-    const inline = await this.inlineImages(row.tenantId, body.html);
+    const tenant = row.tenantId ? await this.prisma.tenant.findUnique({ where: { id: row.tenantId }, select: { name: true, branding: true } }) : null;
+    const framed = frameMail(row, body, brandOf(tenant));
+    const inline = await this.inlineImages(row.tenantId, framed && /^\s*<html/i.test(framed) ? `<!doctype html>${framed}` : framed);
     const attachments = [
       ...files.map((f) => ({ filename: f.name, content: Buffer.from(f.data), contentType: f.mime })),
-      ...inline.files,
+      ...inline.files, ...artAttachments(inline.html),
     ];
 
     let lastError = "";
     let lastFailure: SmtpFailure = "transient";
     let limitedUntil = null as Date | null;
     let lastCfg = null as SmtpConfig | null;
+    let reply = null as string | null;
     for (const cfg of chain) {
       const limited = await this.providerLimitHit(cfg);
       if (limited) { limitedUntil = !limitedUntil || limited < limitedUntil ? limited : limitedUntil; lastError = `${cfg.name}: the provider's sending limit is reached`; continue; }
@@ -372,7 +476,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
           text: body.text ?? undefined, html: inline.html ?? undefined, attachments,
           headers: { "X-SampBidX-Message": row.id },
         });
-        if (cfg.id !== ENV_CONFIG_ID && cfg.status !== "CONNECTED") await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: "CONNECTED", lastError: null } });
+        if (cfg.id === ENV_CONFIG_ID) this.noteServer("CONNECTED", null);
+        else if (cfg.status !== "CONNECTED") await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: "CONNECTED", lastError: null } });
         const log = await this.prisma.emailLog.update({ where: { id: row.id }, data: {
           status: "SENT", sentAt: new Date(), messageId: info.messageId, smtpResponse: String(info.response ?? "").slice(0, 300), error: null, lockedUntil: null, nextAttemptAt: null,
           configId: cfg.id === ENV_CONFIG_ID ? null : cfg.id, configScope: cfg.id === ENV_CONFIG_ID ? "ENV" : cfg.scope, provider: cfg.provider, fromName: cfg.fromName, fromEmail: cfg.fromEmail,
@@ -384,6 +489,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
         lastError = friendly(e);
         lastFailure = classifySmtpError(e as never);
         lastCfg = cfg;
+        reply = serverReply(e);
+        if (cfg.id === ENV_CONFIG_ID && lastFailure !== "permanent") this.noteServer(lastFailure === "auth" ? "AUTH_FAILED" : "ERROR", lastError);
         // A refused recipient or message says nothing about the connection itself, so its state is left alone.
         if (cfg.id !== ENV_CONFIG_ID && lastFailure !== "permanent") {
           const status = lastFailure === "auth" ? "AUTH_FAILED" : lastFailure === "transient" ? "ERROR" : cfg.status;
@@ -395,10 +502,10 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       }
     }
     // Record which connection refused it, so history and analytics can show it.
-    const via: Prisma.EmailLogUpdateInput = lastCfg && lastCfg.id !== ENV_CONFIG_ID ? { configId: lastCfg.id, configScope: lastCfg.scope, provider: lastCfg.provider, fromName: lastCfg.fromName, fromEmail: lastCfg.fromEmail } : {};
+    const via: Prisma.EmailLogUpdateInput = lastCfg ? { ...(lastCfg.id === ENV_CONFIG_ID ? { configScope: "ENV" } : { configId: lastCfg.id, configScope: lastCfg.scope }), provider: lastCfg.provider, fromName: lastCfg.fromName, fromEmail: lastCfg.fromEmail, smtpResponse: reply } : {};
     if (lastFailure === "permanent") return fail(lastError, null, via);
     if (limitedUntil && lastError.includes("sending limit")) return fail(`${lastError}. It goes out automatically when the limit allows.`, limitedUntil, { attempts: { decrement: 1 } });
-    return fail(lastError, this.retryAt(row.attempts));
+    return fail(lastError, this.retryAt(row.attempts), row.kind === "ACCOUNT" ? via : reply ? { smtpResponse: reply } : {});
   }
 
   private retryAt(attemptsSoFar: number) {
@@ -410,9 +517,10 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   private async finish(row: EmailLog, error: string, retryAt: Date | null, extra: Prisma.EmailLogUpdateInput): Promise<SendResult> {
     const final = !retryAt;
     const log = await this.prisma.emailLog.update({ where: { id: row.id }, data: {
-      status: final ? "FAILED" : "RETRYING", error: final ? error : `${error}`, nextAttemptAt: retryAt, lockedUntil: null, ...(final ? { bodyEnc: null } : {}),
+      status: final ? "FAILED" : "RETRYING", error: final ? error : `${error}`, nextAttemptAt: retryAt, lockedUntil: null, ...(final && SECRET_BODIES(row.templateKey) ? { bodyEnc: null } : {}),
       events: [...((row.events as unknown[]) ?? []), { type: final ? "failed" : "deferred", at: new Date().toISOString(), detail: error.slice(0, 200), source: "smtp" }] as object, ...extra,
     } });
+    this.log.warn(`E-mail ${row.id} (${row.templateKey ?? row.kind}) ${final ? "failed" : "is waiting to be sent again"}: ${error}`);
     if (final && row.sentById && row.tenantId && row.kind !== "ACCOUNT") await (await this.notifier())?.send([row.sentById], { category: "smtp_failure", type: "smtp.failure", params: { error }, tenantId: row.tenantId }).catch(() => undefined);
     return { ok: false, error: final ? error : `${error}. SampBidX will retry automatically.`, log, queued: !final };
   }
@@ -434,7 +542,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     const n = await this.notifier();
     if (!n) return;
     const to = cfg.scope === "USER" && cfg.ownerUserId ? [cfg.ownerUserId] : await n.superAdmins(cfg.tenantId);
-    await n.send(to, { category: "smtp_failure", type: "smtp.failure", params: { error: `${cfg.name}: ${error}` }, link: cfg.scope === "USER" ? undefined : "/super/email/connections", tenantId: cfg.tenantId }).catch(() => undefined);
+    await n.send(to, { category: "smtp_failure", type: "smtp.failure", params: { error: `${cfg.name}: ${error}` }, link: cfg.scope === "USER" ? undefined : "/email/connections", tenantId: cfg.tenantId }).catch(() => undefined);
   }
 
   /** Images pasted into the editor point at /api/files/<id>; e-mail clients need them embedded (cid). */

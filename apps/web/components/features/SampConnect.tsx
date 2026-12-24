@@ -60,7 +60,7 @@ export function SampConnectActions({ chatReady, canSync, reload }: { chatReady: 
       <div className="card space-y-4 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><MessagesSquare className="size-4" />Open the chat of a record</h3>
         <p className="text-sm text-[var(--muted)]">Every bid, RFQ and client has one chat in SAMPCONNECT. The people who work on the record are added when it is opened, and it opens with you signed in. The same button is on the bid, RFQ and client pages.</p>
-        {!chatReady ? <p className="rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">Chats are off until a Super Workspace administrator confirms, under Configuration, that new record channels are private in SAMPCONNECT.</p> : <>
+        {!chatReady ? <p className="rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">Chats are off until a Super Admin confirms, under Configuration, that new record channels are private in SAMPCONNECT.</p> : <>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Type"><Select value={type} onChange={(e) => { setType(e.target.value as ChatRecord); setId(""); }}>{kinds.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select></Field>
             <Field label="Record" className="sm:col-span-2"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{rows?.map((r) => <option key={r.id} value={r.id} data-no-translate>{`${r.ref ?? r.code} ${r.title ?? r.name}`}</option>)}</Select></Field>

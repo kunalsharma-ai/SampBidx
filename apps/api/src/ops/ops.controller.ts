@@ -66,14 +66,14 @@ export class OpsController {
     const scope = await workspaceScope(this.prisma, u);
     const where = await rfqWhere(this.prisma, u, { archivedAt: null });
     const [people, clients, ind] = await Promise.all([
-      this.prisma.user.findMany({ where: { tenantId, tenantRole: "MEMBER", status: "ACTIVE", ...(scope ? { workspaceId: { in: scope } } : {}) }, select: { id: true, name: true, title: true, department: true, workspaceId: true, projectCategories: true, workspace: { select: { name: true, type: true } } }, orderBy: { name: "asc" } }),
+      this.prisma.user.findMany({ where: { tenantId, role: { not: "SUPER_ADMIN" }, status: "ACTIVE", ...(scope ? { workspaceId: { in: scope } } : {}) }, select: { id: true, name: true, title: true, department: true, workspaceId: true, projectCategories: true, role: true, workspace: { select: { name: true } } }, orderBy: { name: "asc" } }),
       can(u, "clients") ? this.prisma.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 2000 }) : [],
       this.prisma.rfq.findMany({ where: { AND: [where, { industry: { not: null } }] }, distinct: ["industry"], select: { industry: true }, take: 200 }),
     ]);
     return {
       projectCategories: s.projectCategories, departments: [...new Set([...s.departments, ...people.map((p) => p.department).filter((d): d is string => !!d)])].sort(), industries: ind.map((x) => x.industry as string).sort(),
       stages: RFQ_STAGES.filter((k) => stageEnabled(k, s.stages)).map((k) => ({ key: k, label: stageLabel(k, s.stages) })), clients,
-      people: people.map((p) => ({ id: p.id, name: p.name, title: p.title, department: p.department, workspaceId: p.workspaceId, workspace: p.workspace?.name, level: p.workspace?.type, projectCategories: p.projectCategories })),
+      people: people.map((p) => ({ id: p.id, name: p.name, title: p.title, department: p.department, workspaceId: p.workspaceId, workspace: p.workspace?.name, role: p.role, projectCategories: p.projectCategories })),
       vendors: can(u, "vendor_coordination", "edit") && can(u, "vendors") ? await this.prisma.company.findMany({ where: { tenantId, type: { not: "CLIENT" }, archivedAt: null }, select: { id: true, name: true, currency: true, contacts: { select: { name: true, email: true }, take: 1, orderBy: { isPrimary: "desc" } } }, orderBy: { name: "asc" }, take: 2000 }) : [],
     };
   }
@@ -81,7 +81,7 @@ export class OpsController {
   @SuperOnly()
   @Get("settings")
   async settings(@CurrentUser() u: AuthUser) {
-    const ws = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, type: "EXECUTIVE", archivedAt: null }, select: { id: true, name: true, shareRecords: true }, orderBy: { name: "asc" } });
+    const ws = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, archivedAt: null }, select: { id: true, name: true, shareRecords: true }, orderBy: { name: "asc" } });
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, select: { settings: true } });
     return { ...(await opsSettings(this.prisma, u.tenantId as string)), currency: (t.settings as { defaultCurrency?: string }).defaultCurrency ?? "USD", optionalStages: OPTIONAL_STAGES, allStages: RFQ_STAGES, sharing: ws };
   }
@@ -94,13 +94,13 @@ export class OpsController {
     const b = parse(z.object({
       projectCategories: list.refine((v) => v.length > 0, "Keep at least one category").optional(), departments: list.optional(),
       stages: z.partialRecord(z.enum(RFQ_STAGES), z.object({ label: z.string().trim().max(60).optional(), enabled: z.boolean().optional(), slaHours: z.number().int().min(1).max(8760).nullable().optional() })).optional(),
-      approval: z.object({ mode: z.enum(["ALWAYS", "OVER_LIMIT"]), autoApproveUpTo: amount, managerLimit: amount, requireCostSheet: z.boolean() }).optional(),
+      approval: z.object({ mode: z.enum(["ALWAYS", "OVER_LIMIT"]), autoApproveUpTo: amount, adminLimit: amount, requireCostSheet: z.boolean() }).optional(),
       defaultCapacity: z.number().int().min(1).max(200).optional(), approvalReminderHours: z.number().int().min(1).max(720).optional(),
       sharing: z.array(z.object({ id: z.string().uuid(), shareRecords: z.boolean() })).max(500).optional(),
     }), body);
     for (const [k, v] of Object.entries(b.stages ?? {})) if (v?.enabled === false && !OPTIONAL_STAGES.includes(k as RfqStage)) throw new BadRequestException(`"${stageLabel(k)}" is always part of the lifecycle and cannot be switched off`);
     if (b.approval?.mode === "OVER_LIMIT" && b.approval.autoApproveUpTo === null) throw new BadRequestException({ message: "Enter the amount up to which quotations are approved automatically", fields: [{ path: "approval.autoApproveUpTo", message: "Required" }] });
-    if (b.approval?.managerLimit != null && b.approval.autoApproveUpTo != null && b.approval.autoApproveUpTo > b.approval.managerLimit) throw new BadRequestException("The automatic limit cannot be above the manager limit");
+    if (b.approval?.adminLimit != null && b.approval.autoApproveUpTo != null && b.approval.autoApproveUpTo > b.approval.adminLimit) throw new BadRequestException("The automatic limit cannot be above the Admin limit");
     const tenantId = u.tenantId as string;
     const before = await opsSettings(this.prisma, tenantId);
     const { sharing, ...rest } = b;
@@ -109,7 +109,7 @@ export class OpsController {
       const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
       const cur = t.settings as { bidOps?: object };
       await tx.tenant.update({ where: { id: tenantId }, data: { settings: { ...cur, bidOps: { ...(cur.bidOps ?? {}), ...rest } } } });
-      for (const s of sharing ?? []) await tx.workspace.updateMany({ where: { id: s.id, tenantId, type: "EXECUTIVE" }, data: { shareRecords: s.shareRecords } });
+      for (const s of sharing ?? []) await tx.workspace.updateMany({ where: { id: s.id, tenantId }, data: { shareRecords: s.shareRecords } });
     });
     await this.audit.log(u, "bidops.settings_updated", { entityType: "tenant", entityId: tenantId, before: Object.fromEntries(Object.keys(rest).map((k) => [k, (before as unknown as Record<string, unknown>)[k]])), after: b });
     return this.settings(u);
@@ -352,7 +352,7 @@ export class OpsController {
     const [stages, assignments, notes, lock, files, reviews] = await Promise.all([
       this.prisma.rfqStageHistory.findMany({ where: { rfqId: id }, orderBy: { at: "desc" }, take: 200 }),
       this.prisma.rfqAssignment.findMany({ where: { rfqId: id }, orderBy: { assignedAt: "desc" }, take: 200 }),
-      this.prisma.rfqNote.findMany({ where: { rfqId: id, ...(u.level === "executive" ? { kind: { not: "MANAGEMENT" } } : {}) }, orderBy: { createdAt: "desc" }, take: 300 }),
+      this.prisma.rfqNote.findMany({ where: { rfqId: id, ...(u.level === "member" ? { kind: { not: "MANAGEMENT" } } : {}) }, orderBy: { createdAt: "desc" }, take: 300 }),
       this.own.activeLock(`rfq:${id}`), this.files.meta(r.attachmentIds),
       this.prisma.reviewRequest.findMany({ where: { tenantId: r.tenantId, rfqId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
     ]);
@@ -368,7 +368,7 @@ export class OpsController {
       reviews: reviews.map((x) => ({ ...x, requestedBy: nm(x.requestedById), decidedBy: nm(x.decidedById) })),
       attachments: files, createdBy: nm(r.createdById), duplicateOf: r.duplicateOf ? await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id: r.duplicateOf }), select: { id: true, ref: true, title: true } }) : null,
       lock: lock ? { by: lock.userName, mine: lock.userId === u.id, until: lock.expiresAt } : null,
-      rights: { edit: mayWork && can(u, "rfqs", "edit"), claim: !r.assigneeId && can(u, "rfqs", "edit") && u.level === "executive", assign: can(u, "rfq_assignment", "edit"), override: can(u, "rfq_override"), management: u.level !== "executive", priority: u.level !== "executive" && can(u, "rfqs", "edit"), comment: can(u, "rfqs", "view"), vendors: can(u, "vendor_coordination"), editVendors: mayWork && can(u, "vendor_coordination", "edit") },
+      rights: { edit: mayWork && can(u, "rfqs", "edit"), claim: !r.assigneeId && can(u, "rfqs", "edit") && u.level === "member", assign: can(u, "rfq_assignment", "edit"), override: can(u, "rfq_override"), management: u.level !== "member", priority: u.level !== "member" && can(u, "rfqs", "edit"), comment: can(u, "rfqs", "view"), vendors: can(u, "vendor_coordination"), editVendors: mayWork && can(u, "vendor_coordination", "edit") },
     };
   }
 
@@ -428,13 +428,13 @@ export class OpsController {
   @RequireFeature("rfq_override", "full") @WriteRule("open") @Post("bids/:id/lock/override") bidOver(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() b: unknown) { return this.overrideLock(u, "bids", id, b); }
 
   // Assignment ------------------------------------------------------
-  /** An executive takes an unassigned RFQ of their workspace. The first one to press the button gets it. */
+  /** A Member takes an unassigned RFQ of their team. The first one to press the button gets it. */
   @RequireFeature("rfqs", "edit")
   @WriteRule("open")
   @Post("rfqs/:id/claim")
   async claim(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const r = await this.rfqs.load(u, id);
-    if (u.level !== "executive") throw new BadRequestException("Use Assign to give this RFQ to someone");
+    if (u.level !== "member") throw new BadRequestException("Use Assign to give this RFQ to someone");
     await this.prisma.$transaction(async (tx) => {
       const got = await tx.rfq.updateMany({ where: { id, assigneeId: null }, data: { assigneeId: u.id } });
       if (!got.count) throw new ConflictException("Someone else just took this RFQ");
@@ -509,14 +509,14 @@ export class OpsController {
   @Post("rfqs/:id/notes")
   async note(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ kind: z.enum(["COMMENT", "CLARIFICATION", "INSTRUCTION", "MANAGEMENT"]).default("COMMENT"), text: z.string().trim().min(1, "Write something first").max(10_000), recipientIds: z.array(z.string().uuid()).max(30).default([]), parentId: z.string().uuid().optional() }), body);
-    if (u.level === "executive" && ["INSTRUCTION", "MANAGEMENT"].includes(b.kind)) throw new ForbiddenException("Only Bid Managers can write this kind of note");
+    if (u.level === "member" && ["INSTRUCTION", "MANAGEMENT"].includes(b.kind)) throw new ForbiddenException("Only Admins can write this kind of note");
     const r = await this.rfqs.load(u, id);
-    if (b.parentId && !(await this.prisma.rfqNote.findFirst({ where: { id: b.parentId, rfqId: id, ...(u.level === "executive" ? { kind: { not: "MANAGEMENT" } } : {}) } }))) throw new NotFoundException("The note you are answering was not found");
-    // A note reaches only people who may open this RFQ; a confidential one only managers and administrators.
+    if (b.parentId && !(await this.prisma.rfqNote.findFirst({ where: { id: b.parentId, rfqId: id, ...(u.level === "member" ? { kind: { not: "MANAGEMENT" } } : {}) } }))) throw new NotFoundException("The note you are answering was not found");
+    // A note reaches only people who may open this RFQ; a confidential one only Admins and Super Admins.
     const allowed = new Set([...(await this.rfqs.managers(r.tenantId, r.workspaceId)), ...(b.kind === "MANAGEMENT" ? [] : [r.assigneeId, ...(await this.prisma.rfqAssignment.findMany({ where: { rfqId: id, endedAt: null }, select: { userId: true } })).map((x) => x.userId)])].filter(Boolean) as string[]);
     if (b.recipientIds.some((x) => !allowed.has(x))) throw new BadRequestException("One of the recipients cannot open this RFQ. Add them to its team first.");
     let to = b.recipientIds;
-    if (!to.length && b.kind === "CLARIFICATION") to = u.level === "executive" ? await this.rfqs.managers(r.tenantId, r.workspaceId) : r.assigneeId ? [r.assigneeId] : [];
+    if (!to.length && b.kind === "CLARIFICATION") to = u.level === "member" ? await this.rfqs.managers(r.tenantId, r.workspaceId) : r.assigneeId ? [r.assigneeId] : [];
     if (!to.length && b.kind === "INSTRUCTION" && r.assigneeId) to = [r.assigneeId];
     const n = await this.prisma.rfqNote.create({ data: { tenantId: r.tenantId, rfqId: id, kind: b.kind, text: b.text, byId: u.id, recipientIds: to, parentId: b.parentId } });
     await this.audit.log(u, b.kind === "MANAGEMENT" ? "rfq.management_note" : "rfq.note_added", { entityType: "rfq", entityId: id, details: { kind: b.kind, noteId: n.id, recipients: to.length } });
@@ -532,7 +532,7 @@ export class OpsController {
     await this.rfqs.load(u, id);
     const n = await this.prisma.rfqNote.findFirst({ where: { id: noteId, rfqId: id, kind: "CLARIFICATION" } });
     if (!n) throw new NotFoundException("Clarification not found");
-    if (u.level === "executive" && n.byId !== u.id && !n.recipientIds.includes(u.id)) throw new ForbiddenException("Only the people in this question can close it");
+    if (u.level === "member" && n.byId !== u.id && !n.recipientIds.includes(u.id)) throw new ForbiddenException("Only the people in this question can close it");
     await this.prisma.rfqNote.update({ where: { id: noteId }, data: { resolvedAt: new Date(), resolvedById: u.id } });
     await this.audit.log(u, "rfq.clarification_resolved", { entityType: "rfq", entityId: id, details: { noteId } });
     return { ok: true };

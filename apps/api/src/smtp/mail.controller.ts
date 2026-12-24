@@ -1,15 +1,18 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import type { EmailLog, Prisma } from "@prisma/client";
-import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, attachmentAllowed, extractPlaceholders, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
+import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, attachmentAllowed, defaultMailTemplate, extractPlaceholders, mailLayout, mailTitle, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { ActivationService } from "../auth/activation.service";
 import { AuditService } from "../common/audit.service";
-import { CurrentUser, RequireFeature, SuperOnly } from "../common/decorators";
+import { workspaceScope } from "../common/scope";
+import { CurrentUser, RequireFeature } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { SmtpService } from "./smtp.service";
 import { MailPolicyService, type EffectiveMailPolicy, type MailActor } from "./policy";
 import { mailContext } from "./smtp.controller";
 import { FilesService } from "../files/files.service";
+import { artForScreen, brandOf, designKey, frameMail } from "./frame";
 import { sanitizeMailHtml } from "./sanitize";
 
 const addressList = z.union([z.string(), z.array(z.string())]).optional().transform((v) => splitEmails(v ?? []));
@@ -37,17 +40,17 @@ const FOLDERS: Record<string, string[]> = {
 /** The composer, mailbox (sent, drafts, scheduled, failed), templates, personal settings and analytics. */
 @Controller("mail")
 export class MailController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService) {}
 
   private tid = (u: AuthUser) => u.tenantId as string;
 
-  /** Messages this person may see: Super Workspace everything in the organisation, a Bid Manager their own and their workspaces', a Bid Executive their own. */
+  /** Messages this person may see: a Super Admin everything in the organisation, an Admin their own and their teams', a Member their own. */
   private async visible(u: AuthUser, actor: MailActor): Promise<Prisma.EmailLogWhereInput> {
     const base = { tenantId: this.tid(u) };
     if (actor.level === "super") return base;
-    if (actor.level === "manager" && actor.workspaceId) {
-      const kids = await this.prisma.workspace.findMany({ where: { tenantId: this.tid(u), parentId: actor.workspaceId }, select: { id: true } });
-      return { ...base, OR: [{ sentById: u.id }, { workspaceId: { in: [actor.workspaceId, ...kids.map((k) => k.id)] }, kind: { not: "ACCOUNT" }, status: { not: "DRAFT" } }] };
+    if (actor.level === "admin") {
+      const scope = await workspaceScope(this.prisma, u);
+      return { ...base, OR: [{ sentById: u.id }, { ...(scope ? { workspaceId: { in: scope } } : {}), kind: { not: "ACCOUNT" }, status: { not: "DRAFT" } }] };
     }
     return { ...base, sentById: u.id };
   }
@@ -62,7 +65,7 @@ export class MailController {
   @Get("messages")
   async messages(@CurrentUser() u: AuthUser, @Query() q: Record<string, string | undefined>) {
     const { actor, eff } = await mailContext(this.policies, u);
-    if (!eff.features.history && actor.level !== "super") throw new ForbiddenException("Your Super Workspace has not given you access to e-mail history");
+    if (!eff.features.history && actor.level !== "super") throw new ForbiddenException("Your organisation has not given you access to e-mail history");
     const where: Prisma.EmailLogWhereInput = { AND: [await this.visible(u, actor)] };
     const and = where.AND as Prisma.EmailLogWhereInput[];
     if (q.folder && FOLDERS[q.folder]) and.push({ status: { in: FOLDERS[q.folder] } });
@@ -70,8 +73,8 @@ export class MailController {
     if (q.folder === "drafts") and.push({ sentById: u.id });
     if (q.status) and.push({ status: q.status });
     if (q.kind) and.push({ kind: q.kind });
-    if (q.userId && actor.level !== "executive") and.push({ sentById: q.userId });
-    if (q.workspaceId && actor.level !== "executive") and.push({ workspaceId: q.workspaceId });
+    if (q.userId && actor.level !== "member") and.push({ sentById: q.userId });
+    if (q.workspaceId && actor.level !== "member") and.push({ workspaceId: q.workspaceId });
     if (q.from) and.push({ createdAt: { gte: new Date(q.from) } });
     if (q.to) and.push({ createdAt: { lte: new Date(q.to) } });
     if (q.q) {
@@ -104,12 +107,15 @@ export class MailController {
     const { m } = await this.own(u, id);
     const files = await this.files.meta(m.attachmentIds);
     const sender = m.sentById ? await this.prisma.user.findUnique({ where: { id: m.sentById }, select: { name: true, email: true } }) : null;
-    return { ...this.present(m, true), attachments: files, sender };
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) }, select: { name: true, branding: true } });
+    const signed = m.signatureHtml ? `${m.html ?? ""}<div style="margin-top:18px">${m.signatureHtml}</div>` : m.html;
+    const view = m.kind === "ACCOUNT" ? null : frameMail(m, { html: signed, text: m.text }, brandOf(tenant));
+    return { ...this.present(m, true), view: view && artForScreen(view), attachments: files, sender };
   }
 
   /** Checks recipients, attachments, placeholders and limits, and builds the stored message. */
   private async prepare(u: AuthUser, actor: MailActor, eff: EffectiveMailPolicy, b: MessageInput, mode: "draft" | "send" | "schedule") {
-    if (!eff.features.compose) throw new ForbiddenException("Your Super Workspace has not allowed you to send e-mail from SampBidX");
+    if (!eff.features.compose) throw new ForbiddenException("Your organisation has not allowed you to send e-mail from SampBidX");
     if (eff.suspended && mode !== "draft") throw new ForbiddenException(eff.suspended);
     const all = [...b.to, ...b.cc, ...b.bcc];
     const bad = all.filter((e) => !isEmail(e));
@@ -120,7 +126,7 @@ export class MailController {
       if (!b.html.replace(/<[^>]+>/g, "").trim() && !/<img/i.test(b.html)) throw new BadRequestException({ message: "Write a message", fields: [{ path: "html", message: "Required" }] });
       if (all.length > eff.limits.maxRecipients) throw new BadRequestException({ message: `A message can have at most ${eff.limits.maxRecipients} recipients`, fields: [{ path: "to", message: "Too many recipients" }] });
     }
-    if (b.attachmentIds.length && !eff.features.attachments) throw new ForbiddenException("Your Super Workspace has not allowed attachments");
+    if (b.attachmentIds.length && !eff.features.attachments) throw new ForbiddenException("Your organisation has not allowed attachments");
     const ids = await this.files.ownIds(u, "email", b.attachmentIds);
     const files = ids.length ? await this.prisma.attachment.findMany({ where: { id: { in: ids } }, select: { name: true, size: true } }) : [];
     const platform = await this.policies.platform();
@@ -134,15 +140,17 @@ export class MailController {
     let subject = b.subject;
     let html = sanitizeMailHtml(b.html);
     let templateId: string | null = null;
+    let templateKey: string | null | undefined;
     if (b.templateId) {
       const t = await this.templateFor(u, actor, b.templateId);
       templateId = t.id && !t.id.startsWith("default:") ? t.id : null;
+      templateKey = t.key ?? null;
     }
     if (mode !== "draft") {
       const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
       const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) } });
       const ws = actor.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: actor.workspaceId } }) : null;
-      const vars = { sender_name: me?.name, company_name: (tenant?.branding as { displayName?: string } | null)?.displayName || tenant?.name, workspace_name: ws?.name ?? "Super Workspace", login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`, ...b.vars };
+      const vars = { sender_name: me?.name, company_name: (tenant?.branding as { displayName?: string } | null)?.displayName || tenant?.name, workspace_name: ws?.name ?? tenant?.name, login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`, ...b.vars };
       const r = renderMailTemplate(subject, html, vars);
       if (r.unknown.length) throw new BadRequestException({ message: `Unknown placeholders: ${r.unknown.map((k) => `{{${k}}}`).join(", ")}`, fields: [{ path: "html", message: "Unknown placeholder" }] });
       if (r.missing.length) throw new BadRequestException({ message: `Fill in these placeholders before sending: ${r.missing.map((k) => `{{${k}}}`).join(", ")}`, fields: r.missing.map((k) => ({ path: `vars.${k}`, message: "Needs a value" })), missing: r.missing });
@@ -159,7 +167,7 @@ export class MailController {
     }
     let scheduledAt: Date | null = null;
     if (mode === "schedule") {
-      if (!eff.features.schedule) throw new ForbiddenException("Your Super Workspace has not allowed scheduled e-mail");
+      if (!eff.features.schedule) throw new ForbiddenException("Your organisation has not allowed scheduled e-mail");
       scheduledAt = b.scheduledAt ? new Date(b.scheduledAt) : null;
       if (!scheduledAt || scheduledAt.getTime() < Date.now() + 30_000) throw new BadRequestException({ message: "Choose a time at least one minute from now", fields: [{ path: "scheduledAt", message: "In the future" }] });
       if (scheduledAt.getTime() > Date.now() + 366 * 86400_000) throw new BadRequestException({ message: "Schedule within the next year", fields: [{ path: "scheduledAt", message: "Too far ahead" }] });
@@ -174,7 +182,7 @@ export class MailController {
       const mine = await this.prisma.smtpConfig.findFirst({ where: { id: b.configId, scope: "USER", ownerUserId: u.id } });
       if (!mine) throw new ForbiddenException("You can only choose your own SMTP connection");
     }
-    return { subject, html, ids, signatureHtml, scheduledAt, templateId, replyTo: b.replyTo || (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.replyTo || null };
+    return { subject, html, ids, signatureHtml, scheduledAt, templateId, templateKey, replyTo: b.replyTo || (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.replyTo || null };
   }
 
   @RequireFeature("smtp", "edit")
@@ -189,7 +197,7 @@ export class MailController {
     const p = await this.prepare(u, actor, eff, b, action);
     if (b.bidId && !(await this.prisma.bid.findFirst({ where: { id: b.bidId, tenantId: this.tid(u) } }))) throw new NotFoundException("Bid not found");
     const r = await this.smtp.send(this.tid(u), u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: p.subject, html: p.html }, {
-      kind: "COMPOSED", attachmentIds: p.ids, configId: b.configId ?? null, source: b.source ?? null, templateId: p.templateId, replyTo: p.replyTo, signatureHtml: p.signatureHtml,
+      kind: "COMPOSED", attachmentIds: p.ids, configId: b.configId ?? null, source: b.source ?? null, templateId: p.templateId, templateKey: p.templateKey, replyTo: p.replyTo, signatureHtml: p.signatureHtml,
       idempotencyKey: b.idempotencyKey ?? null, bidId: b.bidId ?? undefined,
     }, { draft: action === "draft", scheduledAt: p.scheduledAt });
     await this.audit.log(u, action === "draft" ? "email.draft_saved" : action === "schedule" ? "email.scheduled" : r.ok ? "email.sent" : r.queued ? "email.queued" : "email.failed", { entityType: "EmailLog", entityId: r.log.id, details: { to: b.to.length, cc: b.cc.length, bcc: b.bcc.length, attachments: p.ids.length, scheduledAt: p.scheduledAt, error: r.ok ? undefined : r.error } });
@@ -217,7 +225,7 @@ export class MailController {
     const mode = m.status === "SCHEDULED" && b.scheduledAt ? "schedule" : "draft";
     const p = await this.prepare(u, actor, eff, b, mode);
     const upd = await this.prisma.emailLog.updateMany({ where: { id, status: m.status }, data: {
-      to: b.to, cc: b.cc, bcc: b.bcc, subject: p.subject, html: p.html, text: null, attachmentIds: p.ids, configId: b.configId ?? null, source: b.source ?? null, templateId: p.templateId, replyTo: p.replyTo,
+      to: b.to, cc: b.cc, bcc: b.bcc, subject: p.subject, html: p.html, text: null, attachmentIds: p.ids, configId: b.configId ?? null, source: b.source ?? null, templateId: p.templateId, templateKey: p.templateKey, replyTo: p.replyTo,
       signatureHtml: p.signatureHtml, scheduledAt: mode === "schedule" ? p.scheduledAt : null, status: mode === "schedule" ? "SCHEDULED" : "DRAFT",
     } });
     if (!upd.count) throw new BadRequestException("This e-mail was sent or changed in the meantime");
@@ -260,7 +268,11 @@ export class MailController {
   @HttpCode(200)
   async retry(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const { m } = await this.own(u, id, true);
-    if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be sent again from here. Ask for a new code or link instead.");
+    if (m.kind === "ACCOUNT") {
+      if (u.level !== "super") throw new ForbiddenException("Only Super Admins can send account e-mails again");
+      const r = await this.activation.retry(m, u);
+      return { ok: r.ok, queued: !!r.queued, message: r.error, status: r.ok ? "SENT" : r.queued ? "RETRYING" : "FAILED" };
+    }
     const upd = await this.prisma.emailLog.updateMany({ where: { id, status: { in: ["FAILED", "RETRYING"] } }, data: { status: "QUEUED", nextAttemptAt: new Date(), attempts: 0, error: null } });
     if (!upd.count) throw new BadRequestException(["SENT", "DELIVERED"].includes(m.status) ? "This e-mail was already sent. Use Resend to send a new copy." : "Only failed e-mails can be retried");
     const r = await this.smtp.deliver(id);
@@ -278,7 +290,7 @@ export class MailController {
     if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be resent from here");
     const input = parse(messageSchema, { to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), attachmentIds: m.sentById === u.id ? m.attachmentIds : [], source: m.source as "ORG" | "PERSONAL" | null, replyTo: m.replyTo, includeSignature: false });
     const p = await this.prepare(u, actor, eff, input, "send");
-    const r = await this.smtp.send(this.tid(u), u.id, { to: m.to, cc: m.cc, bcc: m.bcc, subject: p.subject, html: p.html }, { kind: "COMPOSED", attachmentIds: p.ids, source: input.source ?? null, replyTo: p.replyTo, signatureHtml: m.signatureHtml, copiedFromId: m.id, idempotencyKey: b.idempotencyKey ?? null, bidId: m.bidId ?? undefined });
+    const r = await this.smtp.send(this.tid(u), u.id, { to: m.to, cc: m.cc, bcc: m.bcc, subject: p.subject, html: p.html }, { kind: "COMPOSED", attachmentIds: p.ids, source: input.source ?? null, replyTo: p.replyTo, signatureHtml: m.signatureHtml, templateKey: designKey(m), copiedFromId: m.id, idempotencyKey: b.idempotencyKey ?? null, bidId: m.bidId ?? undefined });
     await this.audit.log(u, "email.resent", { entityType: "EmailLog", entityId: r.log.id, details: { from: id, error: r.ok ? undefined : r.error } });
     if (!r.ok && !r.queued) throw new BadRequestException(r.error);
     return { ok: r.ok, queued: !r.ok && r.queued, id: r.log.id, status: r.log.status };
@@ -293,7 +305,7 @@ export class MailController {
     if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be copied");
     const row = await this.prisma.emailLog.create({ data: {
       tenantId: this.tid(u), sentById: u.id, workspaceId: u.workspaceId, to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, kind: "COMPOSED", status: "DRAFT",
-      html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), attachmentIds: m.sentById === u.id ? m.attachmentIds : [], replyTo: m.replyTo, signatureHtml: m.signatureHtml, source: m.source, copiedFromId: m.id,
+      html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), attachmentIds: m.sentById === u.id ? m.attachmentIds : [], replyTo: m.replyTo, signatureHtml: m.signatureHtml, templateKey: designKey(m), source: m.source, copiedFromId: m.id,
     } });
     await this.audit.log(u, "email.duplicated", { entityType: "EmailLog", entityId: row.id, details: { from: id } });
     return { id: row.id };
@@ -314,13 +326,24 @@ export class MailController {
   @Post("preview")
   @HttpCode(200)
   async preview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional() }), body);
+    const b = parse(z.object({ subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional(), templateId: z.string().max(100).nullable().optional(), templateKey: z.string().max(60).nullable().optional() }), body);
     const samples = Object.fromEntries(MAIL_PLACEHOLDERS.map((p) => [p.key, p.sample]));
+    if (/^INVITE_(PRIMARY|SUPER)/.test(b.templateKey ?? "")) samples.role_name = "Super Admin";
+    if (b.templateKey === "INVITE_MEMBER") samples.role_name = "Member";
     const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
     const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, sender_name: me?.name, ...b.vars });
     let signature: string | null = null;
     if (b.includeSignature) signature = (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.signatureHtml ?? (await this.smtp.resolve(this.tid(u), u.id, { source: b.source ?? null, configId: b.configId, kind: "COMPOSED" })).chain[0]?.signatureHtml ?? null;
-    return { subject: r.subject, html: `${r.html}${signature ? `<div style="margin-top:18px">${signature}</div>` : ""}`, unknown: r.unknown, missing: extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars)) };
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) }, select: { name: true, branding: true } });
+    let key = b.templateKey ?? null;
+    if (!key && b.templateId) key = b.templateId.startsWith("default:") ? b.templateId.slice(8) : (await this.prisma.mailTemplate.findFirst({ where: { id: b.templateId, tenantId: this.tid(u) }, select: { key: true } }))?.key ?? null;
+    const style = brandOf(tenant);
+    const look = key ? defaultMailTemplate(key)?.look : undefined;
+    const signed = `${r.html}${signature ? `<div style="margin-top:18px">${signature}</div>` : ""}`;
+    // Account e-mails fill the title with the person's details; messages people write themselves use the subject then.
+    const vars = look && defaultMailTemplate(key as string)?.category === "ACCOUNT" ? { ...samples, company_name: style.brand, ...b.vars } : {};
+    const html = mailLayout(signed, { ...style, look, title: look ? mailTitle(look, vars, r.subject) : undefined, footer: Object.keys(vars).length ? undefined : `Sent by ${style.brand}.` });
+    return { subject: r.subject, html: artForScreen(html), unknown: r.unknown, missing: extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars)) };
   }
 
   @RequireFeature("smtp", "view")
@@ -343,7 +366,7 @@ export class MailController {
   async saveSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ source: z.enum(["ORG", "PERSONAL"]).default("ORG"), signatureHtml: z.string().max(20000).nullable().optional(), replyTo: z.string().trim().toLowerCase().email("Enter a valid reply-to address").nullable().optional().or(z.literal("")), confirmBeforeSend: z.boolean().default(true) }), body);
     const { eff } = await mailContext(this.policies, u);
-    if (b.source === "PERSONAL" && eff.mode !== "CHOOSE" && eff.mode !== "PERSONAL") throw new ForbiddenException("Your Super Workspace sends all e-mail through the organisation's SMTP");
+    if (b.source === "PERSONAL" && eff.mode !== "CHOOSE" && eff.mode !== "PERSONAL") throw new ForbiddenException("Your organisation sends all e-mail through the organisation's SMTP");
     const data = { source: b.source, signatureHtml: b.signatureHtml ? sanitizeMailHtml(b.signatureHtml) : null, replyTo: b.replyTo || null, confirmBeforeSend: b.confirmBeforeSend };
     const row = await this.prisma.mailUserSettings.upsert({ where: { userId: u.id }, create: { userId: u.id, tenantId: this.tid(u), ...data }, update: data });
     await this.audit.log(u, "email.settings_updated", { details: { source: b.source, signature: !!data.signatureHtml, replyTo: !!data.replyTo } });
@@ -361,7 +384,7 @@ export class MailController {
     const visible = rows.filter((t) => actor.level === "super" ? t.scope === "ORG" || t.ownerUserId === u.id : (t.scope === "ORG" && t.active && t.sharedWith.includes(actor.level)) || t.ownerUserId === u.id);
     const builtIns = DEFAULT_MAIL_TEMPLATES.map((d) => {
       const custom = rows.find((r) => r.key === d.key && r.scope === "ORG");
-      return { id: custom?.id ?? `default:${d.key}`, key: d.key, category: d.category, name: d.name, description: d.description, subject: custom?.subject ?? d.subject, html: custom?.html ?? d.html, active: custom ? custom.active : true, builtIn: true, customised: !!custom, scope: "ORG", sharedWith: custom?.sharedWith ?? ["manager", "executive"], ownerUserId: null, updatedAt: custom?.updatedAt ?? null };
+      return { id: custom?.id ?? `default:${d.key}`, key: d.key, category: d.category, name: d.name, description: d.description, subject: custom?.subject ?? d.subject, html: custom?.html ?? d.html, active: custom ? custom.active : true, builtIn: true, customised: !!custom, scope: "ORG", sharedWith: custom?.sharedWith ?? ["admin", "member"], ownerUserId: null, updatedAt: custom?.updatedAt ?? null };
     }).filter((t) => actor.level === "super" || (t.active && t.sharedWith.includes(actor.level) && t.category !== "ACCOUNT"));
     const custom = visible.filter((t) => !t.key || !DEFAULT_MAIL_TEMPLATES.some((d) => d.key === t.key)).map((t) => ({ ...t, builtIn: false, customised: false, description: "", mine: t.ownerUserId === u.id }));
     return { templates: [...builtIns, ...custom], placeholders: MAIL_PLACEHOLDERS, canCreate: actor.level === "super" || eff.features.templates, level: actor.level };
@@ -371,7 +394,7 @@ export class MailController {
     if (id.startsWith("default:")) {
       const d = DEFAULT_MAIL_TEMPLATES.find((t) => `default:${t.key}` === id);
       if (!d) throw new NotFoundException("Template not found");
-      return { id, subject: d.subject, html: d.html };
+      return { id, key: d.key, subject: d.subject, html: d.html };
     }
     const t = await this.prisma.mailTemplate.findFirst({ where: { id, tenantId: this.tid(u) } });
     if (!t) throw new NotFoundException("Template not found");
@@ -383,7 +406,7 @@ export class MailController {
   private templateSchema = z.object({
     name: z.string().trim().min(2, "Name the template").max(120), category: z.enum(["ACCOUNT", "RFQ", "BIDDING", "INTERNAL", "GENERAL"]).default("GENERAL"),
     subject: z.string().trim().min(1, "Add a subject").max(300), html: z.string().min(1, "Write the template").max(200_000),
-    key: z.string().max(60).nullable().optional(), sharedWith: z.array(z.enum(["manager", "executive"])).default([]), active: z.boolean().default(true),
+    key: z.string().max(60).nullable().optional(), sharedWith: z.array(z.enum(["admin", "member"])).default([]), active: z.boolean().default(true),
   });
 
   private validatePlaceholders(subject: string, html: string) {
@@ -397,10 +420,10 @@ export class MailController {
     const b = parse(this.templateSchema, body);
     const { actor, eff } = await mailContext(this.policies, u);
     const isSuper = actor.level === "super";
-    if (!isSuper && !eff.features.templates) throw new ForbiddenException("Your Super Workspace has not allowed you to create templates");
+    if (!isSuper && !eff.features.templates) throw new ForbiddenException("Your organisation has not allowed you to create templates");
     this.validatePlaceholders(b.subject, b.html);
     if (b.key) {
-      if (!isSuper) throw new ForbiddenException("Only the Super Workspace can change built-in templates");
+      if (!isSuper) throw new ForbiddenException("Only Super Admins can change built-in templates");
       if (!DEFAULT_MAIL_TEMPLATES.some((d) => d.key === b.key)) throw new BadRequestException("Unknown built-in template");
       if (await this.prisma.mailTemplate.findFirst({ where: { tenantId: this.tid(u), key: b.key, scope: "ORG" } })) throw new BadRequestException("This built-in template was already customised; edit that one");
     }
@@ -442,21 +465,21 @@ export class MailController {
     return { ok: true, restoredDefault: !!t.key };
   }
 
-  // ------------------------------------------------------------------ analytics (Super Workspace)
+  // ------------------------------------------------------------------ analytics
 
   /**
    * Accepted means the SMTP server took the message. Delivered, bounced and opened are counted only from provider
    * events or bounce messages SampBidX actually received; without them those numbers stay empty, not guessed.
    */
-  @SuperOnly()
   @RequireFeature("email_analytics", "view")
   @Get("analytics")
   async analytics(@CurrentUser() u: AuthUser, @Query() q: Record<string, string | undefined>) {
     const tenantId = this.tid(u);
     const to = q.to ? new Date(q.to) : new Date();
     const from = q.from ? new Date(q.from) : new Date(to.getTime() - 29 * 86400_000);
+    const { actor } = await mailContext(this.policies, u);
     const where: Prisma.EmailLogWhereInput = {
-      tenantId, createdAt: { gte: from, lte: to }, status: { not: "DRAFT" },
+      AND: [await this.visible(u, actor)], tenantId, createdAt: { gte: from, lte: to }, status: { not: "DRAFT" },
       ...(q.workspaceId ? { workspaceId: q.workspaceId } : {}), ...(q.userId ? { sentById: q.userId } : {}), ...(q.provider ? { provider: q.provider } : {}),
       ...(q.status ? { status: q.status } : {}), ...(q.sender ? { fromEmail: q.sender.toLowerCase() } : {}), ...(q.kind ? { kind: q.kind } : {}),
     };
@@ -481,10 +504,11 @@ export class MailController {
       bump(byWs, r.workspaceId ?? "super", f); bump(byUser, r.sentById ?? "system", f); bump(byProvider, r.provider ?? "—", f); bump(bySender, r.fromEmail ?? "—", f); bump(byKind, r.kind, f);
       if (r.deliveredAt) { byWs.get(r.workspaceId ?? "super")!.delivered++; byProvider.get(r.provider ?? "—")!.delivered++; }
     }
+    const scope = await workspaceScope(this.prisma, u);
     const [wsNames, userNames, configs] = await Promise.all([
-      this.prisma.workspace.findMany({ where: { tenantId }, select: { id: true, name: true, type: true } }),
-      this.prisma.user.findMany({ where: { tenantId }, select: { id: true, name: true, email: true } }),
-      this.prisma.smtpConfig.findMany({ where: { tenantId } }),
+      this.prisma.workspace.findMany({ where: { tenantId, ...(scope ? { id: { in: scope } } : {}) }, select: { id: true, name: true } }),
+      this.prisma.user.findMany({ where: { tenantId, ...(scope ? { OR: [{ workspaceId: { in: scope } }, { id: u.id }] } : {}) }, select: { id: true, name: true, email: true } }),
+      this.prisma.smtpConfig.findMany({ where: { tenantId, ...(scope ? { OR: [{ scope: "ORG" }, { workspaceId: { in: scope } }, { ownerUserId: u.id }] } : {}) } }),
     ]);
     const ws = new Map(wsNames.map((w) => [w.id, w])); const us = new Map(userNames.map((x) => [x.id, x]));
     const list = (m: Map<string, Record<string, number>>, label: (k: string) => string) => [...m.entries()].map(([k, v]) => ({ key: k, label: label(k), ...v } as { key: string; label: string; total: number } & Record<string, number | string>)).sort((a, b) => b.total - a.total).slice(0, 50);
@@ -501,7 +525,7 @@ export class MailController {
       rates: { acceptance: attempted ? totals.accepted / attempted : null, delivery: evidence && totals.accepted ? totals.delivered / totals.accepted : null, bounce: evidence && totals.accepted ? totals.bounced / totals.accepted : null, open: totals.opened && totals.accepted ? totals.opened / totals.accepted : null },
       evidence,
       daily: [...days.entries()].map(([day, v]) => ({ day, ...v })),
-      byWorkspace: list(byWs, (k) => (k === "super" ? "Super Workspace / system" : ws.get(k)?.name ?? "Removed workspace")),
+      byWorkspace: list(byWs, (k) => (k === "super" ? "No team / system" : ws.get(k)?.name ?? "Removed team")),
       byUser: list(byUser, (k) => (k === "system" ? "SampBidX (account e-mails)" : us.get(k)?.name ?? "Former user")),
       byProvider: list(byProvider, (k) => k), bySender: list(bySender, (k) => k), byKind: list(byKind, (k) => k),
       health,

@@ -29,10 +29,9 @@ async function makeOrg(slug: string): Promise<Org> {
   const c = await console_.post("/console/clients").send({ name: `${slug} Research`, slug, planId, validUntil: END.toISOString(), admin: { name: `${slug} Owner`, email: `owner@${slug}.io` } });
   expect(c.status).toBe(201);
   const id = c.body.client.id as string;
-  const sup = await signIn(app, `owner@${slug}.io`, c.body.credentials.temporaryPassword);
-  const ws = await prisma.workspace.create({ data: { tenantId: id, type: "EXECUTIVE", name: "Bids", grants: { rfqs: { level: "edit" }, bids: { level: "edit" }, dashboard: { level: "view" }, notifications: { level: "view" } } } });
+  const sup = await signIn(app, `owner@${slug}.io`, null);
   const owner = await prisma.user.findUniqueOrThrow({ where: { email: `owner@${slug}.io` } });
-  await prisma.user.create({ data: { tenantId: id, email: `member@${slug}.io`, name: `${slug} Member`, passwordHash: owner.passwordHash, mustChangePassword: false, workspaceId: ws.id } });
+  await prisma.user.create({ data: { tenantId: id, email: `member@${slug}.io`, name: `${slug} Member`, role: "MEMBER", passwordHash: owner.passwordHash, mustChangePassword: false, activatedAt: new Date() } });
   const member = await signIn(app, `member@${slug}.io`, "N3w!Secure-Pass");
   await keepSignedIn();
   return { id, name: `${slug} Research`, superEmail: `owner@${slug}.io`, memberEmail: `member@${slug}.io`, sup, member };
@@ -48,7 +47,7 @@ beforeAll(async () => {
   console_ = await setupConsole(app, m.setupCode as string, "C0nsole!Secure-Pass");
   await keepSignedIn();
   const features = (await console_.get("/console/features")).body.map((f: { key: string }) => f.key);
-  planId = (await console_.post("/console/plans").send({ name: "Growth", price: "100", billingCycle: "ANNUAL", features, limits: { managerWorkspaces: 3, executiveWorkspaces: 3, users: 20, storageGb: 5 } })).body.id;
+  planId = (await console_.post("/console/plans").send({ name: "Growth", price: "100", billingCycle: "ANNUAL", features, limits: { users: 20, storageGb: 5 } })).body.id;
   alpha = await makeOrg("alpha");
   beta = await makeOrg("beta");
   // Beta has its own rules: shorter grace, read-only lock, own wording
@@ -83,7 +82,7 @@ describe("before the end date", () => {
     daysFromEnd(-1);
     await svc.tick();
     expect(await notes(alpha.superEmail)).toEqual(["Your Growth subscription ends in 30 days", "Your Growth subscription ends in 1 day"]);
-    expect((await alpha.sup.get("/super/organisation")).status).not.toBe(402);
+    expect((await alpha.sup.get("/rfqs")).status).toBe(200);
   });
 });
 

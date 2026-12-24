@@ -35,7 +35,7 @@ export default function SettingsPage() {
           <h3 className="font-bold">Security and data</h3>
           <Field label="Minimum password length"><Input type="number" min={12} max={64} value={f.passwordMinLength ?? 12} onChange={s("passwordMinLength")} /></Field>
           <Field label="Data retention for sign-in history (days)"><Input type="number" min={30} value={f.dataRetentionDays ?? 365} onChange={s("dataRetentionDays")} /></Field>
-          <div className="flex items-center justify-between rounded-xl border px-4 py-3"><div><div className="text-sm font-semibold">Require two-step sign-in for administrators</div><div className="text-xs muted">Applies to Super Workspace administrators.</div></div><Toggle checked={!!f.requireMfaForAdmins} onChange={(v) => setF({ ...f, requireMfaForAdmins: v })} /></div>
+          <div className="flex items-center justify-between rounded-xl border px-4 py-3"><div><div className="text-sm font-semibold">Require two-step sign-in for administrators</div><div className="text-xs muted">Applies to Super Admins.</div></div><Toggle checked={!!f.requireMfaForAdmins} onChange={(v) => setF({ ...f, requireMfaForAdmins: v })} /></div>
         </section>
         <TwoStepSection className="card p-6 lg:col-span-2" />
         <section className="card space-y-4 p-6 lg:col-span-2">

@@ -1,26 +1,25 @@
 import { Prisma } from "@prisma/client";
 import { can, type AuthUser } from "./context";
+import { withTeamsBelow } from "./organisation";
 import type { PrismaService } from "./prisma.service";
 
 /**
- * Record visibility by workspace level:
- *  - Super Workspace admins see every record in their organisation.
- *  - Bid Managers see records of their workspace and the executive workspaces under it.
- *  - Bid Executives see what they own, what is shared with them and unassigned RFQs in their workspace.
- *    A Super Workspace administrator can let a whole executive workspace share its records.
+ * Which records a person may open:
+ *  - Super Admins see every record of their organisation.
+ *  - Admins see the records of the teams they look after, or of the whole organisation when a Super Admin set that.
+ *  - Members see what they own, what is shared with them and unassigned RFQs in their team.
+ *    A Super Admin can let a whole team share its records.
  */
+
+/** Teams whose records and people this person may see. Null means the whole organisation. */
 export async function workspaceScope(prisma: PrismaService, u: AuthUser): Promise<string[] | null> {
-  if (u.level === "super") return null;
-  if (!u.workspaceId) return [];
-  if (u.level === "manager") {
-    const kids = await prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, parentId: u.workspaceId }, select: { id: true } });
-    return [u.workspaceId, ...kids.map((k) => k.id)];
-  }
-  return [u.workspaceId];
+  if (u.level === "super" || (u.level === "admin" && u.manageScope === "ORG")) return null;
+  const own = u.workspaceId ? [u.workspaceId] : [];
+  return u.level === "admin" ? withTeamsBelow(prisma, u.tenantId as string, [...own, ...u.managedTeamIds]) : own;
 }
 
 async function sharesRecords(prisma: PrismaService, u: AuthUser) {
-  if (u.level !== "executive" || !u.workspaceId) return false;
+  if (u.level !== "member" || !u.workspaceId) return false;
   return !!(await prisma.workspace.findFirst({ where: { id: u.workspaceId, shareRecords: true }, select: { id: true } }));
 }
 
@@ -28,18 +27,18 @@ const onTeam = (userId: string): Prisma.RfqWhereInput => ({ assignments: { some:
 
 export async function bidWhere(prisma: PrismaService, u: AuthUser, extra: Prisma.BidWhereInput = {}): Promise<Prisma.BidWhereInput> {
   const tenantId = u.tenantId as string;
-  if (u.level === "super") return { tenantId, ...extra };
-  if (u.level === "executive" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ ownerId: u.id }, { rfq: onTeam(u.id) }], ...extra };
-  const ws = (await workspaceScope(prisma, u)) ?? [];
+  if (u.level === "member" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ ownerId: u.id }, { rfq: onTeam(u.id) }], ...extra };
+  const ws = await workspaceScope(prisma, u);
+  if (ws === null) return { tenantId, ...extra };
   return { tenantId, OR: [{ workspaceId: { in: ws } }, { ownerId: u.id }, { rfq: onTeam(u.id) }], ...extra };
 }
 
 export async function rfqWhere(prisma: PrismaService, u: AuthUser, extra: Prisma.RfqWhereInput = {}): Promise<Prisma.RfqWhereInput> {
   const tenantId = u.tenantId as string;
-  if (u.level === "super") return { tenantId, ...extra };
-  if (u.level === "executive" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ assigneeId: u.id }, onTeam(u.id), { assigneeId: null, workspaceId: u.workspaceId ?? "-" }, { assigneeId: null, createdById: u.id }], ...extra };
-  const ws = (await workspaceScope(prisma, u)) ?? [];
-  // RFQs that arrived from outside (portal, integrations) have no workspace until someone takes them on; managers who assign RFQs see them.
-  const intake: Prisma.RfqWhereInput[] = u.level === "manager" && can(u, "rfq_assignment", "edit") ? [{ workspaceId: null, assigneeId: null }] : [];
+  if (u.level === "member" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ assigneeId: u.id }, onTeam(u.id), { assigneeId: null, workspaceId: u.workspaceId ?? "-" }, { assigneeId: null, createdById: u.id }], ...extra };
+  const ws = await workspaceScope(prisma, u);
+  if (ws === null) return { tenantId, ...extra };
+  // RFQs that arrived from outside (portal, integrations) have no team until someone takes them on; Admins who assign RFQs see them.
+  const intake: Prisma.RfqWhereInput[] = u.level === "admin" && can(u, "rfq_assignment", "edit") ? [{ workspaceId: null, assigneeId: null }] : [];
   return { tenantId, OR: [{ workspaceId: { in: ws } }, { assigneeId: u.id }, onTeam(u.id), { createdById: u.id }, ...intake], ...extra };
 }

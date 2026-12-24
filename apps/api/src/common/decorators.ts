@@ -12,7 +12,7 @@ export const ALLOW_STAGES = "sbx:stages";
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Console Admin only. */
 export const Platform = () => SetMetadata(PLATFORM_ONLY, true);
-/** Super Workspace administrators only. */
+/** Super Admins of the organisation only. */
 export const SuperOnly = () => SetMetadata(SUPER_ONLY, true);
 /** The user's effective access to the feature must be at least this level. */
 export const RequireFeature = (key: string, level: AccessLevel = "view") => SetMetadata(FEATURE, { key, level });

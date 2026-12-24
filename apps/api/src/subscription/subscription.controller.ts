@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
 import type { Plan, Tenant } from "@prisma/client";
-import { addMonthsUtc, DEFAULT_SUBSCRIPTION_RULES, escapeHtml, isSupportChatUrl, mailLayout, renewedEnd, sanitizeSubscriptionOverrides, subscriptionMoment, subscriptionRules, subscriptionText } from "@sampbidx/core";
+import { addMonthsUtc, DEFAULT_SUBSCRIPTION_RULES, escapeHtml, isSupportChatUrl, noticeMail, renewedEnd, sanitizeSubscriptionOverrides, subscriptionMoment, subscriptionRules, subscriptionText } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { AllowWhenLocked, CurrentUser, Platform } from "../common/decorators";
@@ -29,7 +29,7 @@ export class SubscriptionController {
       this.prisma.systemState.findUnique({ where: { id: 1 }, select: { settings: true } }),
     ]);
     const { state, rules, view } = await this.access.read(t, now);
-    const audience = u.level === "super" ? "super" as const : u.level === "manager" ? "admin" as const : "member" as const;
+    const audience = u.level as "super" | "admin" | "member";
     const plan = t.plan?.name ?? "SampBidX";
     const text = (m: Parameters<typeof subscriptionMoment>[0] | "RENEWED") => { const k = m === "RENEWED" ? "renewed" : subscriptionMoment(m); return k ? subscriptionText(rules.wording[k], audience, { company: t.name, plan, view }) : null; };
     const open = view.phase === "ACTIVE" || view.phase === "EXPIRING" || view.phase === "NONE";
@@ -212,7 +212,7 @@ export class ConsoleSubscriptionsController {
     const t = await this.client(id);
     const sent = await this.svc.deliver(id, {
       inApp: true, email: () => true, only: b.everyone ? undefined : "super",
-      write: (_a, name) => ({ title: b.title, body: b.body, mail: { subject: b.title, html: mailLayout(`<p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(b.body).replace(/\n/g, "<br>")}</p>`) } }),
+      write: (_a, name) => ({ title: b.title, body: b.body, mail: noticeMail(b.title, `<p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(b.body).replace(/\n/g, "<br>")}</p>`, { art: "chat", tone: "blue", eyebrow: "Message from SampBidX" }) }),
     });
     await this.audit.log(u, "platform.subscription_message_sent", { tenantId: id, entityType: "tenant", entityId: id, details: { client: t.name, title: b.title, everyone: b.everyone, ...sent } });
     return sent;

@@ -5,7 +5,7 @@ import request from "supertest";
 import { createServer, Server } from "http";
 import { AddressInfo } from "net";
 import { createHmac } from "crypto";
-import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole, giveTeam } from "./helpers";
 
 /**
  * SAMPCONNECT: connection test, record chats, user sync and webhooks.
@@ -83,23 +83,23 @@ beforeAll(async () => {
   app = made.app;
   const owner = await setupConsole(app, made.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c1 = (await owner.post("/console/clients").send({ name: "Tenant One", slug: "tenant-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@t1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Tenant Two", slug: "tenant-two", planId: plan.id, admin: { name: "Ola Admin", email: "ola@t2.example" } })).body;
   tenantId = c1.client.id;
-  sup = await signIn(app, c1.credentials.username, c1.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
-  const m = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Mgr Desk" })).body;
-  const e1 = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk A", parentId: m.id })).body;
-  const e2 = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk B", parentId: m.id })).body;
-  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId })).body; return signIn(app, u.username, u.temporaryPassword); };
+  sup = await signIn(app, c1.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
+  const m = (await sup.post("/org/teams").send({ name: "Mgr Desk" })).body;
+  const e1 = (await sup.post("/org/teams").send({ name: "Desk A", parentId: m.id })).body;
+  const e2 = (await sup.post("/org/teams").send({ name: "Desk B", parentId: m.id })).body;
+  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [m.id].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, null); };
   mgr = await mk("Max Manager", "max@t1.example", m.id);
   ex1 = await mk("Ena Exec", "ena@t1.example", e1.id);
   ex2 = await mk("Eli Exec", "eli@t1.example", e2.id);
   for (const u of await prisma.user.findMany({ where: { tenantId } })) ids[u.name.split(" ")[0]] = u.id;
-  // The Super Workspace decides who may use the integration
+  // The Super Admin decides who may use the integration
   for (const w of await prisma.workspace.findMany({ where: { id: { in: [m.id, e1.id, e2.id] } } })) {
-    const r = await sup.patch(`/workspace/workspaces/${w.id}`).send({ grants: { ...(w.grants as object), sampconnect: { level: "edit", visibility: "visible" } } });
+    const r = await giveTeam(sup, w.id, { sampconnect: "edit" });
     if (r.status !== 200) throw new Error(JSON.stringify(r.body));
   }
   const client = await prisma.company.create({ data: { tenantId, code: "CL-1", type: "CLIENT", name: "Acme Foods" } });
@@ -192,12 +192,12 @@ describe("Record chats", () => {
     expect(sc.hits.length).toBe(before);
   });
   it("a workspace without the integration, or with view only, cannot open chats", async () => {
-    const w = await prisma.workspace.findFirstOrThrow({ where: { tenantId, name: "Desk A" } }), was = w.grants as object;
-    await prisma.workspace.update({ where: { id: w.id }, data: { grants: { ...was, sampconnect: { level: "view", visibility: "visible" } } } });
+    const w = await prisma.workspace.findFirstOrThrow({ where: { tenantId, name: "Desk A" } });
+    expect((await giveTeam(sup, w.id, { sampconnect: "view" })).status).toBe(200);
     expect((await open(ex1, "bid", ids.bid)).status).toBe(403);
-    await prisma.workspace.update({ where: { id: w.id }, data: { grants: { ...was, sampconnect: { level: "none", visibility: "hidden" } } } });
+    expect((await giveTeam(sup, w.id, { sampconnect: "none" })).status).toBe(200);
     expect((await open(ex1, "bid", ids.bid)).status).toBe(404);
-    await prisma.workspace.update({ where: { id: w.id }, data: { grants: was } });
+    expect((await giveTeam(sup, w.id, { sampconnect: "edit" })).status).toBe(200);
   });
   it("without a SAMPCONNECT account the person is told, and no chat is made", async () => {
     await prisma.bid.create({ data: { id: "bid-eli", tenantId, ref: "BID-2", title: "Second", category: "CATI", currency: "USD", clientId: ids.client, ownerId: ids.Eli } });

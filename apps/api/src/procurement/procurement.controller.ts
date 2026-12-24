@@ -1,3 +1,4 @@
+import { assertOrganisationOpen } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { recordBidStatus } from "../ops/flow";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
@@ -442,6 +443,7 @@ export class VendorPortalController {
     const inv = await this.prisma.vendorInvite.findUnique({ where: { tokenHash: hashToken(String(token)) }, include: { vendorRfq: true } });
     const expired = inv && inv.vendorRfq.deadline.getTime() + 180 * 86400_000 < Date.now();
     if (!inv || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
+    await assertOrganisationOpen(this.prisma, inv.tenantId);
     return inv;
   }
 

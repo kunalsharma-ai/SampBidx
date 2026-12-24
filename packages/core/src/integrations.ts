@@ -1,5 +1,5 @@
 /**
- * Sampledge family integrations. Endpoint paths are defaults the Super Workspace can change
+ * Sampledge family integrations. Endpoint paths are defaults Super Admins can change
  * once the other team confirms its API. Nothing is ever reported as connected until a real test succeeds.
  */
 export type ProviderKey = "sampforce" | "samptrek" | "sampconnect";

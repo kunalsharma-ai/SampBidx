@@ -15,16 +15,28 @@ enum TenantStatus {
   ACTIVE
   INACTIVE
   SUSPENDED
+  ARCHIVED
 }
 
-enum WorkspaceType {
-  MANAGER
-  EXECUTIVE
+/// The one organisation hierarchy. Console Admins are platform accounts (User.isPlatform) and have no role here.
+enum OrgRole {
+  SUPER_ADMIN
+  ADMIN
+  MEMBER
 }
 
+/// What an organisation calls a group of people. It has no effect on anyone's rights.
+enum TeamKind {
+  TEAM
+  DEPARTMENT
+  WORKSPACE
+}
+
+/// Only ACTIVE accounts use a place in the subscription.
 enum UserStatus {
   ACTIVE
-  SUSPENDED
+  INACTIVE
+  ARCHIVED
 }
 
 enum CompanyType {
@@ -50,33 +62,45 @@ model SystemState {
   createdAt          DateTime  @default(now())
 }
 
-/// A client organisation. Its administrators use the Super Workspace.
+/// A client organisation. The Console sets its plan, user capacity and capabilities; its Super Admins run everything inside it.
 model Tenant {
-  id                String       @id @default(uuid())
-  name              String
-  slug              String       @unique
-  status            TenantStatus @default(ACTIVE)
-  planId            String?
-  plan              Plan?        @relation(fields: [planId], references: [id])
+  id                  String        @id @default(uuid())
+  name                String
+  slug                String        @unique
+  status              TenantStatus  @default(ACTIVE)
+  planId              String?
+  plan                Plan?         @relation(fields: [planId], references: [id])
   /// Console-level adjustments on top of the plan
-  extraFeatures     String[]
-  removedFeatures   String[]
-  /// Limit overrides on top of the plan: managerWorkspaces, executiveWorkspaces, users, storageGb
-  limitOverrides    Json         @default("{}")
-  subscriptionStart DateTime     @default(now())
-  trialEndsAt       DateTime?
-  validUntil        DateTime?
-  contactName       String?
-  contactEmail      String?
-  phone             String?
-  country           String?
-  address           String?
-  taxId             String?
-  website           String?
-  branding          Json         @default("{}")
-  settings          Json         @default("{}")
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  extraFeatures       String[]
+  removedFeatures     String[]
+  /// Limit overrides on top of the plan: users (total, whatever their role), storageGb
+  limitOverrides      Json          @default("{}")
+  subscriptionStart   DateTime      @default(now())
+  trialEndsAt         DateTime?
+  validUntil          DateTime?
+  contactName         String?
+  contactEmail        String?
+  phone               String?
+  country             String?
+  address             String?
+  taxId               String?
+  website             String?
+  branding            Json          @default("{}")
+  settings            Json          @default("{}")
+  /// The Super Admins' changes to what a role starts with: { admin: { feature: { level, visibility } }, member: {...} }
+  roleAccess          Json          @default("{}")
+  /// Owner of the organisation. Always an active Super Admin; the database refuses to demote, deactivate or remove this account.
+  primaryAdminId      String?       @unique
+  /// Last user number given out (see User.userNo)
+  userSeq             Int           @default(0)
+  archivedAt          DateTime?
+  archivedById        String?
+  archiveReason       String?
+  statusBeforeArchive TenantStatus?
+  restoredAt          DateTime?
+  restoredById        String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   users      User[]
   workspaces Workspace[]
@@ -128,7 +152,7 @@ model Plan {
   trialDays       Int      @default(0)
   discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   features        String[]
-  /// managerWorkspaces, executiveWorkspaces, users, storageGb
+  /// users (total active users, whatever their role), storageGb
   limits          Json     @default("{}")
   /// ACTIVE, INACTIVE or ARCHIVED
   status          String   @default("ACTIVE")
@@ -140,29 +164,28 @@ model Plan {
   tenants         Tenant[]
 }
 
-/// Bid Manager or Bid Executive workspace inside a Super Workspace.
+/// A team, department or work area. It groups people and records; it never gives anyone rights.
 model Workspace {
-  id           String        @id @default(uuid())
+  id           String      @id @default(uuid())
   tenantId     String
-  tenant       Tenant        @relation(fields: [tenantId], references: [id])
-  type         WorkspaceType
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  kind         TeamKind    @default(TEAM)
   name         String
-  /// Executive workspaces can report to a manager workspace
+  description  String?
+  /// Teams can sit under another team, to any depth
   parentId     String?
-  parent       Workspace?    @relation("WorkspaceTree", fields: [parentId], references: [id])
-  children     Workspace[]   @relation("WorkspaceTree")
-  /// { featureKey: { level, visibility } }
-  grants       Json          @default("{}")
-  /// Executives normally see only their own, shared and unassigned RFQs. Turn on to let everyone in this workspace see all of its records.
-  shareRecords Boolean       @default(false)
+  parent       Workspace?  @relation("WorkspaceTree", fields: [parentId], references: [id])
+  children     Workspace[] @relation("WorkspaceTree")
+  /// Members normally see only their own, shared and unassigned RFQs. Turn on to let everyone in this team see all of its records.
+  shareRecords Boolean     @default(false)
   theme        String?
   archivedAt   DateTime?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
   users        User[]
 
   @@unique([tenantId, name])
-  @@index([tenantId, type])
+  @@index([tenantId])
 }
 
 model User {
@@ -184,8 +207,20 @@ model User {
   mfaSecretEnc          String?
   mfaPendingSecretEnc   String?
   preferences           Json       @default("{}")
-  /// SUPER_ADMIN for Super Workspace administrators, MEMBER for workspace users
-  tenantRole            String     @default("MEMBER")
+  /// Null only for Console Admins (enforced by the database)
+  role                  OrgRole?
+  /// This person's own changes on top of their role's access: { feature: { level, visibility } }
+  access                Json       @default("{}")
+  /// Admins only. TEAMS: their own team, managedTeamIds and every team below. ORG: the whole organisation.
+  manageScope           String     @default("TEAMS")
+  managedTeamIds        String[]   @default([])
+  /// Admins only, given by a Super Admin
+  mayManageAdmins       Boolean    @default(false)
+  mayManageSuperAdmins  Boolean    @default(false)
+  /// Number inside the organisation, given by the database
+  userNo                Int?
+  archivedAt            DateTime?
+  archivedById          String?
   workspaceId           String?
   workspace             Workspace? @relation(fields: [workspaceId], references: [id])
   title                 String?
@@ -195,6 +230,8 @@ model User {
   /// Registration details: first/last name, country, company, designation and so on
   profile               Json       @default("{}")
   emailVerifiedAt       DateTime?
+  /// Null while the invitation has not been used: nobody can sign in to the account yet
+  activatedAt           DateTime?
   /// Team details used by the bid workspaces
   employeeCode          String?
   department            String?
@@ -210,7 +247,9 @@ model User {
   sessions   Session[]
   identities UserIdentity[]
 
-  @@index([tenantId])
+  @@unique([tenantId, userNo])
+  @@index([tenantId, status])
+  @@index([tenantId, role])
 }
 
 model Session {
@@ -522,8 +561,8 @@ model Approval {
   comment       String?
   snapshotHash  String
   warnings      Json      @default("[]")
-  /// MANAGER or SUPER: who has to decide, from the approval policy or an escalation
-  level         String    @default("MANAGER")
+  /// ADMIN or SUPER: who has to decide, from the approval policy or an escalation
+  level         String    @default("ADMIN")
   reason        String?
   createdAt     DateTime  @default(now())
   decidedAt     DateTime?
@@ -687,7 +726,7 @@ model SmtpConfig {
   provider             String    @default("CUSTOM")
   host                 String
   port                 Int
-  /// SSL, TLS or STARTTLS
+  /// SSL (encrypted from the start) or STARTTLS
   encryption           String    @default("STARTTLS")
   authEnabled          Boolean   @default(true)
   username             String?
@@ -759,6 +798,10 @@ model EmailLog {
   replyTo        String?
   html           String?
   text           String?
+  /// The account this automatic e-mail is about
+  userId         String?
+  /// Which e-mail this is, for example INVITE_ADMIN or FORGOT_PASSWORD
+  templateKey    String?
   /// Account e-mails (codes, reset links): body kept encrypted only until delivered, never shown in the app
   bodyEnc        String?
   /// ORG or PERSONAL: what the sender asked for
@@ -787,25 +830,27 @@ model EmailLog {
   @@index([tenantId, status])
   @@index([status, nextAttemptAt])
   @@index([messageId])
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
 }
 
-/// The Super Workspace's e-mail rules for its Bid Manager and Bid Executive workspaces.
+/// The organisation's e-mail rules for its Admins and Members.
 model EmailPolicy {
   tenantId               String    @id
-  /// ORG_ONLY (Super Workspace SMTP only), PERSONAL (own SMTP, organisation SMTP as backup) or CHOOSE (the person chooses)
-  managerMode            String    @default("ORG_ONLY")
-  executiveMode          String    @default("ORG_ONLY")
-  managerCanEdit         Boolean   @default(true)
-  managerCanDelete       Boolean   @default(true)
-  executiveCanEdit       Boolean   @default(true)
-  executiveCanDelete     Boolean   @default(true)
+  /// ORG_ONLY (organisation SMTP only), PERSONAL (own SMTP, organisation SMTP as backup) or CHOOSE (the person chooses)
+  adminMode              String    @default("ORG_ONLY")
+  memberMode             String    @default("ORG_ONLY")
+  adminCanEdit           Boolean   @default(true)
+  adminCanDelete         Boolean   @default(true)
+  memberCanEdit          Boolean   @default(true)
+  memberCanDelete        Boolean   @default(true)
   /// Lets members see the organisation connection's host and account (never the password)
   showOrgDetails         Boolean   @default(false)
   /// { userId: { mode?: "INHERIT"|"ORG_ONLY"|"PERSONAL"|"CHOOSE", suspended?: boolean, dailyLimit?: number } }
   userOverrides          Json      @default("{}")
   /// { workspaceId: { suspended?: boolean, dailyLimit?: number } }
   workspaceOverrides     Json      @default("{}")
-  /// { manager: { compose, schedule, attachments, templates, history }, executive: {...} }
+  /// { admin: { compose, schedule, attachments, templates, history }, member: {...} }
   features               Json      @default("{}")
   /// Sending limits. 0 means no limit.
   dailyLimit             Int       @default(0)
@@ -836,11 +881,11 @@ model MailTemplate {
   name        String
   subject     String
   html        String
-  /// ORG (made by the Super Workspace) or USER (a person's own)
+  /// ORG (made by a Super Admin) or USER (a person's own)
   scope       String   @default("ORG")
   ownerUserId String?
   workspaceId String?
-  /// Workspace levels an ORG template is shared with: manager, executive
+  /// Roles an ORG template is shared with: admin, member
   sharedWith  String[] @default([])
   active      Boolean  @default(true)
   createdById String
@@ -2120,12 +2165,38 @@ model AuthCode {
   @@index([ip, createdAt])
 }
 
-/// Invitation codes that let a person sign up into a specific workspace and role.
+/// One-time links sent by e-mail: to activate a new account, or to choose a new password after an administrator reset it.
+/// Only a hash of the link's secret is stored. A newer link of the same account retires the older ones.
+model ActivationLink {
+  id                String    @id @default(uuid())
+  tenantId          String?
+  userId            String
+  /// INVITE or RESET
+  purpose           String    @default("INVITE")
+  tokenHash         String    @unique
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  usedAt            DateTime?
+  revokedAt         DateTime?
+  revokedById       String?
+  /// How many times the invitation was sent again before this link
+  resends           Int       @default(0)
+  /// The person was told that the link ran out
+  expiryNotifiedAt  DateTime?
+  emailLogId        String?
+
+  @@index([userId, createdAt])
+  @@index([purpose, expiresAt])
+  @@index([tenantId])
+}
+
+/// Invitation codes that let a person sign up with a role and, if wanted, into a team.
 model Invitation {
   id          String    @id @default(uuid())
   tenantId    String
   workspaceId String?
-  /// super, manager or executive
+  /// super, admin or member
   level       String
   email       String?
   codeHash    String    @unique
@@ -2471,7 +2542,7 @@ model ApprovalEvent {
   @@index([tenantId, at])
 }
 
-/// Something a manager is asked to look at before the quotation itself.
+/// Something an approver is asked to look at before the quotation itself.
 model ReviewRequest {
   id            String    @id @default(uuid())
   tenantId      String
@@ -2481,7 +2552,7 @@ model ReviewRequest {
   summary       String
   /// PENDING, APPROVED, REJECTED, CHANGES_REQUESTED or CANCELLED
   status        String    @default("PENDING")
-  level         String    @default("MANAGER")
+  level         String    @default("ADMIN")
   requestedById String
   decidedById   String?
   decidedAt     DateTime?

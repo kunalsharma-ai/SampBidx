@@ -16,7 +16,7 @@ export default function PublicForm({ params }: { params: Promise<{ token: string
   const [done, setDone] = useState<string | null>(null);
   const embed = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("embed");
   return (
-    <div className="ws-exec mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]" style={data?.accent ? ({ "--accent": data.accent } as React.CSSProperties) : undefined}>
+    <div className="ws-public mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]" style={data?.accent ? ({ "--accent": data.accent } as React.CSSProperties) : undefined}>
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
         {!embed && (
           <header className="flex items-center gap-3">

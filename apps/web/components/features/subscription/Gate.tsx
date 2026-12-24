@@ -10,6 +10,7 @@ import { useSignOut } from "@/components/shells/common";
 import { useApi, useMe } from "@/lib/hooks";
 import { LOCKED_EVENT, post } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
+import { APP } from "@/lib/routing";
 import { cx, fmtDate } from "@/lib/format";
 
 type Ticket = { id: string; number: number } | null;
@@ -21,7 +22,7 @@ export interface Subscription {
 }
 
 const DAY = 86400_000;
-const SUPPORT = "/super/support";
+const SUPPORT = `${APP}/support`;
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string) => { try { localStorage.setItem(k, "1"); } catch { /* private mode: shown again next time */ } };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

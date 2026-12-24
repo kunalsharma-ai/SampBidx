@@ -10,8 +10,8 @@ type Dict = Record<string, string>;
 
 const en: Dict = {
   // navigation
-  "nav.overview": "Overview", "nav.workspaces": "Workspaces", "nav.people": "People", "nav.rfqs": "RFQs", "nav.bids": "Bids", "nav.clients": "Clients",
-  "nav.branding": "Branding", "nav.activity": "Activity", "nav.projects": "Projects", "nav.onboarding": "Onboarding Hub", "nav.chat": "Workspace Chat",
+  "nav.overview": "Overview", "nav.people": "People", "nav.rfqs": "RFQs", "nav.bids": "Bids", "nav.clients": "Clients",
+  "nav.branding": "Branding", "nav.activity": "Activity", "nav.projects": "Projects", "nav.onboarding": "Onboarding Hub", "nav.chat": "Team Chat",
   "nav.support": "Help & Support", "nav.integrations": "Integrations", "nav.email": "Email", "nav.notifications": "Notifications",
   "nav.today": "Today", "nav.myRfqs": "My RFQs", "nav.myBids": "My bids", "nav.opsBoard": "Operations board", "nav.rfqInbox": "RFQ Inbox",
   "nav.bidsQuotes": "Bids and quotations", "nav.approvals": "Approvals", "nav.team": "Team", "nav.directory": "Clients and vendors", "nav.activityLog": "Activity log",
@@ -19,7 +19,7 @@ const en: Dict = {
   "nav.settings": "Global Settings", "nav.audit": "Audit and Logins", "nav.security": "My Security", "nav.supportInbox": "Help & Support inbox",
   "sec.overview": "Overview", "sec.pipeline": "Pipeline", "sec.team": "Team", "sec.directory": "Directory", "sec.communication": "Communication", "sec.integrations": "Integrations", "sec.onboarding": "Onboarding",
   // header
-  "hdr.search": "Search or jump to…", "hdr.superWs": "Super Workspace", "hdr.manager": "Bid Manager", "hdr.exec": "Bid Executive", "hdr.console": "Console Admin",
+  "hdr.search": "Search or jump to…", "hdr.console": "Console Admin",
   "hdr.newRfq": "New RFQ", "hdr.account": "My account and security", "hdr.signOut": "Sign out",
   // theme menu
   "theme.title": "Appearance", "theme.mode": "Mode", "theme.light": "Light", "theme.dark": "Dark", "theme.system": "System", "theme.palette": "Colour theme",
@@ -55,15 +55,15 @@ const en: Dict = {
 };
 
 const hi: Dict = {
-  "nav.overview": "अवलोकन", "nav.workspaces": "वर्कस्पेस", "nav.people": "लोग", "nav.rfqs": "आरएफक्यू", "nav.bids": "बोलियाँ", "nav.clients": "क्लाइंट",
-  "nav.branding": "ब्रांडिंग", "nav.activity": "गतिविधि", "nav.projects": "प्रोजेक्ट", "nav.onboarding": "ऑनबोर्डिंग हब", "nav.chat": "वर्कस्पेस चैट",
+  "nav.overview": "अवलोकन", "nav.people": "लोग", "nav.rfqs": "आरएफक्यू", "nav.bids": "बोलियाँ", "nav.clients": "क्लाइंट",
+  "nav.branding": "ब्रांडिंग", "nav.activity": "गतिविधि", "nav.projects": "प्रोजेक्ट", "nav.onboarding": "ऑनबोर्डिंग हब", "nav.chat": "टीम चैट",
   "nav.support": "सहायता और समर्थन", "nav.integrations": "इंटीग्रेशन", "nav.email": "ईमेल", "nav.notifications": "सूचनाएँ",
   "nav.today": "आज", "nav.myRfqs": "मेरे आरएफक्यू", "nav.myBids": "मेरी बोलियाँ", "nav.opsBoard": "संचालन बोर्ड", "nav.rfqInbox": "आरएफक्यू इनबॉक्स",
   "nav.bidsQuotes": "बोलियाँ और कोटेशन", "nav.approvals": "स्वीकृतियाँ", "nav.team": "टीम", "nav.directory": "क्लाइंट और वेंडर", "nav.activityLog": "गतिविधि लॉग",
   "nav.commandDeck": "कमांड डेक", "nav.plans": "प्लान और मूल्य", "nav.features": "फ़ीचर लाइब्रेरी", "nav.permissions": "फ़ीचर और इंटीग्रेशन अनुमतियाँ",
   "nav.settings": "वैश्विक सेटिंग्स", "nav.audit": "ऑडिट और लॉगिन", "nav.security": "मेरी सुरक्षा", "nav.supportInbox": "सहायता इनबॉक्स",
   "sec.overview": "अवलोकन", "sec.pipeline": "पाइपलाइन", "sec.team": "टीम", "sec.directory": "निर्देशिका", "sec.communication": "संचार", "sec.integrations": "इंटीग्रेशन", "sec.onboarding": "ऑनबोर्डिंग",
-  "hdr.search": "खोजें या जाएँ…", "hdr.superWs": "सुपर वर्कस्पेस", "hdr.manager": "बिड मैनेजर", "hdr.exec": "बिड एग्ज़िक्यूटिव", "hdr.console": "कंसोल एडमिन",
+  "hdr.search": "खोजें या जाएँ…", "hdr.console": "कंसोल एडमिन",
   "hdr.newRfq": "नया आरएफक्यू", "hdr.account": "मेरा खाता और सुरक्षा", "hdr.signOut": "साइन आउट",
   "theme.title": "रूप-रंग", "theme.mode": "मोड", "theme.light": "लाइट", "theme.dark": "डार्क", "theme.system": "सिस्टम", "theme.palette": "रंग थीम",
   "theme.custom": "कस्टम रंग", "theme.preview": "पूर्वावलोकन", "theme.apply": "लागू करें", "theme.cancel": "रद्द करें", "theme.reset": "डिफ़ॉल्ट पर रीसेट करें",
@@ -93,7 +93,7 @@ const hi: Dict = {
 };
 
 const fr: Dict = {
-  "nav.overview": "Vue d'ensemble", "nav.workspaces": "Espaces de travail", "nav.people": "Personnes", "nav.rfqs": "Appels d'offres", "nav.bids": "Offres", "nav.clients": "Clients",
+  "nav.overview": "Vue d'ensemble", "nav.people": "Personnes", "nav.rfqs": "Appels d'offres", "nav.bids": "Offres", "nav.clients": "Clients",
   "nav.branding": "Image de marque", "nav.activity": "Activité", "nav.projects": "Projets", "nav.onboarding": "Centre d'intégration", "nav.chat": "Messagerie d'équipe",
   "nav.support": "Aide et support", "nav.integrations": "Intégrations", "nav.email": "E-mail", "nav.notifications": "Notifications",
   "nav.today": "Aujourd'hui", "nav.myRfqs": "Mes appels d'offres", "nav.myBids": "Mes offres", "nav.opsBoard": "Tableau des opérations", "nav.rfqInbox": "Boîte des appels d'offres",
@@ -101,7 +101,7 @@ const fr: Dict = {
   "nav.commandDeck": "Poste de commande", "nav.plans": "Offres et tarifs", "nav.features": "Bibliothèque de fonctions", "nav.permissions": "Autorisations des fonctions et intégrations",
   "nav.settings": "Paramètres globaux", "nav.audit": "Audit et connexions", "nav.security": "Ma sécurité", "nav.supportInbox": "Boîte du support",
   "sec.overview": "Vue d'ensemble", "sec.pipeline": "Pipeline", "sec.team": "Équipe", "sec.directory": "Annuaire", "sec.communication": "Communication", "sec.integrations": "Intégrations", "sec.onboarding": "Intégration",
-  "hdr.search": "Rechercher ou aller à…", "hdr.superWs": "Super espace", "hdr.manager": "Responsable des offres", "hdr.exec": "Chargé d'offres", "hdr.console": "Console d'administration",
+  "hdr.search": "Rechercher ou aller à…", "hdr.console": "Console d'administration",
   "hdr.newRfq": "Nouvel appel d'offres", "hdr.account": "Mon compte et sécurité", "hdr.signOut": "Se déconnecter",
   "theme.title": "Apparence", "theme.mode": "Mode", "theme.light": "Clair", "theme.dark": "Sombre", "theme.system": "Système", "theme.palette": "Thème de couleurs",
   "theme.custom": "Couleurs personnalisées", "theme.preview": "Aperçu", "theme.apply": "Appliquer", "theme.cancel": "Annuler", "theme.reset": "Rétablir par défaut",
@@ -131,7 +131,7 @@ const fr: Dict = {
 };
 
 const es: Dict = {
-  "nav.overview": "Resumen", "nav.workspaces": "Espacios de trabajo", "nav.people": "Personas", "nav.rfqs": "Solicitudes", "nav.bids": "Ofertas", "nav.clients": "Clientes",
+  "nav.overview": "Resumen", "nav.people": "Personas", "nav.rfqs": "Solicitudes", "nav.bids": "Ofertas", "nav.clients": "Clientes",
   "nav.branding": "Marca", "nav.activity": "Actividad", "nav.projects": "Proyectos", "nav.onboarding": "Centro de altas", "nav.chat": "Chat del equipo",
   "nav.support": "Ayuda y soporte", "nav.integrations": "Integraciones", "nav.email": "Correo", "nav.notifications": "Notificaciones",
   "nav.today": "Hoy", "nav.myRfqs": "Mis solicitudes", "nav.myBids": "Mis ofertas", "nav.opsBoard": "Tablero de operaciones", "nav.rfqInbox": "Bandeja de solicitudes",
@@ -139,7 +139,7 @@ const es: Dict = {
   "nav.commandDeck": "Centro de mando", "nav.plans": "Planes y precios", "nav.features": "Biblioteca de funciones", "nav.permissions": "Permisos de funciones e integraciones",
   "nav.settings": "Configuración global", "nav.audit": "Auditoría y accesos", "nav.security": "Mi seguridad", "nav.supportInbox": "Bandeja de soporte",
   "sec.overview": "Resumen", "sec.pipeline": "Embudo", "sec.team": "Equipo", "sec.directory": "Directorio", "sec.communication": "Comunicación", "sec.integrations": "Integraciones", "sec.onboarding": "Alta",
-  "hdr.search": "Buscar o ir a…", "hdr.superWs": "Súper espacio", "hdr.manager": "Gerente de ofertas", "hdr.exec": "Ejecutivo de ofertas", "hdr.console": "Consola de administración",
+  "hdr.search": "Buscar o ir a…", "hdr.console": "Consola de administración",
   "hdr.newRfq": "Nueva solicitud", "hdr.account": "Mi cuenta y seguridad", "hdr.signOut": "Cerrar sesión",
   "theme.title": "Apariencia", "theme.mode": "Modo", "theme.light": "Claro", "theme.dark": "Oscuro", "theme.system": "Sistema", "theme.palette": "Tema de color",
   "theme.custom": "Colores personalizados", "theme.preview": "Vista previa", "theme.apply": "Aplicar", "theme.cancel": "Cancelar", "theme.reset": "Restablecer",
@@ -169,7 +169,7 @@ const es: Dict = {
 };
 
 const ar: Dict = {
-  "nav.overview": "نظرة عامة", "nav.workspaces": "مساحات العمل", "nav.people": "الأشخاص", "nav.rfqs": "طلبات العروض", "nav.bids": "العروض", "nav.clients": "العملاء",
+  "nav.overview": "نظرة عامة", "nav.people": "الأشخاص", "nav.rfqs": "طلبات العروض", "nav.bids": "العروض", "nav.clients": "العملاء",
   "nav.branding": "الهوية", "nav.activity": "النشاط", "nav.projects": "المشاريع", "nav.onboarding": "مركز التسجيل", "nav.chat": "دردشة الفريق",
   "nav.support": "المساعدة والدعم", "nav.integrations": "التكاملات", "nav.email": "البريد", "nav.notifications": "الإشعارات",
   "nav.today": "اليوم", "nav.myRfqs": "طلباتي", "nav.myBids": "عروضي", "nav.opsBoard": "لوحة العمليات", "nav.rfqInbox": "صندوق الطلبات",
@@ -177,7 +177,7 @@ const ar: Dict = {
   "nav.commandDeck": "مركز القيادة", "nav.plans": "الخطط والأسعار", "nav.features": "مكتبة الميزات", "nav.permissions": "أذونات الميزات والتكاملات",
   "nav.settings": "الإعدادات العامة", "nav.audit": "التدقيق وتسجيلات الدخول", "nav.security": "أماني", "nav.supportInbox": "صندوق الدعم",
   "sec.overview": "نظرة عامة", "sec.pipeline": "خط العمل", "sec.team": "الفريق", "sec.directory": "الدليل", "sec.communication": "التواصل", "sec.integrations": "التكاملات", "sec.onboarding": "التسجيل",
-  "hdr.search": "ابحث أو انتقل إلى…", "hdr.superWs": "مساحة العمل الرئيسية", "hdr.manager": "مدير العروض", "hdr.exec": "مسؤول العروض", "hdr.console": "وحدة الإدارة",
+  "hdr.search": "ابحث أو انتقل إلى…", "hdr.console": "وحدة الإدارة",
   "hdr.newRfq": "طلب جديد", "hdr.account": "حسابي والأمان", "hdr.signOut": "تسجيل الخروج",
   "theme.title": "المظهر", "theme.mode": "الوضع", "theme.light": "فاتح", "theme.dark": "داكن", "theme.system": "النظام", "theme.palette": "سمة الألوان",
   "theme.custom": "ألوان مخصصة", "theme.preview": "معاينة", "theme.apply": "تطبيق", "theme.cancel": "إلغاء", "theme.reset": "إعادة الافتراضي",
@@ -207,7 +207,7 @@ const ar: Dict = {
 };
 
 const de: Dict = {
-  "nav.overview": "Übersicht", "nav.workspaces": "Arbeitsbereiche", "nav.people": "Personen", "nav.rfqs": "Anfragen", "nav.bids": "Angebote", "nav.clients": "Kunden",
+  "nav.overview": "Übersicht", "nav.people": "Personen", "nav.rfqs": "Anfragen", "nav.bids": "Angebote", "nav.clients": "Kunden",
   "nav.branding": "Branding", "nav.activity": "Aktivität", "nav.projects": "Projekte", "nav.onboarding": "Onboarding Hub", "nav.chat": "Team-Chat",
   "nav.support": "Hilfe und Support", "nav.integrations": "Integrationen", "nav.email": "E-Mail", "nav.notifications": "Benachrichtigungen",
   "nav.today": "Heute", "nav.myRfqs": "Meine Anfragen", "nav.myBids": "Meine Angebote", "nav.opsBoard": "Betriebsübersicht", "nav.rfqInbox": "Anfragen-Eingang",
@@ -215,7 +215,7 @@ const de: Dict = {
   "nav.commandDeck": "Kommandozentrale", "nav.plans": "Pläne und Preise", "nav.features": "Funktionsbibliothek", "nav.permissions": "Funktions- und Integrationsrechte",
   "nav.settings": "Globale Einstellungen", "nav.audit": "Audit und Anmeldungen", "nav.security": "Meine Sicherheit", "nav.supportInbox": "Support-Eingang",
   "sec.overview": "Übersicht", "sec.pipeline": "Pipeline", "sec.team": "Team", "sec.directory": "Verzeichnis", "sec.communication": "Kommunikation", "sec.integrations": "Integrationen", "sec.onboarding": "Onboarding",
-  "hdr.search": "Suchen oder springen…", "hdr.superWs": "Super-Arbeitsbereich", "hdr.manager": "Angebotsmanager", "hdr.exec": "Angebotsbearbeiter", "hdr.console": "Admin-Konsole",
+  "hdr.search": "Suchen oder springen…", "hdr.console": "Admin-Konsole",
   "hdr.newRfq": "Neue Anfrage", "hdr.account": "Mein Konto und Sicherheit", "hdr.signOut": "Abmelden",
   "theme.title": "Darstellung", "theme.mode": "Modus", "theme.light": "Hell", "theme.dark": "Dunkel", "theme.system": "System", "theme.palette": "Farbschema",
   "theme.custom": "Eigene Farben", "theme.preview": "Vorschau", "theme.apply": "Übernehmen", "theme.cancel": "Abbrechen", "theme.reset": "Auf Standard zurücksetzen",

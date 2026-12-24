@@ -40,7 +40,7 @@ function SideToggle({ base, side, tab, access }: { base: string; side: Side; tab
   );
 }
 /**
- * Onboarding Hub, shared by the Super, Bid Manager and Bid Executive workspaces.
+ * Onboarding Hub, shared by the Super, teams.
  * Addresses: /onboarding/{clients|vendors}/{page} and /onboarding/{clients|vendors}/{record id}.
  * /onboarding opens the side used last; /onboarding/{record id} is the address used before the Hub existed.
  */
@@ -73,7 +73,7 @@ export function OnboardingHub({ base, path }: { base: string; path: string[] }) 
               return <Link key={t.key} href={`${base}/onboarding/${side}/${t.key}`} aria-current={on ? "page" : undefined} className={cx("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold", on ? "border-(--accent)! text-(--accent)" : "border-transparent! muted hover:text-(--text)")}>{t.icon}<span>{t.label(side)}</span>{t.key === "new" && a.unread > 0 && <UnreadCount n={a.unread} />}</Link>;
             })}
           </nav>
-          {!tab ? <RecordPage key={path[1]} {...p} id={path[1]} /> : tab.manage && !a.canManage ? <Empty icon={<Lock className="size-6" />} title="Not available" text="Your workspace cannot manage form connections." /> : tab.page(p)}
+          {!tab ? <RecordPage key={path[1]} {...p} id={path[1]} /> : tab.manage && !a.canManage ? <Empty icon={<Lock className="size-6" />} title="Not available" text="You cannot manage form connections." /> : tab.page(p)}
         </>
       )}
     </div>

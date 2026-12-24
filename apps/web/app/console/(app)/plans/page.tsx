@@ -7,7 +7,7 @@ import { FeaturePicker } from "@/components/console/FeaturePicker";
 import { useApi } from "@/lib/hooks";
 import { patch, post } from "@/lib/api";
 
-type Limits = { managerWorkspaces: number; executiveWorkspaces: number; users: number; storageGb: number };
+type Limits = { users: number; storageGb: number };
 type Plan = { id: string; name: string; description: string; status: string; price: string; currency: string; billingCycle: string; customCycleDays: number | null; trialDays: number; discountPercent: string; features: string[]; limits: Limits; forTenantId: string | null; clients: number; version: number };
 const CYCLE: Record<string, string> = { MONTHLY: "month", QUARTERLY: "quarter", ANNUAL: "year", CUSTOM: "custom cycle" };
 const GLOWS = ["from-amber-400/25 to-orange-500/5", "from-cyan-400/25 to-sky-500/5", "from-fuchsia-400/25 to-violet-500/5", "from-emerald-400/25 to-teal-500/5"];
@@ -36,7 +36,7 @@ export default function PlansPage() {
                 {Number(p.discountPercent) > 0 && <div className="text-xs text-emerald-300">{Number(p.discountPercent)}% discount applied</div>}
                 {p.description && <p className="mt-3 text-sm muted">{p.description}</p>}
                 <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
-                  {[["Bid Managers", p.limits.managerWorkspaces], ["Bid Executives", p.limits.executiveWorkspaces], ["Users", p.limits.users], ["Storage", `${p.limits.storageGb} GB`]].map(([l, v]) => <div key={l} className="rounded-xl border bg-white/[0.03] px-3 py-2"><div className="text-[0.68rem] uppercase tracking-wider muted">{l}</div><div className="font-bold">{v}</div></div>)}
+                  {[["Users", p.limits.users], ["Storage", `${p.limits.storageGb} GB`]].map(([l, v]) => <div key={l} className="rounded-xl border bg-white/[0.03] px-3 py-2"><div className="text-[0.68rem] uppercase tracking-wider muted">{l}</div><div className="font-bold">{v}</div></div>)}
                 </div>
                 <div className="mt-3 text-xs muted">{p.features.length} features included</div>
                 <div className="mt-5 flex flex-wrap gap-2">
@@ -60,7 +60,7 @@ function PlanEditor({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
   const [f, setF] = useState({
     name: plan?.name ?? "", description: plan?.description ?? "", price: plan?.price ?? "", currency: plan?.currency ?? "USD", billingCycle: plan?.billingCycle ?? "MONTHLY",
     customCycleDays: String(plan?.customCycleDays ?? ""), trialDays: String(plan?.trialDays ?? 0), discountPercent: String(Number(plan?.discountPercent ?? 0)),
-    managerWorkspaces: String(plan?.limits.managerWorkspaces ?? 1), executiveWorkspaces: String(plan?.limits.executiveWorkspaces ?? 3), users: String(plan?.limits.users ?? 10), storageGb: String(plan?.limits.storageGb ?? 5),
+    users: String(plan?.limits.users ?? 10), storageGb: String(plan?.limits.storageGb ?? 5),
   });
   const [features, setFeatures] = useState<string[]>(plan?.features ?? []);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -69,7 +69,7 @@ function PlanEditor({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
     const body = {
       name: f.name, description: f.description, price: f.price, currency: f.currency, billingCycle: f.billingCycle, customCycleDays: f.billingCycle === "CUSTOM" ? Number(f.customCycleDays) : null,
       trialDays: Number(f.trialDays), discountPercent: Number(f.discountPercent), features,
-      limits: { managerWorkspaces: Number(f.managerWorkspaces), executiveWorkspaces: Number(f.executiveWorkspaces), users: Number(f.users), storageGb: Number(f.storageGb) },
+      limits: { users: Number(f.users), storageGb: Number(f.storageGb) },
     };
     try { if (plan) await patch(`/console/plans/${plan.id}`, body); else await post("/console/plans", body); toast({ tone: "ok", text: plan ? "Plan saved. Clients on it get the change at once." : "Plan created" }); onSaved(); }
     catch (e) { toast({ tone: "bad", text: errorText(e) }); }
@@ -91,10 +91,8 @@ function PlanEditor({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
         </div>
         <div>
           <div className="mb-2 text-sm font-bold">Capacity limits</div>
-          <div className="grid gap-4 sm:grid-cols-4">
-            <Field label="Bid Manager workspaces"><Input type="number" min={0} value={f.managerWorkspaces} onChange={set("managerWorkspaces")} /></Field>
-            <Field label="Bid Executive workspaces"><Input type="number" min={0} value={f.executiveWorkspaces} onChange={set("executiveWorkspaces")} /></Field>
-            <Field label="Users"><Input type="number" min={1} value={f.users} onChange={set("users")} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Total active users" hint="Super Admins, Admins and Members together"><Input type="number" min={1} value={f.users} onChange={set("users")} /></Field>
             <Field label="Storage (GB)"><Input type="number" min={0} value={f.storageGb} onChange={set("storageGb")} /></Field>
           </div>
         </div>

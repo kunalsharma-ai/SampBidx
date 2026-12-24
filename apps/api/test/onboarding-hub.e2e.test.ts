@@ -6,7 +6,7 @@ import { createServer, type Server } from "http";
 import type { AddressInfo } from "net";
 import request from "supertest";
 import ExcelJS from "exceljs";
-import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
+import { agent, makeApp, resetDb, setupConsole, signIn, giveTeam } from "./helpers";
 import { HubService } from "../src/onboarding/hub.service";
 import { checkFile } from "../src/onboarding/filecheck";
 import { isInternalAddress } from "../src/onboarding/safe-fetch";
@@ -33,9 +33,7 @@ const deliver = (c: { id: string; secret: string }, payload: unknown, o: { t?: n
 };
 const byRef = (formRef: string) => prisma.onboardingSubmission.findFirstOrThrow({ where: { tenantId, formRef } });
 const grants = async (id: string, set: Record<string, string>) => {
-  const w = (await sup.get("/workspace/workspaces")).body.find((x: { id: string }) => x.id === id);
-  const g = { ...(w?.grants ?? {}), ...Object.fromEntries(Object.entries(set).map(([k, level]) => [k, { level, visibility: "visible" }])) };
-  await prisma.workspace.update({ where: { id }, data: { grants: g } });
+  expect((await giveTeam(sup, id, set)).status).toBe(200);
 };
 
 beforeAll(async () => {
@@ -45,15 +43,15 @@ beforeAll(async () => {
   owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const all = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const feats = all.filter((k: string) => !k.includes("onboarding"));
-  const plan = (await owner.post("/console/plans").send({ name: "Base", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 3, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "Base", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Org One", slug: "org-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@o1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Org Two", slug: "org-two", planId: plan.id, admin: { name: "Ola Admin", email: "ola@o2.example" } })).body;
   tenantId = c.client.id; otherId = c2.client.id;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
-  const mk = async (type: string, name: string, parentId?: string) => (await sup.post("/workspace/workspaces").send({ type, name, parentId })).body.id as string;
-  ws.mgr = await mk("MANAGER", "Desk M"); ws.view = await mk("MANAGER", "Desk V"); ws.exec = await mk("EXECUTIVE", "Desk E", ws.mgr); ws.exec2 = await mk("EXECUTIVE", "Desk E2");
-  const user = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId })).body; const s = await signIn(app, u.username, u.temporaryPassword); ids[name.split(" ")[0]] = (await prisma.user.findUniqueOrThrow({ where: { email } })).id; return s; };
+  sup = await signIn(app, c.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
+  const mk = async (name: string, parentId?: string) => (await sup.post("/org/teams").send({ name, parentId })).body.id as string;
+  ws.mgr = await mk("Desk M"); ws.view = await mk("Desk V"); ws.exec = await mk("Desk E", ws.mgr); ws.exec2 = await mk("Desk E2");
+  const user = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [ws.mgr, ws.view].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; const s = await signIn(app, u.username, null); ids[name.split(" ")[0]] = (await prisma.user.findUniqueOrThrow({ where: { email } })).id; return s; };
   mgr = await user("Max Manager", "max@o1.example", ws.mgr); viewer = await user("Vic Viewer", "vic@o1.example", ws.view); exec = await user("Ena Exec", "ena@o1.example", ws.exec); exec2 = await user("Eli Exec", "eli@o1.example", ws.exec2);
 });
 afterAll(async () => { await app.close(); await prisma.$disconnect(); });
@@ -77,7 +75,7 @@ describe("Who gets the Hub", () => {
     await grants(ws.mgr, { client_onboarding: "edit" }); await grants(ws.view, { client_onboarding: "view" });
     expect((await mgr.get("/onboarding/clients/submissions")).status).toBe(200);
     expect((await exec.get("/onboarding/clients/submissions")).status).toBe(403);
-    expect((await exec.get("/onboarding/access")).body.clients.reason).toContain("has not been handed to your workspace");
+    expect((await exec.get("/onboarding/access")).body.clients.reason).toContain("has not been given to you");
     expect((await mgr.get("/onboarding/clients/connections")).status).toBe(403);
     expect((await mgr.get("/onboarding/access")).body.clients).toMatchObject({ canManage: false, canAdd: false });
   });

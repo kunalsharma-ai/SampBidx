@@ -5,7 +5,7 @@ import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
-import { bidWhere, rfqWhere } from "../common/scope";
+import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 
 const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions" };
 
@@ -64,14 +64,13 @@ export class FilesController {
     }
     if (f.scope === "email") {
       if (u.level === "super") return true;
-      // Anyone who can see an e-mail that carries this file (a Bid Manager sees their workspaces' e-mails).
+      // Anyone who can see an e-mail that carries this file (an Admin sees their teams' e-mails).
       const m = await this.prisma.emailLog.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { sentById: true, workspaceId: true } });
       if (!m) return false;
       if (m.sentById === u.id) return true;
-      if (u.level === "manager" && u.workspaceId && m.workspaceId) {
-        if (m.workspaceId === u.workspaceId) return true;
-        const ws = await this.prisma.workspace.findFirst({ where: { id: m.workspaceId, parentId: u.workspaceId } });
-        return !!ws;
+      if (u.level === "admin") {
+        const scope = await workspaceScope(this.prisma, u);
+        return scope === null || (!!m.workspaceId && scope.includes(m.workspaceId));
       }
       return false;
     }
@@ -103,7 +102,7 @@ export class FilesController {
       if (!can(u, "client_portal", "view") && !can(u, "rfqs", "view")) return false;
       const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });
       if (r) return !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: r.bidId }), select: { id: true } }));
-      return u.level !== "executive" && f.tenantId === u.tenantId && can(u, "rfqs", "view");
+      return u.level !== "member" && f.tenantId === u.tenantId && can(u, "rfqs", "view");
     }
     if (f.scope === "remark") {
       const r = await this.prisma.bidRemark.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { bidId: true } });

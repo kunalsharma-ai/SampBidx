@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole, giveTeam } from "./helpers";
 
 /**
  * Phase 4: vendor procurement, the vendor portal, comparison, negotiation, purchase orders, invoices and rate cards.
@@ -20,15 +20,15 @@ beforeAll(async () => {
   app = r.app;
   owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Proc One", slug: "proc-one", planId: plan.id, admin: { name: "Pat Admin", email: "pat@p1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Proc Two", slug: "proc-two", planId: plan.id, admin: { name: "Quin Admin", email: "quin@p2.example" } })).body;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
-  const e = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk P" })).body;
+  sup = await signIn(app, c.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
+  const e = (await sup.post("/org/teams").send({ name: "Desk P" })).body;
   execWs = e.id;
-  const u = (await sup.post("/workspace/users").send({ name: "Ezra Exec", email: "ezra@p1.example", workspaceId: e.id })).body;
-  ex = await signIn(app, u.username, u.temporaryPassword);
+  const u = (await sup.post("/org/users").send({ name: "Ezra Exec", email: "ezra@p1.example", workspaceId: e.id, role: "MEMBER" })).body;
+  ex = await signIn(app, u.username, null);
   vendorA = agent(app); vendorB = agent(app);
 
   clientId = (await sup.post("/companies").send({ type: "CLIENT", name: "Zenith Beverages", currency: "USD", contacts: [{ name: "Marta Lopez", email: "marta@zenith.example", isPrimary: true }] })).body.id;
@@ -137,9 +137,7 @@ describe("Comparison, selection and cost visibility", () => {
   });
 
   it("never sends purchase costs to a user without cost access", async () => {
-    const ws = (await sup.get("/workspace/workspaces")).body.find((w: { id: string }) => w.id === execWs);
-    const grants = { ...ws.grants, bids: { level: "view", visibility: "visible" }, procurement: { level: "view", visibility: "visible" }, view_costs: { level: "none", visibility: "hidden" } };
-    const pr = await sup.patch(`/workspace/workspaces/${execWs}`).send({ grants });
+    const pr = await giveTeam(sup, execWs, { bids: "view", procurement: "view", view_costs: "none" });
     expect(pr.status, JSON.stringify(pr.body)).toBe(200);
     const r = await ex.get(`/procurement/rfqs/${rfqId}`);
     if (r.status === 200) {

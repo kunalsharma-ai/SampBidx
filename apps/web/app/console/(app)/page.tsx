@@ -8,9 +8,8 @@ import { useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 
 type Overview = {
-  clients: { total: number; active: number; trial: number; inactive: number; suspended: number; expired: number };
-  workspaces: { super: number; manager: number; executive: number };
-  users: { total: number; superAdmins: number };
+  clients: { total: number; active: number; trial: number; inactive: number; suspended: number; expired: number; archived: number };
+  users: { total: number; active: number; capacity: number };
   activity: { bids: number; rfqs: number; logins24h: number };
   planDistribution: { planId: string | null; name: string; clients: number }[];
   mrr: Record<string, string>;
@@ -63,9 +62,9 @@ export default function ConsoleHome() {
       ) : (
         <>
           <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat i={0} label="Clients" value={o.clients.total} icon={<Building2 className="size-5" />} href="/console/clients" sub={<>{o.clients.active} active · {o.clients.trial} trial · {o.clients.suspended} suspended</>} />
-            <Stat i={1} label="Workspaces" value={o.workspaces.super + o.workspaces.manager + o.workspaces.executive} icon={<Layers3 className="size-5" />} sub={<>{o.workspaces.super} super · {o.workspaces.manager} manager · {o.workspaces.executive} executive</>} />
-            <Stat i={2} label="Users" value={o.users.total} icon={<Users className="size-5" />} sub={<>{o.users.superAdmins} super admins · {o.activity.logins24h} sign-ins today</>} />
+            <Stat i={0} label="Clients" value={o.clients.total} icon={<Building2 className="size-5" />} href="/console/clients" sub={<>{o.clients.active} active · {o.clients.trial} trial · {o.clients.suspended} suspended · {o.clients.archived} archived</>} />
+            <Stat i={1} label="Active users" value={o.users.active} icon={<Users className="size-5" />} sub={<>{o.users.total} accounts in all · {o.activity.logins24h} sign-ins today</>} />
+            <Stat i={2} label="User capacity sold" value={o.users.capacity} icon={<Layers3 className="size-5" />} sub={<>{o.users.capacity ? Math.round((o.users.active / o.users.capacity) * 100) : 0}% in use</>} />
             <Item>
               <div className="card neon-edge relative h-full overflow-hidden p-5">
                 <div className="absolute -right-6 -top-6 size-28 rounded-full bg-emerald-400 opacity-20 blur-2xl" />

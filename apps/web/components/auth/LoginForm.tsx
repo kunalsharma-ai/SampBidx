@@ -8,7 +8,6 @@ import { Button, Field, Tabs } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { cx } from "@/lib/format";
 import { Alert, OtpInput, PasswordInput, finishSignIn, useCountdown } from "./forms";
-import type { AuthVariant } from "./AuthShell";
 
 interface Options { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; emailCodes: boolean; sso: { sampguard: boolean } }
 
@@ -29,7 +28,7 @@ function Remember({ value, onChange, days = 30 }: { value: boolean; onChange: (v
   );
 }
 
-export function LoginForm({ console: isConsole, variant, heading, sub }: { console?: boolean; variant: AuthVariant; heading: string; sub: string }) {
+export function LoginForm({ console: isConsole, heading, sub }: { console?: boolean; heading: string; sub: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const [opts, setOpts] = useState<Options | null>(null);
@@ -82,7 +81,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
   }
 
   const idLabel = isConsole ? "Your Console email" : opts?.usernameLogin === false ? "Email" : "Email or username";
-  const forgotHref = `/forgot-password?ws=${variant}`;
+  const forgotHref = isConsole ? "/forgot-password?ws=console" : "/forgot-password";
 
   return (
     <div className="space-y-5">
@@ -140,7 +139,7 @@ export function LoginForm({ console: isConsole, variant, heading, sub }: { conso
         </>
       )}
       {!isConsole && (
-        <p className="text-center text-sm muted">New to SampBidX? <Link href={`/signup?ws=${variant}`} className="inline-flex items-center gap-1 font-bold text-(--accent) underline-offset-4 hover:underline"><UserPlus className="size-3.5" />Create an account</Link></p>
+        <p className="text-center text-sm muted">New to SampBidX? <Link href="/signup" className="inline-flex items-center gap-1 font-bold text-(--accent) underline-offset-4 hover:underline"><UserPlus className="size-3.5" />Create an account</Link></p>
       )}
       {isConsole && <p className="text-center text-xs muted">Remember me keeps you signed in on this device only. Two-step verification can be turned on in Console Settings.</p>}
     </div>

@@ -5,6 +5,7 @@ import { PrismaService } from "../common/prisma.service";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
+import { withTeamsBelow } from "../common/organisation";
 
 const csv = z.string().max(2000).transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)).optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}/, "Use YYYY-MM-DD").optional();
@@ -79,8 +80,9 @@ export class OpsQuery {
 
   private async search(u: AuthUser, q: string): Promise<Prisma.RfqWhereInput[]> {
     const c = { contains: q, mode: "insensitive" as const };
-    const people = await this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, OR: [{ name: c }, { employeeCode: c }] }, select: { id: true, workspaceId: true, workspace: { select: { type: true, children: { select: { id: true } } } } }, take: 50 });
-    const managerWs = people.filter((p) => p.workspace?.type === "MANAGER").flatMap((p) => [p.workspaceId as string, ...(p.workspace?.children.map((k) => k.id) ?? [])]);
+    const people = await this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, OR: [{ name: c }, { employeeCode: c }] }, select: { id: true, workspaceId: true, role: true, managedTeamIds: true }, take: 50 });
+    // Searching for an Admin also finds the work of the teams they look after.
+    const managerWs = await withTeamsBelow(this.prisma, u.tenantId as string, people.filter((p) => p.role === "ADMIN").flatMap((p) => [...(p.workspaceId ? [p.workspaceId] : []), ...p.managedTeamIds]));
     return [
       { ref: c }, { title: c }, { client: { name: c } }, { clientCompany: c }, { contactName: c }, { contactEmail: c }, { senderEmail: c }, { emailSubject: c }, { industry: c }, { projectCategory: c },
       ...(/^[a-z]{2}$/i.test(q) ? [{ countries: { has: q.toUpperCase() } }] : []),
@@ -142,14 +144,15 @@ export class OpsQuery {
     return bidWhere(this.prisma, u, { archivedAt: null, AND: and });
   }
 
-  /** Managers see their team's follow-ups; executives their own and those on their RFQs. */
+  /** Admins see the follow-ups of the people they look after; Members their own and those on their RFQs. */
   async followUps(u: AuthUser, f: Filters, metric?: string): Promise<Prisma.FollowUpTaskWhereInput> {
     const tenantId = u.tenantId as string;
     const and: Prisma.FollowUpTaskWhereInput[] = [];
-    if (u.level === "manager") {
-      const team = await this.people(u, { workspaceId: { in: (await workspaceScope(this.prisma, u)) ?? [] } });
+    const scope = await workspaceScope(this.prisma, u);
+    if (u.level === "admin" && scope) {
+      const team = await this.people(u, { workspaceId: { in: scope } });
       and.push({ OR: [{ assigneeId: { in: [...team, u.id] } }, { rfq: await rfqWhere(this.prisma, u) }] });
-    } else if (u.level === "executive") and.push({ OR: [{ assigneeId: u.id }, { rfq: { assigneeId: u.id } }] });
+    } else if (u.level === "member") and.push({ OR: [{ assigneeId: u.id }, { rfq: { assigneeId: u.id } }] });
     if (f.executiveId?.length) and.push({ assigneeId: { in: f.executiveId } });
     if (f.department?.length) and.push({ assigneeId: { in: await this.people(u, { department: { in: f.department } }) } });
     if (f.mine === "true") and.push({ assigneeId: u.id });

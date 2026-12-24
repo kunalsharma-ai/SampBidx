@@ -70,13 +70,13 @@ beforeAll(async () => {
   app = r.app;
   const owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Docs One", slug: "docs-one", planId: plan.id, admin: { name: "Dana Admin", email: "dana@d1.example" } })).body;
   tenantId = c.client.id;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  const m = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Ops" })).body;
-  const e = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk", parentId: m.id })).body;
-  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId: ws })).body; return signIn(app, u.username, u.temporaryPassword); };
+  sup = await signIn(app, c.admin.username, null);
+  const m = (await sup.post("/org/teams").send({ name: "Ops" })).body;
+  const e = (await sup.post("/org/teams").send({ name: "Desk", parentId: m.id })).body;
+  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id].includes(ws) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, null); };
   mgr = await mk("Mona Manager", "mona@d1.example", m.id);
   ex = await mk("Eddie Exec", "eddie@d1.example", e.id);
   ex2 = await mk("Erin Exec", "erin@d1.example", e.id);

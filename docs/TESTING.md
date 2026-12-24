@@ -57,3 +57,10 @@ Not tested, because it needs systems outside this repository:
 - The scheduled pull against a real form server.
 - The largest uploads through the production reverse proxy. The nginx change has not run on a server.
 - Viruses in documents: there is no scanner.
+
+### Four roles, invitations and email design (24 December 2026)
+
+- `universal-roles.e2e.test.ts` (27) uses several organisations: who may do what, escalation attempts, capacity, isolation, archive, ownership. `invitations.e2e.test.ts` (22) covers links, expiry, resend, withdraw, refused and unreachable mail servers. All 365 API and 143 rule tests pass.
+- Both migrations ran forward and back on ten databases of the previous version, including archived workspaces, suspended people and saved policies: the same records before and after.
+- In a browser: Console setup, a wrong and a right SMTP password, new client, invitation, activation, sign-in, adding each role, resend, password reset. All 103 menu pages of the four roles were opened from the menu without errors. Dark mode, phone width and five languages were spot-checked.
+- Not tested: a live mailbox (Gmail, Microsoft 365), rendering in the Outlook desktop program, Docker on a server.

@@ -19,7 +19,10 @@ const CATS: Record<string, { label: string; color: string }> = {
   ACCOUNT: { label: "Account", color: "#6366f1" }, RFQ: { label: "RFQ", color: "#0ea5e9" }, BIDDING: { label: "Bidding", color: "#f59e0b" }, INTERNAL: { label: "Internal", color: "#10b981" }, GENERAL: { label: "General", color: "#64748b" },
 };
 
-/** Ready-made and custom templates. The Super Workspace edits built-ins and shares templates with Managers and Executives; others keep their own when allowed. */
+/** The finished e-mail with sample values, in the organisation's own design. */
+const previewOf = (t: { subject: string; html: string; key?: string | null }) => post<{ subject: string; html: string }>("/mail/preview", { subject: t.subject, html: t.html, templateKey: t.key ?? null, includeSignature: false });
+
+/** Ready-made and custom templates. A Super Admin edits built-ins and shares templates with Admins and Members; others keep their own when allowed. */
 export function TemplatesPanel() {
   const toast = useToast();
   const { data, mutate } = useApi<Resp>("/mail/templates");
@@ -27,9 +30,14 @@ export function TemplatesPanel() {
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState<Template | "new" | null>(null);
   const [view, setView] = useState<Template | null>(null);
+  const [shown, setShown] = useState<{ subject: string; html: string } | null>(null);
   const isSuper = data?.level === "super";
   const list = useMemo(() => (data?.templates ?? []).filter((t) => (!cat || t.category === cat) && (!q || `${t.name} ${t.subject}`.toLowerCase().includes(q.toLowerCase()))), [data, cat, q]);
   if (!data) return <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-40" />)}</div>;
+  const open = async (t: Template) => {
+    setView(t); setShown(null);
+    try { setShown(await previewOf(t)); } catch (e) { setView(null); toast({ tone: "bad", text: errorText(e) }); }
+  };
   const canChange = (t: Template) => (isSuper ? t.scope === "ORG" || t.mine : !!t.mine);
   const toggle = async (t: Template, active: boolean) => {
     try {
@@ -52,7 +60,7 @@ export function TemplatesPanel() {
         </div>
         {data.canCreate && <Button icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New template</Button>}
       </div>
-      {!list.length ? <Empty icon={<FileText className="size-6" />} title="No templates here" text={data.canCreate ? "Create one, or change the filter." : "Your Super Workspace has not shared templates with you yet."} /> : (
+      {!list.length ? <Empty icon={<FileText className="size-6" />} title="No templates here" text={data.canCreate ? "Create one, or change the filter." : "A Super Admin has not shared templates with you yet."} /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {list.map((t, i) => {
             const c = CATS[t.category] ?? CATS.GENERAL;
@@ -70,10 +78,10 @@ export function TemplatesPanel() {
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <Badge><span className="size-1.5 rounded-full" style={{ background: c.color }} />{c.label}</Badge>
                   {t.builtIn ? <Badge tone="accent">{t.customised ? "Built-in, customised" : "Built-in"}</Badge> : t.mine ? <Badge tone="info">Mine</Badge> : <Badge tone="info">Organisation</Badge>}
-                  {isSuper && t.scope === "ORG" && t.category !== "ACCOUNT" && <Badge>{t.sharedWith.length ? `Shared: ${t.sharedWith.map((s) => (s === "manager" ? "Managers" : "Executives")).join(", ")}` : "Not shared"}</Badge>}
+                  {isSuper && t.scope === "ORG" && t.category !== "ACCOUNT" && <Badge>{t.sharedWith.length ? `Shared: ${t.sharedWith.map((s) => (s === "admin" ? "Admins" : "Members")).join(", ")}` : "Not shared"}</Badge>}
                 </div>
                 <div className="mt-auto flex gap-1 pt-4">
-                  <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => setView(t)}>Preview</Button>
+                  <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => open(t)}>Preview</Button>
                   {canChange(t) && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>}
                   {!canChange(t) && data.canCreate && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Copy</Button>}
                   {canChange(t) && (t.customised || !t.builtIn) && <Button size="sm" variant="ghost" className="ms-auto" icon={t.builtIn ? <RotateCcw className="size-4" /> : <Trash2 className="size-4" />} onClick={() => remove(t)}>{t.builtIn ? "Restore" : "Delete"}</Button>}
@@ -86,7 +94,7 @@ export function TemplatesPanel() {
       )}
       {edit && <TemplateEditor t={edit === "new" ? null : edit} isSuper={isSuper} placeholders={data.placeholders} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); mutate(); }} />}
       <Modal wide open={!!view} onClose={() => setView(null)} title={view?.name ?? ""}>
-        {view && <><div className="mb-3 font-semibold" data-no-translate>{view.subject}</div><iframe title="Template preview" sandbox="allow-same-origin" className="h-[60vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;padding:16px">${view.html}</body>`} /></>}
+        {view && <><div className="mb-3 font-semibold" data-no-translate>{shown?.subject ?? view.subject}</div>{shown ? <iframe title="Template preview" sandbox="allow-same-origin" className="h-[68vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={shown.html} /> : <Skeleton className="h-[68vh]" />}</>}
       </Modal>
     </div>
   );
@@ -94,10 +102,14 @@ export function TemplatesPanel() {
 
 function TemplateEditor({ t, isSuper, placeholders, onClose, onSaved }: { t: Template | null; isSuper: boolean; placeholders: Resp["placeholders"]; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const [f, setF] = useState({ name: t?.name ?? "", category: t?.category ?? "GENERAL", subject: t?.subject ?? "", html: t?.html ?? "", sharedWith: t?.sharedWith ?? ["manager", "executive"], active: t?.active ?? true });
+  const [f, setF] = useState({ name: t?.name ?? "", category: t?.category ?? "GENERAL", subject: t?.subject ?? "", html: t?.html ?? "", sharedWith: t?.sharedWith ?? ["admin", "member"], active: t?.active ?? true });
   const [mode, setMode] = useState<"visual" | "html">("visual");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [shown, setShown] = useState<string | null>(null);
+  const look = async () => {
+    try { setShown((await previewOf({ ...f, key: t?.key })).html); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+  };
   const used = new Set((`${f.subject} ${f.html}`.match(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi) ?? []).map((m) => m.replace(/[{}\s]/g, "")));
   const known = new Set(placeholders.map((p) => p.key));
   const unknown = [...used].filter((k) => !known.has(k));
@@ -117,8 +129,9 @@ function TemplateEditor({ t, isSuper, placeholders, onClose, onSaved }: { t: Tem
     } finally { setBusy(false); }
   };
   return (
-    <Modal wide open onClose={onClose} title={t?.id ? `Edit ${t.name}` : "New template"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={unknown.length > 0} onClick={save}>Save template</Button></>}>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
+    <Modal wide open onClose={onClose} title={t?.id ? `Edit ${t.name}` : "New template"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="soft" icon={<Eye className="size-4" />} onClick={shown ? () => setShown(null) : look}>{shown ? "Back to editing" : "Preview"}</Button><Button loading={busy} disabled={unknown.length > 0} onClick={save}>Save template</Button></>}>
+      {shown && <iframe title="Template preview" sandbox="allow-same-origin" className="h-[64vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={shown} />}
+      <div className={cx("grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]", shown && "hidden")}>
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name" error={errors.name}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -140,8 +153,8 @@ function TemplateEditor({ t, isSuper, placeholders, onClose, onSaved }: { t: Tem
           {isSuper && f.category !== "ACCOUNT" && (
             <div className="flex flex-wrap items-center gap-4 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm">
               <span className="font-semibold">Share with</span>
-              {(["manager", "executive"] as const).map((s) => (
-                <label key={s} className="flex items-center gap-2"><input type="checkbox" checked={f.sharedWith.includes(s)} onChange={(e) => setF({ ...f, sharedWith: e.target.checked ? [...f.sharedWith, s] : f.sharedWith.filter((x) => x !== s) })} />{s === "manager" ? "Bid Managers" : "Bid Executives"}</label>
+              {(["admin", "member"] as const).map((s) => (
+                <label key={s} className="flex items-center gap-2"><input type="checkbox" checked={f.sharedWith.includes(s)} onChange={(e) => setF({ ...f, sharedWith: e.target.checked ? [...f.sharedWith, s] : f.sharedWith.filter((x) => x !== s) })} />{s === "admin" ? "Admins" : "Members"}</label>
               ))}
             </div>
           )}

@@ -1,9 +1,7 @@
+import { teamAdmins } from "../common/organisation";
 import { WriteRule } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import {
-  addInterval, classifyReply, DEFAULT_SEQUENCE, FOLLOWUP_MODE_LABEL, FOLLOWUP_TARGET_LABEL, REMARK_KINDS, REMARK_LABEL, REPLY_LABEL, REPLY_SUGGESTION,
-  type FollowUpStep,
-} from "@sampbidx/core";
+import { addInterval, classifyReply, DEFAULT_SEQUENCE, FOLLOWUP_MODE_LABEL, FOLLOWUP_TARGET_LABEL, REMARK_KINDS, REMARK_LABEL, REPLY_LABEL, REPLY_SUGGESTION, type FollowUpStep, mailTable } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
@@ -197,7 +195,7 @@ export class FollowUpsController {
     const sel = can(u, "view_selling");
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     const rowsTxt = bids.map((x) => `- ${x.ref} ${x.title} (sent ${x.history[0]?.at.toISOString().slice(0, 10) ?? "n/a"}${sel && x.quotedValue ? `, ${x.currency} ${x.quotedValue.toFixed(2)}` : ""})`).join("\n");
-    const html = `<p>${esc(b.intro).replace(/\n/g, "<br>")}</p><table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px"><tr style="background:#0f172a;color:#fff"><th style="padding:6px 10px;text-align:left">Reference</th><th style="padding:6px 10px;text-align:left">Project</th><th style="padding:6px 10px;text-align:left">Sent</th>${sel ? '<th style="padding:6px 10px;text-align:right">Value</th>' : ""}</tr>${bids.map((x) => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">${esc(x.ref)}</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">${esc(x.title)}</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">${x.history[0]?.at.toISOString().slice(0, 10) ?? ""}</td>${sel ? `<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right">${x.quotedValue ? `${x.currency} ${x.quotedValue.toFixed(2)}` : ""}</td>` : ""}</tr>`).join("")}</table>`;
+    const html = `<p>${esc(b.intro).replace(/\n/g, "<br>")}</p>${mailTable(["Reference", "Project", "Sent", ...(sel ? ["Value"] : [])], bids.map((x) => [`<b>${esc(x.ref)}</b>`, esc(x.title), x.history[0]?.at.toISOString().slice(0, 10) ?? "", ...(sel ? [x.quotedValue ? `${x.currency} ${x.quotedValue.toFixed(2)}` : ""] : [])]), [3])}`;
     const r = await this.smtp.send(this.tid(u), u.id, { to: b.to, subject: b.subject, text: `${b.intro}\n\n${rowsTxt}`, html }, { kind: "FOLLOW_UP" });
     if (!r.ok) throw new ConflictException(`Not sent: ${r.error}`);
     for (const bid of bids) {
@@ -239,7 +237,7 @@ export class FollowUpsController {
     const b = parse(remarkBody, body);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }) });
     if (!bid) throw new NotFoundException("Bid not found");
-    if (b.kind === "MANAGER" && u.level === "executive") throw new ForbiddenException("Manager remarks are for managers and Super Workspace admins");
+    if (b.kind === "MANAGER" && u.level === "member") throw new ForbiddenException("Admin remarks are for Admins and Super Admins");
     if (b.kind === "CLIENT_FEEDBACK") throw new BadRequestException("Record client replies with the client reply form");
     const ids = await this.files.ownIds(u, "remark", b.attachmentIds);
     const mentions = (await this.prisma.user.findMany({ where: { tenantId: bid.tenantId, id: { in: b.mentions } }, select: { id: true } })).map((m) => m.id);
@@ -283,14 +281,13 @@ export class FollowUpsController {
     return this.prisma.bidRemark.update({ where: { id }, data: { classification: b.classification, needsReview: false, tags: [REPLY_LABEL[b.classification as keyof typeof REPLY_LABEL]], history } });
   }
 
-  /** People who can be mentioned on a bid: Super Workspace admins and people in the bid's workspace and the manager workspace above it. */
+  /** People who can be mentioned on a bid: Super Admins, the bid's team and the Admins who look after it. */
   @RequireFeature("bids", "edit")
   @Get("bids/:id/mentionable")
   async mentionable(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), select: { workspaceId: true, tenantId: true } });
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), select: { workspaceId: true, tenantId: true, ownerId: true } });
     if (!bid) throw new NotFoundException("Bid not found");
-    const ws = bid.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: bid.workspaceId }, select: { id: true, parentId: true } }) : null;
-    const ids = [ws?.id, ws?.parentId].filter(Boolean) as string[];
-    return this.prisma.user.findMany({ where: { tenantId: bid.tenantId, status: "ACTIVE", OR: [{ tenantRole: "SUPER_ADMIN" }, { workspaceId: { in: ids } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+    const admins = await teamAdmins(this.prisma, bid.tenantId, bid.workspaceId);
+    return this.prisma.user.findMany({ where: { tenantId: bid.tenantId, status: "ACTIVE", OR: [{ role: "SUPER_ADMIN" }, { id: { in: [...admins, bid.ownerId] } }, ...(bid.workspaceId ? [{ workspaceId: bid.workspaceId }] : [])] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   }
 }

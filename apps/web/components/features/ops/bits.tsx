@@ -135,7 +135,7 @@ export function FilterPanel({ q, set, team = true, stages = true, extra }: { q: 
       {open && l && (
         <div className="card relative z-20 order-last w-full p-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {team && multi("executiveId", "Executive", l.people.map((p) => ({ value: p.id, label: p.name, hint: p.workspace })))}
+            {team && multi("executiveId", "Person", l.people.map((p) => ({ value: p.id, label: p.name, hint: p.workspace })))}
             {team && multi("department", "Department", opts(l.departments))}
             {stages && multi("stage", "RFQ status", l.stages.map((s) => ({ value: s.key, label: s.label })))}
             {multi("priority", "Priority", PRIORITY_OPTIONS)}

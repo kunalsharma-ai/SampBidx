@@ -1,26 +1,44 @@
 # Permissions and inheritance
 
-## Levels
+## Roles
 
-| Level | Who | Sees |
+| Role | Decided by | May do |
 | --- | --- | --- |
-| Console Admin | The email chosen at `/console/setup` | Clients, plans, features, usage and Console audit. Never a client's RFQs, bids, prices or contacts |
-| Super Workspace | Client administrators | Everything in their own organisation |
-| Bid Manager | Members of a manager workspace | Their workspace and the executive workspaces that report to it |
-| Bid Executive | Members of an executive workspace | Their own workspace's work |
+| Console Admin | `/console/setup` | Clients, plans, total capacity, capabilities, archive and platform mail. Sees user totals, never a client's people list, RFQs, bids or prices. For the primary Super Admin only: resend the invitation and reset the password |
+| Super Admin | Console Admin (the first one), other Super Admins | Everything the plan includes: people of every role, teams, access, settings, activity |
+| Admin | Super Admin | Manages Members of the teams they look after, or of the whole organisation. May manage Admins or Super Admins only when a Super Admin allows it; both are off by default |
+| Member | Super Admin or Admin | Their own work and profile |
+
+The **primary Super Admin** owns the organisation. The account cannot be demoted, deactivated or archived, neither in the app nor in the database, until the owner passes ownership on (needs their password).
+
+**Teams** (departments, work areas) are optional, can be nested and never give rights. They only decide which people and records an Admin looks after.
 
 ## How access is calculated
 
-On every API request the server calculates `effectiveAccess` (`packages/core/src/permissions.ts`):
+`effectiveAccess` in `packages/core/src/permissions.ts` runs on every request, so a change applies at once:
 
-1. A feature switched off in the Console is hidden for everyone.
-2. Client allocation = plan features + client additions − client removals. Anything outside it is hidden.
-3. The feature must allow the person's level (super, manager or executive).
-4. A feature locked in the Console is shown but cannot be used.
-5. For manager and executive workspaces, the Super Workspace's grant decides: Off, View, Edit or Full, and shown, shown but locked, or hidden. The level is capped at the feature's highest allowed access.
-6. Dependencies cascade: if a feature needs another one the person cannot use, it is turned off too.
+1. A capability switched off in the Console is hidden for everyone.
+2. Client allocation = plan + client additions − client removals. Anything outside it is hidden.
+3. A Super Admin has everything that is left.
+4. Admins and Members start with the access of their role (**Roles and access**). Settings for one person (**People > person > Access**) come on top.
+5. Nobody can give more than they have themselves, nor more than the capability allows.
+6. A capability that needs another one is off when that one is off.
 
-Every endpoint declares the feature and level it needs (`@RequireFeature`). Because the calculation runs per request, switching a feature off higher up takes effect on the next request below it. When a Super Workspace saves grants, `validateGrants` rejects anything the plan does not include or that goes above the allowed level.
+Every endpoint names what it needs (`@RequireFeature`).
+
+## Who counts as a user
+
+| State | Uses a place |
+| --- | --- |
+| Active, including people who have not activated their account yet | Yes |
+| Inactive, archived | No |
+| A sign-up code nobody has used | No |
+
+There is one number for the whole organisation. When it is reached, adding, reactivating and restoring people is refused until someone is deactivated or the plan grows. A smaller plan never signs anyone out.
+
+## Archive
+
+Archiving a client or a person signs them out and keeps everything; who, when and why is recorded. Restoring brings it back. A client can be deleted for good only from the archive, with the Console password (and two-step code), the typed address of the client and a reason.
 
 ## Commercial visibility
 
@@ -30,9 +48,9 @@ Every endpoint declares the feature and level it needs (`@RequireFeature`). Beca
 | See purchase costs | Unit costs are replaced with "hidden"; the person cannot set costs, and previous values are kept |
 | See margins and profit | Margin, markup, cost and profit figures are removed, including from approval warnings |
 
-## Records inside a workspace
+## Records inside a team
 
-Feature rights decide what a person may do; ownership decides on which RFQs. A Bid Executive sees their own, shared and unassigned RFQs, and changes only those they own or were added to as collaborator or backup. Managers see their own desk. See [BID-WORKSPACES.md](BID-WORKSPACES.md) for ownership, locking and the approval rules.
+Feature rights decide what a person may do; ownership decides on which RFQs. A Member sees their own, shared and unassigned RFQs, and changes only those they own or were added to as collaborator or backup. Admins see the teams they look after. See [BID-WORKSPACES.md](BID-WORKSPACES.md) for ownership, locking and the approval rules.
 
 ## Onboarding Hub
 
@@ -42,4 +60,4 @@ Feature rights decide what a person may do; ownership decides on which RFQs. A B
 | Edit | Also edit, assign, change status, add notes, documents and pending actions, and add by hand |
 | Full | Also see tax and bank details, approve, reject, merge and archive. Adding to the directory also needs edit access to Clients or Vendors |
 
-Bid Executives see only submissions assigned to them. **Onboarding forms and connections** is a separate feature for connecting forms, rotating secrets, mapping, import and logs; it cannot be given to Bid Executives. A side the Console has not allowed is shown locked with the reason. The Console sees no submission, document or secret.
+Members see only submissions assigned to them. **Onboarding forms and connections** is a separate feature for connecting forms, rotating secrets, mapping, import and logs; it cannot be given to Members. A side the Console has not allowed is shown locked with the reason. The Console sees no submission, document or secret.

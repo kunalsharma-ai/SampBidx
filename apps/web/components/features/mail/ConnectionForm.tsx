@@ -3,8 +3,8 @@ import { useState } from "react";
 import { Eye, EyeOff, Info, LogIn } from "lucide-react";
 import { Button, Field, Input, Modal, Select, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { cx } from "@/lib/format";
-import type { SmtpProviderPreset } from "@sampbidx/core";
-import type { Connection } from "./common";
+import { SMTP_ENCRYPTIONS, smtpEncryption, type SmtpProviderPreset } from "@sampbidx/core";
+import type { Check, Connection } from "./common";
 
 export interface ConnectionBody {
   name: string; provider: string; host: string; port: number; encryption: string; authEnabled: boolean; username: string | null; password: string | null;
@@ -23,13 +23,13 @@ export function ConnectionForm({
   open, onClose, providers, initial, title, onSave, onOAuth, oauthRedirect, workspaces, allowScope, compact,
 }: {
   open: boolean; onClose: () => void; providers: SmtpProviderPreset[]; initial: Connection | null; title: string;
-  onSave: (b: ConnectionBody) => Promise<unknown>; onOAuth?: (b: ConnectionBody, o: OAuthBody) => Promise<unknown>; oauthRedirect?: string;
-  workspaces?: { id: string; name: string; type: string }[]; allowScope?: boolean; compact?: boolean;
+  onSave: (b: ConnectionBody) => Promise<Check | null | undefined>; onOAuth?: (b: ConnectionBody, o: OAuthBody) => Promise<unknown>; oauthRedirect?: string;
+  workspaces?: { id: string; name: string }[]; allowScope?: boolean; compact?: boolean;
 }) {
   const toast = useToast();
   const c = initial;
   const [f, setF] = useState(() => ({
-    name: c?.name ?? "", provider: c?.provider ?? "CUSTOM", host: c?.host ?? "", port: String(c?.port ?? 587), encryption: c?.encryption ?? "STARTTLS", authEnabled: c?.authEnabled ?? true,
+    name: c?.name ?? "", provider: c?.provider ?? "CUSTOM", host: c?.host ?? "", port: String(c?.port ?? 587), encryption: smtpEncryption(c?.port ?? 587, c?.encryption ?? "STARTTLS") as string, authEnabled: c?.authEnabled ?? true,
     username: c?.username ?? "", password: "", fromName: c?.fromName ?? "", fromEmail: c?.fromEmail ?? "", replyTo: c?.replyTo ?? "", defaultCc: (c?.defaultCc ?? []).join(", "), defaultBcc: (c?.defaultBcc ?? []).join(", "),
     signatureHtml: c?.signatureHtml ?? "", providerDailyLimit: String(c?.providerDailyLimit ?? 0), providerPerMinute: String(c?.providerPerMinute ?? 0), timeoutSec: String(c?.timeoutSec ?? 20),
     fallbackOrder: c?.fallbackOrder ? String(c.fallbackOrder) : "", scope: c?.scope ?? "ORG", workspaceId: c?.workspaceId ?? "",
@@ -60,7 +60,11 @@ export function ConnectionForm({
     setBusy(true); setErrors({});
     try {
       if (method === "OAUTH2" && onOAuth && preset?.oauth) await onOAuth(body(), { provider: preset.oauth, clientId: o.clientId, clientSecret: o.clientSecret || null, tenant: o.tenant || null, fromName: f.fromName, replyTo: f.replyTo || null });
-      else await onSave(body());
+      else {
+        // Saving also signs in to the server, so the person learns at once whether the details work.
+        const r = await onSave(body());
+        if (r) toast(r.ok ? { tone: "ok", text: "Saved. The mail server accepted the sign-in. Send a test email to check delivery." } : { tone: "bad", text: `Saved, but the connection does not work yet. ${r.error ?? ""}` });
+      }
       onClose();
     } catch (e) {
       const fields = (e as { fields?: { path: string; message: string }[] }).fields ?? [];
@@ -95,21 +99,21 @@ export function ConnectionForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Connection name" error={errors.name}><Input value={f.name} onChange={set("name")} placeholder="Main bids mailbox" /></Field>
           {allowScope && (
-            <Field label="Used by" hint={f.scope === "WORKSPACE" ? "Only this workspace (and the workspaces under it) send through it" : "The whole organisation, unless a workspace has its own"}>
-              <Select value={f.scope} onChange={set("scope")} disabled={!!c}><option value="ORG">Whole organisation</option><option value="WORKSPACE">One workspace</option></Select>
+            <Field label="Used by" hint={f.scope === "WORKSPACE" ? "Only this team (and the teams under it) send through it" : "The whole organisation, unless a team has its own"}>
+              <Select value={f.scope} onChange={set("scope")} disabled={!!c}><option value="ORG">Whole organisation</option><option value="WORKSPACE">One team</option></Select>
             </Field>
           )}
           {allowScope && f.scope === "WORKSPACE" && (
-            <Field label="Workspace" error={errors.workspaceId}>
-              <Select value={f.workspaceId} onChange={set("workspaceId")} disabled={!!c}><option value="">Choose…</option>{workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type === "EXECUTIVE" ? "Executive" : "Manager"})</option>)}</Select>
+            <Field label="Team" error={errors.workspaceId}>
+              <Select value={f.workspaceId} onChange={set("workspaceId")} disabled={!!c}><option value="">Choose…</option>{workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
             </Field>
           )}
           {method === "PASSWORD" ? (
             <>
               <Field label="SMTP host" error={errors.host}><Input value={f.host} onChange={set("host")} placeholder="smtp.example.com" /></Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Port" error={errors.port}><Input type="number" value={f.port} onChange={set("port")} /></Field>
-                <Field label="Encryption"><Select value={f.encryption} onChange={set("encryption")}><option value="STARTTLS">STARTTLS</option><option value="SSL">SSL</option><option value="TLS">TLS</option></Select></Field>
+                <Field label="Port" error={errors.port}><Input type="number" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value, encryption: smtpEncryption(Number(e.target.value), f.encryption) })} /></Field>
+                <Field label="Encryption"><Select value={f.encryption} onChange={(e) => setF({ ...f, encryption: e.target.value, ...(e.target.value === "SSL" && ["587", "25", "2525"].includes(f.port) ? { port: "465" } : e.target.value === "STARTTLS" && f.port === "465" ? { port: "587" } : {}) })}>{SMTP_ENCRYPTIONS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></Field>
               </div>
               <div className="flex items-center justify-between rounded-(--radius-sm) border px-3 py-2 sm:col-span-2">
                 <div><div className="text-sm font-semibold">Authentication</div><div className="text-xs muted">{preset?.username ? `Username: ${preset.username}` : "Most servers need a username and password"}</div></div>

@@ -102,13 +102,13 @@ beforeAll(async () => {
   app = r.app;
   owner = await setupConsole(app, r.setupCode as string, PW);
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  planId = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body.id;
+  planId = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body.id;
   const c = (await owner.post("/console/clients").send({ name: "Six Co", slug: "six-co", planId, admin: { name: "Sana Admin", email: "sana@r6.example" } })).body;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword, false, PW);
-  managerWs = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Ops" })).body.id;
-  execWs = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk", parentId: managerWs })).body.id;
-  const m = (await sup.post("/workspace/users").send({ name: "Mona Manager", email: "mona@r6.example", workspaceId: managerWs })).body;
-  mgr = await signIn(app, m.username, m.temporaryPassword, false, PW);
+  sup = await signIn(app, c.admin.username, null, false, PW);
+  managerWs = (await sup.post("/org/teams").send({ name: "Ops" })).body.id;
+  execWs = (await sup.post("/org/teams").send({ name: "Desk", parentId: managerWs })).body.id;
+  const m = (await sup.post("/org/users").send({ name: "Mona Manager", email: "mona@r6.example", workspaceId: managerWs, role: "ADMIN" })).body;
+  mgr = await signIn(app, m.username, null, false, PW);
 }, 90_000);
 
 afterAll(async () => { await app.close(); await prisma.$disconnect(); idp.close(); });
@@ -135,9 +135,9 @@ describe("Separate Console sign-in and the common workspace sign-in", () => {
   it("sends every workspace level to the same login and decides the workspace on the server", async () => {
     const a = agent(app);
     expect((await a.post("/auth/login").send({ email: "mona@r6.example", password: PW })).status).toBe(200);
-    expect((await a.get("/auth/me")).body.level).toBe("manager");
+    expect((await a.get("/auth/me")).body.level).toBe("admin");
     expect((await a.get("/console/overview")).status).toBe(403);
-    expect((await a.get("/workspace/capacity")).status).toBe(403);
+    expect(Object.keys((await a.get("/org/capacity")).body)).toEqual(["seats"]); // an Admin sees free seats, not the subscription
   });
 });
 
@@ -182,7 +182,7 @@ describe("Email code sign-in", () => {
     expect(wrong.body.message).toContain("4 tries left");
     const ok = await a.post("/auth/otp/verify").send({ email: "mona@r6.example", code, remember: true });
     expect(ok.status).toBe(200);
-    expect((await a.get("/auth/me")).body.level).toBe("manager");
+    expect((await a.get("/auth/me")).body.level).toBe("admin");
     expect((await a.post("/auth/otp/verify").send({ email: "mona@r6.example", code })).status).toBe(401); // single use
   });
   it("locks a code after five wrong attempts", async () => {
@@ -236,24 +236,25 @@ const person = (email: string, extra: Record<string, string | boolean> = {}) => 
 describe("Invitations and sign-up", () => {
   let code = "";
   it("follows the hierarchy when inviting", async () => {
-    expect((await mgr.post("/workspace/invitations").send({ level: "manager", workspaceId: managerWs })).status).toBe(403);
-    expect((await mgr.post("/workspace/invitations").send({ level: "super" })).status).toBe(403);
-    expect((await sup.post("/workspace/invitations").send({ level: "manager", workspaceId: execWs })).status).toBe(400);
-    const r = await sup.post("/workspace/invitations").send({ level: "executive", workspaceId: execWs, email: "ravi@r6.example" });
+    expect((await mgr.post("/org/invitations").send({ level: "admin", workspaceId: managerWs })).status).toBe(403);
+    expect((await mgr.post("/org/invitations").send({ level: "super" })).status).toBe(403);
+    expect((await mgr.post("/org/invitations").send({ level: "member" })).status).toBe(400); // an Admin who looks after teams names one of them
+    expect((await sup.post("/org/invitations").send({ level: "member", workspaceId: "no-such-team" })).status).toBe(400);
+    const r = await sup.post("/org/invitations").send({ level: "member", workspaceId: execWs, email: "ravi@r6.example" });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     code = r.body.code;
     expect(code).toMatch(/^SBX-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-    expect(JSON.stringify((await sup.get("/workspace/invitations")).body)).not.toContain(code);
+    expect(JSON.stringify((await sup.get("/org/invitations")).body)).not.toContain(code);
   });
   it("needs an invitation for Bid Manager and Bid Executive sign-up", async () => {
-    const r = await agent(app).post("/auth/signup").send({ level: "executive", values: person("noinvite@r6.example"), password: "Str0ng!Signup-Pass", confirmPassword: "Str0ng!Signup-Pass" });
+    const r = await agent(app).post("/auth/signup").send({ level: "member", values: person("noinvite@r6.example"), password: "Str0ng!Signup-Pass", confirmPassword: "Str0ng!Signup-Pass" });
     expect(r.status).toBe(400);
     expect(r.body.fields[0].path).toBe("invitationCode");
   });
   it("shows the invitation and validates every field", async () => {
     const o = (await agent(app).get(`/auth/signup/options?code=${code.toLowerCase()}`)).body;
-    expect(o.invitation).toMatchObject({ level: "executive", workspace: "Desk", email: "ravi@r6.example" });
-    const bad = await agent(app).post("/auth/signup").send({ level: "executive", invitationCode: code, values: person("other@r6.example", { terms: false, mobile: "abc" }), password: "weak", confirmPassword: "weak2" });
+    expect(o.invitation).toMatchObject({ level: "member", team: "Desk", email: "ravi@r6.example" });
+    const bad = await agent(app).post("/auth/signup").send({ level: "member", invitationCode: code, values: person("other@r6.example", { terms: false, mobile: "abc" }), password: "weak", confirmPassword: "weak2" });
     expect(bad.status).toBe(400);
     const paths = bad.body.fields.map((f: { path: string }) => f.path);
     expect(paths).toEqual(expect.arrayContaining(["email", "terms", "mobile", "password", "confirmPassword"]));
@@ -262,20 +263,20 @@ describe("Invitations and sign-up", () => {
     const a = agent(app);
     const s = await a.post("/auth/signup").send({ level: "super", invitationCode: code, values: person("ravi@r6.example", { username: "ravi.k" }), password: "Str0ng!Signup-Pass", confirmPassword: "Str0ng!Signup-Pass" });
     expect(s.status, JSON.stringify(s.body)).toBe(200);
-    expect(s.body.level).toBe("executive");
+    expect(s.body.level).toBe("member");
     expect(await prisma.user.findUnique({ where: { email: "ravi@r6.example" } })).toBeNull();
     const v = await a.post(`/auth/signup/${s.body.registrationId}/verify`).send({ code: lastCode("ravi@r6.example") });
     expect(v.status, JSON.stringify(v.body)).toBe(200);
     const me = (await a.get("/auth/me")).body;
-    expect(me).toMatchObject({ level: "executive", username: "ravi.k", workspace: { name: "Desk" } });
+    expect(me).toMatchObject({ level: "member", username: "ravi.k", team: { name: "Desk" } });
     const u = await prisma.user.findUniqueOrThrow({ where: { email: "ravi@r6.example" } });
-    expect(u.tenantRole).toBe("MEMBER");
+    expect(u.role).toBe("MEMBER");
     expect(u.passwordHash).not.toContain("Str0ng");
     expect((await agent(app).get(`/auth/signup/options?code=${code}`)).status).toBe(404);
     expect((await agent(app).post("/auth/login").send({ email: "ravi.k", password: "Str0ng!Signup-Pass" })).status).toBe(200);
   });
   it("lets a Super Workspace hide optional fields for its invitations, but not required ones", async () => {
-    const r = await sup.put("/workspace/registration-fields").send({ rules: { website: "hidden", terms: "hidden", firstName: "optional" } });
+    const r = await sup.put("/org/registration-fields").send({ rules: { website: "hidden", terms: "hidden", firstName: "optional" } });
     expect(r.body.rules).toMatchObject({ website: "hidden", terms: "required", firstName: "required" });
   });
 });
@@ -297,7 +298,7 @@ describe("New Super Workspace requests", () => {
   it("creates the client and its administrator when the Console approves", async () => {
     const r = await owner.post(`/console/registrations/${regId}/approve`).send({ planId, slug: "acme-research", trial: true });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.credentials).toBeNull(); // they chose their own password
+    expect(r.body.invitation).toBeNull(); // they chose their own password
     const a = agent(app);
     expect((await a.post("/auth/login").send({ email: "lead@acme.example", password: "Acme!Owner-Pass-7" })).status).toBe(200);
     expect((await a.get("/auth/me")).body).toMatchObject({ level: "super", tenant: { name: "Acme Research" } });
@@ -322,7 +323,7 @@ describe("SampGuard OIDC sign-in", () => {
     expect(lastAuthorize!.searchParams.get("redirect_uri")).toContain("/api/auth/sso/sampguard/callback");
     expect(cb.status).toBe(302);
     expect(cb.headers.location).toMatch(/\/welcome$/);
-    expect((await a.get("/auth/me")).body.level).toBe("manager");
+    expect((await a.get("/auth/me")).body.level).toBe("admin");
     expect((await owner.get("/console/sampguard")).body.status).toBe("CONNECTED");
     expect(await prisma.userIdentity.count({ where: { subject: "sg-user-1" } })).toBe(1);
   });

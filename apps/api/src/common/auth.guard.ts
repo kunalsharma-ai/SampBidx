@@ -1,14 +1,15 @@
 import { CanActivate, ExecutionContext, ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { AccessLevel, effectiveAccess, WorkspaceGrants } from "@sampbidx/core";
+import type { AccessLevel } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
 import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
 import { consoleIpAllowed } from "./console-access";
 import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
+import { can, clientIp } from "./context";
+import { closedProblem } from "./organisation";
 import { SubscriptionAccess } from "../subscription/access";
-import { can, clientIp, type AuthUser, type Level } from "./context";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -33,7 +34,7 @@ export class AuthGuard implements CanActivate {
     const now = new Date();
     if (!session || session.revokedAt || session.expiresAt < now) throw new UnauthorizedException("Your session has ended. Please sign in again.");
     const u = session.user;
-    if (u.status !== "ACTIVE") throw new UnauthorizedException("This account is suspended");
+    if (u.status !== "ACTIVE") throw new UnauthorizedException("This account is not active");
     if (u.isPlatform) {
       if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
       // Remember Me sessions skip the idle limit; they still end after CONSOLE_REMEMBER_DAYS and need two-step verification.
@@ -43,31 +44,19 @@ export class AuthGuard implements CanActivate {
       }
     }
 
-    let level: Level = "console";
-    let access: AuthUser["access"] = {};
     if (!u.isPlatform) {
-      const t = u.tenant;
-      if (!t) throw new UnauthorizedException("Account has no workspace");
-      if (t.status === "SUSPENDED" || t.status === "INACTIVE") throw new UnauthorizedException("Your organisation's workspace is not active. Contact your administrator.");
+      if (!u.tenant) throw new UnauthorizedException("This account belongs to no organisation");
+      const problem = closedProblem(u.tenant.status);
+      if (problem) throw new UnauthorizedException(problem);
       // After the grace period the workspaces lock: closed, or read-only when the Console Admin chose that.
-      const locked = meta<boolean>(WHEN_LOCKED) ? null : await this.subscription.locked(t, now);
+      const locked = meta<boolean>(WHEN_LOCKED) ? null : await this.subscription.locked(u.tenant, now);
       if (locked && (locked.lockMode === "FULL" || MUTATING.has(req.method))) {
         throw new HttpException({ message: locked.lockMode === "FULL" ? "Your organisation's subscription has expired. Contact your administrator." : "Your organisation's subscription has expired, so nothing can be changed until it is renewed.", subscription: { phase: "LOCKED", lockMode: locked.lockMode } }, HttpStatus.PAYMENT_REQUIRED);
       }
-      if (u.tenantRole === "SUPER_ADMIN") level = "super";
-      else if (u.workspace && !u.workspace.archivedAt) level = u.workspace.type === "MANAGER" ? "manager" : "executive";
-      else throw new UnauthorizedException("You are not assigned to a workspace yet. Contact your administrator.");
-      access = effectiveAccess(
-        await this.catalog.features(),
-        this.catalog.allocation(t),
-        level === "super" ? null : { level: level as "manager" | "executive", grants: (u.workspace?.grants ?? {}) as unknown as WorkspaceGrants },
-      );
     }
-
-    const user: AuthUser = {
-      id: u.id, email: u.email, name: u.name, tenantId: u.tenantId, isPlatform: u.isPlatform, platformRole: u.platformRole,
-      level, workspaceId: u.workspaceId, access, sessionId: session.id, stage: session.stage,
-    };
+    // Role, access and subscription are read again on every request, so a change applies to the very next one.
+    const user = await this.catalog.principal(u, session);
+    const { level, access } = user;
     req.user = user;
 
     // An earlier build made the Console Admin turn on two-step right after setup. Two-step is optional now,
@@ -86,13 +75,13 @@ export class AuthGuard implements CanActivate {
     }
 
     if (meta<boolean>(PLATFORM_ONLY) && !u.isPlatform) throw new ForbiddenException("Console Admin only");
-    if (meta<boolean>(SUPER_ONLY) && level !== "super") throw new ForbiddenException("Only Super Workspace administrators can do this");
+    if (meta<boolean>(SUPER_ONLY) && level !== "super") throw new ForbiddenException("Only Super Admins can do this");
     const feat = meta<{ key: string; level: AccessLevel }>(FEATURE);
     if (feat) {
       if (u.isPlatform) throw new ForbiddenException("Console accounts cannot open client business data");
       if (!can(user, feat.key, feat.level)) {
         const a = access[feat.key];
-        throw new ForbiddenException({ message: a?.state === "locked" ? `${a.reason}.` : "Your workspace does not have access to this feature", feature: feat.key, needed: feat.level });
+        throw new ForbiddenException({ message: a?.state === "locked" ? `${a.reason}.` : "You do not have access to this feature", feature: feat.key, needed: feat.level });
       }
     }
 

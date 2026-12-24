@@ -1,7 +1,7 @@
 # Connecting SampBidX to SampForce
 
 `SAMPFORCE-API-FOR-SAMPBIDX.md` in this folder is the API the SampForce team published for SampBidX.
-This page says how SampBidX uses it and how a Super Workspace connects. The older Word spec
+This page says how SampBidX uses it and how a Super Admin connects. The older Word spec
 (`SampBidX-SAMPFORCE-Integration-Spec.docx`) was our proposal before that API existed; where the two differ,
 the SampForce API wins and SampBidX follows it.
 
@@ -21,7 +21,7 @@ the SampForce API wins and SampBidX follows it.
 | 429 + `Retry-After` | SampBidX waits (up to 30 seconds) and retries once with the same key. Rate-limit headers are written to the log. |
 | Error body `{"error":{code,message,requestId,details}}` | Turned into one readable line with the request id, so SampForce support can find it. |
 
-## Steps for a Super Workspace administrator
+## Steps for a Super Admin
 
 1. Ask the client's SampForce admin for the base URL and a **sandbox** key (Integrations > SampBidx in SampForce).
 2. In SampBidX: Integrations > SAMPFORCE > Configuration. Enter the base URL, choose Bearer, paste the key, save.

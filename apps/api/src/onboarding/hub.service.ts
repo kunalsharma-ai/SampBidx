@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import type { OnboardingDelivery, OnboardingIntegration, OnboardingSubmission, Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "crypto";
 import {
-  asText, categoryFor, duplicateKeys, duplicateReasons, flattenAnswers, hubField, hubStatusLabel, looksSensitive, mapAnswers, maskValue, OWN_FORM_MAP, readPath, referenceSide, sideKind, toCountryCode, words,
+  asText, atLeast, levelOfRole, categoryFor, duplicateKeys, duplicateReasons, flattenAnswers, hubField, hubStatusLabel, looksSensitive, mapAnswers, maskValue, OWN_FORM_MAP, readPath, referenceSide, sideKind, toCountryCode, words,
   type AccessLevel, type Answer, type FieldMap, type HubProfile, type OnboardingKind, type ProfileValue,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -11,6 +11,8 @@ import { decryptBytes, decryptSecret, encryptBytes, encryptSecret } from "../com
 import { can, type AuthUser } from "../common/context";
 import { backgroundJobs } from "../common/jobs";
 import { workspaceScope } from "../common/scope";
+import { closedTenantIds } from "../common/organisation";
+import { CatalogService } from "../common/catalog.service";
 import { NotifyService } from "../notifications/notify.service";
 import { checkFile } from "./filecheck";
 import { fetchJson } from "./safe-fetch";
@@ -48,7 +50,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Onboarding");
   private timer: NodeJS.Timeout | null = null;
   private running = false;
-  constructor(private prisma: PrismaService, private notify: NotifyService, private subscription: SubscriptionAccess) {}
+  constructor(private prisma: PrismaService, private notify: NotifyService, private catalog: CatalogService, private subscription: SubscriptionAccess) {}
 
   onModuleInit() { if (backgroundJobs()) this.timer = setInterval(() => { this.tick().catch((e) => this.log.warn(String(e))); }, 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -68,18 +70,18 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     this.need(u, kind, "view");
     if (!this.canManage(u, kind)) throw new ForbiddenException("Your workspace cannot manage form connections");
   }
-  canManage(u: AuthUser, kind: OnboardingKind) { return can(u, featureFor(kind)) && can(u, "onboarding_connections", "full") && u.level !== "executive"; }
+  canManage(u: AuthUser, kind: OnboardingKind) { return can(u, featureFor(kind)) && can(u, "onboarding_connections", "full") && u.level !== "member"; }
   canAdd(u: AuthUser, kind: OnboardingKind) { return can(u, featureFor(kind), "full") && can(u, kind === "CLIENT" ? "clients" : "vendors", "edit"); }
   lockReason(u: AuthUser, kind: OnboardingKind) {
     const a = u.access[featureFor(kind)];
     const what = kind === "CLIENT" ? "New Client Onboarding" : "New Vendor Onboarding";
-    if (a?.reason === "Not granted to this workspace") return `${what} has not been handed to your workspace. Ask your Super Workspace.`;
-    if (a?.reason?.startsWith("Locked by your")) return `${what} is locked by your Super Workspace.`;
+    if (a?.reason === "Not given to you") return `${what} has not been given to you. Ask your Super Admin.`;
+    if (a?.reason?.startsWith("Locked by your")) return `${what} is locked by your organisation.`;
     return `${what} is not approved for your organisation.`;
   }
-  /** Super Workspace and Bid Managers see the side they were given; Bid Executives see what is assigned to them or what they added. */
+  /** Super Admins and Admins see the side they were given; Members see what is assigned to them or what they added. */
   where(u: AuthUser, kind: OnboardingKind): Prisma.OnboardingSubmissionWhereInput {
-    return { tenantId: u.tenantId as string, kind, ...(u.level === "executive" ? { OR: [{ assigneeId: u.id }, { createdById: u.id }] } : {}) };
+    return { tenantId: u.tenantId as string, kind, ...(u.level === "member" ? { OR: [{ assigneeId: u.id }, { createdById: u.id }] } : {}) };
   }
   async find(u: AuthUser, kind: OnboardingKind, id: string) {
     const s = await this.prisma.onboardingSubmission.findFirst({ where: { AND: [this.where(u, kind), { id }] } });
@@ -87,21 +89,23 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     return s;
   }
 
-  /** People of the organisation whose workspace has at least this access to a side. */
+  /** People of the organisation with at least this access to a side. */
   async people(tenantId: string, kind: OnboardingKind, level: AccessLevel = "edit", feature = featureFor(kind)) {
-    const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, select: { id: true, name: true, tenantRole: true, workspaceId: true, workspace: { select: { name: true, type: true, grants: true, archivedAt: true } } }, orderBy: { name: "asc" } });
-    const order = ["none", "view", "edit", "full"];
-    return users.filter((x) => {
-      if (x.tenantRole === "SUPER_ADMIN") return true;
-      const g = (x.workspace?.grants as Record<string, { level: string; visibility: string }> | undefined)?.[feature];
-      return !!g && !x.workspace?.archivedAt && g.visibility === "visible" && order.indexOf(g.level) >= order.indexOf(level);
-    }).map((x) => ({ id: x.id, name: x.name, workspaceId: x.workspaceId, workspace: x.tenantRole === "SUPER_ADMIN" ? "Super Workspace" : x.workspace?.name ?? "", level: x.tenantRole === "SUPER_ADMIN" ? "super" : x.workspace?.type === "MANAGER" ? "manager" : "executive" }));
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
+    const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, include: { workspace: { select: { name: true, archivedAt: true } } }, orderBy: { name: "asc" } });
+    const out = [];
+    for (const x of users) {
+      if (x.role !== "SUPER_ADMIN" && !atLeast((await this.catalog.accessOf(tenant, x))[feature]?.level ?? "none", level)) continue;
+      const team = x.workspace && !x.workspace.archivedAt ? x.workspace.name : null;
+      out.push({ id: x.id, name: x.name, workspaceId: team ? x.workspaceId : null, team, level: levelOfRole(x.role ?? "MEMBER") });
+    }
+    return out;
   }
-  /** People this user may assign work to: their own workspace and those under it. */
+  /** People this user may assign work to: the teams they look after. */
   async assignable(u: AuthUser, kind: OnboardingKind) {
     const all = await this.people(u.tenantId as string, kind, "edit");
     const ws = await workspaceScope(this.prisma, u);
-    return ws === null ? all : all.filter((p) => p.level !== "super" && p.workspaceId && ws.includes(p.workspaceId));
+    return ws === null ? all : all.filter((p) => p.level !== "super" && (p.id === u.id || (!!p.workspaceId && ws.includes(p.workspaceId))));
   }
 
   // ---------------------------------------------------------------- reading what was sent
@@ -285,8 +289,8 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
 
   async announce(s: OnboardingSubmission, again: boolean) {
     const kind = s.kind as OnboardingKind;
-    // Bid Executives hear about submissions once they are assigned, because they cannot open the others.
-    const who = (await this.people(s.tenantId, kind, "edit")).filter((p) => p.level !== "executive" || p.id === s.assigneeId).map((p) => p.id);
+    // Members hear about submissions once they are assigned, because they cannot open the others.
+    const who = (await this.people(s.tenantId, kind, "edit")).filter((p) => p.level !== "member" || p.id === s.assigneeId).map((p) => p.id);
     await this.notify.send(who.filter((id) => id !== s.createdById), { category: kind === "CLIENT" ? "client_onboarding" : "vendor_onboarding", type: again ? "onboarding.updated" : kind === "CLIENT" ? "onboarding.client" : "onboarding.vendor", params: { name: s.name, ref: s.ref }, link: this.link(s), tenantId: s.tenantId });
   }
   link(s: { kind: string; id: string }) { return `/onboarding/${s.kind === "CLIENT" ? "clients" : "vendors"}/${s.id}`; }
@@ -346,7 +350,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   private async notifyManagers(d: { tenantId: string; kind: string }, i: { name: string } | null, error: string) {
     const kind = d.kind as OnboardingKind;
     const side = new Set((await this.people(d.tenantId, kind, "view")).map((p) => p.id));
-    const who = (await this.people(d.tenantId, kind, "full", "onboarding_connections")).filter((p) => side.has(p.id) && p.level !== "executive").map((p) => p.id);
+    const who = (await this.people(d.tenantId, kind, "full", "onboarding_connections")).filter((p) => side.has(p.id) && p.level !== "member").map((p) => p.id);
     await this.notify.send(who, { category: "integration_failure", type: "onboarding.delivery_failed", params: { name: i?.name ?? "Onboarding form", error: error.slice(0, 200) }, link: `/onboarding/${kind === "CLIENT" ? "clients" : "vendors"}/logs`, tenantId: d.tenantId }).catch((e) => this.log.warn(String(e)));
   }
 
@@ -424,18 +428,18 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      const due = await this.prisma.onboardingDelivery.findMany({ where: { state: { in: ["FAILED", "RECEIVED"] }, nextAttemptAt: { lte: now }, payloadEnc: { not: null } }, select: { id: true }, orderBy: { receivedAt: "asc" }, take: 20 });
+      const due = await this.prisma.onboardingDelivery.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, state: { in: ["FAILED", "RECEIVED"] }, nextAttemptAt: { lte: now }, payloadEnc: { not: null } }, select: { id: true }, orderBy: { receivedAt: "asc" }, take: 20 });
       for (const d of due) await this.retry(d.id).catch((e) => this.log.warn(String(e)));
       for (const i of await this.prisma.onboardingIntegration.findMany({ where: { enabled: true, deletedAt: null, pull: { path: ["enabled"], equals: true } } })) {
         const c = i.pull as PullConfig;
         if (c.lastRunAt && new Date(c.lastRunAt).getTime() + (c.intervalMinutes ?? 60) * 60_000 > now.getTime()) continue;
         if (await this.sideActive(i.tenantId, i.kind)) await this.pull(i).catch(() => undefined);
       }
-      const late = await this.prisma.onboardingSubmission.findMany({ where: { followUpAt: { lte: now }, followUpNotifiedAt: null, mergedIntoId: null, status: { notIn: ["DRAFT", "ADDED", "REJECTED"] } }, take: 200 });
+      const late = await this.prisma.onboardingSubmission.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, followUpAt: { lte: now }, followUpNotifiedAt: null, mergedIntoId: null, status: { notIn: ["DRAFT", "ADDED", "REJECTED"] } }, take: 200 });
       for (const s of late) {
         await this.prisma.onboardingSubmission.update({ where: { id: s.id }, data: { followUpNotifiedAt: now } });
         if (!(await this.sideActive(s.tenantId, s.kind))) continue;
-        const who = s.assigneeId ? [s.assigneeId] : (await this.people(s.tenantId, s.kind as OnboardingKind, "edit")).filter((p) => p.level !== "executive").map((p) => p.id);
+        const who = s.assigneeId ? [s.assigneeId] : (await this.people(s.tenantId, s.kind as OnboardingKind, "edit")).filter((p) => p.level !== "member").map((p) => p.id);
         await this.notify.send(who, { category: s.kind === "CLIENT" ? "client_onboarding" : "vendor_onboarding", type: "onboarding.followup", params: { ref: s.ref, name: s.name }, link: this.link(s), tenantId: s.tenantId });
       }
     } finally { this.running = false; }

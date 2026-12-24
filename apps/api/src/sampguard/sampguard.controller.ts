@@ -1,3 +1,4 @@
+import { isClosed } from "../common/organisation";
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, UnauthorizedException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { randomBytes } from "crypto";
@@ -48,7 +49,7 @@ export class SampGuardSsoController {
     await this.sg.markSsoSuccess();
     let ident = await this.prisma.userIdentity.findUnique({ where: { provider_subject: { provider: "SAMPGUARD", subject: id.sub } }, include: { user: { include: { tenant: true } } } });
     if (!ident && id.email && id.emailVerified) {
-      // Link only to an existing workspace account with the same verified email. Never create accounts or raise access here.
+      // Link only to an existing account with the same verified email. Never create accounts or raise access here.
       const user = await this.prisma.user.findUnique({ where: { email: id.email } });
       if (user && !user.isPlatform && !(await this.prisma.userIdentity.findUnique({ where: { userId_provider: { userId: user.id, provider: "SAMPGUARD" } } }))) {
         await this.prisma.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", subject: id.sub, email: id.email } });
@@ -66,13 +67,21 @@ export class SampGuardSsoController {
       return res.redirect(302, `${web()}/login?sso=pending`);
     }
     const u = ident.user;
-    const blocked = ident.status !== "ACTIVE" ? "identity_disabled" : u.status !== "ACTIVE" ? "suspended" : u.tenant && (u.tenant.status === "SUSPENDED" || u.tenant.status === "INACTIVE") ? "tenant_suspended" : null;
+    const blocked = ident.status !== "ACTIVE" ? "identity_disabled" : u.status !== "ACTIVE" ? "inactive" : isClosed(u.tenant?.status) ? "tenant_suspended" : null;
     if (blocked) {
       await this.prisma.loginEvent.create({ data: { email: u.email, userId: u.id, success: false, reason: `sso:${blocked}`, ip, userAgent: req.headers["user-agent"] } });
       await this.sg.logEntry("AUTH", "sso.login", "REJECTED", `Sign-in blocked (${blocked})`, { userId: u.id }, ip);
       return res.redirect(302, `${web()}/login?sso=blocked`);
     }
     await this.prisma.userIdentity.update({ where: { id: ident.id }, data: { lastLoginAt: new Date(), refreshTokenEnc: id.refreshToken ? encryptSecret(id.refreshToken) : null, email: id.email ?? ident.email } });
+    // SampGuard vouches for the person, so their first sign-in through it activates the account; an open invitation is no longer needed.
+    if (!u.activatedAt) {
+      await this.prisma.$transaction([
+        this.prisma.user.update({ where: { id: u.id }, data: { activatedAt: new Date() } }),
+        this.prisma.activationLink.updateMany({ where: { userId: u.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } }),
+      ]);
+      await this.audit.log({ id: u.id, email: u.email, tenantId: u.tenantId }, "user.account_activated", { entityType: "user", entityId: u.id, ip, details: { via: "SampGuard" } });
+    }
     const s = await this.auth.issueSession(u, { method: "SSO", remember: id.remember, ip, userAgent: req.headers["user-agent"], console: false });
     setSessionCookie(res, s.token, s.remember, s.maxAgeMs);
     await this.sg.logEntry("AUTH", "sso.login", "SUCCESS", `${u.email} signed in with SampGuard`, { userId: u.id }, ip);

@@ -8,7 +8,7 @@ import { timeAgo } from "@/lib/format";
 import { RichEditor } from "./Composer";
 import { ConnectionCard, useOAuthReturn } from "./Connections";
 import { ConnectionForm, type ConnectionBody, type OAuthBody } from "./ConnectionForm";
-import { ConnectionStatus, QuotaBar, type Connection, type Overview } from "./common";
+import { ConnectionStatus, QuotaBar, type Connection, type Overview, type Check } from "./common";
 import { uploadFiles, fileUrl } from "@/lib/upload";
 
 const MODE_TEXT: Record<string, string> = {
@@ -24,7 +24,7 @@ export function MySettings({ ov, reload }: { ov: Overview; reload: () => void })
   const member = ov.level !== "super";
   const [form, setForm] = useState<{ open: boolean; c: Connection | null }>({ open: false, c: null });
   useOAuthReturn(reload);
-  const save = async (b: ConnectionBody) => { if (form.c) await put(`/smtp/configs/${form.c.id}`, b); else await post("/smtp/configs", { ...b, scope: "USER" }); reload(); };
+  const save = async (b: ConnectionBody) => { const r = form.c ? await put<{ check?: Check }>(`/smtp/configs/${form.c.id}`, b) : await post<{ check?: Check }>("/smtp/configs", { ...b, scope: "USER" }); reload(); return r.check; };
   const oauth = async (b: ConnectionBody, o: OAuthBody) => {
     const c = form.c ?? (await post<Connection>("/smtp/configs", { ...b, scope: "USER", authEnabled: false }));
     await put(`/smtp/configs/${c.id}/oauth`, o);
@@ -43,10 +43,10 @@ export function MySettings({ ov, reload }: { ov: Overview; reload: () => void })
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div><dt className="text-xs muted">Sender</dt><dd className="truncate font-semibold" data-no-translate>{org.fromName} &lt;{org.fromEmail}&gt;</dd></div>
                 <div><dt className="text-xs muted">Last tested</dt><dd>{org.lastTestedAt ? timeAgo(org.lastTestedAt) : "Never"}</dd></div>
-                {org.hidden ? <div className="col-span-2 flex items-center gap-2 rounded-(--radius-sm) bg-(--surface-2) p-2.5 text-xs"><EyeOff className="size-4 shrink-0" />Server, username and password are managed by your Super Workspace and are not shown.</div>
-                  : <><div><dt className="text-xs muted">Server</dt><dd data-no-translate>{org.host}:{org.port} · {org.encryption}</dd></div><div><dt className="text-xs muted">Sign-in</dt><dd className="flex items-center gap-1"><Lock className="size-3.5" />Managed by your Super Workspace</dd></div></>}
+                {org.hidden ? <div className="col-span-2 flex items-center gap-2 rounded-(--radius-sm) bg-(--surface-2) p-2.5 text-xs"><EyeOff className="size-4 shrink-0" />Server, username and password are managed by your Super Admin and are not shown.</div>
+                  : <><div><dt className="text-xs muted">Server</dt><dd data-no-translate>{org.host}:{org.port} · {org.encryption}</dd></div><div><dt className="text-xs muted">Sign-in</dt><dd className="flex items-center gap-1"><Lock className="size-3.5" />Managed by your Super Admin</dd></div></>}
               </dl>
-            ) : <p className="text-sm muted">Your Super Workspace has not connected an SMTP yet. Emails wait until it does.</p>}
+            ) : <p className="text-sm muted">A Super Admin has not connected an SMTP yet. Emails wait until it does.</p>}
           </motion.section>
           <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="card p-5">
             <div className="mb-3 flex items-center gap-2"><Settings2 className="size-5 text-(--accent)" /><h3 className="font-bold">What you can do</h3></div>
@@ -57,7 +57,7 @@ export function MySettings({ ov, reload }: { ov: Overview; reload: () => void })
             </div>
             <div className="mt-4 space-y-3 border-t pt-4">
               {p.limits.perUserDaily > 0 && <QuotaBar label="Sent by you today" used={ov.usage.mineToday} limit={p.limits.perUserDaily} />}
-              {p.limits.perWorkspaceDaily > 0 && <QuotaBar label="Sent by your workspace today" used={ov.usage.workspaceToday} limit={p.limits.perWorkspaceDaily} />}
+              {p.limits.perWorkspaceDaily > 0 && <QuotaBar label="Sent by your team today" used={ov.usage.workspaceToday} limit={p.limits.perWorkspaceDaily} />}
               <QuotaBar label="Organisation today" used={ov.usage.orgToday} limit={p.limits.daily} />
               <p className="text-xs muted">Up to {p.limits.maxRecipients} recipients and {p.limits.maxAttachmentMb} MB of attachments per email.</p>
             </div>
@@ -72,9 +72,9 @@ export function MySettings({ ov, reload }: { ov: Overview; reload: () => void })
             {p.canConfigurePersonal && p.canEditPersonal && <Button icon={<Plus className="size-4" />} onClick={() => setForm({ open: true, c: null })}>Connect my SMTP</Button>}
           </div>
           {!p.canConfigurePersonal ? (
-            <Empty icon={<Lock className="size-6" />} title="Not allowed for you" text={ov.personal.length ? "Your Super Workspace sends all email through the organisation's SMTP now. Your connection is kept but not used." : "Your Super Workspace sends all email through the organisation's SMTP."} />
+            <Empty icon={<Lock className="size-6" />} title="Not allowed for you" text={ov.personal.length ? "Your Super Admin sends all email through the organisation's SMTP now. Your connection is kept but not used." : "Your Super Admin sends all email through the organisation's SMTP."} />
           ) : ov.personal.length === 0 ? (
-            <Empty icon={<KeyRound className="size-6" />} title="No own SMTP yet" text={p.canEditPersonal ? "Connect Gmail, Microsoft 365, Zoho or any SMTP server." : "Your Super Workspace allows own SMTP but not changes to it. Ask them to connect it."} />
+            <Empty icon={<KeyRound className="size-6" />} title="No own SMTP yet" text={p.canEditPersonal ? "Connect Gmail, Microsoft 365, Zoho or any SMTP server." : "Your Super Admin allows own SMTP but not changes to it. Ask them to connect it."} />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {ov.personal.map((c) => <ConnectionCard key={c.id} c={c} mode="member" reload={reload} canEdit={p.canEditPersonal} canDelete={p.canDeletePersonal} onEdit={() => setForm({ open: true, c })} />)}

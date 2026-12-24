@@ -12,6 +12,13 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },
+  /** The separate workspaces became one application. Bookmarks and links in old e-mails keep working. */
+  async redirects() {
+    return ["super", "manager", "exec"].flatMap((old) => [
+      { source: `/${old}/workspaces`, destination: "/app/teams", permanent: false },
+      { source: `/${old}/:path*`, destination: "/app/:path*", permanent: false },
+    ]);
+  },
   async headers() {
     return [{
       source: "/:path*",
