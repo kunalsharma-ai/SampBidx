@@ -1,5 +1,6 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -68,7 +69,7 @@ export function ExecShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="relative mx-auto max-w-6xl px-4 py-6"><Ready ready={ready} label="Getting your day ready"><PageTransition>{children}</PageTransition></Ready></main>
+      <main className="relative mx-auto max-w-6xl px-4 py-6"><Ready ready={ready} label="Getting your day ready"><SubscriptionGate><PageTransition>{children}</PageTransition></SubscriptionGate></Ready></main>
       </div>
       </div>
       {me && canUse(me, "rfqs", "edit") && (

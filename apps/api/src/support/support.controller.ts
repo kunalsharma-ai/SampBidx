@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { CurrentUser, Platform, RequireFeature } from "../common/decorators";
+import { AllowWhenLocked, CurrentUser, Platform, RequireFeature } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { NotifyService } from "../notifications/notify.service";
@@ -30,6 +30,7 @@ async function withFiles<T extends { attachmentIds: string[] }>(files: FilesServ
  * SAMPBIDX Help & Support, Super Workspace side.
  * The feature is only offered at the super level, so Bid Manager and Bid Executive users never reach these routes.
  */
+@AllowWhenLocked()
 @Controller("support")
 export class SupportController {
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private events: EventsService, private files: FilesService) {}

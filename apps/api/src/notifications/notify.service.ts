@@ -7,7 +7,7 @@ import { SmtpService } from "../smtp/smtp.service";
 import { renderNotification } from "./render";
 import { CatalogService } from "../common/catalog.service";
 
-export interface NotifyInput { category: NotificationCategory; type: string; params?: Record<string, unknown>; link?: string; tenantId?: string | null; priority?: "normal" | "high" | "urgent" }
+export interface NotifyInput { category: NotificationCategory; type: string; params?: Record<string, unknown>; link?: string; tenantId?: string | null; priority?: "normal" | "high" | "urgent"; /** false: the sender e-mails the person itself */ email?: boolean }
 
 /** Creates notifications, pushes them in real time and emails them where the person asked for email. */
 @Injectable()
@@ -48,9 +48,9 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       const priority = n.priority ?? notificationPriority(n.type);
       // Quiet hours: the notification is kept, but silent, and its e-mail waits until quiet hours end.
       const quiet = inQuietHours(prefs.quiet) && !(priority === "urgent" && prefs.quiet.allowUrgent);
-      const row = await this.prisma.notification.create({ data: { userId: u.id, tenantId: n.tenantId ?? u.tenantId, category: n.category, type: n.type, params: (n.params ?? {}) as object, link: n.link, priority } });
+      const row = await this.prisma.notification.create({ data: { userId: u.id, tenantId: n.tenantId ?? u.tenantId, category: n.category, type: n.type, params: (n.params ?? {}) as object, link: n.link, priority, emailedAt: n.email === false ? new Date() : null } });
       if (prefs.inApp) this.events.publish(u.id, "notification", { ...row, sound: prefs.sound && !quiet, quiet });
-      if (!quiet && prefs.email && prefs.frequency === "instant" && u.tenantId) await this.email(u.tenantId, u.id, u.email, [row]);
+      if (n.email !== false && !quiet && prefs.email && prefs.frequency === "instant" && u.tenantId) await this.email(u.tenantId, u.id, u.email, [row]);
     }
   }
 

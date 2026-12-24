@@ -10,6 +10,7 @@ import {
   resolveSignature, termsCategoriesFor, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout, type WorkspaceGrants,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { SubscriptionAccess } from "../subscription/access";
 import { CatalogService } from "../common/catalog.service";
 import { can, type AuthUser } from "../common/context";
 import { nextRef } from "../common/counters";
@@ -30,7 +31,7 @@ export interface SendJob { bidId: string; to: string[]; cc: string[]; bcc: strin
 export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Scheduler");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService, private subscription: SubscriptionAccess) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -44,7 +45,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     if (!u || u.status !== "ACTIVE" || !u.tenant || u.isPlatform) return null;
     const t = u.tenant;
     const now = new Date();
-    if (t.status === "SUSPENDED" || t.status === "INACTIVE" || (t.validUntil && t.validUntil < now)) return null;
+    if (t.status === "SUSPENDED" || t.status === "INACTIVE" || (t.validUntil && t.validUntil < now && (await this.subscription.locked(t, now)))) return null;
     const level = u.tenantRole === "SUPER_ADMIN" ? "super" : u.workspace && !u.workspace.archivedAt ? (u.workspace.type === "MANAGER" ? "manager" : "executive") : null;
     if (!level) return null;
     const access = effectiveAccess(await this.catalog.features(), this.catalog.allocation(t), level === "super" ? null : { level, grants: (u.workspace?.grants ?? {}) as unknown as WorkspaceGrants });

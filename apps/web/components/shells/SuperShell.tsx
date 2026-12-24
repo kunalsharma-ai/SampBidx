@@ -1,5 +1,6 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { ReactNode, useState } from "react";
 import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch, Archive, HardDrive, Coins, AlarmClock , Ticket, ChartSpline, CheckSquare, Send, BellRing, ThumbsDown, TrendingUp, Gauge, SlidersHorizontal } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
@@ -86,7 +87,7 @@ export function SuperShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className="relative mx-auto max-w-[1400px] px-4 py-8 md:px-8">
-            <Ready ready={ready} label="Opening your workspace"><PageTransition>{children}</PageTransition></Ready>
+            <Ready ready={ready} label="Opening your workspace"><SubscriptionGate><PageTransition>{children}</PageTransition></SubscriptionGate></Ready>
           </main>
         </div>
       </div>

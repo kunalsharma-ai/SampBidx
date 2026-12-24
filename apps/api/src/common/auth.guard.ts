@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AccessLevel, effectiveAccess, WorkspaceGrants } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
@@ -6,14 +6,15 @@ import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
 import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
 import { consoleIpAllowed } from "./console-access";
-import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY } from "./decorators";
+import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
+import { SubscriptionAccess } from "../subscription/access";
 import { can, clientIp, type AuthUser, type Level } from "./context";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private prisma: PrismaService, private reflector: Reflector, private catalog: CatalogService) {}
+  constructor(private prisma: PrismaService, private reflector: Reflector, private catalog: CatalogService, private subscription: SubscriptionAccess) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest();
@@ -48,7 +49,11 @@ export class AuthGuard implements CanActivate {
       const t = u.tenant;
       if (!t) throw new UnauthorizedException("Account has no workspace");
       if (t.status === "SUSPENDED" || t.status === "INACTIVE") throw new UnauthorizedException("Your organisation's workspace is not active. Contact your administrator.");
-      if ((t.status === "TRIAL" && t.trialEndsAt && t.trialEndsAt < now) || (t.validUntil && t.validUntil < now)) throw new UnauthorizedException("Your organisation's subscription has expired. Contact your administrator.");
+      // After the grace period the workspaces lock: closed, or read-only when the Console Admin chose that.
+      const locked = meta<boolean>(WHEN_LOCKED) ? null : await this.subscription.locked(t, now);
+      if (locked && (locked.lockMode === "FULL" || MUTATING.has(req.method))) {
+        throw new HttpException({ message: locked.lockMode === "FULL" ? "Your organisation's subscription has expired. Contact your administrator." : "Your organisation's subscription has expired, so nothing can be changed until it is renewed.", subscription: { phase: "LOCKED", lockMode: locked.lockMode } }, HttpStatus.PAYMENT_REQUIRED);
+      }
       if (u.tenantRole === "SUPER_ADMIN") level = "super";
       else if (u.workspace && !u.workspace.archivedAt) level = u.workspace.type === "MANAGER" ? "manager" : "executive";
       else throw new UnauthorizedException("You are not assigned to a workspace yet. Contact your administrator.");

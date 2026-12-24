@@ -9,7 +9,7 @@ let users = 0;
 function open() {
   if (source || typeof window === "undefined") return;
   source = new EventSource("/api/events", { withCredentials: true });
-  for (const type of ["notification", "chat", "chat.read", "chat.typing", "support"]) {
+  for (const type of ["notification", "chat", "chat.read", "chat.typing", "support", "subscription"]) {
     source.addEventListener(type, (e) => {
       let data: unknown = null;
       try { data = JSON.parse((e as MessageEvent).data); } catch {}

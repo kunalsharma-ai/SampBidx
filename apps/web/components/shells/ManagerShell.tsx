@@ -1,5 +1,6 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { ReactNode, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Building2, CheckSquare, ClipboardList, FileStack, FolderKanban, Gauge, History, Inbox, Mail, MessagesSquare, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch , Ticket, ChartSpline, Send, BellRing, ThumbsDown, TrendingUp } from "lucide-react";
@@ -68,7 +69,7 @@ export function ManagerShell({ children }: { children: ReactNode }) {
             <div className="truncate text-sm"><span className="font-semibold" style={{ color: sec.c2 }}>{sec.name}</span> <span className="muted">/</span> <b>{nav.find((n) => isActive(pathname, n.href, "/manager"))?.label ?? "Operations"}</b></div>
             <div className="ms-auto flex items-center gap-2 md:gap-3"><CommandPalette items={nav.map((n) => ({ href: n.href, label: n.label }))} />{me && <HeaderTools level="manager" />}{me && <UserChip me={me} level="manager" accountHref="/manager/account" />}</div>
           </header>
-          <main className="relative mx-auto max-w-[1400px] px-4 py-6 md:px-6"><Ready ready={ready} label="Loading operations"><PageTransition>{children}</PageTransition></Ready></main>
+          <main className="relative mx-auto max-w-[1400px] px-4 py-6 md:px-6"><Ready ready={ready} label="Loading operations"><SubscriptionGate><PageTransition>{children}</PageTransition></SubscriptionGate></Ready></main>
         </div>
       </div>
     </div>

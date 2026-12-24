@@ -43,7 +43,7 @@ export function NotificationsPage() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><Badge tone="accent">{t(`cat.${n.category}`)}</Badge><span className="text-xs muted">{fmtDateTime(n.createdAt)}</span></div>
               <div className={cx("mt-1", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</div>
-              {n.type === "announcement" && typeof n.params.body === "string" && <p className="mt-1 text-sm muted">{n.params.body}</p>}
+              {(n.type === "announcement" || n.type === "subscription.notice") && typeof n.params.body === "string" && <p className="mt-1 text-sm muted">{n.params.body}</p>}
             </div>
             {n.link && <span className="text-xs font-bold text-(--accent)">{t("ntf.open")} →</span>}
           </button>
