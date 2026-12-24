@@ -9,12 +9,12 @@ export const WRITE_RULE = "sbx:write-rule";
  * How a change to an RFQ or bid is checked.
  *  "edit" (default): only its team, and nobody else may be editing.
  *  "team": only its team, also while someone else is editing (comments, reviews).
- *  "open": visibility and feature rights are enough (comments, manager decisions, locks).
+ *  "open": visibility and feature rights are enough (comments, Admin decisions, locks).
  */
 export const WriteRule = (rule: "edit" | "team" | "open") => SetMetadata(WRITE_RULE, rule);
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const lockedError = (l: { userName: string; expiresAt: Date }) => new HttpException({ message: `${l.userName} is editing this RFQ right now. Wait until they finish, or ask a Bid Manager to take over.`, lockedBy: l.userName, until: l.expiresAt }, 423);
+const lockedError = (l: { userName: string; expiresAt: Date }) => new HttpException({ message: `${l.userName} is editing this RFQ right now. Wait until they finish, or ask an Admin to take over.`, lockedBy: l.userName, until: l.expiresAt }, 423);
 
 @Injectable()
 export class OwnershipService {
@@ -42,9 +42,9 @@ export class OwnershipService {
       : !!(await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id: t.rfqId as string }), select: { id: true } }));
   }
 
-  /** Executives may only change what they own or were added to. */
+  /** Members may only change what they own or were added to. */
   async mayWrite(u: AuthUser, t: { rfqId: string | null; ownerId: string | null }) {
-    if (u.level !== "executive" || t.ownerId === u.id) return true;
+    if (u.level !== "member" || t.ownerId === u.id) return true;
     if (!t.rfqId) return false;
     return !!(await this.prisma.rfqAssignment.findFirst({ where: { rfqId: t.rfqId, userId: u.id, endedAt: null, role: { in: ["OWNER", "COLLABORATOR", "BACKUP"] } }, select: { id: true } }));
   }
@@ -53,7 +53,7 @@ export class OwnershipService {
     if (!(await this.mayWrite(u, t))) {
       if (!t.ownerId) throw new ForbiddenException("Take this RFQ first, then you can work on it");
       const owner = await this.prisma.user.findUnique({ where: { id: t.ownerId }, select: { name: true } });
-      throw new ForbiddenException(`This RFQ belongs to ${owner?.name ?? "someone else"}. Ask a Bid Manager to add you.`);
+      throw new ForbiddenException(`This RFQ belongs to ${owner?.name ?? "someone else"}. Ask an Admin to add you.`);
     }
     if (rule === "edit") {
       const l = await this.activeLock(this.keyFor(t));
@@ -85,7 +85,7 @@ export class OwnershipGuard implements CanActivate {
     const t = kind === "bid" ? await this.own.bidTarget(u.tenantId as string, id) : await this.own.rfqTarget(u.tenantId as string, id);
     if (!t) return true; // the route answers 404
     // Someone who cannot even see the record gets the same "not found" from the route.
-    if (u.level === "executive" && !(await this.own.mayWrite(u, t))) {
+    if (u.level === "member" && !(await this.own.mayWrite(u, t))) {
       if (!(await this.own.visible(u, t))) return true;
     }
     await this.own.assert(u, t, rule as "edit" | "team");

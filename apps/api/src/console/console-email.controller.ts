@@ -98,7 +98,7 @@ export class ConsoleEmailController {
     return this.policies.platform();
   }
 
-  /** The platform connection: account e-mails for the Console, new workspace requests and (when allowed) clients without their own SMTP. */
+  /** The platform connection: account e-mails for the Console, requests for new organisations and (when allowed) clients without their own SMTP. */
   @Put("platform-smtp")
   async savePlatform(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({

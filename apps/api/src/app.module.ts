@@ -38,7 +38,9 @@ import { ConsoleSetupService } from "./auth/console-setup.service";
 import { AuthController } from "./auth/auth.controller";
 import { ConsoleController } from "./console/console.controller";
 import { ConsoleExtrasController } from "./console/console-extras.controller";
-import { SuperController } from "./workspace/super.controller";
+import { OrganisationController } from "./organisation/organisation.controller";
+import { OrganisationLifecycle } from "./console/organisations.service";
+import { PeopleService } from "./organisation/people.service";
 import { CompaniesController } from "./directory/companies.controller";
 import { RfqsController } from "./rfqs/rfqs.controller";
 import { BidsController } from "./bids/bids.controller";
@@ -75,7 +77,7 @@ import { CompaniesService } from "./directory/companies.service";
 @Module({
   controllers: [
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
@@ -85,7 +87,7 @@ import { CompaniesService } from "./directory/companies.service";
   providers: [
     MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
-    OwnershipService, OpsQuery, OpsJobs, RfqService,
+    PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

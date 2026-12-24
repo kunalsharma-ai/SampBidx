@@ -50,3 +50,10 @@ export async function signIn(app: INestApplication, email: string, password: str
   }
   return a;
 }
+
+/** Gives everyone placed directly in a team some individual access. A plain level means visible at that level ("none" hides it). */
+export async function giveTeam(admin: ReturnType<typeof agent>, teamId: string, changes: Record<string, string | { level: string; visibility: string }>) {
+  const people = (await admin.get(`/org/users?team=${teamId}&pageSize=200`)).body.items as { id: string; team: { id: string } }[];
+  const access = Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, typeof v === "string" ? { level: v, visibility: v === "none" ? "hidden" : "visible" } : v]));
+  return admin.post("/org/users/access").send({ userIds: people.filter((p) => p.team?.id === teamId).map((p) => p.id), access });
+}

@@ -279,7 +279,7 @@ export class CommercialController {
   // ---------------------------------------------------------------- Reviews and approval centre
   private async reviewScope(u: AuthUser): Promise<Prisma.ReviewRequestWhereInput> {
     if (u.level === "super") return { tenantId: u.tenantId as string };
-    if (u.level === "executive") return { tenantId: u.tenantId as string, requestedById: u.id };
+    if (u.level === "member") return { tenantId: u.tenantId as string, requestedById: u.id };
     const [r, b] = await Promise.all([this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u), select: { id: true } }), this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })]);
     return { tenantId: u.tenantId as string, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
   }
@@ -314,7 +314,7 @@ export class CommercialController {
     if (!r) throw new NotFoundException("Review not found");
     if (r.status !== "PENDING") throw new ConflictException("This review is already decided");
     if (b.action !== "COMMENT" && r.requestedById === u.id) throw new ForbiddenException("You cannot decide a review you asked for yourself");
-    if (r.level === "SUPER" && u.level !== "super" && !["COMMENT"].includes(b.action)) throw new ForbiddenException("This review was escalated to a Super Workspace administrator");
+    if (r.level === "SUPER" && u.level !== "super" && !["COMMENT"].includes(b.action)) throw new ForbiddenException("This review was escalated to a Super Admin");
     if (b.action === "ESCALATE" && u.level === "super") throw new BadRequestException("You are the highest level; decide it here");
     const status = { APPROVE: "APPROVED", REJECT: "REJECTED", REQUEST_CHANGES: "CHANGES_REQUESTED" }[b.action as string];
     const action = { APPROVE: "APPROVED", REJECT: "REJECTED", REQUEST_CHANGES: "CHANGES_REQUESTED", ESCALATE: "ESCALATED", COMMENT: "COMMENTED" }[b.action];
@@ -330,7 +330,7 @@ export class CommercialController {
     await this.notify.send(to.filter((x) => x !== u.id), { category: "approval", type: b.action === "ESCALATE" ? "review.escalated" : "review.decided", params: { ref, kind: REVIEW_KINDS[r.kind as keyof typeof REVIEW_KINDS]?.toLowerCase(), decision: action.toLowerCase().replace("_", " "), reason: b.comment }, link: b.action === "ESCALATE" ? "/approvals" : link, tenantId: r.tenantId });
     return { ok: true };
   }
-  /** Sends a quotation decision one level up, to a Super Workspace administrator. */
+  /** Sends a quotation decision one level up, to a Super Admin. */
   @RequireFeature("approvals", "edit")
   @WriteRule("open")
   @Post("bids/:id/escalate")
@@ -339,7 +339,7 @@ export class CommercialController {
     const bid = await this.bid(u, id);
     if (u.level === "super") throw new BadRequestException("You are the highest level; decide it here");
     await this.prisma.$transaction(async (tx) => {
-      const n = await tx.approval.updateMany({ where: { bidId: id, status: "PENDING", level: "MANAGER" }, data: { level: "SUPER", reason: `Escalated by ${u.name}` } });
+      const n = await tx.approval.updateMany({ where: { bidId: id, status: "PENDING", level: "ADMIN" }, data: { level: "SUPER", reason: `Escalated by ${u.name}` } });
       if (!n.count) throw new ConflictException("There is no quotation decision to escalate");
       await approvalEvent(tx, { tenantId: bid.tenantId, bidId: id, rfqId: bid.rfqId, kind: "QUOTATION", action: "ESCALATED", byId: u.id, comment: b.comment });
     });
@@ -399,7 +399,7 @@ export class CommercialController {
     const [total, rows] = await Promise.all([this.prisma.followUpTask.count({ where }), this.prisma.followUpTask.findMany({ where, include: { rfq: { select: { id: true, ref: true, title: true, client: { select: { name: true } }, clientCompany: true } } }, orderBy: [{ completedAt: { sort: "desc", nulls: "first" } }, { dueAt: "asc" }, { id: "asc" }], skip: (f.page - 1) * f.pageSize, take: f.pageSize })]);
     const bids = new Map((await this.prisma.bid.findMany({ where: { id: { in: rows.map((r) => r.bidId).filter(Boolean) as string[] } }, select: { id: true, ref: true, title: true, client: { select: { name: true } } } })).map((b) => [b.id, b]));
     const names = await this.names(rows.flatMap((r) => [r.assigneeId, r.createdById]));
-    return { total, page: f.page, pageSize: f.pageSize, types: FOLLOWUP_TASK_TYPES, items: rows.map((r) => ({ ...r, state: followUpState(r), typeLabel: FOLLOWUP_TASK_TYPES[r.type as keyof typeof FOLLOWUP_TASK_TYPES], assignee: names.get(r.assigneeId) ?? null, createdBy: names.get(r.createdById) ?? null, client: r.rfq?.client?.name ?? r.rfq?.clientCompany ?? (r.bidId ? bids.get(r.bidId)?.client.name : null) ?? null, bid: r.bidId ? bids.get(r.bidId) ?? null : null, canChange: r.assigneeId === u.id || r.createdById === u.id || u.level !== "executive" })) };
+    return { total, page: f.page, pageSize: f.pageSize, types: FOLLOWUP_TASK_TYPES, items: rows.map((r) => ({ ...r, state: followUpState(r), typeLabel: FOLLOWUP_TASK_TYPES[r.type as keyof typeof FOLLOWUP_TASK_TYPES], assignee: names.get(r.assigneeId) ?? null, createdBy: names.get(r.createdById) ?? null, client: r.rfq?.client?.name ?? r.rfq?.clientCompany ?? (r.bidId ? bids.get(r.bidId)?.client.name : null) ?? null, bid: r.bidId ? bids.get(r.bidId) ?? null : null, canChange: r.assigneeId === u.id || r.createdById === u.id || u.level !== "member" })) };
   }
   @RequireFeature("follow_up_tasks", "edit")
   @Post("follow-ups")
@@ -419,7 +419,7 @@ export class CommercialController {
   }
   private async fuAssignee(u: AuthUser, id: string, rfqId: string | null, ownerId: string | null) {
     if (id === u.id || id === ownerId) return;
-    if (u.level === "executive") {
+    if (u.level === "member") {
       if (rfqId && (await this.prisma.rfqAssignment.findFirst({ where: { rfqId, userId: id, endedAt: null } }))) return;
       throw new ForbiddenException("You can plan follow-ups for yourself and the team of this RFQ");
     }
@@ -431,7 +431,7 @@ export class CommercialController {
     const b = parse(z.object({ action: z.enum(["complete", "reschedule", "cancel", "reopen", "edit"]), outcome: t(5000), dueAt: z.coerce.date().optional(), nextAction: z.string().trim().min(2).max(1000).optional(), remarks: t(5000), assigneeId: z.string().uuid().optional(), contactName: t(120) }), body);
     const r = await this.prisma.followUpTask.findFirst({ where: { AND: [{ id }, await this.q.followUps(u, parseFilters({}))] } });
     if (!r) throw new NotFoundException("Follow-up not found");
-    if (u.level === "executive" && r.assigneeId !== u.id && r.createdById !== u.id) throw new ForbiddenException("This follow-up belongs to someone else");
+    if (u.level === "member" && r.assigneeId !== u.id && r.createdById !== u.id) throw new ForbiddenException("This follow-up belongs to someone else");
     const open = ["PENDING", "RESCHEDULED"].includes(r.status);
     if (b.action === "reopen" ? open : !open) throw new ConflictException(open ? "This follow-up is still open" : `This follow-up is already ${r.status.toLowerCase()}`);
     if (b.action === "reschedule" && (!b.dueAt || b.dueAt < new Date())) throw new BadRequestException({ message: "Choose a new time in the future", fields: [{ path: "dueAt", message: "In the future" }] });

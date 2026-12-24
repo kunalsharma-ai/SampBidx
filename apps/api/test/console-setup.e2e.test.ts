@@ -189,7 +189,7 @@ describe("Fresh start: Console reset", () => {
     const svc = app.get(ConsoleSetupService);
     await svc.resetConsole("cli");
     const fresh = (await svc.issueCode()) as string;
-    await prisma.user.create({ data: { email: "worker@ws.example", name: "Wanda Worker", passwordHash: "x", isPlatform: false } });
+    await prisma.user.create({ data: { email: "worker@ws.example", name: "Wanda Worker", passwordHash: "x", isPlatform: false, role: "MEMBER" } });
     const r = await agent(app).post("/auth/console/setup").send(body({ code: fresh, email: "worker@ws.example" }));
     expect(r.status).toBe(400);
     expect(r.body.fields[0].path).toBe("email");

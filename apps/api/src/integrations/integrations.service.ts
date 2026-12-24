@@ -1,3 +1,4 @@
+import { isClosed } from "../common/organisation";
 import { openRfq, textHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -64,7 +65,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
     const feats = await this.catalog.features();
     const f = feats.find((x) => x.key === provider);
-    return !!f && f.enabled && this.catalog.allocation(t).includes(provider);
+    return !isClosed(t.status) && !!f && f.enabled && this.catalog.allocation(t).includes(provider);
   }
 
   conn(tenantId: string, provider: ProviderKey) {
@@ -138,7 +139,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private async failed(c: IntegrationConnection, action: string, message: string) {
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastError: message } });
     const name = providerByKey(c.provider)?.name ?? c.provider;
-    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action, error: message.slice(0, 200) }, link: `/super/integrations/${c.provider}`, tenantId: c.tenantId });
+    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action, error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
   }
 
   /** Real test: calls the provider's health endpoint with the stored credentials. Connected only on HTTP 2xx. */
@@ -476,7 +477,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const tenantId = u.tenantId as string;
     const c = await this.conn(tenantId, "sampconnect");
     this.requireConnected(c);
-    if (!this.chatReady(c)) throw new BadRequestException("A Super Workspace administrator must first confirm in the SAMPCONNECT settings that new record channels are private");
+    if (!this.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SAMPCONNECT settings that new record channels are private");
     const rec = await this.chatRecord(u, type, id);
     if (!rec) throw new NotFoundException(type === "bid" ? "Bid not found" : type === "rfq" ? "RFQ not found" : "Client not found");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { id: true, name: true, email: true } });

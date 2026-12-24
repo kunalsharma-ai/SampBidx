@@ -1,3 +1,4 @@
+import { teamAdmins } from "../common/organisation";
 import { WriteRule } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import {
@@ -239,7 +240,7 @@ export class FollowUpsController {
     const b = parse(remarkBody, body);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }) });
     if (!bid) throw new NotFoundException("Bid not found");
-    if (b.kind === "MANAGER" && u.level === "executive") throw new ForbiddenException("Manager remarks are for managers and Super Workspace admins");
+    if (b.kind === "MANAGER" && u.level === "member") throw new ForbiddenException("Admin remarks are for Admins and Super Admins");
     if (b.kind === "CLIENT_FEEDBACK") throw new BadRequestException("Record client replies with the client reply form");
     const ids = await this.files.ownIds(u, "remark", b.attachmentIds);
     const mentions = (await this.prisma.user.findMany({ where: { tenantId: bid.tenantId, id: { in: b.mentions } }, select: { id: true } })).map((m) => m.id);
@@ -283,14 +284,13 @@ export class FollowUpsController {
     return this.prisma.bidRemark.update({ where: { id }, data: { classification: b.classification, needsReview: false, tags: [REPLY_LABEL[b.classification as keyof typeof REPLY_LABEL]], history } });
   }
 
-  /** People who can be mentioned on a bid: Super Workspace admins and people in the bid's workspace and the manager workspace above it. */
+  /** People who can be mentioned on a bid: Super Admins, the bid's team and the Admins who look after it. */
   @RequireFeature("bids", "edit")
   @Get("bids/:id/mentionable")
   async mentionable(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), select: { workspaceId: true, tenantId: true } });
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), select: { workspaceId: true, tenantId: true, ownerId: true } });
     if (!bid) throw new NotFoundException("Bid not found");
-    const ws = bid.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: bid.workspaceId }, select: { id: true, parentId: true } }) : null;
-    const ids = [ws?.id, ws?.parentId].filter(Boolean) as string[];
-    return this.prisma.user.findMany({ where: { tenantId: bid.tenantId, status: "ACTIVE", OR: [{ tenantRole: "SUPER_ADMIN" }, { workspaceId: { in: ids } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+    const admins = await teamAdmins(this.prisma, bid.tenantId, bid.workspaceId);
+    return this.prisma.user.findMany({ where: { tenantId: bid.tenantId, status: "ACTIVE", OR: [{ role: "SUPER_ADMIN" }, { id: { in: [...admins, bid.ownerId] } }, ...(bid.workspaceId ? [{ workspaceId: bid.workspaceId }] : [])] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   }
 }

@@ -63,16 +63,16 @@ beforeAll(async () => {
   app = r.app;
   owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Tenant One", slug: "tenant-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@t1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Tenant Two", slug: "tenant-two", planId: plan.id, admin: { name: "Ola Admin", email: "ola@t2.example" } })).body;
   tenantId = c.client.id; otherTenantId = c2.client.id; slug = "tenant-one";
   sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
   other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
-  const m = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Mgr Desk" })).body;
-  const e1 = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk A", parentId: m.id })).body;
-  const e2 = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk B" })).body;
-  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId })).body; ids[email] = u.id ?? u.user?.id; return signIn(app, u.username, u.temporaryPassword); };
+  const m = (await sup.post("/org/teams").send({ name: "Mgr Desk" })).body;
+  const e1 = (await sup.post("/org/teams").send({ name: "Desk A", parentId: m.id })).body;
+  const e2 = (await sup.post("/org/teams").send({ name: "Desk B" })).body;
+  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [m.id].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; ids[email] = u.id ?? u.user?.id; return signIn(app, u.username, u.temporaryPassword); };
   mgr = await mk("Max Manager", "max@t1.example", m.id);
   ex1 = await mk("Ena Exec", "ena@t1.example", e1.id);
   ex2 = await mk("Eli Exec", "eli@t1.example", e2.id);
@@ -173,7 +173,7 @@ describe("Workspace Chat", () => {
   });
   it("Super Workspace policy controls group creation", async () => {
     expect((await ex1.post("/chat/conversations").send({ kind: "GROUP", title: "Team", userIds: [ids["max@t1.example"]] })).status).toBe(403);
-    await sup.put("/chat/policy").send({ execCanMessageSuper: false, execCanCreateGroups: true, managerCanCreateGroups: true, crossDeskExecutives: false });
+    await sup.put("/chat/policy").send({ memberCanMessageSuper: false, memberCanCreateGroups: true, adminCanCreateGroups: true, crossTeamMembers: false });
     expect((await ex1.post("/chat/conversations").send({ kind: "GROUP", title: "Team", userIds: [ids["max@t1.example"]] })).status).toBe(201);
     expect((await ex1.get("/chat/contacts")).body.map((c: { id: string }) => c.id)).not.toContain(ids.sue);
   });

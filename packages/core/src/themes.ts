@@ -139,7 +139,7 @@ export function sanitizePreferences(input: Partial<UserPreferences>): UserPrefer
   if (dl && typeof dl === "object") {
     const clean: Record<string, { order: string[]; hidden: string[] }> = {};
     for (const [lvl, v] of Object.entries(dl as Record<string, { order?: unknown; hidden?: unknown }>).slice(0, 4)) {
-      if (!["super", "manager", "executive", "console"].includes(lvl) || !v || typeof v !== "object") continue;
+      if (!["super", "admin", "member", "console"].includes(lvl) || !v || typeof v !== "object") continue;
       const ids = (x: unknown) => (Array.isArray(x) ? x.filter((i): i is string => typeof i === "string" && /^[a-z0-9_-]{1,40}$/.test(i)).slice(0, 40) : []);
       clean[lvl] = { order: ids(v.order), hidden: ids(v.hidden) };
     }

@@ -90,16 +90,15 @@ beforeAll(async () => {
   owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   expect(feats).toEqual(expect.arrayContaining(["smtp", "smtp_personal", "email_analytics"]));
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 3, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Email One", slug: "email-one", planId: plan.id, admin: { name: "Rita Admin", email: "rita@em.example" } })).body;
   tenantId = c.client.id;
   sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  mgrWs = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Ops" })).body.id;
-  exWs = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk", parentId: mgrWs })).body.id;
-  // New executive workspaces get e-mail by default; the Super Workspace can take it away like any feature.
-  const exGrants = (await prisma.workspace.findUniqueOrThrow({ where: { id: exWs } })).grants as Record<string, { level: string }>;
-  expect(exGrants.smtp?.level).toBe("edit");
-  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId: ws })).body; return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
+  mgrWs = (await sup.post("/org/teams").send({ name: "Ops" })).body.id;
+  exWs = (await sup.post("/org/teams").send({ name: "Desk", parentId: mgrWs })).body.id;
+  // Members get e-mail by default; a Super Admin can take it away like any feature.
+  expect((await sup.get("/org/role-access")).body.member.access.smtp?.level).toBe("edit");
+  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [mgrWs].includes(ws) ? "ADMIN" : "MEMBER" })).body; return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
   ({ a: mgr, id: mgrId } = await mk("Mona Manager", "mona@em.example", mgrWs));
   ({ a: ex, id: exId } = await mk("Eddie Exec", "eddie@em.example", exWs));
   ({ a: ex2, id: ex2Id } = await mk("Ella Exec", "ella@em.example", exWs));
@@ -188,7 +187,7 @@ describe("4-5. Personal SMTP when the Super Workspace allows it", () => {
   });
   it("a Bid Manager adds, tests and uses their own connection", async () => {
     const pol = (await sup.get("/smtp/policy")).body.policy;
-    const p = await sup.put("/smtp/policy").send({ ...pol, managerMode: "PERSONAL", executiveMode: "CHOOSE", suspendedUntil: null });
+    const p = await sup.put("/smtp/policy").send({ ...pol, adminMode: "PERSONAL", memberMode: "CHOOSE", suspendedUntil: null });
     expect(p.status).toBe(200);
     const ov = await mgr.get("/smtp");
     expect(ov.body.policy).toMatchObject({ mode: "PERSONAL", canConfigurePersonal: true });
@@ -230,7 +229,7 @@ describe("4-5. Personal SMTP when the Super Workspace allows it", () => {
 describe("6-7. Blocking and revoking personal SMTP", () => {
   it("revoking stops personal sending at once and removes the settings options", async () => {
     const pol = (await sup.get("/smtp/policy")).body.policy;
-    await sup.put("/smtp/policy").send({ ...pol, managerMode: "ORG_ONLY", suspendedUntil: null });
+    await sup.put("/smtp/policy").send({ ...pol, adminMode: "ORG_ONLY", suspendedUntil: null });
     const ov = await mgr.get("/smtp");
     expect(ov.body.policy.canConfigurePersonal).toBe(false);
     const mine = (await prisma.smtpConfig.findFirstOrThrow({ where: { ownerUserId: mgrId } })).id;
@@ -247,7 +246,7 @@ describe("6-7. Blocking and revoking personal SMTP", () => {
   });
   it("per-person override: allow one executive while restricting everyone else", async () => {
     const pol = (await sup.get("/smtp/policy")).body.policy;
-    await sup.put("/smtp/policy").send({ ...pol, executiveMode: "ORG_ONLY", suspendedUntil: null });
+    await sup.put("/smtp/policy").send({ ...pol, memberMode: "ORG_ONLY", suspendedUntil: null });
     expect((await ex.get("/smtp")).body.policy.mode).toBe("ORG_ONLY");
     expect((await sup.put(`/smtp/policy/users/${exId}`).send({ mode: "PERSONAL" })).status).toBe(200);
     expect((await ex.get("/smtp")).body.policy.mode).toBe("PERSONAL");
@@ -256,12 +255,12 @@ describe("6-7. Blocking and revoking personal SMTP", () => {
   });
   it("restricting changes or deletion keeps the connection but locks it", async () => {
     const pol = (await sup.get("/smtp/policy")).body.policy;
-    await sup.put("/smtp/policy").send({ ...pol, executiveCanEdit: false, executiveCanDelete: false, suspendedUntil: null });
+    await sup.put("/smtp/policy").send({ ...pol, memberCanEdit: false, memberCanDelete: false, suspendedUntil: null });
     const mine = (await prisma.smtpConfig.findFirstOrThrow({ where: { ownerUserId: exId } })).id;
     expect((await ex.delete(`/smtp/configs/${mine}`)).status).toBe(403);
     expect((await ex.put(`/smtp/configs/${mine}`).send({ ...conn(exSmtp), name: "x", fromName: "E", fromEmail: "eddie@eddie-mail.example" })).status).toBe(403);
     expect((await ex.get("/smtp")).body.policy).toMatchObject({ canEditPersonal: false, canDeletePersonal: false });
-    await sup.put("/smtp/policy").send({ ...pol, executiveCanEdit: true, executiveCanDelete: true, suspendedUntil: null });
+    await sup.put("/smtp/policy").send({ ...pol, memberCanEdit: true, memberCanDelete: true, suspendedUntil: null });
   });
   it("the Super Workspace can revoke a person's connection without seeing it", async () => {
     const mine = (await prisma.smtpConfig.findFirstOrThrow({ where: { ownerUserId: mgrId } })).id;
@@ -281,7 +280,7 @@ describe("8-9. Forgot password, OTP, verification and invitations", () => {
     const m = last(orgSmtp);
     expect(m.rcpt).toEqual(["mona@em.example"]);
     const body = decoded(m);
-    const link = /https?:\/\/[^\s"<>]+\/reset-password\?ws=manager&token=([A-Za-z0-9_%-]+)/.exec(body);
+    const link = /https?:\/\/[^\s"<>]+\/reset-password\?token=([A-Za-z0-9_%-]+)/.exec(body);
     expect(link).toBeTruthy();
     const token = decodeURIComponent(link![1]);
     const code = /\b(\d{6})\b/.exec(body.split("Content-Type: text/plain")[1] ?? body)?.[1];
@@ -302,7 +301,7 @@ describe("8-9. Forgot password, OTP, verification and invitations", () => {
   it("an expired link cannot be used", async () => {
     await prisma.authCode.deleteMany({ where: { email: "mona@em.example" } });
     await agent(app).post("/auth/forgot-password").send({ email: "mona@em.example" });
-    const token = decodeURIComponent(/reset-password\?ws=manager&token=([A-Za-z0-9_%-]+)/.exec(decoded(last(orgSmtp)))![1]);
+    const token = decodeURIComponent(/reset-password\?token=([A-Za-z0-9_%-]+)/.exec(decoded(last(orgSmtp)))![1]);
     await prisma.authCode.updateMany({ where: { email: "mona@em.example", purpose: "RESET_LINK" }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await agent(app).get(`/auth/password/link?token=${encodeURIComponent(token)}`)).body.valid).toBe(false);
     expect((await agent(app).post("/auth/password/reset").send({ resetToken: token, newPassword: "Exp1red-Link#Pass", confirmPassword: "Exp1red-Link#Pass" })).status).toBe(401);
@@ -316,13 +315,13 @@ describe("8-9. Forgot password, OTP, verification and invitations", () => {
     const a = agent(app);
     const v = await a.post("/auth/otp/verify").send({ email: "ella@em.example", code });
     expect(v.status).toBe(200);
-    const inv = await sup.post("/workspace/invitations").send({ level: "executive", workspaceId: exWs, email: "newbie@em.example", days: 7, send: true });
+    const inv = await sup.post("/org/invitations").send({ level: "member", workspaceId: exWs, email: "newbie@em.example", days: 7, send: true });
     expect(inv.body.emailed).toBe(true);
     const im = last(orgSmtp);
     expect(im.rcpt).toEqual(["newbie@em.example"]);
     expect(decoded(im)).toContain(inv.body.code);
     // Sign-up verification code for the invited person.
-    const su = await agent(app).post("/auth/signup").send({ level: "executive", invitationCode: inv.body.code, values: { firstName: "New", lastName: "Bie", email: "newbie@em.example", terms: true, privacy: true, country: "GB", mobile: "7700900123", dialCode: "+44" }, password: "Sup3r#Secret-99", confirmPassword: "Sup3r#Secret-99" });
+    const su = await agent(app).post("/auth/signup").send({ level: "member", invitationCode: inv.body.code, values: { firstName: "New", lastName: "Bie", email: "newbie@em.example", terms: true, privacy: true, country: "GB", mobile: "7700900123", dialCode: "+44" }, password: "Sup3r#Secret-99", confirmPassword: "Sup3r#Secret-99" });
     if (su.status === 200) {
       expect(last(orgSmtp).rcpt).toEqual(["newbie@em.example"]);
       expect(decoded(last(orgSmtp))).toMatch(/verification code/i);
@@ -359,9 +358,9 @@ describe("10-12. Composer: CC, BCC, attachments, signature, templates and placeh
     expect(r.status).toBe(400);
   });
   it("templates: shared with workspaces, placeholders validated and filled", async () => {
-    const bad = await sup.post("/mail/templates").send({ name: "Bad", subject: "Hi {{nope}}", html: "<p>x</p>", sharedWith: ["manager"] });
+    const bad = await sup.post("/mail/templates").send({ name: "Bad", subject: "Hi {{nope}}", html: "<p>x</p>", sharedWith: ["admin"] });
     expect(bad.status).toBe(400);
-    const t = await sup.post("/mail/templates").send({ name: "RFQ follow-up", category: "RFQ", subject: "About {{rfq_title}}", html: "<p>Dear {{user_name}}, about {{rfq_title}} due {{deadline}}.</p>", sharedWith: ["manager"] });
+    const t = await sup.post("/mail/templates").send({ name: "RFQ follow-up", category: "RFQ", subject: "About {{rfq_title}}", html: "<p>Dear {{user_name}}, about {{rfq_title}} due {{deadline}}.</p>", sharedWith: ["admin"] });
     expect(t.status).toBe(201);
     expect((await mgr.get("/mail/templates")).body.templates.some((x: { id: string }) => x.id === t.body.id)).toBe(true);
     expect((await ex.get("/mail/templates")).body.templates.some((x: { id: string }) => x.id === t.body.id)).toBe(false);

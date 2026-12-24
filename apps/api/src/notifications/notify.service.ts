@@ -6,6 +6,7 @@ import { EventsService } from "../realtime/events.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { renderNotification } from "./render";
 import { CatalogService } from "../common/catalog.service";
+import { closedTenantIds, isClosed, teamAdmins } from "../common/organisation";
 
 export interface NotifyInput { category: NotificationCategory; type: string; params?: Record<string, unknown>; link?: string; tenantId?: string | null; priority?: "normal" | "high" | "urgent" }
 
@@ -21,7 +22,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (!cache.has(tenantId)) {
       const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } });
       const f = (await this.catalog.features()).find((x) => x.key === "notifications");
-      cache.set(tenantId, !!t && !!f && f.enabled && this.catalog.allocation(t).includes("notifications"));
+      cache.set(tenantId, !!t && !isClosed(t.status) && !!f && f.enabled && this.catalog.allocation(t).includes("notifications"));
     }
     return cache.get(tenantId) as boolean;
   }
@@ -54,19 +55,16 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Super Workspace administrators of a tenant. */
+  /** Active Super Admins of an organisation. */
   async superAdmins(tenantId: string) {
-    return (await this.prisma.user.findMany({ where: { tenantId, tenantRole: "SUPER_ADMIN", status: "ACTIVE" }, select: { id: true } })).map((u) => u.id);
+    return (await this.prisma.user.findMany({ where: { tenantId, role: "SUPER_ADMIN", status: "ACTIVE" }, select: { id: true } })).map((u) => u.id);
   }
 
-  /** Users of a workspace plus the users of its parent manager workspace and all super admins. */
+  /** Everyone of a team, the Admins who look after it and all Super Admins. */
   async workspaceAudience(tenantId: string, workspaceId: string | null | undefined) {
     const ids = new Set(await this.superAdmins(tenantId));
-    if (workspaceId) {
-      const ws = await this.prisma.workspace.findFirst({ where: { id: workspaceId, tenantId } });
-      const wsIds = [workspaceId, ...(ws?.parentId ? [ws.parentId] : [])];
-      for (const u of await this.prisma.user.findMany({ where: { tenantId, workspaceId: { in: wsIds }, status: "ACTIVE" }, select: { id: true } })) ids.add(u.id);
-    }
+    for (const id of await teamAdmins(this.prisma, tenantId, workspaceId)) ids.add(id);
+    if (workspaceId) for (const u of await this.prisma.user.findMany({ where: { tenantId, workspaceId, status: "ACTIVE" }, select: { id: true } })) ids.add(u.id);
     return [...ids];
   }
 
@@ -86,7 +84,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     const soon = new Date(now.getTime() + 48 * 3600_000);
     const dayKey = now.toISOString().slice(0, 10);
-    const bids = await this.prisma.bid.findMany({ where: { dueAt: { gte: now, lte: soon }, archivedAt: null, status: { in: ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "scheduled", "revised", "negotiation"] } }, select: { id: true, tenantId: true, ref: true, title: true, dueAt: true, ownerId: true, workspaceId: true } });
+    const bids = await this.prisma.bid.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, dueAt: { gte: now, lte: soon }, archivedAt: null, status: { in: ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "scheduled", "revised", "negotiation"] } }, select: { id: true, tenantId: true, ref: true, title: true, dueAt: true, ownerId: true, workspaceId: true } });
     for (const b of bids) {
       const already = await this.prisma.notification.findFirst({ where: { type: "deadline.bid", link: `/bids/${b.id}`, createdAt: { gte: new Date(`${dayKey}T00:00:00Z`) } } });
       if (already) continue;

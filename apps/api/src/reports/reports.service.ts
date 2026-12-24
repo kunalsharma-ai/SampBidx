@@ -1,3 +1,4 @@
+import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
@@ -186,7 +187,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         const outcome = ["won", "converted_to_project"].includes(b.status) ? "Won" : b.status === "partially_won" ? "Partially won" : b.status === "lost" ? "Lost" : DECIDED.includes(b.status) ? "Closed" : "Open";
         const base: Row = {
           ref: b.ref, title: b.title, client: b.client.name, clientGroup: b.client.clientGroup, category: b.category, industry: b.industry, countries: b.countries.map((c) => countryByCode(c.country)?.name ?? c.country).join(", "),
-          countryCount: b.countries.length, owner: people.get(b.ownerId) ?? null, workspace: b.workspaceId ? wsNames.get(b.workspaceId) ?? null : "Super Workspace",
+          countryCount: b.countries.length, owner: people.get(b.ownerId) ?? null, workspace: b.workspaceId ? wsNames.get(b.workspaceId) ?? null : null,
           status: b.status, statusLabel: BID_STATUS_LABELS[b.status as BidStatus] ?? b.status, outcome, revision: b.revision, currency: b.currency,
           receivedAt: iso(received), createdAt: iso(b.createdAt), sentAt: iso(sent), decidedAt: iso(decided),
           turnaroundHours: sent ? Math.round(((sent.getTime() - received.getTime()) / 3600_000) * 10) / 10 : null,
@@ -468,9 +469,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(now = new Date()) {
-    const queued = await this.prisma.reportExport.findMany({ where: { status: "QUEUED", createdAt: { lt: new Date(now.getTime() - 30_000) } }, take: 5 });
+    const queued = await this.prisma.reportExport.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "QUEUED", createdAt: { lt: new Date(now.getTime() - 30_000) } }, take: 5 });
     for (const q of queued) await this.process(q.id);
-    const due = await this.prisma.reportSchedule.findMany({ where: { status: "ACTIVE", nextRunAt: { lte: now } }, take: 20 });
+    const due = await this.prisma.reportSchedule.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextRunAt: { lte: now } }, take: 20 });
     for (const s of due) await this.runSchedule(s.id, now);
   }
 

@@ -8,7 +8,7 @@ export interface BidOpsSettings {
   approval: ApprovalPolicy;
   /** Work points one person carries at 100% when nothing is set on the person. */
   defaultCapacity: number;
-  /** Hours a pending approval may wait before managers are reminded. */
+  /** Hours a pending approval may wait before Admins are reminded. */
   approvalReminderHours: number;
 }
 export const DEFAULT_OPS: BidOpsSettings = { projectCategories: DEFAULT_PROJECT_CATEGORIES, departments: [], stages: {}, approval: DEFAULT_APPROVAL_POLICY, defaultCapacity: 10, approvalReminderHours: 24 };

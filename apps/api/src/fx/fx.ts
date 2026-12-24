@@ -10,7 +10,7 @@ import { parse, z } from "../common/zod";
 const ECB_URL = () => process.env.ECB_RATES_URL || "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 
 /**
- * Exchange rates per organisation. Rates are entered by a Super Workspace administrator or imported from the
+ * Exchange rates per organisation. Rates are entered by a Super Admin or imported from the
  * ECB daily file on request. Nothing is converted without a stored rate: missing currencies are reported, not guessed.
  */
 @Injectable()

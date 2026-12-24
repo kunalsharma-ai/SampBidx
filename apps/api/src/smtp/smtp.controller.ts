@@ -42,7 +42,7 @@ const createSchema = connectionSchema.extend({ scope: z.enum(["ORG", "WORKSPACE"
 
 const SECRET_FIELDS = ["passwordEnc", "oauthClientSecretEnc", "oauthRefreshTokenEnc", "eventTokenHash", "eventTokenEnc"] as const;
 
-/** A connection as the browser may see it: never a password, secret or token. Members see the organisation's account details only when the Super Workspace allows. */
+/** A connection as the browser may see it: never a password, secret or token. Members see the organisation's account details only when a Super Admin allows. */
 export function presentConfig(c: SmtpConfig | null, o: { details?: boolean; webhook?: boolean } = { details: true }) {
   if (!c) return null;
   const rest = { ...c } as Record<string, unknown>;
@@ -61,7 +61,7 @@ export async function mailContext(policies: MailPolicyService, u: AuthUser): Pro
 
 /**
  * Email and SMTP: connections for the organisation, its workspaces and (when allowed) individual people,
- * the Super Workspace's e-mail policy, and the older single-connection endpoints kept for earlier screens.
+ * the organisation's e-mail policy, and the older single-connection endpoints kept for earlier screens.
  */
 @Controller()
 export class SmtpController {
@@ -106,11 +106,11 @@ export class SmtpController {
     if (actor.level !== "super") return (await this.smtp.personalConfigs(u.id)).map((c) => presentConfig(c, { details: true, webhook: true }));
     const rows = await this.prisma.smtpConfig.findMany({ where: { tenantId: this.tid(u) }, orderBy: [{ scope: "asc" }, { isDefault: "desc" }, { createdAt: "asc" }] });
     const people = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.ownerUserId).filter(Boolean) as string[] } }, select: { id: true, name: true, email: true } })).map((p) => [p.id, p]));
-    const ws = new Map((await this.prisma.workspace.findMany({ where: { tenantId: this.tid(u) }, select: { id: true, name: true, type: true } })).map((w) => [w.id, w]));
+    const ws = new Map((await this.prisma.workspace.findMany({ where: { tenantId: this.tid(u) }, select: { id: true, name: true } })).map((w) => [w.id, w]));
     const since = new Date(Date.now() - 7 * 86400_000);
     const stats = await this.prisma.emailLog.groupBy({ by: ["configId", "status"], where: { tenantId: this.tid(u), createdAt: { gte: since }, configId: { not: null } }, _count: true });
     return rows.map((c) => ({
-      // A person's own connection: the Super Workspace sees that it exists and its state, never its account or password.
+      // A person's own connection: the Super Admin sees that it exists and its state, never its account or password.
       ...(c.scope === "USER" ? presentConfig(c, { details: false }) : presentConfig(c, { details: true, webhook: true })),
       owner: c.ownerUserId ? people.get(c.ownerUserId) ?? null : null,
       workspace: c.workspaceId ? ws.get(c.workspaceId) ?? null : null,
@@ -125,17 +125,17 @@ export class SmtpController {
     const { actor, eff } = await mailContext(this.policies, u);
     if (c.scope === "USER") {
       if (actor.level === "super") {
-        // The Super Workspace can switch off or remove a person's connection (revoking it), but never open or change its credentials.
+        // A Super Admin can switch off or remove a person's connection (revoking it), but never open or change its credentials.
         if (action === "toggle" || action === "delete") return { c, actor, eff };
         throw new ForbiddenException("Only the person who owns this connection can change it");
       }
       if (c.ownerUserId !== u.id) throw new NotFoundException("Connection not found");
-      if (!eff.canConfigurePersonal) throw new ForbiddenException("Your Super Workspace has not allowed you to use your own SMTP");
-      if ((action === "edit" || action === "toggle") && !eff.canEditPersonal) throw new ForbiddenException("Your Super Workspace does not allow changes to SMTP settings");
-      if (action === "delete" && !eff.canDeletePersonal) throw new ForbiddenException("Your Super Workspace does not allow removing SMTP connections");
+      if (!eff.canConfigurePersonal) throw new ForbiddenException("Your organisation has not allowed you to use your own SMTP");
+      if ((action === "edit" || action === "toggle") && !eff.canEditPersonal) throw new ForbiddenException("Your organisation does not allow changes to SMTP settings");
+      if (action === "delete" && !eff.canDeletePersonal) throw new ForbiddenException("Your organisation does not allow removing SMTP connections");
       return { c, actor, eff };
     }
-    if (actor.level !== "super") throw new ForbiddenException("Only Super Workspace administrators can manage the organisation's SMTP");
+    if (actor.level !== "super") throw new ForbiddenException("Only Super Admins can manage the organisation's SMTP");
     if (!u.access.smtp || u.access.smtp.level !== "full") throw new ForbiddenException("You need full access to Email and SMTP");
     return { c, actor, eff };
   }
@@ -172,14 +172,14 @@ export class SmtpController {
     const { actor, eff } = await mailContext(this.policies, u);
     const tenantId = this.tid(u);
     if (b.scope === "USER") {
-      if (actor.level === "super") throw new BadRequestException("Super Workspace administrators manage organisation connections");
-      if (!eff.canConfigurePersonal) throw new ForbiddenException("Your Super Workspace has not allowed you to connect your own SMTP");
-      if (!eff.canEditPersonal) throw new ForbiddenException("Your Super Workspace does not allow changes to SMTP settings");
+      if (actor.level === "super") throw new BadRequestException("Super Admins manage organisation connections");
+      if (!eff.canConfigurePersonal) throw new ForbiddenException("Your organisation has not allowed you to connect your own SMTP");
+      if (!eff.canEditPersonal) throw new ForbiddenException("Your organisation does not allow changes to SMTP settings");
     } else {
-      if (actor.level !== "super" || u.access.smtp?.level !== "full") throw new ForbiddenException("Only Super Workspace administrators can add organisation connections");
+      if (actor.level !== "super" || u.access.smtp?.level !== "full") throw new ForbiddenException("Only Super Admins can add organisation connections");
       if (b.scope === "WORKSPACE") {
         if (!b.workspaceId) throw new BadRequestException({ message: "Choose the workspace", fields: [{ path: "workspaceId", message: "Required" }] });
-        if (!(await this.prisma.workspace.findFirst({ where: { id: b.workspaceId, tenantId, archivedAt: null } }))) throw new BadRequestException("Workspace not found");
+        if (!(await this.prisma.workspace.findFirst({ where: { id: b.workspaceId, tenantId, archivedAt: null } }))) throw new BadRequestException("Team not found");
       }
     }
     const platform = await this.policies.platform();
@@ -218,7 +218,7 @@ export class SmtpController {
       if (next) await this.makeDefault(next);
     }
     await this.audit.log(u, "smtp.deleted", { entityType: "SmtpConfig", entityId: id, details: { scope: c.scope, name: c.name, owner: c.ownerUserId } });
-    if (c.scope === "USER" && c.ownerUserId && c.ownerUserId !== u.id) await this.notify.send([c.ownerUserId], { category: "smtp_failure", type: "smtp.failure", params: { error: `Your Super Workspace administrator removed your SMTP connection "${c.name}". E-mail now goes through the organisation's connection.` }, tenantId: this.tid(u) });
+    if (c.scope === "USER" && c.ownerUserId && c.ownerUserId !== u.id) await this.notify.send([c.ownerUserId], { category: "smtp_failure", type: "smtp.failure", params: { error: `A Super Admin removed your SMTP connection "${c.name}". E-mail now goes through the organisation's connection.` }, tenantId: this.tid(u) });
     return { ok: true };
   }
 
@@ -356,7 +356,7 @@ export class SmtpController {
     return presentConfig(saved, { details: true, webhook: true });
   }
 
-  // ------------------------------------------------------------------ policy (Super Workspace)
+  // ------------------------------------------------------------------ policy (Super Admin)
 
   @SuperOnly()
   @RequireFeature("smtp", "view")
@@ -364,10 +364,10 @@ export class SmtpController {
   async getPolicy(@CurrentUser() u: AuthUser) {
     const tenantId = this.tid(u);
     const [p, entitled, platform] = await Promise.all([this.policies.policy(tenantId), this.policies.personalEntitled(tenantId), this.policies.platform()]);
-    const people = await this.prisma.user.findMany({ where: { tenantId, tenantRole: { not: "SUPER_ADMIN" }, workspaceId: { not: null } }, select: { id: true, name: true, email: true, status: true, workspace: { select: { id: true, name: true, type: true } } }, orderBy: { name: "asc" } });
+    const people = await this.prisma.user.findMany({ where: { tenantId, role: { not: "SUPER_ADMIN" }, status: { not: "ARCHIVED" } }, select: { id: true, name: true, email: true, status: true, role: true, workspace: { select: { id: true, name: true } } }, orderBy: { name: "asc" } });
     const personal = await this.prisma.smtpConfig.groupBy({ by: ["ownerUserId"], where: { tenantId, scope: "USER" }, _count: true });
     const counts = new Map(personal.map((x) => [x.ownerUserId, x._count]));
-    const workspaces = await this.prisma.workspace.findMany({ where: { tenantId, archivedAt: null }, select: { id: true, name: true, type: true, parentId: true }, orderBy: { name: "asc" } });
+    const workspaces = await this.prisma.workspace.findMany({ where: { tenantId, archivedAt: null }, select: { id: true, name: true, parentId: true }, orderBy: { name: "asc" } });
     return {
       policy: p, personalEntitled: entitled, platform: { personalSmtpAllowed: platform.personalSmtpAllowed, maxAttachmentMb: platform.maxAttachmentMb, maxDailyPerTenant: platform.maxDailyPerTenant },
       people: people.map((x) => ({ ...x, personalConnections: counts.get(x.id) ?? 0 })), workspaces, usage: await this.smtp.usage(tenantId, null),
@@ -380,9 +380,9 @@ export class SmtpController {
   async savePolicy(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const flags = z.object(Object.fromEntries(EMAIL_FEATURE_KEYS.map((k) => [k, z.boolean()])) as Record<string, z.ZodBoolean>).partial();
     const b = parse(z.object({
-      managerMode: z.enum(EMAIL_MODES as [string, ...string[]]), executiveMode: z.enum(EMAIL_MODES as [string, ...string[]]),
-      managerCanEdit: z.boolean(), managerCanDelete: z.boolean(), executiveCanEdit: z.boolean(), executiveCanDelete: z.boolean(), showOrgDetails: z.boolean(),
-      features: z.object({ manager: flags.default({}), executive: flags.default({}) }).default({ manager: {}, executive: {} }),
+      adminMode: z.enum(EMAIL_MODES as [string, ...string[]]), memberMode: z.enum(EMAIL_MODES as [string, ...string[]]),
+      adminCanEdit: z.boolean(), adminCanDelete: z.boolean(), memberCanEdit: z.boolean(), memberCanDelete: z.boolean(), showOrgDetails: z.boolean(),
+      features: z.object({ admin: flags.default({}), member: flags.default({}) }).default({ admin: {}, member: {} }),
       dailyLimit: z.number().int().min(0).max(10_000_000), monthlyLimit: z.number().int().min(0).max(100_000_000), perUserDailyLimit: z.number().int().min(0).max(1_000_000),
       perWorkspaceDailyLimit: z.number().int().min(0).max(1_000_000), perMinuteLimit: z.number().int().min(0).max(100_000),
       maxRecipients: z.number().int().min(1).max(500), maxAttachmentMb: z.number().int().min(1).max(100), maxScheduled: z.number().int().min(0).max(10_000),
@@ -391,20 +391,20 @@ export class SmtpController {
     const tenantId = this.tid(u);
     const before = await this.policies.policy(tenantId);
     const entitled = await this.policies.personalEntitled(tenantId);
-    if (!entitled && (b.managerMode !== "ORG_ONLY" || b.executiveMode !== "ORG_ONLY")) throw new ForbiddenException("Personal SMTP connections are not part of your plan. Ask SampBidX to add them.");
+    if (!entitled && (b.adminMode !== "ORG_ONLY" || b.memberMode !== "ORG_ONLY")) throw new ForbiddenException("Personal SMTP connections are not part of your plan. Ask SampBidX to add them.");
     const platform = await this.policies.platform();
     if (b.maxAttachmentMb > platform.maxAttachmentMb) throw new BadRequestException({ message: `Attachments can be at most ${platform.maxAttachmentMb} MB on this platform`, fields: [{ path: "maxAttachmentMb", message: `At most ${platform.maxAttachmentMb}` }] });
     const saved = await this.prisma.emailPolicy.update({ where: { tenantId }, data: { ...b, suspendedUntil: b.suspendedUntil ? new Date(b.suspendedUntil) : null, suspendReason: b.suspendReason || null, features: b.features as object, updatedById: u.id } });
     const changed = Object.keys(b).filter((k) => JSON.stringify((before as Record<string, unknown>)[k]) !== JSON.stringify((saved as Record<string, unknown>)[k]));
-    await this.audit.log(u, "email.policy_updated", { entityType: "EmailPolicy", entityId: tenantId, details: { changed, managerMode: b.managerMode, executiveMode: b.executiveMode, suspended: b.suspended } });
+    await this.audit.log(u, "email.policy_updated", { entityType: "EmailPolicy", entityId: tenantId, details: { changed, adminMode: b.adminMode, memberMode: b.memberMode, suspended: b.suspended } });
     // Tell people whose own SMTP just stopped being allowed.
-    const revoked: string[] = [];
-    if (before.managerMode !== "ORG_ONLY" && b.managerMode === "ORG_ONLY") revoked.push("MANAGER");
-    if (before.executiveMode !== "ORG_ONLY" && b.executiveMode === "ORG_ONLY") revoked.push("EXECUTIVE");
+    const revoked: ("ADMIN" | "MEMBER")[] = [];
+    if (before.adminMode !== "ORG_ONLY" && b.adminMode === "ORG_ONLY") revoked.push("ADMIN");
+    if (before.memberMode !== "ORG_ONLY" && b.memberMode === "ORG_ONLY") revoked.push("MEMBER");
     if (revoked.length) {
       const owners = await this.prisma.smtpConfig.findMany({ where: { tenantId, scope: "USER" }, select: { ownerUserId: true } });
-      const affected = await this.prisma.user.findMany({ where: { id: { in: owners.map((o) => o.ownerUserId as string) }, workspace: { type: { in: revoked as ("MANAGER" | "EXECUTIVE")[] } } }, select: { id: true } });
-      await this.notify.send(affected.map((a) => a.id), { category: "smtp_failure", type: "smtp.failure", params: { error: "Your Super Workspace now sends all e-mail through the organisation's SMTP. Your own connection is kept but not used." }, tenantId });
+      const affected = await this.prisma.user.findMany({ where: { id: { in: owners.map((o) => o.ownerUserId as string) }, role: { in: revoked } }, select: { id: true } });
+      await this.notify.send(affected.map((a) => a.id), { category: "smtp_failure", type: "smtp.failure", params: { error: "Your organisation now sends all e-mail through the organisation's SMTP. Your own connection is kept but not used." }, tenantId });
     }
     return saved;
   }
@@ -416,7 +416,7 @@ export class SmtpController {
   async saveUserOverride(@CurrentUser() u: AuthUser, @Param("userId") userId: string, @Body() body: unknown) {
     const b = parse(z.object({ mode: z.enum(["INHERIT", ...EMAIL_MODES] as [string, ...string[]]).default("INHERIT"), suspended: z.boolean().default(false), dailyLimit: z.number().int().min(0).max(1_000_000).nullable().optional() }), body);
     const tenantId = this.tid(u);
-    const person = await this.prisma.user.findFirst({ where: { id: userId, tenantId, tenantRole: { not: "SUPER_ADMIN" } } });
+    const person = await this.prisma.user.findFirst({ where: { id: userId, tenantId, role: { not: "SUPER_ADMIN" } } });
     if (!person) throw new NotFoundException("Person not found");
     if (b.mode !== "INHERIT" && b.mode !== "ORG_ONLY" && !(await this.policies.personalEntitled(tenantId))) throw new ForbiddenException("Personal SMTP connections are not part of your plan");
     const p = await this.policies.policy(tenantId);
@@ -434,7 +434,7 @@ export class SmtpController {
   async saveWorkspaceOverride(@CurrentUser() u: AuthUser, @Param("workspaceId") workspaceId: string, @Body() body: unknown) {
     const b = parse(z.object({ suspended: z.boolean().default(false), dailyLimit: z.number().int().min(0).max(1_000_000).nullable().optional() }), body);
     const tenantId = this.tid(u);
-    if (!(await this.prisma.workspace.findFirst({ where: { id: workspaceId, tenantId } }))) throw new NotFoundException("Workspace not found");
+    if (!(await this.prisma.workspace.findFirst({ where: { id: workspaceId, tenantId } }))) throw new NotFoundException("Team not found");
     const p = await this.policies.policy(tenantId);
     const all = { ...((p.workspaceOverrides ?? {}) as Record<string, unknown>) };
     if (!b.suspended && (b.dailyLimit === null || b.dailyLimit === undefined)) delete all[workspaceId];
@@ -465,7 +465,7 @@ export class SmtpController {
     const c = await this.orgDefaultOrNull(u);
     if (!c) throw new NotFoundException("Save the SMTP settings first");
     const r = await this.testConfig(u, c.id);
-    if (!r.ok) await this.notify.send(await this.notify.superAdmins(this.tid(u)), { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: "/super/email/connections", tenantId: this.tid(u) });
+    if (!r.ok) await this.notify.send(await this.notify.superAdmins(this.tid(u)), { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: "/email/connections", tenantId: this.tid(u) });
     return r;
   }
 
@@ -531,11 +531,10 @@ export class OAuthCallbackController {
     if (r.tenantId) await this.audit.log(null, r.ok ? "smtp.oauth_connected" : "smtp.oauth_failed", { tenantId: r.tenantId, entityType: "SmtpConfig", entityId: r.configId ?? r.tenantId, details: { by: r.userId, account: r.ok ? r.account : undefined, error: r.ok ? undefined : r.error } });
     const q = new URLSearchParams(r.ok ? { oauth: "ok", account: r.account } : { oauth: "error", message: r.error });
     // Back to the page the sign-in started from: the organisation's connections, or the person's own e-mail settings.
-    let path = "/super/email/connections";
+    let path = "/app/email/connections";
     const cfg = r.configId ? await this.prisma.smtpConfig.findUnique({ where: { id: r.configId } }) : null;
     if (cfg?.scope === "USER" && cfg.ownerUserId) {
-      const owner = await this.prisma.user.findUnique({ where: { id: cfg.ownerUserId }, include: { workspace: true } });
-      path = owner?.workspace?.type === "EXECUTIVE" ? "/exec/email/settings" : "/manager/email/settings";
+      path = "/app/email/settings";
     }
     res.redirect(302, `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}${path}?${q.toString()}`);
   }

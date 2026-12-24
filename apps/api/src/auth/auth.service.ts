@@ -8,6 +8,7 @@ import { decryptSecret, encryptSecret, newToken, sha256, temporaryPassword } fro
 import { REMEMBER_ME_DAYS } from "@sampbidx/core";
 import { CONSOLE_REMEMBER_DAYS, CONSOLE_SESSION_HOURS, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, SESSION_TTL_HOURS, TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
 import type { AuthUser } from "../common/context";
+import { isClosed } from "../common/organisation";
 
 // Accept the code before, the current one and the next one either side (±60 s) so small clock differences do not lock people out.
 authenticator.options = { window: 2 };
@@ -51,7 +52,7 @@ export class AuthService {
 
   /**
    * Login security notification: an account that has signed in before now signs in from a browser and network
-   * combination it has never used. The first sign-in of an account never alerts. The Super Workspace can switch alerts off.
+   * combination it has never used. The first sign-in of an account never alerts. A Super Admin can switch alerts off.
    */
   private async loginAlert(user: { id: string; email: string; tenantId: string | null }, ip?: string, userAgent?: string) {
     const earlier = await this.prisma.loginEvent.findMany({ where: { userId: user.id, success: true }, orderBy: { at: "desc" }, take: 200, select: { ip: true, userAgent: true } });
@@ -65,7 +66,7 @@ export class AuthService {
     const origin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
     await this.mailer.sendTemplate("LOGIN_ALERT", user.email, {
       user_name: u?.name ?? user.email, sign_in_time: new Date().toUTCString(), ip_address: ip ?? "unknown", device: describeAgent(userAgent),
-      reset_password_url: `${origin}/forgot-password?ws=${u?.isPlatform ? "console" : "super"}`,
+      reset_password_url: `${origin}/forgot-password${u?.isPlatform ? "?ws=console" : ""}`,
     }, { tenantId: user.tenantId, userId: user.id, queue: true }).catch((e) => this.log.warn(`Login alert not queued: ${String(e)}`));
   }
 
@@ -140,8 +141,8 @@ export class AuthService {
       if (lock) await this.audit.log(null, "auth.account_locked", { tenantId: user.tenantId, entityType: "user", entityId: user.id, ip });
       throw await fail("bad_password", user.id);
     }
-    if (user.status !== "ACTIVE") throw await fail("suspended", user.id);
-    if (!user.isPlatform && (user.tenant?.status === "SUSPENDED" || user.tenant?.status === "INACTIVE")) throw await fail("tenant_suspended", user.id);
+    if (user.status !== "ACTIVE") throw await fail("inactive", user.id);
+    if (!user.isPlatform && isClosed(user.tenant?.status)) throw await fail("tenant_suspended", user.id);
     if (user.mustChangePassword && user.tempPasswordExpiresAt && user.tempPasswordExpiresAt < new Date()) {
       await this.prisma.loginEvent.create({ data: { email, userId: user.id, console: consoleLogin, success: false, reason: "temp_expired", ip, userAgent } });
       throw new UnauthorizedException(user.isPlatform ? "This temporary password has expired. Issue a new one from the server with: pnpm owner:reset-password" : "This temporary password has expired. Ask your administrator for a new one.");

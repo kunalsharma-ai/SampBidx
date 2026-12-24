@@ -1,3 +1,4 @@
+import { closedTenantIds, organisationProblem } from "../common/organisation";
 import { recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -6,8 +7,8 @@ import { join } from "path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import {
-  BID_CATEGORIES, DOCUMENT_TYPES, PDF_THEMES, canTransition, clientFacingQuote, countryByCode, effectiveAccess, nextOccurrence, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
-  resolveSignature, termsCategoriesFor, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout, type WorkspaceGrants,
+  BID_CATEGORIES, DOCUMENT_TYPES, PDF_THEMES, canTransition, clientFacingQuote, countryByCode, nextOccurrence, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
+  resolveSignature, termsCategoriesFor, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
@@ -42,13 +43,8 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   async actingUser(userId: string): Promise<AuthUser | null> {
     const u = await this.prisma.user.findUnique({ where: { id: userId }, include: { tenant: { include: { plan: true } }, workspace: true } });
     if (!u || u.status !== "ACTIVE" || !u.tenant || u.isPlatform) return null;
-    const t = u.tenant;
-    const now = new Date();
-    if (t.status === "SUSPENDED" || t.status === "INACTIVE" || (t.validUntil && t.validUntil < now)) return null;
-    const level = u.tenantRole === "SUPER_ADMIN" ? "super" : u.workspace && !u.workspace.archivedAt ? (u.workspace.type === "MANAGER" ? "manager" : "executive") : null;
-    if (!level) return null;
-    const access = effectiveAccess(await this.catalog.features(), this.catalog.allocation(t), level === "super" ? null : { level, grants: (u.workspace?.grants ?? {}) as unknown as WorkspaceGrants });
-    return { id: u.id, email: u.email, name: u.name, tenantId: u.tenantId, isPlatform: false, platformRole: null, level, workspaceId: u.workspaceId, access, sessionId: "background", stage: "FULL" };
+    if (organisationProblem(u.tenant)) return null;
+    return this.catalog.principal(u, { id: "background", stage: "FULL" });
   }
 
   /** The approved, unchanged, client-facing snapshot. Both e-mail and PDF are rendered from this. */
@@ -271,7 +267,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
 
   /** Every minute: sends due scheduled e-mails after revalidation. Changed or unapproved quotations are blocked, never sent. */
   async runDue(now = new Date()) {
-    const due = await this.prisma.scheduledSend.findMany({ where: { status: "SCHEDULED", sendAt: { lte: now } }, take: 50, orderBy: { sendAt: "asc" } });
+    const due = await this.prisma.scheduledSend.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "SCHEDULED", sendAt: { lte: now } }, take: 50, orderBy: { sendAt: "asc" } });
     for (const j of due) {
       const claimed = await this.prisma.scheduledSend.updateMany({ where: { id: j.id, status: "SCHEDULED" }, data: { status: "SENDING", attempts: { increment: 1 } } });
       if (!claimed.count) continue;

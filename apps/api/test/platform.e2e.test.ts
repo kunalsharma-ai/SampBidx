@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { CONSOLE_EMAIL, agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
+import { CONSOLE_EMAIL, agent, makeApp, resetDb, setupConsole, signIn, giveTeam } from "./helpers";
 
 const OWNER = CONSOLE_EMAIL;
 let app: INestApplication;
@@ -84,7 +84,7 @@ describe("Console Admin: features, plans and clients", () => {
     const r = await owner.post("/console/plans").send({
       name: "Growth", price: "499.00", currency: "USD", billingCycle: "MONTHLY",
       features: ["dashboard", "rfqs", "rfq_assignment", "bids", "approvals", "clients", "vendors", "view_selling", "view_costs", "view_margins", "users", "team_performance", "audit", "branding"],
-      limits: { managerWorkspaces: 1, executiveWorkspaces: 2, users: 5, storageGb: 10 },
+      limits: { users: 5, storageGb: 10 },
     });
     expect(r.status).toBe(201);
     planId = r.body.id;
@@ -116,42 +116,42 @@ describe("Console Admin: features, plans and clients", () => {
   });
 });
 
-describe("Super Workspace: capacity and feature distribution", () => {
-  it("creates workspaces only within the plan's capacity", async () => {
-    const m = await superA.post("/workspace/workspaces").send({ type: "MANAGER", name: "Bidding Leads" });
+describe("Super Admin: teams, people and access", () => {
+  it("creates as many teams as the organisation wants", async () => {
+    const m = await superA.post("/org/teams").send({ name: "Bidding Leads" });
     expect(m.status).toBe(201);
     managerWs = m.body.id;
-    expect((await superA.post("/workspace/workspaces").send({ type: "MANAGER", name: "Second" })).status).toBe(403);
-    const e = await superA.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Bid Desk", parentId: managerWs });
+    expect((await superA.post("/org/teams").send({ name: "Second" })).status).toBe(201);
+    const e = await superA.post("/org/teams").send({ name: "Bid Desk", parentId: managerWs });
     expect(e.status).toBe(201);
     execWs = e.body.id;
-    const cap = await superA.get("/workspace/capacity");
-    expect(cap.body.remaining).toMatchObject({ managerWorkspaces: 0, executiveWorkspaces: 1 });
+    const cap = await superA.get("/org/capacity");
+    expect(cap.body.seats).toMatchObject({ capacity: 5, active: 1, available: 4 });
   });
 
-  it("cannot give features outside the plan or the workspace level", async () => {
-    const r = await superA.patch(`/workspace/workspaces/${execWs}`).send({ grants: { users: { level: "full", visibility: "visible" }, reports: { level: "view", visibility: "visible" } } });
+  it("cannot give features outside the plan or the role", async () => {
+    const r = await superA.put("/org/role-access/member").send({ access: { users: { level: "full", visibility: "visible" }, reports: { level: "view", visibility: "visible" } } });
     expect(r.status).toBe(400);
     expect(r.body.problems.join("|")).toMatch(/cannot be given/);
     expect(r.body.problems.join("|")).toMatch(/not in your plan/);
   });
 
   it("creates people in workspaces with temporary passwords", async () => {
-    const m = await superA.post("/workspace/users").send({ name: "Maya Manager", email: "maya@acme.test", workspaceId: managerWs });
+    const m = await superA.post("/org/users").send({ name: "Maya Manager", email: "maya@acme.test", workspaceId: managerWs, role: "ADMIN" });
     expect(m.status).toBe(201);
     managerUserId = m.body.id;
-    const e = await superA.post("/workspace/users").send({ name: "Eli Exec", email: "eli@acme.test", workspaceId: execWs });
+    const e = await superA.post("/org/users").send({ name: "Eli Exec", email: "eli@acme.test", workspaceId: execWs, role: "MEMBER" });
     execUserId = e.body.id;
     manager = await signIn(app, "maya@acme.test", m.body.temporaryPassword);
     exec = await signIn(app, "eli@acme.test", e.body.temporaryPassword);
-    expect((await manager.get("/auth/me")).body.level).toBe("manager");
-    expect((await exec.get("/auth/me")).body.level).toBe("executive");
+    expect((await manager.get("/auth/me")).body.level).toBe("admin");
+    expect((await exec.get("/auth/me")).body.level).toBe("member");
   });
 
   it("enforces the user limit", async () => {
-    await superA.post("/workspace/users").send({ name: "Fourth Person", email: "p4@acme.test", workspaceId: execWs });
-    expect((await superA.post("/workspace/users").send({ name: "Fifth Person", email: "p5@acme.test", workspaceId: execWs })).status).toBe(201);
-    const r = await superA.post("/workspace/users").send({ name: "Sixth Person", email: "p6@acme.test", workspaceId: execWs });
+    await superA.post("/org/users").send({ name: "Fourth Person", email: "p4@acme.test", workspaceId: execWs, role: "MEMBER" });
+    expect((await superA.post("/org/users").send({ name: "Fifth Person", email: "p5@acme.test", workspaceId: execWs, role: "SUPER_ADMIN" })).status).toBe(201);
+    const r = await superA.post("/org/users").send({ name: "Sixth Person", email: "p6@acme.test", workspaceId: execWs, role: "MEMBER" });
     expect(r.status).toBe(403);
   });
 });
@@ -163,8 +163,8 @@ describe("Bidding flow with permissions, isolation and approvals", () => {
 
   it("executives cannot reach management features through the API", async () => {
     expect((await exec.get("/bids/approvals/pending")).status).toBe(403);
-    expect((await exec.get("/workspace/users")).status).toBe(403);
-    expect((await exec.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "x" })).status).toBe(403);
+    expect((await exec.get("/org/users")).status).toBe(403);
+    expect((await exec.post("/org/teams").send({ name: "x" })).status).toBe(403);
   });
 
   it("manager creates a client and an RFQ with extraction, then assigns it", async () => {
@@ -212,8 +212,7 @@ describe("Bidding flow with permissions, isolation and approvals", () => {
     expect((await exec.put(`/bids/${bidId}/pricing`).send({ lines })).status).toBe(403);
     // Managers do not see costs until the Super Workspace grants it
     expect((await manager.put(`/bids/${bidId}/pricing`).send({ lines })).status).toBe(403);
-    const ws = (await superA.get("/workspace/workspaces")).body.find((w: { id: string }) => w.id === managerWs);
-    expect((await superA.patch(`/workspace/workspaces/${managerWs}`).send({ grants: { ...ws.grants, view_costs: { level: "view", visibility: "visible" } } })).status).toBe(200);
+    expect((await giveTeam(superA, managerWs, { view_costs: "view" })).status).toBe(200);
     const m = await manager.put(`/bids/${bidId}/pricing`).send({ lines, taxes: [{ label: "VAT", rate: 20 }] });
     expect(m.status).toBe(200);
     expect(m.body.internal.totalCost).toBe("1200.00");
@@ -256,7 +255,7 @@ describe("Bidding flow with permissions, isolation and approvals", () => {
   it("dashboards show real numbers per level", async () => {
     const s = (await superA.get("/dashboard")).body;
     expect(s.bids.total).toBe(1);
-    expect(s.capacity.managerWorkspaces).toEqual({ allocated: 1, used: 1 });
+    expect(s.capacity).toMatchObject({ capacity: 5, active: 5, available: 0 });
     const m = (await manager.get("/dashboard")).body;
     expect(m.teamWorkload.map((t: { name: string }) => t.name)).toContain("Eli Exec");
     const e = (await exec.get("/dashboard")).body;
@@ -275,12 +274,10 @@ describe("Inheritance: switching things off higher up", () => {
   });
 
   it("super workspace locking a feature blocks the executive", async () => {
-    const ws = (await superA.get("/workspace/workspaces")).body.find((w: { id: string }) => w.id === execWs);
-    const grants = { ...ws.grants, bids: { level: "edit", visibility: "locked" } };
-    expect((await superA.patch(`/workspace/workspaces/${execWs}`).send({ grants })).status).toBe(200);
+    expect((await giveTeam(superA, execWs, { bids: { level: "edit", visibility: "locked" } })).status).toBe(200);
     const r = await exec.get("/bids");
     expect(r.status).toBe(403);
-    expect(r.body.message).toMatch(/Locked by your Super Workspace/);
+    expect(r.body.message).toMatch(/Locked by your organisation/);
   });
 
   it("suspending a client signs everyone out", async () => {
@@ -296,7 +293,7 @@ describe("Security basics", () => {
     const r = await a.post("/auth/login").send({ email: "maya@acme.test", password: "N3w!Secure-Pass" });
     expect(r.status).toBe(401);
     expect(r.body.message).toMatch(/Too many failed attempts/);
-    expect((await superA.post(`/workspace/users/${managerUserId}/unlock`).send({})).status).toBe(201);
+    expect((await superA.post(`/org/users/${managerUserId}/unlock`).send({})).status).toBe(201);
   });
 
   it("audit records cannot be changed or deleted", async () => {

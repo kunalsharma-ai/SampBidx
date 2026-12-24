@@ -1,14 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import type { EmailPolicy } from "@prisma/client";
-import { effectiveEmailMode, emailFeatures, type EmailFeatureFlags, type EmailMode, type UserEmailOverride } from "@sampbidx/core";
+import { levelOfRole, effectiveEmailMode, emailFeatures, type EmailFeatureFlags, type EmailMode, type UserEmailOverride } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 
-export type MailLevel = "super" | "manager" | "executive";
+export type MailLevel = "super" | "admin" | "member";
 
 /** Console Admin rules for e-mail across every client (SystemState.settings.email). */
 export interface PlatformEmailSettings {
-  /** Lets Super Workspaces allow their people to connect their own mail servers */
+  /** Lets Super Admins allow their people to connect their own mail servers */
   personalSmtpAllowed: boolean;
   /** Account e-mails of a client fall back to the platform connection when the client's own SMTP is not available */
   tenantPlatformFallback: boolean;
@@ -69,8 +69,8 @@ export class MailPolicyService {
   async actor(userId: string): Promise<MailActor | null> {
     const u = await this.prisma.user.findUnique({ where: { id: userId }, include: { workspace: true } });
     if (!u || !u.tenantId) return null;
-    const level: MailLevel = u.tenantRole === "SUPER_ADMIN" ? "super" : u.workspace?.type === "EXECUTIVE" ? "executive" : "manager";
-    return { id: u.id, tenantId: u.tenantId, level, workspaceId: u.workspaceId, parentWorkspaceId: u.workspace?.parentId ?? null, name: u.name, email: u.email };
+    const level: MailLevel = levelOfRole(u.role ?? "MEMBER");
+    return { id: u.id, tenantId: u.tenantId, level, workspaceId: u.workspace && !u.workspace.archivedAt ? u.workspaceId : null, parentWorkspaceId: u.workspace && !u.workspace.archivedAt ? u.workspace.parentId : null, name: u.name, email: u.email };
   }
 
   override(p: EmailPolicy, userId: string): UserEmailOverride | null {
@@ -80,18 +80,18 @@ export class MailPolicyService {
   async effective(a: MailActor): Promise<EffectiveMailPolicy> {
     const [p, entitled, platform] = await Promise.all([this.policy(a.tenantId), this.personalEntitled(a.tenantId), this.platform()]);
     const o = a.level === "super" ? null : this.override(p, a.id);
-    const mode = effectiveEmailMode({ level: a.level, policyMode: a.level === "executive" ? p.executiveMode : p.managerMode, override: o, personalAllowedByPlatform: entitled });
+    const mode = effectiveEmailMode({ level: a.level, policyMode: a.level === "member" ? p.memberMode : p.adminMode, override: o, personalAllowedByPlatform: entitled });
     const wsO = a.workspaceId ? ((p.workspaceOverrides ?? {}) as Record<string, { suspended?: boolean }>)[a.workspaceId] : undefined;
     let suspended: string | null = null;
     if (p.suspended && (!p.suspendedUntil || p.suspendedUntil > new Date())) suspended = p.suspendReason || "Your organisation has paused e-mail sending";
-    else if (o?.suspended) suspended = "Your Super Workspace administrator has paused e-mail sending for you";
-    else if (wsO?.suspended) suspended = "Your Super Workspace administrator has paused e-mail sending for this workspace";
+    else if (o?.suspended) suspended = "A Super Admin has paused e-mail sending for you";
+    else if (wsO?.suspended) suspended = "A Super Admin has paused e-mail sending for your team";
     const daily = platform.maxDailyPerTenant > 0 ? (p.dailyLimit > 0 ? Math.min(p.dailyLimit, platform.maxDailyPerTenant) : platform.maxDailyPerTenant) : p.dailyLimit;
     return {
       level: a.level, mode, personalEntitled: entitled,
       canConfigurePersonal: a.level !== "super" && mode !== "ORG_ONLY",
-      canEditPersonal: a.level !== "super" && mode !== "ORG_ONLY" && (a.level === "executive" ? p.executiveCanEdit : p.managerCanEdit),
-      canDeletePersonal: a.level !== "super" && mode !== "ORG_ONLY" && (a.level === "executive" ? p.executiveCanDelete : p.managerCanDelete),
+      canEditPersonal: a.level !== "super" && mode !== "ORG_ONLY" && (a.level === "member" ? p.memberCanEdit : p.adminCanEdit),
+      canDeletePersonal: a.level !== "super" && mode !== "ORG_ONLY" && (a.level === "member" ? p.memberCanDelete : p.adminCanDelete),
       showOrgDetails: a.level === "super" || p.showOrgDetails,
       features: emailFeatures(p.features, a.level),
       suspended,

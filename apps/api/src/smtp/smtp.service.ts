@@ -1,3 +1,4 @@
+import { isClosed } from "../common/organisation";
 import { HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import nodemailer from "nodemailer";
@@ -144,7 +145,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * The connections a message may go through, best first. Applies the Super Workspace policy at the moment of sending,
+   * The connections a message may go through, best first. Applies the Super Admin policy at the moment of sending,
    * so a permission that was taken away stops personal connections at once.
    */
   async resolve(tenantId: string | null, userId: string | null, meta: Pick<SendMeta, "configId" | "source" | "platform" | "kind"> = {}): Promise<{ chain: SmtpConfig[]; source: "ORG" | "PERSONAL" | "PLATFORM"; actor: MailActor | null }> {
@@ -212,6 +213,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   /** Null when the message may be sent now; otherwise why not, and when it could be. */
   async quotaProblem(tenantId: string, actor: MailActor | null, recipients: number, kind: string): Promise<{ message: string; retryAt: Date } | null> {
     if (EXEMPT_KINDS.has(kind)) return null;
+    // Waiting mail of a closed organisation stays in the queue and goes out when the organisation is open again.
+    if (isClosed((await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { status: true } }))?.status)) return { message: "Your organisation is not active", retryAt: new Date(Date.now() + 3600_000) };
     const p = await this.policies.policy(tenantId);
     const now = new Date();
     const tomorrow = new Date(dayStart(now).getTime() + 86400_000);
@@ -434,7 +437,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     const n = await this.notifier();
     if (!n) return;
     const to = cfg.scope === "USER" && cfg.ownerUserId ? [cfg.ownerUserId] : await n.superAdmins(cfg.tenantId);
-    await n.send(to, { category: "smtp_failure", type: "smtp.failure", params: { error: `${cfg.name}: ${error}` }, link: cfg.scope === "USER" ? undefined : "/super/email/connections", tenantId: cfg.tenantId }).catch(() => undefined);
+    await n.send(to, { category: "smtp_failure", type: "smtp.failure", params: { error: `${cfg.name}: ${error}` }, link: cfg.scope === "USER" ? undefined : "/email/connections", tenantId: cfg.tenantId }).catch(() => undefined);
   }
 
   /** Images pasted into the editor point at /api/files/<id>; e-mail clients need them embedded (cid). */

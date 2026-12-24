@@ -13,9 +13,9 @@ const webOrigin = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
 /**
  * Account e-mails: sign-in codes, password reset links, verification, invitations, welcome, activation, security alerts.
  * They go through the same mail service as everything else:
- *  - for someone in an organisation: the organisation's SMTP chosen by its Super Workspace (workspace connection first),
+ *  - for someone in an organisation: the organisation's SMTP chosen by its Super Admins (team connection first),
  *    then the platform connection when the Console allows that fallback;
- *  - for the Console and new workspace requests: the platform connection the Console set up, then SYSTEM_SMTP_* from the server.
+ *  - for the Console and requests for new organisations: the platform connection the Console set up, then SYSTEM_SMTP_* from the server.
  * Bodies with codes or links are stored encrypted until delivered and are never shown in any history.
  */
 @Injectable()

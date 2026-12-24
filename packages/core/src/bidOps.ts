@@ -14,13 +14,13 @@ export const RFQ_STAGES = [
 export type RfqStage = (typeof RFQ_STAGES)[number];
 
 export const RFQ_STAGE_LABELS: Record<RfqStage, string> = {
-  RECEIVED: "RFQ received", REGISTERED: "RFQ registered", INITIAL_REVIEW: "Under initial review", UNASSIGNED: "Unassigned", ASSIGNED: "Assigned to executive",
+  RECEIVED: "RFQ received", REGISTERED: "RFQ registered", INITIAL_REVIEW: "Under initial review", UNASSIGNED: "Unassigned", ASSIGNED: "Assigned",
   REQUIREMENT_ANALYSIS: "Requirement analysis", VENDOR_COORDINATION: "Vendor coordination", AWAITING_VENDOR: "Awaiting vendor quotation", COSTING: "Costing preparation",
-  QUOTATION_PREP: "Quotation preparation", AWAITING_APPROVAL: "Awaiting manager approval", APPROVED: "Approved for submission", SUBMITTED: "Bid submitted",
+  QUOTATION_PREP: "Quotation preparation", AWAITING_APPROVAL: "Awaiting approval", APPROVED: "Approved for submission", SUBMITTED: "Bid submitted",
   AWAITING_CLIENT: "Awaiting client response", NEGOTIATION: "Negotiation", WON: "Won", LOST: "Lost", CANCELLED: "Cancelled", NO_BID: "No bid", ON_HOLD: "On hold",
 };
 
-/** Stages a Super Workspace may switch off. The others carry approval, submission or outcome rules and always exist. */
+/** Stages a Super Admin may switch off. The others carry approval, submission or outcome rules and always exist. */
 export const OPTIONAL_STAGES: RfqStage[] = ["INITIAL_REVIEW", "VENDOR_COORDINATION", "AWAITING_VENDOR", "COSTING", "NEGOTIATION", "ON_HOLD"];
 /** Reached only through the bid itself (submit, approve, record the submission, record the outcome), never by picking a stage. */
 export const BID_DRIVEN_STAGES: RfqStage[] = ["AWAITING_APPROVAL", "APPROVED", "SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST"];
@@ -206,20 +206,20 @@ export function balanceRfqs(people: PersonLoad[], rfqs: { id: string; priority: 
 
 // ------------------------------------------------------------------ Approval policy
 export interface ApprovalPolicy {
-  /** ALWAYS: every quotation waits for a manager. OVER_LIMIT: quotations up to autoApproveUpTo with no commercial exceptions are approved by the policy. */
+  /** ALWAYS: every quotation waits for an approver. OVER_LIMIT: quotations up to autoApproveUpTo with no commercial exceptions are approved by the policy. */
   mode: "ALWAYS" | "OVER_LIMIT";
   autoApproveUpTo: number | null;
-  /** Above this, only a Super Workspace administrator can approve. Null: managers approve any value. */
-  managerLimit: number | null;
+  /** Above this, only a Super Admin can approve. Null: Admins approve any value. */
+  adminLimit: number | null;
   requireCostSheet: boolean;
 }
-export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = { mode: "ALWAYS", autoApproveUpTo: null, managerLimit: null, requireCostSheet: false };
+export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = { mode: "ALWAYS", autoApproveUpTo: null, adminLimit: null, requireCostSheet: false };
 
 /** valueBase is the quotation total in the organisation's reporting currency, or null when no exchange rate is stored. Unknown always means a person decides, at the higher level. */
-export function approvalRoute(p: ApprovalPolicy, valueBase: number | null, hasExceptions: boolean): { auto: boolean; level: "MANAGER" | "SUPER"; reason: string } {
-  if (p.managerLimit !== null && (valueBase === null || valueBase > p.managerLimit)) return { auto: false, level: "SUPER", reason: valueBase === null ? "No exchange rate to compare with the manager limit" : "Above the manager approval limit" };
-  if (p.mode === "OVER_LIMIT" && p.autoApproveUpTo !== null && valueBase !== null && valueBase <= p.autoApproveUpTo && !hasExceptions) return { auto: true, level: "MANAGER", reason: "Within the automatic approval limit, no commercial exceptions" };
-  return { auto: false, level: "MANAGER", reason: hasExceptions ? "Has commercial exceptions" : "Needs manager approval" };
+export function approvalRoute(p: ApprovalPolicy, valueBase: number | null, hasExceptions: boolean): { auto: boolean; level: "ADMIN" | "SUPER"; reason: string } {
+  if (p.adminLimit !== null && (valueBase === null || valueBase > p.adminLimit)) return { auto: false, level: "SUPER", reason: valueBase === null ? "No exchange rate to compare with the Admin limit" : "Above the Admin approval limit" };
+  if (p.mode === "OVER_LIMIT" && p.autoApproveUpTo !== null && valueBase !== null && valueBase <= p.autoApproveUpTo && !hasExceptions) return { auto: true, level: "ADMIN", reason: "Within the automatic approval limit, no commercial exceptions" };
+  return { auto: false, level: "ADMIN", reason: hasExceptions ? "Has commercial exceptions" : "Needs approval" };
 }
 
 // ------------------------------------------------------------------ Project costing

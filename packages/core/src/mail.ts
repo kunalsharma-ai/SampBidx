@@ -1,6 +1,6 @@
 /**
  * Universal e-mail: SMTP provider presets, e-mail templates with {{placeholders}},
- * the Super Workspace e-mail policy and SMTP error classification.
+ * the organisation e-mail policy and SMTP error classification.
  * Pure functions only; the API and the web app share them.
  */
 
@@ -71,7 +71,7 @@ export const MAX_SEND_ATTEMPTS = RETRY_BACKOFF_MINUTES.length + 1;
 export type EmailMode = "ORG_ONLY" | "PERSONAL" | "CHOOSE";
 export const EMAIL_MODES: EmailMode[] = ["ORG_ONLY", "PERSONAL", "CHOOSE"];
 export const EMAIL_MODE_LABEL: Record<EmailMode, string> = {
-  ORG_ONLY: "Super Workspace SMTP only",
+  ORG_ONLY: "Organisation SMTP only",
   PERSONAL: "Own SMTP (organisation SMTP as backup)",
   CHOOSE: "Choose between organisation and own SMTP",
 };
@@ -80,11 +80,11 @@ export const EMAIL_FEATURE_KEYS: (keyof EmailFeatureFlags)[] = ["compose", "sche
 export const EMAIL_FEATURE_LABEL: Record<keyof EmailFeatureFlags, string> = {
   compose: "Send e-mail from SampBidX", schedule: "Schedule e-mail", attachments: "Attach files", templates: "Create own templates", history: "See e-mail history",
 };
-export const DEFAULT_EMAIL_FEATURES: Record<"manager" | "executive", EmailFeatureFlags> = {
-  manager: { compose: true, schedule: true, attachments: true, templates: true, history: true },
-  executive: { compose: true, schedule: true, attachments: true, templates: false, history: true },
+export const DEFAULT_EMAIL_FEATURES: Record<"admin" | "member", EmailFeatureFlags> = {
+  admin: { compose: true, schedule: true, attachments: true, templates: true, history: true },
+  member: { compose: true, schedule: true, attachments: true, templates: false, history: true },
 };
-export function emailFeatures(stored: unknown, level: "super" | "manager" | "executive"): EmailFeatureFlags {
+export function emailFeatures(stored: unknown, level: "super" | "admin" | "member"): EmailFeatureFlags {
   if (level === "super") return { compose: true, schedule: true, attachments: true, templates: true, history: true };
   const s = ((stored ?? {}) as Record<string, Partial<EmailFeatureFlags>>)[level] ?? {};
   const d = DEFAULT_EMAIL_FEATURES[level];
@@ -97,9 +97,9 @@ export interface UserEmailOverride { mode?: "INHERIT" | EmailMode; suspended?: b
 
 /**
  * The SMTP mode that applies to one person. The platform switch and the plan come first:
- * without them nobody below the Super Workspace can use their own SMTP.
+ * without them no Admin or Member can use their own SMTP.
  */
-export function effectiveEmailMode(o: { level: "super" | "manager" | "executive"; policyMode: string; override?: UserEmailOverride | null; personalAllowedByPlatform: boolean }): EmailMode {
+export function effectiveEmailMode(o: { level: "super" | "admin" | "member"; policyMode: string; override?: UserEmailOverride | null; personalAllowedByPlatform: boolean }): EmailMode {
   if (o.level === "super") return "ORG_ONLY";
   if (!o.personalAllowedByPlatform) return "ORG_ONLY";
   const m = o.override?.mode && o.override.mode !== "INHERIT" ? o.override.mode : o.policyMode;
@@ -128,7 +128,7 @@ export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[]
   { key: "rfq_title", label: "RFQ title", sample: "Consumer panel study, 5 countries" },
   { key: "rfq_status", label: "RFQ status", sample: "In progress" },
   { key: "client_name", label: "Client name", sample: "Orbit Foods" },
-  { key: "assigned_manager", label: "Assigned Bid Manager", sample: "Mona Shah" },
+  { key: "assigned_manager", label: "Assigned Admin", sample: "Mona Shah" },
   { key: "assigned_by", label: "Assigned by", sample: "Rita Admin" },
   { key: "deadline", label: "Deadline", sample: "24 Dec 2026, 17:00" },
   { key: "decision", label: "Approval decision", sample: "Approved" },
@@ -140,7 +140,7 @@ export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[]
   { key: "reset_password_url", label: "Password reset link", sample: "https://app.example.com/reset-password?token=…" },
   { key: "verification_code", label: "One-time code", sample: "482913" },
   { key: "expiry_minutes", label: "Code or link lifetime in minutes", sample: "10" },
-  { key: "invitation_url", label: "Invitation link", sample: "https://app.example.com/signup/manager?code=…" },
+  { key: "invitation_url", label: "Invitation link", sample: "https://app.example.com/signup?code=…" },
   { key: "invitation_code", label: "Invitation code", sample: "SBX-7KQ2-M9TD-XA4P" },
   { key: "inviter_name", label: "Who sent the invitation", sample: "Rita Admin" },
   { key: "expires_on", label: "Expiry date", sample: "31 Dec 2026" },
@@ -208,7 +208,7 @@ export const DEFAULT_MAIL_TEMPLATES: DefaultMailTemplate[] = [
   { key: "FORGOT_PASSWORD", category: "ACCOUNT", name: "Forgot password", description: "Password reset link and code.", subject: "Reset your SampBidX password", html: `<p>Hello {{user_name}},</p><p>We received a request to reset the password of your SampBidX account. Enter this code on the reset page:</p>${codeBox("{{verification_code}}")}<p>Or use the button below to choose a new password straight away.</p>${btn("{{reset_password_url}}", "Reset my password")}<p style="color:#64748b;font-size:13px">The link and the code work once and expire in {{expiry_minutes}} minutes. If you did not ask for this, ignore this e-mail: your password stays the same.</p>` },
   { key: "PASSWORD_CHANGED", category: "ACCOUNT", name: "Password reset confirmation", description: "Confirms that the password was changed.", subject: "Your SampBidX password was changed", html: `<p>Hello {{user_name}},</p><p>The password of your SampBidX account was changed on {{sign_in_time}} and every signed-in device was signed out.</p><p><b>If this was not you</b>, reset your password straight away and contact your administrator.</p>${btn("{{login_url}}", "Go to SampBidX")}` },
   { key: "INVITATION", category: "ACCOUNT", name: "New employee invitation", description: "Invitation to join a workspace.", subject: "{{inviter_name}} invited you to {{company_name}} on SampBidX", html: `<p>Hello,</p><p>{{inviter_name}} invited you to join <b>{{company_name}}</b> on SampBidX.</p>${btn("{{invitation_url}}", "Create my account")}<p>Invitation code: <b>{{invitation_code}}</b></p><p style="color:#64748b;font-size:13px">The invitation expires on {{expires_on}}.</p>` },
-  { key: "ACCOUNT_ACTIVATED", category: "ACCOUNT", name: "Account activation", description: "Sent when a workspace request is approved.", subject: "Your SampBidX workspace is ready", html: `<p>Hello {{user_name}},</p><p>Your SampBidX Super Workspace for <b>{{company_name}}</b> has been approved.</p>${btn("{{login_url}}", "Sign in")}<p>{{message}}</p>` },
+  { key: "ACCOUNT_ACTIVATED", category: "ACCOUNT", name: "Account activation", description: "Sent when a workspace request is approved.", subject: "Your SampBidX account is ready", html: `<p>Hello {{user_name}},</p><p>Your SampBidX organisation account for <b>{{company_name}}</b> has been approved.</p>${btn("{{login_url}}", "Sign in")}<p>{{message}}</p>` },
   { key: "LOGIN_ALERT", category: "ACCOUNT", name: "Login security notification", description: "Sent when an account signs in from a new device or network.", subject: "New sign-in to your SampBidX account", html: `<p>Hello {{user_name}},</p><p>Your SampBidX account just signed in from a device or network we have not seen before.</p><table style="font-size:14px;color:#334155"><tr><td style="padding:2px 12px 2px 0">When</td><td><b>{{sign_in_time}}</b></td></tr><tr><td style="padding:2px 12px 2px 0">Network</td><td><b>{{ip_address}}</b></td></tr><tr><td style="padding:2px 12px 2px 0">Device</td><td><b>{{device}}</b></td></tr></table><p>If this was you, there is nothing to do. <b>If not</b>, reset your password now.</p>${btn("{{reset_password_url}}", "Secure my account")}` },
   { key: "BID_ASSIGNMENT", category: "BIDDING", name: "Bid assignment", description: "A bid was assigned to someone.", subject: "Bid {{bid_id}} assigned to you: {{bid_title}}", html: `<p>Hello {{user_name}},</p><p>{{assigned_by}} assigned bid <b>{{bid_id}}</b> ({{bid_title}}) for {{client_name}} to you.</p><p>Deadline: <b>{{deadline}}</b></p>${btn("{{link}}", "Open the bid")}` },
   { key: "NEW_RFQ", category: "RFQ", name: "New RFQ received", description: "A new RFQ arrived.", subject: "New RFQ {{rfq_id}}: {{rfq_title}}", html: `<p>Hello {{user_name}},</p><p>A new RFQ <b>{{rfq_title}}</b> ({{rfq_id}}) arrived from {{client_name}}.</p><p>Deadline: <b>{{deadline}}</b></p>${btn("{{link}}", "Open the RFQ")}` },

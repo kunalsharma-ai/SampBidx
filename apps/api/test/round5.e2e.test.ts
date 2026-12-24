@@ -35,15 +35,15 @@ beforeAll(async () => {
   app = r.app;
   owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Five Co", slug: "five-co", planId: plan.id, admin: { name: "Fia Admin", email: "fia@r5.example" } })).body;
   tenantId = c.client.id;
   sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
   supId = (await sup.get("/auth/me")).body.id;
-  await sup.put("/workspace/settings").send({ settings: { defaultCurrency: "USD" } });
-  const m = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Ops" })).body;
-  const e = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk", parentId: m.id })).body;
-  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId: ws })).body; return signIn(app, u.username, u.temporaryPassword); };
+  await sup.put("/org/settings").send({ settings: { defaultCurrency: "USD" } });
+  const m = (await sup.post("/org/teams").send({ name: "Ops" })).body;
+  const e = (await sup.post("/org/teams").send({ name: "Desk", parentId: m.id })).body;
+  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id].includes(ws) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, u.temporaryPassword); };
   mgr = await mk("Mona Manager", "mona@r5.example", m.id);
   ex = await mk("Eddie Exec", "eddie@r5.example", e.id);
   clientId = (await mgr.post("/companies").send({ type: "CLIENT", name: "Orbit Foods", currency: "USD", contacts: [{ name: "Omar Ruiz", email: "omar@orbit.example", isPrimary: true }] })).body.id;
@@ -120,11 +120,11 @@ describe("Escalation rules and quiet hours", () => {
   });
   it("keeps quiet-hours notifications silent and stores the person's settings", async () => {
     const me = (await mgr.get("/auth/me")).body;
-    const res = await mgr.put("/auth/preferences").send({ ...me.preferences, notifications: { ...me.preferences.notifications, quiet: { enabled: true, start: "00:00", end: "23:59", timeZone: "Asia/Kolkata", allowUrgent: true } }, dashboard: { manager: { order: ["kpis", "trend"], hidden: ["feed"] } } });
+    const res = await mgr.put("/auth/preferences").send({ ...me.preferences, notifications: { ...me.preferences.notifications, quiet: { enabled: true, start: "00:00", end: "23:59", timeZone: "Asia/Kolkata", allowUrgent: true } }, dashboard: { admin: { order: ["kpis", "trend"], hidden: ["feed"] } } });
     expect(res.status).toBe(200);
     const after = (await mgr.get("/auth/me")).body.preferences;
     expect(after.notifications.quiet.timeZone).toBe("Asia/Kolkata");
-    expect(after.dashboard.manager.hidden).toEqual(["feed"]);
+    expect(after.dashboard.admin.hidden).toEqual(["feed"]);
     const mgrId = (await mgr.get("/auth/me")).body.id;
     await app.get(NotifyService).send([mgrId], { category: "bid_status", type: "bid.status", params: { ref: "X", status: "won" }, tenantId });
     expect((await prisma.notification.findFirst({ where: { userId: mgrId, type: "bid.status" }, orderBy: { createdAt: "desc" } }))?.priority).toBe("normal");

@@ -32,15 +32,15 @@ describe("smtp errors and policy", () => {
     expect(classifySmtpError({ responseCode: 550, code: "EENVELOPE" })).toBe("permanent");
   });
   it("resolves the SMTP mode with the platform and person overrides", () => {
-    expect(effectiveEmailMode({ level: "manager", policyMode: "PERSONAL", personalAllowedByPlatform: true })).toBe("PERSONAL");
-    expect(effectiveEmailMode({ level: "manager", policyMode: "PERSONAL", personalAllowedByPlatform: false })).toBe("ORG_ONLY");
-    expect(effectiveEmailMode({ level: "executive", policyMode: "ORG_ONLY", override: { mode: "CHOOSE" }, personalAllowedByPlatform: true })).toBe("CHOOSE");
-    expect(effectiveEmailMode({ level: "executive", policyMode: "CHOOSE", override: { mode: "INHERIT" }, personalAllowedByPlatform: true })).toBe("CHOOSE");
+    expect(effectiveEmailMode({ level: "admin", policyMode: "PERSONAL", personalAllowedByPlatform: true })).toBe("PERSONAL");
+    expect(effectiveEmailMode({ level: "admin", policyMode: "PERSONAL", personalAllowedByPlatform: false })).toBe("ORG_ONLY");
+    expect(effectiveEmailMode({ level: "member", policyMode: "ORG_ONLY", override: { mode: "CHOOSE" }, personalAllowedByPlatform: true })).toBe("CHOOSE");
+    expect(effectiveEmailMode({ level: "member", policyMode: "CHOOSE", override: { mode: "INHERIT" }, personalAllowedByPlatform: true })).toBe("CHOOSE");
     expect(effectiveEmailMode({ level: "super", policyMode: "CHOOSE", personalAllowedByPlatform: true })).toBe("ORG_ONLY");
   });
   it("feature switches default per level", () => {
-    expect(emailFeatures({}, "executive").templates).toBe(false);
-    expect(emailFeatures({ manager: { schedule: false } }, "manager")).toMatchObject({ schedule: false, compose: true });
+    expect(emailFeatures({}, "member").templates).toBe(false);
+    expect(emailFeatures({ admin: { schedule: false } }, "admin")).toMatchObject({ schedule: false, compose: true });
   });
   it("attachments and addresses", () => {
     expect(attachmentAllowed("q.PDF")).toBe(true);

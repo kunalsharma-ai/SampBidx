@@ -1,3 +1,4 @@
+import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
@@ -52,7 +53,7 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   async autoRemind() {
     const soon = new Date(Date.now() + 24 * 3_600_000);
     const invites = await this.prisma.vendorInvite.findMany({
-      where: { status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT", deadline: { gt: new Date(), lt: soon } }, OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: new Date(Date.now() - 20 * 3_600_000) } }] },
+      where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT", deadline: { gt: new Date(), lt: soon } }, OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: new Date(Date.now() - 20 * 3_600_000) } }] },
       include: { vendorRfq: true },
     });
     for (const i of invites) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder").catch(() => false);

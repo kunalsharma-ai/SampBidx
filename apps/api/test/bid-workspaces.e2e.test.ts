@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import ExcelJS from "exceljs";
-import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
+import { agent, makeApp, resetDb, setupConsole, signIn, giveTeam } from "./helpers";
 import { OpsJobs } from "../src/ops/jobs";
 
 /** Bid Manager and Bid Executive workspaces: from a received RFQ to Won or Lost, with permissions, locks and isolation. */
@@ -29,14 +29,14 @@ beforeAll(async () => {
   const r = await makeApp(); app = r.app;
   const owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = ok(await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 3, executiveWorkspaces: 5, users: 30, storageGb: 5 }, features: feats }));
+  const plan = ok(await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 30, storageGb: 5 }, features: feats }));
   const c = ok(await owner.post("/console/clients").send({ name: "Ops Co", slug: "ops-co", planId: plan.id, admin: { name: "Sia Super", email: "sia@ops.example" } }));
   tenantId = c.client.id; sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  await sup.put("/workspace/settings").send({ settings: { defaultCurrency: "USD" } });
-  const m = ok(await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Bid Desk" }));
-  const e = ok(await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Exec Desk", parentId: m.id })); execWs = e.id;
-  const m2 = ok(await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Other Desk" }));
-  const mk = async (name: string, email: string, ws: string) => { const u = ok(await sup.post("/workspace/users").send({ name, email, workspaceId: ws })); return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
+  await sup.put("/org/settings").send({ settings: { defaultCurrency: "USD" } });
+  const m = ok(await sup.post("/org/teams").send({ name: "Bid Desk" }));
+  const e = ok(await sup.post("/org/teams").send({ name: "Exec Desk", parentId: m.id })); execWs = e.id;
+  const m2 = ok(await sup.post("/org/teams").send({ name: "Other Desk" }));
+  const mk = async (name: string, email: string, ws: string) => { const u = ok(await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id, m2.id].includes(ws) ? "ADMIN" : "MEMBER" })); return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
   const a = await mk("Mia Manager", "mia@ops.example", m.id); mgr = a.a; mgrId = a.id;
   const b = await mk("Eli Exec", "eli@ops.example", e.id); ex1 = b.a; ex1Id = b.id;
   const d = await mk("Ora Exec", "ora@ops.example", e.id); ex2 = d.a; ex2Id = d.id;
@@ -171,7 +171,7 @@ describe("Editing lock", () => {
     expect((await mgr.post(`/ops/rfqs/${x.rfqId}/lock/override`).send({})).status).toBe(400);
     ok(await mgr.post(`/ops/rfqs/${x.rfqId}/lock/override`).send({ reason: "Client waits" }));
     expect((await ex1.put(`/bids/${x.bidId}/pricing`).send(LINES("9"))).status).toBe(423);
-    expect(await prisma.auditLog.findFirst({ where: { action: "rfq.lock_taken_over", rfqId: x.rfqId } })).toMatchObject({ actorName: "Mia Manager", actorRole: "manager", before: { editor: "Eli Exec" }, details: { reason: "Client waits" } });
+    expect(await prisma.auditLog.findFirst({ where: { action: "rfq.lock_taken_over", rfqId: x.rfqId } })).toMatchObject({ actorName: "Mia Manager", actorRole: "admin", before: { editor: "Eli Exec" }, details: { reason: "Client waits" } });
     expect(await prisma.notification.count({ where: { userId: ex1Id, type: "rfq.lock_taken" } })).toBe(1);
   });
   it("frees itself when the editor disappears", async () => {
@@ -228,7 +228,7 @@ describe("From RFQ to Won", () => {
     expect((await ex1.post(`/bids/${bidId}/status`).send({ to: "quotation_sent" })).status).toBeGreaterThanOrEqual(400);
     ok(await ex1.post(`/bids/${bidId}/submit`).send({ note: "Please check" }));
     expect((await prisma.rfq.findUniqueOrThrow({ where: { id: rfqId } })).stage).toBe("AWAITING_APPROVAL");
-    const centre = ok(await mgr.get("/ops/approval-center"), 200); expect(centre.quotations.find((q: any) => q.id === bidId)).toMatchObject({ margin: "45", requestedBy: "Eli Exec", level: "MANAGER" });
+    const centre = ok(await mgr.get("/ops/approval-center"), 200); expect(centre.quotations.find((q: any) => q.id === bidId)).toMatchObject({ margin: "45", requestedBy: "Eli Exec", level: "ADMIN" });
     expect((await ex1.put(`/ops/bids/${bidId}/costing`).send({ items: [] })).status).toBe(409);
     ok(await mgr.post(`/bids/${bidId}/return`).send({ comment: "Add the translation cost" }));
     const t = ok(await ex1.get("/ops/tasks"), 200) as any; expect(t.find((x: any) => x.bidId === bidId)).toMatchObject({ kind: "RETURNED", action: "Add the translation cost" });
@@ -253,7 +253,7 @@ describe("From RFQ to Won", () => {
     ok(await ex1.post(`/ops/bids/${bidId}/submissions`).send({ method: "EMAIL", recipient: "omar@orbit.example" }));
     ok(await ex1.post(`/bids/${bidId}/status`).send({ to: "won", awardedValue: "10450" }));
     const w = ok(await mgr.get(`/ops/rfqs/${rfqId}/workspace`), 200); expect(w.stageLabel).toBe("Won"); expect(w.nextStages).toEqual([]);
-    expect([...w.stageHistory].reverse().map((h: any) => h.to)).toEqual(["RFQ received", "RFQ registered", "Under initial review", "Unassigned", "Assigned to executive", "Requirement analysis", "Vendor coordination", "Awaiting vendor quotation", "Quotation preparation", "Awaiting manager approval", "Quotation preparation", "Awaiting manager approval", "Approved for submission", "Bid submitted", "Awaiting client response", "Negotiation", "Quotation preparation", "Awaiting manager approval", "Approved for submission", "Bid submitted", "Won"]);
+    expect([...w.stageHistory].reverse().map((h: any) => h.to)).toEqual(["RFQ received", "RFQ registered", "Under initial review", "Unassigned", "Assigned", "Requirement analysis", "Vendor coordination", "Awaiting vendor quotation", "Quotation preparation", "Awaiting approval", "Quotation preparation", "Awaiting approval", "Approved for submission", "Bid submitted", "Awaiting client response", "Negotiation", "Quotation preparation", "Awaiting approval", "Approved for submission", "Bid submitted", "Won"]);
     expect((await mgr.post(`/ops/rfqs/${rfqId}/stage`).send({ to: "CANCELLED", note: "no" })).status).toBe(409);
   });
   it("records a lost bid and explains losses", async () => {
@@ -265,9 +265,9 @@ describe("From RFQ to Won", () => {
 });
 
 describe("Approval policy", () => {
-  const set = async (approval: object) => ok(await sup.put("/ops/settings").send({ approval: { mode: "ALWAYS", autoApproveUpTo: null, managerLimit: null, requireCostSheet: false, ...approval } }), 200);
+  const set = async (approval: object) => ok(await sup.put("/ops/settings").send({ approval: { mode: "ALWAYS", autoApproveUpTo: null, adminLimit: null, requireCostSheet: false, ...approval } }), 200);
   it("sends large quotations to the Super Workspace", async () => {
-    await set({ managerLimit: 5000 }); const x = await prepared("Large quotation"); ok(await ex1.post(`/bids/${x.bidId}/submit`).send({}));
+    await set({ adminLimit: 5000 }); const x = await prepared("Large quotation"); ok(await ex1.post(`/bids/${x.bidId}/submit`).send({}));
     expect((await mgr.post(`/bids/${x.bidId}/approve`).send({ acknowledgeWarnings: true })).status).toBe(403);
     ok(await sup.post(`/bids/${x.bidId}/approve`).send({ acknowledgeWarnings: true }));
   });
@@ -327,9 +327,9 @@ describe("Notes, follow-ups and files", () => {
 
 describe("Dashboards, lists and analytics", () => {
   it("shows numbers that equal the list behind each of them, for every role and filter", async () => {
-    for (const [who, name] of [[mgr, "manager"], [ex1, "executive"], [sup, "super"], [mgrB, "empty desk"]] as const) for (const q of ["period=this_month", "period=last_7_days&country=US", `period=all&executiveId=${ex1Id}`, "period=today&priority=HIGH,URGENT", "period=yesterday"]) {
+    for (const [who, name] of [[mgr, "admin"], [ex1, "member"], [sup, "super"], [mgrB, "empty desk"]] as const) for (const q of ["period=this_month", "period=last_7_days&country=US", `period=all&executiveId=${ex1Id}`, "period=today&priority=HIGH,URGENT", "period=yesterday"]) {
       const d = ok(await who.get(`/ops/dashboard?${q}`), 200);
-      for (const [k, m] of Object.entries(d.metrics as Record<string, { value: number; on: string }>)) { const mine = d.level === "executive" ? `&executiveId=${ex1Id}` : ""; const path = m.on === "rfq" ? "/ops/rfqs" : m.on === "bid" ? "/ops/submissions" : "/ops/follow-ups"; expect(ok(await who.get(`${path}?${q.replace(/&executiveId=[^&]+/, mine ? "" : "$&")}${mine}&metric=${k}`), 200).total, `${name} ${q} ${k}`).toBe(m.value); }
+      for (const [k, m] of Object.entries(d.metrics as Record<string, { value: number; on: string }>)) { const mine = d.level === "member" ? `&executiveId=${ex1Id}` : ""; const path = m.on === "rfq" ? "/ops/rfqs" : m.on === "bid" ? "/ops/submissions" : "/ops/follow-ups"; expect(ok(await who.get(`${path}?${q.replace(/&executiveId=[^&]+/, mine ? "" : "$&")}${mine}&metric=${k}`), 200).total, `${name} ${q} ${k}`).toBe(m.value); }
     }
     const d = ok(await mgr.get("/ops/dashboard?period=this_month"), 200); expect(d.winRate).toBe(50); expect(d.metrics.won.value).toBe(1); expect(d.wonValue.total).toBe("10450.00"); expect(d.team.find((p: any) => p.id === ex1Id)).toMatchObject({ won: 1, lost: 1, winRate: 50 });
   });
@@ -362,17 +362,17 @@ describe("Dashboards, lists and analytics", () => {
 
 describe("Permissions and sessions", () => {
   it("follows the Super Workspace's settings at once", async () => {
-    const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: execWs } }); const grants = ws.grants as Record<string, { level: string; visibility: string }>; const x = await prepared("Grant study");
-    ok(await sup.patch(`/workspace/workspaces/${execWs}`).send({ grants: { ...grants, costing: { level: "none", visibility: "hidden" }, vendor_coordination: { level: "none", visibility: "hidden" } } }), 200);
-    expect((await ex1.get(`/ops/bids/${x.bidId}/costing`)).status).toBe(403); expect((await ex1.get(`/ops/rfqs/${x.rfqId}/vendors`)).status).toBe(403); ok(await sup.patch(`/workspace/workspaces/${execWs}`).send({ grants }), 200); ok(await ex1.get(`/ops/bids/${x.bidId}/costing`), 200);
-    expect((await sup.patch(`/workspace/workspaces/${execWs}`).send({ grants: { ...grants, approvals: { level: "full", visibility: "visible" } } })).status).toBe(400);
+    const x = await prepared("Grant study");
+    ok(await giveTeam(sup, execWs, { costing: "none", vendor_coordination: "none" }), 200);
+    expect((await ex1.get(`/ops/bids/${x.bidId}/costing`)).status).toBe(403); expect((await ex1.get(`/ops/rfqs/${x.rfqId}/vendors`)).status).toBe(403); ok(await giveTeam(sup, execWs, { costing: "edit", vendor_coordination: "edit" }), 200); ok(await ex1.get(`/ops/bids/${x.bidId}/costing`), 200);
+    expect((await giveTeam(sup, execWs, { approvals: "full" })).status).toBe(400);
   });
   it("validates settings and stage configuration", async () => {
-    expect((await sup.put("/ops/settings").send({ stages: { APPROVED: { enabled: false } } })).status).toBe(400); expect((await sup.put("/ops/settings").send({ approval: { mode: "OVER_LIMIT", autoApproveUpTo: null, managerLimit: null, requireCostSheet: false } })).status).toBe(400);
+    expect((await sup.put("/ops/settings").send({ stages: { APPROVED: { enabled: false } } })).status).toBe(400); expect((await sup.put("/ops/settings").send({ approval: { mode: "OVER_LIMIT", autoApproveUpTo: null, adminLimit: null, requireCostSheet: false } })).status).toBe(400);
     ok(await sup.put("/ops/settings").send({ stages: { VENDOR_COORDINATION: { label: "Panel sourcing", slaHours: 24 } }, departments: ["Quant", "Qual"] }), 200); expect(ok(await ex1.get("/ops/lookups"), 200).stages.find((s: any) => s.key === "VENDOR_COORDINATION").label).toBe("Panel sourcing");
   });
   it("saves nothing after the session ends", async () => {
-    const u = ok(await sup.post("/workspace/users").send({ name: "Tim Temp", email: "tim@ops.example", workspaceId: execWs })); const tim = await signIn(app, u.username, u.temporaryPassword); const r = await rfq(tim, "Session study", { countries: ["NO"] });
+    const u = ok(await sup.post("/org/users").send({ name: "Tim Temp", email: "tim@ops.example", workspaceId: execWs })); const tim = await signIn(app, u.username, u.temporaryPassword); const r = await rfq(tim, "Session study", { countries: ["NO"] });
     await prisma.session.updateMany({ where: { userId: u.id }, data: { expiresAt: new Date(Date.now() - 1000) } }); expect((await tim.patch(`/rfqs/${r.id}`).send({ title: "After expiry" })).status).toBe(401); expect((await prisma.rfq.findUniqueOrThrow({ where: { id: r.id } })).title).toBe("Session study");
   });
 });

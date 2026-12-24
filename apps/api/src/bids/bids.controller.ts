@@ -234,7 +234,7 @@ export class BidsController {
     const target = await this.prisma.user.findFirst({ where: { id: b.ownerId, tenantId: u.tenantId as string, status: "ACTIVE" } });
     if (!target) throw new BadRequestException("Person not found");
     const scope = await workspaceScope(this.prisma, u);
-    if (scope && (!target.workspaceId || !scope.includes(target.workspaceId))) throw new ForbiddenException("You can only assign bids within your own team");
+    if (scope && target.id !== u.id && (!target.workspaceId || !scope.includes(target.workspaceId))) throw new ForbiddenException("You can only assign bids within your own team");
     await this.prisma.$transaction(async (tx) => {
       // A bid made from an RFQ moves together with its RFQ, so there is one owner for both.
       if (bid.rfqId) await assignOwner(tx, bid.rfqId, target, u.id, { reason: "Bid handed over" });
@@ -472,7 +472,7 @@ export class BidsController {
   async pending(@CurrentUser() u: AuthUser) {
     const where = await bidWhere(this.prisma, u, { status: "approval_pending" });
     const bids = await this.prisma.bid.findMany({ where, include: { client: { select: { name: true } }, approvals: { where: { status: "PENDING" }, take: 1, orderBy: { createdAt: "desc" } } }, orderBy: { updatedAt: "asc" } });
-    return bids.map((b) => ({ id: b.id, ref: b.ref, title: b.title, level: b.approvals[0]?.level ?? "MANAGER", client: b.client.name, currency: b.currency, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() : null, submittedAt: b.approvals[0]?.createdAt, warnings: (b.approvals[0]?.warnings as { code: string; requiresApproval: boolean }[] | undefined)?.filter((w) => can(u, "view_margins") || !["LOW_MARGIN", "BELOW_COST", "MISSING_COST"].includes(w.code)) ?? [] }));
+    return bids.map((b) => ({ id: b.id, ref: b.ref, title: b.title, level: b.approvals[0]?.level ?? "ADMIN", client: b.client.name, currency: b.currency, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() : null, submittedAt: b.approvals[0]?.createdAt, warnings: (b.approvals[0]?.warnings as { code: string; requiresApproval: boolean }[] | undefined)?.filter((w) => can(u, "view_margins") || !["LOW_MARGIN", "BELOW_COST", "MISSING_COST"].includes(w.code)) ?? [] }));
   }
 
   @RequireFeature("approvals", "full")
@@ -485,7 +485,7 @@ export class BidsController {
     const approval = await this.prisma.approval.findFirst({ where: { bidId: id, status: "PENDING" }, orderBy: { createdAt: "desc" } });
     if (!approval) throw new ConflictException("No pending approval found");
     if (approval.requestedById === u.id) throw new ForbiddenException("You cannot approve a quotation you submitted yourself");
-    if (approval.level === "SUPER" && u.level !== "super") throw new ForbiddenException(`This quotation needs a Super Workspace administrator${approval.reason ? ` (${approval.reason.toLowerCase()})` : ""}`);
+    if (approval.level === "SUPER" && u.level !== "super") throw new ForbiddenException(`This quotation needs a Super Admin${approval.reason ? ` (${approval.reason.toLowerCase()})` : ""}`);
     const hash = snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
     if (hash !== approval.snapshotHash) throw new ConflictException("The pricing changed after it was submitted. It must be submitted again.");
     const result = bid.pricingResult as unknown as QuoteResult;

@@ -1,3 +1,4 @@
+import { teamAdmins } from "../common/organisation";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { DUPLICATE_AT, duplicateScore, extractRfq, PRIORITIES, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
@@ -78,7 +79,7 @@ export class RfqService {
     const extracted = ex ? { ...ex, ...(b.extracted ?? {}) } : b.extracted ?? {};
     if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
     const attachmentIds = await this.files.ownIds(u, "rfq", b.attachmentIds);
-    const mine = u.level === "executive";
+    const mine = u.level === "member";
     const r = await this.prisma.$transaction(async (tx) => {
       // One at a time per organisation, so that two people entering the same request at once are both checked.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rfq-create:${tenantId}`}))`;
@@ -104,15 +105,9 @@ export class RfqService {
     return r;
   }
 
-  /** The people who run bidding for a workspace: its Bid Managers and the Super Workspace administrators. */
+  /** The people who run bidding for a team: the Admins who look after it and the Super Admins. */
   async managers(tenantId: string, workspaceId: string | null | undefined) {
-    const ids = new Set(await this.notify.superAdmins(tenantId));
-    if (workspaceId) {
-      const ws = await this.prisma.workspace.findFirst({ where: { id: workspaceId, tenantId } });
-      const mgr = ws?.type === "MANAGER" ? ws.id : ws?.parentId;
-      if (mgr) for (const x of await this.prisma.user.findMany({ where: { tenantId, workspaceId: mgr, status: "ACTIVE" }, select: { id: true } })) ids.add(x.id);
-    }
-    return [...ids];
+    return [...new Set([...(await this.notify.superAdmins(tenantId)), ...(await teamAdmins(this.prisma, tenantId, workspaceId))])];
   }
 
   async load(u: AuthUser, id: string) {
@@ -129,7 +124,7 @@ export class RfqService {
     // The client's deadline and the priority steer everyone's work, so changing them needs a reason once the RFQ is being worked on.
     const sensitive = [fields.dueAt !== undefined && +(fields.dueAt ?? 0) !== +(r.dueAt ?? 0), fields.priority !== undefined && fields.priority !== r.priority];
     if (sensitive.some(Boolean) && r.assigneeId && !reason) throw new BadRequestException({ message: "Give a reason for changing the deadline or priority", fields: [{ path: "reason", message: "Required" }] });
-    if (fields.priority !== undefined && fields.priority !== r.priority && u.level === "executive") throw new ForbiddenException("A Bid Manager sets the priority");
+    if (fields.priority !== undefined && fields.priority !== r.priority && u.level === "member") throw new ForbiddenException("An Admin sets the priority");
     if (fields.spec) clean.spec = { ...(r.spec as object), ...fields.spec };
     const before = Object.fromEntries(Object.keys(clean).filter((k) => k !== "textHash").map((k) => [k, k === "sourceText" ? "(earlier text)" : (r as Record<string, unknown>)[k]]));
     const done = await this.prisma.rfq.updateMany({ where: { id, ...(version ? { version } : {}) }, data: { ...clean, ...(fields.extracted ? { extracted: fields.extracted as object } : {}), version: { increment: 1 } } });
@@ -155,13 +150,13 @@ export class RfqService {
     return this.prisma.rfq.findUniqueOrThrow({ where: { id } });
   }
 
-  /** Checks that a person may receive work from this manager. */
+  /** Checks that a person may receive work from this user. */
   async target(u: AuthUser, userId: string) {
-    const t = await this.prisma.user.findFirst({ where: { id: userId, tenantId: u.tenantId as string, status: "ACTIVE", tenantRole: "MEMBER", workspace: { archivedAt: null } }, select: { id: true, name: true, workspaceId: true } });
+    const t = await this.prisma.user.findFirst({ where: { id: userId, tenantId: u.tenantId as string, status: "ACTIVE", role: { not: "SUPER_ADMIN" } }, select: { id: true, name: true, workspaceId: true, workspace: { select: { archivedAt: true } } } });
     if (!t) throw new BadRequestException("That person is not active in your organisation");
     const scope = await workspaceScope(this.prisma, u);
-    if (scope && !scope.includes(t.workspaceId ?? "")) throw new ForbiddenException("You can only assign to people in your own team");
-    return t;
+    if (scope && userId !== u.id && !scope.includes(t.workspaceId ?? "")) throw new ForbiddenException("You can only assign to people in your own team");
+    return { id: t.id, name: t.name, workspaceId: t.workspace && !t.workspace.archivedAt ? t.workspaceId : null };
   }
 
   async assign(u: AuthUser, id: string, userId: string, o: AssignInput) {

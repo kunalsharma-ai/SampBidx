@@ -9,12 +9,14 @@ import { CatalogService } from "../common/catalog.service";
 import { createUserWithTempPassword } from "../common/users";
 import { TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
 import { workspaceScope } from "../common/scope";
+import { seats } from "../common/organisation";
+import { PeopleService } from "../organisation/people.service";
 import { AccountService } from "./account.service";
 import { sanitizeGreeting } from "./auth.controller";
 import { SystemMailer } from "./mailer";
 import { SampGuardService } from "../sampguard/sampguard.service";
 
-/** Console Admin: sign-in policy and new Super Workspace requests. */
+/** Console Admin: sign-in policy and requests for new organisations. */
 @Platform()
 @Controller("console")
 export class ConsoleRegistrationsController {
@@ -71,11 +73,12 @@ export class ConsoleRegistrationsController {
       let temporaryPassword: string | null = null;
       let user;
       if (reg.passwordHash) {
-        user = await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt, tenantRole: "SUPER_ADMIN", title: d.designation ?? "Super Workspace Administrator", createdById: u.id, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } });
+        user = await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } });
       } else {
-        const c = await createUserWithTempPassword(tx, { tenantId: tenant.id, email: reg.email, name: reg.name, tenantRole: "SUPER_ADMIN", title: d.designation ?? "Super Workspace Administrator", createdById: u.id });
+        const c = await createUserWithTempPassword(tx, { tenantId: tenant.id, email: reg.email, name: reg.name, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id });
         user = c.user; temporaryPassword = c.temporaryPassword;
       }
+      await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: user.id } });
       if (reg.externalSubject) await tx.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", subject: reg.externalSubject, email: reg.email } }).catch(() => undefined);
       await tx.registration.update({ where: { id }, data: { status: "APPROVED", decidedById: u.id, decidedAt: new Date(), decisionNote: b.note, tenantId: tenant.id, userId: user.id, passwordHash: null } });
       return { tenant, user, temporaryPassword };
@@ -85,7 +88,7 @@ export class ConsoleRegistrationsController {
     // Account activation: the new organisation has no mail server yet, so this goes through the platform connection.
     const mailed = await this.mailer.sendTemplate("ACCOUNT_ACTIVATED", reg.email, { user_name: reg.name, company_name: r.tenant.name, login_url: loginUrl, message: `Sign in with ${reg.email}${reg.passwordHash ? " and the password you chose." : ". Your administrator will share a temporary password with you separately."}` }, { tenantId: null });
     await this.sampguard.enqueue("sampbidx.registration.decided", { registration_ref: reg.ref, registration_id: reg.externalId, decision: "approved", organisation: r.tenant.name });
-    await this.sampguard.enqueue("sampbidx.account.created", { user_id: r.user.id, email: r.user.email, name: r.user.name, organisation: r.tenant.name, workspace_level: "super", created_via: "approval" });
+    await this.sampguard.enqueue("sampbidx.account.created", { user_id: r.user.id, email: r.user.email, name: r.user.name, organisation: r.tenant.name, workspace_level: "super", role: "SUPER_ADMIN", created_via: "approval" });
     return { client: { id: r.tenant.id, name: r.tenant.name, slug: r.tenant.slug }, emailed: mailed.ok, credentials: r.temporaryPassword ? { loginUrl, username: r.user.email, temporaryPassword: r.temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS } : null };
   }
 
@@ -102,40 +105,32 @@ export class ConsoleRegistrationsController {
   }
 }
 
-/** Super Workspace and Bid Managers: invitation codes and the sign-up form for their people. */
-@Controller("workspace")
+/** Super Admins and Admins: invitation codes and the sign-up form for their people. */
+@Controller("org")
 export class InvitationsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private account: AccountService, private catalog: CatalogService, private mailer: SystemMailer) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private account: AccountService, private catalog: CatalogService, private mailer: SystemMailer, private people: PeopleService) {}
 
   @RequireFeature("users", "view")
   @Get("invitations")
   async list(@CurrentUser() u: AuthUser) {
     const scope = await workspaceScope(this.prisma, u);
-    const rows = await this.prisma.invitation.findMany({ where: { tenantId: u.tenantId as string, ...(scope ? { workspaceId: { in: scope } } : {}) }, orderBy: { createdAt: "desc" }, take: 200 });
+    const rows = await this.prisma.invitation.findMany({ where: { tenantId: u.tenantId as string, ...(scope ? { OR: [{ workspaceId: { in: scope } }, { createdById: u.id }] } : {}) }, orderBy: { createdAt: "desc" }, take: 200 });
     const ws = await this.prisma.workspace.findMany({ where: { id: { in: rows.map((r) => r.workspaceId).filter(Boolean) as string[] } }, select: { id: true, name: true } });
+    const by = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.createdById) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     const now = new Date();
-    return rows.map((r) => ({ id: r.id, level: r.level, workspace: ws.find((w) => w.id === r.workspaceId) ?? null, email: r.email, note: r.note, codeHint: r.codeHint, expiresAt: r.expiresAt, createdAt: r.createdAt, state: r.revokedAt ? "revoked" : r.usedAt ? "used" : r.expiresAt < now ? "expired" : "open" }));
+    return rows.map((r) => ({ id: r.id, level: r.level, createdBy: by.get(r.createdById) ?? null, team: ws.find((w) => w.id === r.workspaceId) ?? null, email: r.email, note: r.note, codeHint: r.codeHint, expiresAt: r.expiresAt, createdAt: r.createdAt, state: r.revokedAt ? "revoked" : r.usedAt ? "used" : r.expiresAt < now ? "expired" : "open" }));
   }
 
   @RequireFeature("users", "edit")
   @Post("invitations")
   async create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ level: z.enum(SIGNUP_LEVELS), workspaceId: z.string().uuid().optional().nullable(), email: z.string().trim().toLowerCase().email().optional().or(z.literal("")), note: z.string().trim().max(200).optional(), days: z.number().int().min(1).max(30).default(7), send: z.boolean().default(false) }), body);
-    if (b.level === "super") {
-      if (u.level !== "super") throw new ForbiddenException("Only Super Workspace administrators can invite administrators");
-      b.workspaceId = null;
-    } else {
-      if (!b.workspaceId) throw new BadRequestException({ message: "Choose the workspace the person will join", fields: [{ path: "workspaceId", message: "Required" }] });
-      const ws = await this.prisma.workspace.findFirst({ where: { id: b.workspaceId, tenantId: u.tenantId as string, archivedAt: null } });
-      if (!ws) throw new BadRequestException("Workspace not found");
-      if ((b.level === "manager") !== (ws.type === "MANAGER")) throw new BadRequestException(b.level === "manager" ? "Choose a Bid Manager workspace" : "Choose a Bid Executive workspace");
-      if (u.level === "manager" && b.level === "manager") throw new ForbiddenException("Bid Managers can invite Bid Executives only");
-      const scope = await workspaceScope(this.prisma, u);
-      if (scope && !scope.includes(ws.id)) throw new ForbiddenException("You can only invite people into your own workspaces");
-    }
+    const role = b.level === "super" ? "SUPER_ADMIN" as const : b.level === "admin" ? "ADMIN" as const : "MEMBER" as const;
+    this.people.assertMayGiveRole(u, role);
+    b.workspaceId = await this.people.checkTeam(u, role, b.workspaceId);
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, include: { plan: true } });
-    const active = await this.prisma.user.count({ where: { tenantId: t.id, status: "ACTIVE" } });
-    if (active >= this.catalog.limits(t).users) throw new ForbiddenException("Your plan has no free user places left");
+    const s = await seats(this.prisma, this.catalog, t);
+    if (!s.available) throw new ForbiddenException({ message: `Your subscription allows ${s.capacity} active users and all places are in use. Deactivate or archive someone, or ask for a larger plan.`, code: "capacity_reached", capacity: s.capacity, active: s.active });
     if (b.email && (await this.prisma.user.findUnique({ where: { email: b.email } }))) throw new BadRequestException({ message: "Someone already uses this email", fields: [{ path: "email", message: "Already registered" }] });
     const r = await this.account.createInvitation({ id: u.id, email: u.email, tenantId: t.id }, { level: b.level, workspaceId: b.workspaceId, email: b.email || null, note: b.note, days: b.days });
     let emailed = false;
@@ -154,7 +149,8 @@ export class InvitationsController {
     const inv = await this.prisma.invitation.findFirst({ where: { id, tenantId: u.tenantId as string } });
     if (!inv) throw new NotFoundException("Invitation not found");
     const scope = await workspaceScope(this.prisma, u);
-    if (scope && (!inv.workspaceId || !scope.includes(inv.workspaceId))) throw new ForbiddenException("You can only withdraw invitations for your own workspaces");
+    if (scope && inv.createdById !== u.id && (!inv.workspaceId || !scope.includes(inv.workspaceId))) throw new ForbiddenException("You can only withdraw invitations for your own teams");
+    this.people.assertMayGiveRole(u, inv.level === "super" ? "SUPER_ADMIN" : inv.level === "admin" ? "ADMIN" : "MEMBER");
     await this.prisma.invitation.update({ where: { id }, data: { revokedAt: new Date() } });
     await this.audit.log(u, "invitation.revoked", { entityType: "invitation", entityId: id });
     return { ok: true };

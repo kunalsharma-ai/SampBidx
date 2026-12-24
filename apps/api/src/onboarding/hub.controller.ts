@@ -176,7 +176,7 @@ export class HubController {
     const profile = this.clean(kind, b.profile);
     if (!asText(profile.companyName as ProfileValue)) throw new BadRequestException({ message: "Enter the company name", fields: [{ path: "companyName", message: "Required" }] });
     const list = Object.entries(profile).filter(([, v]) => v !== null).map(([k, v]) => ({ path: k, label: hubField(k)!.label, value: v as ProfileValue }));
-    const r = await this.hub.store(u.tenantId as string, kind, { formRef: null, submittedAt: null, original: Object.fromEntries(list.map((a) => [a.path, a.value])), answers: list, files: [], hash: randomUUID(), isTest: false }, { source: "MANUAL", fieldMap: Object.fromEntries(list.map((a) => [a.path, a.path])), auto: false, actorId: u.id, assigneeId: u.level === "executive" ? u.id : null });
+    const r = await this.hub.store(u.tenantId as string, kind, { formRef: null, submittedAt: null, original: Object.fromEntries(list.map((a) => [a.path, a.value])), answers: list, files: [], hash: randomUUID(), isTest: false }, { source: "MANUAL", fieldMap: Object.fromEntries(list.map((a) => [a.path, a.path])), auto: false, actorId: u.id, assigneeId: u.level === "member" ? u.id : null });
     await this.prisma.onboardingSubmission.update({ where: { id: r.submission.id }, data: { unread: false } });
     await this.audit.log(u, "onboarding.added_by_hand", { entityType: "OnboardingSubmission", entityId: r.submission.id, details: { ref: r.submission.ref } });
     return { id: r.submission.id, ref: r.submission.ref };

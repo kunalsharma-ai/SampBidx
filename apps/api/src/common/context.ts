@@ -1,7 +1,7 @@
 import type { Request } from "express";
 import type { AccessLevel, EffectiveFeature } from "@sampbidx/core";
 
-export type Level = "console" | "super" | "manager" | "executive";
+export type Level = "console" | "super" | "admin" | "member";
 
 export interface AuthUser {
   id: string;
@@ -11,7 +11,15 @@ export interface AuthUser {
   isPlatform: boolean;
   platformRole: string | null;
   level: Level;
+  /** The person's own team, if any. Teams group people and records; they give no rights. */
   workspaceId: string | null;
+  /** Admins: the teams they look after (their own, the listed ones and all below), or the whole organisation. */
+  manageScope: "TEAMS" | "ORG";
+  managedTeamIds: string[];
+  mayManageAdmins: boolean;
+  mayManageSuperAdmins: boolean;
+  /** Owner of the organisation. */
+  isPrimary: boolean;
   access: Record<string, EffectiveFeature>;
   sessionId: string;
   stage: string;

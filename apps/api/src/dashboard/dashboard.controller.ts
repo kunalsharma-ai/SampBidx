@@ -1,3 +1,4 @@
+import { seats } from "../common/organisation";
 import { Controller, Get } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { BID_STATUS_LABELS, BidStatus, QuoteResult, convertTotals } from "@sampbidx/core";
@@ -83,7 +84,7 @@ export class DashboardController {
     ].sort((a, b) => +a.dueAt - +b.dueAt).slice(0, 12);
 
     const history = await this.prisma.bidStatusHistory.findMany({ where: { bid: scopeWhere }, orderBy: { at: "desc" }, take: 15, include: { bid: { select: { ref: true, title: true } } } });
-    const people = new Map((await this.prisma.user.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true, workspaceId: true, title: true } })).map((p) => [p.id, p]));
+    const people = new Map((await this.prisma.user.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true, workspaceId: true, title: true, role: true, status: true } })).map((p) => [p.id, p]));
 
     const base = {
       level: u.level,
@@ -126,24 +127,17 @@ export class DashboardController {
 
     if (u.level === "super") {
       const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, include: { plan: true } });
-      const workspaces = await this.prisma.workspace.findMany({ where: { tenantId: t.id, archivedAt: null }, include: { _count: { select: { users: true } } } });
-      const limits = this.catalog.limits(t);
-      const userCount = await this.prisma.user.count({ where: { tenantId: t.id, status: "ACTIVE" } });
+      const workspaces = await this.prisma.workspace.findMany({ where: { tenantId: t.id, archivedAt: null }, include: { _count: { select: { users: { where: { status: "ACTIVE" } } } } } });
+      const capacity = await seats(this.prisma, this.catalog, t);
+      const roles = await this.prisma.user.groupBy({ by: ["role"], where: { tenantId: t.id, status: "ACTIVE" }, _count: true });
+      const inRole = (r: string) => roles.find((x) => x.role === r)?._count ?? 0;
       const clients = await this.prisma.company.count({ where: { tenantId: t.id, type: { not: "VENDOR" }, archivedAt: null } });
       return {
         ...base,
         organisation: { name: t.name, plan: t.plan?.name ?? null, validUntil: t.validUntil, status: t.status, clients },
-        capacity: {
-          managerWorkspaces: { allocated: limits.managerWorkspaces, used: workspaces.filter((w) => w.type === "MANAGER").length },
-          executiveWorkspaces: { allocated: limits.executiveWorkspaces, used: workspaces.filter((w) => w.type === "EXECUTIVE").length },
-          users: { allocated: limits.users, used: userCount },
-        },
-        team: {
-          managers: workspaces.filter((w) => w.type === "MANAGER").reduce((a, w) => a + w._count.users, 0),
-          executives: workspaces.filter((w) => w.type === "EXECUTIVE").reduce((a, w) => a + w._count.users, 0),
-        },
+        capacity, people: { superAdmins: inRole("SUPER_ADMIN"), admins: inRole("ADMIN"), members: inRole("MEMBER"), teams: workspaces.length },
         workspacePerformance: workspaces.map((w) => ({
-          id: w.id, name: w.name, type: w.type, users: w._count.users,
+          id: w.id, name: w.name, kind: w.kind, users: w._count.users,
           rfqs: rfqs.filter((r) => r.workspaceId === w.id).length,
           bids: bids.filter((b) => b.workspaceId === w.id).length,
           won: bids.filter((b) => b.workspaceId === w.id && ["won", "partially_won", "converted_to_project"].includes(b.status)).length,
@@ -151,9 +145,9 @@ export class DashboardController {
       };
     }
 
-    if (u.level === "manager") {
-      const scope = (await workspaceScope(this.prisma, u)) ?? [];
-      const team = [...people.values()].filter((p) => p.workspaceId && scope.includes(p.workspaceId) && p.workspaceId !== u.workspaceId);
+    if (u.level === "admin") {
+      const scope = await workspaceScope(this.prisma, u);
+      const team = [...people.values()].filter((p) => p.role === "MEMBER" && p.status === "ACTIVE" && (scope === null || (!!p.workspaceId && scope.includes(p.workspaceId))));
       return {
         ...base,
         teamWorkload: team.map((p) => ({
@@ -168,7 +162,7 @@ export class DashboardController {
       };
     }
 
-    // executive
+    // Member
     const mine = bids.filter((b) => b.ownerId === u.id);
     const startToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     return {

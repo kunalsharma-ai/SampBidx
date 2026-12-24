@@ -45,7 +45,7 @@ export class RfqsController {
     return new Map(list.map((p) => [p.id, p]));
   }
   private async workspaceMap(u: AuthUser, ids: (string | null)[]) {
-    const list = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, id: { in: ids.filter(Boolean) as string[] } }, select: { id: true, name: true, type: true } });
+    const list = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, id: { in: ids.filter(Boolean) as string[] } }, select: { id: true, name: true } });
     return new Map(list.map((p) => [p.id, p]));
   }
 
@@ -64,7 +64,7 @@ export class RfqsController {
     const ws = await this.workspaceMap(u, [r.workspaceId]);
     return {
       ...r, assignee: r.assigneeId ? people.get(r.assigneeId) ?? null : null, workspace: r.workspaceId ? ws.get(r.workspaceId) ?? null : null,
-      history: history.filter((h) => u.level !== "executive" || !h.action.startsWith("rfq.management")).map((h) => ({ action: h.action, actorEmail: h.actorEmail, actorName: h.actorName, at: h.at, details: h.details, before: h.before, after: h.after })),
+      history: history.filter((h) => u.level !== "member" || !h.action.startsWith("rfq.management")).map((h) => ({ action: h.action, actorEmail: h.actorEmail, actorName: h.actorName, at: h.at, details: h.details, before: h.before, after: h.after })),
     };
   }
 
@@ -94,7 +94,7 @@ export class RfqsController {
     return this.rfqs.update(u, id, fields);
   }
 
-  /** Bid Managers allocate RFQs to executive workspaces and people. */
+  /** Admins allocate RFQs to teams and people. */
   @RequireFeature("rfq_assignment", "edit")
   @WriteRule("open")
   @Post(":id/assign")
@@ -106,17 +106,17 @@ export class RfqsController {
     const r = await this.load(u, id);
     if (b.assigneeId) {
       const t = await this.rfqs.target(u, b.assigneeId);
-      if (b.workspaceId && t.workspaceId !== b.workspaceId) throw new BadRequestException("That person is not in the chosen workspace");
+      if (b.workspaceId && t.workspaceId !== b.workspaceId) throw new BadRequestException("That person is not in the chosen team");
       if (r.assigneeId && r.assigneeId !== b.assigneeId && !(b.reason ?? b.note)) throw new BadRequestException({ message: "Give a reason for moving this RFQ to someone else", fields: [{ path: "reason", message: "Required" }] });
       await this.rfqs.assign(u, id, b.assigneeId, { deadline: b.deadline, priority: b.priority, instructions: b.instructions, reason: b.reason ?? b.note });
       return this.load(u, id);
     }
-    // To a workspace without naming a person: the team can see it and one of them takes it.
-    if (!b.workspaceId) throw new BadRequestException("Choose a person or a workspace");
+    // To a team without naming a person: the team can see it and one of them takes it.
+    if (!b.workspaceId) throw new BadRequestException("Choose a person or a team");
     const scope = await workspaceScope(this.prisma, u);
-    if (scope && !scope.includes(b.workspaceId)) throw new ForbiddenException("You can only assign to your own team's workspaces");
+    if (scope && !scope.includes(b.workspaceId)) throw new ForbiddenException("You can only assign to your own teams");
     const ws = await this.prisma.workspace.findFirst({ where: { id: b.workspaceId, tenantId: u.tenantId as string, archivedAt: null } });
-    if (!ws) throw new BadRequestException("Workspace not found");
+    if (!ws) throw new BadRequestException("Team not found");
     if (r.bids.some((x) => !["lost", "cancelled", "no_bid", "won", "partially_won", "converted_to_project"].includes(x.status))) throw new ConflictException("This RFQ has an open bid, so it needs a named person");
     await this.prisma.$transaction(async (tx) => {
       await tx.rfqAssignment.updateMany({ where: { rfqId: id, endedAt: null, role: "OWNER" }, data: { endedAt: new Date(), endReason: b.reason ?? b.note ?? "Returned to the team" } });
@@ -144,8 +144,13 @@ export class RfqsController {
   @Get("assignable/targets")
   async targets(@CurrentUser() u: AuthUser) {
     const scope = await workspaceScope(this.prisma, u);
-    const ws = await this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, archivedAt: null, ...(scope ? { id: { in: scope } } : {}) }, include: { users: { where: { status: "ACTIVE" }, select: { id: true, name: true, title: true } } }, orderBy: [{ type: "asc" }, { name: "asc" }] });
-    return ws.map((w) => ({ id: w.id, name: w.name, type: w.type, users: w.users }));
+    const people = { status: "ACTIVE" as const, role: { not: "SUPER_ADMIN" as const } };
+    const select = { id: true, name: true, title: true } as const;
+    const [ws, noTeam] = await Promise.all([
+      this.prisma.workspace.findMany({ where: { tenantId: u.tenantId as string, archivedAt: null, ...(scope ? { id: { in: scope } } : {}) }, include: { users: { where: people, select } }, orderBy: { name: "asc" } }),
+      scope ? [] : this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, ...people, OR: [{ workspaceId: null }, { workspace: { archivedAt: { not: null } } }] }, select, orderBy: { name: "asc" } }),
+    ]);
+    return [...ws.map((w) => ({ id: w.id as string | null, name: w.name, users: w.users })), ...(noTeam.length ? [{ id: null, name: "Without a team", users: noTeam }] : [])];
   }
 }
 export const _can = can;

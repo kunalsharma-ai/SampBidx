@@ -1,3 +1,4 @@
+import { closedTenantIds, isClosed } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
@@ -40,7 +41,7 @@ export class PortalService {
     if (!l || l.revokedAt) throw new NotFoundException("This link is not valid");
     if (l.expiresAt < new Date()) throw new NotFoundException("This link has expired. Ask your contact for a new one.");
     const t = await this.prisma.tenant.findUnique({ where: { id: l.tenantId } });
-    if (!t || ["SUSPENDED", "INACTIVE"].includes(t.status)) throw new NotFoundException("This link is not valid");
+    if (!t || isClosed(t.status)) throw new NotFoundException("This link is not valid");
     await this.prisma.portalLink.update({ where: { id: l.id }, data: { lastUsedAt: new Date() } });
     return { link: l, tenant: t };
   }
@@ -436,7 +437,7 @@ export class ContractJobs implements OnModuleInit, OnModuleDestroy {
   onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.run().catch(() => undefined), 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   async run(now = new Date()) {
-    const due = await this.prisma.contract.findMany({ where: { status: "ACTIVE", endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });
+    const due = await this.prisma.contract.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });
     for (const c of due) {
       if (c.endDate! < now) {
         if (c.autoRenew && c.startDate) {
