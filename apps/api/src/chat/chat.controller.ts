@@ -1,19 +1,14 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
-import { levelOfRole } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, RequireFeature, SuperOnly } from "../common/decorators";
-import type { AuthUser } from "../common/context";
+import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { bidWhere, workspaceScope } from "../common/scope";
-import { teamAdmins } from "../common/organisation";
+import { bidWhere } from "../common/scope";
 import { NotifyService } from "../notifications/notify.service";
 import { EventsService } from "../realtime/events.service";
 import { FilesService } from "../files/files.service";
-
-export interface ChatPolicy { memberCanMessageSuper: boolean; memberCanCreateGroups: boolean; adminCanCreateGroups: boolean; crossTeamMembers: boolean }
-export const DEFAULT_CHAT_POLICY: ChatPolicy = { memberCanMessageSuper: true, memberCanCreateGroups: false, adminCanCreateGroups: true, crossTeamMembers: false };
+import { PeersService } from "./peers.service";
 
 type Peer = { id: string; name: string; title: string | null; role: string; workspaceId: string | null };
 
@@ -25,35 +20,13 @@ type Peer = { id: string; name: string; title: string | null; role: string; work
 @RequireFeature("workspace_chat", "view")
 @Controller("chat")
 export class ChatController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private events: EventsService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private rules: PeersService, private notify: NotifyService, private events: EventsService, private files: FilesService) {}
 
-  private async policy(tenantId: string): Promise<ChatPolicy> {
-    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
-    return { ...DEFAULT_CHAT_POLICY, ...(((t.settings as { chatPolicy?: Partial<ChatPolicy> }).chatPolicy) ?? {}) };
-  }
+  private policy(tenantId: string) { return this.rules.policy(tenantId); }
 
   /** Users this person may start a conversation with, each checked for their own chat access. */
   private async peers(u: AuthUser): Promise<Peer[]> {
-    const tenantId = u.tenantId as string;
-    const pol = await this.policy(tenantId);
-    const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
-    const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", id: { not: u.id } }, include: { workspace: true }, orderBy: { name: "asc" } });
-    const scope = u.level === "admin" ? await workspaceScope(this.prisma, u) : null;
-    const myAdmins = new Set(u.level === "member" ? await teamAdmins(this.prisma, tenantId, u.workspaceId) : []);
-    const out: Peer[] = [];
-    for (const p of users) {
-      const pLevel = levelOfRole(p.role ?? "MEMBER");
-      const team = p.workspace && !p.workspace.archivedAt ? p.workspaceId : null;
-      const acc = await this.catalog.accessOf(tenant, p);
-      if (!acc.workspace_chat || acc.workspace_chat.level === "none") continue;
-      let ok = false;
-      if (u.level === "super") ok = true;
-      else if (pLevel === "super") ok = u.level === "admin" || pol.memberCanMessageSuper;
-      else if (u.level === "admin") ok = pLevel === "admin" || scope === null || (!!team && scope.includes(team));
-      else ok = pLevel === "admin" ? myAdmins.has(p.id) || (!!team && team === u.workspaceId) : pol.crossTeamMembers || team === u.workspaceId;
-      if (ok) out.push({ id: p.id, name: p.name, title: p.title, role: p.role ?? "MEMBER", workspaceId: team });
-    }
-    return out;
+    return (await this.rules.reachable(u)).filter((p) => can(p, "workspace_chat")).map((p) => ({ id: p.id, name: p.name, title: p.title, role: p.role, workspaceId: p.workspaceId }));
   }
 
   private async member(u: AuthUser, conversationId: string) {

@@ -94,7 +94,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("email_analytics", "communication", "Email Analytics", "Delivery, failure, bounce and usage reports for every team, user and provider.", "bar-chart-3", MGMT, "view", ["smtp"]),
   f("sampforce", "integrations", "SAMPFORCE", "Receive RFQs, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
   f("samptrek", "integrations", "SAMPTREK", "Send won bids to SAMPTREK and track project progress, payments and closure.", "trending-up", ALL, "full"),
-  f("sampconnect", "integrations", "SAMPCONNECT", "Open the SAMPCONNECT chat of a bid, RFQ or client, already signed in.", "users", ALL, "full"),
+  f("sampconnect", "integrations", "SAMPCONNECT", "Chat directory by role, and the SAMPCONNECT chat of a bid, RFQ or client, already signed in.", "users", ALL, "full"),
   f("client_onboarding", "onboarding", "Client Onboarding", "Onboarding Hub for new clients: submissions and documents from your forms, review, approval and adding to Clients.", "building", ALL, "full"),
   f("vendor_onboarding", "onboarding", "Vendor Onboarding", "Onboarding Hub for new vendors: submissions and documents from your forms, review, approval and adding to Vendors.", "truck", ALL, "full"),
   f("onboarding_connections", "onboarding", "Connect Onboarding Forms", "Connect forms, secrets, mapping, imports and delivery logs. Comes with Client or Vendor Onboarding.", "plug", MGMT, "full"),

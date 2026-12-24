@@ -31,7 +31,7 @@ export function clientIp(req: Request): string | undefined {
   return (req.ip || req.socket?.remoteAddress) ?? undefined;
 }
 
-export function can(u: AuthUser, feature: string, level: AccessLevel = "view"): boolean {
+export function can(u: Pick<AuthUser, "access">, feature: string, level: AccessLevel = "view"): boolean {
   const a = u.access[feature];
   if (!a) return false;
   const order = ["none", "view", "edit", "full"];

@@ -2,7 +2,7 @@
 import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Factory, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Package, Palette, Plug, Plus, Repeat, Scale, Send, ShoppingCart, SlidersHorizontal, Table2, ThumbsDown, Ticket, TrendingUp, UserPlus, Users } from "lucide-react";
+import { Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Contact, Factory, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Package, Palette, Plug, Plus, Repeat, Scale, Send, ShoppingCart, SlidersHorizontal, Table2, ThumbsDown, Ticket, TrendingUp, UserPlus, Users } from "lucide-react";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
@@ -43,6 +43,7 @@ const NAV: NavItem[] = [
   { href: `${APP}/team`, label: "nav.team", icon: <Gauge className={i} />, feature: "team_performance", section: "sec.team" },
   { href: `${APP}/workload`, label: "nav.workload", icon: <Gauge className={i} />, feature: "workload", section: "sec.team" },
   { href: `${APP}/chat`, label: "nav.chat", icon: <MessagesSquare className={i} />, feature: "workspace_chat", section: "sec.communication" },
+  { href: `${APP}/chat-directory`, label: "nav.chatDirectory", icon: <Contact className={i} />, feature: "sampconnect", section: "sec.communication" },
   { href: `${APP}/support`, label: "nav.support", icon: <LifeBuoy className={i} />, feature: "support_chat", section: "sec.communication" },
   { href: `${APP}/email`, label: "nav.email", icon: <Mail className={i} />, feature: "smtp", section: "sec.communication" },
   { href: `${APP}/settings/inbox`, label: "nav.inbox", icon: <Inbox className={i} />, feature: "smtp", superOnly: true, section: "sec.communication" },

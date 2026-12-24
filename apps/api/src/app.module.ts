@@ -55,6 +55,7 @@ import { FilesService } from "./files/files.service";
 import { FilesController } from "./files/files.controller";
 import { SupportController, ConsoleSupportController } from "./support/support.controller";
 import { ChatController } from "./chat/chat.controller";
+import { PeersService } from "./chat/peers.service";
 import { SmtpService } from "./smtp/smtp.service";
 import { SmtpController, OAuthCallbackController } from "./smtp/smtp.controller";
 import { OAuthService } from "./smtp/oauth";
@@ -63,6 +64,7 @@ import { MailController } from "./smtp/mail.controller";
 import { MailEventsController, MailEventsService } from "./smtp/events";
 import { ConsoleEmailController } from "./console/console-email.controller";
 import { IntegrationsService } from "./integrations/integrations.service";
+import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { ProcurementService } from "./procurement/procurement.service";
 import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
@@ -87,7 +89,7 @@ import { CompaniesService } from "./directory/companies.service";
   ],
   providers: [
     MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

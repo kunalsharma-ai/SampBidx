@@ -9,6 +9,7 @@ import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { decryptSecret, encryptSecret } from "../common/crypto";
 import { bidWhere } from "../common/scope";
+import { ChatDirectoryService } from "./chat-directory.service";
 import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
 
 const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
@@ -23,7 +24,7 @@ function webhookUrl(provider: string, slug: string) {
 /** Settings > Integrations. Console authorises (plan allocation), the Super Admin configures, lower levels use what they are granted. */
 @Controller("integrations")
 export class IntegrationsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: IntegrationsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: IntegrationsService, private chats: ChatDirectoryService) {}
 
   private provider(u: AuthUser, key: string, level: "view" | "edit" | "full" = "view") {
     const p = providerByKey(parse(providerKey, key));
@@ -222,6 +223,29 @@ export class IntegrationsController {
     const r = await this.svc.sampconnectOpen(u, b.type, b.id).catch(asHttp);
     await this.audit.log(u, "integration.chat_opened", { entityType: { bid: "bid", rfq: "rfq", client: "company" }[b.type], entityId: b.id, details: { provider: "sampconnect" } });
     return r;
+  }
+
+  /** The people this person may message, by role, and the group chats they belong to. */
+  @Get("sampconnect/directory")
+  async directory(@CurrentUser() u: AuthUser) {
+    this.provider(u, "sampconnect");
+    return this.chats.list(u);
+  }
+
+  /** Opens a one-to-one or group chat. The service checks that this person may use it. */
+  @HttpCode(200)
+  @Post("sampconnect/directory/open")
+  async openChat(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    this.provider(u, "sampconnect", "edit");
+    const b = parse(z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("person"), id: z.string().min(1).max(100) }),
+      z.object({ kind: z.literal("team"), id: z.string().min(1).max(100) }),
+      z.object({ kind: z.literal("admins") }),
+      z.object({ kind: z.literal("organisation") }),
+    ]), body);
+    const { entity, url } = await this.chats.open(u, b).catch(asHttp);
+    await this.audit.log(u, "integration.chat_opened", { entityType: entity.type, entityId: entity.id, details: { provider: "sampconnect", kind: b.kind } });
+    return { url };
   }
 
   @SuperOnly()

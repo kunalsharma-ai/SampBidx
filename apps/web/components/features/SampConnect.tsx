@@ -9,27 +9,33 @@ import { timeAgo } from "@/lib/format";
 export type ChatRecord = "bid" | "rfq" | "client";
 
 /**
- * Opens a record's SAMPCONNECT chat in a new tab, already signed in. The address works once and for a minute, so it is
+ * Opens a SAMPCONNECT chat in a new tab, already signed in. The address works once and for a minute, so it is
  * asked for at the click and never shown. The tab is opened first because browsers block one that opens after a wait.
  */
-function useOpenChat() {
+export function useChatTab() {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const open = async (type: ChatRecord, id: string) => {
+  const [busy, setBusy] = useState<string | null>(null);
+  /** @param key marks which button is busy */
+  const go = async (key: string, path: string, body: object, after?: () => void) => {
     const tab = window.open("", "_blank");
     if (!tab) return toast({ tone: "bad", text: "Your browser blocked the new tab. Allow pop-ups for SampBidX and try again." });
     tab.document.title = "SAMPCONNECT";
-    setBusy(true);
+    setBusy(key);
     try {
-      const { url } = await post<{ url: string }>("/integrations/sampconnect/open", { type, id });
+      const { url } = await post<{ url: string }>(path, body);
       tab.opener = null;
       tab.location.replace(url);
     } catch (e) {
       tab.close();
       toast({ tone: "bad", text: errorText(e) });
-    } finally { setBusy(false); }
+    } finally { setBusy(null); after?.(); }
   };
-  return { open, busy };
+  return { go, busy };
+}
+
+function useOpenChat() {
+  const { go, busy } = useChatTab();
+  return { open: (type: ChatRecord, id: string) => go(id, "/integrations/sampconnect/open", { type, id }), busy: !!busy };
 }
 
 /** Shown on a bid, RFQ or client only while the chat can really be opened. */
