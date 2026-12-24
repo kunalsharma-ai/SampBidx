@@ -51,7 +51,7 @@ Each dashboard number and the list it opens use the same condition (`METRICS` in
 
 ## Permissions
 
-| Feature | Default for managers | Default for executives |
+| Feature | Default for Admins | Default for Members |
 | --- | --- | --- |
 | `rfq_override` take over a reserved RFQ | Full | Not available |
 | `workload`, `lost_analysis` | View | Not available |
