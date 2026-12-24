@@ -71,6 +71,7 @@ export const PAGE_HELP: Record<string, HelpEntry> = {
   "settings": h("Settings", "Platform settings.", "Settings.", "Change values and save.", "", "", "Console Admin only.", "", []),
   "audit": h("Audit log", "Every administrative action, append-only.", "Console > Audit.", "Filter and export.", "", "", "Console Admin only.", "Cannot be edited.", ["audit.log"]),
   "storage": h("Storage overview", "Storage use per organisation.", "Console > Storage.", "Review usage.", "", "", "Console Admin only.", "", []),
+  "subscriptions": h("Subscription end", "Every client's end date with reminders, grace period and lock, the rules behind them, and the audit log.", "Console > Subscription end.", "Set the default rules once. Extend, renew, unlock or message a client from its row when you want to step in.", "Clients are reminded in time and nobody has to lock or unlock by hand.", "A client ends on Friday, keeps working through 7 grace days, asks for renewal, and one click opens everything.", "Console Admin only.", "Renewing opens the workspaces at once. Locking never deletes anything.", []),
   "backups": h("Backups and recovery", "Encrypted database backups with schedule, retention and checks.", "Console > Backups.", "Turn on the daily schedule, run a backup, and verify it.", "Recover from mistakes or outages.", "A verified backup from last night can be restored into a new database in minutes.", "Console Admin only.", "Restores are done on the server, never from the browser.", []),
 };
 delete PAGE_HELP["clients "];
