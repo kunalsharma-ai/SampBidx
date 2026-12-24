@@ -1,34 +1,37 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Ban, CalendarPlus, KeyRound, Play, Power, UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarPlus, KeyRound, Play, Power, Trash2 } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
-import { Ring } from "@/components/charts";
-import { CredentialsCard } from "@/components/features/Credentials";
+import { InvitationBadge, InvitationPanel, MailOutcome, type InvitationState } from "@/components/features/Invitation";
+import { SeatsLine } from "@/components/features/SeatsLine";
 import { FeaturePicker } from "@/components/console/FeaturePicker";
-import { useApi } from "@/lib/hooks";
+import { useApi, useMe } from "@/lib/hooks";
+import type { Seats } from "@/lib/people";
 import { patch, post } from "@/lib/api";
 import { daysUntil, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 
-type Limits = { managerWorkspaces: number; executiveWorkspaces: number; users: number; storageGb: number };
+type Limits = { users: number; storageGb: number };
 type Client = {
   id: string; name: string; slug: string; status: string; planId: string | null; contactName: string | null; contactEmail: string | null; phone: string | null; country: string | null; address: string | null;
   subscriptionStart: string | null; validUntil: string | null; trialEndsAt: string | null; createdAt: string; extraFeatures: string[]; removedFeatures: string[]; limitOverrides: Partial<Limits>;
   plan: { id: string; name: string; price: string; currency: string; billingCycle: string; features: string[]; limits: Limits } | null;
-  limits: Limits; allocation: string[]; usage: { managerWorkspaces: number; executiveWorkspaces: number; users: number };
-  admins: { id: string; name: string; email: string; status: string; mustChangePassword: boolean; lastLoginAt: string | null; createdAt: string }[];
-  workspaces: { id: string; name: string; type: string; archived: boolean; users: number }[];
+  limits: Limits; allocation: string[]; usage: Seats;
+  primaryAdmin: { id: string; name: string; email: string; status: string; activatedAt: string | null; lastLoginAt: string | null; createdAt: string; invitation: InvitationState | null } | null;
+  archivedAt: string | null; archivedBy: string | null; archiveReason: string | null; restoredAt: string | null; restoredBy: string | null;
   loginsLast30d: number; activity: { id: string; action: string; actorEmail: string | null; at: string; details: Record<string, unknown> }[];
 };
 type Plan = { id: string; name: string; status: string; price: string; currency: string; billingCycle: string; features: string[]; limits: Limits; forTenantId: string | null };
-type Creds = { username: string; temporaryPassword: string; loginUrl: string; expiresInHours: number };
-type TabKey = "subscription" | "capacity" | "features" | "admins" | "workspaces" | "activity";
+type TabKey = "subscription" | "capacity" | "features" | "owner" | "activity";
 
 export default function ClientDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: c, mutate } = useApi<Client>(`/console/clients/${id}`);
   const [tab, setTab] = useState<TabKey>("subscription");
   const [statusTo, setStatusTo] = useState<string | null>(null);
+  const [ask, setAsk] = useState<"archive" | "delete" | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const toast = useToast();
   if (!c) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-40" /><Skeleton className="h-72" /></div>;
   const left = daysUntil(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil);
@@ -37,42 +40,37 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
       <Link href="/console/clients" className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-white"><ArrowLeft className="size-4" />All clients</Link>
       <PageHeader
         title={<>{c.name} <StatusBadge status={c.status} /></>}
-        subtitle={<>Super Workspace at <span className="font-mono">/w/{c.slug}</span> · client since {fmtDate(c.createdAt)}</>}
-        actions={<>
+        subtitle={<>Sign-in address <span className="font-mono">/w/{c.slug}</span> · client since {fmtDate(c.createdAt)}</>}
+        actions={c.status === "ARCHIVED" ? <>
+          <Button icon={<ArchiveRestore className="size-4" />} loading={restoring} onClick={async () => { setRestoring(true); try { await post(`/console/clients/${id}/restore`); mutate(); toast({ tone: "ok", text: "Client restored" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setRestoring(false); }}>Restore</Button>
+          <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setAsk("delete")}>Delete permanently</Button>
+        </> : <>
           {c.status !== "ACTIVE" && <Button variant="soft" icon={<Play className="size-4" />} onClick={() => setStatusTo("ACTIVE")}>Activate</Button>}
           {c.status !== "SUSPENDED" && <Button variant="soft" icon={<Ban className="size-4" />} onClick={() => setStatusTo("SUSPENDED")}>Suspend</Button>}
           {c.status !== "INACTIVE" && <Button variant="ghost" icon={<Power className="size-4" />} onClick={() => setStatusTo("INACTIVE")}>Deactivate</Button>}
+          <Button variant="ghost" icon={<Archive className="size-4" />} onClick={() => setAsk("archive")}>Archive</Button>
         </>}
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.managerWorkspaces} max={c.limits.managerWorkspaces} size={74} thickness={8} label={<b className="text-sm">{c.usage.managerWorkspaces}/{c.limits.managerWorkspaces}</b>} color="#fbbf24" /><div className="text-sm"><div className="font-bold">Admins</div><div className="text-xs muted">workspaces in use</div></div></div>
-        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.executiveWorkspaces} max={c.limits.executiveWorkspaces} size={74} thickness={8} label={<b className="text-sm">{c.usage.executiveWorkspaces}/{c.limits.executiveWorkspaces}</b>} color="#f97316" /><div className="text-sm"><div className="font-bold">Members</div><div className="text-xs muted">workspaces in use</div></div></div>
-        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.users} max={c.limits.users} size={74} thickness={8} label={<b className="text-sm">{c.usage.users}/{c.limits.users}</b>} color="#22d3ee" /><div className="text-sm"><div className="font-bold">Users</div><div className="text-xs muted">accounts</div></div></div>
+      {c.status === "ARCHIVED" ? <div className="card mb-6 p-4 text-sm"><b>In the archive since {fmtDate(c.archivedAt)}</b><p className="muted">{c.archivedBy && <><span>Archived by</span> {c.archivedBy}. </>}{c.archiveReason && <><span>Reason</span>: <span data-no-translate>{c.archiveReason}</span></>}</p></div>
+        : c.restoredAt && <p className="mb-4 text-xs muted"><span>Last restored</span> {fmtDateTime(c.restoredAt)}{c.restoredBy ? ` · ${c.restoredBy}` : ""}</p>}
+      <div className="mb-6 grid gap-4 lg:grid-cols-[1.6fr_1fr_1fr]">
+        <SeatsLine seats={c.usage} />
         <div className="card p-4"><div className="text-xs muted">Plan</div><div className="text-lg font-bold">{c.plan?.name ?? "None"}</div><div className="text-xs muted">{c.allocation.length} features allocated</div></div>
         <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-amber-300" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
       </div>
-      <div className="mb-5"><Tabs<TabKey> value={tab} onChange={setTab} tabs={[{ key: "subscription", label: "Subscription" }, { key: "capacity", label: "Capacity limits" }, { key: "features", label: "Feature allocation" }, { key: "admins", label: "Administrators" }, { key: "workspaces", label: "Workspaces" }, { key: "activity", label: "Activity" }]} /></div>
+      <div className="mb-5"><Tabs<TabKey> value={tab} onChange={setTab} tabs={[{ key: "subscription", label: "Subscription" }, { key: "capacity", label: "Capacity" }, { key: "features", label: "Feature allocation" }, { key: "owner", label: "Primary Super Admin" }, { key: "activity", label: "Activity" }]} /></div>
       {tab === "subscription" && <Subscription c={c} onSaved={mutate} />}
       {tab === "capacity" && <Capacity c={c} onSaved={mutate} />}
       {tab === "features" && <Allocation c={c} onSaved={mutate} />}
-      {tab === "admins" && <Admins c={c} onSaved={mutate} />}
-      {tab === "workspaces" && (
-        <div className="card overflow-x-auto">
-          <table className="tbl text-sm"><thead><tr><th>Workspace</th><th>Level</th><th>People</th><th>State</th></tr></thead>
-            <tbody>
-              <tr><td className="font-semibold">{c.name} Super Workspace</td><td><Badge tone="accent">Super</Badge></td><td>{c.admins.length} admins</td><td><StatusBadge status={c.status} /></td></tr>
-              {c.workspaces.map((w) => <tr key={w.id}><td>{w.name}</td><td><Badge tone={w.type === "MANAGER" ? "warn" : "info"}>{w.type === "MANAGER" ? "Admin" : "Member"}</Badge></td><td>{w.users}</td><td>{w.archived ? <Badge>Archived</Badge> : <Badge tone="ok">Active</Badge>}</td></tr>)}
-            </tbody>
-          </table>
-          <p className="border-t px-4 py-3 text-xs muted">The Console sees workspace structure and usage only. Client RFQs, bids and prices stay private to the client.</p>
-        </div>
-      )}
+      {tab === "owner" && <Owner c={c} onSaved={mutate} />}
       {tab === "activity" && (
         <div className="card divide-y divide-white/5">
           {!c.activity.length && <p className="p-6 text-sm muted">No console changes recorded for this client yet.</p>}
           {c.activity.map((a) => <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm"><span className="size-2 rounded-full bg-amber-400" /><span className="font-semibold">{a.action.replace("platform.", "").replace(/_/g, " ")}</span><span className="muted">{a.actorEmail}</span><span className="ml-auto text-xs muted" title={fmtDateTime(a.at)}>{timeAgo(a.at)}</span></div>)}
         </div>
       )}
+      <ArchiveModal c={c} open={ask === "archive"} onClose={() => setAsk(null)} onDone={() => { setAsk(null); mutate(); }} />
+      <DeleteModal c={c} open={ask === "delete"} onClose={() => setAsk(null)} />
       <StatusModal c={c} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); toast({ tone: "ok", text: "Client status updated" }); }} />
     </div>
   );
@@ -140,13 +138,13 @@ function Subscription({ c, onSaved }: { c: Client; onSaved: () => void }) {
 
 function Capacity({ c, onSaved }: { c: Client; onSaved: () => void }) {
   const toast = useToast();
-  const keys: { k: keyof Limits; label: string }[] = [{ k: "managerWorkspaces", label: "Admin workspaces" }, { k: "executiveWorkspaces", label: "Member workspaces" }, { k: "users", label: "Users" }, { k: "storageGb", label: "Storage (GB)" }];
+  const keys: { k: keyof Limits; label: string }[] = [{ k: "users", label: "Total active users" }, { k: "storageGb", label: "Storage (GB)" }];
   const [o, setO] = useState<Record<string, string>>(() => Object.fromEntries(keys.map(({ k }) => [k, c.limitOverrides?.[k] !== undefined ? String(c.limitOverrides[k]) : ""])));
   const [busy, setBusy] = useState(false);
   return (
     <div className="card p-6">
-      <p className="mb-5 text-sm muted">Leave a field blank to use the plan limit. Lowering a limit never deletes workspaces or users; the client just cannot add more until it is under the limit.</p>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <p className="mb-5 text-sm muted">Leave a field blank to use the plan limit. This is one number for the whole organisation; the client decides how many are Super Admins, Admins and Members. Lowering it never removes anyone: the client just cannot add people until it is under the limit.</p>
+      <div className="grid gap-5 sm:grid-cols-2">
         {keys.map(({ k, label }) => (
           <Field key={k} label={label} hint={`Plan: ${c.plan?.limits?.[k] ?? "—"} · In effect: ${c.limits[k]}${k === "storageGb" ? " (usage not metered yet)" : ""}`}>
             <Input type="number" min={0} value={o[k]} placeholder={String(c.plan?.limits?.[k] ?? "")} onChange={(e) => setO({ ...o, [k]: e.target.value })} />
@@ -190,28 +188,62 @@ function Allocation({ c, onSaved }: { c: Client; onSaved: () => void }) {
   );
 }
 
-function Admins({ c, onSaved }: { c: Client; onSaved: () => void }) {
+function Owner({ c, onSaved }: { c: Client; onSaved: () => void }) {
   const toast = useToast();
-  const [creds, setCreds] = useState<Creds | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [n, setN] = useState({ name: "", email: "" });
-  const [busy, setBusy] = useState<string | null>(null);
+  const a = c.primaryAdmin;
+  const [ask, setAsk] = useState(false);
+  const [sent, setSent] = useState<InvitationState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const base = `/console/clients/${c.id}/primary-admin`;
+  if (!a) return <div className="card p-6 text-sm muted">This client has no primary Super Admin.</div>;
   return (
-    <div className="card overflow-hidden">
-      <div className="flex items-center justify-between border-b px-4 py-3"><h3 className="font-bold">Super Admins</h3><Button size="sm" icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add administrator</Button></div>
-      <div className="overflow-x-auto">
-        <table className="tbl text-sm"><thead><tr><th>Name</th><th>Username</th><th>State</th><th>Last sign-in</th><th /></tr></thead>
-          <tbody>{c.admins.map((a) => (
-            <tr key={a.id}><td className="font-semibold">{a.name}</td><td className="font-mono text-xs">{a.email}</td><td>{a.mustChangePassword ? <Badge tone="warn">Waiting for first sign-in</Badge> : <StatusBadge status={a.status} />}</td><td className="text-xs">{a.lastLoginAt ? timeAgo(a.lastLoginAt) : "Never"}</td>
-              <td className="text-right"><Button size="sm" variant="outline" loading={busy === a.id} icon={<KeyRound className="size-3.5" />} onClick={async () => { setBusy(a.id); try { setCreds(await post<Creds>(`/console/clients/${c.id}/admins/${a.id}/reset-password`)); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(null); }}>Reset password</Button></td></tr>
-          ))}</tbody>
-        </table>
+    <div className="space-y-4">
+      <div className="card space-y-4 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2 text-lg font-bold"><span data-no-translate>{a.name}</span><Badge tone="accent">Primary Super Admin</Badge>{a.activatedAt ? <StatusBadge status={a.status} /> : <InvitationBadge i={a.invitation} />}</div><div className="break-all text-sm muted" data-no-translate>{a.email}</div></div>
+          {a.activatedAt && c.status !== "ARCHIVED" && <Button size="sm" variant="outline" icon={<KeyRound className="size-3.5" />} onClick={() => setAsk(true)}>Reset password</Button>}
+        </div>
+        <p className="text-sm muted">{a.activatedAt ? <><span>Last sign-in</span>: {a.lastLoginAt ? timeAgo(a.lastLoginAt) : <span>Never</span>}</> : null}</p>
+        {!a.activatedAt && c.status !== "ARCHIVED" && <InvitationPanel i={a.invitation} email={a.email} resendUrl={`${base}/resend-invitation`} onChanged={onSaved} />}
       </div>
-      <Modal open={adding} onClose={() => { setAdding(false); setCreds(null); }} title="Add administrator"
-        footer={<><Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button><Button loading={busy === "new"} onClick={async () => { setBusy("new"); try { setCreds(await post<Creds>(`/console/clients/${c.id}/admins`, n)); setAdding(false); setN({ name: "", email: "" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(null); }}>Create and get password</Button></>}>
-        <div className="space-y-4"><Field label="Name"><Input value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} /></Field><Field label="Email (username)"><Input type="email" value={n.email} onChange={(e) => setN({ ...n, email: e.target.value })} /></Field></div>
+      <p className="text-xs muted">Everyone else in this organisation is managed by its Super Admins. The Console only sees the total number of users.</p>
+      <Modal open={ask} onClose={() => setAsk(false)} title="Reset this password?" footer={<><Button variant="ghost" onClick={() => setAsk(false)}>Cancel</Button><Button loading={busy} onClick={async () => { setBusy(true); try { const r = await post<{ link: InvitationState }>(`${base}/reset-password`); setAsk(false); setSent(r.link); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Reset and send link</Button></>}>
+        <p className="text-sm muted">The present password stops working at once and the person is signed out everywhere. They get an e-mail with a link, valid for 24 hours, to choose a new password.</p>
       </Modal>
-      <Modal open={!!creds && !adding} onClose={() => setCreds(null)} title="New temporary password" footer={<Button onClick={() => setCreds(null)}>Done</Button>}>{creds && <CredentialsCard {...creds} />}</Modal>
+      <Modal open={!!sent} onClose={() => setSent(null)} title="Password reset" footer={<Button onClick={() => setSent(null)}>Done</Button>}>{sent && <MailOutcome i={sent} email={a.email} kind="password" />}</Modal>
     </div>
+  );
+}
+
+function ArchiveModal({ c, open, onClose, onDone }: { c: Client; open: boolean; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal open={open} onClose={onClose} title={`Archive ${c.name}?`} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={async () => { setBusy(true); try { await post(`/console/clients/${c.id}/archive`, { reason }); toast({ tone: "ok", text: "Client archived" }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Archive client</Button></>}>
+      <p className="mb-4 text-sm muted">Everyone is signed out and nobody can sign in. People, bids, files and settings are all kept, and you can restore the client at any time.</p>
+      <Field label="Reason (saved in the audit log)"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20" /></Field>
+    </Modal>
+  );
+}
+
+/** Permanent deletion: only from the archive, with the Console password, the typed address and a reason. */
+function DeleteModal({ c, open, onClose }: { c: Client; open: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const router = useRouter();
+  const { data: me } = useMe();
+  const [f, setF] = useState({ slug: "", password: "", code: "", reason: "" });
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Modal open={open} onClose={onClose} title={`Delete ${c.name} permanently?`} footer={<><Button variant="ghost" onClick={onClose}>Keep in archive</Button><Button variant="danger" loading={busy} disabled={f.slug !== c.slug || !f.password || f.reason.trim().length < 3} onClick={async () => { setBusy(true); try { await post(`/console/clients/${c.id}/delete-permanently`, { ...f, code: f.code || undefined }); toast({ tone: "ok", text: "Client deleted permanently" }); router.push("/console/clients"); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Delete permanently</Button></>}>
+      <div className="space-y-4">
+        <p className="rounded-xl border border-(--bad)/40 bg-(--bad)/10 p-3 text-sm">This removes all people, RFQs, bids, prices, files and history of this client. It cannot be undone. Take a backup first if you may need the data.</p>
+        <Field label={`Type ${c.slug} to confirm`}><Input value={f.slug} onChange={set("slug")} autoComplete="off" data-no-translate /></Field>
+        <Field label="Your Console password"><Input type="password" value={f.password} onChange={set("password")} autoComplete="current-password" /></Field>
+        {me?.mfaEnabled && <Field label="Code from your authenticator app"><Input inputMode="numeric" value={f.code} onChange={set("code")} /></Field>}
+        <Field label="Reason (saved in the audit log)"><Textarea value={f.reason} onChange={set("reason")} className="min-h-20" /></Field>
+      </div>
+    </Modal>
   );
 }

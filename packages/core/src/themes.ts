@@ -7,7 +7,7 @@ export type ColorMode = "light" | "dark" | "system";
 export interface Palette { key: string; name: string; accent: string; accent2: string; accent3: string; suggestedMode?: "light" | "dark" }
 
 export const PALETTES: Palette[] = [
-  { key: "signature", name: "Workspace signature", accent: "", accent2: "", accent3: "" },
+  { key: "signature", name: "SampBidX signature", accent: "", accent2: "", accent3: "" },
   { key: "ocean", name: "Ocean Blue", accent: "#0369a1", accent2: "#06b6d4", accent3: "#6366f1" },
   { key: "royal", name: "Purple", accent: "#7e22ce", accent2: "#db2777", accent3: "#0ea5e9" },
   { key: "emerald", name: "Emerald Green", accent: "#047857", accent2: "#10b981", accent3: "#f59e0b" },

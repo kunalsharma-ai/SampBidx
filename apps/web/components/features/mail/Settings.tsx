@@ -8,7 +8,7 @@ import { timeAgo } from "@/lib/format";
 import { RichEditor } from "./Composer";
 import { ConnectionCard, useOAuthReturn } from "./Connections";
 import { ConnectionForm, type ConnectionBody, type OAuthBody } from "./ConnectionForm";
-import { ConnectionStatus, QuotaBar, type Connection, type Overview } from "./common";
+import { ConnectionStatus, QuotaBar, type Connection, type Overview, type Check } from "./common";
 import { uploadFiles, fileUrl } from "@/lib/upload";
 
 const MODE_TEXT: Record<string, string> = {
@@ -24,7 +24,7 @@ export function MySettings({ ov, reload }: { ov: Overview; reload: () => void })
   const member = ov.level !== "super";
   const [form, setForm] = useState<{ open: boolean; c: Connection | null }>({ open: false, c: null });
   useOAuthReturn(reload);
-  const save = async (b: ConnectionBody) => { if (form.c) await put(`/smtp/configs/${form.c.id}`, b); else await post("/smtp/configs", { ...b, scope: "USER" }); reload(); };
+  const save = async (b: ConnectionBody) => { const r = form.c ? await put<{ check?: Check }>(`/smtp/configs/${form.c.id}`, b) : await post<{ check?: Check }>("/smtp/configs", { ...b, scope: "USER" }); reload(); return r.check; };
   const oauth = async (b: ConnectionBody, o: OAuthBody) => {
     const c = form.c ?? (await post<Connection>("/smtp/configs", { ...b, scope: "USER", authEnabled: false }));
     await put(`/smtp/configs/${c.id}/oauth`, o);

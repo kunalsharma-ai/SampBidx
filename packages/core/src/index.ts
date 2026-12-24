@@ -9,7 +9,6 @@ export * from "./themes";
 export * from "./help";
 export * from "./passwordPolicy";
 export * from "./extraction";
-export * from "./workspaceTheme";
 export * from "./integrations";
 export * from "./onboarding";
 export * from "./onboardingHub";

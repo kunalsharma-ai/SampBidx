@@ -9,7 +9,7 @@ import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { ConnectionForm, type ConnectionBody, type OAuthBody } from "./ConnectionForm";
-import { ConnectionStatus, MessageStatus, SCOPE_LABEL, type Connection, type Overview } from "./common";
+import { CheckResult, ConnectionStatus, MessageStatus, SCOPE_LABEL, type Check, type Connection, type Overview } from "./common";
 
 type Mode = "super" | "member";
 
@@ -30,14 +30,14 @@ export function useOAuthReturn(reload: () => void) {
 /** Every SMTP connection of the organisation: organisation-wide, per workspace and (state only) people's own. */
 export function SuperConnections({ ov }: { ov: Overview }) {
   const { data, mutate, isLoading } = useApi<Connection[]>("/smtp/configs");
-  const { data: pol } = useApi<{ workspaces: { id: string; name: string; type: string }[] }>("/smtp/policy");
+  const { data: pol } = useApi<{ workspaces: { id: string; name: string }[] }>("/smtp/policy");
   const [form, setForm] = useState<{ open: boolean; c: Connection | null }>({ open: false, c: null });
   useOAuthReturn(() => mutate());
   const rows = data ?? [];
   const org = rows.filter((c) => c.scope === "ORG");
   const ws = rows.filter((c) => c.scope === "WORKSPACE");
   const personal = rows.filter((c) => c.scope === "USER");
-  const save = async (b: ConnectionBody) => { if (form.c) await put(`/smtp/configs/${form.c.id}`, b); else await post("/smtp/configs", b); mutate(); };
+  const save = async (b: ConnectionBody) => { const r = form.c ? await put<{ check?: Check }>(`/smtp/configs/${form.c.id}`, b) : await post<{ check?: Check }>("/smtp/configs", b); mutate(); return r.check; };
   const oauth = async (b: ConnectionBody, o: OAuthBody) => {
     const c = form.c ?? (await post<Connection>("/smtp/configs", { ...b, authEnabled: false }));
     await put(`/smtp/configs/${c.id}/oauth`, o);
@@ -85,6 +85,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
   const [testOpen, setTestOpen] = useState(false);
   const [testTo, setTestTo] = useState("");
   const [logs, setLogs] = useState(false);
+  const [check, setCheck] = useState<Check | null>(null);
   const [hook, setHook] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
   const [more, setMore] = useState(false);
@@ -95,8 +96,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
     try { await fn(); if (ok) toast({ tone: "ok", text: ok }); reload(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); }
   };
   const test = () => run("test", async () => {
-    const r = await post<{ ok: boolean; error?: string }>(`/smtp/configs/${c.id}/test`);
-    toast(r.ok ? { tone: "ok", text: "Connected. The server accepted the sign-in." } : { tone: "bad", text: r.error ?? "Connection failed" });
+    setCheck(await post<Check>(`/smtp/configs/${c.id}/test`));
   });
   const testEmail = () => run("mail", async () => {
     const r = await post<{ ok: boolean; error?: string }>(`/smtp/configs/${c.id}/test-email`, { to: testTo });
@@ -164,6 +164,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
       <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test email" footer={<Button loading={busy === "mail"} disabled={!testTo} onClick={testEmail}>Send test</Button>}>
         <Field label="Send to" hint="A real email goes out through this connection"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@yourcompany.com" autoFocus /></Field>
       </Modal>
+      <Modal open={!!check} onClose={() => setCheck(null)} title={check?.ok ? "The connection works" : "The connection does not work"} footer={<Button onClick={() => setCheck(null)}>Close</Button>}>{check && <CheckResult r={check} />}</Modal>
       <Modal open={confirmDel} onClose={() => setConfirmDel(false)} title={`Delete ${c.name}?`} footer={<><Button variant="ghost" onClick={() => setConfirmDel(false)}>Keep it</Button><Button variant="danger" loading={busy === "del"} onClick={() => run("del", async () => { await del(`/smtp/configs/${c.id}`); setConfirmDel(false); }, "Connection deleted")}>Delete</Button></>}>
         <p className="text-sm">{ownedByOther ? "This removes the person's own connection. Their email then goes through the organisation's SMTP, if the policy allows." : c.isDefault ? "This is the default. Another active connection becomes the default, or email stops until you add one." : "The stored password is deleted. Email history stays."}</p>
       </Modal>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
+import { renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, cleanSmtpPassword, smtpEncryption, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
 
 describe("mail templates", () => {
   it("fills placeholders and escapes values in the body", () => {
@@ -49,5 +49,37 @@ describe("smtp errors and policy", () => {
     expect(splitEmails("A@x.com; b@y.com,a@x.com")).toEqual(["a@x.com", "b@y.com"]);
     expect(providerPreset("SENDGRID").host).toBe("smtp.sendgrid.net");
     expect(providerPreset("nope").key).toBe("CUSTOM");
+  });
+});
+
+describe("SMTP settings", () => {
+  it("uses the encryption that the port speaks, whatever was chosen", () => {
+    expect(smtpEncryption(587, "TLS")).toBe("STARTTLS");
+    expect(smtpEncryption(587, "SSL")).toBe("STARTTLS");
+    expect(smtpEncryption(465, "STARTTLS")).toBe("SSL");
+    expect(smtpEncryption(8465, "TLS")).toBe("SSL");
+    expect(smtpEncryption(8025, "STARTTLS")).toBe("STARTTLS");
+  });
+  it("removes the spaces of a Google app password only", () => {
+    expect(cleanSmtpPassword("smtp.gmail.com", "abcd efgh ijkl mnop")).toBe("abcdefghijklmnop");
+    expect(cleanSmtpPassword("smtp.gmail.com", "my own pass")).toBe("my own pass");
+    expect(cleanSmtpPassword("mail.example.com", "abcd efgh ijkl mnop")).toBe("abcd efgh ijkl mnop");
+  });
+  it("tries another connection when the server refuses the sender, not when it refuses the recipient", () => {
+    expect(classifySmtpError({ responseCode: 550, command: "MAIL FROM", message: "550 sender address rejected" })).toBe("transient");
+    expect(classifySmtpError({ responseCode: 550, command: "RCPT TO", message: "550 no such user" })).toBe("permanent");
+  });
+});
+
+describe("invitation e-mails", () => {
+  const values = { company_name: "Meridian <b>Labs</b>", app_name: "SampBidX", user_name: "Asha Rao", user_email: "asha@meridian.test", activation_url: "https://bids.test/activate?token=abc", login_url: "https://bids.test/login", support_contact: "help@bids.test" };
+  it.each(["INVITE_PRIMARY_ADMIN", "INVITE_SUPER_ADMIN", "INVITE_ADMIN", "INVITE_MEMBER", "INVITATION_RESENT"])("%s names the organisation, person, address and links and holds no password", (key) => {
+    const t = DEFAULT_MAIL_TEMPLATES.find((x) => x.key === key)!;
+    const r = renderMailTemplate(t.subject, t.html, { ...values, role_name: "Admin", inviter_name: "Ben Shah", expires_on: "31 December 2026" });
+    expect([...r.unknown, ...r.missing]).toEqual([]);
+    for (const v of ["Asha Rao", "asha@meridian.test", values.activation_url, values.login_url, "help@bids.test", "SampBidX"]) expect(r.html).toContain(v);
+    expect(r.html).toContain("Meridian &lt;b&gt;Labs");
+    expect(r.html).not.toMatch(/temporary password/i);
+    expect(`${r.subject}${r.html}`).not.toMatch(/console admin|\{\{(company|user|app|activation|login)/i);
   });
 });

@@ -1,3 +1,4 @@
 "use client";
 import { BidList } from "@/components/features/Bids";
-export default function P() { return <BidList base="/app" />; }
+import { useMe } from "@/lib/hooks";
+export default function P() { const { data: me } = useMe(); return <BidList base="/app" title={me?.level === "member" ? "My bids" : undefined} />; }

@@ -65,7 +65,7 @@ export class ConsoleSetupService {
     const email = input.email.trim().toLowerCase();
     const name = input.name.trim();
     if (await this.prisma.user.findUnique({ where: { email } })) {
-      const m = "This email already belongs to a SampBidX workspace account. Use a different email for the Console Admin.";
+      const m = "This email already belongs to an account in a client organisation. Use a different email for the Console Admin.";
       throw new BadRequestException({ message: m, fields: [{ path: "email", message: m }] });
     }
     const problems = passwordProblems(input.password, undefined, [email.split("@")[0], ...name.split(/\s+/)]);

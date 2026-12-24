@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { AlertTriangle, CheckCircle2, Clock, Hourglass, KeyRound, PauseCircle, Unplug, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Hourglass, KeyRound, PauseCircle, Unplug, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cx } from "@/lib/format";
 import { APP } from "@/lib/routing";
@@ -15,8 +15,27 @@ export interface Connection {
   fromName: string; fromEmail: string; replyTo: string | null; defaultCc: string[]; defaultBcc: string[]; signatureHtml: string | null;
   providerDailyLimit?: number; providerPerMinute?: number; timeoutSec?: number; fallbackOrder?: number | null; workspaceId?: string | null;
   lastTestedAt: string | null; lastError?: string | null; authType?: string; oauthProvider?: string | null; oauthClientId?: string | null; oauthTenant?: string | null; oauthAccount?: string | null; oauthSignedIn?: boolean; hasClientSecret?: boolean;
+  lastAcceptedAt?: string | null; lastFailedAt?: string | null; lastFailure?: string | null;
   eventsConnected?: boolean; eventsUrl?: string; usable?: boolean; source?: string;
-  owner?: { id: string; name: string; email: string } | null; workspace?: { id: string; name: string; type: string } | null; last7?: Record<string, number>;
+  owner?: { id: string; name: string; email: string } | null; workspace?: { id: string; name: string; kind?: string } | null; last7?: Record<string, number>;
+}
+export interface CheckStep { key: "connection" | "encryption" | "sign_in"; ok: boolean | null; detail?: string }
+export interface Check { ok: boolean; error?: string | null; steps?: CheckStep[] }
+const STEP: Record<CheckStep["key"], string> = { connection: "Reach the server", encryption: "Encrypted connection", sign_in: "Sign in" };
+
+/** What the last connection test did, step by step. */
+export function CheckResult({ r }: { r: Check }) {
+  return (
+    <div className="space-y-3">
+      <ul className="space-y-2">{(r.steps ?? []).map((s) => (
+        <li key={s.key} className="flex items-start gap-3 rounded-(--radius-sm) border p-3 text-sm">
+          {s.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--ok)" /> : s.ok === null ? <CircleDashed className="mt-0.5 size-4 shrink-0 muted" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-(--bad)" />}
+          <div className="min-w-0"><b>{STEP[s.key]}</b>{s.detail && <div className="break-words text-xs muted" data-no-translate>{s.detail}</div>}</div>
+        </li>
+      ))}</ul>
+      {r.ok ? <p className="text-sm">The server accepts SampBidX. This does not send anything: use the test email to check that messages arrive.</p> : <p className="break-words text-sm text-(--bad)" data-no-translate>{r.error}</p>}
+    </div>
+  );
 }
 export interface Limits { daily: number; monthly: number; perUserDaily: number; perWorkspaceDaily: number; perMinute: number; maxRecipients: number; maxAttachmentMb: number; maxScheduled: number }
 export interface Features { compose: boolean; schedule: boolean; attachments: boolean; templates: boolean; history: boolean }

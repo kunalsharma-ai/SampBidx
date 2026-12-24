@@ -8,12 +8,13 @@ import { useApi, useMe, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { useRealtime } from "@/lib/realtime";
 import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
+import { ROLE_LABEL, type Role } from "@/lib/people";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
 interface Conv { id: string; kind: string; bidId: string | null; title: string; members: { id: string; name: string; online: boolean }[]; lastMessage: { body: string; at: string; author: string; authorId: string } | null; unread: number; lastMessageAt: string }
 interface Msg { id: string; authorId: string; author: string; body: string; deleted: boolean; createdAt: string; forwarded: boolean; replyTo: { id: string; author: string; body: string } | null; attachments: UploadedFile[] }
 interface Thread { conversation: { id: string; kind: string; title: string | null; members: { id: string; name: string; lastReadAt: string | null; online: boolean }[] }; messages: Msg[] }
-interface Contact { id: string; name: string; title: string | null; workspace: string; online: boolean; tenantRole: string }
+interface Contact { id: string; name: string; title: string | null; team: string | null; online: boolean; role: Role }
 interface Policy { memberCanMessageSuper: boolean; memberCanCreateGroups: boolean; adminCanCreateGroups: boolean; crossTeamMembers: boolean }
 
 const KIND_LABEL: Record<string, string> = { DIRECT: "Direct", GROUP: "Group", BID: "Bid", PROJECT: "Project" };
@@ -197,7 +198,7 @@ function NewConversation({ open, onClose, onCreated }: { open: boolean; onClose:
   const [title, setTitle] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState("");
-  const list = (contacts ?? []).filter((c) => `${c.name} ${c.workspace}`.toLowerCase().includes(q.toLowerCase()));
+  const list = (contacts ?? []).filter((c) => `${c.name} ${c.team ?? ""} ${ROLE_LABEL[c.role]}`.toLowerCase().includes(q.toLowerCase()));
   const start = async (userId?: string) => {
     try {
       const c = await post<{ id: string }>("/chat/conversations", group ? { kind: "GROUP", title, userIds: picked } : { kind: "DIRECT", userId });
@@ -217,7 +218,7 @@ function NewConversation({ open, onClose, onCreated }: { open: boolean; onClose:
           <li key={c.id}>
             <button onClick={() => (group ? setPicked(picked.includes(c.id) ? picked.filter((x) => x !== c.id) : [...picked, c.id]) : start(c.id))} className="flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-(--surface-2)">
               <Avatar name={c.name} online={c.online} />
-              <span className="flex-1"><b className="block text-sm">{c.name}</b><span className="text-xs muted">{c.title ?? ""} · {c.workspace}</span></span>
+              <span className="flex-1"><b className="block text-sm">{c.name}</b><span className="text-xs muted">{[c.title, ROLE_LABEL[c.role], c.team].filter(Boolean).join(" · ")}</span></span>
               {group && <input type="checkbox" readOnly checked={picked.includes(c.id)} className="size-4 accent-(--accent)" />}
             </button>
           </li>

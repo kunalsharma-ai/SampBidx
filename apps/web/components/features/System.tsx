@@ -85,7 +85,7 @@ type Settings = { retentionDays: number; autoArchive: boolean; autoDeleteDays: n
 type ArchList = { rows: Arch[]; settings: Settings; eligible: number; active: number; people: { id: string; name: string }[]; totals: { archives: number; size: number; rawSize: number }; canFull: boolean };
 type LogRow = { id: string; at: string; actorEmail: string | null; action: string; entityType: string | null; entityId: string | null; ip: string | null; archiveId?: string };
 
-const MODULES = ["auth", "bid", "rfq", "user", "workspace", "procurement", "report", "followup", "contract", "security", "integration", "smtp", "portal", "workflow"];
+const MODULES = ["auth", "bid", "rfq", "user", "team", "procurement", "report", "followup", "contract", "security", "integration", "smtp", "portal", "workflow"];
 
 async function downloadPost(path: string, body: object, name: string) {
   const r = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-sbx-csrf": "1" }, body: JSON.stringify(body) });

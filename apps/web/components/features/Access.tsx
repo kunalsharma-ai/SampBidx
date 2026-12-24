@@ -35,7 +35,7 @@ export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<str
 }
 
 interface AuthSettings {
-  usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; rules: Record<string, FieldRule>; mailServer: boolean; consoleRestricted: boolean; consoleHost: string | null;
+  usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; invitationDays: number; rules: Record<string, FieldRule>; mailServer: boolean; consoleRestricted: boolean; consoleHost: string | null;
   greeting: { enabled: boolean; durationSeconds: number; messages: Record<string, string> };
 }
 
@@ -49,7 +49,7 @@ export function SignInSettings() {
   const cur = d ?? data;
   const save = async () => {
     setBusy(true);
-    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, fieldRules: cur.rules, greeting: cur.greeting }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, invitationDays: cur.invitationDays, fieldRules: cur.rules, greeting: cur.greeting }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
   };
   const row = (label: string, text: string, k: "usernameLogin" | "otpLogin" | "publicSignup") => (
@@ -62,7 +62,7 @@ export function SignInSettings() {
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card p-4"><div className="text-xs muted">Sign-in address for clients</div><div className="font-mono text-sm font-bold">/login</div><div className="text-xs muted">Super Admins, Admins and Members</div></div>
         <div className="card p-4"><div className="text-xs muted">Console sign-in address</div><div className="font-mono text-sm font-bold">{cur.consoleHost ? `${cur.consoleHost}/console/login` : "/console/login"}</div><div className="text-xs muted">{cur.consoleHost ? "Only served on the Console host" : "Not linked anywhere. Set CONSOLE_HOST for a separate domain."}</div></div>
-        <div className="card p-4"><div className="text-xs muted">Account e-mails</div><div className="text-sm font-bold">{cur.mailServer ? <Badge tone="ok">Platform mail server set</Badge> : <Badge tone="warn">Platform mail server not set</Badge>}</div><div className="mt-1 text-xs muted">{cur.mailServer ? "Codes and reset e-mails can be sent." : "Set SYSTEM_SMTP_* on the server. Until then, codes go only through an organisation's own connected mail server."}</div></div>
+        <div className="card p-4"><div className="text-xs muted">Account e-mails</div><div className="text-sm font-bold">{cur.mailServer ? <Badge tone="ok">Platform mail server set</Badge> : <Badge tone="warn">Platform mail server not set</Badge>}</div><div className="mt-1 text-xs muted">{cur.mailServer ? "Invitations, codes and reset e-mails can be sent." : "Add it under Email platform. Until then, new Super Admins cannot be invited, and other e-mails go only through an organisation's own mail server."}</div></div>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="card p-5">
@@ -70,6 +70,7 @@ export function SignInSettings() {
           {row("Username sign-in", "People can sign in with a username as well as their email.", "usernameLogin")}
           {row("Email code sign-in", "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.", "otpLogin")}
           {row("Requests for new organisations", "Companies can request an account from the sign-up page. Each request waits for your approval.", "publicSignup")}
+          <Field label="Invitation links are valid for (days)" hint="1 to 30. An expired invitation can be sent again."><Input type="number" min={1} max={30} className="max-w-32" value={cur.invitationDays} onChange={(e) => setD({ ...cur, invitationDays: Number(e.target.value) })} /></Field>
           <p className="mt-2 text-xs muted">Everyone else in an organisation joins through an invitation or is added by its administrators. Console accounts are never created by sign-up.{cur.consoleRestricted && " Console sign-in is limited to the networks in CONSOLE_ALLOWED_IPS."}</p>
         </div>
         <div className="card space-y-3 p-5">

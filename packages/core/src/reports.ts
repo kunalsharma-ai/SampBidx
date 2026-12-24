@@ -124,7 +124,7 @@ export const REPORTS: ReportDef[] = [
   { key: "mixed_components", name: "Mixed-method component analysis", group: "Categories", source: "components", description: "Quantitative and qualitative component values of mixed bids (component level, not added to bid counts)." },
   { key: "other", name: "Other industries report", group: "Categories", source: "bids", description: "Universal industry bids.", preset: { category: ["other"] } },
   { key: "employee", name: "Employee performance", group: "People", source: "bids", description: "Bids, wins and turnaround per owner.", groupBy: "owner" },
-  { key: "department", name: "Team performance", group: "People", source: "bids", description: "Bids and outcomes per workspace.", groupBy: "workspace" },
+  { key: "department", name: "Team performance", group: "People", source: "bids", description: "Bids and outcomes per team.", groupBy: "workspace" },
   { key: "vendor_quotes", name: "Vendor quotations", group: "Procurement", source: "vendor_quotes", description: "Every vendor price received.", needs: ["cost"] },
   { key: "vendor_performance", name: "Vendor performance", group: "Procurement", source: "vendor_quotes", description: "Response and pricing per vendor.", groupBy: "vendor", needs: ["cost"] },
   { key: "procurement_costs", name: "Procurement costs", group: "Procurement", source: "purchase_orders", description: "Purchase orders, invoices and payments.", needs: ["cost"] },

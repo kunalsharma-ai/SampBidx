@@ -35,7 +35,7 @@ export interface GreetingSettings { enabled: boolean; durationSeconds: number; m
 export const DEFAULT_GREETING: GreetingSettings = {
   enabled: true, durationSeconds: 4,
   messages: {
-    console: "Welcome to SampBidX Console Control. Your central administration workspace is ready.",
+    console: "Welcome to SampBidX Console Control. The platform is ready.",
     super: "Welcome back. Your organisation, people and bidding operations are ready.",
     admin: "Welcome back. Your teams and bidding operations are ready.",
     member: "Welcome back. Let's make today productive!",
