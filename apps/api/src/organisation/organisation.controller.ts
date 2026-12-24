@@ -8,9 +8,8 @@ import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, RequireFeature, SuperOnly } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { createUserWithTempPassword, hashPassword } from "../common/users";
-import { temporaryPassword } from "../common/crypto";
-import { TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { createPendingUser } from "../common/users";
+import { ActivationService, type InvitationState } from "../auth/activation.service";
 import { workspaceScope } from "../common/scope";
 import { seats, takeSeat, withTeamsBelow } from "../common/organisation";
 import { adminRights, grantSchema, PeopleService } from "./people.service";
@@ -25,7 +24,8 @@ const VIEWS: Record<string, Prisma.UserWhereInput> = {
   super_admins: { status: { not: "ARCHIVED" }, role: "SUPER_ADMIN" },
   admins: { status: { not: "ARCHIVED" }, role: "ADMIN" },
   members: { status: { not: "ARCHIVED" }, role: "MEMBER" },
-  active: { status: "ACTIVE" },
+  active: { status: "ACTIVE", activatedAt: { not: null } },
+  invited: { status: "ACTIVE", activatedAt: null },
   inactive: { status: "INACTIVE" },
   archived: { status: "ARCHIVED" },
 };
@@ -40,7 +40,7 @@ const SORTS: Record<string, (d: "asc" | "desc") => Prisma.UserOrderByWithRelatio
  */
 @Controller("org")
 export class OrganisationController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService) {}
 
   private tenant = (u: AuthUser) => this.people.tenant(u.tenantId as string);
   private loginUrl = (slug: string) => `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${slug}`;
@@ -189,7 +189,7 @@ export class OrganisationController {
   @Get("users")
   async users(@CurrentUser() u: AuthUser, @Query() q: Record<string, string | undefined>) {
     const f = parse(z.object({
-      view: z.enum(["all", "super_admins", "admins", "members", "active", "inactive", "archived"]).default("all"), q: z.string().trim().max(120).optional(), team: z.string().optional(),
+      view: z.enum(["all", "super_admins", "admins", "members", "active", "invited", "inactive", "archived"]).default("all"), q: z.string().trim().max(120).optional(), team: z.string().optional(),
       sort: z.enum(["name", "email", "role", "status", "team", "number", "created", "lastLogin"]).default("name"), dir: z.enum(["asc", "desc"]).default("asc"),
       page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(500).default(50),
     }), q);
@@ -203,7 +203,13 @@ export class OrganisationController {
       this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, select: { primaryAdminId: true } }),
       ...Object.values(VIEWS).map((v) => this.prisma.user.count({ where: { AND: [seen, v] } })),
     ]);
-    return { total, page: f.page, pageSize: f.pageSize, counts: Object.fromEntries(Object.keys(VIEWS).map((k, i) => [k, counts[i]])), items: rows.map((x) => this.present(x, t.primaryAdminId)) };
+    return { total, page: f.page, pageSize: f.pageSize, counts: Object.fromEntries(Object.keys(VIEWS).map((k, i) => [k, counts[i]])), items: await this.withInvitations(rows.map((x) => this.present(x, t.primaryAdminId))) };
+  }
+
+  /** Adds how the invitation of people who have not activated their account yet is doing. */
+  private async withInvitations<T extends { id: string; activatedAt: Date | null }>(rows: T[]): Promise<(T & { invitation: InvitationState | null })[]> {
+    const states = await this.activation.states(rows.filter((x) => !x.activatedAt).map((x) => x.id));
+    return rows.map((x) => ({ ...x, invitation: states.get(x.id) ?? null }));
   }
 
   private present(x: Prisma.UserGetPayload<{ include: { workspace: { select: { id: true; name: true; kind: true; archivedAt: true } } } }>, primaryAdminId: string | null) {
@@ -211,7 +217,7 @@ export class OrganisationController {
       id: x.id, number: x.userNo, name: x.name, email: x.email, username: x.username, title: x.title, department: x.department, employeeCode: x.employeeCode, phone: x.phone, role: x.role, primary: x.id === primaryAdminId,
       team: x.workspace ? { id: x.workspace.id, name: x.workspace.name, kind: x.workspace.kind, archived: !!x.workspace.archivedAt } : null, status: x.status, archivedAt: x.archivedAt,
       manageScope: x.manageScope, managedTeamIds: x.managedTeamIds, mayManageAdmins: x.mayManageAdmins, mayManageSuperAdmins: x.mayManageSuperAdmins, ownAccess: Object.keys(x.access as object).length,
-      mustChangePassword: x.mustChangePassword, mfaEnabled: x.mfaEnabled, locked: !!(x.lockedUntil && x.lockedUntil > new Date()), lastLoginAt: x.lastLoginAt, createdAt: x.createdAt,
+      activatedAt: x.activatedAt, mfaEnabled: x.mfaEnabled, locked: !!(x.lockedUntil && x.lockedUntil > new Date()), lastLoginAt: x.lastLoginAt, createdAt: x.createdAt,
     };
   }
 
@@ -232,7 +238,7 @@ export class OrganisationController {
     const allowed = async (sensitive: boolean) => u.access.users?.level === "edit" || u.access.users?.level === "full" ? this.people.manageable(u, id, sensitive).then(() => true, () => false) : false;
     const [edit, manage] = [await allowed(false), await allowed(true)];
     return {
-      ...this.present(x, t.primaryAdminId), createdBy: names.get(x.createdById ?? "") ?? null, archivedBy: names.get(x.archivedById ?? "") ?? null,
+      ...(await this.withInvitations([this.present(x, t.primaryAdminId)]))[0], createdBy: names.get(x.createdById ?? "") ?? null, archivedBy: names.get(x.archivedById ?? "") ?? null,
       access: x.access, roleAccess: await this.catalog.grantsOf(t, { role: x.role, access: {} }), effective: await this.catalog.accessOf(t, x), rights: { edit, manage },
       sessions: await this.prisma.session.count({ where: { userId: id, revokedAt: null, expiresAt: { gt: new Date() } } }),
     };
@@ -263,12 +269,39 @@ export class OrganisationController {
     const access = await this.people.startingAccess(u, b.role);
     if (await this.prisma.user.findUnique({ where: { email: b.email } })) throw new BadRequestException({ message: "Someone already uses this email", fields: [{ path: "email", message: "Already in use" }] });
     const t = await this.tenant(u);
-    const r = await this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       await takeSeat(tx, this.catalog, t.id);
-      return createUserWithTempPassword(tx, { tenantId: t.id, email: b.email, name: b.name, role: b.role, workspaceId, access: access as object, ...rights, title: b.title || null, department: b.department || null, employeeCode: b.employeeCode || null, phone: b.phone || null, createdById: u.id });
-    });
-    await this.audit.log(u, "user.created", { entityType: "user", entityId: r.user.id, details: { email: r.user.email, role: b.role, workspaceId, ...rights } });
-    return { id: r.user.id, username: r.user.email, temporaryPassword: r.temporaryPassword, loginUrl: this.loginUrl(t.slug), expiresInHours: TEMP_PASSWORD_TTL_HOURS };
+      return createPendingUser(tx, { tenantId: t.id, email: b.email, name: b.name, role: b.role, workspaceId, access: access as object, ...rights, title: b.title || null, department: b.department || null, employeeCode: b.employeeCode || null, phone: b.phone || null, createdById: u.id });
+    }).catch(async (e: unknown) => { throw (await this.prisma.user.findUnique({ where: { email: b.email } })) ? new BadRequestException({ message: "Someone already uses this email", fields: [{ path: "email", message: "Already in use" }] }) : e; });
+    await this.audit.log(u, "user.created", { entityType: "user", entityId: created.id, details: { email: created.email, role: b.role, workspaceId, ...rights } });
+    return { id: created.id, username: created.email, loginUrl: this.loginUrl(t.slug), invitation: await this.activation.invite(created.id, u) };
+  }
+
+  /** Sends the invitation again with a new link. The earlier link stops working. */
+  @RequireFeature("users", "edit")
+  @Post("users/:id/invitation/resend")
+  @HttpCode(200)
+  async resendInvitation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    await this.people.manageable(u, id);
+    return this.activation.resend(id, u);
+  }
+
+  /** Withdraws an invitation: the link stops working and the place is free again. The account stays, inactive. */
+  @RequireFeature("users", "edit")
+  @Post("users/:id/invitation/revoke")
+  @HttpCode(200)
+  async revokeInvitation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const target = await this.people.manageable(u, id);
+    if (target.activatedAt) throw new BadRequestException("This person has already activated their account. Deactivate it instead.");
+    await this.activation.withdraw(id, u);
+    if (target.status === "ACTIVE") await this.changeStatus(id, target.tenantId as string, "INACTIVE");
+    return { ok: true };
+  }
+
+  /** What follows from opening or closing an account: people who never activated theirs get or lose an invitation, everyone else is told. */
+  private async tell(u: AuthUser, target: { id: string; activatedAt: Date | null }, active: boolean) {
+    if (target.activatedAt) return this.activation.tellStatus(target.id, active, "account");
+    if (active) await this.activation.invite(target.id, u); else await this.activation.withdraw(target.id, u);
   }
 
   /** Name, contact details and team. Role, status and access have their own actions. */
@@ -345,6 +378,7 @@ export class OrganisationController {
     if (b.active === (target.status === "ACTIVE")) return { ok: true };
     await this.changeStatus(id, target.tenantId as string, b.active ? "ACTIVE" : "INACTIVE");
     await this.audit.log(u, b.active ? "user.activated" : "user.deactivated", { entityType: "user", entityId: id, before: { status: target.status }, after: { status: b.active ? "ACTIVE" : "INACTIVE" } });
+    await this.tell(u, target, b.active);
     return { ok: true };
   }
 
@@ -358,6 +392,7 @@ export class OrganisationController {
     if (b.archived === (target.status === "ARCHIVED")) return { ok: true };
     await this.changeStatus(id, target.tenantId as string, b.archived ? "ARCHIVED" : "ACTIVE", b.archived ? u.id : null);
     await this.audit.log(u, b.archived ? "user.archived" : "user.restored", { entityType: "user", entityId: id, before: { status: target.status }, after: { status: b.archived ? "ARCHIVED" : "ACTIVE" }, details: { name: target.name, email: target.email, reason: b.reason } });
+    await this.tell(u, target, !b.archived);
     return { ok: true };
   }
 
@@ -370,18 +405,14 @@ export class OrganisationController {
     this.people.refresh([id]);
   }
 
+  /** The old password stops working and the person gets a link by e-mail to choose a new one. */
   @RequireFeature("users", "edit")
   @Post("users/:id/reset-password")
   async resetPassword(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const target = await this.people.manageable(u, id);
-    const pw = temporaryPassword();
-    const passwordHash = await hashPassword(pw);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id }, data: { passwordHash, mustChangePassword: true, tempPasswordExpiresAt: new Date(Date.now() + TEMP_PASSWORD_TTL_HOURS * 3600_000), failedLogins: 0, lockedUntil: null } });
-      await this.people.endSessions(tx, { id });
-    });
+    const link = await this.activation.resetPassword(id, u);
     await this.audit.log(u, "user.password_reset", { entityType: "user", entityId: id });
-    return { username: target.email, temporaryPassword: pw, expiresInHours: TEMP_PASSWORD_TTL_HOURS };
+    return { username: target.email, link };
   }
 
   @RequireFeature("users", "edit")
@@ -411,7 +442,7 @@ export class OrganisationController {
     if (!u.isPrimary) throw new ForbiddenException("Only the primary Super Admin can hand over ownership");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     if (!(await argon2.verify(me.passwordHash, b.password))) throw new BadRequestException({ message: "Your password is not correct", fields: [{ path: "password", message: "Not correct" }] });
-    const next = await this.prisma.user.findFirst({ where: { id: b.userId, tenantId: u.tenantId as string, role: "SUPER_ADMIN", status: "ACTIVE" } });
+    const next = await this.prisma.user.findFirst({ where: { id: b.userId, tenantId: u.tenantId as string, role: "SUPER_ADMIN", status: "ACTIVE", activatedAt: { not: null } } });
     if (!next || next.id === u.id) throw new BadRequestException("Choose another active Super Admin");
     await this.prisma.tenant.update({ where: { id: u.tenantId as string }, data: { primaryAdminId: next.id } });
     await this.audit.log(u, "organisation.ownership_transferred", { entityType: "user", entityId: next.id, before: { primaryAdminId: u.id }, after: { primaryAdminId: next.id } });

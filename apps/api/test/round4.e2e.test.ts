@@ -80,11 +80,11 @@ beforeAll(async () => {
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Fx One", slug: "fx-one", planId: plan.id, admin: { name: "Fay Admin", email: "fay@r1.example" } })).body;
   tenantId = c.client.id;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
+  sup = await signIn(app, c.admin.username, null);
   await sup.put("/org/settings").send({ settings: { defaultCurrency: "USD" } });
   const m = (await sup.post("/org/teams").send({ name: "Ops" })).body;
   const e = (await sup.post("/org/teams").send({ name: "Desk", parentId: m.id })).body;
-  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id].includes(ws) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, u.temporaryPassword); };
+  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id].includes(ws) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, null); };
   mgr = await mk("Mona Manager", "mona@r1.example", m.id);
   ex = await mk("Eddie Exec", "eddie@r1.example", e.id);
   anon = agent(app);

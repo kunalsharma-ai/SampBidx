@@ -8,11 +8,10 @@ import { CatalogService, DEFAULT_LIMITS, Limits } from "../common/catalog.servic
 import { CurrentUser, Platform } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { createUserWithTempPassword, hashPassword } from "../common/users";
-import { temporaryPassword } from "../common/crypto";
-import { TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { createPendingUser } from "../common/users";
+import { ActivationService } from "../auth/activation.service";
 import { rateLimit } from "../common/ratelimit";
-import { seats } from "../common/organisation";
+import { isClosed, seats } from "../common/organisation";
 import { OrganisationLifecycle } from "./organisations.service";
 
 const keySchema = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,40}$/, "Use 2-40 lowercase letters, numbers or underscores, starting with a letter");
@@ -26,7 +25,7 @@ const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL:
 @Platform()
 @Controller("console")
 export class ConsoleController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService) {}
 
   // ================= Global dashboard =================
   @Get("overview")
@@ -318,14 +317,14 @@ export class ConsoleController {
     if (!t) throw new NotFoundException("Client not found");
     // The Console sees the owner's contact and totals, never the client's people, teams or business records.
     const [primary, activity, logins, keepers] = await Promise.all([
-      t.primaryAdminId ? this.prisma.user.findUnique({ where: { id: t.primaryAdminId }, select: { id: true, name: true, email: true, status: true, mustChangePassword: true, lastLoginAt: true, createdAt: true } }) : null,
+      t.primaryAdminId ? this.prisma.user.findUnique({ where: { id: t.primaryAdminId }, select: { id: true, name: true, email: true, status: true, activatedAt: true, lastLoginAt: true, createdAt: true } }) : null,
       this.prisma.auditLog.findMany({ where: { tenantId: id, action: { startsWith: "platform." } }, orderBy: { at: "desc" }, take: 30 }),
       this.prisma.loginEvent.count({ where: { userId: { in: (await this.prisma.user.findMany({ where: { tenantId: id }, select: { id: true } })).map((x) => x.id) }, success: true, at: { gt: new Date(Date.now() - 30 * 86400_000) } } }),
       this.prisma.user.findMany({ where: { isPlatform: true, id: { in: [t.archivedById, t.restoredById].filter(Boolean) as string[] } }, select: { id: true, name: true } }),
     ]);
     const { roleAccess: _r, userSeq: _s, primaryAdminId: _p, settings: _c, ...rest } = t;
     return {
-      ...rest, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t), primaryAdmin: primary,
+      ...rest, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t), primaryAdmin: primary ? { ...primary, invitation: primary.activatedAt ? null : await this.activation.stateOf(primary.id) } : null,
       archivedBy: keepers.find((k) => k.id === t.archivedById)?.name ?? null, restoredBy: keepers.find((k) => k.id === t.restoredById)?.name ?? null,
       loginsLast30d: logins, activity: activity.map((a) => ({ id: a.id.toString(), action: a.action, actorEmail: a.actorEmail, at: a.at, details: a.details })),
       plan: t.plan ? { ...t.plan, price: t.plan.price.toString() } : null,
@@ -345,27 +344,29 @@ export class ConsoleController {
         subscriptionStart: z.coerce.date().optional(), validUntil: z.coerce.date().optional(), trial: z.boolean().default(false),
         extraFeatures: z.array(z.string()).default([]), removedFeatures: z.array(z.string()).default([]),
         limitOverrides: limitsSchema.partial().default({}),
-        admin: z.object({ name: z.string().trim().min(2, "Enter the administrator's name").max(120), email: z.string().trim().toLowerCase().email("Enter a valid email") }),
+        admin: z.object({ name: z.string().trim().min(2, "Enter the Super Admin's name").max(120), email: z.string().trim().toLowerCase().email("Enter a valid email") }),
       }),
       body,
     );
     const plan = await this.prisma.plan.findUnique({ where: { id: b.planId } });
     if (!plan || plan.status !== "ACTIVE") throw new BadRequestException("Choose an active plan");
     await this.checkPlanFeatures([...b.extraFeatures, ...b.removedFeatures]);
-    if (await this.prisma.user.findUnique({ where: { email: b.admin.email } })) throw new BadRequestException("A user with the administrator's email already exists");
+    if (await this.prisma.tenant.findUnique({ where: { slug: b.slug } })) throw new BadRequestException({ message: "This web address is taken", fields: [{ path: "slug", message: "Taken" }] });
+    if (await this.prisma.user.findUnique({ where: { email: b.admin.email } })) throw new BadRequestException("Someone already uses the Super Admin's email");
     const start = b.subscriptionStart ?? new Date();
     const trialEndsAt = b.trial ? new Date(start.getTime() + Math.max(plan.trialDays, 1) * 86400_000) : null;
     const { admin, trial, ...data } = b;
     const r = await this.prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({ data: { ...data, contactEmail: data.contactEmail || null, subscriptionStart: start, status: trial ? "TRIAL" : "ACTIVE", trialEndsAt, limitOverrides: data.limitOverrides } });
-      const created = await createUserWithTempPassword(tx, { tenantId: tenant.id, email: admin.email, name: admin.name, role: "SUPER_ADMIN", title: "Super Admin", createdById: u.id });
-      await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: created.user.id } });
-      return { tenant, created };
-    });
+      const owner = await createPendingUser(tx, { tenantId: tenant.id, email: admin.email, name: admin.name, role: "SUPER_ADMIN", title: "Super Admin", createdById: u.id });
+      await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: owner.id } });
+      return { tenant, owner };
+    }).catch((e: { code?: string }) => { throw e.code === "P2002" ? new BadRequestException("This organisation or its Super Admin has just been created. Check the list of clients.") : e; });
     await this.audit.log(u, "platform.client_created", { tenantId: r.tenant.id, entityType: "tenant", entityId: r.tenant.id, details: { name: b.name, plan: plan.name, admin: admin.email, trial } });
     return {
       client: { id: r.tenant.id, name: r.tenant.name, slug: r.tenant.slug },
-      credentials: { loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${r.tenant.slug}`, username: r.created.user.email, temporaryPassword: r.created.temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
+      admin: { id: r.owner.id, name: r.owner.name, username: r.owner.email, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${r.tenant.slug}` },
+      invitation: await this.activation.invite(r.owner.id, u),
     };
   }
 
@@ -401,25 +402,34 @@ export class ConsoleController {
     if ((b.status === "SUSPENDED" || b.status === "INACTIVE") && before.status !== b.status) {
       await this.prisma.session.updateMany({ where: { user: { tenantId: id }, revokedAt: null }, data: { revokedAt: new Date() } });
     }
+    const closedBefore = isClosed(before.status), closedNow = isClosed(t.status);
+    if (closedBefore !== closedNow && t.primaryAdminId) await this.activation.tellStatus(t.primaryAdminId, !closedNow, "organisation");
     const action = b.status && b.status !== before.status ? `platform.client_${b.status.toLowerCase()}` : b.planId && b.planId !== before.planId ? "platform.client_plan_changed" : b.validUntil ? "platform.client_extended" : "platform.client_updated";
     await this.audit.log(u, action, { tenantId: id, entityType: "tenant", entityId: id, details: { reason, changes: data, before: { status: before.status, plan: before.plan?.name, validUntil: before.validUntil, limits: this.catalog.limits(before), features: this.catalog.allocation(before) } } });
     return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t) };
   }
 
-  /** Account recovery for the owner. Everyone else is looked after by the client's own administrators. */
+  /** Account recovery for the owner: a link by e-mail to choose a new password. Everyone else is looked after by the client's own administrators. */
   @Post("clients/:id/primary-admin/reset-password")
   async resetPrimaryPassword(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const t = await this.prisma.tenant.findUnique({ where: { id } });
     if (!t) throw new NotFoundException("Client not found");
     if (!t.primaryAdminId) throw new NotFoundException("This client has no primary Super Admin");
-    const pw = temporaryPassword();
-    const passwordHash = await hashPassword(pw);
-    const [target] = await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: t.primaryAdminId }, data: { passwordHash, mustChangePassword: true, tempPasswordExpiresAt: new Date(Date.now() + TEMP_PASSWORD_TTL_HOURS * 3600_000), failedLogins: 0, lockedUntil: null } }),
-      this.prisma.session.updateMany({ where: { userId: t.primaryAdminId, revokedAt: null }, data: { revokedAt: new Date() } }),
-    ]);
+    const link = await this.activation.resetPassword(t.primaryAdminId, u);
+    const target = await this.prisma.user.findUniqueOrThrow({ where: { id: t.primaryAdminId } });
     await this.audit.log(u, "platform.client_primary_admin_password_reset", { tenantId: id, entityType: "user", entityId: target.id });
-    return { username: target.email, temporaryPassword: pw, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${t.slug}`, expiresInHours: TEMP_PASSWORD_TTL_HOURS };
+    return { username: target.email, link };
+  }
+
+  /** Sends the owner's invitation again with a new link. */
+  @Post("clients/:id/primary-admin/resend-invitation")
+  @HttpCode(200)
+  async resendPrimaryInvitation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const t = await this.prisma.tenant.findUnique({ where: { id } });
+    if (!t?.primaryAdminId) throw new NotFoundException("This client has no primary Super Admin");
+    const r = await this.activation.resend(t.primaryAdminId, u);
+    await this.audit.log(u, "platform.client_primary_admin_invited_again", { tenantId: id, entityType: "user", entityId: t.primaryAdminId, details: { delivery: r.delivery } });
+    return r;
   }
 
   @Post("clients/:id/archive")

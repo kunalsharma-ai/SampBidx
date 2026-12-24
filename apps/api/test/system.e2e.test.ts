@@ -68,10 +68,10 @@ beforeAll(async () => {
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Sys One", slug: "sys-one", planId: plan.id, admin: { name: "Rita Admin", email: "sara@s1.example" } })).body;
   tenantId = c.client.id;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
+  sup = await signIn(app, c.admin.username, null);
   const m = (await sup.post("/org/teams").send({ name: "Ops" })).body;
   const e = (await sup.post("/org/teams").send({ name: "Desk", parentId: m.id })).body;
-  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id].includes(ws) ? "ADMIN" : "MEMBER" })).body; return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
+  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id].includes(ws) ? "ADMIN" : "MEMBER" })).body; return { a: await signIn(app, u.username, null), id: u.id as string }; };
   mgr = (await mk("Mona Manager", "mona@s1.example", m.id)).a;
   const exU = await mk("Eddie Exec", "eddie@s1.example", e.id);
   ex = exU.a; exId = exU.id ?? (await prisma.user.findFirstOrThrow({ where: { email: "eddie@s1.example" } })).id;

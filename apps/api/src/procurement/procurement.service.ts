@@ -29,7 +29,7 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   mintToken() { const token = newToken(); return { token, tokenHash: hashToken(token), tokenEnc: encryptSecret(token) }; }
 
   async smtpReady(tenantId: string) {
-    return (await this.smtp.orgChain(tenantId)).some((c) => c.status === "CONNECTED");
+    return (await this.smtp.orgChain(tenantId)).some((c) => c.status === "CONNECTED" || c.status === "ERROR");
   }
 
   /** Sends the invitation or a reminder. Returns false when SMTP is not connected (the link can still be shared manually). */

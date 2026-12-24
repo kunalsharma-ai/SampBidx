@@ -93,18 +93,20 @@ beforeAll(async () => {
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Email One", slug: "email-one", planId: plan.id, admin: { name: "Rita Admin", email: "rita@em.example" } })).body;
   tenantId = c.client.id;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
+  sup = await signIn(app, c.admin.username, null);
   mgrWs = (await sup.post("/org/teams").send({ name: "Ops" })).body.id;
   exWs = (await sup.post("/org/teams").send({ name: "Desk", parentId: mgrWs })).body.id;
   // Members get e-mail by default; a Super Admin can take it away like any feature.
   expect((await sup.get("/org/role-access")).body.member.access.smtp?.level).toBe("edit");
-  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [mgrWs].includes(ws) ? "ADMIN" : "MEMBER" })).body; return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
+  const mk = async (name: string, email: string, ws: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [mgrWs].includes(ws) ? "ADMIN" : "MEMBER" })).body; return { a: await signIn(app, u.username, null), id: u.id as string }; };
   ({ a: mgr, id: mgrId } = await mk("Mona Manager", "mona@em.example", mgrWs));
   ({ a: ex, id: exId } = await mk("Eddie Exec", "eddie@em.example", exWs));
   ({ a: ex2, id: ex2Id } = await mk("Ella Exec", "ella@em.example", exWs));
   // A second organisation, for isolation checks.
   const c2 = (await owner.post("/console/clients").send({ name: "Email Two", slug: "email-two", planId: plan.id, admin: { name: "Otto Other", email: "otto@other.example" } })).body;
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
+  other = await signIn(app, c2.admin.username, null);
+  // The invitations of these people wait for a mail server that does not exist yet; they are not part of these scenarios.
+  await prisma.emailLog.updateMany({ where: { kind: "ACCOUNT" }, data: { status: "CANCELLED", nextAttemptAt: null } });
 });
 
 afterAll(async () => {
@@ -120,7 +122,7 @@ describe("1. Super Workspace configures SMTP", () => {
     expect(r.status).toBe(201);
     orgId = r.body.id;
     expect(r.body.isDefault).toBe(true);
-    expect(r.body.status).toBe("NOT_TESTED");
+    expect(r.body).toMatchObject({ status: "CONNECTED", check: { ok: true, steps: [{ key: "connection", ok: true }, { key: "encryption", ok: true }, { key: "sign_in", ok: true }] } });
     expect(JSON.stringify(r.body)).not.toContain("Org-App-Pass-1");
     const row = await prisma.smtpConfig.findUniqueOrThrow({ where: { id: orgId } });
     expect(row.passwordEnc).toMatch(/^v1:/);
@@ -140,7 +142,7 @@ describe("1. Super Workspace configures SMTP", () => {
     expect(t.body.ok).toBe(false);
     expect(t.body.config.status).toBe("AUTH_FAILED");
     const fixed = await sup.put(`/smtp/configs/${backupId}`).send({ ...conn(backupSmtp), name: "Backup", fromName: "Email One", fromEmail: "backup@em.example", fallbackOrder: 1 });
-    expect(fixed.body.status).toBe("NOT_TESTED");
+    expect(fixed.body.status).toBe("CONNECTED");
     expect((await sup.post(`/smtp/configs/${backupId}/test`)).body.config.status).toBe("CONNECTED");
     const logs = await sup.get(`/smtp/configs/${backupId}/logs`);
     expect(logs.body.events.map((e: { action: string }) => e.action)).toEqual(expect.arrayContaining(["smtp.test_failed", "smtp.test_passed", "smtp.updated"]));
@@ -491,7 +493,7 @@ describe("15-16. Isolation and credential protection", () => {
   it("one organisation never sees another's connections, e-mails or attachments", async () => {
     const mine = await prisma.emailLog.findFirstOrThrow({ where: { tenantId, kind: "COMPOSED" } });
     expect((await other.get(`/mail/messages/${mine.id}`)).status).toBe(404);
-    expect((await other.get("/mail/messages")).body.rows.length).toBe(0);
+    expect((await other.get("/mail/messages")).body.rows.filter((x: { kind: string }) => x.kind !== "ACCOUNT").length).toBe(0); // only its own owner's invitation
     expect((await other.post(`/smtp/configs/${orgId}/test`)).status).toBe(404);
     expect((await other.delete(`/smtp/configs/${orgId}`)).status).toBe(404);
     const withFile = await prisma.emailLog.findFirstOrThrow({ where: { tenantId, attachmentIds: { isEmpty: false } } });

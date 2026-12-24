@@ -28,21 +28,23 @@ export async function assertOrganisationOpen(db: Db, tenantId: string) {
   if (!t || isClosed(t.status)) throw new NotFoundException("This link is not available at the moment. Contact the company that sent it to you.");
 }
 
-export interface Seats { capacity: number; active: number; available: number; overCapacity: boolean; inactive: number; archived: number; invited: number }
+export interface Seats { capacity: number; active: number; available: number; overCapacity: boolean; pending: number; inactive: number; archived: number; invited: number }
 
 /**
- * The one rule for user capacity: every ACTIVE account uses one seat, whatever its role, including people who have
- * not signed in yet. Inactive and archived accounts and open invitations use none.
+ * The one rule for user capacity: every ACTIVE account uses one seat, whatever its role. People who were invited and
+ * have not activated their account yet (pending) already hold theirs, so activating never fails for lack of room.
+ * Inactive and archived accounts and unused invitation codes use none.
  */
 export async function seats(db: Db, catalog: CatalogService, t: Tenant & { plan: Plan | null }): Promise<Seats> {
-  const [groups, invited] = await Promise.all([
+  const [groups, invited, pending] = await Promise.all([
     db.user.groupBy({ by: ["status"], where: { tenantId: t.id }, _count: true }),
     db.invitation.count({ where: { tenantId: t.id, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } } }),
+    db.user.count({ where: { tenantId: t.id, status: "ACTIVE", activatedAt: null } }),
   ]);
   const n = (s: string) => groups.find((g) => g.status === s)?._count ?? 0;
   const capacity = catalog.limits(t).users;
   const active = n("ACTIVE");
-  return { capacity, active, available: Math.max(0, capacity - active), overCapacity: active > capacity, inactive: n("INACTIVE"), archived: n("ARCHIVED"), invited };
+  return { capacity, active, available: Math.max(0, capacity - active), overCapacity: active > capacity, pending, inactive: n("INACTIVE"), archived: n("ARCHIVED"), invited };
 }
 
 /**

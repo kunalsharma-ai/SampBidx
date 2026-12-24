@@ -79,7 +79,7 @@ export class ConsoleSetupService {
       if (used.count !== 1) throw codeErr(`This setup code has already been used. ${NEW_CODE_HINT}`);
       if (await tx.user.findUnique({ where: { email } })) throw new BadRequestException({ message: "This email is already in use", fields: [{ path: "email", message: "This email is already in use" }] });
       return tx.user.create({
-        data: { email, name, isPlatform: true, platformRole: "OWNER", passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: new Date() },
+        data: { email, name, isPlatform: true, platformRole: "OWNER", passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: new Date() },
       });
     });
     await this.audit.log({ id: user.id, email: user.email, tenantId: null }, "platform.console_admin_created", { tenantId: null, ip, entityType: "user", entityId: user.id, details: { via: "setup_page", email } });

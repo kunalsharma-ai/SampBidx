@@ -101,14 +101,13 @@ export function Registrations() {
   const [open, setOpen] = useState<Reg | null>(null);
   const [mode, setMode] = useState<"approve" | "reject">("approve");
   const [form, setForm] = useState({ planId: "", slug: "", trial: true, note: "" });
-  const [cred, setCred] = useState<{ username: string; temporaryPassword: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const start = (r: Reg, m: "approve" | "reject") => { setOpen(r); setMode(m); setForm({ planId: plans?.find((p) => p.status === "ACTIVE")?.id ?? "", slug: (r.companyName ?? r.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40), trial: true, note: "" }); };
   const decide = async () => {
     if (!open) return;
     setBusy(true);
     try {
-      if (mode === "approve") { const r = await post<{ credentials: { username: string; temporaryPassword: string } | null; emailed: boolean }>(`/console/registrations/${open.id}/approve`, form); setCred(r.credentials); toast({ tone: "ok", text: r.emailed ? "Approved. The requester has been e-mailed." : "Approved. E-mail could not be sent; let them know directly." }); }
+      if (mode === "approve") { const r = await post<{ emailed: boolean }>(`/console/registrations/${open.id}/approve`, form); toast(r.emailed ? { tone: "ok", text: "Approved. The requester has been e-mailed." } : { tone: "bad", text: "Approved, but the e-mail could not be sent. See Email platform for the reason and send it again there." }); }
       else { await post(`/console/registrations/${open.id}/reject`, { note: form.note }); toast({ tone: "ok", text: "Request declined" }); }
       setOpen(null); mutate();
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
@@ -147,12 +146,9 @@ export function Registrations() {
             <Field label="Plan"><Select value={form.planId} onChange={(e) => setForm({ ...form, planId: e.target.value })}>{plans?.filter((p) => p.status === "ACTIVE").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
             <Field label="Web address" hint="Lowercase letters, numbers and dashes"><Input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></Field>
             <div className="flex items-center gap-2 text-sm"><Toggle checked={form.trial} onChange={(v) => setForm({ ...form, trial: v })} label="Start as a trial" />Start as a trial</div>
-            <p className="text-xs muted">The requester becomes the primary Super Admin. They sign in with the password they chose at sign-up.</p>
+            <p className="text-xs muted">The requester becomes the primary Super Admin. They get an e-mail: with the password they chose at sign-up they can sign in at once, otherwise the e-mail holds a link to choose one.</p>
           </div>
         ) : <Field label="Reason (kept in the record)"><Textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>}
-      </Modal>
-      <Modal open={!!cred} onClose={() => setCred(null)} title="Temporary password">
-        {cred && <div className="space-y-2 text-sm"><p>This request came without a password. Share these once; they must choose their own password at first sign-in.</p><div className="rounded-lg border p-3 font-mono">{cred.username}<br />{cred.temporaryPassword}</div></div>}
       </Modal>
     </div>
   );

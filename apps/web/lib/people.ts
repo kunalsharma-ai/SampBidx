@@ -30,4 +30,4 @@ export function teamTree<T extends { id: string; name: string; parent: { id: str
   return out;
 }
 
-export interface Seats { capacity: number; active: number; available: number; overCapacity: boolean; inactive?: number; archived?: number; invited?: number }
+export interface Seats { capacity: number; active: number; available: number; overCapacity: boolean; inactive?: number; archived?: number; invited?: number; pending?: number }

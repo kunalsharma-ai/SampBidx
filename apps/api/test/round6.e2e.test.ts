@@ -104,11 +104,11 @@ beforeAll(async () => {
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   planId = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body.id;
   const c = (await owner.post("/console/clients").send({ name: "Six Co", slug: "six-co", planId, admin: { name: "Sana Admin", email: "sana@r6.example" } })).body;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword, false, PW);
+  sup = await signIn(app, c.admin.username, null, false, PW);
   managerWs = (await sup.post("/org/teams").send({ name: "Ops" })).body.id;
   execWs = (await sup.post("/org/teams").send({ name: "Desk", parentId: managerWs })).body.id;
   const m = (await sup.post("/org/users").send({ name: "Mona Manager", email: "mona@r6.example", workspaceId: managerWs, role: "ADMIN" })).body;
-  mgr = await signIn(app, m.username, m.temporaryPassword, false, PW);
+  mgr = await signIn(app, m.username, null, false, PW);
 }, 90_000);
 
 afterAll(async () => { await app.close(); await prisma.$disconnect(); idp.close(); });
@@ -298,7 +298,7 @@ describe("New Super Workspace requests", () => {
   it("creates the client and its administrator when the Console approves", async () => {
     const r = await owner.post(`/console/registrations/${regId}/approve`).send({ planId, slug: "acme-research", trial: true });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.credentials).toBeNull(); // they chose their own password
+    expect(r.body.invitation).toBeNull(); // they chose their own password
     const a = agent(app);
     expect((await a.post("/auth/login").send({ email: "lead@acme.example", password: "Acme!Owner-Pass-7" })).status).toBe(200);
     expect((await a.get("/auth/me")).body).toMatchObject({ level: "super", tenant: { name: "Acme Research" } });

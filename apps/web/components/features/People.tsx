@@ -9,7 +9,7 @@ import { canUse, useApi, useMe } from "@/lib/hooks";
 import { ROLE_LABEL, ROLE_TONE, rolesToGive, teamTree, type Role, type Seats, type TeamRow } from "@/lib/people";
 import { Invitations } from "./Access";
 import { AccessMatrix, useCapabilities, type Grants } from "./AccessMatrix";
-import { CredentialsCard } from "./Credentials";
+import { InvitationBadge, MailOutcome, type InvitationState } from "./Invitation";
 import { PersonDialog } from "./Person";
 import { SeatsLine } from "./SeatsLine";
 
@@ -17,12 +17,12 @@ export interface PersonRow {
   id: string; number: number; name: string; email: string; username: string | null; title: string | null; department: string | null; employeeCode: string | null; phone: string | null;
   role: Role; primary: boolean; team: { id: string; name: string; kind: string; archived: boolean } | null; status: "ACTIVE" | "INACTIVE" | "ARCHIVED"; archivedAt: string | null;
   manageScope: "TEAMS" | "ORG"; managedTeamIds: string[]; mayManageAdmins: boolean; mayManageSuperAdmins: boolean; ownAccess: number;
-  mustChangePassword: boolean; mfaEnabled: boolean; locked: boolean; lastLoginAt: string | null; createdAt: string;
+  activatedAt: string | null; invitation: InvitationState | null; mfaEnabled: boolean; locked: boolean; lastLoginAt: string | null; createdAt: string;
 }
-type Creds = { username: string; temporaryPassword: string; loginUrl?: string; expiresInHours?: number };
-type View = "all" | "super_admins" | "admins" | "members" | "invitations" | "active" | "inactive" | "archived";
+export type Outcome = { email: string; kind: "invitation" | "password"; mail: InvitationState };
+type View = "all" | "super_admins" | "admins" | "members" | "invited" | "invitations" | "active" | "inactive" | "archived";
 type Page = { total: number; page: number; pageSize: number; counts: Record<Exclude<View, "invitations">, number>; items: PersonRow[] };
-const VIEWS: [View, string][] = [["all", "All users"], ["super_admins", "Super Admins"], ["admins", "Admins"], ["members", "Members"], ["invitations", "Pending invitations"], ["active", "Active"], ["inactive", "Inactive"], ["archived", "Archived"]];
+const VIEWS: [View, string][] = [["all", "All users"], ["super_admins", "Super Admins"], ["admins", "Admins"], ["members", "Members"], ["invited", "Pending invitations"], ["active", "Active"], ["inactive", "Inactive"], ["archived", "Archived"], ["invitations", "Sign-up codes"]];
 const COLS: [string, string][] = [["name", "Person"], ["role", "Role"], ["team", "Team"], ["status", "Status"], ["lastLogin", "Last sign-in"], ["created", "Added"]];
 const PAGE = 25;
 
@@ -40,7 +40,7 @@ export function PeopleDirectory() {
   const [open, setOpen] = useState<string | null>(params.get("id"));
   const [adding, setAdding] = useState(params.get("new") === "1");
   const [bulk, setBulk] = useState(false);
-  const [creds, setCreds] = useState<Creds | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   useEffect(() => { const t = setTimeout(() => { setQ(text.trim()); setPage(1); }, 250); return () => clearTimeout(t); }, [text]);
   useEffect(() => setPicked([]), [view, team, q, page]);
   const query = new URLSearchParams({ view: view === "invitations" ? "all" : view, sort: sort.by, dir: sort.dir, page: String(page), pageSize: String(PAGE), ...(q ? { q } : {}), ...(team ? { team } : {}) });
@@ -93,10 +93,10 @@ export function PeopleDirectory() {
           {data && data.total > PAGE && <div className="flex items-center justify-end gap-3 border-t px-4 py-2.5 text-sm"><span className="muted tabular-nums">{(page - 1) * PAGE + 1}–{Math.min(page * PAGE, data.total)} / {data.total}</span><Button size="sm" variant="ghost" aria-label="Previous page" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-4" /></Button><Button size="sm" variant="ghost" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="size-4" /></Button></div>}
         </div>
       )}
-      {adding && <AddPerson teams={teams ?? []} seats={cap?.seats} onClose={() => setAdding(false)} onInvite={() => { setAdding(false); go("invitations"); }} onCreated={(c) => { setAdding(false); setCreds(c); reload(); }} />}
-      {open && <PersonDialog id={open} teams={teams ?? []} onClose={() => setOpen(null)} onChanged={reload} onCredentials={setCreds} />}
+      {adding && <AddPerson teams={teams ?? []} seats={cap?.seats} onClose={() => setAdding(false)} onInvite={() => { setAdding(false); go("invitations"); }} onCreated={(o) => { setAdding(false); setOutcome(o); reload(); }} />}
+      {open && <PersonDialog id={open} teams={teams ?? []} onClose={() => setOpen(null)} onChanged={reload} onMail={setOutcome} />}
       {bulk && <BulkAccess ids={picked} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setPicked([]); reload(); }} />}
-      <Modal open={!!creds} onClose={() => setCreds(null)} title="Share these sign-in details" footer={<Button onClick={() => setCreds(null)}>Done</Button>}>{creds && <CredentialsCard {...creds} />}</Modal>
+      <Modal open={!!outcome} onClose={() => setOutcome(null)} title={outcome?.kind === "password" ? "Password reset" : "Person added"} footer={<Button onClick={() => setOutcome(null)}>Done</Button>}>{outcome && <MailOutcome i={outcome.mail} email={outcome.email} kind={outcome.kind} />}</Modal>
     </div>
   );
 }
@@ -104,9 +104,9 @@ export function PeopleDirectory() {
 export function RoleBadge({ p }: { p: Pick<PersonRow, "role" | "primary"> }) {
   return <span className="inline-flex flex-wrap items-center gap-1"><Badge tone={ROLE_TONE[p.role]}>{ROLE_LABEL[p.role]}</Badge>{p.primary && <Badge tone="warn"><Crown className="size-3" />Primary</Badge>}</span>;
 }
-export function PersonStatus({ p }: { p: Pick<PersonRow, "status" | "locked" | "mustChangePassword"> }) {
+export function PersonStatus({ p }: { p: Pick<PersonRow, "status" | "locked" | "activatedAt" | "invitation"> }) {
   if (p.status !== "ACTIVE") return <StatusBadge status={p.status} />;
-  return p.locked ? <Badge tone="bad">Locked out</Badge> : p.mustChangePassword ? <Badge tone="warn">Must set a password</Badge> : <StatusBadge status="ACTIVE" />;
+  return p.locked ? <Badge tone="bad">Locked out</Badge> : !p.activatedAt ? <InvitationBadge i={p.invitation} /> : <StatusBadge status="ACTIVE" />;
 }
 
 export interface RoleForm { role: Role; workspaceId: string; manageScope: "TEAMS" | "ORG"; managedTeamIds: string[]; mayManageAdmins: boolean; mayManageSuperAdmins: boolean }
@@ -141,7 +141,7 @@ export function RoleFields({ f, set, teams, current }: { f: RoleForm; set: (f: R
   );
 }
 
-function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: TeamRow[]; seats?: Seats; onClose: () => void; onInvite: () => void; onCreated: (c: Creds) => void }) {
+function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: TeamRow[]; seats?: Seats; onClose: () => void; onInvite: () => void; onCreated: (o: Outcome) => void }) {
   const { data: me } = useMe();
   const [p, setP] = useState({ name: "", email: "", title: "", department: "", employeeCode: "", phone: "" });
   const [f, setF] = useState<RoleForm>({ role: "MEMBER", workspaceId: "", manageScope: teams.some((t) => !t.archived) || (me?.level !== "super" && me?.manageScope !== "ORG") ? "TEAMS" : "ORG", managedTeamIds: [], mayManageAdmins: false, mayManageSuperAdmins: false });
@@ -152,11 +152,11 @@ function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: Team
   const full = seats?.available === 0;
   const create = async () => {
     setBusy(true); setErrors({});
-    try { onCreated(await post<Creds>("/org/users", { ...p, ...roleBody(f) })); }
+    try { const r = await post<{ username: string; invitation: InvitationState }>("/org/users", { ...p, ...roleBody(f) }); onCreated({ email: r.username, kind: "invitation", mail: r.invitation }); }
     catch (e) { setErrors(Object.fromEntries(((e as { fields?: { path: string; message: string }[] }).fields ?? []).map((x) => [x.path, x.message]))); toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
   };
   return (
-    <Modal open wide onClose={onClose} title="Add person" footer={<><Button variant="ghost" className="me-auto" icon={<Ticket className="size-4" />} onClick={onInvite}>Invite instead</Button><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={full || p.name.trim().length < 2 || !p.email} onClick={create}>Create and get password</Button></>}>
+    <Modal open wide onClose={onClose} title="Add person" footer={<><Button variant="ghost" className="me-auto" icon={<Ticket className="size-4" />} onClick={onInvite}>Use a sign-up code</Button><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={full || p.name.trim().length < 2 || !p.email} onClick={create}>Add and send invitation</Button></>}>
       <div className="space-y-5">
         {full && <p className="rounded-xl border border-(--bad) p-3 text-sm">All {seats!.capacity} places of your plan are in use. Deactivate or archive someone, or ask for a larger plan.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -168,6 +168,7 @@ function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: Team
           <Field label="Phone"><Input value={p.phone} onChange={set("phone")} /></Field>
         </div>
         <RoleFields f={f} set={setF} teams={teams} />
+        <p className="text-xs muted">The person gets an e-mail with a personal link, chooses their own password and can then sign in. You do not have to share a password.</p>
       </div>
     </Modal>
   );

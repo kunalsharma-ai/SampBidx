@@ -6,6 +6,7 @@ import { OpsJobs } from "./ops/jobs";
 import { RfqService } from "./ops/rfq.service";
 import { OwnershipGuard, OwnershipService } from "./ops/ownership.guard";
 import { AccountController } from "./auth/account.controller";
+import { ActivationService } from "./auth/activation.service";
 import { AccountService } from "./auth/account.service";
 import { SystemMailer } from "./auth/mailer";
 import { ConsoleRegistrationsController, InvitationsController } from "./auth/registrations.controller";
@@ -86,7 +87,7 @@ import { CompaniesService } from "./directory/companies.service";
   ],
   providers: [
     MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

@@ -141,7 +141,7 @@ export class AuthService {
       if (lock) await this.audit.log(null, "auth.account_locked", { tenantId: user.tenantId, entityType: "user", entityId: user.id, ip });
       throw await fail("bad_password", user.id);
     }
-    if (user.status !== "ACTIVE") throw await fail("inactive", user.id);
+    if (user.status !== "ACTIVE" || !user.activatedAt) throw await fail(user.activatedAt ? "inactive" : "not_activated", user.id);
     if (!user.isPlatform && isClosed(user.tenant?.status)) throw await fail("tenant_suspended", user.id);
     if (user.mustChangePassword && user.tempPasswordExpiresAt && user.tempPasswordExpiresAt < new Date()) {
       await this.prisma.loginEvent.create({ data: { email, userId: user.id, console: consoleLogin, success: false, reason: "temp_expired", ip, userAgent } });

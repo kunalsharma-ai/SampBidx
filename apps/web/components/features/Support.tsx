@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CheckCheck, FileText, LifeBuoy, Paperclip, Plus, Send, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Textarea, errorText, useToast } from "@/components/ui";
 import { patch, post } from "@/lib/api";
+import { APP } from "@/lib/routing";
 import { useApi } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { useRealtime } from "@/lib/realtime";

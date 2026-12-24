@@ -10,6 +10,7 @@ import { rateLimit } from "../common/ratelimit";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { SystemMailer } from "./mailer";
+import { ActivationService } from "./activation.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email").max(254);
@@ -18,7 +19,7 @@ const code = z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code");
 /** Email-code sign-in, password recovery and self-service sign-up. */
 @Controller("auth")
 export class AccountController {
-  constructor(private account: AccountService, private prisma: PrismaService, private audit: AuditService, private mailer: SystemMailer, private sampguard: SampGuardService) {}
+  constructor(private account: AccountService, private prisma: PrismaService, private audit: AuditService, private mailer: SystemMailer, private sampguard: SampGuardService, private activation: ActivationService) {}
 
   /** What the sign-in pages may offer. Says nothing about any particular account. */
   @Public()
@@ -73,6 +74,26 @@ export class AccountController {
     const b = parse(z.object({ resetToken: z.string().min(20).max(200), newPassword: z.string().min(1).max(256), confirmPassword: z.string().max(256) }), body);
     if (b.newPassword !== b.confirmPassword) throw new BadRequestException({ message: "The passwords do not match", fields: [{ path: "confirmPassword", message: "Does not match" }] });
     return this.account.completeReset(b.resetToken, b.newPassword, clientIp(req));
+  }
+
+  /** The activation page asks who the link is for before it asks for a password. The secret travels in the body, never in an address or log. */
+  @Public()
+  @Post("activation/check")
+  @HttpCode(200)
+  async checkActivation(@Body() body: unknown, @Req() req: Request) {
+    const b = parse(z.object({ token: z.string().max(200) }), body);
+    rateLimit(`activation:${clientIp(req)}`, 60, 15 * 60_000);
+    return this.activation.look(b.token);
+  }
+
+  @Public()
+  @Post("activation/complete")
+  @HttpCode(200)
+  async activate(@Body() body: unknown, @Req() req: Request) {
+    const b = parse(z.object({ token: z.string().min(20).max(200), password: z.string().min(1, "Choose a password").max(256), confirmPassword: z.string().max(256) }), body);
+    rateLimit(`activation:${clientIp(req)}`, 60, 15 * 60_000);
+    if (b.password !== b.confirmPassword) throw new BadRequestException({ message: "The passwords do not match", fields: [{ path: "confirmPassword", message: "Does not match" }] });
+    return this.activation.complete(b.token, b.password, clientIp(req));
   }
 
   @Public()

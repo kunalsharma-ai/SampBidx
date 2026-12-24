@@ -31,12 +31,12 @@ beforeAll(async () => {
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const plan = ok(await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 30, storageGb: 5 }, features: feats }));
   const c = ok(await owner.post("/console/clients").send({ name: "Ops Co", slug: "ops-co", planId: plan.id, admin: { name: "Sia Super", email: "sia@ops.example" } }));
-  tenantId = c.client.id; sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
+  tenantId = c.client.id; sup = await signIn(app, c.admin.username, null);
   await sup.put("/org/settings").send({ settings: { defaultCurrency: "USD" } });
   const m = ok(await sup.post("/org/teams").send({ name: "Bid Desk" }));
   const e = ok(await sup.post("/org/teams").send({ name: "Exec Desk", parentId: m.id })); execWs = e.id;
   const m2 = ok(await sup.post("/org/teams").send({ name: "Other Desk" }));
-  const mk = async (name: string, email: string, ws: string) => { const u = ok(await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id, m2.id].includes(ws) ? "ADMIN" : "MEMBER" })); return { a: await signIn(app, u.username, u.temporaryPassword), id: u.id as string }; };
+  const mk = async (name: string, email: string, ws: string) => { const u = ok(await sup.post("/org/users").send({ name, email, workspaceId: ws, role: [m.id, m2.id].includes(ws) ? "ADMIN" : "MEMBER" })); return { a: await signIn(app, u.username, null), id: u.id as string }; };
   const a = await mk("Mia Manager", "mia@ops.example", m.id); mgr = a.a; mgrId = a.id;
   const b = await mk("Eli Exec", "eli@ops.example", e.id); ex1 = b.a; ex1Id = b.id;
   const d = await mk("Ora Exec", "ora@ops.example", e.id); ex2 = d.a; ex2Id = d.id;
@@ -44,7 +44,7 @@ beforeAll(async () => {
   clientId = ok(await mgr.post("/companies").send({ type: "CLIENT", name: "Orbit Foods", currency: "USD", contacts: [{ name: "Omar Ruiz", email: "omar@orbit.example", isPrimary: true }] })).id;
   vendorId = ok(await mgr.post("/companies").send({ type: "VENDOR", name: "Panel One", currency: "USD" })).id;
   const c2 = ok(await owner.post("/console/clients").send({ name: "Rival Co", slug: "rival-co", planId: plan.id, admin: { name: "Ria Rival", email: "ria@rival.example" } }));
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
+  other = await signIn(app, c2.admin.username, null);
 }, 90_000);
 afterAll(async () => { await app.close(); await prisma.$disconnect(); });
 
@@ -372,7 +372,7 @@ describe("Permissions and sessions", () => {
     ok(await sup.put("/ops/settings").send({ stages: { VENDOR_COORDINATION: { label: "Panel sourcing", slaHours: 24 } }, departments: ["Quant", "Qual"] }), 200); expect(ok(await ex1.get("/ops/lookups"), 200).stages.find((s: any) => s.key === "VENDOR_COORDINATION").label).toBe("Panel sourcing");
   });
   it("saves nothing after the session ends", async () => {
-    const u = ok(await sup.post("/org/users").send({ name: "Tim Temp", email: "tim@ops.example", workspaceId: execWs })); const tim = await signIn(app, u.username, u.temporaryPassword); const r = await rfq(tim, "Session study", { countries: ["NO"] });
+    const u = ok(await sup.post("/org/users").send({ name: "Tim Temp", email: "tim@ops.example", workspaceId: execWs })); const tim = await signIn(app, u.username, null); const r = await rfq(tim, "Session study", { countries: ["NO"] });
     await prisma.session.updateMany({ where: { userId: u.id }, data: { expiresAt: new Date(Date.now() - 1000) } }); expect((await tim.patch(`/rfqs/${r.id}`).send({ title: "After expiry" })).status).toBe(401); expect((await prisma.rfq.findUniqueOrThrow({ where: { id: r.id } })).title).toBe("Session study");
   });
 });

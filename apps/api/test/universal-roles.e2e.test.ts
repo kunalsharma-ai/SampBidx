@@ -22,18 +22,19 @@ const add = (s: Agent, name: string, email: string, role: string, extra: object 
 async function person(s: Agent, name: string, email: string, role: string, extra: object = {}) {
   const r = await add(s, name, email, role, extra);
   if (r.status !== 201) throw new Error(`${name}: ${r.status} ${JSON.stringify(r.body)}`);
-  return { id: r.body.id as string, s: await signIn(app, r.body.username, r.body.temporaryPassword) };
+  return { id: r.body.id as string, s: await signIn(app, r.body.username, null) };
 }
 async function organisation(name: string, slug: string, users: number): Promise<Org> {
   const email = `owner@${slug}.example`;
   const r = await owner.post("/console/clients").send({ name, slug, planId, limitOverrides: { users }, admin: { name: `${name} Owner`, email } });
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
-  const primary = await signIn(app, email, r.body.credentials.temporaryPassword);
+  const primary = await signIn(app, email, null);
   return { id: r.body.client.id, slug, primary, email, primaryId: (await primary.get("/auth/me")).body.id };
 }
 const auditOf = (tenantId: string, action: string, entityId?: string) => prisma.auditLog.findFirst({ where: { tenantId, action, ...(entityId ? { entityId } : {}) }, orderBy: { at: "desc" } });
 
 beforeAll(async () => {
+  process.env.SYSTEM_MAIL_TRANSPORT = "memory";
   await resetDb();
   const made = await makeApp(); app = made.app;
   owner = await setupConsole(app, made.setupCode as string, CPW);
@@ -43,7 +44,7 @@ beforeAll(async () => {
   b = await organisation("Beta", "beta", 4);
   c = await organisation("Gamma", "gamma", 10);
 }, 90_000);
-afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+afterAll(async () => { delete process.env.SYSTEM_MAIL_TRANSPORT; await app.close(); await prisma.$disconnect(); });
 
 describe("Console Admin: subscription, capacity and capabilities only", () => {
   it("creates an organisation with its primary Super Admin", async () => {
@@ -245,7 +246,7 @@ describe("Primary Super Admin", () => {
     const r = await owner.post(`/console/clients/${c.id}/primary-admin/reset-password`).send({});
     expect(r.body.username).toBe(c.email);
     expect((await c.primary.get("/auth/me")).status).toBe(401);
-    c.primary = await signIn(app, c.email, r.body.temporaryPassword, false, "An0ther!Secure-Pass");
+    c.primary = await signIn(app, c.email, null, false, "An0ther!Secure-Pass");
     expect(await auditOf(c.id, "platform.client_primary_admin_password_reset")).toBeTruthy();
   });
 });
@@ -287,7 +288,7 @@ describe("Organisations never touch each other", () => {
 describe("User directory", () => {
   it("has every tab, search, sorting, paging and a history per person", async () => {
     const d = (await b.primary.get("/org/users")).body;
-    expect(d.counts).toEqual({ all: d.total, super_admins: 2, admins: 1, members: d.total - 3, active: 6, inactive: 0, archived: 1 });
+    expect(d.counts).toEqual({ all: d.total, super_admins: 2, admins: 1, members: d.total - 3, active: 1, invited: 5, inactive: 0, archived: 1 });
     expect((await b.primary.get("/org/users?view=archived")).body.items.map((x: { name: string }) => x.name)).toEqual(["Fifth"]);
     expect((await b.primary.get("/org/users?q=bea")).body.items).toHaveLength(1);
     const names = (await b.primary.get("/org/users?sort=name&dir=desc&pageSize=2")).body.items.map((x: { name: string }) => x.name);

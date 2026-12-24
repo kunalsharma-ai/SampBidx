@@ -40,7 +40,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   async send(userIds: string[], n: NotifyInput) {
     const ids = [...new Set(userIds.filter(Boolean))];
     if (!ids.length) return;
-    const users = await this.prisma.user.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, select: { id: true, email: true, tenantId: true, preferences: true } });
+    const users = await this.prisma.user.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, select: { id: true, email: true, tenantId: true, preferences: true, activatedAt: true } });
     const allow = new Map<string, boolean>();
     for (const u of users) {
       if (u.tenantId && !(await this.tenantAllows(u.tenantId, allow))) continue;
@@ -51,7 +51,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       const quiet = inQuietHours(prefs.quiet) && !(priority === "urgent" && prefs.quiet.allowUrgent);
       const row = await this.prisma.notification.create({ data: { userId: u.id, tenantId: n.tenantId ?? u.tenantId, category: n.category, type: n.type, params: (n.params ?? {}) as object, link: n.link, priority } });
       if (prefs.inApp) this.events.publish(u.id, "notification", { ...row, sound: prefs.sound && !quiet, quiet });
-      if (!quiet && prefs.email && prefs.frequency === "instant" && u.tenantId) await this.email(u.tenantId, u.id, u.email, [row]);
+      if (!quiet && prefs.email && prefs.frequency === "instant" && u.tenantId && u.activatedAt) await this.email(u.tenantId, u.id, u.email, [row]);
     }
   }
 
@@ -69,7 +69,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async email(tenantId: string, userId: string, to: string, rows: { type: string; params: unknown; link: string | null }[]) {
-    if (!(await this.smtp.orgChain(tenantId)).some((c) => c.status === "CONNECTED")) return;
+    if (!(await this.smtp.orgChain(tenantId)).some((c) => c.status === "CONNECTED" || c.status === "ERROR")) return;
     const lines = rows.map((r) => renderNotification(r.type, r.params as Record<string, unknown>));
     const base = process.env.WEB_ORIGIN ?? "http://localhost:3000";
     const r = await this.smtp.send(tenantId, userId, {
@@ -94,8 +94,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     // Instant e-mails held back by quiet hours go out once quiet hours end.
     const held = await this.prisma.notification.groupBy({ by: ["userId"], where: { emailedAt: null, createdAt: { gte: new Date(now.getTime() - 86400_000) } } });
     for (const h of held) {
-      const u = await this.prisma.user.findUnique({ where: { id: h.userId }, select: { id: true, email: true, tenantId: true, preferences: true, status: true } });
-      if (!u?.tenantId || u.status !== "ACTIVE") continue;
+      const u = await this.prisma.user.findUnique({ where: { id: h.userId }, select: { id: true, email: true, tenantId: true, preferences: true, status: true, activatedAt: true } });
+      if (!u?.tenantId || u.status !== "ACTIVE" || !u.activatedAt) continue;
       const p = sanitizePreferences(u.preferences as object).notifications;
       if (!p.email || p.frequency !== "instant" || !p.quiet.enabled || inQuietHours(p.quiet, now)) continue;
       const rows = await this.prisma.notification.findMany({ where: { userId: u.id, emailedAt: null, createdAt: { gte: new Date(now.getTime() - 86400_000) } }, orderBy: { createdAt: "asc" }, take: 50 });

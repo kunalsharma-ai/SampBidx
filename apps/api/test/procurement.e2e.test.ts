@@ -23,12 +23,12 @@ beforeAll(async () => {
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c = (await owner.post("/console/clients").send({ name: "Proc One", slug: "proc-one", planId: plan.id, admin: { name: "Pat Admin", email: "pat@p1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Proc Two", slug: "proc-two", planId: plan.id, admin: { name: "Quin Admin", email: "quin@p2.example" } })).body;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
+  sup = await signIn(app, c.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
   const e = (await sup.post("/org/teams").send({ name: "Desk P" })).body;
   execWs = e.id;
   const u = (await sup.post("/org/users").send({ name: "Ezra Exec", email: "ezra@p1.example", workspaceId: e.id, role: "MEMBER" })).body;
-  ex = await signIn(app, u.username, u.temporaryPassword);
+  ex = await signIn(app, u.username, null);
   vendorA = agent(app); vendorB = agent(app);
 
   clientId = (await sup.post("/companies").send({ type: "CLIENT", name: "Zenith Beverages", currency: "USD", contacts: [{ name: "Marta Lopez", email: "marta@zenith.example", isPrimary: true }] })).body.id;

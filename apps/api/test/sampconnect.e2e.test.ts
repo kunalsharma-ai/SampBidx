@@ -87,12 +87,12 @@ beforeAll(async () => {
   const c1 = (await owner.post("/console/clients").send({ name: "Tenant One", slug: "tenant-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@t1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Tenant Two", slug: "tenant-two", planId: plan.id, admin: { name: "Ola Admin", email: "ola@t2.example" } })).body;
   tenantId = c1.client.id;
-  sup = await signIn(app, c1.credentials.username, c1.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
+  sup = await signIn(app, c1.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
   const m = (await sup.post("/org/teams").send({ name: "Mgr Desk" })).body;
   const e1 = (await sup.post("/org/teams").send({ name: "Desk A", parentId: m.id })).body;
   const e2 = (await sup.post("/org/teams").send({ name: "Desk B", parentId: m.id })).body;
-  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [m.id].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, u.temporaryPassword); };
+  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [m.id].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, null); };
   mgr = await mk("Max Manager", "max@t1.example", m.id);
   ex1 = await mk("Ena Exec", "ena@t1.example", e1.id);
   ex2 = await mk("Eli Exec", "eli@t1.example", e2.id);

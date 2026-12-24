@@ -47,11 +47,11 @@ beforeAll(async () => {
   const c = (await owner.post("/console/clients").send({ name: "Org One", slug: "org-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@o1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Org Two", slug: "org-two", planId: plan.id, admin: { name: "Ola Admin", email: "ola@o2.example" } })).body;
   tenantId = c.client.id; otherId = c2.client.id;
-  sup = await signIn(app, c.credentials.username, c.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
+  sup = await signIn(app, c.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
   const mk = async (name: string, parentId?: string) => (await sup.post("/org/teams").send({ name, parentId })).body.id as string;
   ws.mgr = await mk("Desk M"); ws.view = await mk("Desk V"); ws.exec = await mk("Desk E", ws.mgr); ws.exec2 = await mk("Desk E2");
-  const user = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [ws.mgr, ws.view].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; const s = await signIn(app, u.username, u.temporaryPassword); ids[name.split(" ")[0]] = (await prisma.user.findUniqueOrThrow({ where: { email } })).id; return s; };
+  const user = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [ws.mgr, ws.view].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; const s = await signIn(app, u.username, null); ids[name.split(" ")[0]] = (await prisma.user.findUniqueOrThrow({ where: { email } })).id; return s; };
   mgr = await user("Max Manager", "max@o1.example", ws.mgr); viewer = await user("Vic Viewer", "vic@o1.example", ws.view); exec = await user("Ena Exec", "ena@o1.example", ws.exec); exec2 = await user("Eli Exec", "eli@o1.example", ws.exec2);
 });
 afterAll(async () => { await app.close(); await prisma.$disconnect(); });

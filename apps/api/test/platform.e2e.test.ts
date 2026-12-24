@@ -11,8 +11,8 @@ const prisma = new PrismaClient();
 
 // Shared state across the scenario
 let planId: string;
-let tenantA: { id: string; admin: { username: string; temporaryPassword: string } };
-let tenantB: { id: string; admin: { username: string; temporaryPassword: string } };
+let tenantA: { id: string; admin: { username: string } };
+let tenantB: { id: string; admin: { username: string } };
 let superA: ReturnType<typeof agent>;
 let superB: ReturnType<typeof agent>;
 let managerWs: string;
@@ -90,15 +90,16 @@ describe("Console Admin: features, plans and clients", () => {
     planId = r.body.id;
   });
 
-  it("creates two clients and returns their credentials once", async () => {
+  it("creates two clients and invites their owners without showing a password or link", async () => {
     const a = await owner.post("/console/clients").send({ name: "Acme Research", slug: "acme", planId, admin: { name: "Asha Admin", email: "asha@acme.test" } });
     expect(a.status).toBe(201);
-    expect(a.body.credentials.loginUrl).toContain("/w/acme");
-    tenantA = { id: a.body.client.id, admin: a.body.credentials };
+    expect(a.body.admin.loginUrl).toContain("/w/acme");
+    expect(JSON.stringify(a.body)).not.toMatch(/password|token=/i);
+    tenantA = { id: a.body.client.id, admin: a.body.admin };
     const b = await owner.post("/console/clients").send({ name: "Beta Insights", slug: "beta", planId, admin: { name: "Bo Admin", email: "bo@beta.test" } });
-    tenantB = { id: b.body.client.id, admin: b.body.credentials };
-    superA = await signIn(app, tenantA.admin.username, tenantA.admin.temporaryPassword);
-    superB = await signIn(app, tenantB.admin.username, tenantB.admin.temporaryPassword);
+    tenantB = { id: b.body.client.id, admin: b.body.admin };
+    superA = await signIn(app, tenantA.admin.username, null);
+    superB = await signIn(app, tenantB.admin.username, null);
     expect((await superA.get("/auth/me")).body.level).toBe("super");
   });
 
@@ -136,14 +137,14 @@ describe("Super Admin: teams, people and access", () => {
     expect(r.body.problems.join("|")).toMatch(/not in your plan/);
   });
 
-  it("creates people in workspaces with temporary passwords", async () => {
+  it("creates people in teams; they choose their own password", async () => {
     const m = await superA.post("/org/users").send({ name: "Maya Manager", email: "maya@acme.test", workspaceId: managerWs, role: "ADMIN" });
     expect(m.status).toBe(201);
     managerUserId = m.body.id;
     const e = await superA.post("/org/users").send({ name: "Eli Exec", email: "eli@acme.test", workspaceId: execWs, role: "MEMBER" });
     execUserId = e.body.id;
-    manager = await signIn(app, "maya@acme.test", m.body.temporaryPassword);
-    exec = await signIn(app, "eli@acme.test", e.body.temporaryPassword);
+    manager = await signIn(app, "maya@acme.test", null);
+    exec = await signIn(app, "eli@acme.test", null);
     expect((await manager.get("/auth/me")).body.level).toBe("admin");
     expect((await exec.get("/auth/me")).body.level).toBe("member");
   });

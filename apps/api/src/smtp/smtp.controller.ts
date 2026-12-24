@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import type { SmtpConfig } from "@prisma/client";
-import { EMAIL_FEATURE_KEYS, EMAIL_MODES, SMTP_PROVIDERS, SMTP_PROVIDER_KEYS } from "@sampbidx/core";
+import { cleanSmtpPassword, smtpEncryption, EMAIL_FEATURE_KEYS, EMAIL_MODES, SMTP_PROVIDERS, SMTP_PROVIDER_KEYS } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature, SuperOnly } from "../common/decorators";
@@ -21,7 +21,7 @@ const connectionSchema = z.object({
   name: z.string().trim().min(1, "Give the connection a name").max(80).default("SMTP connection"),
   provider: z.string().refine((p) => SMTP_PROVIDER_KEYS.includes(p), "Choose a provider"),
   host, port: z.number().int().min(1).max(65535),
-  encryption: z.enum(["SSL", "TLS", "STARTTLS"]),
+  encryption: z.enum(["SSL", "TLS", "STARTTLS"]), // "TLS" is the older name of SSL
   authEnabled: z.boolean().default(true),
   username: z.string().trim().max(254).optional().nullable(),
   /** Leave empty to keep the stored password */
@@ -55,7 +55,7 @@ export function presentConfig(c: SmtpConfig | null, o: { details?: boolean; webh
 
 export async function mailContext(policies: MailPolicyService, u: AuthUser): Promise<{ actor: MailActor; eff: EffectiveMailPolicy }> {
   const actor = await policies.actor(u.id);
-  if (!actor) throw new ForbiddenException("E-mail is available inside a workspace only");
+  if (!actor) throw new ForbiddenException("E-mail is available inside an organisation only");
   return { actor, eff: await policies.effective(actor) };
 }
 
@@ -151,11 +151,11 @@ export class SmtpController {
   private connectionData(b: z.infer<typeof connectionSchema>, existing: SmtpConfig | null, u: AuthUser) {
     if (b.authEnabled && !b.username) throw new BadRequestException({ message: "Enter the SMTP username", fields: [{ path: "username", message: "Required when authentication is on" }] });
     if (b.authEnabled && !b.password && !existing?.passwordEnc) throw new BadRequestException({ message: "Enter the SMTP password", fields: [{ path: "password", message: "Required" }] });
-    const changedServer = !existing || existing.host !== b.host.toLowerCase() || existing.port !== b.port || existing.username !== (b.username ?? null) || !!b.password || existing.encryption !== b.encryption;
+    const changedServer = !existing || existing.host !== b.host.toLowerCase() || existing.port !== b.port || existing.username !== (b.username ?? null) || !!b.password || existing.encryption !== smtpEncryption(b.port, b.encryption);
     return {
-      name: b.name, provider: b.provider, host: b.host.toLowerCase(), port: b.port, encryption: b.encryption, authEnabled: b.authEnabled,
+      name: b.name, provider: b.provider, host: b.host.toLowerCase(), port: b.port, encryption: smtpEncryption(b.port, b.encryption), authEnabled: b.authEnabled,
       username: b.authEnabled ? b.username : null,
-      passwordEnc: !b.authEnabled ? null : b.password ? encryptSecret(b.password) : existing?.passwordEnc ?? null,
+      passwordEnc: !b.authEnabled ? null : b.password ? encryptSecret(cleanSmtpPassword(b.host, b.password)) : existing?.passwordEnc ?? null,
       fromName: b.fromName, fromEmail: b.fromEmail, replyTo: b.replyTo || null, defaultCc: b.defaultCc, defaultBcc: b.defaultBcc,
       signatureHtml: b.signatureHtml ? sanitizeMailHtml(b.signatureHtml) : null, providerDailyLimit: b.providerDailyLimit, providerPerMinute: b.providerPerMinute, timeoutSec: b.timeoutSec,
       ...(b.fallbackOrder !== undefined ? { fallbackOrder: b.fallbackOrder } : {}), ...(b.active !== undefined ? { active: b.active } : {}),
@@ -163,6 +163,13 @@ export class SmtpController {
       ...(changedServer ? { status: "NOT_TESTED", lastError: null, authType: "PASSWORD", oauthRefreshTokenEnc: null, oauthAccount: null, oauthConnectedAt: null } : {}),
       updatedById: u.id,
     };
+  }
+
+  /** Saving is not connecting: a new server or password is tried at once, and the answer says what happened. */
+  private async checked(u: AuthUser, c: SmtpConfig) {
+    const { result, config } = await this.smtp.check(c);
+    await this.audit.log(u, result.ok ? "smtp.test_passed" : "smtp.test_failed", { entityType: "SmtpConfig", entityId: c.id, details: { error: result.error, afterSaving: true } });
+    return { ...presentConfig(config, { details: true, webhook: true }), check: { ok: result.ok, error: result.error, steps: result.steps } };
   }
 
   @RequireFeature("smtp", "edit")
@@ -178,7 +185,7 @@ export class SmtpController {
     } else {
       if (actor.level !== "super" || u.access.smtp?.level !== "full") throw new ForbiddenException("Only Super Admins can add organisation connections");
       if (b.scope === "WORKSPACE") {
-        if (!b.workspaceId) throw new BadRequestException({ message: "Choose the workspace", fields: [{ path: "workspaceId", message: "Required" }] });
+        if (!b.workspaceId) throw new BadRequestException({ message: "Choose the team", fields: [{ path: "workspaceId", message: "Required" }] });
         if (!(await this.prisma.workspace.findFirst({ where: { id: b.workspaceId, tenantId, archivedAt: null } }))) throw new BadRequestException("Team not found");
       }
     }
@@ -190,7 +197,7 @@ export class SmtpController {
     const row = await this.prisma.smtpConfig.create({ data: { ...data, tenantId, scope: b.scope, workspaceId: b.scope === "WORKSPACE" ? b.workspaceId : null, ownerUserId: b.scope === "USER" ? u.id : null, createdById: u.id, isDefault: false } });
     if (first || b.isDefault) await this.makeDefault(row);
     await this.audit.log(u, "smtp.created", { entityType: "SmtpConfig", entityId: row.id, details: { scope: b.scope, name: b.name, host: data.host, port: data.port, encryption: data.encryption } });
-    return presentConfig(await this.prisma.smtpConfig.findUniqueOrThrow({ where: { id: row.id } }), { details: true, webhook: true });
+    return this.checked(u, await this.prisma.smtpConfig.findUniqueOrThrow({ where: { id: row.id } }));
   }
 
   @RequireFeature("smtp", "edit")
@@ -203,7 +210,8 @@ export class SmtpController {
     if (data.status === "NOT_TESTED") this.oauth.forget(id);
     if (b.isDefault && !c.isDefault) await this.makeDefault(saved);
     await this.audit.log(u, "smtp.updated", { entityType: "SmtpConfig", entityId: id, details: { host: data.host, port: data.port, encryption: data.encryption, passwordChanged: !!b.password } });
-    return presentConfig(await this.prisma.smtpConfig.findUniqueOrThrow({ where: { id } }), { details: true, webhook: true });
+    const now = await this.prisma.smtpConfig.findUniqueOrThrow({ where: { id } });
+    return now.status === "NOT_TESTED" ? this.checked(u, now) : { ...presentConfig(now, { details: true, webhook: true }), check: null };
   }
 
   @RequireFeature("smtp", "edit")
@@ -258,10 +266,9 @@ export class SmtpController {
   @HttpCode(200)
   async testConfig(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const { c } = await this.guard(u, id, "use");
-    const r = await this.smtp.verify(c);
-    const saved = await this.prisma.smtpConfig.update({ where: { id }, data: { status: r.ok ? "CONNECTED" : r.failure === "auth" ? "AUTH_FAILED" : "ERROR", lastError: r.error ?? null, lastTestedAt: new Date() } });
+    const { result: r, config: saved } = await this.smtp.check(c);
     await this.audit.log(u, r.ok ? "smtp.test_passed" : "smtp.test_failed", { entityType: "SmtpConfig", entityId: id, details: { error: r.error } });
-    return { ok: r.ok, error: r.error, config: presentConfig(saved, { details: true, webhook: true }) };
+    return { ok: r.ok, error: r.error, steps: r.steps, config: presentConfig(saved, { details: true, webhook: true }) };
   }
 
   @RequireFeature("smtp", "edit")

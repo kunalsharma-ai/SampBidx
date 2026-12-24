@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { EmailLog, Prisma } from "@prisma/client";
 import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, attachmentAllowed, extractPlaceholders, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { ActivationService } from "../auth/activation.service";
 import { AuditService } from "../common/audit.service";
 import { workspaceScope } from "../common/scope";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -38,7 +39,7 @@ const FOLDERS: Record<string, string[]> = {
 /** The composer, mailbox (sent, drafts, scheduled, failed), templates, personal settings and analytics. */
 @Controller("mail")
 export class MailController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService) {}
 
   private tid = (u: AuthUser) => u.tenantId as string;
 
@@ -261,7 +262,11 @@ export class MailController {
   @HttpCode(200)
   async retry(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const { m } = await this.own(u, id, true);
-    if (m.kind === "ACCOUNT") throw new BadRequestException("Account e-mails cannot be sent again from here. Ask for a new code or link instead.");
+    if (m.kind === "ACCOUNT") {
+      if (u.level !== "super") throw new ForbiddenException("Only Super Admins can send account e-mails again");
+      const r = await this.activation.retry(m, u);
+      return { ok: r.ok, queued: !!r.queued, message: r.error, status: r.ok ? "SENT" : r.queued ? "RETRYING" : "FAILED" };
+    }
     const upd = await this.prisma.emailLog.updateMany({ where: { id, status: { in: ["FAILED", "RETRYING"] } }, data: { status: "QUEUED", nextAttemptAt: new Date(), attempts: 0, error: null } });
     if (!upd.count) throw new BadRequestException(["SENT", "DELIVERED"].includes(m.status) ? "This e-mail was already sent. Use Resend to send a new copy." : "Only failed e-mails can be retried");
     const r = await this.smtp.deliver(id);

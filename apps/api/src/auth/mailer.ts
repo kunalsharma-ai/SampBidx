@@ -26,9 +26,7 @@ export class SystemMailer {
   /** A platform route exists (Console connection or server settings). */
   async platformConfigured() {
     if (memoryMode()) return true;
-    if (this.smtp.envConfig()) return true;
-    const p = await this.smtp.platformConfig();
-    return !!p && p.active && p.status === "CONNECTED";
+    return this.smtp.canDeliverAccountMail(null);
   }
 
   /** True when a message to someone of this organisation (or to the platform) can be delivered. */
@@ -38,34 +36,36 @@ export class SystemMailer {
   }
 
   /** Fills an account template (the organisation's own version when it made one) and sends it. */
-  async sendTemplate(key: string, to: string, vars: Record<string, string | number | null | undefined>, opts: { tenantId?: string | null; userId?: string | null; queue?: boolean } = {}) {
+  async sendTemplate(key: string, to: string, vars: Record<string, string | number | null | undefined>, opts: { tenantId?: string | null; userId?: string | null; queue?: boolean; platform?: boolean } = {}) {
     const tenant = opts.tenantId ? await this.prisma.tenant.findUnique({ where: { id: opts.tenantId } }) : null;
     const custom = tenant ? await this.prisma.mailTemplate.findFirst({ where: { tenantId: tenant.id, key, scope: "ORG", active: true }, orderBy: { updatedAt: "desc" } }) : null;
     const base = defaultMailTemplate(key);
     if (!base && !custom) throw new Error(`Unknown e-mail template ${key}`);
-    const brand = (tenant?.branding as { displayName?: string } | null)?.displayName || tenant?.name || "SampBidX";
-    const all = { company_name: brand, login_url: `${webOrigin()}/login`, ...vars };
+    const look = (tenant?.branding ?? {}) as { displayName?: string; accent?: string; logoUrl?: string };
+    const brand = look.displayName || tenant?.name || "SampBidX";
+    const all = { company_name: brand, app_name: "SampBidX", login_url: `${webOrigin()}/login`, support_contact: "your administrator", ...vars };
     let r = renderMailTemplate(custom?.subject ?? base!.subject, custom?.html ?? base!.html, all);
     // An organisation's edited template must never stop a reset link from going out: fall back to the built-in one.
-    if (custom && (r.unknown.length || r.missing.length) && base) r = renderMailTemplate(base.subject, base.html, all);
-    return this.send({ to, subject: r.subject, text: r.text, html: mailLayout(r.html, { brand }) }, { tenantId: tenant?.id ?? null, userId: opts.userId ?? null, templateId: custom?.id ?? null, queue: opts.queue });
+    const lostLink = ["activation_url", "reset_password_url", "verification_code"].some((k) => base?.html.includes(`{{${k}}}`) && !custom?.html.includes(`{{${k}}}`));
+    if (custom && (r.unknown.length || r.missing.length || lostLink) && base) r = renderMailTemplate(base.subject, base.html, all);
+    return this.send({ to, subject: r.subject, text: r.text, html: mailLayout(r.html, { brand, accent: look.accent, logoUrl: look.logoUrl || undefined }) }, { tenantId: tenant?.id ?? null, userId: opts.userId ?? null, templateId: custom?.id ?? null, templateKey: key, queue: opts.queue, platform: opts.platform });
   }
 
   /** queue: hand the message to the background queue instead of waiting for the mail server (security alerts). */
-  async send(mail: SystemMail, opts: { tenantId?: string | null; userId?: string | null; templateId?: string | null; queue?: boolean } = {}): Promise<{ ok: boolean; via?: string; error?: string; queued?: boolean }> {
+  async send(mail: SystemMail, opts: { tenantId?: string | null; userId?: string | null; templateId?: string | null; templateKey?: string | null; queue?: boolean; platform?: boolean } = {}): Promise<{ ok: boolean; via?: string; error?: string; queued?: boolean; logId?: string }> {
     if (memoryMode()) {
       MEMORY_OUTBOX.push(mail);
       return { ok: true, via: "memory" };
     }
     const tenantId = opts.tenantId ?? null;
-    const r = await this.smtp.send(tenantId, null, { to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }, { kind: "ACCOUNT", secret: true, platform: !tenantId, templateId: opts.templateId ?? null }, { deliver: opts.queue ? "queue" : "now" });
-    if (opts.queue) return { ok: true, queued: true, via: "queue" };
-    if (r.ok) return { ok: true, via: r.log.configScope === "PLATFORM" || r.log.configScope === "ENV" ? "platform" : "organisation" };
+    const r = await this.smtp.send(tenantId, null, { to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }, { kind: "ACCOUNT", secret: true, platform: !tenantId || opts.platform, templateId: opts.templateId ?? null, templateKey: opts.templateKey ?? null, userId: opts.userId ?? null }, { deliver: opts.queue ? "queue" : "now" });
+    if (opts.queue) return { ok: true, queued: true, via: "queue", logId: r.log.id };
+    if (r.ok) return { ok: true, via: r.log.configScope === "PLATFORM" || r.log.configScope === "ENV" ? "platform" : "organisation", logId: r.log.id };
     if (r.queued) {
       this.log.warn(`Account e-mail queued for retry: ${r.error}`);
-      return { ok: true, queued: true, via: "queue" };
+      return { ok: true, queued: true, via: "queue", error: r.error, logId: r.log.id };
     }
-    return { ok: false, error: r.error };
+    return { ok: false, error: r.error, logId: r.log.id };
   }
 }
 

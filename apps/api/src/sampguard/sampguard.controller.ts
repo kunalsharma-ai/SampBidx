@@ -74,6 +74,14 @@ export class SampGuardSsoController {
       return res.redirect(302, `${web()}/login?sso=blocked`);
     }
     await this.prisma.userIdentity.update({ where: { id: ident.id }, data: { lastLoginAt: new Date(), refreshTokenEnc: id.refreshToken ? encryptSecret(id.refreshToken) : null, email: id.email ?? ident.email } });
+    // SampGuard vouches for the person, so their first sign-in through it activates the account; an open invitation is no longer needed.
+    if (!u.activatedAt) {
+      await this.prisma.$transaction([
+        this.prisma.user.update({ where: { id: u.id }, data: { activatedAt: new Date() } }),
+        this.prisma.activationLink.updateMany({ where: { userId: u.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } }),
+      ]);
+      await this.audit.log({ id: u.id, email: u.email, tenantId: u.tenantId }, "user.account_activated", { entityType: "user", entityId: u.id, ip, details: { via: "SampGuard" } });
+    }
     const s = await this.auth.issueSession(u, { method: "SSO", remember: id.remember, ip, userAgent: req.headers["user-agent"], console: false });
     setSessionCookie(res, s.token, s.remember, s.maxAgeMs);
     await this.sg.logEntry("AUTH", "sso.login", "SUCCESS", `${u.email} signed in with SampGuard`, { userId: u.id }, ip);

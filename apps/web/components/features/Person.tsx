@@ -7,21 +7,21 @@ import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
 import { ROLE_LEVEL, teamTree, type TeamRow } from "@/lib/people";
 import { AccessMatrix, sameGrant, useCapabilities, type Grants } from "./AccessMatrix";
-import { PersonStatus, RoleBadge, RoleFields, roleBody, type PersonRow, type RoleForm } from "./People";
+import { PersonStatus, RoleBadge, RoleFields, roleBody, type Outcome, type PersonRow, type RoleForm } from "./People";
+import { InvitationPanel, type InvitationState } from "./Invitation";
 
 type Detail = PersonRow & { createdBy: string | null; archivedBy: string | null; access: Grants; roleAccess: Grants; rights: { edit: boolean; manage: boolean }; sessions: number };
 type Activity = { events: { id: string; at: string; action: string; by: string | null; own: boolean }[]; logins: { at: string; success: boolean; reason: string | null; ip: string | null }[] };
-type Creds = { username: string; temporaryPassword: string; expiresInHours?: number };
 type Tab = "profile" | "role" | "access" | "activity";
 const words = (a: string) => a.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 /** One person: profile, role, individual access and history, with only the actions the viewer may take. */
-export function PersonDialog({ id, teams, onClose, onChanged, onCredentials }: { id: string; teams: TeamRow[]; onClose: () => void; onChanged: () => void; onCredentials: (c: Creds) => void }) {
+export function PersonDialog({ id, teams, onClose, onChanged, onMail }: { id: string; teams: TeamRow[]; onClose: () => void; onChanged: () => void; onMail: (o: Outcome) => void }) {
   const { data: me, mutate: mMe } = useMe();
   const { data: p, mutate, error } = useApi<Detail>(`/org/users/${id}`);
   const [tab, setTab] = useState<Tab>("profile");
   const [busy, setBusy] = useState<string | null>(null);
-  const [ask, setAsk] = useState<"archive" | "transfer" | null>(null);
+  const [ask, setAsk] = useState<"archive" | "transfer" | "password" | null>(null);
   const [reason, setReason] = useState("");
   const toast = useToast();
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
@@ -33,13 +33,13 @@ export function PersonDialog({ id, teams, onClose, onChanged, onCredentials }: {
   if (error && !p) return <Modal open onClose={onClose} title="Person"><p className="text-sm">{errorText(error)}</p></Modal>;
   if (!p) return <Modal open wide onClose={onClose} title="Person"><Skeleton className="h-96" /></Modal>;
   const manage = p.rights.manage;
-  const canOwn = !!me?.primary && p.role === "SUPER_ADMIN" && p.status === "ACTIVE" && p.id !== me.id;
+  const canOwn = !!me?.primary && p.role === "SUPER_ADMIN" && p.status === "ACTIVE" && !!p.activatedAt && p.id !== me.id;
   return (
     <Modal open wide onClose={onClose} title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{p.name}</span><RoleBadge p={p} /><PersonStatus p={p} /></span>}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {manage && p.status !== "ARCHIVED" && <>
           <Button size="sm" variant="outline" icon={<Power className="size-3.5" />} loading={busy === "status"} onClick={() => run("status", () => post(`/org/users/${id}/status`, { active: p.status !== "ACTIVE" }), p.status === "ACTIVE" ? "Deactivated and signed out. The place is free again." : "Activated")}>{p.status === "ACTIVE" ? "Deactivate" : "Activate"}</Button>
-          <Button size="sm" variant="outline" icon={<KeyRound className="size-3.5" />} loading={busy === "pw"} onClick={() => run("pw", async () => { const c = await post<Creds>(`/org/users/${id}/reset-password`); onClose(); onCredentials(c); }, "New temporary password created")}>Reset password</Button>
+          {p.activatedAt && p.status === "ACTIVE" && <Button size="sm" variant="outline" icon={<KeyRound className="size-3.5" />} onClick={() => setAsk("password")}>Reset password</Button>}
           {p.sessions > 0 && <Button size="sm" variant="outline" icon={<LogOut className="size-3.5" />} loading={busy === "out"} onClick={() => run("out", () => post(`/org/users/${id}/revoke-sessions`), "Signed out everywhere")}>Sign out everywhere</Button>}
           {p.locked && <Button size="sm" variant="outline" icon={<Unlock className="size-3.5" />} loading={busy === "unlock"} onClick={() => run("unlock", () => post(`/org/users/${id}/unlock`), "Unlocked")}>Unlock</Button>}
           <Button size="sm" variant="ghost" icon={<Archive className="size-3.5" />} onClick={() => setAsk("archive")}>Archive</Button>
@@ -48,6 +48,7 @@ export function PersonDialog({ id, teams, onClose, onChanged, onCredentials }: {
         {canOwn && <Button size="sm" variant="ghost" icon={<Crown className="size-3.5" />} onClick={() => setAsk("transfer")}>Make primary Super Admin</Button>}
         {!manage && <p className="text-xs muted">{p.id === me?.id ? "This is your own account. Another administrator can change your role, access and status." : p.primary ? "The primary Super Admin owns this organisation. Only they can hand over ownership, and only then can the account be changed." : "You can look at this account but not change its role, access or status."}</p>}
       </div>
+      {!p.activatedAt && p.status === "ACTIVE" && manage && <div className="mb-5"><InvitationPanel i={p.invitation} email={p.email} resendUrl={`/org/users/${id}/invitation/resend`} revokeUrl={`/org/users/${id}/invitation/revoke`} onChanged={() => { mutate(); onChanged(); }} /></div>}
       <div className="mb-5"><Tabs<Tab> value={tab} onChange={setTab} tabs={[{ key: "profile", label: "Profile" }, { key: "role", label: "Role and team" }, { key: "access", label: "Access" }, { key: "activity", label: "Activity" }]} /></div>
       {tab === "profile" && <Profile key={p.id} p={p} busy={busy === "profile"} save={(b) => run("profile", () => patch(`/org/users/${id}`, b), "Profile saved")} />}
       {tab === "role" && <RoleTab key={`${p.role}${p.team?.id}`} p={p} teams={teams} busy={busy === "role"} save={(f) => run("role", () => put(`/org/users/${id}/role`, roleBody(f)), "Saved. It applies at once.")} />}
@@ -56,6 +57,9 @@ export function PersonDialog({ id, teams, onClose, onChanged, onCredentials }: {
       <Modal open={ask === "archive"} onClose={() => setAsk(null)} title="Archive this account?" footer={<><Button variant="ghost" onClick={() => setAsk(null)}>Cancel</Button><Button variant="danger" loading={busy === "archive"} onClick={async () => { if (await run("archive", () => post(`/org/users/${id}/archive`, { archived: true, reason: reason || undefined }), "Archived. You can restore the account under Archived.")) { setAsk(null); setReason(""); } }}>Archive account</Button></>}>
         <p className="mb-4 text-sm muted">The person is signed out and can no longer sign in. Their RFQs, bids and history stay. The place becomes free, and you can restore the account at any time.</p>
         <Field label="Reason (kept in the activity log)"><Textarea className="min-h-20" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </Modal>
+      <Modal open={ask === "password"} onClose={() => setAsk(null)} title="Reset this password?" footer={<><Button variant="ghost" onClick={() => setAsk(null)}>Cancel</Button><Button loading={busy === "pw"} onClick={() => run("pw", async () => { const r = await post<{ username: string; link: InvitationState }>(`/org/users/${id}/reset-password`); onClose(); onMail({ email: r.username, kind: "password", mail: r.link }); }, "Password reset")}>Reset and send link</Button></>}>
+        <p className="text-sm muted">The present password stops working at once and the person is signed out everywhere. They get an e-mail with a link, valid for 24 hours, to choose a new password.</p>
       </Modal>
       {ask === "transfer" && <Transfer p={p} onClose={() => setAsk(null)} onDone={() => { setAsk(null); mutate(); mMe(); onChanged(); }} />}
     </Modal>

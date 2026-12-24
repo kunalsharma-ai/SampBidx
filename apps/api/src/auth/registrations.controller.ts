@@ -6,8 +6,8 @@ import { parse, z } from "../common/zod";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
-import { createUserWithTempPassword } from "../common/users";
-import { TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { createPendingUser } from "../common/users";
+import { ActivationService } from "./activation.service";
 import { workspaceScope } from "../common/scope";
 import { seats } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
@@ -20,7 +20,7 @@ import { SampGuardService } from "../sampguard/sampguard.service";
 @Platform()
 @Controller("console")
 export class ConsoleRegistrationsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private account: AccountService, private mailer: SystemMailer, private sampguard: SampGuardService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private account: AccountService, private mailer: SystemMailer, private sampguard: SampGuardService, private activation: ActivationService) {}
 
   @Get("auth-settings")
   async getSettings() {
@@ -31,7 +31,7 @@ export class ConsoleRegistrationsController {
 
   @Put("auth-settings")
   async putSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), fieldRules: z.record(z.string(), z.string()).optional(), greeting: z.object({ enabled: z.boolean(), durationSeconds: z.number(), messages: z.record(z.string(), z.string().max(240)) }).partial().optional() }), body);
+    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), invitationDays: z.number().int().min(1).max(30).optional(), fieldRules: z.record(z.string(), z.string()).optional(), greeting: z.object({ enabled: z.boolean(), durationSeconds: z.number(), messages: z.record(z.string(), z.string().max(240)) }).partial().optional() }), body);
     const st = await this.prisma.systemState.findUniqueOrThrow({ where: { id: 1 } });
     const settings = (st.settings ?? {}) as Record<string, unknown>;
     const cur = await this.account.settings();
@@ -70,26 +70,26 @@ export class ConsoleRegistrationsController {
         name: reg.companyName || reg.name, slug: b.slug, planId: plan.id, status: b.trial ? "TRIAL" : "ACTIVE", trialEndsAt: b.trial ? new Date(start.getTime() + Math.max(plan.trialDays, 1) * 86400_000) : null,
         contactName: reg.name, contactEmail: reg.email, phone: reg.phone, country: reg.country, website: d.website ?? null, address: [d.address, d.city, d.state, d.postalCode].filter(Boolean).join(", ") || null,
       } });
-      let temporaryPassword: string | null = null;
       let user;
       if (reg.passwordHash) {
-        user = await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } });
+        user = await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } });
       } else {
-        const c = await createUserWithTempPassword(tx, { tenantId: tenant.id, email: reg.email, name: reg.name, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id });
-        user = c.user; temporaryPassword = c.temporaryPassword;
+        user = await createPendingUser(tx, { tenantId: tenant.id, email: reg.email, name: reg.name, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id });
       }
       await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: user.id } });
       if (reg.externalSubject) await tx.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", subject: reg.externalSubject, email: reg.email } }).catch(() => undefined);
       await tx.registration.update({ where: { id }, data: { status: "APPROVED", decidedById: u.id, decidedAt: new Date(), decisionNote: b.note, tenantId: tenant.id, userId: user.id, passwordHash: null } });
-      return { tenant, user, temporaryPassword };
+      return { tenant, user };
     });
     await this.audit.log(u, "registration.approved", { tenantId: r.tenant.id, entityType: "registration", entityId: id, details: { ref: reg.ref, plan: plan.name, slug: b.slug } });
     const loginUrl = `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`;
     // Account activation: the new organisation has no mail server yet, so this goes through the platform connection.
-    const mailed = await this.mailer.sendTemplate("ACCOUNT_ACTIVATED", reg.email, { user_name: reg.name, company_name: r.tenant.name, login_url: loginUrl, message: `Sign in with ${reg.email}${reg.passwordHash ? " and the password you chose." : ". Your administrator will share a temporary password with you separately."}` }, { tenantId: null });
+    // Whoever chose a password when asking (and proved the address then) can sign in; everyone else activates the account first.
+    const invitation = reg.passwordHash ? null : await this.activation.invite(r.user.id, u);
+    const mailed = invitation ? { ok: invitation.delivery !== "failed" } : await this.mailer.sendTemplate("ACCOUNT_ACTIVATED", reg.email, { user_name: reg.name, company_name: r.tenant.name, login_url: loginUrl, message: `Sign in with ${reg.email} and the password you chose.` }, { tenantId: null });
     await this.sampguard.enqueue("sampbidx.registration.decided", { registration_ref: reg.ref, registration_id: reg.externalId, decision: "approved", organisation: r.tenant.name });
     await this.sampguard.enqueue("sampbidx.account.created", { user_id: r.user.id, email: r.user.email, name: r.user.name, organisation: r.tenant.name, workspace_level: "super", role: "SUPER_ADMIN", created_via: "approval" });
-    return { client: { id: r.tenant.id, name: r.tenant.name, slug: r.tenant.slug }, emailed: mailed.ok, credentials: r.temporaryPassword ? { loginUrl, username: r.user.email, temporaryPassword: r.temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS } : null };
+    return { client: { id: r.tenant.id, name: r.tenant.name, slug: r.tenant.slug }, emailed: mailed.ok, invitation };
   }
 
   @Post("registrations/:id/reject")
@@ -124,7 +124,7 @@ export class InvitationsController {
   @RequireFeature("users", "edit")
   @Post("invitations")
   async create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ level: z.enum(SIGNUP_LEVELS), workspaceId: z.string().uuid().optional().nullable(), email: z.string().trim().toLowerCase().email().optional().or(z.literal("")), note: z.string().trim().max(200).optional(), days: z.number().int().min(1).max(30).default(7), send: z.boolean().default(false) }), body);
+    const b = parse(z.object({ level: z.enum(SIGNUP_LEVELS), workspaceId: z.string().uuid().optional().nullable(), email: z.string().trim().toLowerCase().email().optional().or(z.literal("")), note: z.string().trim().max(200).optional(), days: z.number().int().min(1).max(30).default(7), send: z.boolean().default(true) }), body);
     const role = b.level === "super" ? "SUPER_ADMIN" as const : b.level === "admin" ? "ADMIN" as const : "MEMBER" as const;
     this.people.assertMayGiveRole(u, role);
     b.workspaceId = await this.people.checkTeam(u, role, b.workspaceId);

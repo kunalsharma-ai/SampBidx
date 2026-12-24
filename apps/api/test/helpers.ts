@@ -5,6 +5,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
 import { PrismaClient } from "@prisma/client";
+import { ActivationService } from "../src/auth/activation.service";
 
 /** Empties every table so each scenario file starts from a fresh install. */
 export async function resetDb() {
@@ -40,8 +41,21 @@ export function agent(app: INestApplication) {
   return { get: wrap("get"), post: wrap("post"), put: wrap("put"), patch: wrap("patch"), delete: wrap("delete") };
 }
 
-export async function signIn(app: INestApplication, email: string, password: string, consoleLogin = false, newPassword = "N3w!Secure-Pass") {
+/**
+ * Signs somebody in. Without a password the person first uses a link such as the one in their invitation or password
+ * e-mail and chooses newPassword; the test takes the secret from the service because the API never shows it.
+ */
+export async function signIn(app: INestApplication, email: string, password: string | null, consoleLogin = false, newPassword = "N3w!Secure-Pass") {
   const a = agent(app);
+  if (password === null) {
+    const prisma = new PrismaClient();
+    const u = await prisma.user.findUniqueOrThrow({ where: { email } });
+    await prisma.$disconnect();
+    const { token } = await app.get(ActivationService).issue(u.id, u.activatedAt ? "RESET" : "INVITE", null);
+    const c = await a.post("/auth/activation/complete").send({ token, password: newPassword, confirmPassword: newPassword });
+    if (c.status !== 200) throw new Error(`activation failed ${c.status} ${JSON.stringify(c.body)}`);
+    password = newPassword;
+  }
   const r = await a.post(consoleLogin ? "/auth/console/login" : "/auth/login").send({ email, password });
   if (r.status !== 200) throw new Error(`login failed ${r.status} ${JSON.stringify(r.body)}`);
   if (r.body.stage === "PASSWORD_CHANGE") {

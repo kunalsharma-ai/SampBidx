@@ -11,6 +11,7 @@ import { hashPassword } from "../common/users";
 import { invitationCode, keyedHash, newToken, numericCode, sha256 } from "../common/crypto";
 import { AuthService } from "./auth.service";
 import { SystemMailer } from "./mailer";
+import { ActivationService } from "./activation.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
 import { organisationProblem, isClosed, takeSeat } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
@@ -18,15 +19,15 @@ import { PeopleService } from "../organisation/people.service";
 type Purpose = "LOGIN" | "RESET" | "SIGNUP";
 const GENERIC = `If an account exists for this email, we have sent a ${OTP_LENGTH}-digit code. It expires in ${OTP_TTL_MINUTES} minutes.`;
 
-export interface AuthSettings { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; fieldRules: Record<string, string> }
-export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLogin: true, publicSignup: true, fieldRules: {} };
+export interface AuthSettings { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; fieldRules: Record<string, string>; invitationDays: number }
+export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLogin: true, publicSignup: true, fieldRules: {}, invitationDays: 7 };
 
 /** Email codes (sign-in, password reset), sign-up and invitations. */
 @Injectable()
 export class AccountService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private auth: AuthService, private mailer: SystemMailer,
-    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService,
+    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService, private activation: ActivationService,
   ) {}
 
   async settings(): Promise<AuthSettings> {
@@ -71,7 +72,7 @@ export class AccountService {
   private async eligibleUser(email: string, allowConsole = false) {
     const user = await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } });
     if (!user || (user.isPlatform && !allowConsole) || user.status !== "ACTIVE") return null;
-    if (isClosed(user.tenant?.status)) return null;
+    if (isClosed(user.tenant?.status) || !user.activatedAt) return null;
     return user;
   }
 
@@ -83,6 +84,8 @@ export class AccountService {
     const st = await this.settings();
     if (purpose === "LOGIN" && !st.otpLogin) throw new ForbiddenException("Sign-in with an email code is switched off");
     const user = await this.eligibleUser(email, purpose === "RESET" && !!o.allowConsole);
+    // Someone who has not activated their account yet has no password to reset: they get a fresh activation link instead.
+    if (!user && purpose === "RESET") await this.activation.askedForPassword(email);
     if (user && (await this.mailer.canDeliver(user.tenantId))) {
       const r = await this.issueCode(purpose, email, ip, { userId: user.id }, async (code) => {
         if (purpose === "LOGIN") return this.mailer.sendTemplate("OTP_LOGIN", email, { user_name: user.name, verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: user.tenantId, userId: user.id });
@@ -295,7 +298,7 @@ export class AccountService {
       const u = await tx.user.create({
         data: {
           tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash as string,
-          mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: new Date(), title: data.designation ?? null,
+          mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: new Date(), title: data.designation ?? null,
           role, workspaceId: role === "SUPER_ADMIN" ? null : inv.workspaceId, access: access as object, createdById: inv.createdById,
           profile: { ...data, consents: reg.consents } as object, preferences: data.language ? { language: data.language } : {},
         },

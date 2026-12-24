@@ -230,6 +230,8 @@ model User {
   /// Registration details: first/last name, country, company, designation and so on
   profile               Json       @default("{}")
   emailVerifiedAt       DateTime?
+  /// Null while the invitation has not been used: nobody can sign in to the account yet
+  activatedAt           DateTime?
   /// Team details used by the bid workspaces
   employeeCode          String?
   department            String?
@@ -724,7 +726,7 @@ model SmtpConfig {
   provider             String    @default("CUSTOM")
   host                 String
   port                 Int
-  /// SSL, TLS or STARTTLS
+  /// SSL (encrypted from the start) or STARTTLS
   encryption           String    @default("STARTTLS")
   authEnabled          Boolean   @default(true)
   username             String?
@@ -796,6 +798,10 @@ model EmailLog {
   replyTo        String?
   html           String?
   text           String?
+  /// The account this automatic e-mail is about
+  userId         String?
+  /// Which e-mail this is, for example INVITE_ADMIN or FORGOT_PASSWORD
+  templateKey    String?
   /// Account e-mails (codes, reset links): body kept encrypted only until delivered, never shown in the app
   bodyEnc        String?
   /// ORG or PERSONAL: what the sender asked for
@@ -824,6 +830,8 @@ model EmailLog {
   @@index([tenantId, status])
   @@index([status, nextAttemptAt])
   @@index([messageId])
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
 }
 
 /// The organisation's e-mail rules for its Admins and Members.
@@ -2155,6 +2163,32 @@ model AuthCode {
 
   @@index([email, purpose, createdAt])
   @@index([ip, createdAt])
+}
+
+/// One-time links sent by e-mail: to activate a new account, or to choose a new password after an administrator reset it.
+/// Only a hash of the link's secret is stored. A newer link of the same account retires the older ones.
+model ActivationLink {
+  id                String    @id @default(uuid())
+  tenantId          String?
+  userId            String
+  /// INVITE or RESET
+  purpose           String    @default("INVITE")
+  tokenHash         String    @unique
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  usedAt            DateTime?
+  revokedAt         DateTime?
+  revokedById       String?
+  /// How many times the invitation was sent again before this link
+  resends           Int       @default(0)
+  /// The person was told that the link ran out
+  expiryNotifiedAt  DateTime?
+  emailLogId        String?
+
+  @@index([userId, createdAt])
+  @@index([purpose, expiresAt])
+  @@index([tenantId])
 }
 
 /// Invitation codes that let a person sign up with a role and, if wanted, into a team.

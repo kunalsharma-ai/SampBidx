@@ -4,13 +4,15 @@ import * as argon2 from "argon2";
 import { authenticator } from "otplib";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
+import { ActivationService } from "../auth/activation.service";
+import { isClosed } from "../common/organisation";
 import { decryptSecret } from "../common/crypto";
 import type { AuthUser } from "../common/context";
 
 /** Archive, restore and permanent deletion of client organisations. */
 @Injectable()
 export class OrganisationLifecycle {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private activation: ActivationService) {}
 
   private async find(id: string) {
     const t = await this.prisma.tenant.findUnique({ where: { id } });
@@ -27,6 +29,7 @@ export class OrganisationLifecycle {
       this.prisma.session.updateMany({ where: { user: { tenantId: id }, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.log(u, "platform.client_archived", { tenantId: id, entityType: "tenant", entityId: id, before: { status: t.status }, after: { status: "ARCHIVED" }, details: { name: t.name, reason } });
+    if (t.primaryAdminId && !isClosed(t.status)) await this.activation.tellStatus(t.primaryAdminId, false, "organisation");
   }
 
   /** Brings a client back in the state it was in: same people, subscription and data. */
@@ -36,6 +39,7 @@ export class OrganisationLifecycle {
     const status = t.statusBeforeArchive ?? "ACTIVE";
     await this.prisma.tenant.update({ where: { id }, data: { status, statusBeforeArchive: null, archivedAt: null, archivedById: null, archiveReason: null, restoredAt: new Date(), restoredById: u.id } });
     await this.audit.log(u, "platform.client_restored", { tenantId: id, entityType: "tenant", entityId: id, before: { status: "ARCHIVED", archivedAt: t.archivedAt, reason: t.archiveReason }, after: { status }, details: { name: t.name } });
+    if (t.primaryAdminId && !isClosed(status)) await this.activation.tellStatus(t.primaryAdminId, true, "organisation");
     return { status };
   }
 
