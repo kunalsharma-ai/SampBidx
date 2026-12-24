@@ -13,7 +13,8 @@ import { AuthService } from "./auth.service";
 import { SystemMailer } from "./mailer";
 import { ActivationService } from "./activation.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
-import { organisationProblem, isClosed, takeSeat } from "../common/organisation";
+import { SubscriptionAccess } from "../subscription/access";
+import { closedProblem, isClosed, takeSeat } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
 
 type Purpose = "LOGIN" | "RESET" | "SIGNUP";
@@ -27,8 +28,7 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLog
 export class AccountService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private auth: AuthService, private mailer: SystemMailer,
-    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService, private activation: ActivationService,
-  ) {}
+    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService, private activation: ActivationService, private subscription: SubscriptionAccess) {}
 
   async settings(): Promise<AuthSettings> {
     const s = await this.prisma.systemState.findUnique({ where: { id: 1 } });
@@ -163,7 +163,7 @@ export class AccountService {
       this.prisma.tenant.findUnique({ where: { id: inv.tenantId } }),
       inv.workspaceId ? this.prisma.workspace.findUnique({ where: { id: inv.workspaceId } }) : null,
     ]);
-    if (!tenant || organisationProblem(tenant) || (ws && ws.archivedAt)) return null;
+    if (!tenant || closedProblem(tenant.status) || (await this.subscription.locked(tenant)) || (ws && ws.archivedAt)) return null;
     // The person who invited may have lost the right to add someone since then.
     if (!(await this.people.invitationSender(inv))) return null;
     return { inv, tenant, ws };
@@ -282,7 +282,7 @@ export class AccountService {
     const inv = await this.prisma.invitation.findUnique({ where: { id: reg.invitationId } });
     if (!inv || inv.usedAt || inv.revokedAt || inv.expiresAt < new Date()) throw new BadRequestException("The invitation expired before sign-up finished. Ask for a new invitation.");
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: inv.tenantId }, include: { plan: true } });
-    if (organisationProblem(tenant)) throw new ForbiddenException("This organisation is not active");
+    if (closedProblem(tenant.status) || (await this.subscription.locked(tenant))) throw new ForbiddenException("This organisation is not active");
     const sender = await this.people.invitationSender(inv);
     if (!sender) throw new BadRequestException("This invitation is no longer valid. Ask for a new invitation.");
     const role = inv.level === "super" ? "SUPER_ADMIN" : inv.level === "admin" ? "ADMIN" : "MEMBER";

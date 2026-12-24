@@ -6,6 +6,7 @@ import {
   type AccessLevel, type Answer, type FieldMap, type HubProfile, type OnboardingKind, type ProfileValue,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { SubscriptionAccess } from "../subscription/access";
 import { decryptBytes, decryptSecret, encryptBytes, encryptSecret } from "../common/crypto";
 import { can, type AuthUser } from "../common/context";
 import { backgroundJobs } from "../common/jobs";
@@ -49,7 +50,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Onboarding");
   private timer: NodeJS.Timeout | null = null;
   private running = false;
-  constructor(private prisma: PrismaService, private notify: NotifyService, private catalog: CatalogService) {}
+  constructor(private prisma: PrismaService, private notify: NotifyService, private catalog: CatalogService, private subscription: SubscriptionAccess) {}
 
   onModuleInit() { if (backgroundJobs()) this.timer = setInterval(() => { this.tick().catch((e) => this.log.warn(String(e))); }, 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -419,7 +420,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   private async sideActive(tenantId: string, kind: string) {
     const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } });
     const f = await this.prisma.feature.findUnique({ where: { key: featureFor(kind as OnboardingKind) } });
-    return !!t && ["ACTIVE", "TRIAL"].includes(t.status) && !(t.validUntil && t.validUntil < new Date()) && !!f && f.enabled && !f.locked && !f.deletedAt && [...(t.plan?.features ?? []), ...t.extraFeatures].includes(f.key) && !t.removedFeatures.includes(f.key);
+    return !!t && ["ACTIVE", "TRIAL"].includes(t.status) && !(t.validUntil && t.validUntil < new Date() && (await this.subscription.locked(t))) && !!f && f.enabled && !f.locked && !f.deletedAt && [...(t.plan?.features ?? []), ...t.extraFeatures].includes(f.key) && !t.removedFeatures.includes(f.key);
   }
   approved(i: { tenantId: string; kind: string }) { return this.sideActive(i.tenantId, i.kind); }
 

@@ -4,7 +4,7 @@ import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPref
 import { AuthService } from "./auth.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
-import { AllowStages, CurrentUser, Public } from "../common/decorators";
+import { AllowStages, AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { SESSION_COOKIE } from "../common/constants";
@@ -50,6 +50,7 @@ export function sanitizeGreeting(raw: unknown): GreetingSettings {
 }
 const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreeting(raw); return { enabled: g.enabled, durationSeconds: g.durationSeconds, message: g.messages[level] }; };
 
+@AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
   constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService) {}

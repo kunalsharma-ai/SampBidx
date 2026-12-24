@@ -74,6 +74,9 @@ import { HubController } from "./onboarding/hub.controller";
 import { HubConnectionsController } from "./onboarding/connections.controller";
 import { HooksService, OnboardingHooksController } from "./onboarding/hooks.controller";
 import { CompaniesService } from "./directory/companies.service";
+import { SubscriptionAccess } from "./subscription/access";
+import { SubscriptionService } from "./subscription/subscription.service";
+import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
 @Module({
   controllers: [
@@ -84,11 +87,13 @@ import { CompaniesService } from "./directory/companies.service";
     ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
+    SubscriptionController, ConsoleSubscriptionsController,
   ],
   providers: [
     MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
+    SubscriptionAccess, SubscriptionService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

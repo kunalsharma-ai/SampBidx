@@ -9,11 +9,10 @@ type Db = PrismaService | Prisma.TransactionClient;
 export const CLOSED_STATUSES = ["ARCHIVED", "SUSPENDED", "INACTIVE"] as const;
 export const isClosed = (status: string | null | undefined) => (CLOSED_STATUSES as readonly string[]).includes(status ?? "");
 
-/** Why nobody of this organisation can sign in now, or null when they can. */
-export function organisationProblem(t: Pick<Tenant, "status" | "trialEndsAt" | "validUntil">, now = new Date()): string | null {
-  if (t.status === "ARCHIVED") return "Your organisation has been archived. Contact your administrator.";
-  if (isClosed(t.status)) return "Your organisation is not active. Contact your administrator.";
-  if ((t.status === "TRIAL" && t.trialEndsAt && t.trialEndsAt < now) || (t.validUntil && t.validUntil < now)) return "Your organisation's subscription has expired. Contact your administrator.";
+/** Why nobody of this organisation can sign in now, or null when they can. The end of a subscription is not a reason: see subscription/access.ts. */
+export function closedProblem(status: string): string | null {
+  if (status === "ARCHIVED") return "Your organisation has been archived. Contact your administrator.";
+  if (isClosed(status)) return "Your organisation is not active. Contact your administrator.";
   return null;
 }
 

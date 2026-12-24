@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { SIGNUP_LEVELS, USERNAME_RE } from "@sampbidx/core";
 import { AccountService } from "./account.service";
 import { setSessionCookie } from "./auth.controller";
-import { CurrentUser, Public } from "../common/decorators";
+import { AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { rateLimit } from "../common/ratelimit";
@@ -17,6 +17,7 @@ const email = z.string().trim().toLowerCase().email("Enter a valid email").max(2
 const code = z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code");
 
 /** Email-code sign-in, password recovery and self-service sign-up. */
+@AllowWhenLocked()
 @Controller("auth")
 export class AccountController {
   constructor(private account: AccountService, private prisma: PrismaService, private audit: AuditService, private mailer: SystemMailer, private sampguard: SampGuardService, private activation: ActivationService) {}

@@ -203,7 +203,7 @@ export function NotificationBell({ level }: { level: Level }) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.7rem] font-bold uppercase tracking-wide muted">{t(`cat.${n.category}`)}</span>
                     <span className={cx("block leading-snug", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</span>
-                    {n.type === "announcement" && typeof n.params.body === "string" && <span className="mt-0.5 block text-xs muted">{n.params.body}</span>}
+                    {(n.type === "announcement" || n.type === "subscription.notice") && typeof n.params.body === "string" && <span className="mt-0.5 block text-xs muted">{n.params.body}</span>}
                     <span className="text-[0.7rem] muted">{timeAgo(n.createdAt)}</span>
                   </span>
                 </button>

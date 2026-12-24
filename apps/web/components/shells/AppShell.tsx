@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Factory, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Package, Palette, Plug, Plus, Repeat, Scale, Send, ShoppingCart, SlidersHorizontal, Table2, ThumbsDown, Ticket, TrendingUp, UserPlus, Users } from "lucide-react";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { canUse } from "@/lib/hooks";
@@ -101,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className="relative mx-auto max-w-[1400px] px-4 py-8 md:px-8">
-            <Ready ready={ready} label="Opening SampBidX"><PageTransition>{children}</PageTransition></Ready>
+            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><PageTransition>{children}</PageTransition></SubscriptionGate></Ready>
           </main>
         </div>
       </div>
