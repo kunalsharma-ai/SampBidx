@@ -3122,5 +3122,10 @@
 "Locked by your organisation": "आपके संगठन ने लॉक किया है",
 "SampBidX signature": "SampBidX मूल थीम",
 "and the password you just chose.": "और अभी चुना हुआ पासवर्ड।",
-"Link valid until": "लिंक मान्य:"
+"Link valid until": "लिंक मान्य:",
+"Whole organisation": "पूरा संगठन",
+"Name, e-mail, job title or employee ID": "नाम, ई-मेल, पद या कर्मचारी आईडी",
+"Open and submitted quotations": "खुले और जमा किए गए कोटेशन",
+"Live figures from your RFQs and bids. Click any figure to open the list behind it.": "आपके आरएफक्यू और बोलियों के ताज़ा आँकड़े। सूची खोलने के लिए किसी आँकड़े पर क्लिक करें।",
+"Back to editing": "संपादन पर लौटें"
 }

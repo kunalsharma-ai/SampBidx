@@ -1,13 +1,13 @@
-# Bid Manager and Bid Executive workspaces
+# Bid work of Admins and Members
 
-Both workspaces run on the same application, API, database and sign-in as the rest of SampBidX. Every rule below is enforced by the API; the screens only reflect it. Nothing here uses AI or an outside bidding service: e-mail reading, duplicate scores and assignment suggestions are written rules in `packages/core/src/bidOps.ts`.
+They work in the same application, API, database and sign-in as the rest of SampBidX. Every rule below is enforced by the API; the screens only reflect it. Nothing here uses AI or an outside bidding service: e-mail reading, duplicate scores and assignment suggestions are written rules in `packages/core/src/bidOps.ts`.
 
 ## RFQ lifecycle
 
 `RFQ received` → `RFQ registered` → `Under initial review` → `Unassigned` → `Assigned to executive` → `Requirement analysis` → `Vendor coordination` → `Awaiting vendor quotation` → `Costing preparation` → `Quotation preparation` → `Awaiting manager approval` → `Approved for submission` → `Bid submitted` → `Awaiting client response` → `Negotiation` → `Won` / `Lost`. An RFQ can also become `Cancelled`, `No bid` or `On hold`.
 
 - People pick the working stages by hand. The stages from *Awaiting manager approval* to *Won* and *Lost* follow the bid, so nobody can mark an RFQ approved or submitted without doing it.
-- A Super Workspace administrator can rename every stage, switch off the optional ones (initial review, vendor coordination, awaiting vendor, costing, negotiation, on hold) and set after how many hours a stage raises an alert: **System > Bidding rules**.
+- A Super Admin can rename every stage, switch off the optional ones (initial review, vendor coordination, awaiting vendor, costing, negotiation, on hold) and set after how many hours a stage raises an alert: **System > Bidding rules**.
 - Every move is written to `RfqStageHistory`, which the database refuses to change or delete.
 
 ## Receiving RFQs
@@ -23,24 +23,24 @@ Before saving, the RFQ is compared with earlier ones (same text, sender, client,
 
 ## Ownership and locking
 
-- An RFQ has one **owner**. Managers can add collaborators, a backup and viewers. The database allows only one current owner.
-- A Bid Executive sees their own RFQs, those shared with them and unassigned ones. The Super Workspace can let executives read the whole desk (**share records** on the workspace); this never lets them change other people's work.
+- An RFQ has one **owner**. Admins can add collaborators, a backup and viewers. The database allows only one current owner.
+- A Member sees their own RFQs, those shared with them and unassigned ones. The Super Admin can let Members read the whole desk (**share records** on the team); this never lets them change other people's work.
 - Starting to type reserves the RFQ **and its bids** for that person. Everyone else can read but not save, submit or send. The reservation ends when they finish, or by itself three minutes after they leave the page.
-- A Bid Manager (feature `rfq_override`) can take over with a reason. The first editor is told and the takeover is recorded.
+- An Admin (feature `rfq_override`) can take over with a reason. The first editor is told and the takeover is recorded.
 - A save based on older data is refused, so nothing is overwritten silently.
 - `OwnershipGuard` checks every change under `/rfqs/:id` and `/bids/:id`, including the older routes; the document sender and scheduler use the same service.
 
 ## Assignment
 
-1. A manager assigns from the RFQ, in bulk from the list, or from **Workload**, with internal deadline, priority and instructions.
-2. Suggestions rank people by open work points (critical, high and near-deadline RFQs count more), project category and earlier work for the client. The reasons are shown and the manager decides.
-3. The executive is notified and the RFQ appears in **My tasks**.
-4. Reassigning needs a reason, moves the open bids and keeps the history. An executive can take an unassigned RFQ; only the first one gets it.
+1. An Admin assigns from the RFQ, in bulk from the list, or from **Workload**, with internal deadline, priority and instructions.
+2. Suggestions rank people by open work points (critical, high and near-deadline RFQs count more), project category and earlier work for the client. The reasons are shown and the Admin decides.
+3. The Member is notified and the RFQ appears in **My tasks**.
+4. Reassigning needs a reason, moves the open bids and keeps the history. A Member can take an unassigned RFQ; only the first one gets it.
 
 ## Approval and submission
 
-1. The executive prepares pricing and, where it is switched on, the internal cost sheet, then submits for approval.
-2. The approval policy decides who must agree: a Bid Manager up to a set value, the Super Workspace above it. Approval can also be required only above a value or outside price and margin limits; an automatic approval is recorded as such.
+1. The Member prepares pricing and, where it is switched on, the internal cost sheet, then submits for approval.
+2. The approval policy decides who must agree: an Admin up to a set value, the Super Admin above it. Approval can also be required only above a value or outside price and margin limits; an automatic approval is recorded as such.
 3. In the **Approval and review center** the request is approved, returned for changes, rejected, escalated or commented on. Nobody can approve a quotation they submitted themselves, and `ApprovalEvent` rows cannot be changed.
 4. Changing approved values cancels the approval. A revision is a new version with its own approval.
 5. Only the approved version can be submitted, once. The submission keeps method, recipient, time and the client's answer. Sending or scheduling from SampBidX records the submission by itself.
@@ -61,7 +61,7 @@ Each dashboard number and the list it opens use the same condition (`METRICS` in
 | `client_history` | View | View |
 | `vendor_rate_history` | Off until "See purchase costs" is granted | Off until "See purchase costs" is granted |
 
-The Super Workspace changes these per workspace, inside what the Console allocated to the client. Console Admin and Super Workspace controls are not reachable from either workspace.
+The Super Admin changes these per role or person, inside what the Console allocated to the client. Console controls are not reachable from the application.
 
 ## Reminders
 

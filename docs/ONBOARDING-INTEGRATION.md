@@ -5,7 +5,7 @@ How a form sends finished submissions to the Onboarding Hub. The same text, with
 ## Set it up
 
 1. The Console allows Client Onboarding or Vendor Onboarding for the organisation.
-2. In the Super Workspace, open **Onboarding Hub**, choose New Clients or New Vendors, then **Form settings > Connect a form**.
+2. As a Super Admin, open **Onboarding Hub**, choose New Clients or New Vendors, then **Form settings > Connect a form**.
 3. Copy the address and the secret. The secret is shown once. If it is lost, rotate it.
 4. Put both on the server of the form (`SAMPBIDX_ONBOARDING_URL` and `SAMPBIDX_ONBOARDING_SECRET`), never in a web page.
 5. Choose **Send a test**, then submit the form once and check **Logs** and **Field mapping**.

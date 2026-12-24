@@ -3122,5 +3122,10 @@
 "Locked by your organisation": "مقفل من مؤسستك",
 "SampBidX signature": "مظهر SampBidX",
 "and the password you just chose.": "وكلمة المرور التي اخترتها للتو.",
-"Link valid until": "الرابط صالح حتى"
+"Link valid until": "الرابط صالح حتى",
+"Whole organisation": "المؤسسة بأكملها",
+"Name, e-mail, job title or employee ID": "الاسم أو البريد أو المسمى أو رقم الموظف",
+"Open and submitted quotations": "عروض الأسعار المفتوحة والمقدّمة",
+"Live figures from your RFQs and bids. Click any figure to open the list behind it.": "أرقام مباشرة من طلباتك وعروضك. انقر أي رقم لفتح قائمته.",
+"Back to editing": "العودة إلى التحرير"
 }

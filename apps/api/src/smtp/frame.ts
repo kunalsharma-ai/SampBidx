@@ -26,10 +26,10 @@ export function frameMail(m: Row & { subject: string }, body: { html: string | n
   const html = body.html ?? (body.text ? `<p>${escapeHtml(body.text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#c2410c">${u}</a>`).replace(/\n/g, "<br>")}</p>` : null);
   if (!html || key === DESIGNED || /<html[\s>]/i.test(html)) return html;
   const look = lookFor(key);
-  const internal = m.kind === "NOTIFICATION" || m.kind === "REPORT" || m.kind === "TEST";
+  const internal = m.kind === "NOTIFICATION" || m.kind === "REPORT";
   return mailLayout(html, {
     ...brand, look, title: look ? (look.title ? mailTitle(look, {}, m.subject) : m.subject) : undefined, preheader: mailPreheader(body.text || htmlToText(html)),
-    footer: internal ? "You received this e-mail because of your SampBidX account. You can choose which e-mails you get under Account > Notifications." : `Sent by ${brand.brand}.`,
+    footer: internal ? "You received this e-mail because of your SampBidX account. You can choose which e-mails you get under Account > Notifications." : m.kind === "TEST" ? undefined : `Sent by ${brand.brand}.`,
   });
 }
 

@@ -3122,5 +3122,10 @@
 "Locked by your organisation": "Verrouillé par votre organisation",
 "SampBidX signature": "SampBidX d'origine",
 "and the password you just chose.": "et le mot de passe que vous venez de choisir.",
-"Link valid until": "Lien valable jusqu'au"
+"Link valid until": "Lien valable jusqu'au",
+"Whole organisation": "Toute l'organisation",
+"Name, e-mail, job title or employee ID": "Nom, e-mail, poste ou matricule",
+"Open and submitted quotations": "Devis ouverts et envoyés",
+"Live figures from your RFQs and bids. Click any figure to open the list behind it.": "Chiffres en direct de vos appels d'offres et offres. Cliquez sur un chiffre pour ouvrir la liste.",
+"Back to editing": "Revenir à la modification"
 }
