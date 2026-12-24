@@ -1,5 +1,5 @@
 /**
- * Sampledge family integrations. Endpoint paths are defaults the Super Workspace can change
+ * Sampledge family integrations. Endpoint paths are defaults Super Admins can change
  * once the other team confirms its API. Nothing is ever reported as connected until a real test succeeds.
  */
 export type ProviderKey = "sampforce" | "samptrek" | "sampconnect";
@@ -61,8 +61,8 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     key: "sampconnect", name: "SAMPCONNECT", feature: "sampconnect",
-    tagline: "Communication: one SAMPCONNECT chat for each bid, RFQ and client, opened already signed in.",
-    sends: ["Names and emails of your people", "Bid, RFQ and client titles with a link back"],
+    tagline: "Communication: chat with the people of your organisation and about each bid, RFQ and client, opened already signed in.",
+    sends: ["Names and emails of your people", "Bid, RFQ and client titles with a link back", "Team names and who is in them"],
     receives: ["Chat of the record", "New message notices, without the text"],
     // SAMPCONNECT's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
     providerSecret: true,
@@ -71,6 +71,10 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "linkUser", method: "PUT", path: "/api/v1/integration/identities", label: "Link a person" },
       { key: "openRecord", method: "PUT", path: "/api/v1/integration/records", label: "Open the chat of a record" },
       { key: "launch", method: "POST", path: "/api/v1/integration/launch", label: "Sign a person in" },
+      { key: "findRecord", method: "GET", path: "/api/v1/integration/records/{type}/{id}", label: "Find a group chat" },
+      { key: "personSession", method: "POST", path: "/api/v1/integration/widget-sessions", label: "Act for a person who opens a one-to-one chat" },
+      { key: "openDirect", method: "POST", path: "/api/v1/conversations", label: "Open a one-to-one chat" },
+      { key: "endSession", method: "POST", path: "/api/v1/auth/logout", label: "End that person's session" },
     ],
     webhookEvents: [{ event: "message.created", label: "New message in a linked chat" }],
     options: [

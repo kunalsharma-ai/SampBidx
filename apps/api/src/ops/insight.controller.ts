@@ -28,8 +28,8 @@ const month = (d: Date) => d.toISOString().slice(0, 7);
 export class InsightController {
   constructor(private prisma: PrismaService, private audit: AuditService, private fx: FxService, private q: OpsQuery, private rfqs: RfqService) {}
 
-  /** Executives always get their own figures, whatever filters they send. */
-  private own(u: AuthUser, f: Filters): Filters { return u.level === "executive" ? { ...f, executiveId: [u.id], department: undefined } : f; }
+  /** Members always get their own figures, whatever filters they send. */
+  private own(u: AuthUser, f: Filters): Filters { return u.level === "member" ? { ...f, executiveId: [u.id], department: undefined } : f; }
 
   private async sumBase(where: Prisma.BidWhereInput, field: "quotedValue" | "awardedValue", fx: FxTable) {
     const g = await this.prisma.bid.groupBy({ by: ["currency"], where, _sum: { quotedValue: true, awardedValue: true } });
@@ -38,7 +38,7 @@ export class InsightController {
 
   private async team(u: AuthUser, extra: Prisma.UserWhereInput = {}) {
     const scope = await workspaceScope(this.prisma, u);
-    return this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, tenantRole: "MEMBER", workspace: { type: "EXECUTIVE", archivedAt: null }, ...(scope ? { workspaceId: { in: scope } } : {}), ...extra }, select: { id: true, name: true, email: true, title: true, department: true, employeeCode: true, status: true, capacity: true, projectCategories: true, responsibilities: true, phone: true, workspaceId: true, workspace: { select: { id: true, name: true, parent: { select: { name: true, users: { where: { status: "ACTIVE" }, select: { name: true }, take: 3 } } } } }, lastLoginAt: true }, orderBy: { name: "asc" } });
+    return this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, role: "MEMBER", ...(scope ? { workspaceId: { in: scope } } : {}), ...extra }, select: { id: true, name: true, email: true, title: true, department: true, employeeCode: true, status: true, capacity: true, projectCategories: true, responsibilities: true, phone: true, workspaceId: true, workspace: { select: { id: true, name: true, parent: { select: { name: true, users: { where: { status: "ACTIVE" }, select: { name: true }, take: 3 } } } } }, lastLoginAt: true }, orderBy: { name: "asc" } });
   }
 
   // ---------------------------------------------------------------- Dashboards
@@ -46,7 +46,7 @@ export class InsightController {
   @Get("dashboard")
   async dashboard(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>) {
     const f = this.own(u, parseFilters(query));
-    const keys = u.level === "executive" ? EXEC_METRICS : MANAGER_METRICS;
+    const keys = u.level === "member" ? EXEC_METRICS : MANAGER_METRICS;
     const usable = keys.filter((k) => (METRICS[k].on === "rfq" ? can(u, "rfqs") : METRICS[k].on === "bid" ? can(u, "bids") : can(u, "follow_up_tasks")));
     const values = await Promise.all(usable.map((k) => this.q.count(u, f, k)));
     const metrics = Object.fromEntries(usable.map((k, i) => [k, { value: values[i], on: METRICS[k].on, group: METRICS[k].group }]));
@@ -64,7 +64,7 @@ export class InsightController {
       this.activity(u, f),
     ]);
     const times = processed.map((p) => (+p.submittedAt! - +p.receivedAt) / HOUR).filter((h) => h >= 0);
-    const people = u.level === "executive" ? [] : await this.performance(u, f, fx);
+    const people = u.level === "member" ? [] : await this.performance(u, f, fx);
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: upcoming.map((x) => x.assigneeId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     return {
       level: u.level, period: f.period, metrics, base: fx.base, quotedValue: quoted, wonValue: won,
@@ -176,29 +176,29 @@ export class InsightController {
     };
   }
   private analyticsAllowed(u: AuthUser) {
-    if (u.level === "executive" ? !can(u, "reports") : !can(u, "team_performance") && !can(u, "reports")) throw new ForbiddenException("Your workspace does not have access to analytics");
+    if (u.level === "member" ? !can(u, "reports") : !can(u, "team_performance") && !can(u, "reports")) throw new ForbiddenException("You do not have access to analytics");
   }
-  /** Executives get the same report about their own work only. */
+  /** Members get the same report about their own work only. */
   @RequireFeature("rfqs", "view")
   @Get("analytics")
   async analytics(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>) {
     this.analyticsAllowed(u);
     const f = this.own(u, parseFilters(query));
     const a = await this.analyse(u, f);
-    if (u.level !== "executive") return a;
-    const [me] = await this.performance({ ...u, level: "executive" }, f, await this.fx.table(u.tenantId as string));
+    if (u.level !== "member") return a;
+    const [me] = await this.performance({ ...u, level: "member" }, f, await this.fx.table(u.tenantId as string));
     return { ...a, executives: me ? [me] : [] };
   }
   @RequireFeature("rfqs", "view")
   @Get("analytics/export")
   async analyticsExport(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>, @Res() res: Response) {
     this.analyticsAllowed(u);
-    if (!can(u, "reports", u.level === "executive" ? "view" : "edit")) throw new ForbiddenException("Your workspace cannot export reports");
+    if (!can(u, "reports", u.level === "member" ? "view" : "edit")) throw new ForbiddenException("You cannot export reports");
     rateLimit(`ops-export:${u.id}`, 20, 10 * 60_000, "Too many exports. Please wait a few minutes.");
     const { format = "xlsx", table = "executives", ...rest } = query;
     const a = await this.analyse(u, this.own(u, parseFilters(rest)));
     const tables: Record<string, [string[], unknown[][]]> = {
-      executives: [["Name", "Department", "Workspace", "Assigned", "Active", "Completed", "Submitted", "Won", "Lost", "Win rate %", "Overdue", "Avg response (h)", "Avg time to submit (h)", "Follow-ups completed %"], a.executives.map((p) => [p.name, p.department, p.workspace, p.assigned, p.active, p.completed, p.submitted, p.won, p.lost, p.winRate, p.overdue, p.responseHours, p.submissionHours, p.followUpCompletion])],
+      executives: [["Name", "Department", "Team", "Assigned", "Active", "Completed", "Submitted", "Won", "Lost", "Win rate %", "Overdue", "Avg response (h)", "Avg time to submit (h)", "Follow-ups completed %"], a.executives.map((p) => [p.name, p.department, p.workspace, p.assigned, p.active, p.completed, p.submitted, p.won, p.lost, p.winRate, p.overdue, p.responseHours, p.submissionHours, p.followUpCompletion])],
       monthly: [["Month", "Received", "Submitted", "Won", "Lost", "Win rate %"], a.monthly.map((m) => [m.month, m.received, m.submitted, m.won, m.lost, m.winRate])],
       ...Object.fromEntries((["countries", "clients", "projectTypes", "industries"] as const).map((k) => [k, [["Name", "Received", "Submitted", "Won", "Lost", "Win rate %", `Quoted (${a.base})`, `Won value (${a.base})`], a[k].map((r) => [r.label, r.received, r.submitted, r.won, r.lost, r.winRate, r.quoted, r.wonValue])]])),
     };
@@ -255,7 +255,7 @@ export class InsightController {
     const by = new Map((await this.prisma.user.findMany({ where: { id: { in: recent.map((r) => r.assignedById).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     return { person: p, rights: list.rights, open: open.map((r) => ({ ...r, client: r.client?.name ?? r.clientCompany, stageLabel: stageLabel(r.stage, s.stages) })), assignments: recent.map((r) => ({ id: r.id, rfq: r.rfq, stageLabel: stageLabel(r.rfq.stage, s.stages), role: r.role, assignedBy: r.assignedById ? by.get(r.assignedById) ?? null : null, assignedAt: r.assignedAt, deadline: r.deadline, priority: r.priority, endedAt: r.endedAt, endReason: r.endReason })), followUps: follow.map((x) => ({ id: x.id, rfq: x.rfq, nextAction: x.nextAction, dueAt: x.dueAt, type: x.type })) };
   }
-  /** Work details a Bid Manager keeps for their team. Sign-in, status and workspace stay under People and its own permission. */
+  /** Work details an Admin keeps for their team. Sign-in, status and role stay under Users and its own permission. */
   @RequireFeature("rfq_assignment", "full")
   @Patch("team/:id")
   async editProfile(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
@@ -359,14 +359,14 @@ export class InsightController {
     // Earlier unit prices for this client, so that a new quotation can be checked against them.
     const rates = sell ? bids.filter((b) => b.pricingResult && b.submittedAt).flatMap((b) => ((b.pricingResult as { lines?: { label: string; country?: string; quantity: string; unitPrice: string }[] }).lines ?? []).slice(0, 20).map((l) => ({ bidId: b.id, ref: b.ref, label: l.label, country: l.country ?? null, quantity: l.quantity, unitPrice: l.unitPrice, currency: b.currency, status: b.status, at: b.submittedAt }))).slice(0, 100) : [];
     return {
-      client: c, base: fx.base, limited: u.level === "executive",
+      client: c, base: fx.base, limited: u.level === "member",
       totals: { rfqs: rfqTotal, bids: counts.reduce((a, k) => a + k._count, 0), won: n(WON_STATUSES), lost: n(["lost"]), winRate: winRate(n(WON_STATUSES), n(["lost"])), quotedValue: sell ? sum(bids.filter((b) => b.submittedAt), "quotedValue") : null, wonValue: sell ? sum(won, "awardedValue") : null },
       rfqs: rfqs.map((r) => ({ ...r, stageLabel: stageLabel(r.stage, s.stages) })), bids: bids.map(({ pricingResult: _p, ...b }) => ({ ...b, countries: b.countries.map((x) => x.country), quotedValue: sell ? b.quotedValue?.toString() ?? null : null, awardedValue: sell ? b.awardedValue?.toString() ?? null : null })), rates,
       discussions: [...remarks.map((r) => ({ id: r.id, kind: r.kind.toLowerCase().replace(/_/g, " "), text: r.text.slice(0, 600), at: r.createdAt, by: names.get(r.byId) ?? null, ref: ref.get(r.bidId) ?? "", bidId: r.bidId as string | null, rfqId: null as string | null })), ...follow.map((x) => ({ id: x.id, kind: "follow-up", text: `${x.nextAction}${x.outcome ? `\nResult: ${x.outcome}` : ""}`, at: x.dueAt, by: names.get(x.assigneeId) ?? null, ref: ref.get(x.rfqId ?? x.bidId ?? "") ?? "", bidId: x.bidId, rfqId: x.rfqId }))].sort((a, b) => +b.at - +a.at).slice(0, 80),
     };
   }
 
-  /** RFQ activity from the audit log: who did what, with the values before and after. Confidential entries are left out for executives. */
+  /** RFQ activity from the audit log: who did what, with the values before and after. Confidential entries are left out for Members. */
   @RequireFeature("rfqs", "view")
   @Get("rfqs/:id/audit")
   async rfqAudit(@CurrentUser() u: AuthUser, @Param("id") id: string) {
@@ -374,9 +374,9 @@ export class InsightController {
     const bids = (await this.prisma.bid.findMany({ where: { rfqId: id, tenantId: u.tenantId as string }, select: { id: true } })).map((b) => b.id);
     const rows = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, OR: [{ rfqId: id }, { entityType: { in: ["bid", "Bid"] }, entityId: { in: bids } }] }, orderBy: { at: "desc" }, take: 300 });
     const costs = can(u, "costing") || can(u, "view_costs");
-    return rows.filter((r) => (u.level !== "executive" || !r.action.startsWith("rfq.management")) && (costs || !r.action.startsWith("costing"))).map((r) => ({ id: r.id.toString(), action: r.action, by: r.actorName ?? r.actorEmail ?? "System", role: r.actorRole, at: r.at, before: r.before, after: r.after }));
+    return rows.filter((r) => (u.level !== "member" || !r.action.startsWith("rfq.management")) && (costs || !r.action.startsWith("costing"))).map((r) => ({ id: r.id.toString(), action: r.action, by: r.actorName ?? r.actorEmail ?? "System", role: r.actorRole, at: r.at, before: r.before, after: r.after }));
   }
-  /** A manager reminds the owner of an RFQ, at most once an hour. */
+  /** An Admin reminds the owner of an RFQ, at most once an hour. */
   @RequireFeature("rfq_assignment", "edit")
   @Post("remind/:rfqId")
   async remind(@CurrentUser() u: AuthUser, @Param("rfqId") rfqId: string) {

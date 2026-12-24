@@ -7,7 +7,7 @@ import { api, put } from "@/lib/api";
 import { homeFor, takeTarget } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import type { Me } from "@/lib/types";
-import { readAuthAppearance, type AuthVariant } from "./AuthShell";
+import { readAuthAppearance } from "./AuthShell";
 
 export const PW_RULES = ["Use at least 12 characters", "Add an uppercase letter", "Add a lowercase letter", "Add a number", "Add a symbol"];
 
@@ -91,13 +91,10 @@ export function Alert({ tone = "bad", children }: { tone?: "bad" | "ok" | "info"
 }
 
 export const GREET_FLAG = "sbx-greet";
-const WS_KEY = "sbx-auth-ws";
-export const rememberedWorkspace = (): AuthVariant => { try { const v = localStorage.getItem(WS_KEY); return v === "manager" || v === "executive" ? v : "super"; } catch { return "super"; } };
-export const rememberWorkspace = (v: AuthVariant) => { try { if (v !== "console") localStorage.setItem(WS_KEY, v); } catch { /* ignore */ } };
 
 /**
  * After the first factor succeeds: mark that a welcome greeting is due, carry the appearance
- * chosen on the sign-in page over to the account if the person has not set one, and open the workspace.
+ * chosen on the sign-in page over to the account if the person has not set one, and open the application.
  */
 export async function finishSignIn(stage: string, isConsole: boolean, push: (href: string) => void) {
   sessionStorage.setItem(GREET_FLAG, String(Date.now()));
@@ -108,13 +105,5 @@ export async function finishSignIn(stage: string, isConsole: boolean, push: (hre
   if (a && me.appearancePolicy?.canCustomise && me.preferences.theme === "signature" && me.preferences.colorMode === "system" && (a.theme !== "signature" || a.colorMode !== "system")) {
     await put("/auth/preferences", { ...me.preferences, theme: a.theme, colorMode: a.colorMode }).catch(() => undefined);
   }
-  if (me.level !== "console") rememberWorkspace(me.level);
   push((me.level !== "console" && takeTarget()) || homeFor(me.level));
-}
-
-/** Remembered workspace style, read after hydration so server and browser render the same first frame. */
-export function useRememberedWorkspace(): AuthVariant {
-  const [v, setV] = useState<AuthVariant>("super");
-  useEffect(() => setV(rememberedWorkspace()), []);
-  return v;
 }

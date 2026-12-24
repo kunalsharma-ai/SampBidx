@@ -3,11 +3,12 @@ import { Observable } from "rxjs";
 import { NOTIFICATION_CATEGORIES } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { EventsService } from "../realtime/events.service";
-import { CurrentUser } from "../common/decorators";
+import { AllowWhenLocked, CurrentUser } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 
 /** The bell: every signed-in user (all four levels) has their own notifications. */
+@AllowWhenLocked()
 @Controller()
 export class NotificationsController {
   constructor(private prisma: PrismaService, private events: EventsService) {}

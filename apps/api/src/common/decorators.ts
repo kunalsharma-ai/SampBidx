@@ -12,12 +12,16 @@ export const ALLOW_STAGES = "sbx:stages";
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Console Admin only. */
 export const Platform = () => SetMetadata(PLATFORM_ONLY, true);
-/** Super Workspace administrators only. */
+/** Super Admins of the organisation only. */
 export const SuperOnly = () => SetMetadata(SUPER_ONLY, true);
 /** The user's effective access to the feature must be at least this level. */
 export const RequireFeature = (key: string, level: AccessLevel = "view") => SetMetadata(FEATURE, { key, level });
 /** Allow a session that is still in a restricted stage (e.g. must change password). */
 export const AllowStages = (...stages: string[]) => SetMetadata(ALLOW_STAGES, stages);
+
+export const WHEN_LOCKED = "sbx:when-locked";
+/** Still works after the client's subscription ended and its workspaces locked (account, renewal, support). */
+export const AllowWhenLocked = () => SetMetadata(WHEN_LOCKED, true);
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().user);
 

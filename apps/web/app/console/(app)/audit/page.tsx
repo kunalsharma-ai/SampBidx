@@ -22,7 +22,7 @@ export default function AuditPage() {
       <div className="card overflow-x-auto">
         {tab === "audit" ? (!audit.data ? <div className="p-4"><Skeleton className="h-60" /></div> : (
           <table className="tbl text-sm"><thead><tr><th>When</th><th>Action</th><th>By</th><th>Target</th><th>Details</th></tr></thead>
-            <tbody>{audit.data.map((r) => <tr key={r.id}><td className="whitespace-nowrap text-xs">{fmtDateTime(r.at)}</td><td><Badge tone="accent">{r.action.replace("platform.", "").replace(/_/g, " ")}</Badge></td><td className="text-xs">{r.actorEmail}</td><td className="font-mono text-xs">{r.entityType ? `${r.entityType}:${(r.entityId ?? "").slice(0, 12)}` : "—"}</td><td className="max-w-md truncate font-mono text-[0.7rem] muted" title={JSON.stringify(r.details)}>{r.details ? JSON.stringify(r.details).slice(0, 140) : ""}</td></tr>)}</tbody>
+            <tbody>{audit.data.map((r) => <tr key={r.id}><td className="whitespace-nowrap text-xs">{fmtDateTime(r.at)}</td><td><Badge tone="accent">{r.action.replace("platform.", "").replace(/_/g, " ")}</Badge></td><td className="text-xs">{r.actorEmail ?? "Automatic"}</td><td className="font-mono text-xs">{r.entityType ? `${r.entityType}:${(r.entityId ?? "").slice(0, 12)}` : "—"}</td><td className="max-w-md truncate font-mono text-[0.7rem] muted" title={JSON.stringify(r.details)}>{r.details ? JSON.stringify(r.details).slice(0, 140) : ""}</td></tr>)}</tbody>
           </table>
         )) : (!logins.data ? <div className="p-4"><Skeleton className="h-60" /></div> : (
           <table className="tbl text-sm"><thead><tr><th>When</th><th>Result</th><th>Account</th><th>IP</th><th>Device</th></tr></thead>

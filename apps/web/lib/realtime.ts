@@ -9,7 +9,7 @@ let users = 0;
 function open() {
   if (source || typeof window === "undefined") return;
   source = new EventSource("/api/events", { withCredentials: true });
-  for (const type of ["notification", "chat", "chat.read", "chat.typing", "support"]) {
+  for (const type of ["notification", "chat", "chat.read", "chat.typing", "support", "access", "subscription"]) {
     source.addEventListener(type, (e) => {
       let data: unknown = null;
       try { data = JSON.parse((e as MessageEvent).data); } catch {}
@@ -56,13 +56,4 @@ export function playChime() {
     });
     setTimeout(() => ctx.close(), 1000);
   } catch {}
-}
-
-/** Turns a stored link into a route for the current workspace level. */
-export function routeFor(level: string, link: string | null | undefined) {
-  if (!link) return null;
-  const base = level === "console" ? "/console" : level === "super" ? "/super" : level === "manager" ? "/manager" : "/exec";
-  if (link.startsWith("/console")) return level === "console" ? link : null;
-  const stripped = link.replace(/^\/(super|manager|exec)(?=\/)/, "");
-  return `${base}${stripped}`;
 }

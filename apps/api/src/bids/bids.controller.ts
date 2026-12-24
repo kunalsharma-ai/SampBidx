@@ -1,8 +1,5 @@
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import {
-  allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec,
-  countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine,
-} from "@sampbidx/core";
+import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable } from "@sampbidx/core";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -234,7 +231,7 @@ export class BidsController {
     const target = await this.prisma.user.findFirst({ where: { id: b.ownerId, tenantId: u.tenantId as string, status: "ACTIVE" } });
     if (!target) throw new BadRequestException("Person not found");
     const scope = await workspaceScope(this.prisma, u);
-    if (scope && (!target.workspaceId || !scope.includes(target.workspaceId))) throw new ForbiddenException("You can only assign bids within your own team");
+    if (scope && target.id !== u.id && (!target.workspaceId || !scope.includes(target.workspaceId))) throw new ForbiddenException("You can only assign bids within your own team");
     await this.prisma.$transaction(async (tx) => {
       // A bid made from an RFQ moves together with its RFQ, so there is one owner for both.
       if (bid.rfqId) await assignOwner(tx, bid.rfqId, target, u.id, { reason: "Bid handed over" });
@@ -472,7 +469,7 @@ export class BidsController {
   async pending(@CurrentUser() u: AuthUser) {
     const where = await bidWhere(this.prisma, u, { status: "approval_pending" });
     const bids = await this.prisma.bid.findMany({ where, include: { client: { select: { name: true } }, approvals: { where: { status: "PENDING" }, take: 1, orderBy: { createdAt: "desc" } } }, orderBy: { updatedAt: "asc" } });
-    return bids.map((b) => ({ id: b.id, ref: b.ref, title: b.title, level: b.approvals[0]?.level ?? "MANAGER", client: b.client.name, currency: b.currency, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() : null, submittedAt: b.approvals[0]?.createdAt, warnings: (b.approvals[0]?.warnings as { code: string; requiresApproval: boolean }[] | undefined)?.filter((w) => can(u, "view_margins") || !["LOW_MARGIN", "BELOW_COST", "MISSING_COST"].includes(w.code)) ?? [] }));
+    return bids.map((b) => ({ id: b.id, ref: b.ref, title: b.title, level: b.approvals[0]?.level ?? "ADMIN", client: b.client.name, currency: b.currency, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() : null, submittedAt: b.approvals[0]?.createdAt, warnings: (b.approvals[0]?.warnings as { code: string; requiresApproval: boolean }[] | undefined)?.filter((w) => can(u, "view_margins") || !["LOW_MARGIN", "BELOW_COST", "MISSING_COST"].includes(w.code)) ?? [] }));
   }
 
   @RequireFeature("approvals", "full")
@@ -485,7 +482,7 @@ export class BidsController {
     const approval = await this.prisma.approval.findFirst({ where: { bidId: id, status: "PENDING" }, orderBy: { createdAt: "desc" } });
     if (!approval) throw new ConflictException("No pending approval found");
     if (approval.requestedById === u.id) throw new ForbiddenException("You cannot approve a quotation you submitted yourself");
-    if (approval.level === "SUPER" && u.level !== "super") throw new ForbiddenException(`This quotation needs a Super Workspace administrator${approval.reason ? ` (${approval.reason.toLowerCase()})` : ""}`);
+    if (approval.level === "SUPER" && u.level !== "super") throw new ForbiddenException(`This quotation needs a Super Admin${approval.reason ? ` (${approval.reason.toLowerCase()})` : ""}`);
     const hash = snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
     if (hash !== approval.snapshotHash) throw new ConflictException("The pricing changed after it was submitted. It must be submitted again.");
     const result = bid.pricingResult as unknown as QuoteResult;
@@ -598,10 +595,9 @@ export class BidsController {
     if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("Only the approved, unchanged quotation can be emailed");
     const q = clientFacingQuote(snap.result);
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
-    const rows = q.lines.map((l) => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.quantity)}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.unitPrice)}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.lineTotal)}</td></tr>`).join("");
-    const html = `<div style="font-family:Arial,sans-serif;color:#0f172a">${esc(b.message).replace(/\n/g, "<br>")}<h3 style="margin-top:24px">Quotation ${esc(bid.ref)}: ${esc(bid.title)}</h3><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr style="background:#f1f5f9"><th style="padding:6px 10px;text-align:left">Item</th><th style="padding:6px 10px;text-align:right">Quantity</th><th style="padding:6px 10px;text-align:right">Unit price (${esc(q.currency)})</th><th style="padding:6px 10px;text-align:right">Total (${esc(q.currency)})</th></tr></thead><tbody>${rows}</tbody></table><p style="text-align:right;font-size:14px"><strong>Grand total: ${esc(q.currency)} ${esc(q.grandTotal)}</strong></p>${bid.validUntil ? `<p style="font-size:12px;color:#64748b">Valid until ${bid.validUntil.toISOString().slice(0, 10)}</p>` : ""}</div>`;
+    const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}`;
     const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}`;
-    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", bidId: id });
+    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id });
     await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
     if (!r.ok) {
       await this.notify.send([u.id, ...(await this.notify.superAdmins(bid.tenantId))], { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: `/bids/${id}`, tenantId: bid.tenantId });

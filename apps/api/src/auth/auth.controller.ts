@@ -4,7 +4,7 @@ import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPref
 import { AuthService } from "./auth.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
-import { AllowStages, CurrentUser, Public } from "../common/decorators";
+import { AllowStages, AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { SESSION_COOKIE } from "../common/constants";
@@ -35,10 +35,10 @@ export interface GreetingSettings { enabled: boolean; durationSeconds: number; m
 export const DEFAULT_GREETING: GreetingSettings = {
   enabled: true, durationSeconds: 4,
   messages: {
-    console: "Welcome to SampBidX Console Control. Your central administration workspace is ready.",
-    super: "Welcome back to your Super Workspace. Your bidding operations and workspace management are ready.",
-    manager: "Welcome back to your Bid Manager Workspace. Your team activities and bidding operations are ready.",
-    executive: "Welcome back to your Bid Executive Workspace. Let's make today productive!",
+    console: "Welcome to SampBidX Console Control. The platform is ready.",
+    super: "Welcome back. Your organisation, people and bidding operations are ready.",
+    admin: "Welcome back. Your teams and bidding operations are ready.",
+    member: "Welcome back. Let's make today productive!",
   },
 };
 export function sanitizeGreeting(raw: unknown): GreetingSettings {
@@ -50,6 +50,7 @@ export function sanitizeGreeting(raw: unknown): GreetingSettings {
 }
 const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreeting(raw); return { enabled: g.enabled, durationSeconds: g.durationSeconds, message: g.messages[level] }; };
 
+@AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
   constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService) {}
@@ -126,9 +127,9 @@ export class AuthController {
     return {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
-      level: u.level, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
+      level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.level === "super" || u.mayManageAdmins, mayManageSuperAdmins: u.level === "super" || u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, branding: user.tenant.branding } : null,
-      workspace: user.workspace ? { id: user.workspace.id, name: user.workspace.name, type: user.workspace.type, theme: user.workspace.theme } : null,
+      team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
       preferences: this.applyPolicy(sanitizePreferences(user.preferences as object), pol),

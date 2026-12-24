@@ -1,13 +1,13 @@
 # SampBidX
 
-Bid, RFQ and quotation management for market research and sample businesses, with a four-level workspace model:
+Bid, RFQ and quotation management for market research and sample businesses. One role hierarchy for every organisation:
 
-1. **Console Admin**: the platform operator. There is no built-in Console email; the Console Admin signs in with the email they chose at first-run setup.
-2. **Super Workspace**: one per paying client (tenant).
-3. **Bid Manager workspaces**, created by the Super Workspace within its limits.
-4. **Bid Executive workspaces**, which can report to a Bid Manager workspace.
+1. **Console Admin**: runs the platform. Creates client organisations with their primary Super Admin and sets the subscription, the total number of users and the available capabilities. Nothing else about a client's people.
+2. **Super Admin**: runs one organisation: its people, teams, permissions and settings.
+3. **Admin**: looks after the people and teams given to them, within the access a Super Admin allows.
+4. **Member**: works on assigned RFQs, bids and tasks.
 
-The Console decides which features and capacity each client gets. A Super Workspace can only pass those features on, and a lower level can never get more than the level above it. The API enforces this on every request, not only the menus. See [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+A 100-user plan means 100 users in total, in whatever mix of roles the client chooses. The API enforces every rule on each request, not only the menus. See [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 ## Stack
 

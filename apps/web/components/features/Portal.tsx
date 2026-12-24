@@ -349,7 +349,7 @@ export function ClientPortal({ token }: { token: string }) {
 }
 
 function Shell({ children, head }: { children: React.ReactNode; head?: React.ReactNode }) {
-  return <div className="ws-exec mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]"><div className="mx-auto max-w-4xl space-y-6 px-4 py-8">{head && <header>{head}</header>}{children}</div></div>;
+  return <div className="ws-public mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]"><div className="mx-auto max-w-4xl space-y-6 px-4 py-8">{head && <header>{head}</header>}{children}</div></div>;
 }
 
 

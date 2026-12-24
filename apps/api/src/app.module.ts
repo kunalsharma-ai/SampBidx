@@ -6,6 +6,7 @@ import { OpsJobs } from "./ops/jobs";
 import { RfqService } from "./ops/rfq.service";
 import { OwnershipGuard, OwnershipService } from "./ops/ownership.guard";
 import { AccountController } from "./auth/account.controller";
+import { ActivationService } from "./auth/activation.service";
 import { AccountService } from "./auth/account.service";
 import { SystemMailer } from "./auth/mailer";
 import { ConsoleRegistrationsController, InvitationsController } from "./auth/registrations.controller";
@@ -38,7 +39,9 @@ import { ConsoleSetupService } from "./auth/console-setup.service";
 import { AuthController } from "./auth/auth.controller";
 import { ConsoleController } from "./console/console.controller";
 import { ConsoleExtrasController } from "./console/console-extras.controller";
-import { SuperController } from "./workspace/super.controller";
+import { OrganisationController } from "./organisation/organisation.controller";
+import { OrganisationLifecycle } from "./console/organisations.service";
+import { PeopleService } from "./organisation/people.service";
 import { CompaniesController } from "./directory/companies.controller";
 import { RfqsController } from "./rfqs/rfqs.controller";
 import { BidsController } from "./bids/bids.controller";
@@ -52,6 +55,7 @@ import { FilesService } from "./files/files.service";
 import { FilesController } from "./files/files.controller";
 import { SupportController, ConsoleSupportController } from "./support/support.controller";
 import { ChatController } from "./chat/chat.controller";
+import { PeersService } from "./chat/peers.service";
 import { SmtpService } from "./smtp/smtp.service";
 import { SmtpController, OAuthCallbackController } from "./smtp/smtp.controller";
 import { OAuthService } from "./smtp/oauth";
@@ -60,6 +64,7 @@ import { MailController } from "./smtp/mail.controller";
 import { MailEventsController, MailEventsService } from "./smtp/events";
 import { ConsoleEmailController } from "./console/console-email.controller";
 import { IntegrationsService } from "./integrations/integrations.service";
+import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { ProcurementService } from "./procurement/procurement.service";
 import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
@@ -71,21 +76,26 @@ import { HubController } from "./onboarding/hub.controller";
 import { HubConnectionsController } from "./onboarding/connections.controller";
 import { HooksService, OnboardingHooksController } from "./onboarding/hooks.controller";
 import { CompaniesService } from "./directory/companies.service";
+import { SubscriptionAccess } from "./subscription/access";
+import { SubscriptionService } from "./subscription/subscription.service";
+import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
 @Module({
   controllers: [
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, SuperController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
+    SubscriptionController, ConsoleSubscriptionsController,
   ],
   providers: [
     MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
-    OwnershipService, OpsQuery, OpsJobs, RfqService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
+    SubscriptionAccess, SubscriptionService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

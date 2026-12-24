@@ -10,6 +10,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Raised when the server answers that the subscription locked, so the open page shows the expiry card at once. */
+export const LOCKED_EVENT = "sbx:subscription-locked";
+
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response, text: string;
   try {
@@ -26,6 +29,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   }
   let data;
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: res.ok ? "The server sent an unreadable answer" : "The server is not reachable right now. Try again in a moment." }; if (res.ok) throw new ApiError(502, data.message); }
+  if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event(LOCKED_EVENT));
   if (!res.ok) throw new ApiError(res.status, (Array.isArray(data.message) ? data.message.join(", ") : data.message) ?? res.statusText, data);
   return data as T;
 }

@@ -24,7 +24,7 @@ export function RfqTable({ base, title, subtitle }: { base: string; title: strin
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { try { const c = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (Array.isArray(c)) setCols(c); } catch { /* default columns */ } }, []);
   const saveCols = (c: string[]) => { setCols(c); try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* private mode */ } };
-  const exec = me?.level === "executive"; const bulk = canUse(me, "bulk_operations", "edit"); const assign = canUse(me, "rfq_assignment", "edit"); const edit = canUse(me, "rfqs", "edit");
+  const exec = me?.level === "member"; const bulk = canUse(me, "bulk_operations", "edit"); const assign = canUse(me, "rfq_assignment", "edit"); const edit = canUse(me, "rfqs", "edit");
   const shown = COLS.filter((c) => cols.includes(c.key));
   const sort = (k: string) => set({ sort: k, dir: q.sort === k && q.dir !== "asc" ? "asc" : "desc" });
   const all = !!d?.items.length && d.items.every((r) => pick.includes(r.id));

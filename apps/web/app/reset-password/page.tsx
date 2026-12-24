@@ -9,16 +9,14 @@ import { api, post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Alert, PasswordInput, StrengthMeter } from "@/components/auth/forms";
-import type { AuthVariant } from "@/components/auth/Scenes";
 
 /** Opened from the reset link in the "forgot password" email. The link works once and expires after 10 minutes. */
 function Reset() {
   const q = useSearchParams();
   const token = q.get("token") ?? "";
-  const wsq = q.get("ws");
-  const ws: AuthVariant = wsq === "manager" || wsq === "executive" || wsq === "console" ? wsq : "super";
-  const signInHref = ws === "console" ? "/console/login" : `/login?ws=${ws}`;
-  const forgotHref = `/forgot-password?ws=${ws}`;
+  const isConsole = q.get("ws") === "console";
+  const signInHref = isConsole ? "/console/login" : "/login";
+  const forgotHref = isConsole ? "/forgot-password?ws=console" : "/forgot-password";
   const [state, setState] = useState<"checking" | "ready" | "invalid" | "done">("checking");
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
@@ -43,7 +41,7 @@ function Reset() {
     setBusy(false);
   };
   return (
-    <AuthShell variant={ws}>
+    <AuthShell variant={isConsole ? "console" : "app"}>
       <Link href={signInHref} className="mb-4 inline-flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><ArrowLeft className="size-3.5" />Back to sign in</Link>
       <h1 className="text-2xl font-extrabold tracking-tight">Choose a new password</h1>
       <AnimatePresence mode="wait">

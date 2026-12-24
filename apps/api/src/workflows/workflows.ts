@@ -1,3 +1,4 @@
+import { closedTenantIds } from "../common/organisation";
 import { assignOwner, recordBidStatus } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Put } from "@nestjs/common";
@@ -161,14 +162,14 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(now = new Date()) {
-    const waiting = await this.prisma.workflowRun.findMany({ where: { status: "WAITING", resumeAt: { lte: now } }, take: 50 });
+    const waiting = await this.prisma.workflowRun.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "WAITING", resumeAt: { lte: now } }, take: 50 });
     for (const r of waiting) {
       const w = await this.prisma.workflow.findUnique({ where: { id: r.workflowId } });
       if (!w || w.status !== "ACTIVE") { await this.prisma.workflowRun.update({ where: { id: r.id }, data: { status: "STOPPED", finishedAt: now } }); continue; }
       await this.prisma.workflowRun.update({ where: { id: r.id }, data: { status: "RUNNING", resumeAt: null } });
       await this.continue(r.id, w, r.stepIndex, false);
     }
-    const daily = await this.prisma.workflow.findMany({ where: { status: "ACTIVE", trigger: "schedule.daily" } });
+    const daily = await this.prisma.workflow.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", trigger: "schedule.daily" } });
     for (const w of daily) {
       const cfg = w.config as { time?: string; timezone?: string };
       const tz = cfg.timezone || "UTC";

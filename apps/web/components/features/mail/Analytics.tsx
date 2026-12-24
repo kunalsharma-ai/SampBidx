@@ -21,7 +21,7 @@ interface Resp {
 const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(v >= 0.995 || v === 0 ? 0 : 1)}%`);
 
 /**
- * Super Workspace email analytics. "Accepted" is what the SMTP server took. Delivered, bounced and opened come only from
+ * Email analytics. "Accepted" is what the SMTP server took. Delivered, bounced and opened come only from
  * provider events or bounce messages SampBidX actually received, so they stay empty without that evidence.
  */
 export function AnalyticsPanel() {
@@ -42,7 +42,7 @@ export function AnalyticsPanel() {
         <Select className="w-auto!" value={range} onChange={(e) => { setRange(e.target.value); setF({ ...f, from: "", to: "" }); }} aria-label="Period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></Select>
         <Input type="date" className="w-auto!" value={f.from} onChange={set("from")} aria-label="From" />
         <Input type="date" className="w-auto!" value={f.to} onChange={set("to")} aria-label="To" />
-        <Select className="w-auto!" value={f.workspaceId} onChange={set("workspaceId")} aria-label="Workspace"><option value="">All workspaces</option>{data.filters.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
+        <Select className="w-auto!" value={f.workspaceId} onChange={set("workspaceId")} aria-label="Team"><option value="">All teams</option>{data.filters.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
         <Select className="w-auto!" value={f.userId} onChange={set("userId")} aria-label="Person"><option value="">Everyone</option>{data.filters.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
         <Select className="w-auto!" value={f.provider} onChange={set("provider")} aria-label="Provider"><option value="">All providers</option>{data.filters.providers.map((p) => <option key={p} value={p}>{p}</option>)}</Select>
         <Select className="w-auto!" value={f.sender} onChange={set("sender")} aria-label="Sender"><option value="">All senders</option>{data.filters.senders.map((p) => <option key={p} value={p}>{p}</option>)}</Select>
@@ -86,7 +86,7 @@ export function AnalyticsPanel() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
-        <Breakdown title="By workspace" rows={data.byWorkspace} color="#6366f1" />
+        <Breakdown title="By team" rows={data.byWorkspace} color="#6366f1" />
         <Breakdown title="By person" rows={data.byUser} color="#0ea5e9" />
         <Breakdown title="By provider" rows={data.byProvider} color="#f59e0b" />
         <Breakdown title="By sender address" rows={data.bySender} color="#10b981" />

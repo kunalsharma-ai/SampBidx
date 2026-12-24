@@ -46,50 +46,19 @@
 .scene-console .ticker > div { animation: sx-ticker 28s linear infinite; }
 .mode-light .scene-console .grid-floor { opacity: .35; }
 
-/* ---------- Super: bright corporate aurora + 3D bars ---------- */
-.scene-super { background: var(--bg); }
-.scene-super .blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(70px); opacity: .55; animation: sx-drift 18s ease-in-out infinite; }
-.scene-super .b1 { left: -20vmax; top: -25vmax; background: radial-gradient(circle, var(--accent), transparent 65%); }
-.scene-super .b2 { right: -22vmax; top: -10vmax; background: radial-gradient(circle, var(--accent-2), transparent 65%); animation-delay: -6s; }
-.scene-super .b3 { left: 20vmax; bottom: -35vmax; background: radial-gradient(circle, var(--accent-3), transparent 65%); animation-delay: -12s; }
-.mode-dark .scene-super .blob { opacity: .35; }
-.scene-super .bar { position: absolute; bottom: 0; width: 46px; height: 46px; transform-style: preserve-3d; }
-.scene-super .bar .col { position: absolute; left: 0; bottom: 0; width: 46px; height: 46px; transform-origin: bottom; }
-.scene-super .bar .top, .scene-super .bar .f1, .scene-super .bar .f2 { position: absolute; width: 46px; }
+/* ---------- Application: bright corporate aurora + 3D bars ---------- */
+.scene-app { background: var(--bg); }
+.scene-app .blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(70px); opacity: .55; animation: sx-drift 18s ease-in-out infinite; }
+.scene-app .b1 { left: -20vmax; top: -25vmax; background: radial-gradient(circle, var(--accent), transparent 65%); }
+.scene-app .b2 { right: -22vmax; top: -10vmax; background: radial-gradient(circle, var(--accent-2), transparent 65%); animation-delay: -6s; }
+.scene-app .b3 { left: 20vmax; bottom: -35vmax; background: radial-gradient(circle, var(--accent-3), transparent 65%); animation-delay: -12s; }
+.mode-dark .scene-app .blob { opacity: .35; }
+.scene-app .bar { position: absolute; bottom: 0; width: 46px; height: 46px; transform-style: preserve-3d; }
+.scene-app .bar .col { position: absolute; left: 0; bottom: 0; width: 46px; height: 46px; transform-origin: bottom; }
+.scene-app .bar .top, .scene-app .bar .f1, .scene-app .bar .f2 { position: absolute; width: 46px; }
 .hero-kpis { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .hero-kpis .kpi { position: relative; border-radius: 20px; padding: 14px 16px; background: color-mix(in srgb, var(--surface-solid) 72%, transparent); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 30px 60px -30px color-mix(in srgb, var(--accent) 55%, transparent); animation: sx-float 7s ease-in-out infinite; }
-.scene-super .ring3d { position: absolute; border-radius: 50%; border: 18px solid transparent; border-top-color: var(--accent); border-right-color: var(--accent-2); animation: sx-orbit 16s linear infinite; opacity: .5; }
-
-/* ---------- Manager: structured operations board ---------- */
-.scene-manager { background:
-  linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent) 1px, transparent 1px) 0 0/28px 28px,
-  linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent) 1px, transparent 1px) 0 0/28px 28px, var(--bg); }
-.hero-board { position: relative; margin-top: 26px; transform: perspective(1400px) rotateY(-14deg) rotateX(6deg); transform-style: preserve-3d; }
-.hero-board .lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.hero-board .lane { position: relative; height: 250px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface-solid) 82%, transparent); padding: 38px 10px 10px; box-shadow: var(--shadow); }
-.hero-board .lane-h { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; font: 600 11px/1 "IBM Plex Sans", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.hero-board .mcard { height: 54px; border-radius: 6px; margin-bottom: 9px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent); }
-.hero-board .mover { position: absolute; left: 10px; top: 38px; width: calc(100% - 20px); height: 54px; border-radius: 6px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 16px 30px -12px var(--accent); animation: sx-lane 9s cubic-bezier(.65,0,.35,1) infinite; z-index: 2; }
-.scene-manager .gauge { position: absolute; right: 3%; bottom: 5%; width: 150px; height: 150px; opacity: .55; }
-.scene-manager .gauge circle { fill: none; stroke-width: 12; }
-.scene-manager .gauge .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 440; stroke-dashoffset: 440; animation: sx-dash 3s ease-out forwards; }
-.scene-manager .flow { position: absolute; left: 0; right: 0; top: 18%; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), var(--accent-3), transparent); background-size: 200% 100%; animation: sx-shimmer 4s linear infinite; opacity: .6; }
-
-/* ---------- Executive: light, warm, task-focused ---------- */
-.scene-exec { background: radial-gradient(800px 500px at 90% 10%, color-mix(in srgb, var(--accent-2) 22%, transparent), transparent 60%), radial-gradient(700px 500px at 0% 100%, color-mix(in srgb, var(--accent-3) 14%, transparent), transparent 60%), var(--bg); }
-.scene-exec .clay { position: absolute; border-radius: 50%; animation: sx-float-r 9s ease-in-out infinite; box-shadow: inset -14px -18px 30px rgba(0,0,0,.18), inset 10px 12px 24px rgba(255,255,255,.55), 0 30px 40px -20px rgba(0,0,0,.25); }
-.scene-exec .clay.c1 { width: 120px; height: 120px; left: 7%; top: 14%; background: var(--accent-2); }
-.scene-exec .clay.c2 { width: 70px; height: 70px; right: 12%; bottom: 14%; background: var(--accent-3); animation-delay: -3s; }
-.scene-exec .clay.c3 { width: 46px; height: 46px; left: 42%; top: 8%; background: var(--accent); animation-delay: -5s; }
-.scene-exec .cube { position: absolute; width: 64px; height: 64px; border-radius: 16px; right: 30%; top: 12%; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, white), var(--accent)); transform: rotate(18deg); animation: sx-float-r 11s ease-in-out infinite; box-shadow: 0 24px 30px -18px var(--accent); }
-.scene-exec .todo { position: absolute; left: 6%; bottom: 10%; width: 270px; border-radius: 22px; padding: 18px; background: color-mix(in srgb, var(--surface-solid) 88%, transparent); box-shadow: 0 30px 60px -30px rgba(120, 60, 20, .45); animation: sx-float 8s ease-in-out infinite; }
-.scene-exec .todo li { list-style: none; display: flex; align-items: center; gap: 10px; padding: 7px 0; font: 600 13px/1.2 "Nunito Variable", sans-serif; color: var(--text); }
-.scene-exec .todo .box { width: 20px; height: 20px; border-radius: 7px; border: 2px solid var(--accent); display: grid; place-items: center; flex: none; }
-.scene-exec .todo .box i { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); animation: sx-tick 6s ease-out infinite; }
-.scene-exec .todo .txt { position: relative; }
-.scene-exec .todo .txt::after { content: ""; position: absolute; left: 0; top: 52%; height: 2px; background: var(--accent); animation: sx-strike 6s ease-out infinite; }
-.scene-exec .plane { position: absolute; width: 34px; height: 34px; offset-path: path("M 40 520 C 280 300, 520 620, 820 260 S 1240 120, 1500 220"); animation: sx-plane 10s ease-in-out infinite; color: var(--accent); }
-.scene-exec .cal { position: absolute; right: 7%; top: 18%; width: 150px; border-radius: 18px; overflow: hidden; background: var(--surface-solid); box-shadow: 0 24px 40px -24px rgba(120,60,20,.45); animation: sx-float 10s ease-in-out infinite; animation-delay: -4s; }
+.scene-app .ring3d { position: absolute; border-radius: 50%; border: 18px solid transparent; border-top-color: var(--accent); border-right-color: var(--accent-2); animation: sx-orbit 16s linear infinite; opacity: .5; }
 
 /* ---------- Shared auth chrome ---------- */
 .auth-card { animation: sx-rise .55s cubic-bezier(.2,.8,.2,1) both; }
@@ -114,13 +83,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .auth-root *, .greet-root * { animation: none !important; transition: none !important; }
-  .scene-manager .gauge .arc { stroke-dashoffset: 120; }
 }
 @media (max-width: 1023px) {
-  .scene-console .ticker, .scene-manager .gauge, .scene-exec .todo, .scene-exec .cal, .scene-exec .plane { display: none; }
+  .scene-console .ticker { display: none; }
 }
 
-/* Super: pseudo-3D bar chart (front, side and top faces) */
+/* Application: pseudo-3D bar chart (front, side and top faces) */
 .hero-bars { position: relative; height: 230px; margin-top: 22px; display: flex; align-items: flex-end; gap: 30px; padding: 0 24px 26px; }
 .hero-bars::before { content: ""; position: absolute; left: 0; right: 60px; bottom: 6px; height: 40px; border-radius: 14px; transform: skewX(-40deg); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--accent-2) 10%, transparent)); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
 .bar3d { position: relative; width: 46px; height: var(--h); transform-origin: bottom; animation: sx-grow 5.5s ease-in-out infinite; background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-radius: 4px 0 0 0; box-shadow: 0 30px 40px -20px color-mix(in srgb, var(--accent) 60%, transparent); }

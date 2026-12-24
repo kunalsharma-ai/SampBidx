@@ -7,7 +7,7 @@ import { canUse } from "@/lib/hooks";
 import { homeFor, rememberTarget } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-/** Links that connected applications hold, such as /bids/<id>, do not know which workspace the reader uses. This finds it. */
+/** Links that connected applications hold, such as /bids/<id>, are opened inside the application after the reader has signed in. */
 export function RecordLink({ kind, id }: { kind: "bids" | "rfqs" | "clients"; id: string }) {
   const router = useRouter();
   useEffect(() => {

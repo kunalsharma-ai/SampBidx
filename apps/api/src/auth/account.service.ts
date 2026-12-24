@@ -11,21 +11,24 @@ import { hashPassword } from "../common/users";
 import { invitationCode, keyedHash, newToken, numericCode, sha256 } from "../common/crypto";
 import { AuthService } from "./auth.service";
 import { SystemMailer } from "./mailer";
+import { ActivationService } from "./activation.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
+import { SubscriptionAccess } from "../subscription/access";
+import { closedProblem, isClosed, takeSeat } from "../common/organisation";
+import { PeopleService } from "../organisation/people.service";
 
 type Purpose = "LOGIN" | "RESET" | "SIGNUP";
 const GENERIC = `If an account exists for this email, we have sent a ${OTP_LENGTH}-digit code. It expires in ${OTP_TTL_MINUTES} minutes.`;
 
-export interface AuthSettings { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; fieldRules: Record<string, string> }
-export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLogin: true, publicSignup: true, fieldRules: {} };
+export interface AuthSettings { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; fieldRules: Record<string, string>; invitationDays: number }
+export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLogin: true, publicSignup: true, fieldRules: {}, invitationDays: 7 };
 
 /** Email codes (sign-in, password reset), sign-up and invitations. */
 @Injectable()
 export class AccountService {
   constructor(
     private prisma: PrismaService, private audit: AuditService, private auth: AuthService, private mailer: SystemMailer,
-    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService,
-  ) {}
+    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService, private activation: ActivationService, private subscription: SubscriptionAccess) {}
 
   async settings(): Promise<AuthSettings> {
     const s = await this.prisma.systemState.findUnique({ where: { id: 1 } });
@@ -69,7 +72,7 @@ export class AccountService {
   private async eligibleUser(email: string, allowConsole = false) {
     const user = await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } });
     if (!user || (user.isPlatform && !allowConsole) || user.status !== "ACTIVE") return null;
-    if (user.tenant && (user.tenant.status === "SUSPENDED" || user.tenant.status === "INACTIVE")) return null;
+    if (isClosed(user.tenant?.status) || !user.activatedAt) return null;
     return user;
   }
 
@@ -81,6 +84,8 @@ export class AccountService {
     const st = await this.settings();
     if (purpose === "LOGIN" && !st.otpLogin) throw new ForbiddenException("Sign-in with an email code is switched off");
     const user = await this.eligibleUser(email, purpose === "RESET" && !!o.allowConsole);
+    // Someone who has not activated their account yet has no password to reset: they get a fresh activation link instead.
+    if (!user && purpose === "RESET") await this.activation.askedForPassword(email);
     if (user && (await this.mailer.canDeliver(user.tenantId))) {
       const r = await this.issueCode(purpose, email, ip, { userId: user.id }, async (code) => {
         if (purpose === "LOGIN") return this.mailer.sendTemplate("OTP_LOGIN", email, { user_name: user.name, verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: user.tenantId, userId: user.id });
@@ -94,12 +99,11 @@ export class AccountService {
   }
 
   /** A single-use, time-limited reset link. Only a hash of the token is stored; a newer link retires the older ones. */
-  private async resetLink(user: { id: string; email: string; isPlatform: boolean; tenantRole: string; workspaceId: string | null }, ip?: string) {
+  private async resetLink(user: { id: string; email: string; isPlatform: boolean }, ip?: string) {
     await this.prisma.authCode.updateMany({ where: { email: user.email, purpose: "RESET_LINK", consumedAt: null }, data: { consumedAt: new Date() } });
     const token = newToken();
     await this.prisma.authCode.create({ data: { email: user.email, purpose: "RESET_LINK", codeHash: sha256(token), userId: user.id, ip, expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000) } });
-    const ws = user.isPlatform ? "console" : user.tenantRole === "SUPER_ADMIN" ? "super" : (await this.prisma.workspace.findUnique({ where: { id: user.workspaceId ?? "" } }))?.type === "EXECUTIVE" ? "executive" : "manager";
-    return `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/reset-password?ws=${ws}&token=${encodeURIComponent(token)}`;
+    return `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/reset-password?${user.isPlatform ? "ws=console&" : ""}token=${encodeURIComponent(token)}`;
   }
 
   /** Checks a reset link without using it, so the page can say straight away when it has expired. */
@@ -159,7 +163,9 @@ export class AccountService {
       this.prisma.tenant.findUnique({ where: { id: inv.tenantId } }),
       inv.workspaceId ? this.prisma.workspace.findUnique({ where: { id: inv.workspaceId } }) : null,
     ]);
-    if (!tenant || tenant.status === "SUSPENDED" || tenant.status === "INACTIVE" || (ws && ws.archivedAt)) return null;
+    if (!tenant || closedProblem(tenant.status) || (await this.subscription.locked(tenant)) || (ws && ws.archivedAt)) return null;
+    // The person who invited may have lost the right to add someone since then.
+    if (!(await this.people.invitationSender(inv))) return null;
     return { inv, tenant, ws };
   }
 
@@ -169,7 +175,7 @@ export class AccountService {
       data: { tenantId: actor.tenantId, level: d.level, workspaceId: d.workspaceId ?? null, email: d.email?.toLowerCase() || null, note: d.note || null, codeHash: keyedHash(code), codeHint: code.slice(-4), createdById: actor.id, expiresAt: new Date(Date.now() + d.days * 86400_000) },
     });
     await this.audit.log(actor, "invitation.created", { entityType: "invitation", entityId: inv.id, details: { level: d.level, workspaceId: d.workspaceId, email: d.email } });
-    return { inv, code, link: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/signup/${d.level}?code=${encodeURIComponent(code)}` };
+    return { inv, code, link: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/signup?code=${encodeURIComponent(code)}` };
   }
 
   // ------------------------------------------------------------------ sign-up
@@ -188,7 +194,7 @@ export class AccountService {
       const f = await this.findInvitation(code);
       if (!f) throw new NotFoundException("This invitation code is not valid. It may have expired, been used already or been withdrawn.");
       return {
-        invitation: { level: f.inv.level, organisation: f.tenant.branding && (f.tenant.branding as { displayName?: string }).displayName || f.tenant.name, workspace: f.ws?.name ?? null, email: f.inv.email, expiresAt: f.inv.expiresAt },
+        invitation: { level: f.inv.level, organisation: f.tenant.branding && (f.tenant.branding as { displayName?: string }).displayName || f.tenant.name, team: f.ws?.name ?? null, email: f.inv.email, expiresAt: f.inv.expiresAt },
         rules: await this.rulesFor(f.tenant.id), publicSignup: st.publicSignup, emailDelivery: await this.mailer.canDeliver(f.tenant.id),
       };
     }
@@ -203,9 +209,9 @@ export class AccountService {
       if (!invitation) throw new BadRequestException({ message: "This invitation code is not valid", fields: [{ path: "invitationCode", message: "Not valid or expired" }] });
       level = invitation.inv.level as SignupLevel; // the invitation decides the role, never the form
     } else if (level !== "super") {
-      throw new BadRequestException({ message: level === "manager" ? "Bid Manager accounts need an invitation code from your Super Workspace administrator." : "Bid Executive accounts need an invitation code from your Bid Manager or administrator.", fields: [{ path: "invitationCode", message: "Invitation code required" }] });
+      throw new BadRequestException({ message: "To join an existing organisation you need an invitation code from its administrator.", fields: [{ path: "invitationCode", message: "Invitation code required" }] });
     } else if (!(await this.settings()).publicSignup) {
-      throw new ForbiddenException("New workspace requests are closed. Contact the SampBidX team.");
+      throw new ForbiddenException("New organisation requests are closed. Contact the SampBidX team.");
     }
 
     const rules = await this.rulesFor(invitation?.tenant.id);
@@ -257,7 +263,7 @@ export class AccountService {
     return { resendInSeconds: OTP_RESEND_SECONDS };
   }
 
-  /** Confirms the email. Invited people get their account straight away; new workspace requests wait for Console approval. */
+  /** Confirms the email. Invited people get their account straight away; requests for a new organisation wait for Console approval. */
   async verifySignup(registrationId: string, code: string, remember: boolean, ip?: string, userAgent?: string) {
     const reg = await this.prisma.registration.findUnique({ where: { id: registrationId } });
     if (!reg || reg.status !== "PENDING_VERIFICATION") throw new NotFoundException("This sign-up has already finished or expired. Start again.");
@@ -276,29 +282,36 @@ export class AccountService {
     const inv = await this.prisma.invitation.findUnique({ where: { id: reg.invitationId } });
     if (!inv || inv.usedAt || inv.revokedAt || inv.expiresAt < new Date()) throw new BadRequestException("The invitation expired before sign-up finished. Ask for a new invitation.");
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: inv.tenantId }, include: { plan: true } });
-    const active = await this.prisma.user.count({ where: { tenantId: tenant.id, status: "ACTIVE" } });
-    if (active >= this.catalog.limits(tenant).users) throw new ForbiddenException("Your organisation has no free user places left. Ask your administrator to free one or upgrade the plan.");
+    if (closedProblem(tenant.status) || (await this.subscription.locked(tenant))) throw new ForbiddenException("This organisation is not active");
+    const sender = await this.people.invitationSender(inv);
+    if (!sender) throw new BadRequestException("This invitation is no longer valid. Ask for a new invitation.");
+    const role = inv.level === "super" ? "SUPER_ADMIN" : inv.level === "admin" ? "ADMIN" : "MEMBER";
+    const access = await this.people.startingAccess(sender, role);
     if (await this.prisma.user.findUnique({ where: { email: reg.email } })) throw new ConflictException("An account already uses this email");
 
     const data = reg.data as Record<string, string>;
     const user = await this.prisma.$transaction(async (tx) => {
+      // An open invitation holds no seat, so the seat is checked and taken here, together with the invitation itself.
+      await takeSeat(tx, this.catalog, tenant.id);
+      const used = await tx.invitation.updateMany({ where: { id: inv.id, usedAt: null, revokedAt: null }, data: { usedAt: new Date() } });
+      if (!used.count) throw new ConflictException("This invitation was already used");
       const u = await tx.user.create({
         data: {
           tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash as string,
-          mustChangePassword: false, passwordChangedAt: new Date(), emailVerifiedAt: new Date(), title: data.designation ?? null,
-          tenantRole: inv.level === "super" ? "SUPER_ADMIN" : "MEMBER", workspaceId: inv.level === "super" ? null : inv.workspaceId, createdById: inv.createdById,
+          mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: new Date(), title: data.designation ?? null,
+          role, workspaceId: role === "SUPER_ADMIN" ? null : inv.workspaceId, access: access as object, createdById: inv.createdById,
           profile: { ...data, consents: reg.consents } as object, preferences: data.language ? { language: data.language } : {},
         },
       });
-      await tx.invitation.update({ where: { id: inv.id }, data: { usedAt: new Date(), usedById: u.id } });
+      await tx.invitation.update({ where: { id: inv.id }, data: { usedById: u.id } });
       await tx.registration.update({ where: { id: reg.id }, data: { status: "APPROVED", emailVerifiedAt: new Date(), userId: u.id, decidedAt: new Date(), decisionNote: "Invitation", passwordHash: null } });
       return u;
     });
-    await this.audit.log({ id: user.id, email: user.email, tenantId: tenant.id }, "user.joined_by_invitation", { entityType: "user", entityId: user.id, ip, details: { invitationId: inv.id, level: inv.level, workspaceId: inv.workspaceId } });
+    await this.audit.log({ id: user.id, email: user.email, tenantId: tenant.id }, "user.joined_by_invitation", { entityType: "user", entityId: user.id, ip, details: { invitationId: inv.id, role, workspaceId: inv.workspaceId } });
     const ws = inv.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: inv.workspaceId } }) : null;
-    await this.notify.send([inv.createdById], { tenantId: tenant.id, category: "announcement", type: "account.joined", params: { name: user.name, workspace: ws?.name ?? "Super Workspace" }, link: "/super/people" });
-    await this.mailer.sendTemplate("WELCOME", user.email, { user_name: user.name, workspace_name: ws?.name ?? "Super Workspace" }, { tenantId: tenant.id, userId: user.id });
-    await this.sampguard.enqueue("sampbidx.account.created", { user_id: user.id, email: user.email, name: user.name, organisation: tenant.name, workspace_level: inv.level, created_via: "invitation" });
+    await this.notify.send([inv.createdById], { tenantId: tenant.id, category: "announcement", type: "account.joined", params: { name: user.name, workspace: ws?.name ?? tenant.name }, link: "/people" });
+    await this.mailer.sendTemplate("WELCOME", user.email, { user_name: user.name, workspace_name: ws?.name ?? tenant.name }, { tenantId: tenant.id, userId: user.id });
+    await this.sampguard.enqueue("sampbidx.account.created", { user_id: user.id, email: user.email, name: user.name, organisation: tenant.name, workspace_level: inv.level, role, created_via: "invitation" });
     const s = await this.auth.issueSession(user, { method: "OTP", remember, ip, userAgent, console: false });
     return { status: "ACTIVE" as const, ...s };
   }

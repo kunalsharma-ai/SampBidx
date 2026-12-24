@@ -20,7 +20,8 @@
 | `WEB_ORIGIN` | Public URL of the web app. Used in sign-in links and CORS |
 | `COOKIE_SECURE` | Set to `true` behind HTTPS |
 | `PUBLIC_API_ORIGIN` | Public origin of the API, if different from `WEB_ORIGIN`. Used for the SampGuard redirect URI and events URL |
-| `SYSTEM_SMTP_HOST`, `SYSTEM_SMTP_PORT`, `SYSTEM_SMTP_USER`, `SYSTEM_SMTP_PASSWORD`, `SYSTEM_SMTP_FROM`, `SYSTEM_SMTP_SECURE` | Platform mail server for sign-in codes, password resets and sign-up verification. Without it, codes go only through an organisation's own connected mail server |
+| `SYSTEM_SMTP_HOST`, `SYSTEM_SMTP_PORT`, `SYSTEM_SMTP_USER`, `SYSTEM_SMTP_PASSWORD`, `SYSTEM_SMTP_FROM`, `SYSTEM_SMTP_SECURE` | Optional platform mail server, used when none is saved under **Console > Email**. Host and `FROM` are both needed. New clients can only be invited when one of the two works |
+| `SMTP_EHLO_NAME` | Optional name the server gives itself when it talks to a mail server. Default: the domain of `WEB_ORIGIN` |
 | `CONSOLE_HOST` | Optional. Host name for the Console only (for example `console.example.com`). Console pages then return 404 on every other host, and the Console host serves nothing else. Set it for the web app |
 | `CONSOLE_ALLOWED_IPS` | Optional. Comma-separated IPs or IPv4 CIDR ranges allowed to sign in to and use the Console |
 | `CONSOLE_SESSION_HOURS` | Console session length. Default 8 |
@@ -40,25 +41,49 @@ node apps/api/dist/main.js        # API
 pnpm --filter @sampbidx/web start  # web
 ```
 
-Back up the database before upgrading an existing installation (Console > Backups, or `pnpm --filter @sampbidx/api backup create`) and stop the API while the migrations run. Three run in this order, and none deletes records: `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs, `20261223170000_onboarding_hub` moves existing onboarding records into the Hub, and `20261223200000_sampconnect` adds the list of linked SAMPCONNECT users and asks for a new connection test if SAMPCONNECT was connected before. No new environment variables are needed.
+## Upgrading to the four-role model
 
-There is no down migration. To go back, restore the backup into a new database (see [DISASTER-RECOVERY.md](DISASTER-RECOVERY.md)) and start the previous version against it.
+**Before:** stop the API, then back up the database (`pg_dump -Fc "$DATABASE_URL" > before-roles.dump`, or Console > Backups) and check that the file can be read (`pg_restore -l before-roles.dump`).
+
+**Upgrade:** `pnpm db:migrate`, then start the new API and web together. Three migrations run and no record is deleted:
+
+| Migration | What it does |
+| --- | --- |
+| `20261224120000_universal_roles` | Super administrators become Super Admins, people of Bid Manager workspaces Admins, everyone else Members. Workspaces become teams. Everyone keeps the access they had. The oldest active Super Admin becomes the primary one |
+| `20261224180000_account_invitations` | Existing accounts count as activated. Adds activation links and delivery details, and corrects SMTP encryption settings that did not fit their port |
+| `20261224190000_subscription_expiry` | Adds the stages of a subscription's end ([SUBSCRIPTIONS.md](SUBSCRIPTIONS.md)). Clients already past their end date stay locked. Others get 7 days of grace after their end date; before, they were closed at once |
+
+People who could not sign in before because their workspace was archived or missing become **Inactive**, so they use no place.
+
+**After:**
+
+1. Open **Console > Email**, press **Test connection and sign-in**, then **Send test email**. New people and new clients are invited by email, so this must work.
+2. Per client, look at **People** and **Roles and access**. Old addresses (`/super`, `/manager`, `/exec`) lead to the new pages.
+3. Open **Console > Subscription end** and check the default rules: reminder days, grace days, lock behaviour and wording. Reminders go out by themselves from the first minute.
+
+**Going back:** stop the API, then run the scripts in this order and start the previous version:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/20261224190000_subscription_expiry.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/20261224180000_account_invitations.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/20261224120000_universal_roles.sql
+```
+
+Records stay. Lost are access for single people and role changes made since the upgrade; archived accounts and organisations become suspended; people who never activated need a password reset; clients in their grace period are closed. Restoring the backup is the exact way back.
 
 The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
 
-After that upgrade, Bid Executives see only their own, shared and unassigned RFQs. Turn on record sharing for a workspace if its executives should keep seeing the whole desk.
-
 ## Sign-in addresses
 
-- Workspaces (Super, Bid Manager, Bid Executive) share `/login`. The server sends each person to their own workspace after sign-in.
-- The Console has its own address, `/console/login`, which is not linked from any workspace page. Set `CONSOLE_HOST` to move it to a separate domain.
+- Super Admins, Admins and Members share `/login` and one application (`/app`). The menu shows what each person may use.
+- The Console has its own address, `/console/login`, which is not linked from the application. Set `CONSOLE_HOST` to move it to a separate domain.
 
 ## First sign-in
 
 1. Start the API once. The log prints `One-time code: SETUP-…` and the setup page address.
 2. Open `/console/setup`, enter the code, **your own email**, your full name and a password. There is no built-in Console email: the email you enter here is the one you use on `/console/login` afterwards.
 3. You are signed straight in. To add two-step verification, open **Console Settings** (or **My Security**), scan the QR code with an authenticator app and enter its 6-digit code.
-4. Create plans, then clients. Each new client gives you a sign-in link (`/w/<slug>`), a username and a temporary password for its administrator.
+4. Create plans, then clients. First connect the platform mail server under **Email** and send a test email. Each new client gets a sign-in address (`/w/<slug>`), and its primary Super Admin receives an invitation with an activation link by email. No password is shown or sent.
 
 If the setup code is lost or expires, restart the API or run `pnpm --filter @sampbidx/api console:setup-code`. After setup, a forgotten Console password can be reset from **Forgot password?** on the Console sign-in (needs the platform mail server) or with `pnpm --filter @sampbidx/api owner:reset-password` on the server.
 
@@ -77,5 +102,5 @@ servers that still have the Console Admin from an older release, which used a fi
   restart the API. The reset runs once for that value and the new setup code appears in the API log. Leaving the
   variable set does not reset again; set a different value to reset again.
 
-Client workspaces, their users and all their data are never touched by a reset. The audit log is append-only and keeps
+Client organisations, their users and all their data are never touched by a reset. The audit log is append-only and keeps
 its history, including a `platform.console_reset` entry.

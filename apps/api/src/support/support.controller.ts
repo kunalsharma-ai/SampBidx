@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { CurrentUser, Platform, RequireFeature } from "../common/decorators";
+import { AllowWhenLocked, CurrentUser, Platform, RequireFeature } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { NotifyService } from "../notifications/notify.service";
@@ -27,9 +27,10 @@ async function withFiles<T extends { attachmentIds: string[] }>(files: FilesServ
 }
 
 /**
- * SAMPBIDX Help & Support, Super Workspace side.
- * The feature is only offered at the super level, so Bid Manager and Bid Executive users never reach these routes.
+ * SAMPBIDX Help & Support, organisation side.
+ * Super Admins have it; they can give it to Admins. Members never reach these routes.
  */
+@AllowWhenLocked()
 @Controller("support")
 export class SupportController {
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private events: EventsService, private files: FilesService) {}
@@ -113,7 +114,7 @@ async function setStatus(prisma: PrismaService, audit: AuditService, notify: Not
     data: { status, lastMessageAt: now, resolvedAt: status === "RESOLVED" ? now : status === "OPEN" ? null : undefined, closedAt: status === "CLOSED" ? now : status === "OPEN" ? null : undefined, messages: { create: { authorId: u.id, fromConsole, body: `status:${t.status}->${status}`, system: true } } },
   });
   await audit.log(u, status === "OPEN" ? "support.ticket_reopened" : "support.ticket_status", { tenantId: t.tenantId, entityType: "SupportTicket", entityId: t.id, details: { from: t.status, to: status } });
-  await notify.send(notifyIds, { category: "support_message", type: "support.status", params: { number: t.number, status }, link: fromConsole ? `/super/support/${t.id}` : `/console/support/${t.id}`, tenantId: fromConsole ? t.tenantId : null });
+  await notify.send(notifyIds, { category: "support_message", type: "support.status", params: { number: t.number, status }, link: fromConsole ? `/support/${t.id}` : `/console/support/${t.id}`, tenantId: fromConsole ? t.tenantId : null });
   return updated;
 }
 
@@ -164,7 +165,7 @@ export class ConsoleSupportController {
     const m = await this.prisma.supportMessage.create({ data: { ticketId: id, authorId: u.id, fromConsole: true, body: b.body, attachmentIds } });
     await this.prisma.supportTicket.update({ where: { id }, data: { lastMessageAt: now, consoleReadAt: now, status: t.status === "OPEN" ? "IN_PROGRESS" : t.status, assigneeId: t.assigneeId ?? u.id } });
     const to = [t.createdById, ...(await this.notify.superAdmins(t.tenantId))];
-    await this.notify.send(to, { category: "support_message", type: "support.message", params: { number: t.number }, link: `/super/support/${t.id}`, tenantId: t.tenantId });
+    await this.notify.send(to, { category: "support_message", type: "support.message", params: { number: t.number }, link: `/support/${t.id}`, tenantId: t.tenantId });
     this.events.publish(to, "support", { ticketId: id });
     return m;
   }

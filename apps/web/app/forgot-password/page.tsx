@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, Suspense, useEffect, useState } from "react";
+import { FormEvent, Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -8,17 +8,13 @@ import { Button, Field } from "@/components/ui";
 import { post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { Alert, OtpInput, PasswordInput, StrengthMeter, rememberedWorkspace, useCountdown } from "@/components/auth/forms";
-import type { AuthVariant } from "@/components/auth/Scenes";
+import { Alert, OtpInput, PasswordInput, StrengthMeter, useCountdown } from "@/components/auth/forms";
 
 const STEPS = ["Email", "Code", "New password", "Done"];
 
 function Forgot() {
-  const q = useSearchParams().get("ws");
-  const [ws, setWs] = useState<AuthVariant>("super");
-  useEffect(() => setWs(q === "manager" || q === "executive" || q === "super" || q === "console" ? q : rememberedWorkspace()), [q]);
-  const isConsole = ws === "console";
-  const signInHref = isConsole ? "/console/login" : `/login?ws=${ws}`;
+  const isConsole = useSearchParams().get("ws") === "console";
+  const signInHref = isConsole ? "/console/login" : "/login";
   const [noMail, setNoMail] = useState(false);
   const [step, setStep] = useState(0);
   const [email, setEmail] = useState("");
@@ -38,7 +34,7 @@ function Forgot() {
   const reset = (e: FormEvent) => { e.preventDefault(); if (pw !== pw2) return setErr("The passwords do not match"); return run(async () => { await post("/auth/password/reset", { resetToken: token, newPassword: pw, confirmPassword: pw2 }); setStep(3); }); };
 
   return (
-    <AuthShell variant={ws}>
+    <AuthShell variant={isConsole ? "console" : "app"}>
       <Link href={signInHref} className="mb-4 inline-flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><ArrowLeft className="size-3.5" />Back to sign in</Link>
       <h1 className="text-2xl font-extrabold tracking-tight">Reset your password</h1>
       <div className="my-5 flex items-center gap-2" aria-label={`Step ${step + 1} of 4`}>

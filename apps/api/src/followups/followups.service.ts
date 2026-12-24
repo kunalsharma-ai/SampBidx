@@ -1,3 +1,4 @@
+import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
@@ -177,7 +178,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     if (s.mode === "MANUAL" || s.mode === "REMINDER" || s.target === "APPROVAL") {
       let who = [s.createdById];
       if (s.target === "APPROVAL") {
-        const approvers = await this.prisma.user.findMany({ where: { tenantId: s.tenantId, status: "ACTIVE", OR: [{ tenantRole: "SUPER_ADMIN" }, { workspace: { type: "MANAGER" } }] }, select: { id: true } });
+        const approvers = await this.prisma.user.findMany({ where: { tenantId: s.tenantId, status: "ACTIVE", role: { in: ["SUPER_ADMIN", "ADMIN"] } }, select: { id: true } });
         who = approvers.map((a) => a.id);
       }
       await this.notify.send(who, { category: "deadline", type: "followup.reminder", params: { subject: d.subject }, link: s.target === "APPROVAL" ? "/approvals" : "/follow-ups", tenantId: s.tenantId });
@@ -206,7 +207,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async runDue(now = new Date()) {
-    const due = await this.prisma.followUpSequence.findMany({ where: { status: "ACTIVE", nextAt: { lte: now } }, take: 50, orderBy: { nextAt: "asc" } });
+    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextAt: { lte: now } }, take: 50, orderBy: { nextAt: "asc" } });
     for (const s of due) { try { await this.fire(s.id); } catch (e) { this.log.warn(`${s.id}: ${String(e)}`); } }
     return due.length;
   }

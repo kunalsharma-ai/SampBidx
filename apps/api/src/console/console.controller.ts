@@ -1,22 +1,23 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
+import { Prisma, type Plan, type Tenant } from "@prisma/client";
 import Decimal from "decimal.js";
-import { ACCESS_LEVELS } from "@sampbidx/core";
+import { ACCESS_LEVELS, ROLE_LEVELS } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService, DEFAULT_LIMITS, Limits } from "../common/catalog.service";
 import { CurrentUser, Platform } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { createUserWithTempPassword, hashPassword } from "../common/users";
-import { temporaryPassword } from "../common/crypto";
-import { TEMP_PASSWORD_TTL_HOURS } from "../common/constants";
+import { createPendingUser } from "../common/users";
+import { ActivationService } from "../auth/activation.service";
+import { rateLimit } from "../common/ratelimit";
+import { isClosed, seats } from "../common/organisation";
+import { OrganisationLifecycle } from "./organisations.service";
+import { SubscriptionService } from "../subscription/subscription.service";
 
 const keySchema = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,40}$/, "Use 2-40 lowercase letters, numbers or underscores, starting with a letter");
-const levelsSchema = z.array(z.enum(["super", "manager", "executive"])).min(1, "Choose at least one workspace level");
 const limitsSchema = z.object({
-  managerWorkspaces: z.number().int().min(0).max(10000),
-  executiveWorkspaces: z.number().int().min(0).max(100000),
+  /** Total active users. The client decides how many of them are Super Admins, Admins or Members. */
   users: z.number().int().min(1).max(1000000),
   storageGb: z.number().min(0).max(1000000),
 });
@@ -25,7 +26,7 @@ const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL:
 @Platform()
 @Controller("console")
 export class ConsoleController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService) {}
 
   // ================= Global dashboard =================
   @Get("overview")
@@ -33,13 +34,11 @@ export class ConsoleController {
     const now = new Date();
     const in30 = new Date(Date.now() + 30 * 86400_000);
     const t0 = Date.now();
-    const [tenants, plans, managerWs, execWs, users, superAdmins, bids, rfqs, logins24h, recent, features] = await Promise.all([
+    const [all, plans, users, activeUsers, bids, rfqs, logins24h, recent, features] = await Promise.all([
       this.prisma.tenant.findMany({ include: { plan: true, _count: { select: { users: true } } } }),
       this.prisma.plan.findMany({ where: { forTenantId: null } }),
-      this.prisma.workspace.count({ where: { type: "MANAGER", archivedAt: null } }),
-      this.prisma.workspace.count({ where: { type: "EXECUTIVE", archivedAt: null } }),
       this.prisma.user.count({ where: { isPlatform: false } }),
-      this.prisma.user.count({ where: { tenantRole: "SUPER_ADMIN" } }),
+      this.prisma.user.count({ where: { isPlatform: false, status: "ACTIVE", tenant: { status: { not: "ARCHIVED" } } } }),
       this.prisma.bid.count(),
       this.prisma.rfq.count(),
       this.prisma.loginEvent.count({ where: { at: { gt: new Date(Date.now() - 86400_000) } } }),
@@ -47,6 +46,7 @@ export class ConsoleController {
       this.catalog.features(),
     ]);
     const dbLatencyMs = Date.now() - t0;
+    const tenants = all.filter((t) => t.status !== "ARCHIVED");
     const expired = tenants.filter((t) => (t.validUntil && t.validUntil < now) || (t.status === "TRIAL" && t.trialEndsAt && t.trialEndsAt < now));
     // Monthly recurring revenue from active, paid subscriptions, converted per plan currency.
     const mrr: Record<string, string> = {};
@@ -71,9 +71,9 @@ export class ConsoleController {
         inactive: tenants.filter((t) => t.status === "INACTIVE").length,
         suspended: tenants.filter((t) => t.status === "SUSPENDED").length,
         expired: expired.length,
+        archived: all.length - tenants.length,
       },
-      workspaces: { super: tenants.length, manager: managerWs, executive: execWs },
-      users: { total: users, superAdmins },
+      users: { total: users, active: activeUsers, capacity: tenants.reduce((n, t) => n + this.catalog.limits(t).users, 0) },
       activity: { bids, rfqs, logins24h },
       planDistribution: [
         ...plans.map((p) => ({ planId: p.id, name: p.name, status: p.status, clients: tenants.filter((t) => t.planId === p.id).length })),
@@ -165,7 +165,7 @@ export class ConsoleController {
     const b = parse(
       z.object({
         key: keySchema, module: z.string().min(1), name: z.string().trim().min(2).max(80), description: z.string().trim().max(500).default(""),
-        icon: z.string().trim().max(40).default("box"), levels: levelsSchema.default(["super", "manager", "executive"]),
+        icon: z.string().trim().max(40).default("box"), 
         maxLevel: z.enum(ACCESS_LEVELS).default("full"), dependsOn: z.array(z.string()).default([]), sortOrder: z.number().int().default(999),
         enabled: z.boolean().default(true),
       }),
@@ -174,7 +174,7 @@ export class ConsoleController {
     if (await this.prisma.feature.findUnique({ where: { key: b.key } })) throw new BadRequestException("A feature with this key already exists");
     await this.validateFeatureRefs(b.module, b.dependsOn);
     // Custom features are configuration only until they are built, and the UI says so.
-    const f = await this.prisma.feature.create({ data: { ...b, implemented: false, isSystem: false } });
+    const f = await this.prisma.feature.create({ data: { ...b, levels: [...ROLE_LEVELS], implemented: false, isSystem: false } });
     this.catalog.invalidate();
     await this.audit.log(u, "platform.feature_created", { tenantId: null, entityType: "feature", entityId: f.key, details: b });
     return f;
@@ -185,7 +185,7 @@ export class ConsoleController {
     const b = parse(
       z.object({
         module: z.string().min(1).optional(), name: z.string().trim().min(2).max(80).optional(), description: z.string().trim().max(500).optional(),
-        icon: z.string().trim().max(40).optional(), levels: levelsSchema.optional(), maxLevel: z.enum(ACCESS_LEVELS).optional(),
+        icon: z.string().trim().max(40).optional(), maxLevel: z.enum(ACCESS_LEVELS).optional(),
         dependsOn: z.array(z.string()).optional(), sortOrder: z.number().int().optional(), enabled: z.boolean().optional(), locked: z.boolean().optional(),
       }),
       body,
@@ -196,7 +196,7 @@ export class ConsoleController {
     const f = await this.prisma.feature.update({ where: { key }, data: { ...b, version: { increment: 1 } } });
     this.catalog.invalidate();
     const action = b.enabled === false ? "platform.feature_disabled" : b.enabled === true && !before.enabled ? "platform.feature_enabled" : b.locked === true ? "platform.feature_locked" : b.locked === false && before.locked ? "platform.feature_unlocked" : "platform.feature_updated";
-    await this.audit.log(u, action, { tenantId: null, entityType: "feature", entityId: key, details: { before: { name: before.name, enabled: before.enabled, locked: before.locked, levels: before.levels, maxLevel: before.maxLevel, version: before.version }, changes: b } });
+    await this.audit.log(u, action, { tenantId: null, entityType: "feature", entityId: key, details: { before: { name: before.name, enabled: before.enabled, locked: before.locked, maxLevel: before.maxLevel, version: before.version }, changes: b } });
     return f;
   }
 
@@ -209,7 +209,7 @@ export class ConsoleController {
     return { ok: true };
   }
 
-  /** Soft delete: business data stays; the feature disappears from every plan and workspace. Needs the key typed to confirm. */
+  /** Soft delete: business data stays; the feature disappears from every plan and organisation. Needs the key typed to confirm. */
   @Post("features/:key/delete")
   async deleteFeature(@CurrentUser() u: AuthUser, @Param("key") key: string, @Body() body: unknown) {
     const b = parse(z.object({ confirmKey: z.string() }), body);
@@ -292,29 +292,23 @@ export class ConsoleController {
   }
 
   // ================= Clients (tenants) =================
-  private clientUsage = async (tenantId: string) => {
-    const [manager, executive, users] = await Promise.all([
-      this.prisma.workspace.count({ where: { tenantId, type: "MANAGER", archivedAt: null } }),
-      this.prisma.workspace.count({ where: { tenantId, type: "EXECUTIVE", archivedAt: null } }),
-      this.prisma.user.count({ where: { tenantId } }),
-    ]);
-    return { managerWorkspaces: manager, executiveWorkspaces: executive, users };
-  };
+  /** Totals only: how a client divides its users over roles and teams is not the Console's business. */
+  private clientUsage = async (t: Tenant & { plan: Plan | null }) => seats(this.prisma, this.catalog, t);
 
   @Get("clients")
   async clients(@Query("q") q?: string, @Query("status") status?: string) {
     const list = await this.prisma.tenant.findMany({
       where: {
         ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }, { contactEmail: { contains: q, mode: "insensitive" } }] } : {}),
-        ...(status ? { status: status as never } : {}),
+        ...(status ? { status: parse(z.enum(["TRIAL", "ACTIVE", "INACTIVE", "SUSPENDED", "ARCHIVED"]), status) } : { status: { not: "ARCHIVED" as const } }),
       },
       orderBy: { createdAt: "desc" },
       include: { plan: true },
     });
     return Promise.all(list.map(async (t) => ({
       id: t.id, name: t.name, slug: t.slug, status: t.status, plan: t.plan ? { id: t.plan.id, name: t.plan.name } : null, contactEmail: t.contactEmail, country: t.country,
-      subscriptionStart: t.subscriptionStart, validUntil: t.validUntil, trialEndsAt: t.trialEndsAt, createdAt: t.createdAt,
-      limits: this.catalog.limits(t), usage: await this.clientUsage(t.id), featureCount: this.catalog.allocation(t).length,
+      subscriptionStart: t.subscriptionStart, validUntil: t.validUntil, trialEndsAt: t.trialEndsAt, createdAt: t.createdAt, archivedAt: t.archivedAt,
+      limits: this.catalog.limits(t), usage: await this.clientUsage(t), featureCount: this.catalog.allocation(t).length,
     })));
   }
 
@@ -322,16 +316,17 @@ export class ConsoleController {
   async client(@Param("id") id: string) {
     const t = await this.prisma.tenant.findUnique({ where: { id }, include: { plan: true } });
     if (!t) throw new NotFoundException("Client not found");
-    // The Console sees administrators and usage, never the client's business records.
-    const [admins, workspaces, activity, logins] = await Promise.all([
-      this.prisma.user.findMany({ where: { tenantId: id, tenantRole: "SUPER_ADMIN" }, select: { id: true, name: true, email: true, status: true, mustChangePassword: true, lastLoginAt: true, createdAt: true } }),
-      this.prisma.workspace.findMany({ where: { tenantId: id }, select: { id: true, name: true, type: true, archivedAt: true, _count: { select: { users: true } } } }),
+    // The Console sees the owner's contact and totals, never the client's people, teams or business records.
+    const [primary, activity, logins, keepers] = await Promise.all([
+      t.primaryAdminId ? this.prisma.user.findUnique({ where: { id: t.primaryAdminId }, select: { id: true, name: true, email: true, status: true, activatedAt: true, lastLoginAt: true, createdAt: true } }) : null,
       this.prisma.auditLog.findMany({ where: { tenantId: id, action: { startsWith: "platform." } }, orderBy: { at: "desc" }, take: 30 }),
       this.prisma.loginEvent.count({ where: { userId: { in: (await this.prisma.user.findMany({ where: { tenantId: id }, select: { id: true } })).map((x) => x.id) }, success: true, at: { gt: new Date(Date.now() - 30 * 86400_000) } } }),
+      this.prisma.user.findMany({ where: { isPlatform: true, id: { in: [t.archivedById, t.restoredById].filter(Boolean) as string[] } }, select: { id: true, name: true } }),
     ]);
+    const { roleAccess: _r, userSeq: _s, primaryAdminId: _p, settings: _c, ...rest } = t;
     return {
-      ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(id), admins,
-      workspaces: workspaces.map((w) => ({ id: w.id, name: w.name, type: w.type, archived: !!w.archivedAt, users: w._count.users })),
+      ...rest, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t), primaryAdmin: primary ? { ...primary, invitation: primary.activatedAt ? null : await this.activation.stateOf(primary.id) } : null,
+      archivedBy: keepers.find((k) => k.id === t.archivedById)?.name ?? null, restoredBy: keepers.find((k) => k.id === t.restoredById)?.name ?? null,
       loginsLast30d: logins, activity: activity.map((a) => ({ id: a.id.toString(), action: a.action, actorEmail: a.actorEmail, at: a.at, details: a.details })),
       plan: t.plan ? { ...t.plan, price: t.plan.price.toString() } : null,
     };
@@ -350,26 +345,29 @@ export class ConsoleController {
         subscriptionStart: z.coerce.date().optional(), validUntil: z.coerce.date().optional(), trial: z.boolean().default(false),
         extraFeatures: z.array(z.string()).default([]), removedFeatures: z.array(z.string()).default([]),
         limitOverrides: limitsSchema.partial().default({}),
-        admin: z.object({ name: z.string().trim().min(2, "Enter the administrator's name").max(120), email: z.string().trim().toLowerCase().email("Enter a valid email") }),
+        admin: z.object({ name: z.string().trim().min(2, "Enter the Super Admin's name").max(120), email: z.string().trim().toLowerCase().email("Enter a valid email") }),
       }),
       body,
     );
     const plan = await this.prisma.plan.findUnique({ where: { id: b.planId } });
     if (!plan || plan.status !== "ACTIVE") throw new BadRequestException("Choose an active plan");
     await this.checkPlanFeatures([...b.extraFeatures, ...b.removedFeatures]);
-    if (await this.prisma.user.findUnique({ where: { email: b.admin.email } })) throw new BadRequestException("A user with the administrator's email already exists");
+    if (await this.prisma.tenant.findUnique({ where: { slug: b.slug } })) throw new BadRequestException({ message: "This web address is taken", fields: [{ path: "slug", message: "Taken" }] });
+    if (await this.prisma.user.findUnique({ where: { email: b.admin.email } })) throw new BadRequestException("Someone already uses the Super Admin's email");
     const start = b.subscriptionStart ?? new Date();
     const trialEndsAt = b.trial ? new Date(start.getTime() + Math.max(plan.trialDays, 1) * 86400_000) : null;
     const { admin, trial, ...data } = b;
     const r = await this.prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({ data: { ...data, contactEmail: data.contactEmail || null, subscriptionStart: start, status: trial ? "TRIAL" : "ACTIVE", trialEndsAt, limitOverrides: data.limitOverrides } });
-      const created = await createUserWithTempPassword(tx, { tenantId: tenant.id, email: admin.email, name: admin.name, tenantRole: "SUPER_ADMIN", title: "Super Workspace Administrator", createdById: u.id });
-      return { tenant, created };
-    });
+      const owner = await createPendingUser(tx, { tenantId: tenant.id, email: admin.email, name: admin.name, role: "SUPER_ADMIN", title: "Super Admin", createdById: u.id });
+      await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: owner.id } });
+      return { tenant, owner };
+    }).catch((e: { code?: string }) => { throw e.code === "P2002" ? new BadRequestException("This organisation or its Super Admin has just been created. Check the list of clients.") : e; });
     await this.audit.log(u, "platform.client_created", { tenantId: r.tenant.id, entityType: "tenant", entityId: r.tenant.id, details: { name: b.name, plan: plan.name, admin: admin.email, trial } });
     return {
       client: { id: r.tenant.id, name: r.tenant.name, slug: r.tenant.slug },
-      credentials: { loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${r.tenant.slug}`, username: r.created.user.email, temporaryPassword: r.created.temporaryPassword, expiresInHours: TEMP_PASSWORD_TTL_HOURS },
+      admin: { id: r.owner.id, name: r.owner.name, username: r.owner.email, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${r.tenant.slug}` },
+      invitation: await this.activation.invite(r.owner.id, u),
     };
   }
 
@@ -393,6 +391,7 @@ export class ConsoleController {
     );
     const before = await this.prisma.tenant.findUnique({ where: { id }, include: { plan: true } });
     if (!before) throw new NotFoundException("Client not found");
+    if (before.status === "ARCHIVED") throw new BadRequestException("This client is archived. Restore it first.");
     if (b.planId) {
       const plan = await this.prisma.plan.findUnique({ where: { id: b.planId } });
       if (!plan || plan.status === "ARCHIVED") throw new BadRequestException("Choose an available plan");
@@ -400,37 +399,62 @@ export class ConsoleController {
     await this.checkPlanFeatures([...(b.extraFeatures ?? []), ...(b.removedFeatures ?? [])]);
     const { reason, ...data } = b;
     const t = await this.prisma.tenant.update({ where: { id }, data: { ...data, contactEmail: data.contactEmail === "" ? null : data.contactEmail }, include: { plan: true } });
-    // Lowering limits never deletes workspaces or data; the Super Workspace simply cannot create more until under the limit.
+    // Lowering the capacity never deactivates anyone. New active users are refused until the client is under it again.
     if ((b.status === "SUSPENDED" || b.status === "INACTIVE") && before.status !== b.status) {
       await this.prisma.session.updateMany({ where: { user: { tenantId: id }, revokedAt: null }, data: { revokedAt: new Date() } });
     }
+    const closedBefore = isClosed(before.status), closedNow = isClosed(t.status);
+    if (closedBefore !== closedNow && t.primaryAdminId) await this.activation.tellStatus(t.primaryAdminId, !closedNow, "organisation");
     const action = b.status && b.status !== before.status ? `platform.client_${b.status.toLowerCase()}` : b.planId && b.planId !== before.planId ? "platform.client_plan_changed" : b.validUntil ? "platform.client_extended" : "platform.client_updated";
     await this.audit.log(u, action, { tenantId: id, entityType: "tenant", entityId: id, details: { reason, changes: data, before: { status: before.status, plan: before.plan?.name, validUntil: before.validUntil, limits: this.catalog.limits(before), features: this.catalog.allocation(before) } } });
-    return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(id) };
+    // A new date or status opens or locks the workspaces, and tells the client, straight away.
+    if (b.validUntil !== undefined || b.trialEndsAt !== undefined || b.status) await this.subscriptions.process(id);
+    return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t) };
   }
 
-  @Post("clients/:id/admins")
-  async addAdmin(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().toLowerCase().email() }), body);
-    const t = await this.prisma.tenant.findUnique({ where: { id }, include: { plan: true } });
+  /** Account recovery for the owner: a link by e-mail to choose a new password. Everyone else is looked after by the client's own administrators. */
+  @Post("clients/:id/primary-admin/reset-password")
+  async resetPrimaryPassword(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const t = await this.prisma.tenant.findUnique({ where: { id } });
     if (!t) throw new NotFoundException("Client not found");
-    if ((await this.prisma.user.count({ where: { tenantId: id } })) >= this.catalog.limits(t).users) throw new BadRequestException("This client has reached its user limit");
-    const r = await this.prisma.$transaction((tx) => createUserWithTempPassword(tx, { tenantId: id, email: b.email, name: b.name, tenantRole: "SUPER_ADMIN", title: "Super Workspace Administrator", createdById: u.id }));
-    await this.audit.log(u, "platform.client_admin_created", { tenantId: id, entityType: "user", entityId: r.user.id, details: { email: r.user.email } });
-    return { username: r.user.email, temporaryPassword: r.temporaryPassword, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${t.slug}`, expiresInHours: TEMP_PASSWORD_TTL_HOURS };
+    if (!t.primaryAdminId) throw new NotFoundException("This client has no primary Super Admin");
+    const link = await this.activation.resetPassword(t.primaryAdminId, u);
+    const target = await this.prisma.user.findUniqueOrThrow({ where: { id: t.primaryAdminId } });
+    await this.audit.log(u, "platform.client_primary_admin_password_reset", { tenantId: id, entityType: "user", entityId: target.id });
+    return { username: target.email, link };
   }
 
-  @Post("clients/:id/admins/:userId/reset-password")
-  async resetAdminPassword(@CurrentUser() u: AuthUser, @Param("id") id: string, @Param("userId") userId: string) {
-    const target = await this.prisma.user.findFirst({ where: { id: userId, tenantId: id, tenantRole: "SUPER_ADMIN" }, include: { tenant: true } });
-    if (!target) throw new NotFoundException("Administrator not found");
-    const pw = temporaryPassword();
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(pw), mustChangePassword: true, tempPasswordExpiresAt: new Date(Date.now() + TEMP_PASSWORD_TTL_HOURS * 3600_000), failedLogins: 0, lockedUntil: null } }),
-      this.prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
-    ]);
-    await this.audit.log(u, "platform.client_admin_password_reset", { tenantId: id, entityType: "user", entityId: userId });
-    return { username: target.email, temporaryPassword: pw, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${target.tenant!.slug}`, expiresInHours: TEMP_PASSWORD_TTL_HOURS };
+  /** Sends the owner's invitation again with a new link. */
+  @Post("clients/:id/primary-admin/resend-invitation")
+  @HttpCode(200)
+  async resendPrimaryInvitation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const t = await this.prisma.tenant.findUnique({ where: { id } });
+    if (!t?.primaryAdminId) throw new NotFoundException("This client has no primary Super Admin");
+    const r = await this.activation.resend(t.primaryAdminId, u);
+    await this.audit.log(u, "platform.client_primary_admin_invited_again", { tenantId: id, entityType: "user", entityId: t.primaryAdminId, details: { delivery: r.delivery } });
+    return r;
+  }
+
+  @Post("clients/:id/archive")
+  @HttpCode(200)
+  async archiveClient(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    await this.lifecycle.archive(u, id, parse(z.object({ reason: z.string().trim().min(3, "Give a short reason").max(500) }), body).reason);
+    return this.client(id);
+  }
+
+  @Post("clients/:id/restore")
+  @HttpCode(200)
+  async restoreClient(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    await this.lifecycle.restore(u, id);
+    return this.client(id);
+  }
+
+  @Post("clients/:id/delete-permanently")
+  @HttpCode(200)
+  async purgeClient(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ slug: z.string(), password: z.string().min(1, "Enter your password").max(256), code: z.string().max(12).optional(), reason: z.string().trim().min(3, "Give a reason").max(500) }), body);
+    rateLimit(`purge:${u.id}`, 10, 3600_000);
+    return this.lifecycle.purge(u, id, b);
   }
 
   // ================= Global settings =================

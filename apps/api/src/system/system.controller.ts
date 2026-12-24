@@ -151,7 +151,7 @@ export class SystemController {
       const d = r.at.toISOString().slice(0, 10); byDay.set(d, (byDay.get(d) ?? 0) + 1);
       if (r.actorId) byUser.set(r.actorId, (byUser.get(r.actorId) ?? 0) + 1);
       byModule.set(moduleOf(r.action), (byModule.get(moduleOf(r.action)) ?? 0) + 1);
-      const w = users.find((x) => x.id === r.actorId)?.workspaceId; const wk = w ? wsNames.get(w) ?? "Workspace" : "Super Workspace"; byWs.set(wk, (byWs.get(wk) ?? 0) + 1);
+      const w = users.find((x) => x.id === r.actorId)?.workspaceId; const wk = w ? wsNames.get(w) ?? "Team" : "No team"; byWs.set(wk, (byWs.get(wk) ?? 0) + 1);
     }
     const emails = users.map((x) => x.email);
     const logins = await this.prisma.loginEvent.findMany({ where: { email: { in: emails }, at: { gte: from }, console: false }, select: { success: true, email: true, at: true, ip: true, reason: true }, orderBy: { at: "desc" }, take: 2000 });
@@ -280,7 +280,7 @@ export class SystemController {
   @Post("archive/purge")
   async purge(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(500), password: z.string().min(1).max(200), reason: z.string().max(500).optional() }), body);
-    if (u.level !== "super") throw new ForbiddenException("Only Super Workspace administrators can delete archives");
+    if (u.level !== "super") throw new ForbiddenException("Only Super Admins can delete archives");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     if (!me.passwordHash || !(await argon2.verify(me.passwordHash, b.password))) throw new ForbiddenException("Your password is not correct");
     const s = await this.svc.settings(this.tid(u));
@@ -346,7 +346,7 @@ export class SystemController {
   @Post("storage/cleanup")
   async cleanup(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ kind: z.enum(["expired_exports"]) }), body);
-    if (u.level !== "super") throw new ForbiddenException("Only Super Workspace administrators can clean up storage");
+    if (u.level !== "super") throw new ForbiddenException("Only Super Admins can clean up storage");
     const expired = await this.prisma.reportExport.findMany({ where: { tenantId: this.tid(u), expiresAt: { lt: new Date() }, attachmentId: { not: null } } });
     await this.prisma.attachment.deleteMany({ where: { id: { in: expired.map((e) => e.attachmentId!) }, scope: "report" } });
     await this.prisma.reportExport.updateMany({ where: { id: { in: expired.map((e) => e.id) } }, data: { attachmentId: null, status: "EXPIRED" } });

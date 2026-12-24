@@ -5,7 +5,6 @@ import { motion } from "motion/react";
 import { Check, KeyRound, X } from "lucide-react";
 import { passwordProblems } from "@sampbidx/core";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { useRememberedWorkspace } from "@/components/auth/forms";
 import { Button, Field, Input } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { homeFor } from "@/lib/routing";
@@ -16,7 +15,6 @@ const RULES = ["Use at least 12 characters", "Add an uppercase letter", "Add a l
 function CreatePassword() {
   const router = useRouter();
   const isConsole = useSearchParams().get("console") === "1";
-  const ws = useRememberedWorkspace();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -43,7 +41,7 @@ function CreatePassword() {
   }
 
   return (
-    <AuthShell variant={isConsole ? "console" : ws}>
+    <AuthShell variant={isConsole ? "console" : "app"}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="flex items-center gap-3">
           <div className="grid size-11 place-items-center rounded-2xl bg-[linear-gradient(135deg,#f97316,#e11d48)] text-white"><KeyRound className="size-5" /></div>

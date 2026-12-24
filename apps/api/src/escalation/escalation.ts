@@ -1,3 +1,4 @@
+import { closedTenantIds, teamAdmins } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put } from "@nestjs/common";
 import { ESCALATION_AUDIENCES, ESCALATION_TRIGGERS, type EscalationAudience, type EscalationTrigger } from "@sampbidx/core";
@@ -59,10 +60,8 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
     switch (rule.notify as EscalationAudience) {
       case "OWNER": return h.ownerId ? [h.ownerId] : await this.notify.superAdmins(rule.tenantId);
       case "MANAGERS": {
-        const ws = h.workspaceId ? await this.prisma.workspace.findFirst({ where: { id: h.workspaceId, tenantId: rule.tenantId } }) : null;
-        const mgrWs = ws ? (ws.parentId ?? ws.id) : null;
-        const users = mgrWs ? await this.prisma.user.findMany({ where: { tenantId: rule.tenantId, workspaceId: mgrWs, status: "ACTIVE" }, select: { id: true } }) : [];
-        return users.length ? users.map((u) => u.id) : await this.notify.superAdmins(rule.tenantId);
+        const admins = await teamAdmins(this.prisma, rule.tenantId, h.workspaceId);
+        return admins.length ? admins : await this.notify.superAdmins(rule.tenantId);
       }
       case "SUPER_ADMINS": return this.notify.superAdmins(rule.tenantId);
       case "USERS": return (await this.prisma.user.findMany({ where: { tenantId: rule.tenantId, id: { in: rule.userIds }, status: "ACTIVE" }, select: { id: true } })).map((u) => u.id);
@@ -72,7 +71,7 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
 
   /** Fires each enabled rule once per matching record. */
   async tick(tenantId?: string, now = new Date()) {
-    const rules = await this.prisma.escalationRule.findMany({ where: { enabled: true, ...(tenantId ? { tenantId } : {}) } });
+    const rules = await this.prisma.escalationRule.findMany({ where: { enabled: true, tenantId: tenantId ?? { notIn: await closedTenantIds(this.prisma) } } });
     let fired = 0;
     for (const r of rules) {
       for (const h of await this.matches(r, now)) {

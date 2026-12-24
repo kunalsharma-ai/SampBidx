@@ -6,6 +6,7 @@ import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, Platform } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
+import { CLOSED_STATUSES } from "../common/organisation";
 import { NotifyService } from "../notifications/notify.service";
 
 /** The features governed from "Feature & Integration Permissions", in the order of the brief. */
@@ -21,11 +22,11 @@ export class ConsoleExtrasController {
   async permissions() {
     const [features, tenants] = await Promise.all([
       this.prisma.feature.findMany({ where: { key: { in: GOVERNED_FEATURES } } }),
-      this.prisma.tenant.findMany({ include: { plan: true }, orderBy: { name: "asc" } }),
+      this.prisma.tenant.findMany({ where: { status: { not: "ARCHIVED" } }, include: { plan: true }, orderBy: { name: "asc" } }),
     ]);
     const order = (k: string) => GOVERNED_FEATURES.indexOf(k);
     return {
-      features: features.sort((a, b) => order(a.key) - order(b.key)).map((f) => ({ key: f.key, name: f.name, description: f.description, icon: f.icon, module: f.module, enabled: f.enabled, locked: f.locked, deleted: !!f.deletedAt, levels: f.levels })),
+      features: features.sort((a, b) => order(a.key) - order(b.key)).map((f) => ({ key: f.key, name: f.name, description: f.description, icon: f.icon, module: f.module, enabled: f.enabled, locked: f.locked, deleted: !!f.deletedAt })),
       tenants: tenants.map((t) => {
         const alloc = new Set(this.catalog.allocation(t));
         return {
@@ -92,7 +93,7 @@ export class ConsoleExtrasController {
   async announce(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ title: z.string().trim().min(3, "Add a title").max(140), body: z.string().trim().min(1, "Write the announcement").max(2000), tenantIds: z.array(z.string()).max(1000).default([]) }), body);
     const a = await this.prisma.announcement.create({ data: { title: b.title, body: b.body, tenantIds: b.tenantIds, byId: u.id } });
-    const users = await this.prisma.user.findMany({ where: { isPlatform: false, status: "ACTIVE", ...(b.tenantIds.length ? { tenantId: { in: b.tenantIds } } : {}) }, select: { id: true, tenantId: true } });
+    const users = await this.prisma.user.findMany({ where: { isPlatform: false, status: "ACTIVE", tenant: { status: { notIn: [...CLOSED_STATUSES] } }, ...(b.tenantIds.length ? { tenantId: { in: b.tenantIds } } : {}) }, select: { id: true, tenantId: true } });
     const byTenant = new Map<string, string[]>();
     for (const x of users) byTenant.set(x.tenantId as string, [...(byTenant.get(x.tenantId as string) ?? []), x.id]);
     for (const [tenantId, ids] of byTenant) await this.notify.send(ids, { category: "announcement", type: "announcement", params: { title: b.title, body: b.body.slice(0, 500) }, link: "/notifications", tenantId });

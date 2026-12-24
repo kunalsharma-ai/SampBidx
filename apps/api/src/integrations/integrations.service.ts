@@ -1,3 +1,4 @@
+import { isClosed } from "../common/organisation";
 import { openRfq, textHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -64,7 +65,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
     const feats = await this.catalog.features();
     const f = feats.find((x) => x.key === provider);
-    return !!f && f.enabled && this.catalog.allocation(t).includes(provider);
+    return !isClosed(t.status) && !!f && f.enabled && this.catalog.allocation(t).includes(provider);
   }
 
   conn(tenantId: string, provider: ProviderKey) {
@@ -73,9 +74,10 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * One HTTP call to the provider. Every call is written to the integration log.
+   * `bearer` replaces the stored credentials for this one call.
    * `expect` lists HTTP errors that are a normal answer (such as "no such person"): they are thrown but not reported as a failure.
    */
-  async call(c: IntegrationConnection, endpointKey: string, opts: { body?: unknown; params?: Record<string, string>; query?: Record<string, string>; idempotencyKey?: string; action?: string; entity?: { type: string; id: string }; log?: boolean; meta?: CallMeta; expect?: number[]; retryable?: boolean } = {}) {
+  async call(c: IntegrationConnection, endpointKey: string, opts: { body?: unknown; params?: Record<string, string>; query?: Record<string, string>; idempotencyKey?: string; action?: string; entity?: { type: string; id: string }; log?: boolean; meta?: CallMeta; expect?: number[]; retryable?: boolean; bearer?: string } = {}) {
     const def = providerByKey(c.provider);
     const ep = def?.endpoints.find((e) => e.key === endpointKey);
     if (!def || !ep || !c.baseUrl) throw new IntegrationError("Integration is not configured", false);
@@ -92,6 +94,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (c.authType === "API_KEY" && creds.apiKey) headers["X-API-Key"] = creds.apiKey;
     if (c.authType === "BEARER" && creds.token) headers.Authorization = `Bearer ${creds.token}`;
     if (c.authType === "BASIC" && creds.username) headers.Authorization = `Basic ${Buffer.from(`${creds.username}:${creds.password ?? ""}`).toString("base64")}`;
+    if (opts.bearer) headers.Authorization = `Bearer ${opts.bearer}`;
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     const action = opts.action ?? endpointKey;
     const started = Date.now();
@@ -138,7 +141,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private async failed(c: IntegrationConnection, action: string, message: string) {
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastError: message } });
     const name = providerByKey(c.provider)?.name ?? c.provider;
-    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action, error: message.slice(0, 200) }, link: `/super/integrations/${c.provider}`, tenantId: c.tenantId });
+    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action, error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
   }
 
   /** Real test: calls the provider's health endpoint with the stored credentials. Connected only on HTTP 2xx. */
@@ -172,7 +175,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private requireConnected(c: IntegrationConnection | null): asserts c is IntegrationConnection {
+  requireConnected(c: IntegrationConnection | null): asserts c is IntegrationConnection {
     if (!c || !c.baseUrl) throw new BadRequestException("This integration is awaiting configuration");
     if (!c.enabled) throw new BadRequestException("This integration is switched off");
     if (c.status !== "CONNECTED") throw new BadRequestException("Test the connection successfully before syncing");
@@ -425,7 +428,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** A refused key means the connection no longer works, so it must not go on showing Connected. */
-  private async connectCall(c: IntegrationConnection, endpointKey: string, opts: Parameters<IntegrationsService["call"]>[2]) {
+  async connectCall(c: IntegrationConnection, endpointKey: string, opts: Parameters<IntegrationsService["call"]>[2]) {
     try {
       return await this.call(c, endpointKey, opts);
     } catch (e) {
@@ -434,8 +437,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Links one SampBidX user to the SAMPCONNECT account with the same email. SAMPCONNECT never creates an account for this. */
-  private async sampconnectLinkUser(c: IntegrationConnection, user: { id: string; email: string }): Promise<boolean> {
+  /** Links one SampBidX user to the SAMPCONNECT account with the same email and returns that account's id. SAMPCONNECT never creates an account for this. */
+  async sampconnectLinkUser(c: IntegrationConnection, user: { id: string; email: string }): Promise<string | null> {
     let externalId: string | null = null;
     try {
       const r = (await this.connectCall(c, "linkUser", { body: { externalUserId: user.id, email: user.email }, action: "link_user", entity: { type: "User", id: user.id }, log: false, expect: [404], retryable: false })) as { userId?: string } | null;
@@ -449,7 +452,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const data = { status: externalId ? "LINKED" : "NO_ACCOUNT", externalId, checkedAt: new Date() };
     await this.prisma.integrationUserLink.upsert({ where: { tenantId_provider_userId: key }, create: { ...key, ...data }, update: data });
     if (externalId && before?.externalId !== externalId) await this.writeLog(c, { direction: "OUTBOUND", action: "user_linked", status: "SUCCESS", entityType: "User", entityId: user.id, externalId, message: "Linked to the SAMPCONNECT account with the same email" });
-    return !!externalId;
+    return externalId;
   }
 
   /** The record behind a chat, only if this person may open it in SampBidX, with the people who work on it. */
@@ -476,7 +479,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const tenantId = u.tenantId as string;
     const c = await this.conn(tenantId, "sampconnect");
     this.requireConnected(c);
-    if (!this.chatReady(c)) throw new BadRequestException("A Super Workspace administrator must first confirm in the SAMPCONNECT settings that new record channels are private");
+    if (!this.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SAMPCONNECT settings that new record channels are private");
     const rec = await this.chatRecord(u, type, id);
     if (!rec) throw new NotFoundException(type === "bid" ? "Bid not found" : type === "rfq" ? "RFQ not found" : "Client not found");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { id: true, name: true, email: true } });
@@ -494,7 +497,12 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     })) as { conversationId?: string | null } | null;
     const conversationId = str(chat?.conversationId);
     if (!conversationId) throw new BadRequestException("SAMPCONNECT did not open a chat for this record");
-    const ticket = (await this.connectCall(c, "launch", { body: { user: { externalUserId: me.id }, conversationId, view: "tab", deviceName: "SampBidX" }, action: "launch", entity, log: false, retryable: false })) as { url?: string } | null;
+    return this.sampconnectLaunch(c, me.id, conversationId, entity);
+  }
+
+  /** A one-time address that opens one conversation with this person signed in. SAMPCONNECT refuses it for anyone who is not in the conversation. */
+  async sampconnectLaunch(c: IntegrationConnection, userId: string, conversationId: string, entity: { type: string; id: string }): Promise<{ url: string }> {
+    const ticket = (await this.connectCall(c, "launch", { body: { user: { externalUserId: userId }, conversationId, view: "tab", deviceName: "SampBidX" }, action: "launch", entity, log: false, retryable: false })) as { url?: string } | null;
     const url = URL.canParse(ticket?.url ?? "") ? new URL(ticket!.url as string) : null;
     if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && process.env.INTEGRATIONS_ALLOW_HTTP === "true"))) throw new BadRequestException("SAMPCONNECT did not return a valid https address. Its administrator must set its public web address.");
     return { url: url.toString() };
@@ -548,8 +556,10 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const known = r.module !== "sampbidx" || !id ? null
       : r.recordType === "bid" ? { entityType: "Bid", ref: (await this.prisma.bid.findFirst({ where, select: { ref: true } }))?.ref }
       : r.recordType === "rfq" ? { entityType: "Rfq", ref: (await this.prisma.rfq.findFirst({ where, select: { ref: true } }))?.ref }
-      : r.recordType === "client" ? { entityType: "Company", ref: (await this.prisma.company.findFirst({ where, select: { code: true } }))?.code } : null;
-    if (!known?.ref) return log("SKIPPED", "The chat does not belong to a bid, RFQ or client here");
+      : r.recordType === "client" ? { entityType: "Company", ref: (await this.prisma.company.findFirst({ where, select: { code: true } }))?.code }
+      : r.recordType === "team" ? { entityType: "Workspace", ref: (await this.prisma.workspace.findFirst({ where, select: { name: true } }))?.name }
+      : (r.recordType === "organisation" || r.recordType === "admins") && id === c.tenantId ? { entityType: "Tenant", ref: r.recordType } : null;
+    if (!known?.ref) return log("SKIPPED", "The chat does not belong to a bid, RFQ, client or group here");
     return log("SUCCESS", "New message in a linked chat. The text is not stored.", { entityType: known.entityType, entityId: id, payload: { ref: known.ref } });
   }
 

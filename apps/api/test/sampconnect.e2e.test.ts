@@ -5,7 +5,7 @@ import request from "supertest";
 import { createServer, Server } from "http";
 import { AddressInfo } from "net";
 import { createHmac } from "crypto";
-import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
+import { agent, makeApp, resetDb, signIn, setupConsole, giveTeam } from "./helpers";
 
 /**
  * SAMPCONNECT: connection test, record chats, user sync and webhooks.
@@ -23,6 +23,7 @@ const sc = {
   accounts: new Map([["sue@t1.example", "sc-sue"], ["ena@t1.example", "sc-ena"], ["max@t1.example", "sc-max"]]),
   links: new Map<string, string>(), chats: new Map<string, { id: string; members: Set<string>; title: string; url?: string; topic?: string }>(),
   hits: [] as { method: string; path: string; key: string; body: Record<string, any> }[],
+  sessions: new Map<string, string>(), ended: [] as string[], dms: new Map<string, string>(), dmRefused: false,
 };
 const hits = (path: string) => sc.hits.filter((h) => h.path === `/api/v1/integration/${path}`);
 
@@ -43,6 +44,17 @@ beforeAll(async () => {
       if (path === "/api/health/ready") return send(200, { status: "ok" });
       if (path === "/api/v1/projects") return send(200, { project_id: "TREK-1" });
       const auth = req.headers.authorization;
+      // A person's own session: SAMPCONNECT's ordinary API, which knows no module keys
+      if (path === "/api/v1/conversations" || path === "/api/v1/auth/logout") {
+        const token = (auth ?? "").slice(7), who = sc.sessions.get(token);
+        if (!who) return fail(401, "UNAUTHENTICATED", "Session revoked");
+        if (path.endsWith("logout")) { sc.sessions.delete(token); sc.ended.push(who); res.writeHead(204); return res.end(); }
+        if (sc.dmRefused) return fail(403, "FORBIDDEN", "You do not have permission to do this");
+        if (body.kind !== "dm" || body.memberIds?.length !== 1 || body.memberIds[0] === who) return fail(400, "VALIDATION_FAILED", "A direct message needs exactly one other person");
+        const pair = [who, body.memberIds[0]].sort().join(":");
+        if (!sc.dms.has(pair)) sc.dms.set(pair, `dm-${sc.dms.size + 1}`);
+        return send(201, { conversationId: sc.dms.get(pair), kind: "dm" });
+      }
       if (auth === `Bearer ${TREK_KEY}` && path === "/api/v1/integration/me") return send(200, { module: "samptrek", moduleName: "Samptrek", tenantId: sc.org, tenantName: "Northwind Connect", signingSecretSet: false });
       if (auth !== `Bearer ${KEY}` || !sc.keyOk) return fail(401, "UNAUTHENTICATED", "Invalid or revoked Connect API key");
       const link = (id: string | undefined, email: string | undefined) => {
@@ -57,6 +69,17 @@ beforeAll(async () => {
         sc.links.set(body.externalUserId, u);
         return send(200, { module: "sampbidx", externalUserId: body.externalUserId, userId: u, email: body.email, matchedBy: "email", createdAt: new Date().toISOString() });
       }
+      if (req.method === "POST" && path === "/api/v1/integration/widget-sessions") {
+        const u = link(body.user.externalUserId, body.user.email);
+        if (!u) return fail(404, "NOT_FOUND", "Connect user for this person not found");
+        const accessToken = `session-of-${u}-${sc.hits.length}`;
+        sc.sessions.set(accessToken, u);
+        return send(201, { accessToken, refreshToken: "refresh-secret", sessionId: "s", deviceId: "d", userId: u, tenantId: sc.org, conversationId: null });
+      }
+      if (req.method === "GET" && path.startsWith("/api/v1/integration/records/")) {
+        const [type, id] = path.split("/").slice(-2), chat = sc.chats.get(`${type}:${id}`);
+        return chat ? send(200, { conversationId: chat.id }) : fail(404, "NOT_FOUND", "Record not found");
+      }
       if (req.method === "PUT" && path === "/api/v1/integration/records") {
         // Zod's flattened error is an object, not a list
         if (!/^[a-z][a-z0-9_]{1,39}$/.test(body.record?.type ?? "") || body.record.title.length > 160) return fail(400, "VALIDATION_FAILED", "Request validation failed", { formErrors: [], fieldErrors: { record: ["Invalid"] } });
@@ -70,7 +93,7 @@ beforeAll(async () => {
       if (req.method === "POST" && path === "/api/v1/integration/launch") {
         const u = sc.links.get(body.user.externalUserId);
         if (!u) return fail(404, "NOT_FOUND", "Connect user for this person not found");
-        if (![...sc.chats.values()].some((c) => c.id === body.conversationId && c.members.has(u))) return fail(404, "NOT_FOUND", "Conversation not found");
+        if (![...sc.chats.values()].some((c) => c.id === body.conversationId && c.members.has(u)) && ![...sc.dms].some(([pair, id]) => id === body.conversationId && pair.split(":").includes(u))) return fail(404, "NOT_FOUND", "Conversation not found");
         return send(201, { code: "one-use-code", expiresAt: new Date(Date.now() + 60_000).toISOString(), userId: u, url: `${sc.launchBase}/launch#code=one-use-code&u=${u}&c=${body.conversationId}` });
       }
       fail(404, "NOT_FOUND", "Cannot find it");
@@ -83,23 +106,23 @@ beforeAll(async () => {
   app = made.app;
   const owner = await setupConsole(app, made.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
-  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { managerWorkspaces: 2, executiveWorkspaces: 4, users: 20, storageGb: 5 }, features: feats })).body;
+  const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
   const c1 = (await owner.post("/console/clients").send({ name: "Tenant One", slug: "tenant-one", planId: plan.id, admin: { name: "Sue Admin", email: "sue@t1.example" } })).body;
   const c2 = (await owner.post("/console/clients").send({ name: "Tenant Two", slug: "tenant-two", planId: plan.id, admin: { name: "Ola Admin", email: "ola@t2.example" } })).body;
   tenantId = c1.client.id;
-  sup = await signIn(app, c1.credentials.username, c1.credentials.temporaryPassword);
-  other = await signIn(app, c2.credentials.username, c2.credentials.temporaryPassword);
-  const m = (await sup.post("/workspace/workspaces").send({ type: "MANAGER", name: "Mgr Desk" })).body;
-  const e1 = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk A", parentId: m.id })).body;
-  const e2 = (await sup.post("/workspace/workspaces").send({ type: "EXECUTIVE", name: "Desk B", parentId: m.id })).body;
-  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/workspace/users").send({ name, email, workspaceId })).body; return signIn(app, u.username, u.temporaryPassword); };
+  sup = await signIn(app, c1.admin.username, null);
+  other = await signIn(app, c2.admin.username, null);
+  const m = (await sup.post("/org/teams").send({ name: "Mgr Desk" })).body;
+  const e1 = (await sup.post("/org/teams").send({ name: "Desk A", parentId: m.id })).body;
+  const e2 = (await sup.post("/org/teams").send({ name: "Desk B", parentId: m.id })).body;
+  const mk = async (name: string, email: string, workspaceId: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId, role: [m.id].includes(workspaceId) ? "ADMIN" : "MEMBER" })).body; return signIn(app, u.username, null); };
   mgr = await mk("Max Manager", "max@t1.example", m.id);
   ex1 = await mk("Ena Exec", "ena@t1.example", e1.id);
   ex2 = await mk("Eli Exec", "eli@t1.example", e2.id);
   for (const u of await prisma.user.findMany({ where: { tenantId } })) ids[u.name.split(" ")[0]] = u.id;
-  // The Super Workspace decides who may use the integration
+  // The Super Admin decides who may use the integration
   for (const w of await prisma.workspace.findMany({ where: { id: { in: [m.id, e1.id, e2.id] } } })) {
-    const r = await sup.patch(`/workspace/workspaces/${w.id}`).send({ grants: { ...(w.grants as object), sampconnect: { level: "edit", visibility: "visible" } } });
+    const r = await giveTeam(sup, w.id, { sampconnect: "edit" });
     if (r.status !== 200) throw new Error(JSON.stringify(r.body));
   }
   const client = await prisma.company.create({ data: { tenantId, code: "CL-1", type: "CLIENT", name: "Acme Foods" } });
@@ -192,12 +215,12 @@ describe("Record chats", () => {
     expect(sc.hits.length).toBe(before);
   });
   it("a workspace without the integration, or with view only, cannot open chats", async () => {
-    const w = await prisma.workspace.findFirstOrThrow({ where: { tenantId, name: "Desk A" } }), was = w.grants as object;
-    await prisma.workspace.update({ where: { id: w.id }, data: { grants: { ...was, sampconnect: { level: "view", visibility: "visible" } } } });
+    const w = await prisma.workspace.findFirstOrThrow({ where: { tenantId, name: "Desk A" } });
+    expect((await giveTeam(sup, w.id, { sampconnect: "view" })).status).toBe(200);
     expect((await open(ex1, "bid", ids.bid)).status).toBe(403);
-    await prisma.workspace.update({ where: { id: w.id }, data: { grants: { ...was, sampconnect: { level: "none", visibility: "hidden" } } } });
+    expect((await giveTeam(sup, w.id, { sampconnect: "none" })).status).toBe(200);
     expect((await open(ex1, "bid", ids.bid)).status).toBe(404);
-    await prisma.workspace.update({ where: { id: w.id }, data: { grants: was } });
+    expect((await giveTeam(sup, w.id, { sampconnect: "edit" })).status).toBe(200);
   });
   it("without a SAMPCONNECT account the person is told, and no chat is made", async () => {
     await prisma.bid.create({ data: { id: "bid-eli", tenantId, ref: "BID-2", title: "Second", category: "CATI", currency: "USD", clientId: ids.client, ownerId: ids.Eli } });
@@ -314,6 +337,121 @@ describe("Retry from the log", () => {
     expect((await sup.post(`/integrations/logs/${(await failed()).id}/retry`).send({})).status).toBe(201);
     expect(calls()).toHaveLength(3);
     expect(new Set(calls().map((h) => h.key)).size).toBe(1);
+  });
+});
+
+describe("Chat directory", () => {
+  const list = async (who: A) => (await who.get("/integrations/sampconnect/directory")).body as { connected: boolean; groupsReady: boolean; canOpen: boolean; people: { id: string; name: string; role: string; team: string | null; account: string }[]; groups: { kind: string; id: string | null; name: string; people: number }[] };
+  const chat = (who: A, body: object) => who.post("/integrations/sampconnect/directory/open").send(body);
+  const names = async (who: A) => (await list(who)).people.map((p) => p.name).sort();
+  const team = async (name: string) => (await prisma.workspace.findFirstOrThrow({ where: { tenantId, name } })).id;
+  const policy = (p: object) => sup.put("/chat/policy").send({ memberCanMessageSuper: true, memberCanCreateGroups: false, adminCanCreateGroups: true, crossTeamMembers: false, ...p });
+
+  it("lists people by role, as far as each person may reach", async () => {
+    await sup.post("/integrations/sampconnect/sync-users").send({});
+    const d = await list(sup);
+    expect(d).toMatchObject({ connected: true, groupsReady: true, canOpen: true });
+    expect(Object.fromEntries(d.people.map((p) => [p.name, p.role]))).toEqual({ "Max Manager": "ADMIN", "Ena Exec": "MEMBER", "Eli Exec": "MEMBER" });
+    expect(d.people.find((p) => p.name === "Eli Exec")).toMatchObject({ team: "Desk B", account: "NO_ACCOUNT" });
+    expect(await names(mgr)).toEqual(["Eli Exec", "Ena Exec", "Sue Admin"]);
+    expect(await names(ex1)).toEqual(["Max Manager", "Sue Admin"]);
+    expect(await names(other)).toEqual([]);
+    expect(JSON.stringify(d)).not.toContain("@t1.example");
+  });
+  it("offers each role its own groups", async () => {
+    const kinds = async (who: A) => (await list(who)).groups.map((g) => (g.kind === "team" ? g.name : g.kind));
+    expect(await kinds(sup)).toEqual(["organisation", "admins", "Desk A", "Desk B", "Mgr Desk"]);
+    expect(await kinds(mgr)).toEqual(["organisation", "admins", "Desk A", "Desk B", "Mgr Desk"]);
+    expect(await kinds(ex1)).toEqual(["organisation", "Desk A"]);
+  });
+  it("opens SAMPCONNECT's own one-to-one chat, the same one from both sides, and ends the session it used", async () => {
+    const r = await chat(ex1, { kind: "person", id: ids.Max });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ url: "https://connect.example.com/launch#code=one-use-code&u=sc-ena&c=dm-1" });
+    expect((await chat(mgr, { kind: "person", id: ids.Ena })).body.url).toContain("u=sc-max&c=dm-1");
+    expect([...sc.dms.keys()]).toEqual(["sc-ena:sc-max"]);
+    expect(sc.sessions.size).toBe(0);
+    expect(sc.ended).toEqual(["sc-ena", "sc-max"]);
+  });
+  it("one-to-one chats do not wait for the private channel setting; group chats do", async () => {
+    await save({ options: { privateChats: false } });
+    expect((await chat(sup, { kind: "person", id: ids.Max })).status).toBe(200);
+    const before = hits("records").length;
+    expect((await chat(sup, { kind: "organisation" })).body.message).toContain("private");
+    expect(hits("records").length).toBe(before);
+    await save({ options: { privateChats: true } });
+  });
+  it("nobody reaches another organisation or a person outside the rules, and SAMPCONNECT is not called", async () => {
+    const stranger = await prisma.user.findFirstOrThrow({ where: { email: "ola@t2.example" } });
+    const before = sc.hits.length;
+    expect((await chat(sup, { kind: "person", id: stranger.id })).status).toBe(404);
+    expect((await chat(ex1, { kind: "person", id: ids.Eli })).status).toBe(404);
+    expect((await chat(ex1, { kind: "person", id: ids.Ena })).status).toBe(404);
+    expect((await chat(ex1, { kind: "team", id: await team("Desk B") })).status).toBe(404);
+    expect((await chat(ex1, { kind: "admins" })).status).toBe(403);
+    expect((await chat(other, { kind: "team", id: await team("Desk A") })).status).toBe(400); // not connected there
+    expect((await chat(sup, { kind: "bid", id: ids.bid })).status).toBe(400);
+    expect(sc.hits.length).toBe(before);
+  });
+  it("follows the Team Chat rules of the Super Admin", async () => {
+    await policy({ memberCanMessageSuper: false, crossTeamMembers: true });
+    expect(await names(ex1)).toEqual(["Eli Exec", "Max Manager"]);
+    expect((await chat(ex1, { kind: "person", id: ids.Sue })).status).toBe(404);
+    await policy({});
+  });
+  it("a Super Admin starts the organisation chat; afterwards everybody can open it", async () => {
+    expect((await chat(ex1, { kind: "organisation" })).body.message).toContain("A Super Admin starts it");
+    expect(sc.chats.has(`organisation:${tenantId}`)).toBe(false);
+    expect((await chat(sup, { kind: "organisation" })).status).toBe(200);
+    expect([...sc.chats.get(`organisation:${tenantId}`)!.members].sort()).toEqual(["sc-ena", "sc-max", "sc-sue"]);
+    expect((await chat(ex1, { kind: "organisation" })).body.url).toContain("u=sc-ena");
+  });
+  it("the admins' chat and the team chats hold the right people only", async () => {
+    expect((await chat(mgr, { kind: "admins" })).status).toBe(200);
+    expect([...sc.chats.get(`admins:${tenantId}`)!.members].sort()).toEqual(["sc-max", "sc-sue"]);
+    const desk = await team("Desk A");
+    expect((await chat(ex1, { kind: "team", id: desk })).status).toBe(200);
+    expect([...sc.chats.get(`team:${desk}`)!.members].sort()).toEqual(["sc-ena", "sc-max"]);
+    expect(hits("records").at(-1)!.body.record).toEqual({ type: "team", id: desk, title: "Team Desk A", url: "https://bids.example.com/app/chat-directory" });
+  });
+  it("sends large groups in parts of 100", async () => {
+    const at = new Date();
+    await prisma.user.createMany({ data: Array.from({ length: 120 }, (_, n) => ({ tenantId, email: `bulk${n}@t1.example`, name: `Bulk ${n}`, passwordHash: "x", role: "ADMIN" as const, activatedAt: at, access: { sampconnect: { level: "edit", visibility: "visible" } } })) });
+    const before = hits("records").length;
+    expect((await chat(sup, { kind: "admins" })).status).toBe(200);
+    expect(hits("records").slice(before).map((h) => h.body.members.length)).toEqual([100, 22]);
+    expect(hits("records")[before].body.members[0].externalUserId).toBe(ids.Sue);
+    await prisma.user.deleteMany({ where: { email: { startsWith: "bulk" } } });
+  });
+  it("people without access or an activated account are shown but cannot be messaged or added", async () => {
+    const desk = await team("Desk A");
+    await giveTeam(sup, desk, { sampconnect: "view" });
+    expect((await list(sup)).people.find((p) => p.name === "Ena Exec")!.account).toBe("NO_ACCESS");
+    expect((await chat(sup, { kind: "person", id: ids.Ena })).status).toBe(400);
+    expect((await list(ex1)).canOpen).toBe(false);
+    expect((await chat(ex1, { kind: "person", id: ids.Max })).status).toBe(403);
+    await giveTeam(sup, desk, { sampconnect: "none" });
+    expect((await ex1.get("/integrations/sampconnect/directory")).status).toBe(404);
+    await giveTeam(sup, desk, { sampconnect: "edit" });
+    const made = (await sup.post("/org/users").send({ name: "Ivy Invited", email: "ivy@t1.example", role: "ADMIN" })).body;
+    expect((await list(sup)).people.find((p) => p.name === "Ivy Invited")!.account).toBe("NOT_ACTIVATED");
+    const ivy = await prisma.user.findUniqueOrThrow({ where: { email: made.username } });
+    expect((await chat(sup, { kind: "person", id: ivy.id })).body.message).toContain("not activated");
+    await prisma.user.update({ where: { id: ivy.id }, data: { status: "INACTIVE" } });
+    expect(await names(sup)).not.toContain("Ivy Invited");
+  });
+  it("tells who has no SAMPCONNECT account, and a refusal there does not break the connection", async () => {
+    expect((await chat(sup, { kind: "person", id: ids.Eli })).body.message).toContain("Eli Exec has no active SAMPCONNECT account");
+    sc.dmRefused = true;
+    expect((await chat(sup, { kind: "person", id: ids.Max })).status).toBe(400);
+    sc.dmRefused = false;
+    expect(sc.sessions.size).toBe(0);
+    expect((await sup.get("/integrations/sampconnect")).body).toMatchObject({ status: "CONNECTED", lastError: null });
+  });
+  it("keeps no session, one-time address or message", async () => {
+    const all = JSON.stringify([await prisma.integrationLog.findMany({ where: { tenantId } }), await prisma.auditLog.findMany({ where: { tenantId, action: "integration.chat_opened" } })], (_, v) => (typeof v === "bigint" ? String(v) : v));
+    expect(all).not.toMatch(/session-of-|refresh-secret|one-use-code/);
+    expect(all).toContain('"kind":"person"');
   });
 });
 

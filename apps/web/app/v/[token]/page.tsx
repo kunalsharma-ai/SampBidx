@@ -32,7 +32,7 @@ export default function VendorPortal({ params }: { params: Promise<{ token: stri
   const base = `/public/vendor/${token}`;
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast({ tone: "ok", text: ok }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
-    <div className="ws-exec mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+    <div className="ws-public mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]">
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

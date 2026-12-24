@@ -53,7 +53,7 @@ describe("workload", () => {
   });
 });
 describe("approval policy", () => {
-  const p = { mode: "OVER_LIMIT" as const, autoApproveUpTo: 1000, managerLimit: 50000, requireCostSheet: false };
+  const p = { mode: "OVER_LIMIT" as const, autoApproveUpTo: 1000, adminLimit: 50000, requireCostSheet: false };
   it("routes by value and never guesses", () => {
     expect(approvalRoute(p, 900, false).auto).toBe(true);
     expect(approvalRoute(p, 900, true).auto).toBe(false);

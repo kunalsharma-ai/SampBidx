@@ -5,7 +5,7 @@
  */
 import { COUNTRIES } from "./countries";
 
-export const SIGNUP_LEVELS = ["super", "manager", "executive"] as const;
+export const SIGNUP_LEVELS = ["super", "admin", "member"] as const;
 export type SignupLevel = (typeof SIGNUP_LEVELS)[number];
 
 export type FieldRule = "required" | "optional" | "hidden";

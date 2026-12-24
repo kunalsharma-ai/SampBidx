@@ -13,8 +13,8 @@ export function firstName(me: Pick<Me, "name" | "email"> | undefined | null): st
   return greetingFirstName(me);
 }
 
-const ICON: Record<Level, React.ReactNode> = { console: <Zap className="size-5" />, super: <Crown className="size-5" />, manager: <Users className="size-5" />, executive: <LayoutDashboard className="size-5" /> };
-const PLACE: Record<Level, string> = { console: "Console Admin", super: "Super Workspace", manager: "Bid Manager Workspace", executive: "Bid Executive Workspace" };
+const ICON: Record<Level, React.ReactNode> = { console: <Zap className="size-5" />, super: <Crown className="size-5" />, admin: <Users className="size-5" />, member: <LayoutDashboard className="size-5" /> };
+const PLACE: Record<Level, string> = { console: "Console Admin", super: "Super Admin", admin: "Admin", member: "Member" };
 
 /**
  * Full-screen welcome shown once after each successful sign-in (never on ordinary navigation).
@@ -58,7 +58,7 @@ export function WelcomeGreeting({ me, level, dark }: { me: Me | undefined; level
   const timeText = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
   const hello = greetingWord(d.getHours());
   const headline = name ? `${hello}, ${name}!` : `${hello}!`;
-  const where = level === "console" ? "SampBidX platform" : level === "super" ? me?.tenant?.name ?? PLACE.super : me?.workspace?.name ? `${me.workspace.name} · ${me?.tenant?.name ?? ""}`.replace(/ · $/, "") : PLACE[level];
+  const where = level === "console" ? "SampBidX platform" : level === "super" ? me?.tenant?.name ?? PLACE.super : me?.team ? `${me.team.name} · ${me?.tenant?.name ?? ""}`.replace(/ · $/, "") : me?.tenant?.name ?? PLACE[level];
   const message = me?.greeting?.message ?? "";
   const confetti = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ left: `${(i * 37) % 100}%`, delay: `${(i % 7) * 0.12}s`, dur: `${2.2 + (i % 5) * 0.35}s`, dx: `${((i % 9) - 4) * 18}px`, c: ["var(--accent)", "var(--accent-2)", "var(--accent-3)"][i % 3] })), []);
 

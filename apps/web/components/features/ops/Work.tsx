@@ -47,7 +47,7 @@ const SUB_TONE = (s: string) => (["won", "partially_won", "converted_to_project"
 export function Submissions({ base }: { base: string }) {
   const { data: me } = useMe(); const { q, set, search } = useQuery();
   const { data: d, error } = useApi<Page<Sub> & { counts: { status: string; label: string; count: number }[] }>(`/ops/submissions?${search}`);
-  const exec = me?.level === "executive";
+  const exec = me?.level === "member";
   return (
     <div>
       <PageHeader title="Bid submissions" subtitle="Which quotation went to which client, how, when, and what came back. Only approved quotations can be submitted." />
@@ -77,8 +77,8 @@ export function FollowUpTasks({ base, rfqId, bidId, embedded }: { base: string; 
   const add = edit && <Button icon={<Plus className="size-4" />} size={embedded ? "sm" : "md"} onClick={() => setForm({})}>Plan follow-up</Button>;
   return (
     <div data-nolock>
-      {embedded ? <div className="mb-3 flex items-center justify-between"><h3 className="font-bold">Follow-ups</h3>{add}</div> : <PageHeader title="Client follow-ups" subtitle={me?.level === "executive" ? "Your planned contacts with clients. Overdue ones come first." : "Planned client contacts of your whole team. Overdue ones come first."} actions={add} />}
-      {!embedded && <div className="mb-4 flex flex-wrap items-center gap-2"><SearchBox value={q.q ?? ""} onChange={(v) => set({ q: v })} placeholder="Search action, contact or RFQ" />{me?.level !== "executive" && <FilterPanel q={q} set={set} stages={false} />}</div>}
+      {embedded ? <div className="mb-3 flex items-center justify-between"><h3 className="font-bold">Follow-ups</h3>{add}</div> : <PageHeader title="Client follow-ups" subtitle={me?.level === "member" ? "Your planned contacts with clients. Overdue ones come first." : "Planned client contacts of your whole team. Overdue ones come first."} actions={add} />}
+      {!embedded && <div className="mb-4 flex flex-wrap items-center gap-2"><SearchBox value={q.q ?? ""} onChange={(v) => set({ q: v })} placeholder="Search action, contact or RFQ" />{me?.level !== "member" && <FilterPanel q={q} set={set} stages={false} />}</div>}
       <div className="mb-3 flex flex-wrap gap-1.5">{[["", "All"], ["PENDING,RESCHEDULED", "Open"], ["OVERDUE", "Overdue"], ["COMPLETED", "Completed"], ["CANCELLED", "Cancelled"]].map(([k, l]) => <Chip key={k} on={(q.status ?? "") === k && !q.metric} onClick={() => set({ status: k || undefined, metric: undefined, mine: undefined })}>{l}</Chip>)}{q.metric && <Chip on onClick={() => set({ metric: undefined, mine: undefined })}>{q.metric.replace("followups_", "").replace(/_/g, " ")} ×</Chip>}</div>
       {error && !d ? <Failed e={error} /> : !d ? <Skeleton className="h-60" /> : !d.items.length ? <div className="card"><Empty icon={<BellRing className="size-7" />} title="No follow-ups here" text="Plan the next contact so no quotation goes quiet. You are reminded before it is due." action={add} /></div> : (
         <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Next action</th>{!embedded && <th>RFQ</th>}<th>Contact</th><th>Due</th><th>Status</th><th>Assigned to</th><th /></tr></thead>
@@ -116,7 +116,7 @@ function FollowUpForm({ f: init, rfqId, bidId, onClose, onDone }: { f: Partial<F
         <Field label="Next action" className="sm:col-span-2"><Input value={f.nextAction} onChange={s("nextAction")} placeholder="Call to confirm the sample split" /></Field>
         {!init.id && <Field label="Previous communication" className="sm:col-span-2"><Textarea className="min-h-16" value={f.previous} onChange={s("previous")} /></Field>}
         <Field label="Remarks" className="sm:col-span-2"><Textarea className="min-h-16" value={f.remarks} onChange={s("remarks")} /></Field>
-        {me?.level !== "executive" && <Field label="Assigned to" hint="Empty: the owner of the RFQ"><One options={(l?.people ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.workspace }))} value={f.assigneeId} onChange={(v) => setF({ ...f, assigneeId: v })} placeholder="Owner of the RFQ" /></Field>}
+        {me?.level !== "member" && <Field label="Assigned to" hint="Empty: the owner of the RFQ"><One options={(l?.people ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.workspace }))} value={f.assigneeId} onChange={(v) => setF({ ...f, assigneeId: v })} placeholder="Owner of the RFQ" /></Field>}
       </div>
     </Modal>
   );

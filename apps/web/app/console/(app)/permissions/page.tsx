@@ -18,7 +18,7 @@ export default function PermissionsPage() {
   const [tab, setTab] = useState<Tab>("features");
   return (
     <div className="space-y-5">
-      <PageHeader title="Feature & Integration Permissions" subtitle="Switch Round 2 features on or off for the whole platform or per client. Super Workspaces can only configure and pass on what is allowed here." />
+      <PageHeader title="Feature & Integration Permissions" subtitle="Switch features on or off for the whole platform or per client. A client can only use and hand out what is allowed here." />
       <Tabs tabs={[{ key: "features", label: "Features by client" }, { key: "health", label: "Integration health" }, { key: "logs", label: "Integration logs" }, { key: "appearance", label: "Appearance policy" }, { key: "announcements", label: "Announcements" }]} value={tab} onChange={setTab} />
       {tab === "features" && <Matrix />}
       {tab === "health" && <Health />}

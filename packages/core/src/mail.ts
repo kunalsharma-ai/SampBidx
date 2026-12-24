@@ -1,8 +1,10 @@
 /**
  * Universal e-mail: SMTP provider presets, e-mail templates with {{placeholders}},
- * the Super Workspace e-mail policy and SMTP error classification.
+ * the organisation e-mail policy and SMTP error classification.
  * Pure functions only; the API and the web app share them.
  */
+
+import { mailButton as btn, mailCode, mailFacts as facts, mailLink, mailNote as note, mailPlainLink as plainLink, mailSmall as small, mailSteps as steps, type MailArt, type MailLook, type MailTone } from "./mailDesign";
 
 // ------------------------------------------------------------------ providers
 
@@ -40,6 +42,28 @@ export const SMTP_PROVIDERS: SmtpProviderPreset[] = [
 export const SMTP_PROVIDER_KEYS = SMTP_PROVIDERS.map((p) => p.key);
 export const providerPreset = (key: string) => SMTP_PROVIDERS.find((p) => p.key === key) ?? SMTP_PROVIDERS[SMTP_PROVIDERS.length - 1];
 
+/** What the encryption field offers. Older settings also know "TLS", which means the same as SSL. */
+export const SMTP_ENCRYPTIONS: { key: "SSL" | "STARTTLS"; label: string; hint: string }[] = [
+  { key: "SSL", label: "SSL/TLS", hint: "Encrypted from the first byte. Port 465." },
+  { key: "STARTTLS", label: "STARTTLS", hint: "Starts plain and switches to encryption before anything is sent. Port 587 (also 25 and 2525)." },
+];
+
+/**
+ * How to open the connection. Port 465 always expects encryption at once and 587, 25 and 2525 always start plain, so
+ * for those ports the port decides. A "TLS on 587" setting would otherwise fail on every attempt ("wrong version number").
+ */
+export function smtpEncryption(port: number, chosen: string): "SSL" | "STARTTLS" {
+  if (port === 465) return "SSL";
+  if (port === 587 || port === 25 || port === 2525) return "STARTTLS";
+  return chosen === "STARTTLS" ? "STARTTLS" : "SSL";
+}
+
+/** Google shows app passwords as four groups of four letters. The spaces are not part of the password. */
+export function cleanSmtpPassword(host: string, password: string): string {
+  const joined = password.replace(/\s+/g, "");
+  return /(^|\.)(gmail|google|googlemail)\.com$/i.test(host.trim()) && /^[a-z]{16}$/i.test(joined) ? joined : password;
+}
+
 // ------------------------------------------------------------------ connection statuses
 
 export const SMTP_STATUSES = ["NOT_TESTED", "CONNECTED", "ERROR", "AUTH_FAILED", "DISCONNECTED", "SUSPENDED"] as const;
@@ -50,11 +74,15 @@ export const SMTP_STATUS_LABEL: Record<string, string> = {
 
 /** How an SMTP failure should be handled. */
 export type SmtpFailure = "transient" | "auth" | "permanent";
-export function classifySmtpError(e: { code?: string; responseCode?: number; message?: string } | null | undefined): SmtpFailure {
+export function classifySmtpError(e: { code?: string; responseCode?: number; message?: string; command?: string } | null | undefined): SmtpFailure {
   const code = e?.code ?? "";
   const rc = e?.responseCode ?? 0;
+  if (code === "ESECRET") return "auth";
   if (code === "EAUTH" || rc === 535 || rc === 534 || rc === 530) return "auth";
   if (rc >= 400 && rc < 500) return "transient";
+  // Refused before the recipient was even named (greeting, encryption, sender address): this connection is the problem,
+  // not the message, so another connection may well deliver it.
+  if (rc >= 500 && (/^(CONN|EHLO|HELO|STARTTLS|MAIL FROM)/i.test(e?.command ?? "") || /SendAsDenied|not allowed to send as|sender address rejected/i.test(e?.message ?? ""))) return "transient";
   if (rc >= 500) return "permanent";
   if (["ECONNECTION", "ETIMEDOUT", "ETIMEOUT", "ESOCKET", "ECONNREFUSED", "ECONNRESET", "EDNS", "ENOTFOUND", "EAI_AGAIN", "EPROTOCOL", "ETLS", "EHOSTUNREACH", "ENETUNREACH"].includes(code)) return "transient";
   if (/certificate|self[- ]signed|CERT_/i.test(e?.message ?? "")) return "transient";
@@ -71,7 +99,7 @@ export const MAX_SEND_ATTEMPTS = RETRY_BACKOFF_MINUTES.length + 1;
 export type EmailMode = "ORG_ONLY" | "PERSONAL" | "CHOOSE";
 export const EMAIL_MODES: EmailMode[] = ["ORG_ONLY", "PERSONAL", "CHOOSE"];
 export const EMAIL_MODE_LABEL: Record<EmailMode, string> = {
-  ORG_ONLY: "Super Workspace SMTP only",
+  ORG_ONLY: "Organisation SMTP only",
   PERSONAL: "Own SMTP (organisation SMTP as backup)",
   CHOOSE: "Choose between organisation and own SMTP",
 };
@@ -80,11 +108,11 @@ export const EMAIL_FEATURE_KEYS: (keyof EmailFeatureFlags)[] = ["compose", "sche
 export const EMAIL_FEATURE_LABEL: Record<keyof EmailFeatureFlags, string> = {
   compose: "Send e-mail from SampBidX", schedule: "Schedule e-mail", attachments: "Attach files", templates: "Create own templates", history: "See e-mail history",
 };
-export const DEFAULT_EMAIL_FEATURES: Record<"manager" | "executive", EmailFeatureFlags> = {
-  manager: { compose: true, schedule: true, attachments: true, templates: true, history: true },
-  executive: { compose: true, schedule: true, attachments: true, templates: false, history: true },
+export const DEFAULT_EMAIL_FEATURES: Record<"admin" | "member", EmailFeatureFlags> = {
+  admin: { compose: true, schedule: true, attachments: true, templates: true, history: true },
+  member: { compose: true, schedule: true, attachments: true, templates: false, history: true },
 };
-export function emailFeatures(stored: unknown, level: "super" | "manager" | "executive"): EmailFeatureFlags {
+export function emailFeatures(stored: unknown, level: "super" | "admin" | "member"): EmailFeatureFlags {
   if (level === "super") return { compose: true, schedule: true, attachments: true, templates: true, history: true };
   const s = ((stored ?? {}) as Record<string, Partial<EmailFeatureFlags>>)[level] ?? {};
   const d = DEFAULT_EMAIL_FEATURES[level];
@@ -97,9 +125,9 @@ export interface UserEmailOverride { mode?: "INHERIT" | EmailMode; suspended?: b
 
 /**
  * The SMTP mode that applies to one person. The platform switch and the plan come first:
- * without them nobody below the Super Workspace can use their own SMTP.
+ * without them no Admin or Member can use their own SMTP.
  */
-export function effectiveEmailMode(o: { level: "super" | "manager" | "executive"; policyMode: string; override?: UserEmailOverride | null; personalAllowedByPlatform: boolean }): EmailMode {
+export function effectiveEmailMode(o: { level: "super" | "admin" | "member"; policyMode: string; override?: UserEmailOverride | null; personalAllowedByPlatform: boolean }): EmailMode {
   if (o.level === "super") return "ORG_ONLY";
   if (!o.personalAllowedByPlatform) return "ORG_ONLY";
   const m = o.override?.mode && o.override.mode !== "INHERIT" ? o.override.mode : o.policyMode;
@@ -120,7 +148,7 @@ export function attachmentAllowed(name: string, blocked: string[] = []): boolean
 export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[] = [
   { key: "user_name", label: "Recipient's name", sample: "Asha Verma" },
   { key: "company_name", label: "Organisation name", sample: "Northwind Research" },
-  { key: "workspace_name", label: "Workspace name", sample: "EMEA Bids" },
+  { key: "workspace_name", label: "Team name", sample: "EMEA Bids" },
   { key: "bid_id", label: "Bid reference", sample: "BID-2026-0142" },
   { key: "bid_title", label: "Bid title", sample: "UK brand tracker wave 3" },
   { key: "bid_status", label: "Bid status", sample: "Submitted" },
@@ -128,7 +156,7 @@ export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[]
   { key: "rfq_title", label: "RFQ title", sample: "Consumer panel study, 5 countries" },
   { key: "rfq_status", label: "RFQ status", sample: "In progress" },
   { key: "client_name", label: "Client name", sample: "Orbit Foods" },
-  { key: "assigned_manager", label: "Assigned Bid Manager", sample: "Mona Shah" },
+  { key: "assigned_manager", label: "Assigned Admin", sample: "Mona Shah" },
   { key: "assigned_by", label: "Assigned by", sample: "Rita Admin" },
   { key: "deadline", label: "Deadline", sample: "24 Dec 2026, 17:00" },
   { key: "decision", label: "Approval decision", sample: "Approved" },
@@ -140,10 +168,15 @@ export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[]
   { key: "reset_password_url", label: "Password reset link", sample: "https://app.example.com/reset-password?token=…" },
   { key: "verification_code", label: "One-time code", sample: "482913" },
   { key: "expiry_minutes", label: "Code or link lifetime in minutes", sample: "10" },
-  { key: "invitation_url", label: "Invitation link", sample: "https://app.example.com/signup/manager?code=…" },
+  { key: "invitation_url", label: "Invitation link", sample: "https://app.example.com/signup?code=…" },
   { key: "invitation_code", label: "Invitation code", sample: "SBX-7KQ2-M9TD-XA4P" },
   { key: "inviter_name", label: "Who sent the invitation", sample: "Rita Admin" },
-  { key: "expires_on", label: "Expiry date", sample: "31 Dec 2026" },
+  { key: "expires_on", label: "Expiry date", sample: "31 Dec 2026, 17:00 UTC" },
+  { key: "app_name", label: "Application name", sample: "SampBidX" },
+  { key: "role_name", label: "Role", sample: "Admin" },
+  { key: "user_email", label: "Registered e-mail address", sample: "asha@northwind.example" },
+  { key: "activation_url", label: "Activation link", sample: "https://app.example.com/activate?token=…" },
+  { key: "support_contact", label: "Whom to ask for help", sample: "Rita Admin (rita@northwind.example)" },
   { key: "ip_address", label: "Network address", sample: "203.0.113.7" },
   { key: "device", label: "Browser and device", sample: "Chrome on Windows" },
   { key: "sign_in_time", label: "Sign-in time", sample: "21 Dec 2026, 09:14 UTC" },
@@ -167,6 +200,7 @@ export function htmlToText(html: string): string {
     .replace(/<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href: string, t: string) => { const label = t.replace(/<[^>]+>/g, "").trim(); return label && label !== href ? `${label} (${href})` : href; })
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<li[^>]*>/gi, "\n• ")
+    .replace(/<\/t[dh]>/gi, " ")
     .replace(/<\/(p|div|h[1-6]|tr|table|ul|ol|blockquote)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
@@ -195,45 +229,57 @@ export function renderMailTemplate(subject: string, html: string, vars: Record<s
 }
 
 export type MailTemplateCategory = "ACCOUNT" | "RFQ" | "BIDDING" | "INTERNAL" | "GENERAL";
-export interface DefaultMailTemplate { key: string; category: MailTemplateCategory; name: string; subject: string; html: string; description: string }
+/** look: the coloured header. A template without one goes out as a letter on the organisation's letterhead. */
+export interface DefaultMailTemplate { key: string; category: MailTemplateCategory; name: string; subject: string; html: string; description: string; look?: MailLook }
 
-const btn = (href: string, label: string) => `<p style="margin:24px 0"><a href="${href}" style="display:inline-block;background:#f97316;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">${label}</a></p>`;
-const codeBox = (v: string) => `<div style="font-size:32px;font-weight:800;letter-spacing:10px;color:#0f172a;background:#f1f5f9;border-radius:12px;padding:16px;text-align:center">${v}</div>`;
+const hello = "<p>Hello {{user_name}},</p>";
+const ACCOUNT_FACTS: [string, string][] = [["Organisation", "{{company_name}}"], ["Application", "{{app_name}}"], ["Your role", "{{role_name}}"], ["Your sign-in e-mail", "{{user_email}}"], ["Sign-in page", mailLink("{{login_url}}")], ["Link valid until", "{{expires_on}}"]];
+const SETUP = ["Press the button and choose your own password.", "Your account is then active, and your e-mail address is confirmed.", "Sign in with <b>{{user_email}}</b> and the password you chose."];
+const HELP = `${small("The link works once and only for you. Please do not forward this e-mail. Nobody at {{app_name}} will ever ask for your password.")}<p style="font-size:14px">Questions? Contact {{support_contact}}.</p>`;
+const invite = (intro: string, after: string[]) => `${hello}${intro}${btn("{{activation_url}}", "Activate my account")}${facts(ACCOUNT_FACTS)}${steps([...SETUP, ...after])}${plainLink("{{activation_url}}")}${HELP}`;
+const look = (art: MailArt, tone: MailTone, eyebrow: string, title: string): MailLook => ({ art, tone, eyebrow, title });
+const BID_FACTS: [string, string][] = [["Bid", "{{bid_id}}"], ["Project", "{{bid_title}}"]];
 
 export const DEFAULT_MAIL_TEMPLATES: DefaultMailTemplate[] = [
-  { key: "WELCOME", category: "ACCOUNT", name: "Welcome", description: "Sent when a new account is ready.", subject: "Welcome to {{company_name}} on SampBidX", html: `<p>Hello {{user_name}},</p><p>Your SampBidX account for <b>{{company_name}}</b> is ready. You work in <b>{{workspace_name}}</b>.</p>${btn("{{login_url}}", "Sign in to SampBidX")}<p>If you have questions, reply to this e-mail.</p>` },
-  { key: "REGISTRATION_RECEIVED", category: "ACCOUNT", name: "Account registration confirmation", description: "Sent when a new workspace request is verified and waits for approval.", subject: "We received your SampBidX request {{reference}}", html: `<p>Hello {{user_name}},</p><p>Thank you for registering <b>{{company_name}}</b>. Your request <b>{{reference}}</b> is waiting for approval. We will e-mail you as soon as your workspace is ready.</p>` },
-  { key: "EMAIL_VERIFICATION", category: "ACCOUNT", name: "Account verification", description: "One-time code that confirms a new account's e-mail address.", subject: "{{verification_code}} is your SampBidX verification code", html: `<p>Hello,</p><p>Enter this code to confirm your e-mail address and finish creating your SampBidX account.</p>${codeBox("{{verification_code}}")}<p style="color:#64748b;font-size:13px">The code expires in {{expiry_minutes}} minutes. If you did not ask for it, ignore this e-mail.</p>` },
-  { key: "OTP_LOGIN", category: "ACCOUNT", name: "Sign-in code (OTP)", description: "One-time code for signing in by e-mail.", subject: "{{verification_code}} is your SampBidX sign-in code", html: `<p>Hello {{user_name}},</p><p>Use this code to sign in to SampBidX.</p>${codeBox("{{verification_code}}")}<p style="color:#64748b;font-size:13px">The code expires in {{expiry_minutes}} minutes. Nobody can sign in without it. If you did not ask for it, ignore this e-mail.</p>` },
-  { key: "FORGOT_PASSWORD", category: "ACCOUNT", name: "Forgot password", description: "Password reset link and code.", subject: "Reset your SampBidX password", html: `<p>Hello {{user_name}},</p><p>We received a request to reset the password of your SampBidX account. Enter this code on the reset page:</p>${codeBox("{{verification_code}}")}<p>Or use the button below to choose a new password straight away.</p>${btn("{{reset_password_url}}", "Reset my password")}<p style="color:#64748b;font-size:13px">The link and the code work once and expire in {{expiry_minutes}} minutes. If you did not ask for this, ignore this e-mail: your password stays the same.</p>` },
-  { key: "PASSWORD_CHANGED", category: "ACCOUNT", name: "Password reset confirmation", description: "Confirms that the password was changed.", subject: "Your SampBidX password was changed", html: `<p>Hello {{user_name}},</p><p>The password of your SampBidX account was changed on {{sign_in_time}} and every signed-in device was signed out.</p><p><b>If this was not you</b>, reset your password straight away and contact your administrator.</p>${btn("{{login_url}}", "Go to SampBidX")}` },
-  { key: "INVITATION", category: "ACCOUNT", name: "New employee invitation", description: "Invitation to join a workspace.", subject: "{{inviter_name}} invited you to {{company_name}} on SampBidX", html: `<p>Hello,</p><p>{{inviter_name}} invited you to join <b>{{company_name}}</b> on SampBidX.</p>${btn("{{invitation_url}}", "Create my account")}<p>Invitation code: <b>{{invitation_code}}</b></p><p style="color:#64748b;font-size:13px">The invitation expires on {{expires_on}}.</p>` },
-  { key: "ACCOUNT_ACTIVATED", category: "ACCOUNT", name: "Account activation", description: "Sent when a workspace request is approved.", subject: "Your SampBidX workspace is ready", html: `<p>Hello {{user_name}},</p><p>Your SampBidX Super Workspace for <b>{{company_name}}</b> has been approved.</p>${btn("{{login_url}}", "Sign in")}<p>{{message}}</p>` },
-  { key: "LOGIN_ALERT", category: "ACCOUNT", name: "Login security notification", description: "Sent when an account signs in from a new device or network.", subject: "New sign-in to your SampBidX account", html: `<p>Hello {{user_name}},</p><p>Your SampBidX account just signed in from a device or network we have not seen before.</p><table style="font-size:14px;color:#334155"><tr><td style="padding:2px 12px 2px 0">When</td><td><b>{{sign_in_time}}</b></td></tr><tr><td style="padding:2px 12px 2px 0">Network</td><td><b>{{ip_address}}</b></td></tr><tr><td style="padding:2px 12px 2px 0">Device</td><td><b>{{device}}</b></td></tr></table><p>If this was you, there is nothing to do. <b>If not</b>, reset your password now.</p>${btn("{{reset_password_url}}", "Secure my account")}` },
-  { key: "BID_ASSIGNMENT", category: "BIDDING", name: "Bid assignment", description: "A bid was assigned to someone.", subject: "Bid {{bid_id}} assigned to you: {{bid_title}}", html: `<p>Hello {{user_name}},</p><p>{{assigned_by}} assigned bid <b>{{bid_id}}</b> ({{bid_title}}) for {{client_name}} to you.</p><p>Deadline: <b>{{deadline}}</b></p>${btn("{{link}}", "Open the bid")}` },
-  { key: "NEW_RFQ", category: "RFQ", name: "New RFQ received", description: "A new RFQ arrived.", subject: "New RFQ {{rfq_id}}: {{rfq_title}}", html: `<p>Hello {{user_name}},</p><p>A new RFQ <b>{{rfq_title}}</b> ({{rfq_id}}) arrived from {{client_name}}.</p><p>Deadline: <b>{{deadline}}</b></p>${btn("{{link}}", "Open the RFQ")}` },
-  { key: "RFQ_STATUS", category: "RFQ", name: "RFQ status update", description: "An RFQ changed status.", subject: "RFQ {{rfq_id}} is now {{rfq_status}}", html: `<p>Hello {{user_name}},</p><p>RFQ <b>{{rfq_title}}</b> ({{rfq_id}}) is now <b>{{rfq_status}}</b>.</p>${btn("{{link}}", "Open the RFQ")}` },
-  { key: "BID_SUBMITTED", category: "BIDDING", name: "Bid submission notification", description: "A bid was submitted to the client.", subject: "Bid {{bid_id}} submitted to {{client_name}}", html: `<p>Hello {{user_name}},</p><p>Bid <b>{{bid_id}}</b> ({{bid_title}}) was submitted to {{client_name}}.</p>${btn("{{link}}", "Open the bid")}` },
-  { key: "BID_DECISION", category: "BIDDING", name: "Bid approval / rejection", description: "An approver approved or rejected a bid.", subject: "Bid {{bid_id}} {{decision}}", html: `<p>Hello {{user_name}},</p><p>Bid <b>{{bid_id}}</b> ({{bid_title}}) was <b>{{decision}}</b>.</p><blockquote style="border-left:3px solid #f97316;margin:12px 0;padding:4px 12px;color:#475569">{{decision_note}}</blockquote>${btn("{{link}}", "Open the bid")}` },
-  { key: "DEADLINE_REMINDER", category: "BIDDING", name: "Deadline reminder", description: "A bid or RFQ deadline is close.", subject: "Reminder: {{bid_id}} is due {{deadline}}", html: `<p>Hello {{user_name}},</p><p>Bid <b>{{bid_id}}</b> ({{bid_title}}) is due on <b>{{deadline}}</b>.</p>${btn("{{link}}", "Open the bid")}` },
-  { key: "INTERNAL_NOTIFICATION", category: "INTERNAL", name: "Internal notification", description: "A message between workspaces.", subject: "{{sender_name}}: update from {{workspace_name}}", html: `<p>Hello {{user_name}},</p><p>{{message}}</p><p>— {{sender_name}}, {{workspace_name}}</p>` },
-  { key: "GENERAL", category: "GENERAL", name: "General business communication", description: "A plain business e-mail to start from.", subject: "Update from {{company_name}}", html: `<p>Dear {{user_name}},</p><p>{{message}}</p><p>Kind regards,<br>{{sender_name}}<br>{{company_name}}</p>` },
+  { key: "WELCOME", category: "ACCOUNT", name: "Welcome", description: "Sent when a new account is ready.", subject: "Welcome to {{company_name}} on SampBidX", look: look("rocket", "violet", "Welcome aboard", "Great to have you, {{user_name}}"), html: `${hello}<p>Your SampBidX account for <b>{{company_name}}</b> is ready. Your RFQs, bids and team are waiting for you.</p>${btn("{{login_url}}", "Sign in to SampBidX")}${note("If you have questions, reply to this e-mail.")}` },
+  { key: "REGISTRATION_RECEIVED", category: "ACCOUNT", name: "Account registration confirmation", description: "Sent when a request for a new organisation is verified and waits for approval.", subject: "We received your SampBidX request {{reference}}", look: look("hourglass", "blue", "Request received", "Thank you, we are on it"), html: `${hello}<p>Thank you for registering <b>{{company_name}}</b>.</p>${facts([["Organisation", "{{company_name}}"], ["Your reference", "{{reference}}"], ["Status", "Waiting for approval"]])}<p>We will e-mail you as soon as your organisation is ready. There is nothing to do until then.</p>` },
+  { key: "EMAIL_VERIFICATION", category: "ACCOUNT", name: "Email verification", description: "One-time code that confirms a new account's e-mail address.", subject: "{{verification_code}} is your SampBidX verification code", look: look("mailcheck", "teal", "Email verification", "Confirm your e-mail address"), html: `<p>Hello,</p><p>Enter this code to confirm your e-mail address and finish creating your SampBidX account.</p>${mailCode("{{verification_code}}")}${small("The code expires in {{expiry_minutes}} minutes. If you did not ask for it, ignore this e-mail.")}` },
+  { key: "OTP_LOGIN", category: "ACCOUNT", name: "Sign-in code (OTP)", description: "One-time code for signing in by e-mail.", subject: "{{verification_code}} is your SampBidX sign-in code", look: look("key", "indigo", "Sign-in code", "Here is your key"), html: `${hello}<p>Use this code to sign in to SampBidX.</p>${mailCode("{{verification_code}}")}${small("The code expires in {{expiry_minutes}} minutes. Nobody can sign in without it. If you did not ask for it, ignore this e-mail.")}` },
+  { key: "FORGOT_PASSWORD", category: "ACCOUNT", name: "Password reset", description: "Password reset link and code, sent when someone uses Forgot password.", subject: "Reset your SampBidX password", look: look("lock", "indigo", "Password reset", "Forgot your password?"), html: `${hello}<p>No problem. Press the button to choose a new password for your SampBidX account.</p>${btn("{{reset_password_url}}", "Reset my password")}<p>Or enter this code on the reset page:</p>${mailCode("{{verification_code}}")}${small("The link and the code work once and expire in {{expiry_minutes}} minutes. If you did not ask for this, ignore this e-mail: your password stays the same.")}` },
+  { key: "PASSWORD_CHANGED", category: "ACCOUNT", name: "Password reset confirmation", description: "Confirms that the password was changed.", subject: "Your SampBidX password was changed", look: look("shield", "green", "Security", "Your password was changed"), html: `${hello}<p>The password of your SampBidX account was changed on <b>{{sign_in_time}}</b>, and every signed-in device was signed out.</p>${btn("{{login_url}}", "Go to SampBidX")}${note("<b>Was this not you?</b> Reset your password straight away and contact your administrator.")}` },
+  { key: "INVITATION", category: "ACCOUNT", name: "Invitation code", description: "A code with which someone signs up by themselves.", subject: "{{inviter_name}} invited you to {{company_name}} on SampBidX", look: look("ticket", "violet", "You are invited", "Join {{company_name}}"), html: `<p>Hello,</p><p>{{inviter_name}} invited you to join <b>{{company_name}}</b> on SampBidX.</p>${mailCode(`<span style="font-size:24px;letter-spacing:2px">{{invitation_code}}</span>`, "Invitation code")}${btn("{{invitation_url}}", "Create my account")}${small("The invitation expires on {{expires_on}}.")}` },
+  { key: "ACCOUNT_ACTIVATED", category: "ACCOUNT", name: "Organisation approved", description: "Sent when a request for a new organisation is approved.", subject: "Your SampBidX account is ready", look: look("building", "green", "Approved", "{{company_name}} is ready to go"), html: `${hello}<p>Your SampBidX organisation account for <b>{{company_name}}</b> has been approved.</p>${note("{{message}}")}${btn("{{login_url}}", "Sign in")}` },
+  { key: "LOGIN_ALERT", category: "ACCOUNT", name: "Login security notification", description: "Sent when an account signs in from a new device or network.", subject: "New sign-in to your SampBidX account", look: look("alert", "amber", "Security check", "Was this you?"), html: `${hello}<p>Your SampBidX account just signed in from a device or network we have not seen before.</p>${facts([["When", "{{sign_in_time}}"], ["Network", "{{ip_address}}"], ["Device", "{{device}}"]])}<p>If this was you, there is nothing to do. <b>If not</b>, reset your password now.</p>${btn("{{reset_password_url}}", "Secure my account")}` },
+  { key: "INVITE_PRIMARY_ADMIN", category: "ACCOUNT", name: "New Super Admin invitation", description: "Sent to the first Super Admin when the Console Admin creates an organisation.", subject: "Set up {{company_name}} on {{app_name}}", look: look("crown", "orange", "Super Admin invitation", "Welcome to {{app_name}}, {{user_name}}"), html: invite("<p>An organisation account for <b>{{company_name}}</b> has been created, and you are its <b>Super Admin</b>. You run the organisation: its people, teams, permissions and settings.</p>", ["Open <b>People</b> to add your Super Admins, Admins and Members. Each of them gets an invitation like this one."]) },
+  { key: "INVITE_SUPER_ADMIN", category: "ACCOUNT", name: "Additional Super Admin invitation", description: "Sent when a further Super Admin is added.", subject: "You are a Super Admin of {{company_name}} on {{app_name}}", look: look("crown", "violet", "Super Admin invitation", "You are now a Super Admin"), html: invite("<p>{{inviter_name}} added you to <b>{{company_name}}</b> as a <b>Super Admin</b>. You can manage people, teams, permissions and settings for the whole organisation.</p>", ["Open <b>People</b> to see and manage everyone in the organisation."]) },
+  { key: "INVITE_ADMIN", category: "ACCOUNT", name: "Admin invitation", description: "Sent when an Admin is added.", subject: "You are an Admin of {{company_name}} on {{app_name}}", look: look("admin", "blue", "Admin invitation", "You are now an Admin"), html: invite("<p>{{inviter_name}} added you to <b>{{company_name}}</b> as an <b>Admin</b>. You look after the people and work your organisation entrusts to you.</p>", ["Your home page shows the work and people you are responsible for."]) },
+  { key: "INVITE_MEMBER", category: "ACCOUNT", name: "Member invitation", description: "Sent when a Member is added.", subject: "Your {{app_name}} account at {{company_name}}", look: look("member", "teal", "Member invitation", "Join your team at {{company_name}}"), html: invite("<p>{{inviter_name}} added you to <b>{{company_name}}</b> as a <b>Member</b>. Activate your account to start working with your team.</p>", ["Your home page shows the work assigned to you."]) },
+  { key: "INVITATION_RESENT", category: "ACCOUNT", name: "Invitation resent", description: "Sent when an administrator sends an invitation again. Earlier links stop working.", subject: "Your new invitation to {{company_name}} on {{app_name}}", look: look("resend", "violet", "Invitation", "Here is your new invitation"), html: invite("<p>This is a new activation link for your <b>{{role_name}}</b> account at <b>{{company_name}}</b>. Links from earlier e-mails no longer work.</p>", []) },
+  { key: "INVITATION_EXPIRED", category: "ACCOUNT", name: "Invitation expired", description: "Sent when an invitation was not used in time.", subject: "Your invitation to {{company_name}} has expired", look: look("hourglass", "amber", "Invitation expired", "Your invitation ran out of time"), html: `${hello}<p>The activation link for your <b>{{role_name}}</b> account at <b>{{company_name}}</b> was not used in time.</p>${facts([["Organisation", "{{company_name}}"], ["Role", "{{role_name}}"], ["Link was valid until", "{{expires_on}}"]])}${note("<b>Still want to join?</b> Ask {{support_contact}} to send the invitation again. You will get a new link by e-mail.")}${small("If you do not want to join, there is nothing to do.")}` },
+  { key: "ACCOUNT_ACTIVATION", category: "ACCOUNT", name: "Account activation", description: "Sent when someone who has not activated their account yet asks for a password.", subject: "Activate your {{app_name}} account", look: look("rocket", "orange", "Account activation", "One step left"), html: invite("<p>You asked for a password for your <b>{{role_name}}</b> account at <b>{{company_name}}</b>. The account is not active yet: use this link to activate it and choose your password. Earlier links no longer work.</p>", []) },
+  { key: "PASSWORD_SETUP", category: "ACCOUNT", name: "Password setup", description: "Sent when an administrator resets someone's password.", subject: "Choose a new password for {{app_name}}", look: look("lock", "indigo", "Password setup", "Choose a new password"), html: `${hello}<p>Your administrator reset the password of your {{app_name}} account at <b>{{company_name}}</b>. Your old password no longer works and all your devices were signed out.</p>${btn("{{activation_url}}", "Choose my password")}${facts([["Your sign-in e-mail", "{{user_email}}"], ["Link valid until", "{{expires_on}}"]])}${plainLink("{{activation_url}}")}${HELP}` },
+  { key: "ACCOUNT_READY", category: "ACCOUNT", name: "Account activated successfully", description: "Confirms that an account is active.", subject: "Your {{app_name}} account is active", look: look("done", "green", "All set", "Your account is active"), html: `${hello}<p>Your e-mail address is confirmed and your password is set. You can sign in to <b>{{company_name}}</b> now.</p>${btn("{{login_url}}", "Sign in")}${facts([["Organisation", "{{company_name}}"], ["Your role", "{{role_name}}"], ["Your sign-in e-mail", "{{user_email}}"]])}${small("If you did not do this, contact {{support_contact}} straight away.")}` },
+  { key: "ACCOUNT_SUSPENDED", category: "ACCOUNT", name: "Account suspended", description: "Sent when an account or an organisation is deactivated.", subject: "Your {{app_name}} account is suspended", look: look("pause", "red", "Account status", "Your account is suspended"), html: `${hello}<p>{{message}}</p>${note("You cannot sign in for now. <b>Your work and records are kept.</b>")}<p>If you think this is a mistake, contact {{support_contact}}.</p>` },
+  { key: "ACCOUNT_REACTIVATED", category: "ACCOUNT", name: "Account reactivated", description: "Sent when a suspended account or organisation is active again.", subject: "Your {{app_name}} account is active again", look: look("back", "green", "Account reactivated", "Welcome back, {{user_name}}"), html: `${hello}<p>{{message}}</p><p>Sign in with <b>{{user_email}}</b> and your existing password.</p>${btn("{{login_url}}", "Sign in")}${small("Forgotten your password? Use Forgot password on the sign-in page.")}` },
+  { key: "BID_ASSIGNMENT", category: "BIDDING", name: "Bid assignment", description: "A bid was assigned to someone.", subject: "Bid {{bid_id}} assigned to you: {{bid_title}}", look: look("task", "violet", "New assignment", "A bid is waiting for you"), html: `${hello}<p>{{assigned_by}} assigned a bid for <b>{{client_name}}</b> to you.</p>${facts([...BID_FACTS, ["Client", "{{client_name}}"], ["Deadline", "{{deadline}}"]])}${btn("{{link}}", "Open the bid")}` },
+  { key: "NEW_RFQ", category: "RFQ", name: "New RFQ received", description: "A new RFQ arrived.", subject: "New RFQ {{rfq_id}}: {{rfq_title}}", look: look("inbox", "blue", "New RFQ", "A new request has arrived"), html: `${hello}<p>A new RFQ arrived from <b>{{client_name}}</b>.</p>${facts([["RFQ", "{{rfq_id}}"], ["Project", "{{rfq_title}}"], ["Client", "{{client_name}}"], ["Deadline", "{{deadline}}"]])}${btn("{{link}}", "Open the RFQ")}` },
+  { key: "RFQ_STATUS", category: "RFQ", name: "RFQ status update", description: "An RFQ changed status.", subject: "RFQ {{rfq_id}} is now {{rfq_status}}", look: look("inbox", "teal", "RFQ update", "Your RFQ has moved on"), html: `${hello}<p>There is news about an RFQ you follow.</p>${facts([["RFQ", "{{rfq_id}}"], ["Project", "{{rfq_title}}"], ["Status now", "{{rfq_status}}"]])}${btn("{{link}}", "Open the RFQ")}` },
+  { key: "BID_SUBMITTED", category: "BIDDING", name: "Bid submission notification", description: "A bid was submitted to the client.", subject: "Bid {{bid_id}} submitted to {{client_name}}", look: look("send", "green", "Bid submitted", "The bid is on its way"), html: `${hello}<p>The bid was submitted to <b>{{client_name}}</b>.</p>${facts([...BID_FACTS, ["Client", "{{client_name}}"]])}${btn("{{link}}", "Open the bid")}` },
+  { key: "BID_DECISION", category: "BIDDING", name: "Bid approval / rejection", description: "An approver approved or rejected a bid.", subject: "Bid {{bid_id}} {{decision}}", look: look("gavel", "indigo", "Approval decision", "There is a decision on your bid"), html: `${hello}<p>An approver looked at your bid.</p>${facts([...BID_FACTS, ["Decision", "{{decision}}"]])}${note("{{decision_note}}")}${btn("{{link}}", "Open the bid")}` },
+  { key: "DEADLINE_REMINDER", category: "BIDDING", name: "Deadline reminder", description: "A bid or RFQ deadline is close.", subject: "Reminder: {{bid_id}} is due {{deadline}}", look: look("clock", "amber", "Deadline reminder", "The clock is ticking"), html: `${hello}<p>A bid you work on is due soon.</p>${facts([...BID_FACTS, ["Due", "{{deadline}}"]])}${btn("{{link}}", "Open the bid")}` },
+  { key: "INTERNAL_NOTIFICATION", category: "INTERNAL", name: "Internal notification", description: "A message between teams.", subject: "{{sender_name}}: update from {{workspace_name}}", look: look("chat", "violet", "Team update", "News from {{workspace_name}}"), html: `${hello}${note("{{message}}")}<p><b>{{sender_name}}</b><br>{{workspace_name}}</p>` },
+  { key: "GENERAL", category: "GENERAL", name: "General business communication", description: "A plain business e-mail to start from.", subject: "Update from {{company_name}}", html: `<p>Dear {{user_name}},</p><p>{{message}}</p><p>Kind regards,<br><b>{{sender_name}}</b><br>{{company_name}}</p>` },
 ];
+
+/** The filled title of a header. When a value is missing, `otherwise` is shown. */
+export function mailTitle(look: MailLook, vars: Record<string, string | number | null | undefined>, otherwise = look.eyebrow): string {
+  const r = renderMailTemplate(look.title, "", vars);
+  return r.missing.length || r.unknown.length ? otherwise : r.subject;
+}
+/** First words of the message, shown by the inbox next to the subject. */
+export const mailPreheader = (text: string) => text.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 140);
 export const ACCOUNT_TEMPLATE_KEYS = DEFAULT_MAIL_TEMPLATES.filter((t) => t.category === "ACCOUNT").map((t) => t.key);
 export const defaultMailTemplate = (key: string) => DEFAULT_MAIL_TEMPLATES.find((t) => t.key === key);
-
-/** Branded frame around a template body, used for account and notification e-mails. */
-export function mailLayout(bodyHtml: string, o: { brand?: string; footer?: string } = {}): string {
-  const brand = escapeHtml(o.brand || "SampBidX");
-  const footer = o.footer ? escapeHtml(o.footer) : "You received this e-mail because of your SampBidX account.";
-  return `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0" style="padding:28px 12px"><tr><td align="center">
-<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:18px;overflow:hidden">
-<tr><td style="background:linear-gradient(135deg,#fbbf24,#f97316,#e11d48);padding:20px 28px;color:#ffffff;font-size:20px;font-weight:800;letter-spacing:.3px">${brand}</td></tr>
-<tr><td style="padding:28px;color:#0f172a;font-size:15px;line-height:1.6">${bodyHtml}</td></tr>
-<tr><td style="padding:16px 28px;background:#f8fafc;color:#94a3b8;font-size:12px">${footer}</td></tr>
-</table></td></tr></table></body></html>`;
-}
 
 // ------------------------------------------------------------------ addresses
 

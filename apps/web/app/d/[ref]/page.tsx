@@ -12,7 +12,7 @@ export default function Verify({ params }: { params: Promise<{ ref: string }> })
   const { ref } = use(params);
   const { data, error } = useApi<V>(`/public/documents/${encodeURIComponent(ref)}`, { shouldRetryOnError: false });
   return (
-    <div className="ws-exec mode-light grid min-h-screen place-items-center bg-[var(--bg)] p-6 text-[var(--ink)]">
+    <div className="ws-public mode-light grid min-h-screen place-items-center bg-[var(--bg)] p-6 text-[var(--ink)]">
       <div className="card w-full max-w-md p-8 text-center">
         {error && <Empty title="Document not found" text="This reference does not match any document issued through SampBidX." />}
         {!data && !error && <Skeleton className="h-40" />}

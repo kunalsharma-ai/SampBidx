@@ -30,7 +30,7 @@
   --ring: rgba(251, 191, 36, 0.45);
   color-scheme: dark;
 }
-.ws-super {
+.ws-app {
   --font: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui;
   --bg: #f7f7fc; --bg-2: #eef0ff; --surface: rgba(255, 255, 255, 0.78); --surface-2: #f3f4fb; --surface-solid: #ffffff;
   --text: #13132b; --muted: #5d6185; --border: rgba(76, 81, 191, 0.12);
@@ -41,18 +41,7 @@
   --ring: rgba(109, 74, 255, 0.35);
   color-scheme: light;
 }
-.ws-manager {
-  --font: "IBM Plex Sans", ui-sans-serif, system-ui;
-  --bg: #eef2f4; --bg-2: #e3e9ec; --surface: #ffffff; --surface-2: #f5f8f9; --surface-solid: #ffffff;
-  --text: #0c1f24; --muted: #51666c; --border: #d5dee1;
-  --accent: #0f766e; --accent-2: #0ea5a4; --accent-3: #f59e0b; --accent-ink: #ffffff;
-  --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
-  --radius: 10px; --radius-sm: 6px;
-  --shadow: 0 1px 2px rgba(12, 31, 36, 0.06), 0 8px 20px -12px rgba(12, 31, 36, 0.18);
-  --ring: rgba(15, 118, 110, 0.35);
-  color-scheme: light;
-}
-.ws-exec {
+.ws-public {
   --font: "Nunito Variable", ui-sans-serif, system-ui;
   --bg: #fff8f1; --bg-2: #ffeede; --surface: #ffffff; --surface-2: #fff4ea; --surface-solid: #ffffff;
   --text: #2a1a12; --muted: #7a6152; --border: #f3dfcf;
@@ -81,7 +70,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
 
 /* Surfaces */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
-.ws-console .card, .ws-super .card, .ws-auth .card { backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+.ws-console .card, .ws-app .card, .ws-auth .card { backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
 .muted { color: var(--muted); }
 .accent-text { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
@@ -95,8 +84,8 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
 .neon-edge { position: relative; }
 .neon-edge::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, rgba(251,191,36,0.55), rgba(34,211,238,0.15) 40%, rgba(225,29,72,0.45)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
 
-/* Super: gradient mesh */
-.super-bg { background:
+/* Application: gradient mesh */
+.app-bg { background:
   radial-gradient(900px 520px at 0% 0%, rgba(255, 92, 138, 0.16), transparent 60%),
   radial-gradient(900px 600px at 100% 0%, rgba(109, 74, 255, 0.18), transparent 60%),
   radial-gradient(900px 600px at 50% 110%, rgba(18, 181, 203, 0.14), transparent 60%),
@@ -104,15 +93,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
 .blob { position: absolute; border-radius: 9999px; filter: blur(40px); opacity: 0.55; animation: blob 18s ease-in-out infinite; }
 @keyframes blob { 0%,100% { transform: translate(0,0) scale(1); } 33% { transform: translate(30px,-20px) scale(1.08); } 66% { transform: translate(-20px,25px) scale(0.95); } }
 
-/* Manager: structured stripes */
-.manager-bg { background: linear-gradient(180deg, #e7eef0 0, var(--bg) 220px); }
-.manager-rule { background-image: repeating-linear-gradient(90deg, transparent 0 79px, rgba(15,118,110,0.05) 79px 80px); }
 
-/* Executive: warm confetti dots */
-.exec-bg { background:
-  radial-gradient(circle at 12% 18%, rgba(255,159,28,0.18) 0 2px, transparent 3px) 0 0/38px 38px,
-  radial-gradient(700px 400px at 100% 0%, rgba(240,83,58,0.12), transparent 60%),
-  var(--bg); }
 
 /* Motion helpers */
 @keyframes shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
@@ -159,18 +140,12 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
    flipped mode swaps the surface variables. Palettes and custom themes
    are applied as inline CSS variables by lib/appearance.ts.
 ------------------------------------------------------------------ */
-.ws-super.mode-dark {
+.ws-app.mode-dark {
   --bg: #0f0d22; --bg-2: #171434; --surface: rgba(30, 27, 62, 0.72); --surface-2: #231f47; --surface-solid: #1a1739;
   --text: #f1f0ff; --muted: #a8a6d0; --border: rgba(167, 155, 255, 0.16);
   --shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.7); color-scheme: dark;
 }
-.ws-manager.mode-dark {
-  --bg: #0a1416; --bg-2: #0f1d20; --surface: #12221f; --surface-2: #172b2b; --surface-solid: #12221f;
-  --text: #e3f1ef; --muted: #8fb0ab; --border: #22393a; --accent: #2dd4bf; --accent-ink: #062521;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 20px -12px rgba(0, 0, 0, 0.6); color-scheme: dark;
-}
-.ws-manager.mode-dark.manager-bg { background: linear-gradient(180deg, #0d1b1d 0, var(--bg) 220px); }
-.ws-exec.mode-dark {
+.ws-public.mode-dark {
   --bg: #1a1210; --bg-2: #241815; --surface: #261a16; --surface-2: #31221d; --surface-solid: #261a16;
   --text: #fbeee6; --muted: #c4a797; --border: #3d2a23; --accent: #ff7a5c;
   --shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.8); color-scheme: dark;
@@ -182,9 +157,9 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 }
 .ws-console.mode-light .console-grid { opacity: 0.5; }
 .ws-console.mode-light .inp { background: #ffffff; }
-/* Hard-coded light surfaces in light-first workspaces follow the dark surface */
-:is(.ws-super, .ws-manager, .ws-exec).mode-dark :is(.bg-white, .bg-slate-50, .bg-slate-100) { background-color: var(--surface-solid) !important; }
-:is(.ws-super, .ws-manager, .ws-exec).mode-dark :is(.text-slate-900, .text-slate-600) { color: var(--text) !important; }
+/* Hard-coded light surfaces in light-first areas follow the dark surface */
+:is(.ws-app, .ws-public).mode-dark :is(.bg-white, .bg-slate-50, .bg-slate-100) { background-color: var(--surface-solid) !important; }
+:is(.ws-app, .ws-public).mode-dark :is(.text-slate-900, .text-slate-600) { color: var(--text) !important; }
 /* Hard-coded light text on the Console's own panels follows the light surface */
 .ws-console.mode-light main :is(.text-white, .text-slate-300) { color: var(--text) !important; }
 .ws-console.mode-light main :is(.text-slate-400, .text-slate-500) { color: var(--muted) !important; }

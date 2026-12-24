@@ -1,20 +1,19 @@
 "use client";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Activity, ArrowUpRight, Building2, CalendarClock, Cpu, Database, Layers3, Server, Users } from "lucide-react";
+import { Activity, ArrowUpRight, Building2, Cpu, Database, Layers3, Server, Users } from "lucide-react";
 import { AnimatedNumber, Badge, Item, Skeleton, Stagger } from "@/components/ui";
 import { AreaTrend, Donut, HBars, IsoBars } from "@/components/charts";
 import { useApi, useMe } from "@/lib/hooks";
-import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
+import { ExpiringSoon } from "@/components/features/subscription/Console";
+import { fmtMoney, timeAgo } from "@/lib/format";
 
 type Overview = {
-  clients: { total: number; active: number; trial: number; inactive: number; suspended: number; expired: number };
-  workspaces: { super: number; manager: number; executive: number };
-  users: { total: number; superAdmins: number };
+  clients: { total: number; active: number; trial: number; inactive: number; suspended: number; expired: number; archived: number };
+  users: { total: number; active: number; capacity: number };
   activity: { bids: number; rfqs: number; logins24h: number };
   planDistribution: { planId: string | null; name: string; clients: number }[];
   mrr: Record<string, string>;
-  upcomingRenewals: { id: string; name: string; validUntil: string; plan: string | null }[];
   featureUtilization: { key: string; name: string; enabled: boolean; locked: boolean; implemented: boolean; clients: number }[];
   growth: { month: string; clients: number }[];
   storage: { tracked: boolean; note: string };
@@ -63,9 +62,9 @@ export default function ConsoleHome() {
       ) : (
         <>
           <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat i={0} label="Clients" value={o.clients.total} icon={<Building2 className="size-5" />} href="/console/clients" sub={<>{o.clients.active} active · {o.clients.trial} trial · {o.clients.suspended} suspended</>} />
-            <Stat i={1} label="Workspaces" value={o.workspaces.super + o.workspaces.manager + o.workspaces.executive} icon={<Layers3 className="size-5" />} sub={<>{o.workspaces.super} super · {o.workspaces.manager} manager · {o.workspaces.executive} executive</>} />
-            <Stat i={2} label="Users" value={o.users.total} icon={<Users className="size-5" />} sub={<>{o.users.superAdmins} super admins · {o.activity.logins24h} sign-ins today</>} />
+            <Stat i={0} label="Clients" value={o.clients.total} icon={<Building2 className="size-5" />} href="/console/clients" sub={<>{o.clients.active} active · {o.clients.trial} trial · {o.clients.suspended} suspended · {o.clients.archived} archived</>} />
+            <Stat i={1} label="Active users" value={o.users.active} icon={<Users className="size-5" />} sub={<>{o.users.total} accounts in all · {o.activity.logins24h} sign-ins today</>} />
+            <Stat i={2} label="User capacity sold" value={o.users.capacity} icon={<Layers3 className="size-5" />} sub={<>{o.users.capacity ? Math.round((o.users.active / o.users.capacity) * 100) : 0}% in use</>} />
             <Item>
               <div className="card neon-edge relative h-full overflow-hidden p-5">
                 <div className="absolute -right-6 -top-6 size-28 rounded-full bg-emerald-400 opacity-20 blur-2xl" />
@@ -95,17 +94,12 @@ export default function ConsoleHome() {
             </section>
           </div>
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-3">
-            <section className="card p-6 xl:col-span-2">
+          <ExpiringSoon className="mt-6" />
+
+          <div className="mt-6">
+            <section className="card p-6">
               <h2 className="mb-2 font-bold">Client growth</h2>
               <AreaTrend series={[o.growth.map((g) => g.clients)]} labels={o.growth.map((g) => new Date(g.month + "-01").toLocaleDateString(undefined, { month: "short" }))} names={["Clients"]} colors={["#fbbf24"]} />
-            </section>
-            <section className="card p-6">
-              <h2 className="mb-4 flex items-center gap-2 font-bold"><CalendarClock className="size-4 text-amber-300" />Renewals in 30 days</h2>
-              <ul className="space-y-3">
-                {o.upcomingRenewals.map((r) => <li key={r.id}><Link href={`/console/clients/${r.id}`} className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 hover:bg-white/5"><span className="truncate font-semibold">{r.name}</span><span className="text-xs muted">{fmtDate(r.validUntil)}</span></Link></li>)}
-                {!o.upcomingRenewals.length && <li className="text-sm muted">No renewals due in the next 30 days.</li>}
-              </ul>
             </section>
           </div>
 

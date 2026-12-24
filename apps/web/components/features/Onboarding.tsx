@@ -126,7 +126,7 @@ export function NewOnboarding({ base, kind }: { base: string; kind: OnboardingKi
   const router = useRouter();
   const toast = useToast();
   const { data: me } = useMe();
-  if (me && !canUse(me, featureOf(kind), "edit")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="Your workspace cannot create onboarding records." />;
+  if (me && !canUse(me, featureOf(kind), "edit")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="You cannot create onboarding records." />;
   return (
     <div className="space-y-5">
       <PageHeader title={kind === "CLIENT" ? "New client onboarding" : "New vendor onboarding"} subtitle="Save a draft at any time. Submitting runs validation and duplicate checks, then sends the record for review." info={<Link className="text-sm underline" href={`${base}/onboarding`}>All records</Link>} />
@@ -158,7 +158,7 @@ export function EditDraft({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
-// --------------------------------------------------------------- Super: shareable link, embed and its own API
+// --------------------------------------------------------------- Super Admin: shareable link, embed and its own API
 
 interface FormCfg { kind: OnboardingKind; enabled: boolean; url: string; embed: string; apiUrl: string; hasSecret: boolean; mapping: Record<string, string> }
 export function OwnFormCard({ kind }: { kind: OnboardingKind }) {

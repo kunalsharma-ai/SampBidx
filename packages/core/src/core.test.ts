@@ -75,7 +75,7 @@ describe("multi-country setup", () => {
 
 describe("feature inheritance engine", () => {
   const cat = () => systemCatalog();
-  it("super workspace gets only allocated features", () => {
+  it("a Super Admin gets only allocated features", () => {
     const a = effectiveAccess(cat(), ["dashboard", "rfqs", "bids", "clients"], null);
     expect(a.bids.level).toBe("full");
     expect(a.approvals.level).toBe("none");
@@ -83,26 +83,26 @@ describe("feature inheritance engine", () => {
   });
   it("lower levels never exceed grants or the plan", () => {
     const grants = { rfqs: { level: "edit", visibility: "visible" }, bids: { level: "full", visibility: "visible" }, approvals: { level: "full", visibility: "visible" } } as const;
-    const a = effectiveAccess(cat(), ["rfqs", "bids"], { level: "executive", grants: { ...grants } });
+    const a = effectiveAccess(cat(), ["rfqs", "bids"], { level: "member", grants: { ...grants } });
     expect(a.rfqs.level).toBe("edit");
     expect(a.bids.level).toBe("full");
     expect(a.approvals.level).toBe("none"); // not in plan, and not an executive feature
   });
   it("switching off at console removes access below immediately", () => {
     const c = cat().map((x) => (x.key === "rfqs" ? { ...x, enabled: false } : x));
-    const a = effectiveAccess(c, ["rfqs", "bids"], { level: "manager", grants: { rfqs: { level: "full", visibility: "visible" }, bids: { level: "full", visibility: "visible" } } });
+    const a = effectiveAccess(c, ["rfqs", "bids"], { level: "admin", grants: { rfqs: { level: "full", visibility: "visible" }, bids: { level: "full", visibility: "visible" } } });
     expect(a.rfqs.level).toBe("none");
     expect(a.bids.level).toBe("none"); // depends on rfqs
     expect(a.bids.reason).toMatch(/Needs/);
   });
   it("locks show the feature but block it", () => {
-    const a = effectiveAccess(cat(), ["rfqs"], { level: "executive", grants: { rfqs: { level: "edit", visibility: "locked" } } });
+    const a = effectiveAccess(cat(), ["rfqs"], { level: "member", grants: { rfqs: { level: "edit", visibility: "locked" } } });
     expect(a.rfqs).toMatchObject({ level: "none", state: "locked" });
     const c = cat().map((x) => (x.key === "rfqs" ? { ...x, locked: true } : x));
     expect(effectiveAccess(c, ["rfqs"], null).rfqs.state).toBe("locked");
   });
   it("validates grants against plan, level and max access", () => {
-    const r = validateGrants(cat(), ["rfqs", "bids", "users", "dashboard"], "executive", {
+    const r = validateGrants(cat(), ["rfqs", "bids", "users", "dashboard"], "member", {
       rfqs: { level: "full", visibility: "visible" },
       users: { level: "full", visibility: "visible" },
       approvals: { level: "view", visibility: "visible" },
@@ -114,9 +114,9 @@ describe("feature inheritance engine", () => {
     expect(r.problems.join("|")).toMatch(/at most "view"/);
   });
   it("default grants stay inside the plan", () => {
-    const g = defaultGrants(cat(), ["dashboard", "rfqs", "bids"], "executive");
+    const g = defaultGrants(cat(), ["dashboard", "rfqs", "bids"], "member");
     expect(Object.keys(g).sort()).toEqual(["bids", "dashboard", "rfqs"]);
-    expect(validateGrants(cat(), ["dashboard", "rfqs", "bids"], "executive", g).ok).toBe(true);
+    expect(validateGrants(cat(), ["dashboard", "rfqs", "bids"], "member", g).ok).toBe(true);
   });
 });
 

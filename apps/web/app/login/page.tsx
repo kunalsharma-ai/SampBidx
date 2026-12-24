@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { WorkspaceLogin } from "@/components/auth/WorkspaceLogin";
+import { AppLogin } from "@/components/auth/AppLogin";
 
 export const metadata = { title: "Sign in" };
 
-/** One sign-in address for Super Workspace, Bid Manager and Bid Executive. The server decides the workspace. */
+/** One sign-in address for Super Admins, Admins and Members. The server decides what each person can do. */
 export default function Login() {
-  return <Suspense><WorkspaceLogin /></Suspense>;
+  return <Suspense><AppLogin /></Suspense>;
 }

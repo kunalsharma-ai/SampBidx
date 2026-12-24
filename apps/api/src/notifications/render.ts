@@ -1,7 +1,7 @@
 /** English text for notification emails. The web app renders in-app notifications in each user's language. */
 const T: Record<string, string> = {
   "rfq.received": "New RFQ {ref}: {title}",
-  "account.signup": "New Super Workspace request {ref} from {company}",
+  "account.signup": "New organisation request {ref} from {company}",
   "account.joined": "{name} joined {workspace} with an invitation",
   "escalation.rule": "Escalation ({rule}): {ref} {title} needs attention ({hours} h)",
   "rfq.assigned": "RFQ {ref} was assigned to you",
@@ -26,6 +26,8 @@ const T: Record<string, string> = {
   "project.update": "SAMPTREK update for {name}: {status}",
   "payment.update": "Payment update for {name}: {status}",
   "announcement": "{title}",
+  "subscription.notice": "{title}",
+  "subscription.asked": "{name} asks you to renew the subscription",
   "procurement.vendor_update": "{ref}: {what}",
   "ratecard.expiring": "Rate card {name} expires on {date}",
   "report.ready": "Report {name} ({format}) is ready to download",

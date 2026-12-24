@@ -69,7 +69,7 @@ export class OnboardingController {
     const b = parse(z.object({ kind: kindSchema, data: z.record(z.string(), z.unknown()), documents: docsSchema, submit: z.boolean().default(false) }), body);
     this.need(u, b.kind, "edit");
     await this.files.ownIds(u, "onboarding", Object.values(b.documents ?? {}).flat());
-    const r = await this.svc.create(u.tenantId as string, b.kind, { data: b.data, documents: b.documents, submit: b.submit, source: "INTERNAL", createdById: u.id, assigneeId: u.level === "executive" ? u.id : null });
+    const r = await this.svc.create(u.tenantId as string, b.kind, { data: b.data, documents: b.documents, submit: b.submit, source: "INTERNAL", createdById: u.id, assigneeId: u.level === "member" ? u.id : null });
     await this.audit.log(u, b.submit ? "onboarding.submitted" : "onboarding.draft_saved", { entityType: "OnboardingSubmission", entityId: r.submission.id, details: { kind: b.kind, ref: r.submission.ref } });
     return { id: r.submission.id, ref: r.submission.ref, status: r.submission.status, duplicates: r.duplicates };
   }
@@ -91,7 +91,7 @@ export class OnboardingController {
     return { id, ref: r.submission.ref, status: r.submission.status, duplicates: r.duplicates };
   }
 
-  // ----- Shareable link and API intake configuration (Super Workspace only)
+  // ----- Shareable link and API intake configuration (Super Admin only)
   @SuperOnly()
   @Get("forms")
   async forms(@CurrentUser() u: AuthUser) {
