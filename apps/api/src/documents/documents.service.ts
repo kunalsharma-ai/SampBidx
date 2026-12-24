@@ -1,4 +1,4 @@
-import { closedTenantIds, organisationProblem } from "../common/organisation";
+import { closedProblem, closedTenantIds } from "../common/organisation";
 import { recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -11,6 +11,7 @@ import {
   resolveSignature, termsCategoriesFor, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { SubscriptionAccess } from "../subscription/access";
 import { CatalogService } from "../common/catalog.service";
 import { can, type AuthUser } from "../common/context";
 import { nextRef } from "../common/counters";
@@ -31,7 +32,7 @@ export interface SendJob { bidId: string; to: string[]; cc: string[]; bcc: strin
 export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Scheduler");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService, private subscription: SubscriptionAccess) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -43,7 +44,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   async actingUser(userId: string): Promise<AuthUser | null> {
     const u = await this.prisma.user.findUnique({ where: { id: userId }, include: { tenant: { include: { plan: true } }, workspace: true } });
     if (!u || u.status !== "ACTIVE" || !u.tenant || u.isPlatform) return null;
-    if (organisationProblem(u.tenant)) return null;
+    if (closedProblem(u.tenant.status) || (await this.subscription.locked(u.tenant))) return null;
     return this.catalog.principal(u, { id: "background", stage: "FULL" });
   }
 

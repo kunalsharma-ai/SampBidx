@@ -2613,3 +2613,36 @@ model FollowUpTask {
   @@index([rfqId])
   @@index([bidId])
 }
+
+// ------------------------------------------------------------------ subscription end (Console rules and automation)
+
+/// Where a client stands in its current subscription period, and the Console Admin's own rules for it.
+/// The dates themselves stay on Tenant (validUntil, trialEndsAt). Access is always worked out from the server clock;
+/// this row records what was last announced.
+model SubscriptionState {
+  tenantId  String    @id
+  /// The end date this row speaks about. A different date on the Tenant starts a new period.
+  endsAt    DateTime?
+  /// NONE, ACTIVE, EXPIRING, GRACE or LOCKED
+  phase     String    @default("NONE")
+  /// Lock date set by hand for this period (Unlock or Lock now). Null: end date plus grace days.
+  lockAt    DateTime?
+  renewedAt DateTime?
+  /// This client's own rules on top of the Console defaults
+  overrides Json      @default("{}")
+  updatedAt DateTime  @updatedAt
+}
+
+/// One row per notice and period, so nothing is ever announced twice.
+model SubscriptionNotice {
+  id       String   @id @default(uuid())
+  tenantId String
+  endsAt   DateTime
+  /// REMIND_<days>, EXPIRED, LOCKED (or LOCKED@<date> after a lock date set by hand), RENEWED
+  stage    String
+  /// How many e-mails and in-app notifications went out
+  detail   Json     @default("{}")
+  at       DateTime @default(now())
+
+  @@unique([tenantId, endsAt, stage])
+}

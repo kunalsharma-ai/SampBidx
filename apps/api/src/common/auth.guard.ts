@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { AccessLevel } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
@@ -6,15 +6,16 @@ import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
 import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
 import { consoleIpAllowed } from "./console-access";
-import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY } from "./decorators";
+import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
 import { can, clientIp } from "./context";
-import { organisationProblem } from "./organisation";
+import { closedProblem } from "./organisation";
+import { SubscriptionAccess } from "../subscription/access";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private prisma: PrismaService, private reflector: Reflector, private catalog: CatalogService) {}
+  constructor(private prisma: PrismaService, private reflector: Reflector, private catalog: CatalogService, private subscription: SubscriptionAccess) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest();
@@ -45,8 +46,13 @@ export class AuthGuard implements CanActivate {
 
     if (!u.isPlatform) {
       if (!u.tenant) throw new UnauthorizedException("This account belongs to no organisation");
-      const problem = organisationProblem(u.tenant, now);
+      const problem = closedProblem(u.tenant.status);
       if (problem) throw new UnauthorizedException(problem);
+      // After the grace period the workspaces lock: closed, or read-only when the Console Admin chose that.
+      const locked = meta<boolean>(WHEN_LOCKED) ? null : await this.subscription.locked(u.tenant, now);
+      if (locked && (locked.lockMode === "FULL" || MUTATING.has(req.method))) {
+        throw new HttpException({ message: locked.lockMode === "FULL" ? "Your organisation's subscription has expired. Contact your administrator." : "Your organisation's subscription has expired, so nothing can be changed until it is renewed.", subscription: { phase: "LOCKED", lockMode: locked.lockMode } }, HttpStatus.PAYMENT_REQUIRED);
+      }
     }
     // Role, access and subscription are read again on every request, so a change applies to the very next one.
     const user = await this.catalog.principal(u, session);

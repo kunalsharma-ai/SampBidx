@@ -26,6 +26,8 @@ const T: Record<string, string> = {
   "project.update": "SAMPTREK update for {name}: {status}",
   "payment.update": "Payment update for {name}: {status}",
   "announcement": "{title}",
+  "subscription.notice": "{title}",
+  "subscription.asked": "{name} asks you to renew the subscription",
   "procurement.vendor_update": "{ref}: {what}",
   "ratecard.expiring": "Rate card {name} expires on {date}",
   "report.ready": "Report {name} ({format}) is ready to download",

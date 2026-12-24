@@ -13,6 +13,7 @@ import { ActivationService } from "../auth/activation.service";
 import { rateLimit } from "../common/ratelimit";
 import { isClosed, seats } from "../common/organisation";
 import { OrganisationLifecycle } from "./organisations.service";
+import { SubscriptionService } from "../subscription/subscription.service";
 
 const keySchema = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,40}$/, "Use 2-40 lowercase letters, numbers or underscores, starting with a letter");
 const limitsSchema = z.object({
@@ -25,7 +26,7 @@ const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL:
 @Platform()
 @Controller("console")
 export class ConsoleController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService) {}
 
   // ================= Global dashboard =================
   @Get("overview")
@@ -406,6 +407,8 @@ export class ConsoleController {
     if (closedBefore !== closedNow && t.primaryAdminId) await this.activation.tellStatus(t.primaryAdminId, !closedNow, "organisation");
     const action = b.status && b.status !== before.status ? `platform.client_${b.status.toLowerCase()}` : b.planId && b.planId !== before.planId ? "platform.client_plan_changed" : b.validUntil ? "platform.client_extended" : "platform.client_updated";
     await this.audit.log(u, action, { tenantId: id, entityType: "tenant", entityId: id, details: { reason, changes: data, before: { status: before.status, plan: before.plan?.name, validUntil: before.validUntil, limits: this.catalog.limits(before), features: this.catalog.allocation(before) } } });
+    // A new date or status opens or locks the workspaces, and tells the client, straight away.
+    if (b.validUntil !== undefined || b.trialEndsAt !== undefined || b.status) await this.subscriptions.process(id);
     return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t) };
   }
 

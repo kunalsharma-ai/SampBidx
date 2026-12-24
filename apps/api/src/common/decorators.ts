@@ -19,6 +19,10 @@ export const RequireFeature = (key: string, level: AccessLevel = "view") => SetM
 /** Allow a session that is still in a restricted stage (e.g. must change password). */
 export const AllowStages = (...stages: string[]) => SetMetadata(ALLOW_STAGES, stages);
 
+export const WHEN_LOCKED = "sbx:when-locked";
+/** Still works after the client's subscription ended and its workspaces locked (account, renewal, support). */
+export const AllowWhenLocked = () => SetMetadata(WHEN_LOCKED, true);
+
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().user);
 
 /** Public endpoint called by another server and authenticated by a request signature, not a browser cookie. Exempt from the browser CSRF header. */
