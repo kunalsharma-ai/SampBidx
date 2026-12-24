@@ -7,7 +7,8 @@ import { Badge, Button, Empty, Field, Input, PageHeader, Select, Tabs, Toggle, u
 import { post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
-import { routeFor, useRealtime } from "@/lib/realtime";
+import { useRealtime } from "@/lib/realtime";
+import { routeFor } from "@/lib/routing";
 import { fmtDateTime, cx } from "@/lib/format";
 import type { Note } from "@/components/shells/HeaderTools";
 

@@ -6,18 +6,21 @@ import { AnimatePresence, motion } from "motion/react";
 import { Command, Lock, LogOut, Search, UserCircle2 } from "lucide-react";
 import { useMe } from "@/lib/hooks";
 import { post } from "@/lib/api";
+import { useRealtime } from "@/lib/realtime";
 import { homeFor, loginFor } from "@/lib/routing";
 import type { Level, Me } from "@/lib/types";
 import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
 
-export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean; badge?: "onboarding" }
+export interface NavItem { href: string; label: string; memberLabel?: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean; badge?: "onboarding" }
 
 /** Loads the signed-in user and sends them to the right place if they do not belong here. */
 export function useGuard(expected: Level | Level[]) {
   const router = useRouter();
-  const { data: me, error, isLoading } = useMe();
+  const { data: me, error, isLoading, mutate } = useMe();
+  // Role, team or access changed: the menu and the buttons follow without a new sign-in.
+  useRealtime("access", () => { mutate(); });
   const allowed = Array.isArray(expected) ? expected : [expected];
   useEffect(() => {
     if (isLoading) return;
@@ -41,8 +44,10 @@ export function useGuard(expected: Level | Level[]) {
 export function useNav(me: Me | undefined, items: NavItem[]) {
   const t = useT();
   return useMemo(() => items
+    .filter((i) => !i.superOnly || me?.level === "super")
     .map((i) => {
-      const label = i.label.includes(".") ? t(i.label) : i.label;
+      const name = (me?.level === "member" && i.memberLabel) || i.label;
+      const label = name.includes(".") ? t(name) : name;
       const section = i.section?.includes(".") ? t(i.section) : i.section;
       if (!i.feature || !me || me.level === "console") return { ...i, label, section, state: "active" as const };
       const keys = Array.isArray(i.feature) ? i.feature : [i.feature];

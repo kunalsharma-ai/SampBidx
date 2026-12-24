@@ -8,7 +8,8 @@ import { del, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { fileUrl, fmtSize } from "@/lib/upload";
-import { base, KIND_LABEL, MESSAGE_STATUS, MessageStatus, newKey, SCOPE_LABEL, type MailLevel, type Message } from "./common";
+import { KIND_LABEL, MESSAGE_STATUS, MessageStatus, newKey, SCOPE_LABEL, type MailLevel, type Message } from "./common";
+import { APP } from "@/lib/routing";
 
 interface ListResp { rows: Message[]; total: number; page: number; pages: number; folders: Record<string, number> }
 const FOLDERS = [
@@ -62,7 +63,7 @@ export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel
               <thead>
                 {mode === "logs"
                   ? <tr><th>When</th><th>Status</th><th>Type</th><th>To</th><th>Connection</th><th>Attempts</th><th>Server response / error</th></tr>
-                  : <tr><th>Status</th><th>To</th><th>Subject</th>{level !== "executive" && <th>Sender</th>}<th>Type</th><th>When</th></tr>}
+                  : <tr><th>Status</th><th>To</th><th>Subject</th>{level !== "member" && <th>Sender</th>}<th>Type</th><th>When</th></tr>}
               </thead>
               <tbody>
                 {rows.map((m, i) => (
@@ -82,7 +83,7 @@ export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel
                         <td><MessageStatus s={m.status} /></td>
                         <td className="max-w-52 truncate" data-no-translate>{m.to.join(", ") || "—"}</td>
                         <td className="max-w-72"><div className="flex items-center gap-1.5 truncate font-semibold" data-no-translate>{m.attachmentIds.length > 0 && <Paperclip className="size-3.5 shrink-0 muted" />}{m.subject || "(no subject)"}</div>{m.status === "SCHEDULED" && m.scheduledAt && <div className="text-xs text-(--accent)">Goes out {fmtDateTime(m.scheduledAt)}</div>}{m.status === "RETRYING" && m.nextAttemptAt && <div className="text-xs text-(--warn)">Next try {timeAgo(m.nextAttemptAt)}</div>}</td>
-                        {level !== "executive" && <td className="whitespace-nowrap text-xs" data-no-translate>{m.senderName ?? "—"}</td>}
+                        {level !== "member" && <td className="whitespace-nowrap text-xs" data-no-translate>{m.senderName ?? "—"}</td>}
                         <td className="text-xs muted">{KIND_LABEL[m.kind] ?? m.kind}</td>
                         <td className="whitespace-nowrap text-xs muted">{fmtDateTime(m.sentAt ?? m.createdAt)}</td>
                       </>
@@ -119,7 +120,7 @@ function MessageDrawer({ id, level, canSend, onClose, onChanged }: { id: string 
     setBusy(k);
     try { await fn(); toast({ tone: "ok", text: ok }); mutate(); onChanged(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); }
   };
-  const compose = (draft: string) => router.push(`${base(level)}/email/compose?draft=${draft}`);
+  const compose = (draft: string) => router.push(`${APP}/email/compose?draft=${draft}`);
   const secret = m?.secret || m?.kind === "ACCOUNT";
   return (
     <Modal wide open={!!id} onClose={onClose} title={m ? <span data-no-translate>{m.subject || "(no subject)"}</span> : "Email"}>

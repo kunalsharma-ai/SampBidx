@@ -38,7 +38,7 @@ export function RfqFields({ f, setF, disabled, priority = true }: { f: RfqForm; 
         <Field label="Countries"><Picker multiple label="Countries" disabled={disabled} options={COUNTRY_OPTIONS} value={f.countries} onChange={(v) => setF({ ...f, countries: v })} /></Field>
         <datalist id="rfq-industries">{l?.industries.map((i) => <option key={i} value={i} />)}</datalist>
         {inp("receivedAt", "Received", { type: "datetime-local" })}{inp("dueAt", "Submission deadline", { type: "datetime-local" })}
-        <Field label="Priority" hint={priority ? undefined : "Set by a Bid Manager"}><Select value={f.priority} disabled={disabled || !priority} onChange={s("priority")}>{PRIORITY_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
+        <Field label="Priority" hint={priority ? undefined : "Set by an Admin"}><Select value={f.priority} disabled={disabled || !priority} onChange={s("priority")}>{PRIORITY_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
         <Field label="Project description" className="sm:col-span-2 lg:col-span-3"><Textarea value={f.description} disabled={disabled} onChange={s("description")} /></Field>
       </>)}
       {box("Client", <>

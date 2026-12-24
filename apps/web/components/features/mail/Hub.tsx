@@ -16,16 +16,16 @@ import { ConnectionStatus, SectionNav, type MailLevel, type Overview, type Secti
 
 const SUBTITLE: Record<MailLevel, string> = {
   super: "Your organisation's SMTP connections, who may use them, templates, every email sent and how it performed.",
-  manager: "Write and track email for your bids, and manage your email settings.",
-  executive: "Write and track email for your work, and manage your email settings.",
+  admin: "Write and track email for your bids, and manage your email settings.",
+  member: "Write and track email for your work, and manage your email settings.",
 };
 
-/** Email workspace with sections. One page serves the Super, Manager and Executive workspaces; what shows depends on the Super Workspace's policy. */
-export function EmailHub({ level }: { level: MailLevel }) {
-  return <Suspense fallback={<Skeleton className="h-96" />}><Hub level={level} /></Suspense>;
+/** Email with sections. What shows depends on the person's access and the organisation's e-mail policy. */
+export function EmailHub() {
+  return <Suspense fallback={<Skeleton className="h-96" />}><Hub /></Suspense>;
 }
 
-function Hub({ level }: { level: MailLevel }) {
+function Hub() {
   const params = useParams<{ section?: string[] }>();
   const { data: me } = useMe();
   const { data: ov, mutate, error } = useApi<Overview>("/smtp", { refreshInterval: 30_000 });
@@ -52,7 +52,7 @@ function Hub({ level }: { level: MailLevel }) {
   return (
     <div className="space-y-2">
       <PageHeader title="Email" subtitle={SUBTITLE[ov.level]} actions={<div className="flex items-center gap-2 text-xs"><span className="muted">{isSuper ? "Organisation SMTP" : "Sending through"}</span><ConnectionStatus c={isSuper ? ov.config : ov.sending} /></div>} />
-      <SectionNav level={level} active={active} sections={sections} />
+      <SectionNav active={active} sections={sections} />
       <AnimatePresence mode="wait">
         <motion.div key={active} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
           {active === "compose" && <Composer ov={ov} reload={() => mutate()} />}

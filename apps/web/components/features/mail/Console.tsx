@@ -107,7 +107,7 @@ export function ConsoleEmail() {
         <section className="card relative overflow-hidden p-5">
           <div className="absolute -end-10 -top-10 size-40 rounded-full bg-(--accent) opacity-20 blur-3xl" />
           <div className="mb-3 flex items-center gap-2"><ServerCog className="size-5 text-(--accent)" /><h3 className="flex-1 font-bold">Platform connection</h3><ConnectionStatus c={pc} /></div>
-          <p className="mb-4 text-xs muted">Sends Console sign-in and password emails, new workspace requests, and (when allowed above) clients&apos; account emails while their own SMTP is down.{data.serverMail ? " A server-level mail account is also configured as a last resort." : ""}</p>
+          <p className="mb-4 text-xs muted">Sends Console sign-in and password emails, requests for new organisations, and (when allowed above) clients&apos; account emails while their own SMTP is down.{data.serverMail ? " A server-level mail account is also configured as a last resort." : ""}</p>
           {pc ? (
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div className="min-w-0"><dt className="text-xs muted">Sender</dt><dd className="truncate font-semibold" data-no-translate>{pc.fromEmail}</dd></div>

@@ -5,9 +5,10 @@ import { motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Clock, Hourglass, KeyRound, PauseCircle, Unplug, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cx } from "@/lib/format";
+import { APP } from "@/lib/routing";
 import type { SmtpProviderPreset } from "@sampbidx/core";
 
-export type MailLevel = "super" | "manager" | "executive";
+export type MailLevel = "super" | "admin" | "member";
 export interface Connection {
   id: string; scope: "ORG" | "WORKSPACE" | "USER" | "PLATFORM"; name: string; provider: string; status: string; active: boolean; isDefault: boolean;
   host?: string; port?: number; encryption?: string; authEnabled?: boolean; username?: string | null; hasPassword?: boolean; hidden?: boolean;
@@ -67,17 +68,15 @@ export function MessageStatus({ s }: { s: string }) {
   return <span title={m.hint}><Badge tone={m.tone}>{s === "RETRYING" ? <Clock className="size-3" /> : s === "FAILED" || s === "BOUNCED" ? <XCircle className="size-3" /> : null}{m.label}</Badge></span>;
 }
 
-export const SCOPE_LABEL: Record<string, string> = { ORG: "Organisation", WORKSPACE: "Workspace", USER: "Personal", PLATFORM: "Platform", ENV: "Server" };
+export const SCOPE_LABEL: Record<string, string> = { ORG: "Organisation", WORKSPACE: "Team", USER: "Personal", PLATFORM: "Platform", ENV: "Server" };
 export const KIND_LABEL: Record<string, string> = { COMPOSED: "Composed", ACCOUNT: "Account", TEST: "Test", NOTIFICATION: "Notification", QUOTATION: "Quotation", FOLLOW_UP: "Follow-up", REPORT: "Report", VENDOR_RFQ: "Vendor RFQ", VENDOR_PO: "Purchase order", VENDOR_REMINDER: "Vendor reminder" };
 
-export const base = (level: MailLevel) => (level === "executive" ? "/exec" : `/${level}`);
-
 export type Section = "compose" | "mailbox" | "templates" | "connections" | "permissions" | "analytics" | "logs" | "settings";
-export function SectionNav({ level, active, sections }: { level: MailLevel; active: Section; sections: { key: Section; label: string; icon: ReactNode; badge?: number }[] }) {
+export function SectionNav({ active, sections }: { active: Section; sections: { key: Section; label: string; icon: ReactNode; badge?: number }[] }) {
   return (
     <nav className="scroll-thin -mx-1 mb-6 flex gap-1 overflow-x-auto rounded-(--radius) border bg-(--surface-2) p-1" aria-label="Email sections">
       {sections.map((s) => (
-        <Link key={s.key} href={`${base(level)}/email/${s.key}`} className={cx("relative flex shrink-0 items-center gap-2 rounded-[calc(var(--radius)-4px)] px-3.5 py-2 text-sm font-semibold transition-colors", active === s.key ? "text-(--text)" : "muted hover:text-(--text)")}>
+        <Link key={s.key} href={`${APP}/email/${s.key}`} className={cx("relative flex shrink-0 items-center gap-2 rounded-[calc(var(--radius)-4px)] px-3.5 py-2 text-sm font-semibold transition-colors", active === s.key ? "text-(--text)" : "muted hover:text-(--text)")}>
           {active === s.key && <motion.span layoutId="mail-section" className="absolute inset-0 rounded-[calc(var(--radius)-4px)] bg-(--surface-solid) shadow-sm ring-1 ring-(--border)" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}
           <span className="relative flex items-center gap-2">{s.icon}{s.label}{!!s.badge && <span className="rounded-full bg-(--accent) px-1.5 text-[0.65rem] font-bold text-white">{s.badge}</span>}</span>
         </Link>

@@ -49,7 +49,7 @@ export function SuperConnections({ ov }: { ov: Overview }) {
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1">
           <h2 className="text-lg font-bold">SMTP connections</h2>
-          <p className="text-sm muted">The default organisation connection sends everything: sign-in emails, notifications, RFQ and bid emails, for the Super Workspace and every Manager and Executive workspace. Add backups for automatic fallback, or a workspace's own connection.</p>
+          <p className="text-sm muted">The default organisation connection sends everything: sign-in emails, notifications, RFQ and bid emails, for everyone in the organisation. Add backups for automatic fallback, or a team's own connection.</p>
         </div>
         {ov.canConfigure && <Button icon={<Plus className="size-4" />} onClick={() => setForm({ open: true, c: null })}>Add connection</Button>}
       </div>
@@ -59,7 +59,7 @@ export function SuperConnections({ ov }: { ov: Overview }) {
             {org.length ? org.map((c) => <ConnectionCard key={c.id} c={c} mode="super" reload={mutate} onEdit={() => setForm({ open: true, c })} />)
               : <Empty icon={<ServerCog className="size-6" />} title="No organisation SMTP yet" text="Until you add and test one, SampBidX cannot send email for your organisation." action={ov.canConfigure ? <Button onClick={() => setForm({ open: true, c: null })}>Add your SMTP</Button> : undefined} />}
           </Group>
-          {ws.length > 0 && <Group icon={<Activity className="size-4" />} title="Workspace connections" text="Used by that workspace and the workspaces under it instead of the organisation default.">{ws.map((c) => <ConnectionCard key={c.id} c={c} mode="super" reload={mutate} onEdit={() => setForm({ open: true, c })} />)}</Group>}
+          {ws.length > 0 && <Group icon={<Activity className="size-4" />} title="Team connections" text="Used by that team and the teams under it instead of the organisation default.">{ws.map((c) => <ConnectionCard key={c.id} c={c} mode="super" reload={mutate} onEdit={() => setForm({ open: true, c })} />)}</Group>}
           {personal.length > 0 && <Group icon={<User className="size-4" />} title="People's own connections" text="You can see the state and switch them off or remove them. Their account details and passwords stay private to their owner.">{personal.map((c) => <ConnectionCard key={c.id} c={c} mode="super" reload={mutate} />)}</Group>}
         </>
       )}

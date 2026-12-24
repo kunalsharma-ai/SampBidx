@@ -45,8 +45,8 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
         </>}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.managerWorkspaces} max={c.limits.managerWorkspaces} size={74} thickness={8} label={<b className="text-sm">{c.usage.managerWorkspaces}/{c.limits.managerWorkspaces}</b>} color="#fbbf24" /><div className="text-sm"><div className="font-bold">Bid Managers</div><div className="text-xs muted">workspaces in use</div></div></div>
-        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.executiveWorkspaces} max={c.limits.executiveWorkspaces} size={74} thickness={8} label={<b className="text-sm">{c.usage.executiveWorkspaces}/{c.limits.executiveWorkspaces}</b>} color="#f97316" /><div className="text-sm"><div className="font-bold">Bid Executives</div><div className="text-xs muted">workspaces in use</div></div></div>
+        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.managerWorkspaces} max={c.limits.managerWorkspaces} size={74} thickness={8} label={<b className="text-sm">{c.usage.managerWorkspaces}/{c.limits.managerWorkspaces}</b>} color="#fbbf24" /><div className="text-sm"><div className="font-bold">Admins</div><div className="text-xs muted">workspaces in use</div></div></div>
+        <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.executiveWorkspaces} max={c.limits.executiveWorkspaces} size={74} thickness={8} label={<b className="text-sm">{c.usage.executiveWorkspaces}/{c.limits.executiveWorkspaces}</b>} color="#f97316" /><div className="text-sm"><div className="font-bold">Members</div><div className="text-xs muted">workspaces in use</div></div></div>
         <div className="card flex items-center gap-4 p-4"><Ring value={c.usage.users} max={c.limits.users} size={74} thickness={8} label={<b className="text-sm">{c.usage.users}/{c.limits.users}</b>} color="#22d3ee" /><div className="text-sm"><div className="font-bold">Users</div><div className="text-xs muted">accounts</div></div></div>
         <div className="card p-4"><div className="text-xs muted">Plan</div><div className="text-lg font-bold">{c.plan?.name ?? "None"}</div><div className="text-xs muted">{c.allocation.length} features allocated</div></div>
         <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-amber-300" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
@@ -61,7 +61,7 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
           <table className="tbl text-sm"><thead><tr><th>Workspace</th><th>Level</th><th>People</th><th>State</th></tr></thead>
             <tbody>
               <tr><td className="font-semibold">{c.name} Super Workspace</td><td><Badge tone="accent">Super</Badge></td><td>{c.admins.length} admins</td><td><StatusBadge status={c.status} /></td></tr>
-              {c.workspaces.map((w) => <tr key={w.id}><td>{w.name}</td><td><Badge tone={w.type === "MANAGER" ? "warn" : "info"}>{w.type === "MANAGER" ? "Bid Manager" : "Bid Executive"}</Badge></td><td>{w.users}</td><td>{w.archived ? <Badge>Archived</Badge> : <Badge tone="ok">Active</Badge>}</td></tr>)}
+              {c.workspaces.map((w) => <tr key={w.id}><td>{w.name}</td><td><Badge tone={w.type === "MANAGER" ? "warn" : "info"}>{w.type === "MANAGER" ? "Admin" : "Member"}</Badge></td><td>{w.users}</td><td>{w.archived ? <Badge>Archived</Badge> : <Badge tone="ok">Active</Badge>}</td></tr>)}
             </tbody>
           </table>
           <p className="border-t px-4 py-3 text-xs muted">The Console sees workspace structure and usage only. Client RFQs, bids and prices stay private to the client.</p>
@@ -140,7 +140,7 @@ function Subscription({ c, onSaved }: { c: Client; onSaved: () => void }) {
 
 function Capacity({ c, onSaved }: { c: Client; onSaved: () => void }) {
   const toast = useToast();
-  const keys: { k: keyof Limits; label: string }[] = [{ k: "managerWorkspaces", label: "Bid Manager workspaces" }, { k: "executiveWorkspaces", label: "Bid Executive workspaces" }, { k: "users", label: "Users" }, { k: "storageGb", label: "Storage (GB)" }];
+  const keys: { k: keyof Limits; label: string }[] = [{ k: "managerWorkspaces", label: "Admin workspaces" }, { k: "executiveWorkspaces", label: "Member workspaces" }, { k: "users", label: "Users" }, { k: "storageGb", label: "Storage (GB)" }];
   const [o, setO] = useState<Record<string, string>>(() => Object.fromEntries(keys.map(({ k }) => [k, c.limitOverrides?.[k] !== undefined ? String(c.limitOverrides[k]) : ""])));
   const [busy, setBusy] = useState(false);
   return (
@@ -180,7 +180,7 @@ function Allocation({ c, onSaved }: { c: Client; onSaved: () => void }) {
   return (
     <div className="card p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl text-sm muted">Features this client can use. The Super Workspace can pass these on to its Bid Manager and Bid Executive workspaces, never more. Removing a feature here takes it away from every workspace of this client immediately.</p>
+        <p className="max-w-2xl text-sm muted">Features this client can use. A Super Admin can pass these on to its teams, never more. Removing a feature here takes it away from every workspace of this client immediately.</p>
         <div className="flex items-center gap-2"><Badge tone="ok">{extra.length} added</Badge><Badge tone="bad">{removed.length} removed</Badge>
           <Button loading={busy} onClick={async () => { setBusy(true); try { await patch(`/console/clients/${c.id}`, { extraFeatures: extra, removedFeatures: removed }); toast({ tone: "ok", text: "Feature allocation saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Save allocation</Button>
         </div>
@@ -198,7 +198,7 @@ function Admins({ c, onSaved }: { c: Client; onSaved: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <div className="card overflow-hidden">
-      <div className="flex items-center justify-between border-b px-4 py-3"><h3 className="font-bold">Super Workspace administrators</h3><Button size="sm" icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add administrator</Button></div>
+      <div className="flex items-center justify-between border-b px-4 py-3"><h3 className="font-bold">Super Admins</h3><Button size="sm" icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add administrator</Button></div>
       <div className="overflow-x-auto">
         <table className="tbl text-sm"><thead><tr><th>Name</th><th>Username</th><th>State</th><th>Last sign-in</th><th /></tr></thead>
           <tbody>{c.admins.map((a) => (

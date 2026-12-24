@@ -14,7 +14,7 @@ interface Conv { id: string; kind: string; bidId: string | null; title: string; 
 interface Msg { id: string; authorId: string; author: string; body: string; deleted: boolean; createdAt: string; forwarded: boolean; replyTo: { id: string; author: string; body: string } | null; attachments: UploadedFile[] }
 interface Thread { conversation: { id: string; kind: string; title: string | null; members: { id: string; name: string; lastReadAt: string | null; online: boolean }[] }; messages: Msg[] }
 interface Contact { id: string; name: string; title: string | null; workspace: string; online: boolean; tenantRole: string }
-interface Policy { execCanMessageSuper: boolean; execCanCreateGroups: boolean; managerCanCreateGroups: boolean; crossDeskExecutives: boolean }
+interface Policy { memberCanMessageSuper: boolean; memberCanCreateGroups: boolean; adminCanCreateGroups: boolean; crossTeamMembers: boolean }
 
 const KIND_LABEL: Record<string, string> = { DIRECT: "Direct", GROUP: "Group", BID: "Bid", PROJECT: "Project" };
 
@@ -28,7 +28,7 @@ function Avatar({ name, online, size = 9 }: { name: string; online?: boolean; si
   );
 }
 
-/** SAMPBIDX Workspace Chat: Super, Manager and Executive workspaces. */
+/** SAMPBIDX team chat for everyone in the organisation. */
 export function WorkspaceChat() {
   const t = useT();
   const toast = useToast();
@@ -177,7 +177,7 @@ export function WorkspaceChat() {
                     <Button onClick={send} loading={busy} icon={<Send className="size-4" />} aria-label={t("btn.send")}>{t("btn.send")}</Button>
                   </div>
                 </div>
-              ) : <p className="border-t p-3 text-center text-xs muted">You can read conversations. Your Super Workspace has not given you permission to send messages.</p>}
+              ) : <p className="border-t p-3 text-center text-xs muted">You can read conversations. A Super Admin has not given you permission to send messages.</p>}
             </>
           )}
         </section>
@@ -211,7 +211,7 @@ function NewConversation({ open, onClose, onCreated }: { open: boolean; onClose:
       <div className="mb-3 flex items-center justify-between rounded-(--radius-sm) border px-3 py-2 text-sm"><span>Group conversation</span><Toggle checked={group} onChange={setGroup} label="Group" /></div>
       {group && <Field label="Group name" className="mb-3"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: APAC pricing" /></Field>}
       <Input placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} className="mb-2" />
-      <p className="mb-2 text-xs muted">Only people you are allowed to message are listed. Your Super Workspace sets these rules.</p>
+      <p className="mb-2 text-xs muted">Only people you are allowed to message are listed. Your Super Admin sets these rules.</p>
       <ul className="max-h-80 divide-y overflow-y-auto rounded-(--radius-sm) border scroll-thin">
         {list.map((c) => (
           <li key={c.id}>
@@ -260,14 +260,14 @@ function PolicyModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [p, setP] = useState<Policy | null>(null);
   useEffect(() => { if (data) setP(data); }, [data]);
   const rows: [keyof Policy, string, string][] = [
-    ["execCanMessageSuper", "Bid Executives can message Super Workspace administrators", "Otherwise executives talk to their own desk and their Bid Manager only."],
-    ["crossDeskExecutives", "Executives can message other desks under the same manager", ""],
-    ["managerCanCreateGroups", "Bid Managers can create group conversations", ""],
-    ["execCanCreateGroups", "Bid Executives can create group conversations", ""],
+    ["memberCanMessageSuper", "Members can message Super Admins", "Otherwise Members talk to their own team and its Admins only."],
+    ["crossTeamMembers", "Members can message sister teams", "Teams under the same parent team."],
+    ["adminCanCreateGroups", "Admins can create group conversations", ""],
+    ["memberCanCreateGroups", "Members can create group conversations", ""],
   ];
   return (
-    <Modal open={open} onClose={onClose} title="Workspace Chat rules" footer={<Button onClick={async () => { try { await put("/chat/policy", p); mutate(); toast({ tone: "ok", text: "Chat rules saved" }); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save rules</Button>}>
-      <p className="mb-3 text-sm muted">Managers always reach their own desk and the executive desks under them. Executives always reach their own desk and their Bid Manager. People need the Workspace Chat feature to appear at all.</p>
+    <Modal open={open} onClose={onClose} title="Team Chat rules" footer={<Button onClick={async () => { try { await put("/chat/policy", p); mutate(); toast({ tone: "ok", text: "Chat rules saved" }); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save rules</Button>}>
+      <p className="mb-3 text-sm muted">Admins always reach the teams they look after. Members always reach their own team and its Admins. People need the Team Chat feature to appear at all.</p>
       <div className="divide-y">{p && rows.map(([k, label, hint]) => <div key={k} className="flex items-center justify-between gap-4 py-3"><div><div className="text-sm font-semibold">{label}</div>{hint && <div className="text-xs muted">{hint}</div>}</div><Toggle checked={p[k]} onChange={(v) => setP({ ...p, [k]: v })} label={label} /></div>)}</div>
     </Modal>
   );

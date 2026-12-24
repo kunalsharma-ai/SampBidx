@@ -65,7 +65,7 @@ export function SampGuardCenter() {
             <Stat i={3} icon={<CheckCircle2 className="size-4" />} label="Approved" value={s.approved} tone="var(--ok)" />
             <Stat i={4} icon={<XCircle className="size-4" />} label="Rejected" value={s.rejected} tone="var(--bad)" />
             <Stat i={5} icon={<AlertTriangle className="size-4" />} label="Failed events (7 days)" value={s.failedEvents} tone="var(--bad)" />
-            <Stat i={6} icon={<UserPlus className="size-4" />} label="Workspace requests waiting" value={s.pendingSignups} />
+            <Stat i={6} icon={<UserPlus className="size-4" />} label="Requests for new organisations" value={s.pendingSignups} />
             <Stat i={7} icon={<Activity className="size-4" />} label="Last successful sync" value={<span className="text-base">{s.lastSuccessAt ? timeAgo(s.lastSuccessAt) : "Never"}</span>} />
           </div>
         </>
@@ -95,7 +95,7 @@ function Setup({ c, busy, go, onSaved, onSecret }: { c: Cfg; busy: string | null
         <Field label="Client ID"><Input value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value })} /></Field>
         <Field label="Client secret" hint={c.hasClientSecret ? "Stored encrypted. Leave empty to keep it." : "Issued by SampGuard when it registers SampBidX."}><Input type="password" autoComplete="off" value={f.clientSecret} placeholder={c.hasClientSecret ? "••••••••••••" : ""} onChange={(e) => setF({ ...f, clientSecret: e.target.value })} /></Field>
         <Field label="Scopes"><Input value={f.scopes} onChange={(e) => setF({ ...f, scopes: e.target.value })} /></Field>
-        <div className="flex items-center gap-2 text-sm"><Toggle checked={f.ssoEnabled} onChange={(v) => setF({ ...f, ssoEnabled: v })} label="Show Continue with SampGuard" />Show “Continue with SampGuard” on the workspace sign-in</div>
+        <div className="flex items-center gap-2 text-sm"><Toggle checked={f.ssoEnabled} onChange={(v) => setF({ ...f, ssoEnabled: v })} label="Show Continue with SampGuard" />Show “Continue with SampGuard” on the sign-in page</div>
         <Field label="SampBidX events URL at SampGuard (optional)" hint="Where SampBidX sends account created, sign-in and sign-out events."><Input value={f.outboundUrl} onChange={(e) => setF({ ...f, outboundUrl: e.target.value })} /></Field>
         <div className="flex flex-wrap gap-2 pt-1">
           <Button loading={busy === "save"} onClick={() => go("save", async () => { await put("/console/sampguard", { ...f, clientSecret: f.clientSecret || undefined }); setF({ ...f, clientSecret: "" }); onSaved(); toast({ tone: "ok", text: "Saved. Run the connection test next." }); })}>Save</Button>
@@ -173,7 +173,7 @@ function Records({ onChange }: { onChange: () => void }) {
       )}
       <Modal wide open={!!open} onClose={() => setOpen(null)} title={open ? `${KIND[open.kind] ?? open.kind} ${open.enquiryId ?? open.registrationId ?? ""}` : ""}
         footer={open && (open.kind === "ENQUIRY" || open.kind === "REGISTRATION") ? <>
-          {open.kind === "REGISTRATION" && !open.signupId && <Button variant="ghost" icon={<UserPlus className="size-4" />} onClick={async () => { try { const r = await post<{ ref: string }>(`/console/sampguard/records/${open.id}/signup-request`); toast({ tone: "ok", text: `Workspace request ${r.ref} created. Approve it in Workspace requests.` }); setOpen(null); mutate(); onChange(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Create workspace request</Button>}
+          {open.kind === "REGISTRATION" && !open.signupId && <Button variant="ghost" icon={<UserPlus className="size-4" />} onClick={async () => { try { const r = await post<{ ref: string }>(`/console/sampguard/records/${open.id}/signup-request`); toast({ tone: "ok", text: `Request ${r.ref} created. Approve it under New organisations.` }); setOpen(null); mutate(); onChange(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Create organisation request</Button>}
           <Button variant="ghost" onClick={() => review(open, "IN_REVIEW")}>In review</Button>
           <Button variant="danger" onClick={() => review(open, "REJECTED")}>Reject</Button>
           <Button onClick={() => review(open, open.kind === "ENQUIRY" ? "CLOSED" : "APPROVED")}>{open.kind === "ENQUIRY" ? "Mark handled" : "Approve"}</Button>
@@ -187,7 +187,7 @@ function Records({ onChange }: { onChange: () => void }) {
               {open.error && <><dt className="muted">problem</dt><dd className="text-(--bad)">{open.error}</dd></>}
             </dl>
             {(open.kind === "ENQUIRY" || open.kind === "REGISTRATION") && <Field label="Review note"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
-            <p className="text-xs muted">No SampBidX account is created from a website record. A registration can become a workspace request that you then approve.</p>
+            <p className="text-xs muted">No SampBidX account is created from a website record. A registration can become a request for a new organisation that you then approve.</p>
           </div>
         )}
       </Modal>

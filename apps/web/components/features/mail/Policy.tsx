@@ -7,17 +7,18 @@ import { put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx } from "@/lib/format";
 import { DEFAULT_EMAIL_FEATURES, EMAIL_FEATURE_KEYS, type EmailFeatureFlags, type EmailMode } from "@sampbidx/core";
+import { TEAM_KIND } from "@/lib/people";
 import { QuotaBar, type Usage } from "./common";
 
 interface Policy {
-  managerMode: EmailMode; executiveMode: EmailMode; managerCanEdit: boolean; managerCanDelete: boolean; executiveCanEdit: boolean; executiveCanDelete: boolean; showOrgDetails: boolean;
-  features: { manager?: Partial<EmailFeatureFlags>; executive?: Partial<EmailFeatureFlags> } | null;
+  adminMode: EmailMode; memberMode: EmailMode; adminCanEdit: boolean; adminCanDelete: boolean; memberCanEdit: boolean; memberCanDelete: boolean; showOrgDetails: boolean;
+  features: { admin?: Partial<EmailFeatureFlags>; member?: Partial<EmailFeatureFlags> } | null;
   userOverrides: Record<string, { mode?: string; suspended?: boolean; dailyLimit?: number }> | null; workspaceOverrides: Record<string, { suspended?: boolean; dailyLimit?: number }> | null;
   dailyLimit: number; monthlyLimit: number; perUserDailyLimit: number; perWorkspaceDailyLimit: number; perMinuteLimit: number; maxRecipients: number; maxAttachmentMb: number; maxScheduled: number;
   suspended: boolean; suspendedUntil: string | null; suspendReason: string | null; loginAlerts: boolean;
 }
-interface Person { id: string; name: string; email: string; status: string; workspace: { id: string; name: string; type: string } | null; personalConnections: number }
-interface PolicyResp { policy: Policy; personalEntitled: boolean; platform: { personalSmtpAllowed: boolean; maxAttachmentMb: number; maxDailyPerTenant: number }; people: Person[]; workspaces: { id: string; name: string; type: string; parentId: string | null }[]; usage: Usage }
+interface Person { id: string; name: string; email: string; status: string; role: "ADMIN" | "MEMBER"; workspace: { id: string; name: string } | null; personalConnections: number }
+interface PolicyResp { policy: Policy; personalEntitled: boolean; platform: { personalSmtpAllowed: boolean; maxAttachmentMb: number; maxDailyPerTenant: number }; people: Person[]; workspaces: { id: string; name: string; kind: string; parentId: string | null }[]; usage: Usage }
 
 const MODES: { key: EmailMode; title: string; text: string }[] = [
   { key: "ORG_ONLY", title: "Organisation SMTP only", text: "Everyone sends through your SMTP. They cannot see or change its settings." },
@@ -26,7 +27,7 @@ const MODES: { key: EmailMode; title: string; text: string }[] = [
 ];
 const FEATURE_TEXT: Record<keyof EmailFeatureFlags, string> = { compose: "Send email from SampBidX", schedule: "Schedule emails", attachments: "Attach files", templates: "Create own templates", history: "See email history" };
 
-/** Super Workspace: who may use which SMTP, which email features each level gets, sending limits, pauses and per-person or per-workspace exceptions. */
+/** Super Admin: who may use which SMTP, which email features each role gets, sending limits, pauses and exceptions per person or team. */
 export function PolicyPanel() {
   const toast = useToast();
   const { data, mutate } = useApi<PolicyResp>("/smtp/policy");
@@ -34,13 +35,13 @@ export function PolicyPanel() {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (data && !p) setP(data.policy); }, [data, p]);
   if (!data || !p) return <div className="grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-56" />)}</div>;
-  const feats = (lvl: "manager" | "executive") => ({ ...DEFAULT_EMAIL_FEATURES[lvl], ...(p.features?.[lvl] ?? {}) });
+  const feats = (lvl: "admin" | "member") => ({ ...DEFAULT_EMAIL_FEATURES[lvl], ...(p.features?.[lvl] ?? {}) });
   const num = (k: keyof Policy) => (e: { target: { value: string } }) => setP({ ...p, [k]: Math.max(0, Number(e.target.value) || 0) });
   const save = async () => {
     setBusy(true);
     try {
       const { userOverrides: _u, workspaceOverrides: _w, ...rest } = p; // eslint-disable-line @typescript-eslint/no-unused-vars
-      const saved = await put<Policy>("/smtp/policy", { ...rest, features: { manager: feats("manager"), executive: feats("executive") }, suspendedUntil: p.suspendedUntil ? new Date(p.suspendedUntil).toISOString() : null });
+      const saved = await put<Policy>("/smtp/policy", { ...rest, features: { admin: feats("admin"), member: feats("member") }, suspendedUntil: p.suspendedUntil ? new Date(p.suspendedUntil).toISOString() : null });
       setP(saved); mutate();
       toast({ tone: "ok", text: "Saved. The new rules apply to the next email each person sends." });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); }
@@ -53,11 +54,11 @@ export function PolicyPanel() {
         <div className="flex items-center gap-3 rounded-(--radius) border border-dashed p-4 text-sm"><Lock className="size-5 shrink-0 text-(--accent)" /><span>Personal SMTP connections are not part of your plan{!data.platform.personalSmtpAllowed ? " (switched off by SampBidX)" : ""}. Everyone sends through the organisation&apos;s SMTP.</span></div>
       )}
       <div className="grid gap-6 xl:grid-cols-2">
-        {(["manager", "executive"] as const).map((lvl) => {
+        {(["admin", "member"] as const).map((lvl) => {
           const modeKey = `${lvl}Mode` as const;
           return (
             <motion.section key={lvl} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card p-5">
-              <h3 className="mb-1 flex items-center gap-2 font-bold"><UserCog className="size-5 text-(--accent)" />{lvl === "manager" ? "Bid Manager workspaces" : "Bid Executive workspaces"}</h3>
+              <h3 className="mb-1 flex items-center gap-2 font-bold"><UserCog className="size-5 text-(--accent)" />{lvl === "admin" ? "Admins" : "Members"}</h3>
               <p className="mb-4 text-xs muted">Which SMTP their email goes through.</p>
               <div className="grid gap-2">
                 {MODES.map((m) => {
@@ -95,7 +96,7 @@ export function PolicyPanel() {
             <Field label="Per day (organisation)"><Input type="number" min={0} value={p.dailyLimit} onChange={num("dailyLimit")} /></Field>
             <Field label="Per month (organisation)"><Input type="number" min={0} value={p.monthlyLimit} onChange={num("monthlyLimit")} /></Field>
             <Field label="Per person per day"><Input type="number" min={0} value={p.perUserDailyLimit} onChange={num("perUserDailyLimit")} /></Field>
-            <Field label="Per workspace per day"><Input type="number" min={0} value={p.perWorkspaceDailyLimit} onChange={num("perWorkspaceDailyLimit")} /></Field>
+            <Field label="Per team per day"><Input type="number" min={0} value={p.perWorkspaceDailyLimit} onChange={num("perWorkspaceDailyLimit")} /></Field>
             <Field label="Per minute (rate limit)"><Input type="number" min={0} value={p.perMinuteLimit} onChange={num("perMinuteLimit")} /></Field>
             <Field label="Recipients per email"><Input type="number" min={1} max={500} value={p.maxRecipients} onChange={num("maxRecipients")} /></Field>
             <Field label="Attachments (MB per email)" hint={`At most ${data.platform.maxAttachmentMb} MB`}><Input type="number" min={1} max={data.platform.maxAttachmentMb} value={p.maxAttachmentMb} onChange={num("maxAttachmentMb")} /></Field>
@@ -126,7 +127,7 @@ export function PolicyPanel() {
           <h3 className="mb-1 flex items-center gap-2 font-bold"><ShieldCheck className="size-5 text-(--accent)" />Privacy and security</h3>
           <p className="mb-4 text-xs muted">Passwords are encrypted and never shown to anyone, including you.</p>
           <div className="space-y-2">
-            <Row label="Show the organisation's SMTP server and username to Managers and Executives" checked={p.showOrgDetails} onChange={(v) => setP({ ...p, showOrgDetails: v })} />
+            <Row label="Show the organisation's SMTP server and username to Admins and Members" checked={p.showOrgDetails} onChange={(v) => setP({ ...p, showOrgDetails: v })} />
             <Row label="Email people when they sign in from a new device" checked={p.loginAlerts} onChange={(v) => setP({ ...p, loginAlerts: v })} />
           </div>
         </section>
@@ -143,7 +144,7 @@ export function PolicyPanel() {
       </AnimatePresence>
 
       <PeopleOverrides data={data} reload={mutate} />
-      <WorkspaceOverrides data={data} reload={mutate} />
+      <TeamOverrides data={data} reload={mutate} />
     </div>
   );
 }
@@ -174,7 +175,7 @@ function PeopleOverrides({ data, reload }: { data: PolicyResp; reload: () => voi
       </div>
       <div className="overflow-x-auto">
         <table className="tbl text-sm">
-          <thead><tr><th>Person</th><th>Workspace</th><th>Own SMTP</th><th>SMTP rule</th><th>Paused</th><th>Daily limit</th><th /></tr></thead>
+          <thead><tr><th>Person</th><th>Team</th><th>Own SMTP</th><th>SMTP rule</th><th>Paused</th><th>Daily limit</th><th /></tr></thead>
           <tbody>
             {people.map((x) => {
               const r = row(x.id);
@@ -182,10 +183,10 @@ function PeopleOverrides({ data, reload }: { data: PolicyResp; reload: () => voi
               return (
                 <tr key={x.id}>
                   <td><div className="font-semibold" data-no-translate>{x.name}</div><div className="text-xs muted" data-no-translate>{x.email}</div></td>
-                  <td className="whitespace-nowrap text-xs" data-no-translate>{x.workspace?.name ?? "—"}<div className="muted">{x.workspace?.type === "EXECUTIVE" ? "Executive" : "Manager"}</div></td>
+                  <td className="whitespace-nowrap text-xs" data-no-translate>{x.workspace?.name ?? "—"}<div className="muted">{x.role === "ADMIN" ? "Admin" : "Member"}</div></td>
                   <td>{x.personalConnections ? <Badge tone="info"><KeyRound className="size-3" />{x.personalConnections}</Badge> : <span className="text-xs muted">None</span>}</td>
                   <td><Select className="min-w-44" value={r.mode} onChange={(e) => setEdits({ ...edits, [x.id]: { ...r, mode: e.target.value } })}>
-                    <option value="INHERIT">Workspace rule</option><option value="ORG_ONLY">Organisation only (restricted)</option>
+                    <option value="INHERIT">Rule of their role</option><option value="ORG_ONLY">Organisation only (restricted)</option>
                     <option value="PERSONAL" disabled={!data.personalEntitled}>Own SMTP allowed</option><option value="CHOOSE" disabled={!data.personalEntitled}>May choose</option>
                   </Select></td>
                   <td><Toggle checked={r.suspended} onChange={(v) => setEdits({ ...edits, [x.id]: { ...r, suspended: v } })} label="Paused" /></td>
@@ -196,13 +197,13 @@ function PeopleOverrides({ data, reload }: { data: PolicyResp; reload: () => voi
             })}
           </tbody>
         </table>
-        {!people.length && <p className="p-8 text-center text-sm muted">No people in Manager or Executive workspaces yet</p>}
+        {!people.length && <p className="p-8 text-center text-sm muted">No Admins or Members yet</p>}
       </div>
     </section>
   );
 }
 
-function WorkspaceOverrides({ data, reload }: { data: PolicyResp; reload: () => void }) {
+function TeamOverrides({ data, reload }: { data: PolicyResp; reload: () => void }) {
   const toast = useToast();
   const [edits, setEdits] = useState<Record<string, { suspended: boolean; dailyLimit: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -217,17 +218,17 @@ function WorkspaceOverrides({ data, reload }: { data: PolicyResp; reload: () => 
   if (!data.workspaces.length) return null;
   return (
     <section className="card overflow-hidden">
-      <div className="border-b p-5"><h3 className="flex items-center gap-2 font-bold"><SlidersHorizontal className="size-5 text-(--accent)" />Per-workspace rules</h3><p className="text-xs muted">Pause one workspace&apos;s sending or give it its own daily limit.</p></div>
+      <div className="border-b p-5"><h3 className="flex items-center gap-2 font-bold"><SlidersHorizontal className="size-5 text-(--accent)" />Per-team rules</h3><p className="text-xs muted">Pause one team&apos;s sending or give it its own daily limit.</p></div>
       <div className="overflow-x-auto">
         <table className="tbl text-sm">
-          <thead><tr><th>Workspace</th><th>Type</th><th>Paused</th><th>Daily limit</th><th /></tr></thead>
+          <thead><tr><th>Team</th><th>Type</th><th>Paused</th><th>Daily limit</th><th /></tr></thead>
           <tbody>
             {data.workspaces.map((w) => {
               const r = row(w.id);
               return (
                 <tr key={w.id}>
                   <td className="font-semibold" data-no-translate>{w.name}</td>
-                  <td className="text-xs muted">{w.type === "EXECUTIVE" ? "Executive" : "Manager"}</td>
+                  <td className="text-xs muted">{TEAM_KIND[w.kind] ?? w.kind}</td>
                   <td><Toggle checked={r.suspended} onChange={(v) => setEdits({ ...edits, [w.id]: { ...r, suspended: v } })} label="Paused" /></td>
                   <td><Input type="number" min={0} className="w-24" value={r.dailyLimit} placeholder="Default" onChange={(e) => setEdits({ ...edits, [w.id]: { ...r, dailyLimit: e.target.value } })} /></td>
                   <td><Button size="sm" variant={edits[w.id] ? "primary" : "ghost"} disabled={!edits[w.id]} loading={busy === w.id} onClick={() => save(w.id)}>Save</Button></td>

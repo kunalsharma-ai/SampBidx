@@ -36,7 +36,7 @@ export default function PlansPage() {
                 {Number(p.discountPercent) > 0 && <div className="text-xs text-emerald-300">{Number(p.discountPercent)}% discount applied</div>}
                 {p.description && <p className="mt-3 text-sm muted">{p.description}</p>}
                 <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
-                  {[["Bid Managers", p.limits.managerWorkspaces], ["Bid Executives", p.limits.executiveWorkspaces], ["Users", p.limits.users], ["Storage", `${p.limits.storageGb} GB`]].map(([l, v]) => <div key={l} className="rounded-xl border bg-white/[0.03] px-3 py-2"><div className="text-[0.68rem] uppercase tracking-wider muted">{l}</div><div className="font-bold">{v}</div></div>)}
+                  {[["Admins", p.limits.managerWorkspaces], ["Members", p.limits.executiveWorkspaces], ["Users", p.limits.users], ["Storage", `${p.limits.storageGb} GB`]].map(([l, v]) => <div key={l} className="rounded-xl border bg-white/[0.03] px-3 py-2"><div className="text-[0.68rem] uppercase tracking-wider muted">{l}</div><div className="font-bold">{v}</div></div>)}
                 </div>
                 <div className="mt-3 text-xs muted">{p.features.length} features included</div>
                 <div className="mt-5 flex flex-wrap gap-2">
@@ -92,8 +92,8 @@ function PlanEditor({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
         <div>
           <div className="mb-2 text-sm font-bold">Capacity limits</div>
           <div className="grid gap-4 sm:grid-cols-4">
-            <Field label="Bid Manager workspaces"><Input type="number" min={0} value={f.managerWorkspaces} onChange={set("managerWorkspaces")} /></Field>
-            <Field label="Bid Executive workspaces"><Input type="number" min={0} value={f.executiveWorkspaces} onChange={set("executiveWorkspaces")} /></Field>
+            <Field label="Admin workspaces"><Input type="number" min={0} value={f.managerWorkspaces} onChange={set("managerWorkspaces")} /></Field>
+            <Field label="Member workspaces"><Input type="number" min={0} value={f.executiveWorkspaces} onChange={set("executiveWorkspaces")} /></Field>
             <Field label="Users"><Input type="number" min={1} value={f.users} onChange={set("users")} /></Field>
             <Field label="Storage (GB)"><Input type="number" min={0} value={f.storageGb} onChange={set("storageGb")} /></Field>
           </div>

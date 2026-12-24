@@ -77,7 +77,7 @@ export function IntegrationsHub({ base }: { base: string }) {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow"><Mail className="size-5" /></div>
-                <div><div className="font-semibold tracking-wide">SMTP</div><div className="text-xs text-[var(--muted)]">{smtp?.config ? smtp.config.host ?? smtp.config.fromEmail ?? "Managed by your Super Workspace" : "No mail server saved"}</div></div>
+                <div><div className="font-semibold tracking-wide">SMTP</div><div className="text-xs text-[var(--muted)]">{smtp?.config ? smtp.config.host ?? smtp.config.fromEmail ?? "Managed by your Super Admin" : "No mail server saved"}</div></div>
               </div>
               <IntegrationStatusBadge s={!smtp?.config ? "NOT_CONNECTED" : smtp.config.status === "CONNECTED" ? "CONNECTED" : smtp.config.status === "ERROR" || smtp.config.status === "AUTH_FAILED" ? "CONNECTION_ERROR" : smtp.config.status === "DISCONNECTED" ? "NOT_CONNECTED" : "CONFIGURATION_REQUIRED"} />
             </div>
@@ -93,7 +93,7 @@ export function IntegrationsHub({ base }: { base: string }) {
 export function IntegrationDetail({ base, provider }: { base: string; provider: string }) {
   const { data: i, mutate, error } = useApi<Integration>(`/integrations/${provider}`);
   const [tab, setTab] = useState<"overview" | "config" | "actions" | "logs">("overview");
-  if (error) return <Empty icon={<Ban className="size-6" />} title="Integration not available" text="It has not been enabled for your workspace." />;
+  if (error) return <Empty icon={<Ban className="size-6" />} title="Integration not available" text="It has not been given to you." />;
   if (!i) return <Skeleton className="h-64" />;
   const canAct = i.access === "edit" || i.access === "full";
   const tabs = [{ key: "overview" as const, label: "Overview" }, ...(i.canConfigure ? [{ key: "config" as const, label: "Configuration" }] : []), ...(canAct ? [{ key: "actions" as const, label: "Sync and actions" }] : []), { key: "logs" as const, label: "Logs" }];
@@ -127,7 +127,7 @@ function Overview({ i }: { i: Integration }) {
           </>}
           {i.lastError && <><dt className="text-[var(--muted)]">Last error</dt><dd className="text-red-500">{i.lastError}</dd></>}
         </dl>
-        {i.status !== "CONNECTED" && <p className="mt-4 rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">This integration is awaiting configuration. {i.canConfigure ? "Open Configuration, enter the API details provided by the " + i.name + " team, then run Test connection." : "Your Super Workspace administrator configures it."}</p>}
+        {i.status !== "CONNECTED" && <p className="mt-4 rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">This integration is awaiting configuration. {i.canConfigure ? "Open Configuration, enter the API details provided by the " + i.name + " team, then run Test connection." : "Your Super Admin configures it."}</p>}
       </div>
       <div className="card space-y-4 p-5 text-sm">
         <div><div className="mb-1 flex items-center gap-1 font-medium"><ArrowDownToLine className="size-4" />SampBidX receives</div><ul className="list-disc ps-5 text-[var(--muted)]">{i.receives.map((x) => <li key={x}>{x}</li>)}</ul></div>

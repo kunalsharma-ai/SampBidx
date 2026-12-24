@@ -95,13 +95,13 @@ export function ConnectionForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Connection name" error={errors.name}><Input value={f.name} onChange={set("name")} placeholder="Main bids mailbox" /></Field>
           {allowScope && (
-            <Field label="Used by" hint={f.scope === "WORKSPACE" ? "Only this workspace (and the workspaces under it) send through it" : "The whole organisation, unless a workspace has its own"}>
-              <Select value={f.scope} onChange={set("scope")} disabled={!!c}><option value="ORG">Whole organisation</option><option value="WORKSPACE">One workspace</option></Select>
+            <Field label="Used by" hint={f.scope === "WORKSPACE" ? "Only this team (and the teams under it) send through it" : "The whole organisation, unless a team has its own"}>
+              <Select value={f.scope} onChange={set("scope")} disabled={!!c}><option value="ORG">Whole organisation</option><option value="WORKSPACE">One team</option></Select>
             </Field>
           )}
           {allowScope && f.scope === "WORKSPACE" && (
-            <Field label="Workspace" error={errors.workspaceId}>
-              <Select value={f.workspaceId} onChange={set("workspaceId")} disabled={!!c}><option value="">Choose…</option>{workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type === "EXECUTIVE" ? "Executive" : "Manager"})</option>)}</Select>
+            <Field label="Team" error={errors.workspaceId}>
+              <Select value={f.workspaceId} onChange={set("workspaceId")} disabled={!!c}><option value="">Choose…</option>{workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
             </Field>
           )}
           {method === "PASSWORD" ? (

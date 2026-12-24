@@ -135,8 +135,8 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
               <div>
                 <div className="mb-2 text-sm font-semibold">Capacity overrides <span className="font-normal muted">(leave blank to use the plan)</span></div>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Bid Manager workspaces"><Input type="number" min={0} placeholder={String(plan?.limits.managerWorkspaces ?? "")} value={f.managerWorkspaces} onChange={(e) => set("managerWorkspaces", e.target.value)} /></Field>
-                  <Field label="Bid Executive workspaces"><Input type="number" min={0} placeholder={String(plan?.limits.executiveWorkspaces ?? "")} value={f.executiveWorkspaces} onChange={(e) => set("executiveWorkspaces", e.target.value)} /></Field>
+                  <Field label="Admin workspaces"><Input type="number" min={0} placeholder={String(plan?.limits.managerWorkspaces ?? "")} value={f.managerWorkspaces} onChange={(e) => set("managerWorkspaces", e.target.value)} /></Field>
+                  <Field label="Member workspaces"><Input type="number" min={0} placeholder={String(plan?.limits.executiveWorkspaces ?? "")} value={f.executiveWorkspaces} onChange={(e) => set("executiveWorkspaces", e.target.value)} /></Field>
                   <Field label="Users"><Input type="number" min={1} placeholder={String(plan?.limits.users ?? "")} value={f.users} onChange={(e) => set("users", e.target.value)} /></Field>
                 </div>
               </div>
@@ -144,7 +144,7 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
           )}
           {step === 2 && (
             <div className="space-y-4">
-              <p className="text-sm muted">This person becomes the Super Workspace administrator. SampBidX creates a temporary password for you to share. They must create their own password on first sign-in.</p>
+              <p className="text-sm muted">This person becomes the Super Admin. SampBidX creates a temporary password for you to share. They must create their own password on first sign-in.</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Administrator name"><Input value={f.adminName} onChange={(e) => set("adminName", e.target.value)} /></Field>
                 <Field label="Administrator email (username)"><Input type="email" value={f.adminEmail} onChange={(e) => set("adminEmail", e.target.value)} /></Field>

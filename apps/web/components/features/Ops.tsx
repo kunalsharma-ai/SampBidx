@@ -9,7 +9,7 @@ import { fmtDateTime, timeAgo } from "@/lib/format";
 type Rule = { id: string; name: string; trigger: string; afterHours: number; notify: string; userIds: string[]; priority: string; enabled: boolean; fired: number };
 type EscResp = { rules: Rule[]; recent: { id: string; rule: string; entityId: string; notified: number; at: string }[]; triggers: Record<string, { label: string; text: string }>; audiences: Record<string, string> };
 
-/** Super Workspace: escalation rules (spec 68). */
+/** Super Admin: escalation rules (spec 68). */
 export function EscalationRules() {
   const toast = useToast();
   const { data, mutate } = useApi<EscResp>("/escalations");
@@ -43,7 +43,7 @@ export function EscalationRules() {
             </div>
           ))}
         </div>
-      ) : <Empty icon={<AlarmClock className="size-6" />} title="No escalation rules yet" text="Add a rule, for example: tell Bid Managers when a bid has waited 24 hours for approval." />}
+      ) : <Empty icon={<AlarmClock className="size-6" />} title="No escalation rules yet" text="Add a rule, for example: tell Admins when a bid has waited 24 hours for approval." />}
       <div className="card p-5">
         <div className="mb-3 font-bold">Recent escalations</div>
         {data.recent.length ? <ul className="space-y-2 text-sm">{data.recent.map((e) => <li key={e.id} className="flex justify-between gap-3 border-b pb-2"><span>{e.rule}</span><span className="muted">{e.notified} people · {timeAgo(e.at)}</span></li>)}</ul> : <p className="text-sm muted">None yet.</p>}

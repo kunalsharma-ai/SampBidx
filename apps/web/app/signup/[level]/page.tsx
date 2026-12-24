@@ -11,12 +11,10 @@ import { cx } from "@/lib/format";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Alert, OtpInput, PasswordInput, StrengthMeter, finishSignIn, useCountdown } from "@/components/auth/forms";
-import type { AuthVariant } from "@/components/auth/Scenes";
 
-type Level = "super" | "manager" | "executive";
-interface Options { invitation: { level: Level; organisation: string; workspace: string | null; email: string | null; expiresAt: string } | null; rules: Record<string, FieldRule>; publicSignup: boolean; emailDelivery: boolean }
-const VARIANT: Record<Level, AuthVariant> = { super: "super", manager: "manager", executive: "executive" };
-const LEVEL_NAME: Record<Level, string> = { super: "Super Workspace", manager: "Bid Manager", executive: "Bid Executive" };
+type Level = "super" | "admin" | "member";
+interface Options { invitation: { level: Level; organisation: string; team: string | null; email: string | null; expiresAt: string } | null; rules: Record<string, FieldRule>; publicSignup: boolean; emailDelivery: boolean }
+const LEVEL_NAME: Record<Level, string> = { super: "Super Admin", admin: "Admin", member: "Member" };
 const STEPS = [
   { key: "personal", label: "You", icon: <User className="size-4" /> },
   { key: "professional", label: "Company", icon: <Briefcase className="size-4" /> },
@@ -27,9 +25,9 @@ const STEPS = [
 function Wizard({ levelParam }: { levelParam: string }) {
   const router = useRouter();
   const qCode = useSearchParams().get("code") ?? "";
-  const byInvite = levelParam === "invite";
-  const [level, setLevel] = useState<Level>(levelParam === "manager" || levelParam === "executive" ? levelParam : "super");
-  const needsCode = byInvite || level !== "super";
+  // Everyone except a new organisation joins with a code; the code decides the role. Links in older invitations end in the role.
+  const needsCode = !["organisation", "super"].includes(levelParam) || !!qCode;
+  const [level, setLevel] = useState<Level>(needsCode ? "member" : "super");
   const [code, setCode] = useState(qCode);
   const [opts, setOpts] = useState<Options | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
@@ -137,16 +135,15 @@ function Wizard({ levelParam }: { levelParam: string }) {
     return <div key={f.key} className={cx(f.type === "textarea" && "sm:col-span-2")}><Field label={`${f.label}${required(f) ? " *" : ""}`} error={fieldErr[f.key]}>{input}</Field></div>;
   };
 
-  const variant = VARIANT[level];
-  const orgLine = opts?.invitation ? `${opts.invitation.organisation}${opts.invitation.workspace ? ` · ${opts.invitation.workspace}` : ""}` : null;
+  const orgLine = opts?.invitation ? `${opts.invitation.organisation}${opts.invitation.team ? ` · ${opts.invitation.team}` : ""}` : null;
 
   return (
-    <AuthShell variant={variant} wide>
+    <AuthShell variant="app" wide>
       <Link href="/signup" className="mb-4 inline-flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><ArrowLeft className="size-3.5" />All sign-up options</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{level === "super" && !opts?.invitation ? "Request your Super Workspace" : `Create your ${LEVEL_NAME[level]} account`}</h1>
-          <p className="mt-1 text-sm muted">{orgLine ? <>Invited to <b className="text-(--text)">{orgLine}</b></> : level === "super" ? "Tell us about you and your company. We verify your email, then the SampBidX team approves the workspace." : "Enter the invitation code you received."}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{!needsCode ? "Register your organisation" : opts?.invitation ? `Create your ${LEVEL_NAME[level]} account` : "Join your organisation"}</h1>
+          <p className="mt-1 text-sm muted">{orgLine ? <>Invited to <b className="text-(--text)">{orgLine}</b></> : !needsCode ? "Tell us about you and your company. We verify your email, then the SampBidX team approves the organisation. You become its primary Super Admin." : "Enter the invitation code you received."}</p>
         </div>
         {opts?.invitation && <span className="auth-chip" style={{ color: "var(--accent)" }}><BadgeCheck className="size-4" />Invitation valid</span>}
       </div>
@@ -167,7 +164,7 @@ function Wizard({ levelParam }: { levelParam: string }) {
           {step === -1 && (
             <form className="mt-6 space-y-4" onSubmit={async (e) => { e.preventDefault(); setCodeErr(null); setBusy(true); const o = await loadOptions(code.trim()); setBusy(false); if (o && !o.invitation) setCodeErr("Enter your invitation code"); }}>
               <Field label="Invitation code" error={codeErr ?? undefined}><div className="relative"><Ticket className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9 font-mono uppercase tracking-widest" placeholder="SBX-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} autoFocus /></div></Field>
-              <p className="text-xs muted">{level === "manager" ? "Your Super Workspace administrator creates Bid Manager invitations." : "Your Bid Manager or Super Workspace administrator creates Bid Executive invitations."} The code decides your workspace and role.</p>
+              <p className="text-xs muted">A Super Admin or Admin of your organisation creates invitation codes. The code decides your role and team.</p>
               <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} disabled={!code.trim()}>Check code</Button>
             </form>
           )}
@@ -198,7 +195,7 @@ function Wizard({ levelParam }: { levelParam: string }) {
                 <div><span className="muted">Name</span><div className="font-bold">{[v.firstName, v.lastName].filter(Boolean).join(" ")}</div></div>
                 <div><span className="muted">Email</span><div className="font-bold break-all">{String(v.email ?? "")}</div></div>
                 <div><span className="muted">Company</span><div className="font-bold">{String(v.companyName ?? opts?.invitation?.organisation ?? "-")}</div></div>
-                <div><span className="muted">Joining as</span><div className="font-bold">{LEVEL_NAME[level]}{opts?.invitation?.workspace ? ` · ${opts.invitation.workspace}` : ""}</div></div>
+                <div><span className="muted">Joining as</span><div className="font-bold">{LEVEL_NAME[level]}{opts?.invitation?.team ? ` · ${opts.invitation.team}` : ""}</div></div>
               </div>
               <div className="space-y-2">{groupFields("consent").map(control)}</div>
               {!opts?.emailDelivery && <Alert tone="info">E-mail verification is not set up on this server yet, so the next step may not be able to send your code.</Alert>}
@@ -227,12 +224,12 @@ function Wizard({ levelParam }: { levelParam: string }) {
                 <Mark size={72} animated />
               </motion.div>
               {done.status === "ACTIVE" ? (
-                <div><div className="flex items-center justify-center gap-2 text-2xl font-extrabold"><CheckCircle2 className="size-6 text-(--ok)" />Your account is ready</div><p className="mt-1 text-sm muted">Opening your workspace…</p></div>
+                <div><div className="flex items-center justify-center gap-2 text-2xl font-extrabold"><CheckCircle2 className="size-6 text-(--ok)" />Your account is ready</div><p className="mt-1 text-sm muted">Opening SampBidX…</p></div>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-center gap-2 text-2xl font-extrabold"><Clock className="size-6 text-(--accent)" />Request received</div>
-                  <p className="text-sm muted">Your email is verified. The SampBidX team will review request <b className="font-mono text-(--text)">{done.ref}</b> and e-mail you when your workspace is ready. You will sign in with the password you just chose.</p>
-                  <Link href="/login?ws=super"><Button variant="ghost">Back to sign in</Button></Link>
+                  <p className="text-sm muted">Your email is verified. The SampBidX team will review request <b className="font-mono text-(--text)">{done.ref}</b> and e-mail you when your organisation is ready. You will sign in with the password you just chose.</p>
+                  <Link href="/login"><Button variant="ghost">Back to sign in</Button></Link>
                 </div>
               )}
             </div>

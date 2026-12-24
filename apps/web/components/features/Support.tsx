@@ -21,10 +21,10 @@ const PRIORITY_TONE: Record<string, "neutral" | "info" | "warn" | "bad"> = { LOW
 const CATEGORIES = ["GENERAL", "TECHNICAL", "ACCOUNT", "BILLING", "INTEGRATION", "FEATURE_REQUEST"];
 const label = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
-/** SAMPBIDX Help & Support. The client side is the Super Workspace; the console side sees every client's tickets. */
+/** SAMPBIDX Help & Support. The client side is the organisation; the console side sees every client's tickets. */
 export function SupportDesk({ side, ticketId }: { side: Side; ticketId?: string }) {
   const t = useT();
-  const base = side === "console" ? "/console/support" : "/super/support";
+  const base = side === "console" ? "/console/support" : `${APP}/support`;
   const api = side === "console" ? "/console/support/tickets" : "/support/tickets";
   const [status, setStatus] = useState("");
   const { data, mutate } = useApi<Ticket[] | { items: Ticket[]; counts: Record<string, number> }>(`${api}${status ? `?status=${status}` : ""}`, { refreshInterval: 30_000 });
@@ -35,7 +35,7 @@ export function SupportDesk({ side, ticketId }: { side: Side; ticketId?: string 
   return (
     <div className="space-y-4">
       <PageHeader title={side === "console" ? t("nav.supportInbox") : "SAMPBIDX Help & Support"}
-        subtitle={side === "console" ? "Tickets from every Super Workspace. Only tickets are visible here, never client business data." : "Report problems, access issues or integration failures straight to the SampBidX team."}
+        subtitle={side === "console" ? "Tickets from every client. Only tickets are visible here, never client business data." : "Report problems, access issues or integration failures straight to the SampBidX team."}
         actions={side === "client" ? <Button icon={<Plus className="size-4" />} onClick={() => setNewOpen(true)}>New ticket</Button> : undefined} />
       {counts && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">

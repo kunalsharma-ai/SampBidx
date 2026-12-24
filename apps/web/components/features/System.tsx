@@ -39,12 +39,12 @@ export function ActivityMonitor() {
   const max = Math.max(1, ...(data?.series.map((s) => s.count) ?? [1]));
   return (
     <div>
-      <PageHeader title="Activity monitoring" subtitle="Who did what, when and where across the workspaces you oversee. Entries are permanent and cannot be edited." />
+      <PageHeader title="Activity monitoring" subtitle="Who did what, when and where across the teams you look after. Entries are permanent and cannot be edited." />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Tabs value={tab} onChange={setTab} tabs={[{ key: "overview", label: "Overview" }, { key: "log", label: "Full log" }]} />
         {tab === "overview" && <>
           <Select className="ms-auto w-36" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 7, 30, 90].map((d) => <option key={d} value={d}>Last {d} day{d > 1 ? "s" : ""}</option>)}</Select>
-          <Select className="w-44" value={ws} onChange={(e) => setWs(e.target.value)}><option value="">All workspaces</option>{data?.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
+          <Select className="w-44" value={ws} onChange={(e) => setWs(e.target.value)}><option value="">All teams</option>{data?.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
           <Select className="w-44" value={userId} onChange={(e) => setUserId(e.target.value)}><option value="">All people</option>{data?.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         </>}
       </div>
@@ -70,7 +70,7 @@ export function ActivityMonitor() {
           <div className="grid gap-5 lg:grid-cols-3">
             <Bars label="By person" rows={data.byUser.map((u) => ({ k: u.name, n: u.count }))} />
             <Bars label="By module" rows={data.byModule.map((m) => ({ k: human(m.module), n: m.count }))} color="from-sky-500 to-sky-400/60" />
-            <Bars label="By workspace" rows={data.byWorkspace.map((w) => ({ k: w.workspace, n: w.count }))} color="from-violet-500 to-violet-400/60" />
+            <Bars label="By team" rows={data.byWorkspace.map((w) => ({ k: w.workspace, n: w.count }))} color="from-violet-500 to-violet-400/60" />
           </div>
           {data.logins.recentFailed.length > 0 && <div className="card p-5"><div className="mb-2 text-sm font-semibold">Recent failed sign-ins</div><table className="w-full text-sm">{data.logins.recentFailed.map((l, i) => <tr key={i} className="border-t"><td className="py-1.5">{l.email}</td><td className="muted">{l.reason ? human(l.reason) : "Failed"}</td><td className="muted">{l.ip ?? ""}</td><td className="text-right muted">{fmtDateTime(l.at)}</td></tr>)}</table></div>}
         </div>
@@ -225,7 +225,7 @@ function ArchiveSettings({ s, onSaved }: { s: Settings; onSaved: () => void }) {
       <Field label="Recycle bin keeps archives for (days)"><Input type="number" min={7} max={365} value={f.recycleDays} onChange={(e) => setF({ ...f, recycleDays: Number(e.target.value) })} /></Field>
       <div className="rounded-xl border p-3"><Toggle checked={f.autoDeleteDays != null} onChange={(v) => setF({ ...f, autoDeleteDays: v ? 1095 : null })} label="Move old archives to the recycle bin automatically" />
         {f.autoDeleteDays != null && <Field className="mt-3" label="After (days)" hint="Archives under legal hold or protected retention are always skipped."><Input type="number" min={30} max={3650} value={f.autoDeleteDays} onChange={(e) => setF({ ...f, autoDeleteDays: Number(e.target.value) })} /></Field>}
-        <p className="mt-2 text-xs muted">Off by default. Permanent deletion always needs a Super Workspace administrator to re-enter their password.</p></div>
+        <p className="mt-2 text-xs muted">Off by default. Permanent deletion always needs a Super Admin to re-enter their password.</p></div>
       <Button onClick={async () => { try { await put("/archive/settings", f); toast({ tone: "ok", text: "Retention settings saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save settings</Button>
     </div>
   );
@@ -318,7 +318,7 @@ export function WorkflowsCenter() {
   return (
     <div>
       <PageHeader title="Workflows" subtitle="Automate routine steps: when something happens, check conditions, then notify, assign, change stage, start follow-ups, request approval, generate reports or add remarks. Test before you turn one on." actions={edit && <Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>New workflow</Button>} />
-      {!data ? <Skeleton className="h-64" /> : !data.rows.length ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new RFQ arrives with high priority, notify the managers." /> : (
+      {!data ? <Skeleton className="h-64" /> : !data.rows.length ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new RFQ arrives with high priority, notify the Admins." /> : (
         <div className="grid gap-4 md:grid-cols-2">{data.rows.filter((w) => w.status !== "ARCHIVED").map((w) => (
           <div key={w.id} className="card p-5">
             <div className="flex items-center gap-2"><GitBranch className="size-4 text-(--accent)" /><button className="font-bold hover:underline" onClick={() => setOpen(w)}>{w.name}</button><Badge tone={W_TONE[w.status] ?? "neutral"}>{human(w.status)}</Badge><span className="ms-auto text-xs muted">v{w.version}</span></div>
@@ -394,11 +394,11 @@ function StepConfig({ s, meta, set }: { s: WStep; meta: WfList; set: (k: string,
   switch (s.type) {
     case "condition": return <div className="flex flex-wrap gap-2"><Select className="w-40" value={String(c.field ?? "")} onChange={(e) => set("field", e.target.value)}><option value="">Field…</option>{COND_FIELDS.map((x) => <option key={x} value={x}>{human(x)}</option>)}</Select><Select className="w-48" value={String(c.op ?? "")} onChange={(e) => set("op", e.target.value)}><option value="">Operator…</option>{Object.entries(COND_OPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select><Input className="w-48" value={String(c.value ?? "")} onChange={(e) => set("value", e.target.value)} placeholder="Value" /><p className="w-full text-xs muted">If the condition is not met, the workflow stops here.</p></div>;
     case "delay": return <div className="flex items-center gap-2 text-sm">Wait <Input type="number" min={1} max={720} className="w-24" value={Number(c.hours ?? 24)} onChange={(e) => set("hours", Number(e.target.value))} /> hours</div>;
-    case "notify": return <div className="space-y-2"><div className="flex gap-2"><Select className="w-48" value={String(c.to ?? "owner")} onChange={(e) => set("to", e.target.value)}><option value="owner">Record owner</option><option value="managers">Workspace managers</option><option value="super_admins">Super Workspace admins</option><option value="user">A specific person</option></Select>{c.to === "user" && <Select className="w-48" value={String(c.userId ?? "")} onChange={(e) => set("userId", e.target.value)}><option value="">Choose…</option>{meta.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}</div><Textarea className="min-h-16" value={String(c.message ?? "")} onChange={(e) => set("message", e.target.value)} placeholder="Message. You can use {ref}, {title} and {client}." /></div>;
+    case "notify": return <div className="space-y-2"><div className="flex gap-2"><Select className="w-48" value={String(c.to ?? "owner")} onChange={(e) => set("to", e.target.value)}><option value="owner">Record owner</option><option value="managers">Admins of the team</option><option value="super_admins">Super Admins</option><option value="user">A specific person</option></Select>{c.to === "user" && <Select className="w-48" value={String(c.userId ?? "")} onChange={(e) => set("userId", e.target.value)}><option value="">Choose…</option>{meta.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}</div><Textarea className="min-h-16" value={String(c.message ?? "")} onChange={(e) => set("message", e.target.value)} placeholder="Message. You can use {ref}, {title} and {client}." /></div>;
     case "assign": return <Select className="w-64" value={String(c.userId ?? "")} onChange={(e) => set("userId", e.target.value)}><option value="">Choose a person…</option>{meta.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>;
     case "set_status": return <Select className="w-64" value={String(c.to ?? "")} onChange={(e) => set("to", e.target.value)}><option value="">Choose a stage…</option>{meta.statuses.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>;
     case "start_followup": return <Select className="w-64" value={String(c.mode ?? "SEMI")} onChange={(e) => set("mode", e.target.value)}><option value="SEMI">Semi-automatic (review before sending)</option><option value="REMINDER">Reminder to the owner only</option><option value="AUTO">Automatic</option></Select>;
-    case "request_approval": return <p className="text-sm muted">Sends an approval request to the people who can approve in this workspace.</p>;
+    case "request_approval": return <p className="text-sm muted">Sends an approval request to the people who can approve in this team.</p>;
     case "generate_report": return <div className="flex flex-wrap gap-2"><Select className="w-72" value={String(c.reportKey ?? "")} onChange={(e) => set("reportKey", e.target.value)}><option value="">Choose a report…</option>{reports?.reports?.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}</Select><Select className="w-28" value={String(c.format ?? "xlsx")} onChange={(e) => set("format", e.target.value)}>{["xlsx", "csv", "pdf"].map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}</Select><Select className="w-40" value={String(c.period ?? "last_7_days")} onChange={(e) => set("period", e.target.value)}><option value="today">Today</option><option value="last_7_days">Last 7 days</option><option value="this_month">This month</option><option value="last_month">Last month</option></Select></div>;
     case "add_remark": return <Textarea className="min-h-16" value={String(c.text ?? "")} onChange={(e) => set("text", e.target.value)} placeholder="Remark text" />;
     default: return null;
