@@ -45,12 +45,13 @@ pnpm --filter @sampbidx/web start  # web
 
 **Before:** stop the API, then back up the database (`pg_dump -Fc "$DATABASE_URL" > before-roles.dump`, or Console > Backups) and check that the file can be read (`pg_restore -l before-roles.dump`).
 
-**Upgrade:** `pnpm db:migrate`, then start the new API and web together. Two migrations run and no record is deleted:
+**Upgrade:** `pnpm db:migrate`, then start the new API and web together. Three migrations run and no record is deleted:
 
 | Migration | What it does |
 | --- | --- |
 | `20261224120000_universal_roles` | Super administrators become Super Admins, people of Bid Manager workspaces Admins, everyone else Members. Workspaces become teams. Everyone keeps the access they had. The oldest active Super Admin becomes the primary one |
 | `20261224180000_account_invitations` | Existing accounts count as activated. Adds activation links and delivery details, and corrects SMTP encryption settings that did not fit their port |
+| `20261224190000_subscription_expiry` | Adds the stages of a subscription's end ([SUBSCRIPTIONS.md](SUBSCRIPTIONS.md)). Clients already past their end date stay locked. Others get 7 days of grace after their end date; before, they were closed at once |
 
 People who could not sign in before because their workspace was archived or missing become **Inactive**, so they use no place.
 
@@ -58,15 +59,17 @@ People who could not sign in before because their workspace was archived or miss
 
 1. Open **Console > Email**, press **Test connection and sign-in**, then **Send test email**. New people and new clients are invited by email, so this must work.
 2. Per client, look at **People** and **Roles and access**. Old addresses (`/super`, `/manager`, `/exec`) lead to the new pages.
+3. Open **Console > Subscription end** and check the default rules: reminder days, grace days, lock behaviour and wording. Reminders go out by themselves from the first minute.
 
-**Going back:** stop the API, then run the two scripts in this order and start the previous version:
+**Going back:** stop the API, then run the scripts in this order and start the previous version:
 
 ```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/20261224190000_subscription_expiry.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/20261224180000_account_invitations.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/20261224120000_universal_roles.sql
 ```
 
-Records stay. Lost are access for single people and role changes made since the upgrade; archived accounts and organisations become suspended; people who never activated need a password reset. Restoring the backup is the exact way back.
+Records stay. Lost are access for single people and role changes made since the upgrade; archived accounts and organisations become suspended; people who never activated need a password reset; clients in their grace period are closed. Restoring the backup is the exact way back.
 
 The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
 
