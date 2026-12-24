@@ -11,7 +11,7 @@ import { useApi, useMe } from "@/lib/hooks";
 import { LOCKED_EVENT, post } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { APP } from "@/lib/routing";
-import { cx, fmtDate } from "@/lib/format";
+import { cx, fmtDay } from "@/lib/format";
 
 type Ticket = { id: string; number: number } | null;
 export interface Subscription {
@@ -60,9 +60,9 @@ export function CountdownRing({ msLeft, totalMs, size = 60 }: { msLeft: number; 
   );
 }
 
-function Lock({ open }: { open?: boolean }) {
+function Lock({ open, small }: { open?: boolean; small?: boolean }) {
   return (
-    <svg viewBox="0 0 96 96" className={cx("mx-auto size-24 overflow-visible", open ? "sub-open" : "sub-lock")} aria-hidden>
+    <svg viewBox="0 0 96 96" className={cx("mx-auto overflow-visible", small ? "size-[60px]" : "size-24", open ? "sub-open" : "sub-lock")} aria-hidden>
       <circle className="glow" cx="48" cy="48" r="44" fill="color-mix(in srgb, var(--tone) 14%, transparent)" />
       <path className="shackle" d="M34 46V33a14 14 0 0 1 28 0v13" fill="none" stroke="var(--tone)" strokeWidth="6.5" strokeLinecap="round" />
       <g className="body"><rect x="26" y="44" width="44" height="33" rx="9" fill="var(--tone)" /><g className="key" fill="#fff"><circle cx="48" cy="57.5" r="4.2" /><rect x="46.2" y="59" width="3.6" height="9.5" rx="1.8" /></g></g>
@@ -111,10 +111,10 @@ function Banner({ s, now, a, onClose }: { s: Subscription; now: number; a: Actio
   const tone = expiring ? toneFor(Math.ceil(left / DAY)) : "sub-red";
   return (
     <section className={cx("sub-banner mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 p-4", tone)} role="status" aria-label="Subscription">
-      {locked ? <span className="grid size-[60px] flex-none place-items-center"><Lock /></span> : <CountdownRing msLeft={left} totalMs={expiring ? s.firstReminder * DAY : locks - end} />}
+      {locked ? <span className="flex-none"><Lock small /></span> : <CountdownRing msLeft={left} totalMs={expiring ? s.firstReminder * DAY : locks - end} />}
       <div className="min-w-0 flex-1 basis-52">
-        <div className="font-extrabold leading-snug">{expiring ? s.text?.title : locked ? "Read-only until you renew" : "Grace period"}</div>
-        <p className="mt-0.5 text-sm muted">{expiring ? s.text?.body : locked ? "You can look at everything. Nothing can be changed until the subscription is renewed." : `Your subscription ended on ${fmtDate(s.endsAt)}. The workspaces lock on ${fmtDate(s.locksAt)}.`}</p>
+        <div className={cx("font-extrabold leading-snug", onClose && "max-sm:pe-6")}>{expiring ? s.text?.title : locked ? "Read-only until you renew" : "Grace period"}</div>
+        <p className="mt-0.5 text-sm muted">{expiring ? s.text?.body : locked ? "You can look at everything. Nothing can be changed until the subscription is renewed." : `Your subscription ended on ${fmtDay(s.endsAt)}. The workspaces lock on ${fmtDay(s.locksAt)}.`}</p>
       </div>
       <div className="flex flex-1 flex-wrap items-center gap-2 *:flex-1 sm:flex-none sm:*:flex-none"><MainAction a={a} /><SupportAction s={s} chatLabel="Contact Support" /></div>
       {onClose && <button className="grid size-9 flex-none place-items-center rounded-full muted hover:bg-(--surface-2) max-sm:absolute max-sm:end-1 max-sm:top-1" onClick={onClose} aria-label="Hide this reminder"><X className="size-4" /></button>}
@@ -157,8 +157,8 @@ function ExpiredCard({ s, a, still, onContinue }: { s: Subscription; a: Actions;
         <p id="sub-text" className="mx-auto mt-2 max-w-sm text-pretty text-[0.95rem] muted">{s.text?.body}</p>
         <dl className="mt-5 divide-y rounded-2xl bg-(--surface-2) px-4 py-1 text-start">
           {fact("Plan", <span data-no-translate>{s.plan}{s.trial ? " (trial)" : ""}</span>)}
-          {fact("Ended on", fmtDate(s.endsAt))}
-          {fact("Workspaces", grace ? `Lock on ${fmtDate(s.locksAt)}` : s.lockMode === "READ_ONLY" ? "Read-only" : "Locked")}
+          {fact("Ended on", fmtDay(s.endsAt))}
+          {fact("Workspaces", grace ? `Lock on ${fmtDay(s.locksAt)}` : s.lockMode === "READ_ONLY" ? "Read-only" : "Locked")}
           {fact("Your data", "Safe")}
           {fact("Grace period", grace ? <span style={{ color: "var(--tone)" }}>{plural(s.graceDaysLeft, "day")} left</span> : "Ended")}
         </dl>

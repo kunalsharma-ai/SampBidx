@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Activity, ArrowUpRight, Building2, CalendarClock, Cpu, Database, Layers3, Server, Users } from "lucide-react";
+import { Activity, ArrowUpRight, Building2, Cpu, Database, Layers3, Server, Users } from "lucide-react";
 import { AnimatedNumber, Badge, Item, Skeleton, Stagger } from "@/components/ui";
 import { AreaTrend, Donut, HBars, IsoBars } from "@/components/charts";
 import { useApi, useMe } from "@/lib/hooks";
-import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
+import { ExpiringSoon } from "@/components/features/subscription/Console";
+import { fmtMoney, timeAgo } from "@/lib/format";
 
 type Overview = {
   clients: { total: number; active: number; trial: number; inactive: number; suspended: number; expired: number; archived: number };
@@ -13,7 +14,6 @@ type Overview = {
   activity: { bids: number; rfqs: number; logins24h: number };
   planDistribution: { planId: string | null; name: string; clients: number }[];
   mrr: Record<string, string>;
-  upcomingRenewals: { id: string; name: string; validUntil: string; plan: string | null }[];
   featureUtilization: { key: string; name: string; enabled: boolean; locked: boolean; implemented: boolean; clients: number }[];
   growth: { month: string; clients: number }[];
   storage: { tracked: boolean; note: string };
@@ -94,17 +94,12 @@ export default function ConsoleHome() {
             </section>
           </div>
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-3">
-            <section className="card p-6 xl:col-span-2">
+          <ExpiringSoon className="mt-6" />
+
+          <div className="mt-6">
+            <section className="card p-6">
               <h2 className="mb-2 font-bold">Client growth</h2>
               <AreaTrend series={[o.growth.map((g) => g.clients)]} labels={o.growth.map((g) => new Date(g.month + "-01").toLocaleDateString(undefined, { month: "short" }))} names={["Clients"]} colors={["#fbbf24"]} />
-            </section>
-            <section className="card p-6">
-              <h2 className="mb-4 flex items-center gap-2 font-bold"><CalendarClock className="size-4 text-amber-300" />Renewals in 30 days</h2>
-              <ul className="space-y-3">
-                {o.upcomingRenewals.map((r) => <li key={r.id}><Link href={`/console/clients/${r.id}`} className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 hover:bg-white/5"><span className="truncate font-semibold">{r.name}</span><span className="text-xs muted">{fmtDate(r.validUntil)}</span></Link></li>)}
-                {!o.upcomingRenewals.length && <li className="text-sm muted">No renewals due in the next 30 days.</li>}
-              </ul>
             </section>
           </div>
 
