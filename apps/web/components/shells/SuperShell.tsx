@@ -1,7 +1,7 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useState } from "react";
-import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch, Archive, HardDrive, Coins, AlarmClock , Ticket } from "lucide-react";
+import { Activity, Building2, Crown, FileStack, FolderKanban, Inbox, LayoutGrid, LifeBuoy, Mail, MessagesSquare, Palette, Plug, UserPlus, Users, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, Factory, FileSignature, GitBranch, Archive, HardDrive, Coins, AlarmClock , Ticket, ChartSpline, CheckSquare, Send, BellRing, ThumbsDown, TrendingUp, Gauge, SlidersHorizontal } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -12,18 +12,26 @@ import { HeaderTools } from "./HeaderTools";
 const NAV: NavItem[] = [
   { href: "/super", label: "nav.overview", icon: <LayoutGrid className="size-4" />, section: "sec.overview" },
   { href: "/super/reports", label: "nav.reports", icon: <BarChart3 className="size-4" />, feature: "reports", section: "sec.overview" },
+  { href: "/super/analytics", label: "nav.biddingAnalytics", icon: <ChartSpline className="size-4" />, feature: ["team_performance", "reports"], section: "sec.overview" },
   { href: "/super/rfqs", label: "nav.rfqs", icon: <Inbox className="size-4" />, feature: "rfqs", section: "sec.pipeline" },
   { href: "/super/bids", label: "nav.bids", icon: <FileStack className="size-4" />, feature: "bids", section: "sec.pipeline" },
+  { href: "/super/approvals", label: "nav.approvals", icon: <CheckSquare className="size-4" />, feature: "approvals", section: "sec.pipeline" },
+  { href: "/super/submissions", label: "nav.submissions", icon: <Send className="size-4" />, feature: "submissions", section: "sec.pipeline" },
+  { href: "/super/follow-up-tasks", label: "nav.followUpTasks", icon: <BellRing className="size-4" />, feature: "follow_up_tasks", section: "sec.pipeline" },
+  { href: "/super/lost-bids", label: "nav.lostBids", icon: <ThumbsDown className="size-4" />, feature: "lost_analysis", section: "sec.pipeline" },
   { href: "/super/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement", section: "sec.procurement" },
+  { href: "/super/vendor-rates", label: "nav.vendorRates", icon: <TrendingUp className="size-4" />, feature: "vendor_rate_history", section: "sec.procurement" },
   { href: "/super/rate-cards", label: "nav.rateCards", icon: <Table2 className="size-4" />, feature: "rate_cards", section: "sec.pricing" },
   { href: "/super/catalog", label: "nav.catalog", icon: <Package className="size-4" />, feature: "catalog", section: "sec.pricing" },
   { href: "/super/industries", label: "nav.industries", icon: <Factory className="size-4" />, feature: "industry_studio", section: "sec.pricing" },
   { href: "/super/contracts", label: "nav.contracts", icon: <FileSignature className="size-4" />, feature: "contracts", section: "sec.clients" },
   { href: "/super/clients", label: "nav.clients", icon: <Building2 className="size-4" />, feature: "clients", section: "sec.clients" },
   { href: "/super/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek", section: "sec.clients" },
-  { href: "/super/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], section: "sec.clients" },
+  { href: "/super/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], badge: "onboarding", section: "sec.clients" },
   { href: "/super/workspaces", label: "nav.workspaces", icon: <Crown className="size-4" />, section: "sec.team" },
   { href: "/super/people", label: "nav.people", icon: <Users className="size-4" />, feature: "users", section: "sec.team" },
+  { href: "/super/team", label: "nav.team", icon: <Users className="size-4" />, feature: "team_performance", section: "sec.team" },
+  { href: "/super/workload", label: "nav.workload", icon: <Gauge className="size-4" />, feature: "workload", section: "sec.team" },
   { href: "/super/invitations", label: "nav.invitations", icon: <Ticket className="size-4" />, feature: "users", section: "sec.team" },
   { href: "/super/chat", label: "nav.chat", icon: <MessagesSquare className="size-4" />, feature: "workspace_chat", section: "sec.communication" },
   { href: "/super/support", label: "nav.support", icon: <LifeBuoy className="size-4" />, feature: "support_chat", section: "sec.communication" },
@@ -37,6 +45,7 @@ const NAV: NavItem[] = [
   { href: "/super/integrations", label: "nav.integrations", icon: <Plug className="size-4" />, feature: ["sampforce", "samptrek", "sampconnect", "smtp"], section: "sec.integrations" },
   { href: "/super/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms", section: "sec.system" },
   { href: "/super/settings/currency", label: "nav.currency", icon: <Coins className="size-4" />, section: "sec.system" },
+  { href: "/super/settings/bidding", label: "nav.biddingRules", icon: <SlidersHorizontal className="size-4" />, section: "sec.system" },
   { href: "/super/branding", label: "nav.branding", icon: <Palette className="size-4" />, feature: "branding", section: "sec.system" },
   { href: "/super/activity", label: "nav.activity", icon: <Activity className="size-4" />, feature: "audit", section: "sec.system" },
   { href: "/super/system/archive", label: "nav.archive", icon: <Archive className="size-4" />, feature: "log_archive", section: "sec.system" },

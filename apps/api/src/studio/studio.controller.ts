@@ -1,3 +1,4 @@
+import { OwnershipService } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import Decimal from "decimal.js";
@@ -26,7 +27,7 @@ const item = z.object({
 
 @Controller()
 export class StudioController {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private own: OwnershipService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   // ---------------------------------------------------------------- Industry studio
@@ -100,6 +101,7 @@ export class StudioController {
     const b = parse(z.object({ industryId: z.string().uuid(), values: z.record(z.string(), z.unknown()), quantity: z.number().min(0).default(1) }), body);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }) });
     if (!bid) throw new NotFoundException("Bid not found");
+    await this.own.assertBid(u, id);
     const ind = await this.prisma.industryConfig.findFirst({ where: { id: b.industryId, tenantId: this.tid(u), status: "PUBLISHED", archivedAt: null } });
     if (!ind) throw new NotFoundException("Published industry not found");
     const r = evaluateIndustry(ind.definition as unknown as IndustryDef, b.values, b.quantity);
@@ -240,6 +242,7 @@ export class StudioController {
     const b = parse(z.object({ rows: z.array(z.object({ country: z.string().length(2), internal: z.number().int().min(0).max(10_000_000), overlapPct: z.number().min(0).max(100), notes: z.string().max(500).optional() })).max(200) }), body);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }) });
     if (!bid) throw new NotFoundException("Bid not found");
+    await this.own.assertBid(u, id);
     await this.prisma.feasibilityCheck.upsert({ where: { bidId: id }, create: { tenantId: bid.tenantId, bidId: id, inputs: b.rows, updatedById: u.id }, update: { inputs: b.rows, updatedById: u.id } });
     await this.audit.log(u, "bid.feasibility", { entityType: "bid", entityId: id });
     return this.getFeasibility(u, id);

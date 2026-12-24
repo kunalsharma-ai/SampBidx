@@ -1,8 +1,11 @@
 "use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
-import { Archive, Building2, Plus, Search, Trash2, Truck } from "lucide-react";
+import { Archive, Building2, Plus, Search, Trash2, Truck, History } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { SampConnectButton } from "@/components/features/SampConnect";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { fmtDate, fmtMoney } from "@/lib/format";
@@ -20,7 +23,8 @@ export function CompaniesPanel({ base }: { base: string }) {
   const [q, setQ] = useState("");
   const { data, mutate, isLoading } = useApi<Company[]>(`/companies?kind=${kind}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  // The Onboarding Hub links to a company with ?open=<id>
+  const [open, setOpen] = useState<string | null>(useSearchParams().get("open"));
   const canEdit = canUse(me, kind, "edit");
   return (
     <div>
@@ -110,11 +114,13 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
   const toast = useToast();
   return (
     <Modal open onClose={onClose} wide title={c ? <span className="flex items-center gap-2">{c.name}<Badge>{c.code}</Badge></span> : "Loading"}
-      footer={c && canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "full") ? <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button> : undefined}>
+      footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}{canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "full") && <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button>}</>}>
       {!c ? <Skeleton className="h-60" /> : (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">
-            {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
+            {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
+            {c.type !== "VENDOR" && canUse(me, "client_history") && <Link href={`/${me?.level === "executive" ? "exec" : me?.level}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />RFQs, bids, past prices and results</Link>}
+            {c.type !== "CLIENT" && canUse(me, "vendor_rate_history") && <Link href={`/${me?.level === "executive" ? "exec" : me?.level}/vendor-rates?vendor=${encodeURIComponent(c.name)}`} className="flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Rate history</Link>}
             <div className="pt-2 font-bold">Contacts</div>
             {!c.contacts.length && <p className="muted">No contacts yet.</p>}
             {c.contacts.map((ct) => <div key={ct.id} className="rounded-xl border px-3 py-2"><div className="font-semibold">{ct.name} {ct.isPrimary && <Badge tone="accent">Primary</Badge>}</div><div className="text-xs muted">{[ct.designation, ct.email, ct.phone].filter(Boolean).join(" · ")}</div></div>)}

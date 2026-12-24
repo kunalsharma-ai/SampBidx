@@ -87,9 +87,10 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("email_analytics", "communication", "Email Analytics", "Delivery, failure, bounce and usage reports for every workspace, user and provider.", "bar-chart-3", ["super"], "view", ["smtp"]),
   f("sampforce", "integrations", "SAMPFORCE", "Receive RFQs, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
   f("samptrek", "integrations", "SAMPTREK", "Send won bids to SAMPTREK and track project progress, payments and closure.", "trending-up", ALL, "full"),
-  f("sampconnect", "integrations", "SAMPCONNECT", "Open chats and calls in SAMPCONNECT from bids, clients and projects.", "users", ALL, "full"),
-  f("client_onboarding", "onboarding", "Client Onboarding", "New client registration form with approval, shareable link and API intake.", "building", ALL, "full"),
-  f("vendor_onboarding", "onboarding", "Vendor Onboarding", "New vendor registration with verification, documents and protected bank details.", "truck", ALL, "full"),
+  f("sampconnect", "integrations", "SAMPCONNECT", "Open the SAMPCONNECT chat of a bid, RFQ or client, already signed in.", "users", ALL, "full"),
+  f("client_onboarding", "onboarding", "Client Onboarding", "Onboarding Hub for new clients: submissions and documents from your forms, review, approval and adding to Clients.", "building", ALL, "full"),
+  f("vendor_onboarding", "onboarding", "Vendor Onboarding", "Onboarding Hub for new vendors: submissions and documents from your forms, review, approval and adding to Vendors.", "truck", ALL, "full"),
+  f("onboarding_connections", "onboarding", "Connect Onboarding Forms", "Connect forms, secrets, mapping, imports and delivery logs. Comes with Client or Vendor Onboarding.", "plug", MGMT, "full"),
   f("industry_studio", "bidding", "Industry Configuration Studio", "Create industry verticals with custom fields, conditions, units and pricing formulas without code.", "sliders", ALL, "full"),
   f("catalog", "commercial", "Product and Service Catalog", "Products, services, SKUs, tiered and supplier pricing, bundles, stock and price versions.", "package", ALL, "full"),
   f("feasibility", "bidding", "Feasibility Intelligence", "Internal, vendor and hybrid feasibility per country with overlap-aware totals.", "target", ALL, "full", ["bids"]),
@@ -100,6 +101,16 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", ["super"], "full"),
   f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", ["super"], "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
+  f("rfq_override", "rfq", "RFQ Lock Override", "Take over an RFQ that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
+  f("bulk_operations", "rfq", "Bulk RFQ Operations", "Import RFQs from Excel or CSV, assign or move many at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
+  f("vendor_coordination", "bidding", "Vendor Coordination", "Vendor contacts, CPI and quotations recorded against an RFQ. Shows vendor prices for the RFQs a person can open.", "truck", ALL, "full", ["rfqs"]),
+  f("costing", "bidding", "Project Costing", "Cost sheets per bid with vendor, fieldwork and other costs. Shows cost, profit and margin of the bids a person can open.", "calculator", ALL, "full", ["bids"]),
+  f("submissions", "bidding", "Bid Submissions", "Record how and when an approved quotation was submitted, with proof and the client's response.", "send", ALL, "full", ["bids"]),
+  f("follow_up_tasks", "automation", "Follow-up Tasks", "Dated follow-ups against an RFQ or bid with type, next action and reminders. Needs no mail server.", "calendar-check", ALL, "full", ["rfqs"]),
+  f("workload", "team", "Workload Balancing", "Load per executive and rule-based suggestions for who should take an RFQ.", "scale", MGMT, "view", ["rfqs"]),
+  f("client_history", "directory", "Client Relationship History", "Previous quotations, discussions and outcomes for each client.", "history", ALL, "view", ["clients"]),
+  f("vendor_rate_history", "commercial", "Vendor Rate History", "Earlier vendor prices by country compared with new quotations.", "trending-up", ALL, "view", ["vendors", "view_costs"]),
+  f("lost_analysis", "insights", "Lost Bid Analysis", "Why bids were lost, by reason, client, country, competitor and price level.", "chart", MGMT, "view", ["bids"]),
   f("branding", "system", "Branding and Themes", "Workspace logo, name, theme and colours.", "palette", ["super"], "full"),
 ];
 
@@ -189,8 +200,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** Default grants used when a Super Workspace creates a new workspace (it can change them afterwards). */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: Exclude<WorkspaceLevel, "super">): WorkspaceGrants {
   const allocated = new Set(tenantAllocation);
-  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view" };
-  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", smtp: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view" };
+  const managerDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view" };
+  const execDefaults: Record<string, AccessLevel> = { dashboard: "view", smtp: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view" };
   const d = level === "manager" ? managerDefaults : execDefaults;
   const out: WorkspaceGrants = {};
   for (const feat of catalog) {

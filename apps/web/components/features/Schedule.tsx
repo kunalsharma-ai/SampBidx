@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Pause, Play, Send, Settings2, X } from "lucide-react";
+import { Lock, AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Pause, Play, Send, Settings2, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -27,7 +27,7 @@ export function ScheduleCenter({ base }: { base: string }) {
     if (view === "day") { const e = new Date(a); e.setUTCDate(e.getUTCDate() + 1); return [a, e]; }
     const e = new Date(a); e.setUTCDate(e.getUTCDate() + 60); return [new Date(a.getTime() - 30 * 86400000), e];
   }, [anchor, view]);
-  const { data, mutate } = useApi<{ items: Job[]; rules: Rules; canEdit: boolean }>(view === "list" ? "/schedule" : `/schedule?from=${range[0].toISOString()}&to=${range[1].toISOString()}`);
+  const { data, mutate, error } = useApi<{ items: Job[]; rules: Rules; canEdit: boolean }>(view === "list" ? "/schedule" : `/schedule?from=${range[0].toISOString()}&to=${range[1].toISOString()}`);
   const { data: problems } = useApi<{ items: Job[] }>("/schedule?status=FAILED,BLOCKED");
   const [open, setOpen] = useState<Job | null>(null);
   const [rules, setRules] = useState(false);
@@ -57,7 +57,7 @@ export function ScheduleCenter({ base }: { base: string }) {
         {["month", "week", "day"].includes(view) && <div className="flex items-center gap-1"><Button size="sm" variant="ghost" aria-label="Previous" icon={<ChevronLeft className="size-4" />} onClick={() => shift(-1)} /><Button size="sm" variant="ghost" onClick={() => setAnchor(new Date())}>Today</Button><Button size="sm" variant="ghost" aria-label="Next" icon={<ChevronRight className="size-4" />} onClick={() => shift(1)} /><span className="ms-2 font-semibold">{anchor.toLocaleDateString(undefined, { month: "long", year: "numeric", ...(view === "day" ? { day: "numeric" } : {}) })}</span></div>}
         {data && <span className="ms-auto text-xs muted">Working hours {data.rules.startHour}:00–{data.rules.endHour}:00 {data.rules.timezone}, {data.rules.workingDays.map((d) => DAYS[d]).join(" ")}</span>}
       </div>
-      {!data && <Skeleton className="h-96" />}
+      {!data && (error ? <div className="card"><Empty icon={<Lock className="size-6" />} title="Not available" text={errorText(error)} /></div> : <Skeleton className="h-96" />)}
       {data && view === "month" && <div className="card overflow-hidden"><div className="grid grid-cols-7 text-center text-xs font-semibold muted">{DAYS.map((d) => <div key={d} className="py-1">{d}</div>)}</div><div className="grid grid-cols-7">{days(42).map((d) => dayCell(d))}</div></div>}
       {data && view === "week" && <div className="card grid grid-cols-7 overflow-hidden">{days(7).map((d) => dayCell(d, true))}</div>}
       {data && view === "day" && <div className="card p-3">{days(1).map((d) => dayCell(d, true))}</div>}

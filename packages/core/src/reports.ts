@@ -5,9 +5,9 @@
 import Decimal from "decimal.js";
 import { evaluateFormula } from "./formula";
 
-export const PERIODS = ["today", "yesterday", "this_week", "last_week", "fortnight", "this_month", "last_month", "this_quarter", "last_quarter", "half_year", "this_year", "financial_year", "last_financial_year", "all", "custom"] as const;
+export const PERIODS = ["today", "yesterday", "this_week", "last_week", "last_7_days", "fortnight", "last_30_days", "this_month", "last_month", "this_quarter", "last_quarter", "half_year", "this_year", "financial_year", "last_financial_year", "all", "custom"] as const;
 export type Period = (typeof PERIODS)[number];
-export const PERIOD_LABEL: Record<Period, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", fortnight: "Last 14 days", this_month: "This month", last_month: "Last month", this_quarter: "This quarter", last_quarter: "Last quarter", half_year: "Last 6 months", this_year: "Calendar year to date", financial_year: "Financial year to date", last_financial_year: "Last financial year", all: "All-time history", custom: "Custom range" };
+export const PERIOD_LABEL: Record<Period, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", last_7_days: "Last 7 days", fortnight: "Last 14 days", last_30_days: "Last 30 days", this_month: "This month", last_month: "Last month", this_quarter: "This quarter", last_quarter: "Last quarter", half_year: "Last 6 months", this_year: "Calendar year to date", financial_year: "Financial year to date", last_financial_year: "Last financial year", all: "All-time history", custom: "Custom range" };
 export type DateBasis = "received" | "created" | "sent" | "decided";
 export const BASIS_LABEL: Record<DateBasis, string> = { received: "RFQ received date", created: "Bid created date", sent: "Quotation sent date", decided: "Award or closure date" };
 
@@ -24,6 +24,8 @@ export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, cus
     case "yesterday": from = add(today, -1); to = today; break;
     case "this_week": from = add(today, -((today.getUTCDay() + 6) % 7)); to = add(today, 1); break;
     case "last_week": { const mon = add(today, -((today.getUTCDay() + 6) % 7)); from = add(mon, -7); to = mon; break; }
+    case "last_7_days": from = add(today, -6); to = add(today, 1); break;
+    case "last_30_days": from = add(today, -29); to = add(today, 1); break;
     case "fortnight": from = add(today, -13); to = add(today, 1); break;
     case "this_month": from = month(y, m); to = add(today, 1); break;
     case "last_month": from = month(y, m - 1); to = month(y, m); break;

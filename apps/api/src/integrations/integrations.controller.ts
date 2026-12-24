@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Request } from "express";
-import { PROVIDERS, integrationStatus, providerByKey, type ProviderKey } from "@sampbidx/core";
+import { PROVIDERS, integrationStatus, parseSampledgeSignature, providerByKey, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature, SuperOnly, ServerToServer } from "../common/decorators";
@@ -12,6 +12,9 @@ import { bidWhere } from "../common/scope";
 import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
 
 const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
+
+/** Keeps an answer such as "not found" as it is; a problem with the other application becomes a readable 400. */
+const asHttp = (e: unknown): never => { throw e instanceof HttpException ? e : new BadRequestException((e as Error).message); };
 
 function webhookUrl(provider: string, slug: string) {
   return `${process.env.PUBLIC_API_URL ?? `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api`}/hooks/${provider}/${slug}`;
@@ -38,12 +41,13 @@ export class IntegrationsController {
       status: integrationStatus(true, c), lastTestedAt: c?.lastTestedAt ?? null, lastSyncAt: c?.lastSyncAt ?? null, lastError: c?.lastError ?? null,
       health: ((c?.options as Record<string, unknown> | undefined)?.health ?? null) as Record<string, unknown> | null,
       access: u.access[def.feature]?.level ?? "none", canConfigure: u.level === "super" && can(u, def.feature, "full"),
+      ...(key === "sampconnect" ? { chatReady: this.svc.chatReady(c) } : {}),
     };
     if (u.level !== "super") return base;
     return {
       ...base,
-      config: c ? { baseUrl: c.baseUrl, authType: c.authType, enabled: c.enabled, endpoints: c.endpoints, options: c.options, hasCredentials: !!c.credentialsEnc, hasWebhookSecret: !!c.webhookSecretEnc } : null,
-      endpointDefs: def.endpoints, optionDefs: def.options, webhookEvents: def.webhookEvents, webhookUrl: webhookUrl(key, slug),
+      config: c ? { baseUrl: c.baseUrl, authType: c.authType, enabled: c.enabled, endpoints: c.endpoints, options: Object.fromEntries(Object.entries(c.options as object).filter(([k]) => def.options.some((o) => o.key === k))), hasCredentials: !!c.credentialsEnc, hasWebhookSecret: !!c.webhookSecretEnc } : null,
+      endpointDefs: def.endpoints, optionDefs: def.options, webhookEvents: def.webhookEvents, webhookUrl: webhookUrl(key, slug), providerSecret: !!def.providerSecret,
     };
   }
 
@@ -79,6 +83,7 @@ export class IntegrationsController {
       options: z.record(z.string(), z.union([z.boolean(), z.number()])).default({}),
       enabled: z.boolean().default(true),
     }), body);
+    if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SAMPCONNECT accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
     await assertSafeBaseUrl(b.baseUrl);
     const tenantId = u.tenantId as string;
     const existing = await this.svc.conn(tenantId, p.key);
@@ -87,8 +92,11 @@ export class IntegrationsController {
     const credsGiven = b.credentials && Object.values(b.credentials).some(Boolean);
     if (!credsGiven && !existing?.credentialsEnc) throw new BadRequestException({ message: "Enter the credentials the other team gave you", fields: [{ path: "credentials", message: "Required" }] });
     const changedConn = !existing || existing.baseUrl !== b.baseUrl.replace(/\/$/, "") || existing.authType !== b.authType || credsGiven || JSON.stringify(existing.endpoints) !== JSON.stringify(endpoints);
+    // What the last test found out stays with an unchanged connection
+    const was = existing?.options as { health?: object; organisationId?: string } | undefined;
+    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}) };
     const data = {
-      baseUrl: b.baseUrl.replace(/\/$/, ""), authType: b.authType, enabled: b.enabled, endpoints, options,
+      baseUrl: b.baseUrl.replace(/\/$/, ""), authType: b.authType, enabled: b.enabled, endpoints, options: { ...options, ...kept },
       credentialsEnc: credsGiven ? encryptSecret(JSON.stringify(b.credentials)) : existing?.credentialsEnc,
       // A changed connection must be tested again before it can be called connected
       ...(changedConn ? { status: "CONFIGURED", lastError: null } : {}), updatedById: u.id,
@@ -103,6 +111,7 @@ export class IntegrationsController {
   @Post(":provider/webhook-secret")
   async secret(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
     const p = this.provider(u, key, "full");
+    if (p.providerSecret) throw new BadRequestException(`${p.name} creates the secret. Copy it from there and save it here.`);
     const tenantId = u.tenantId as string;
     const c = await this.svc.conn(tenantId, p.key);
     if (!c) throw new BadRequestException("Save the connection settings first");
@@ -110,6 +119,20 @@ export class IntegrationsController {
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { webhookSecretEnc: encryptSecret(secret) } });
     await this.audit.log(u, "integration.webhook_secret_rotated", { entityType: "Integration", entityId: p.key });
     return { secret };
+  }
+
+  /** Stores the signing secret that the other application created for its webhook. */
+  @SuperOnly()
+  @Put(":provider/webhook-secret")
+  async saveSecret(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Body() body: unknown) {
+    const p = this.provider(u, key, "full");
+    if (!p.providerSecret) throw new BadRequestException(`SampBidX creates the secret for ${p.name}`);
+    const b = parse(z.object({ secret: z.string().trim().min(16, "Paste the whole signing secret").max(500) }), body);
+    const c = await this.svc.conn(u.tenantId as string, p.key);
+    if (!c) throw new BadRequestException("Save the connection settings first");
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { webhookSecretEnc: encryptSecret(b.secret) } });
+    await this.audit.log(u, "integration.webhook_secret_saved", { entityType: "Integration", entityId: p.key });
+    return this.get(u, key);
   }
 
   @SuperOnly()
@@ -129,7 +152,8 @@ export class IntegrationsController {
     const p = this.provider(u, key, "full");
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new NotFoundException("Not configured");
-    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", credentialsEnc: null, webhookSecretEnc: null, lastError: null } });
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", credentialsEnc: null, webhookSecretEnc: null, lastError: null, ...(p.key === "sampconnect" ? { options: {} } : {}) } });
+    await this.prisma.integrationUserLink.deleteMany({ where: { tenantId: c.tenantId, provider: p.key } });
     await this.audit.log(u, "integration.disconnected", { entityType: "Integration", entityId: p.key });
     return this.get(u, key);
   }
@@ -189,20 +213,29 @@ export class IntegrationsController {
   }
 
   // ----- SAMPCONNECT
-  @Post("sampconnect/link")
-  async link(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+  /** Opens the chat of one bid, RFQ or client. The service checks that this person may see the record. */
+  @HttpCode(200)
+  @Post("sampconnect/open")
+  async open(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.provider(u, "sampconnect", "edit");
-    const b = parse(z.object({ kind: z.enum(["chat", "call"]), userIds: z.array(z.string()).min(1).max(50), reference: z.object({ type: z.enum(["bid", "rfq", "client"]), id: z.string(), label: z.string().max(200).optional() }).optional() }), body);
-    const r = await this.svc.sampconnectLink(u.tenantId as string, b.kind, u, b.userIds, b.reference).catch((e) => { throw new BadRequestException((e as Error).message); });
-    await this.audit.log(u, "integration.link_created", { entityType: "Integration", entityId: "sampconnect", details: { kind: b.kind, participants: b.userIds.length } });
+    const b = parse(z.object({ type: z.enum(["bid", "rfq", "client"]), id: z.string().min(1).max(100) }), body);
+    const r = await this.svc.sampconnectOpen(u, b.type, b.id).catch(asHttp);
+    await this.audit.log(u, "integration.chat_opened", { entityType: { bid: "bid", rfq: "rfq", client: "company" }[b.type], entityId: b.id, details: { provider: "sampconnect" } });
     return r;
+  }
+
+  @SuperOnly()
+  @Get("sampconnect/people")
+  people(@CurrentUser() u: AuthUser) {
+    this.provider(u, "sampconnect", "full");
+    return this.svc.sampconnectPeople(u.tenantId as string);
   }
 
   @SuperOnly()
   @Post("sampconnect/sync-users")
   async syncUsers(@CurrentUser() u: AuthUser) {
     this.provider(u, "sampconnect", "full");
-    const r = await this.svc.sampconnectSyncUsers(u.tenantId as string).catch((e) => { throw new BadRequestException((e as Error).message); });
+    const r = await this.svc.sampconnectSyncUsers(u.tenantId as string).catch(asHttp);
     await this.audit.log(u, "integration.users_synced", { entityType: "Integration", entityId: "sampconnect", details: r });
     return r;
   }
@@ -270,6 +303,7 @@ export class ProjectsController {
  * Inbound webhooks from Sampledge applications.
  * Signed with HMAC-SHA256 over "<timestamp>.<raw body>" using the secret shown once in SampBidX.
  * Headers: X-Samp-Timestamp (unix seconds), X-Samp-Event-Id (unique), X-Samp-Signature: sha256=<hex>.
+ * SAMPCONNECT signs the same text but sends Sampledge-Signature: t=<unix seconds>,v1=<hex>, with the event id and type inside the signed body.
  */
 @Controller("hooks")
 export class WebhooksController {
@@ -284,14 +318,16 @@ export class WebhooksController {
     if (!p || !tenant) throw new NotFoundException("Unknown endpoint");
     const c = await this.svc.conn(tenant.id, p.key);
     if (!c?.webhookSecretEnc || !c.enabled || !(await this.svc.allocated(tenant.id, p.key))) throw new NotFoundException("Unknown endpoint");
-    const ts = Number(h["x-samp-timestamp"]);
-    const eventId = String(h["x-samp-event-id"] ?? "").slice(0, 200);
-    const sig = String(h["x-samp-signature"] ?? "").replace(/^sha256=/, "");
+    const body = (req.body ?? {}) as { event?: string; id?: unknown; type?: unknown; tenantId?: unknown; data?: Record<string, unknown> };
+    const own = p.providerSecret ? parseSampledgeSignature(h["sampledge-signature"]) : null;
+    const ts = p.providerSecret ? own?.timestamp ?? 0 : Number(h["x-samp-timestamp"]);
+    const eventId = String((p.providerSecret ? body.id : h["x-samp-event-id"]) ?? "").slice(0, 200);
+    const sigs = p.providerSecret ? own?.signatures ?? [] : [String(h["x-samp-signature"] ?? "").replace(/^sha256=/, "")];
     const raw = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
     if (!ts || Math.abs(Date.now() / 1000 - ts) > 300) throw new ForbiddenException("Timestamp missing or outside the 5 minute window");
-    if (!eventId) throw new BadRequestException("X-Samp-Event-Id is required");
+    if (!eventId) throw new BadRequestException(p.providerSecret ? "The event has no id" : "X-Samp-Event-Id is required");
     const expected = createHmac("sha256", decryptSecret(c.webhookSecretEnc)).update(`${ts}.`).update(raw).digest("hex");
-    if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    if (!sigs.some((sig) => sig.length === expected.length && timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))) {
       await this.svc.writeLog(c, { direction: "INBOUND", action: "webhook", status: "FAILED", message: "Invalid signature" });
       throw new ForbiddenException("Invalid signature");
     }
@@ -300,8 +336,7 @@ export class WebhooksController {
     } catch {
       return { ok: true, duplicate: true };
     }
-    const body = (req.body ?? {}) as { event?: string; data?: Record<string, unknown> };
-    const event = String(body.event ?? "");
+    const event = String((p.providerSecret ? body.type : body.event) ?? "").slice(0, 100);
     if (event === "sampforce.ping") {
       await this.svc.writeLog(c, { direction: "INBOUND", action: "webhook:sampforce.ping", status: "SUCCESS", externalId: eventId, message: "Test message received and signature verified. Nothing stored." });
       return { ignored: true };
@@ -312,18 +347,20 @@ export class WebhooksController {
     }
     const d = body.data ?? {};
     try {
+      if (p.key === "sampconnect") {
+        await this.svc.sampconnectEvent(c, eventId, typeof body.tenantId === "string" ? body.tenantId : null, d);
+        return { ok: true };
+      }
       let result: unknown = null;
       if (p.key === "sampforce") {
         result = event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, null) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), null);
       } else if (p.key === "samptrek") {
         result = (await this.svc.samptrekEvent(tenant.id, event, d)).id;
-      } else {
-        result = "recorded";
       }
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "SUCCESS", externalId: eventId, message: String(result) });
       return { ok: true };
     } catch (e) {
-      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "FAILED", externalId: eventId, message: (e as Error).message, payload: body as object });
+      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "FAILED", externalId: eventId, message: (e as Error).message, ...(p.key === "sampconnect" ? {} : { payload: body as object }) }); // a chat message is never stored
       // Allow the sender to retry with the same event id
       await this.prisma.webhookEvent.deleteMany({ where: { tenantId: tenant.id, provider: p.key, eventId } });
       throw new BadRequestException((e as Error).message);

@@ -4,7 +4,7 @@ import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { Building2, FileStack, FolderKanban, Inbox, Mail, MessagesSquare, Plug, Plus, Sun, UserPlus, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package } from "lucide-react";
+import { Building2, FileStack, FolderKanban, Inbox, Mail, MessagesSquare, Plug, Plus, Sun, UserPlus, ShoppingCart, Table2, LayoutTemplate, CalendarClock, Scale, Repeat, BarChart3, Package, ListChecks, ChartSpline, Send, BellRing, TrendingUp } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { canUse } from "@/lib/hooks";
 import { useAppearance } from "@/lib/appearance";
@@ -15,15 +15,20 @@ import { HeaderTools } from "./HeaderTools";
 
 const NAV: NavItem[] = [
   { href: "/exec", label: "nav.today", icon: <Sun className="size-4" />, feature: "dashboard", section: "sec.myWork" },
+  { href: "/exec/tasks", label: "nav.myTasks", icon: <ListChecks className="size-4" />, feature: "rfqs", section: "sec.myWork" },
   { href: "/exec/reports", label: "nav.reports", icon: <BarChart3 className="size-4" />, feature: "reports", section: "sec.myWork" },
+  { href: "/exec/analytics", label: "nav.myAnalytics", icon: <ChartSpline className="size-4" />, feature: "reports", section: "sec.myWork" },
   { href: "/exec/rfqs", label: "nav.myRfqs", icon: <Inbox className="size-4" />, feature: "rfqs", section: "sec.myWork" },
   { href: "/exec/bids", label: "nav.myBids", icon: <FileStack className="size-4" />, feature: "bids", section: "sec.myWork" },
+  { href: "/exec/submissions", label: "nav.submissions", icon: <Send className="size-4" />, feature: "submissions", section: "sec.myWork" },
+  { href: "/exec/follow-up-tasks", label: "nav.followUpTasks", icon: <BellRing className="size-4" />, feature: "follow_up_tasks", section: "sec.myWork" },
   { href: "/exec/procurement", label: "nav.procurement", icon: <ShoppingCart className="size-4" />, feature: "procurement", section: "sec.pricing" },
   { href: "/exec/rate-cards", label: "nav.rateCards", icon: <Table2 className="size-4" />, feature: "rate_cards", section: "sec.pricing" },
+  { href: "/exec/vendor-rates", label: "nav.vendorRates", icon: <TrendingUp className="size-4" />, feature: "vendor_rate_history", section: "sec.pricing" },
   { href: "/exec/catalog", label: "nav.catalog", icon: <Package className="size-4" />, feature: "catalog", section: "sec.pricing" },
   { href: "/exec/clients", label: "nav.clients", icon: <Building2 className="size-4" />, feature: "clients", section: "sec.clients" },
   { href: "/exec/projects", label: "nav.projects", icon: <FolderKanban className="size-4" />, feature: "samptrek", section: "sec.clients" },
-  { href: "/exec/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], section: "sec.clients" },
+  { href: "/exec/onboarding", label: "nav.onboarding", icon: <UserPlus className="size-4" />, feature: ["client_onboarding", "vendor_onboarding"], badge: "onboarding", section: "sec.clients" },
   { href: "/exec/terms", label: "nav.terms", icon: <Scale className="size-4" />, feature: "terms", section: "sec.clients" },
   { href: "/exec/chat", label: "nav.chat", icon: <MessagesSquare className="size-4" />, feature: "workspace_chat", section: "sec.communication" },
   { href: "/exec/email", label: "nav.email", icon: <Mail className="size-4" />, feature: "smtp", section: "sec.communication" },

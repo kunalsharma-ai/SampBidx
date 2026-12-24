@@ -2,8 +2,8 @@
 import { useState } from "react";
 import { CheckCircle2, Inbox, KeyRound, LogIn, MailCheck, PlugZap, RefreshCw, Unplug, Link2, EyeOff } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, Toggle, errorText, useToast } from "@/components/ui";
-import { post, put } from "@/lib/api";
-import { useApi } from "@/lib/hooks";
+import { ApiError, post, put } from "@/lib/api";
+import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
 interface InboxCfg { enabled: boolean; authType: string; host: string; port: number; username: string; hasPassword: boolean; folder: string; pollMinutes: number; status: string; lastError: string | null; lastTestedAt: string | null; lastPolledAt: string | null; since: string }
@@ -15,7 +15,9 @@ const BY: Record<string, string> = { IN_REPLY_TO: "Reply to the quotation e-mail
 /** IMAP inbox: replies matched to bids. */
 export function InboxPanel() {
   const toast = useToast();
+  const { data: me } = useMe();
   const { data, mutate } = useApi<InboxResp>("/inbox");
+  const [dup, setDup] = useState<{ m: Msg; refs: string } | null>(null);
   const [status, setStatus] = useState<"UNMATCHED" | "MATCHED" | "IGNORED">("UNMATCHED");
   const { data: msgs, mutate: reloadMsgs } = useApi<Msg[]>(`/inbox/messages?status=${status}`);
   const c = data?.config ?? null;
@@ -25,6 +27,16 @@ export function InboxPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [assign, setAssign] = useState<Msg | null>(null);
   const run = async (k: string, fn: () => Promise<unknown>) => { setBusy(k); try { await fn(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); } };
+  const makeRfq = async (m: Msg, confirmDuplicate = false) => {
+    try {
+      const r = await post<{ ref: string }>(`/ops/rfqs/from-inbox/${m.id}`, { confirmDuplicate });
+      setDup(null); toast({ tone: "ok", text: `${r.ref} registered from this e-mail` }); await Promise.all([mutate(), reloadMsgs()]);
+    } catch (e) {
+      const d = e instanceof ApiError ? (e.body.duplicates as { ref: string }[] | undefined) : undefined;
+      if (!d) throw e;
+      setDup({ m, refs: d.map((x) => x.ref).join(", ") });
+    }
+  };
   if (!data) return null;
   return (
     <div className="space-y-5">
@@ -77,12 +89,13 @@ export function InboxPanel() {
                   {m.note && <p className="mt-1 text-xs text-amber-600">{m.note}</p>}
                   {m.bid && <p className="mt-1 text-xs"><Link2 className="me-1 inline size-3.5" />{m.bid.ref} {m.bid.title}{m.matchedBy ? ` · ${BY[m.matchedBy] ?? m.matchedBy}` : ""}</p>}
                 </div>
-                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button><Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
+                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canUse(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create RFQ</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
               </li>
             ))}
           </ul>
         )}
       </div>
+      <Modal open={!!dup} onClose={() => setDup(null)} title="This may be a duplicate" footer={<><Button variant="ghost" onClick={() => setDup(null)}>Go back</Button><Button loading={busy === "dup"} onClick={() => dup && run("dup", () => makeRfq(dup.m, true))}>Save as a separate RFQ</Button></>}><p className="text-sm"><span>Similar requests already exist:</span> <b>{dup?.refs}</b></p></Modal>
       {assign && <AssignModal m={assign} onClose={() => setAssign(null)} onDone={async () => { setAssign(null); await Promise.all([mutate(), reloadMsgs()]); }} />}
     </div>
   );

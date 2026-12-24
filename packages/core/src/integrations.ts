@@ -10,6 +10,8 @@ export interface ProviderDef {
   key: ProviderKey; name: string; tagline: string; feature: string;
   sends: string[]; receives: string[];
   endpoints: EndpointDef[];
+  /** true: the other application creates the webhook signing secret and it is entered here; otherwise SampBidX creates it. */
+  providerSecret?: boolean;
   webhookEvents: { event: string; label: string }[];
   options: { key: string; label: string; type: "boolean" | "number"; default: boolean | number; help: string }[];
 }
@@ -59,17 +61,21 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     key: "sampconnect", name: "SAMPCONNECT", feature: "sampconnect",
-    tagline: "Communication: chat and call links with record references, and user sync.",
-    sends: ["Users", "Chat and call requests", "Record references"],
-    receives: ["Chat and call links", "Delivery events"],
+    tagline: "Communication: one SAMPCONNECT chat for each bid, RFQ and client, opened already signed in.",
+    sends: ["Names and emails of your people", "Bid, RFQ and client titles with a link back"],
+    receives: ["Chat of the record", "New message notices, without the text"],
+    // SAMPCONNECT's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
+    providerSecret: true,
     endpoints: [
-      { key: "health", method: "GET", path: "/api/v1/health", label: "Health check" },
-      { key: "syncUsers", method: "POST", path: "/api/v1/users/sync", label: "Sync users" },
-      { key: "chatLink", method: "POST", path: "/api/v1/links/chat", label: "Create chat link" },
-      { key: "callLink", method: "POST", path: "/api/v1/links/call", label: "Create call link" },
+      { key: "health", method: "GET", path: "/api/v1/integration/me", label: "Check the key" },
+      { key: "linkUser", method: "PUT", path: "/api/v1/integration/identities", label: "Link a person" },
+      { key: "openRecord", method: "PUT", path: "/api/v1/integration/records", label: "Open the chat of a record" },
+      { key: "launch", method: "POST", path: "/api/v1/integration/launch", label: "Sign a person in" },
     ],
-    webhookEvents: [{ event: "user.linked", label: "User linked" }, { event: "message.received", label: "Message received" }],
-    options: [],
+    webhookEvents: [{ event: "message.created", label: "New message in a linked chat" }],
+    options: [
+      { key: "privateChats", label: "New record channels are set to Private in SAMPCONNECT", type: "boolean", default: false, help: "SAMPCONNECT makes them public to the whole organisation unless its administrator changes this. SampBidX cannot check it, so the chat buttons stay hidden until you confirm it here." },
+    ],
   },
 ];
 
@@ -96,14 +102,16 @@ export const LEGACY_ENDPOINT_PATHS: Record<string, Record<string, string>> = {
     listProfiles: "/api/v1/company-profiles?updated_since={since}", pushClient: "/api/v1/clients", pushProfile: "/api/v1/company-profiles",
     pushBid: "/api/v1/bids", pushDocument: "/api/v1/documents",
   },
+  sampconnect: { health: "/api/v1/health" },
 };
 
 /** Turns an error body from a Sampledge API into one readable line. SampForce: {"error":{"code","message","requestId","details":[{path,message}]}}. */
 export function describeApiError(status: number, text: string): { code: string | null; message: string; requestId: string | null } {
   try {
-    const j = JSON.parse(text) as { error?: { code?: string; message?: string; requestId?: string; details?: { path?: string; message?: string }[] } | string; message?: string };
+    const j = JSON.parse(text) as { error?: { code?: string; message?: string; requestId?: string; details?: unknown } | string; message?: string };
     if (j.error && typeof j.error === "object") {
-      const det = (j.error.details ?? []).map((d) => (d.path ? `${d.path}: ${d.message}` : d.message)).filter(Boolean).join("; ");
+      const list = (Array.isArray(j.error.details) ? j.error.details : []) as { path?: string; message?: string }[];
+      const det = list.map((d) => (d.path ? `${d.path}: ${d.message}` : d.message)).filter(Boolean).join("; ");
       return { code: j.error.code ?? null, message: `${j.error.message ?? `HTTP ${status}`}${det ? ` (${det})` : ""}`, requestId: j.error.requestId ?? null };
     }
     if (typeof j.message === "string") return { code: typeof j.error === "string" ? j.error : null, message: j.message, requestId: null };
@@ -128,4 +136,19 @@ export function joinBaseUrl(base: string, path: string): string {
   u.pathname = "/" + [...baseSeg, ...pathSeg.slice(overlap)].join("/") + (p.endsWith("/") && pathSeg.length ? "/" : "");
   u.search = q ? `?${q}` : "";
   return u.toString();
+}
+
+/**
+ * Reads SAMPCONNECT's signature header: "t=<unix seconds>,v1=<hex HMAC-SHA256 of t.body>". While a secret is
+ * being changed there can be more than one v1 value.
+ */
+export function parseSampledgeSignature(header: string | null | undefined): { timestamp: number; signatures: string[] } | null {
+  let timestamp = NaN;
+  const signatures: string[] = [];
+  for (const part of (header ?? "").split(",")) {
+    const [k, v] = part.trim().split("=", 2);
+    if (k === "t" && v) timestamp = Number(v);
+    else if (k === "v1" && v && /^[0-9a-f]{64}$/.test(v)) signatures.push(v);
+  }
+  return Number.isFinite(timestamp) && signatures.length ? { timestamp, signatures } : null;
 }

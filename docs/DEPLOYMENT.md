@@ -40,6 +40,14 @@ node apps/api/dist/main.js        # API
 pnpm --filter @sampbidx/web start  # web
 ```
 
+Back up the database before upgrading an existing installation (Console > Backups, or `pnpm --filter @sampbidx/api backup create`) and stop the API while the migrations run. Three run in this order, and none deletes records: `20261223150000_bid_workspaces` fills lifecycle stages for existing RFQs, `20261223170000_onboarding_hub` moves existing onboarding records into the Hub, and `20261223200000_sampconnect` adds the list of linked SAMPCONNECT users and asks for a new connection test if SAMPCONNECT was connected before. No new environment variables are needed.
+
+There is no down migration. To go back, restore the backup into a new database (see [DISASTER-RECOVERY.md](DISASTER-RECOVERY.md)) and start the previous version against it.
+
+The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
+
+After that upgrade, Bid Executives see only their own, shared and unassigned RFQs. Turn on record sharing for a workspace if its executives should keep seeing the whole desk.
+
 ## Sign-in addresses
 
 - Workspaces (Super, Bid Manager, Bid Executive) share `/login`. The server sends each person to their own workspace after sign-in.

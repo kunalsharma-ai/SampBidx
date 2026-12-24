@@ -1,3 +1,4 @@
+import { assignOwner, recordBidStatus } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Put } from "@nestjs/common";
 import {
@@ -97,8 +98,11 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
             if (!target) { add(i, s.type, "Skipped: person not found"); break; }
             if (!can(actor, "bids", "full") && !can(actor, "rfq_assignment", "full")) { add(i, s.type, "Skipped: the owner lacks assignment rights"); break; }
             if (!test) {
-              if (ctx.bidId) await this.prisma.bid.update({ where: { id: ctx.bidId }, data: { ownerId: target.id, workspaceId: target.workspaceId ?? undefined } });
-              else if (ctx.rfqId) await this.prisma.rfq.update({ where: { id: ctx.rfqId }, data: { assigneeId: target.id, assignedAt: new Date(), workspaceId: target.workspaceId ?? undefined, status: "ASSIGNED" } });
+              await this.prisma.$transaction(async (tx) => {
+                const rfqId = ctx.bidId ? (await tx.bid.findUnique({ where: { id: ctx.bidId }, select: { rfqId: true } }))?.rfqId : ctx.rfqId;
+                if (rfqId) await assignOwner(tx, rfqId, target, w.createdById, { reason: "Workflow automation" });
+                if (ctx.bidId) await tx.bid.update({ where: { id: ctx.bidId }, data: { ownerId: target.id, workspaceId: target.workspaceId ?? undefined } });
+              });
               await this.notify.send([target.id], { category: ctx.bidId ? "bid_status" : "rfq_assigned", type: ctx.bidId ? "bid.assigned" : "rfq.assigned", params: { ref: ctx.ref }, link: ctx.bidId ? `/bids/${ctx.bidId}` : `/rfqs/${ctx.rfqId}`, tenantId: w.tenantId });
             }
             add(i, s.type, `${test ? "Would assign" : "Assigned"} to ${target.name}`);
@@ -110,7 +114,10 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
             const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: ctx.bidId } });
             if (!WORKFLOW_STATUSES.includes(to) || !canTransition(bid.status as BidStatus, to) || !can(actor, "bids", "edit")) { add(i, s.type, `Skipped: cannot move from ${bid.status} to ${to}`); break; }
             if (!test) {
-              await this.prisma.$transaction([this.prisma.bid.update({ where: { id: bid.id }, data: { status: to } }), this.prisma.bidStatusHistory.create({ data: { bidId: bid.id, from: bid.status, to, byId: w.createdById, note: "Workflow automation" } })]);
+              await this.prisma.$transaction(async (tx) => {
+                await tx.bid.update({ where: { id: bid.id }, data: { status: to } });
+                await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to, byId: w.createdById, note: "Workflow automation" });
+              });
               ctx.status = to;
             }
             add(i, s.type, `${test ? "Would move" : "Moved"} to ${BID_STATUS_LABELS[to]}`);

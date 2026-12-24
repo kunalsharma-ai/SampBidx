@@ -7,6 +7,7 @@ import { ChevronDown, Lock, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucid
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
 import { isActive, type useNav } from "./common";
+import { UnreadBadge } from "./UnreadBadge";
 
 type Item = ReturnType<typeof useNav>[number];
 export type SideVariant = "console" | "super" | "manager" | "exec";
@@ -82,6 +83,7 @@ function SideItem({ item, active, variant, collapsed, index, onNavigate }: { ite
       <span className={cx("relative grid size-8 shrink-0 place-items-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3", L.tile, active && L.activeTile)}
         style={active && variant !== "super" ? { background: "linear-gradient(135deg, var(--c1), var(--c2))" } : undefined}>{item.icon}</span>
       {!collapsed && <span className="relative flex-1 truncate">{item.label}</span>}
+      {item.badge && item.state === "active" && <UnreadBadge collapsed={collapsed} />}
     </>
   );
   const cls = cx("group relative flex items-center gap-3 text-sm font-medium transition-[color,background,transform] duration-200 hover:translate-x-0.5 rtl:hover:-translate-x-0.5", L.item, collapsed && "justify-center px-0!");

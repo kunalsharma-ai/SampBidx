@@ -53,7 +53,7 @@ async function waitExport(a: A, id: string) {
   for (let i = 0; i < 50; i++) { const r = (await a.get(`/reports/exports/${id}`)).body; if (r.status === "DONE" || r.status === "FAILED") return r; await new Promise((r) => setTimeout(r, 100)); }
   throw new Error("export timed out");
 }
-const binary = (res: { on: (e: string, f: (c?: Buffer) => void) => void; setEncoding?: (e: string) => void }, cb: (err: Error | null, body: Buffer) => void) => { const ch: Buffer[] = []; res.on("data", (c) => ch.push(c!)); res.on("end", () => cb(null, Buffer.concat(ch))); };
+const binary = (res: import("supertest").Response, cb: (err: Error | null, body: Buffer) => void) => { const ch: Buffer[] = []; res.on("data", (c: Buffer) => ch.push(c)); res.on("end", () => cb(null, Buffer.concat(ch))); };
 
 beforeAll(async () => {
   await resetDb();

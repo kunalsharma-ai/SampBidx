@@ -1,3 +1,5 @@
+import { recordBidStatus } from "../ops/flow";
+import { OwnershipService } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import QRCode from "qrcode";
@@ -345,7 +347,7 @@ export class TermsController {
 // ---------------------------------------------------------------------------------- PDFs, mailer, scheduling
 @Controller()
 export class MailerController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private own: OwnershipService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("pdf_documents", "view")
@@ -387,6 +389,7 @@ export class MailerController {
       when: z.enum(["now", "at", "auto"]).default("now"), sendAt: z.coerce.date().optional(), timezone: z.string().max(60).optional(),
       recurrence: z.object({ every: z.enum(["day", "week", "month"]), interval: z.number().int().min(1).max(12), until: z.string().nullable().optional(), count: z.number().int().min(1).max(52).nullable().optional() }).nullable().optional(),
     }), body);
+    await this.own.assertBid(u, bidId);
     if (b.when === "now") return this.docs.sendQuotation(u, { ...b, bidId, kind: "QUOTATION" });
     if (!can(u, "scheduling", "edit")) throw new ForbiddenException("Your workspace cannot schedule e-mails");
     const { snapshot } = await this.docs.snapshot(u, bidId);
@@ -398,7 +401,10 @@ export class MailerController {
     if (b.when === "at") sendAt = nextWorkingSlot(sendAt, { ...rules, timezone: tz, startHour: 0, endHour: 24, workingDays: rules.weekendRule === "allow" ? [0, 1, 2, 3, 4, 5, 6] : rules.workingDays });
     const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, documentType: b.documentType, pdfTheme: b.pdfTheme, snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: bidId } });
-    if (bid.status === "approved") await this.prisma.$transaction([this.prisma.bid.update({ where: { id: bidId }, data: { status: "scheduled" } }), this.prisma.bidStatusHistory.create({ data: { bidId, from: bid.status, to: "scheduled", byId: u.id, note: `Scheduled for ${sendAt.toISOString()}` } })]);
+    if (bid.status === "approved") await this.prisma.$transaction(async (tx) => {
+      await tx.bid.update({ where: { id: bidId }, data: { status: "scheduled" } });
+      await recordBidStatus(tx, { bidId, from: bid.status, to: "scheduled", byId: u.id, note: `Scheduled for ${sendAt!.toISOString()}` });
+    });
     await this.audit.log(u, "schedule.created", { entityType: "ScheduledSend", entityId: j.id, details: { bidId, sendAt, mode: j.mode } });
     return { scheduled: true, id: j.id, sendAt };
   }
@@ -424,6 +430,7 @@ export class MailerController {
     const j = await this.prisma.scheduledSend.findFirst({ where: { id, tenantId: this.tid(u) } });
     if (!j) throw new NotFoundException("Scheduled e-mail not found");
     if (!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: j.bidId }) }))) throw new NotFoundException("Scheduled e-mail not found");
+    await this.own.assertBid(u, j.bidId);
     const b = parse(z.object({ action: z.enum(["reschedule", "pause", "resume", "cancel", "edit"]), sendAt: z.coerce.date().optional(), subject: z.string().trim().min(1).max(300).optional(), to: z.array(z.string().email()).min(1).max(20).optional() }), body);
     const history = j.history as object[];
     const data: Record<string, unknown> = {};
@@ -443,6 +450,8 @@ export class MailerController {
   async sendNow(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const j = await this.prisma.scheduledSend.findFirst({ where: { id, tenantId: this.tid(u), status: { in: ["SCHEDULED", "PAUSED", "FAILED", "BLOCKED"] } } });
     if (!j) throw new NotFoundException("Scheduled e-mail not found");
+    if (!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: j.bidId }), select: { id: true } }))) throw new NotFoundException("Scheduled e-mail not found");
+    await this.own.assertBid(u, j.bidId);
     const history = j.history as object[];
     try {
       await this.docs.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION" });

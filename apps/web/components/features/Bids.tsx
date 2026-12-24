@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { AlertTriangle, ArrowLeft, Calculator, CheckCircle2, FileStack, Lock, Mail, MessagesSquare, Plus, Search, Send, Trash2, Undo2, Unlock, Wand2 } from "lucide-react";
 import { useOpenContextChat } from "@/components/features/Chat";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { SampConnectButton } from "@/components/features/SampConnect";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
@@ -18,6 +19,9 @@ import { DocumentsPanel, SmartMailer } from "./Mailer";
 import { BidRemarks } from "./FollowUps";
 import { InsightsPanel, OutcomeCard, OutcomeModal } from "./Outcome";
 import type { AwardLine } from "@sampbidx/core";
+import { LockBanner, ReasonModal, useLock, useQuery } from "./ops/bits";
+import { CostingPanel, QuoteDetailsPanel, SubmissionPanel } from "./ops/Commercial";
+import { FollowUpTasks } from "./ops/Work";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -25,9 +29,9 @@ type Line = { id?: string; label: string; component?: string; country?: string; 
 type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
 type Result = QuoteResult & { hidden?: boolean; message?: string };
 type Bid = BidRow & {
-  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
+  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
-  approvals: { id: string; status: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
+  approvals: { id: string; status: string; level: string; reason: string | null; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
 
 const FIELDS: { k: string; label: string; num?: boolean }[] = [{ k: "sampleSize", label: "Sample (N)", num: true }, { k: "loi", label: "LOI min", num: true }, { k: "ir", label: "IR %", num: true }, { k: "audience", label: "Audience" }, { k: "age", label: "Age" }, { k: "cpi", label: "CPI", num: true }];
@@ -63,32 +67,46 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
   );
 }
 
+type BidTab = "countries" | "industry" | "feasibility" | "pricing" | "quotation" | "costing" | "submission" | "followups" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights";
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate } = useApi<Bid>(`/bids/${id}`);
-  const [tab, setTab] = useState<"countries" | "industry" | "feasibility" | "pricing" | "quotation" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights">("countries");
+  const { q, set } = useQuery();
+  const tab = (q.tab ?? "countries") as BidTab;
+  const setTab = (t: BidTab) => set({ tab: t }, true);
+  const [escalate, setEscalate] = useState(false);
+  const own = !!bid?.canChange && canUse(me, "bids", "edit");
+  const lock = useLock("bids", id, own);
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const toast = useToast();
   const openChat = useOpenContextChat(base);
   if (!bid) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const canEdit = canUse(me, "bids", "edit");
+  const blocked = lock.other;
+  const canEdit = own && !blocked;
+  const pending = bid.approvals.find((a) => a.status === "PENDING");
+  const decides = pending && (pending.level !== "SUPER" || me?.level === "super");
   const next = BID_STATUSES.filter((s) => canTransition(bid.status as BidStatus, s) && !["approved", "approval_pending"].includes(s));
   const seeSelling = canUse(me, "view_selling");
   return (
-    <div>
+    <div onInputCapture={lock.onInputCapture}>
       <Link href={`${base}/bids`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Bids</Link>
       <PageHeader title={<>{bid.title} <StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} /></>}
         subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>
           {canUse(me, "workspace_chat", "edit") && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} onClick={() => openChat("BID", id)}>Discuss</Button>}
+          <SampConnectButton type="bid" id={id} />
           {canUse(me, "mailer", "edit") && seeSelling && ["approved", "scheduled", "quotation_sent", "awaiting_response", "negotiation"].includes(bid.status) && <Button variant="ghost" icon={<Mail className="size-4" />} onClick={() => setEmailing(true)}>Email quotation</Button>}
           {canEdit && bid.status === "quotation_prepared" && <Button icon={<Send className="size-4" />} onClick={async () => { try { await post(`/bids/${id}/submit`, {}); mutate(); toast({ tone: "ok", text: "Sent for approval" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Submit for approval</Button>}
-          {bid.status === "approval_pending" && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
+          {bid.status === "approval_pending" && decides && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
+          {pending && pending.level !== "SUPER" && me?.level === "manager" && canUse(me, "approvals", "edit") && <Button variant="ghost" onClick={() => setEscalate(true)}>Escalate</Button>}
           {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
         </>} />
       <EmailQuoteModal open={emailing} onClose={() => setEmailing(false)} bid={bid} onSent={mutate} />
+      {!["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status) && <LockBanner lock={lock} canEdit={own} canOverride={canUse(me, "rfq_override", "full")} />}
+      {!bid.canChange && canUse(me, "bids", "edit") && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">You can read this bid. Only its owner, people added to its RFQ and Bid Managers can change it.</div>}
+      {pending?.level === "SUPER" && me?.level !== "super" && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">This quotation waits for a Super Workspace administrator. {pending.reason}</div>}
       {bid.pricingLocked && <div className="mb-4 flex items-center gap-2 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm"><Lock className="size-4 text-(--accent)" />This quotation is approved or with the client, so its pricing is locked. Move it to “Revised” to change it.</div>}
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
         <div className="card p-4"><div className="text-xs muted">Countries</div><div className="text-2xl font-extrabold"><AnimatedNumber value={bid.countries.length} /></div></div>
@@ -96,7 +114,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(canUse(me, "industry_studio") ? [{ key: "industry" as const, label: "Industry fields" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(seeSelling && canUse(me, "client_portal") ? [{ key: "portal" as const, label: "Client portal" }] : []), ...(seeSelling && canUse(me, "change_orders") && ["won", "partially_won", "converted_to_project"].includes(bid.status) ? [{ key: "changes" as const, label: "Change orders" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and follow-ups" }, { key: "insights" as const, label: "Estimates" }, { key: "history", label: "History and approvals" }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "countries", label: "Countries and sample" }, ...(canUse(me, "industry_studio") ? [{ key: "industry" as const, label: "Industry fields" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Client quotation" }] : []), ...(canUse(me, "costing") ? [{ key: "costing" as const, label: "Costing" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(canUse(me, "follow_up_tasks") ? [{ key: "followups" as const, label: "Follow-ups" }] : []), ...(seeSelling && canUse(me, "client_portal") ? [{ key: "portal" as const, label: "Client portal" }] : []), ...(seeSelling && canUse(me, "change_orders") && ["won", "partially_won", "converted_to_project"].includes(bid.status) ? [{ key: "changes" as const, label: "Change orders" }] : []), ...(canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendor requests" }] : []), ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), { key: "remarks" as const, label: "Remarks and e-mail follow-ups" }, { key: "insights" as const, label: "Estimates" }, { key: "history", label: "History and approvals" }]} /></div>
       <OutcomeCard status={bid.status} currency={bid.currency} outcome={bid.outcome} reason={bid.outcomeReason} lines={bid.awardLines} />
       {tab === "insights" && <InsightsPanel bidId={id} currency={bid.currency} />}
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
@@ -105,7 +123,10 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {tab === "portal" && <BidPortalPanel bidId={id} canEdit={canUse(me, "client_portal", "edit")} />}
       {tab === "changes" && <ChangeOrdersPanel bidId={id} bidStatus={bid.status} currency={bid.currency} />}
       {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
-      {tab === "quotation" && <><QuotationPanel id={id} />{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
+      {tab === "costing" && <CostingPanel bidId={id} currency={bid.currency} blocked={blocked} onSaved={() => void mutate()} />}
+      {tab === "submission" && <SubmissionPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} />}
+      {tab === "followups" && <FollowUpTasks base={base} bidId={id} rfqId={bid.rfqId ?? undefined} embedded />}
+      {tab === "quotation" && <><QuotationPanel id={id} /><div className="mt-5"><QuoteDetailsPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} /></div>{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
       {tab === "vendors" && <BidVendorRequests base={base} bidId={id} canCreate={canUse(me, "procurement", "edit")} />}
       {tab === "negotiation" && <ClientNegotiation bidId={id} editable={canEdit} />}
       {tab === "remarks" && <BidRemarks bidId={id} bidStatus={bid.status} canEdit={canEdit} base={base} />}
@@ -117,6 +138,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       )}
       {statusTo && ["won", "partially_won", "lost"].includes(statusTo) && <OutcomeModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
       {statusTo && !["won", "partially_won", "lost"].includes(statusTo) && <StatusModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
+      {escalate && <ReasonModal title={`Escalate ${bid.ref} to the Super Workspace`} confirm="Escalate" onClose={() => setEscalate(false)} onSave={async (comment) => { await post(`/ops/bids/${id}/escalate`, { comment }); setEscalate(false); await mutate(); }} />}
       {approve && <ApproveModal bid={bid} canApprove={canUse(me, "approvals", "full")} onClose={() => setApprove(false)} onDone={() => { setApprove(false); mutate(); }} />}
     </div>
   );
@@ -314,22 +336,6 @@ function QuotationPanel({ id }: { id: string }) {
   );
 }
 
-export function ApprovalsPanel({ base }: { base: string }) {
-  const { data, isLoading } = useApi<{ id: string; ref: string; title: string; client: string; currency: string; quotedValue: string | null; submittedAt: string; warnings: { code: string; requiresApproval: boolean }[] }[]>("/bids/approvals/pending");
-  return (
-    <div>
-      <PageHeader title="Approvals" subtitle="Quotations waiting for a commercial decision, oldest first. You cannot approve your own submission." />
-      {isLoading && !data ? <Skeleton className="h-60" /> : !data?.length ? <div className="card"><Empty icon={<CheckCircle2 className="size-7" />} title="Nothing waiting" text="When someone submits a quotation it appears here." /></div> : (
-        <div className="grid gap-3 md:grid-cols-2">{data.map((a) => (
-          <Link key={a.id} href={`${base}/bids/${a.id}`} className="card p-5 transition hover:-translate-y-0.5">
-            <div className="flex items-start justify-between gap-3"><div><div className="font-bold">{a.title}</div><div className="text-xs muted"><span className="font-mono">{a.ref}</span> · {a.client} · submitted {timeAgo(a.submittedAt)}</div></div><div className="text-right text-lg font-extrabold tabular-nums">{a.quotedValue ? fmtMoney(a.quotedValue, a.currency) : ""}</div></div>
-            {a.warnings.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{a.warnings.map((w, i) => <Badge key={i} tone={w.requiresApproval ? "bad" : "warn"}>{w.code.replace(/_/g, " ").toLowerCase()}</Badge>)}</div>}
-          </Link>
-        ))}</div>
-      )}
-    </div>
-  );
-}
 
 function EmailQuoteModal({ open, onClose, bid, onSent }: { open: boolean; onClose: () => void; bid: Bid; onSent: () => void }) {
   if (!open) return null;

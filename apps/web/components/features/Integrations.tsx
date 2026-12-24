@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, Copy, KeyRound, Link2, Mail, PlugZap, RefreshCw, RotateCcw, Send, ShieldCheck, Unplug, Users, Ban, FolderKanban, Search } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, Copy, KeyRound, Mail, PlugZap, RefreshCw, RotateCcw, Send, ShieldCheck, Unplug, Ban, FolderKanban, Search } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Toggle, AnimatedNumber, errorText, useToast } from "@/components/ui";
+import { SampConnectActions } from "@/components/features/SampConnect";
 import { post, put } from "@/lib/api";
 import { useApi, useMe, canUse } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
@@ -16,6 +17,10 @@ interface Integration {
   health?: { sandbox?: boolean; apiVersion?: string; organisation?: { id?: string; name?: string }; key?: { name?: string; prefix?: string }; serverTime?: string; checkedAt?: string } | null;
   config?: { baseUrl: string; authType: string; enabled: boolean; endpoints: Record<string, string>; options: Record<string, boolean | number>; hasCredentials: boolean; hasWebhookSecret: boolean } | null;
   endpointDefs?: EndpointDef[]; optionDefs?: OptionDef[]; webhookEvents?: { event: string; label: string }[]; webhookUrl?: string;
+  /** SAMPCONNECT only: tested, and record channels confirmed as private */
+  chatReady?: boolean;
+  /** The other application creates the signing secret; it is entered here */
+  providerSecret?: boolean;
 }
 interface Log { id: string; direction: string; action: string; status: string; entityType: string | null; entityId: string | null; externalId: string | null; message: string | null; payload: unknown; retryable: boolean; retriedAt: string | null; createdAt: string }
 
@@ -111,11 +116,11 @@ function Overview({ i }: { i: Integration }) {
         <h3 className="font-semibold">Connection</h3>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <dt className="text-[var(--muted)]">Status</dt><dd><IntegrationStatusBadge s={i.status} /></dd>
-          <dt className="text-[var(--muted)]">Last successful test</dt><dd>{fmtDateTime(i.lastTestedAt)}</dd>
+          <dt className="text-[var(--muted)]">Last test</dt><dd>{fmtDateTime(i.lastTestedAt)}</dd>
           <dt className="text-[var(--muted)]">Last sync</dt><dd>{fmtDateTime(i.lastSyncAt)}</dd>
           {i.config && <><dt className="text-[var(--muted)]">Base URL</dt><dd className="break-all">{i.config.baseUrl}</dd></>}
           {i.health && <>
-            <dt className="text-[var(--muted)]">Environment</dt><dd>{i.health.sandbox ? <Badge tone="warn">Sandbox, test data only</Badge> : <Badge tone="ok">Live</Badge>}</dd>
+            {i.health.sandbox !== undefined && <><dt className="text-[var(--muted)]">Environment</dt><dd>{i.health.sandbox ? <Badge tone="warn">Sandbox, test data only</Badge> : <Badge tone="ok">Live</Badge>}</dd></>}
             {i.health.organisation?.name && <><dt className="text-[var(--muted)]">Organisation in {i.name}</dt><dd>{i.health.organisation.name}</dd></>}
             {i.health.key?.prefix && <><dt className="text-[var(--muted)]">API key</dt><dd>{i.health.key.name ? `${i.health.key.name} · ` : ""}<span className="font-mono">{i.health.key.prefix}…</span></dd></>}
             {i.health.apiVersion && <><dt className="text-[var(--muted)]">API version</dt><dd>{i.health.apiVersion}</dd></>}
@@ -139,14 +144,17 @@ function Config({ i, reload }: { i: Integration; reload: () => void }) {
   const [f, setF] = useState({ baseUrl: c?.baseUrl ?? "", authType: c?.authType ?? "BEARER", enabled: c?.enabled ?? true });
   const [cred, setCred] = useState({ apiKey: "", token: "", username: "", password: "" });
   const [endpoints, setEndpoints] = useState<Record<string, string>>(c?.endpoints ?? {});
-  const [options, setOptions] = useState<Record<string, boolean | number>>(() => Object.fromEntries((i.optionDefs ?? []).map((o) => [o.key, c?.options?.[o.key] ?? o.default])));
+  const optionsOf = (x: Integration) => Object.fromEntries((x.optionDefs ?? []).map((o) => [o.key, x.config?.options?.[o.key] ?? o.default]));
+  const [options, setOptions] = useState<Record<string, boolean | number>>(() => optionsOf(i));
   const [busy, setBusy] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
+  const [given, setGiven] = useState("");
   const [confirmOff, setConfirmOff] = useState(false);
   const run = async (k: string, fn: () => Promise<unknown>, ok?: string) => { setBusy(k); try { await fn(); reload(); if (ok) toast({ tone: "ok", text: ok }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); } };
   const save = () => run("save", () => put(`/integrations/${i.provider}`, { ...f, credentials: Object.fromEntries(Object.entries(cred).filter(([, v]) => v)), endpoints: Object.fromEntries(Object.entries(endpoints).filter(([, v]) => v)), options }).then(() => setCred({ apiKey: "", token: "", username: "", password: "" })), "Saved. Run Test connection to verify it.");
   const test = () => run("test", async () => {
     const r = await post<Integration>(`/integrations/${i.provider}/test`);
+    if (i.provider === "sampconnect") setOptions(optionsOf(r)); // the test may ask to confirm private channels again
     toast(r.status === "CONNECTED" ? { tone: "ok", text: "Authenticated and reachable. Connected." } : { tone: "bad", text: r.lastError ?? "Test failed" });
   });
   const copy = (s: string) => { navigator.clipboard?.writeText(s); toast({ tone: "ok", text: "Copied" }); };
@@ -155,10 +163,10 @@ function Config({ i, reload }: { i: Integration; reload: () => void }) {
       <div className="card space-y-4 p-5 lg:col-span-2">
         <h3 className="font-semibold">API connection</h3>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Base URL" hint={i.provider === "sampforce" ? "Your SampForce server address. Either form works: https://sampforce.example or https://sampforce.example/api/v1/sampbidx" : "HTTPS address given by the other team"} className="md:col-span-2"><Input value={f.baseUrl} placeholder="https://api.example.com" onChange={(e) => setF({ ...f, baseUrl: e.target.value })} /></Field>
-          <Field label="Authentication"><Select value={f.authType} onChange={(e) => setF({ ...f, authType: e.target.value })}><option value="BEARER">Bearer token</option><option value="API_KEY">API key (X-API-Key)</option><option value="BASIC">Basic (username and password)</option></Select></Field>
+          <Field label="Base URL" hint={i.provider === "sampforce" ? "Your SampForce server address. Either form works: https://sampforce.example or https://sampforce.example/api/v1/sampbidx" : i.provider === "sampconnect" ? "Your SAMPCONNECT address, for example https://connect.example.com" : "HTTPS address given by the other team"} className="md:col-span-2"><Input value={f.baseUrl} placeholder="https://api.example.com" onChange={(e) => setF({ ...f, baseUrl: e.target.value })} /></Field>
+          <Field label="Authentication"><Select value={f.authType} onChange={(e) => setF({ ...f, authType: e.target.value })}><option value="BEARER">Bearer token</option>{i.provider !== "sampconnect" && <><option value="API_KEY">API key (X-API-Key)</option><option value="BASIC">Basic (username and password)</option></>}</Select></Field>
           <Field label="Enabled"><Toggle checked={f.enabled} onChange={(v) => setF({ ...f, enabled: v })} label={f.enabled ? "On" : "Off"} /></Field>
-          {f.authType === "BEARER" && <Field label="Token" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : undefined} className="md:col-span-2"><Input type="password" autoComplete="off" value={cred.token} onChange={(e) => setCred({ ...cred, token: e.target.value })} /></Field>}
+          {f.authType === "BEARER" && <Field label="Token" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : i.provider === "sampconnect" ? "In SAMPCONNECT: Integrations, Sampledge modules, SampBidX, Keys and test. The key starts with sk_." : undefined} className="md:col-span-2"><Input type="password" autoComplete="off" value={cred.token} onChange={(e) => setCred({ ...cred, token: e.target.value })} /></Field>}
           {f.authType === "API_KEY" && <Field label="API key" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : undefined} className="md:col-span-2"><Input type="password" autoComplete="off" value={cred.apiKey} onChange={(e) => setCred({ ...cred, apiKey: e.target.value })} /></Field>}
           {f.authType === "BASIC" && <>
             <Field label="Username"><Input autoComplete="off" value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} /></Field>
@@ -197,16 +205,19 @@ function Config({ i, reload }: { i: Integration; reload: () => void }) {
       <div className="card space-y-4 p-5">
         <h3 className="font-semibold">Webhooks from {i.name}</h3>
         <Field label="Webhook URL" hint="Give this to the other team"><div className="flex gap-2"><Input readOnly value={i.webhookUrl ?? ""} /><Button size="sm" icon={<Copy className="size-4" />} onClick={() => copy(i.webhookUrl ?? "")} aria-label="Copy" /></div></Field>
-        <div className="text-sm">Signing secret: {c?.hasWebhookSecret ? <Badge tone="ok">Set</Badge> : <Badge tone="warn">Not created</Badge>}</div>
-        <Button icon={<KeyRound className="size-4" />} disabled={!c} loading={busy === "secret"} onClick={() => run("secret", async () => setSecret((await post<{ secret: string }>(`/integrations/${i.provider}/webhook-secret`)).secret))}>{c?.hasWebhookSecret ? "Rotate secret" : "Create secret"}</Button>
+        <div className="text-sm">Signing secret: {c?.hasWebhookSecret ? <Badge tone="ok">Set</Badge> : <Badge tone="warn">{i.providerSecret ? "Not saved" : "Not created"}</Badge>}</div>
+        {i.providerSecret ? <>
+          <Field label="Signing secret" hint={`Add a webhook with this address in ${i.name}. It shows the secret once: paste it here.`}><Input type="password" autoComplete="off" value={given} onChange={(e) => setGiven(e.target.value)} /></Field>
+          <Button icon={<KeyRound className="size-4" />} disabled={!c || !given.trim()} loading={busy === "secret"} onClick={() => run("secret", () => put(`/integrations/${i.provider}/webhook-secret`, { secret: given }).then(() => setGiven("")), "Signing secret saved")}>Save secret</Button>
+        </> : <Button icon={<KeyRound className="size-4" />} disabled={!c} loading={busy === "secret"} onClick={() => run("secret", async () => setSecret((await post<{ secret: string }>(`/integrations/${i.provider}/webhook-secret`)).secret))}>{c?.hasWebhookSecret ? "Rotate secret" : "Create secret"}</Button>}
         <div className="text-xs text-[var(--muted)]">Events accepted:<ul className="mt-1 list-disc ps-5">{i.webhookEvents?.map((e) => <li key={e.event}><code>{e.event}</code> {e.label}</li>)}</ul></div>
-        <div className="text-xs text-[var(--muted)]">Headers: X-Samp-Timestamp, X-Samp-Event-Id, X-Samp-Signature (sha256 HMAC of "timestamp.body"). Requests older than 5 minutes are rejected; repeated event ids are ignored.</div>
+        {i.providerSecret ? <div className="text-xs text-[var(--muted)]">Each event must carry a valid Sampledge-Signature. Events older than 5 minutes are rejected and repeated ones are ignored. The text of a message is never stored here.</div> : <div className="text-xs text-[var(--muted)]">Headers: X-Samp-Timestamp, X-Samp-Event-Id, X-Samp-Signature (sha256 HMAC of "timestamp.body"). Requests older than 5 minutes are rejected; repeated event ids are ignored.</div>}
       </div>
       <Modal open={!!secret} onClose={() => setSecret(null)} title="Webhook signing secret" footer={<Button variant="primary" onClick={() => setSecret(null)}>I have stored it</Button>}>
         <p className="text-sm">This secret is shown only once. Share it securely with the {i.name} team.</p>
         <div className="mt-3 flex gap-2"><Input readOnly value={secret ?? ""} /><Button icon={<Copy className="size-4" />} onClick={() => copy(secret ?? "")} aria-label="Copy" /></div>
       </Modal>
-      <Modal open={confirmOff} onClose={() => setConfirmOff(false)} title={`Disconnect ${i.name}?`} footer={<><Button onClick={() => setConfirmOff(false)}>Cancel</Button><Button variant="danger" loading={busy === "off"} onClick={() => run("off", () => post(`/integrations/${i.provider}/disconnect`).then(() => setConfirmOff(false)), "Disconnected. Stored credentials were deleted.")}>Disconnect</Button></>}>
+      <Modal open={confirmOff} onClose={() => setConfirmOff(false)} title={`Disconnect ${i.name}?`} footer={<><Button onClick={() => setConfirmOff(false)}>Cancel</Button><Button variant="danger" loading={busy === "off"} onClick={() => run("off", () => post<Integration>(`/integrations/${i.provider}/disconnect`).then((r) => { setOptions(optionsOf(r)); setConfirmOff(false); }), "Disconnected. Stored credentials were deleted.")}>Disconnect</Button></>}>
         <p className="text-sm">Stored credentials and the webhook secret are deleted. Records already synced stay in SampBidX.</p>
       </Modal>
     </div>
@@ -221,7 +232,7 @@ function Actions({ i, base, reload }: { i: Integration; base: string; reload: ()
   if (!connected) return <Empty icon={<Unplug className="size-6" />} title="Not connected yet" text={`Sync and push become available after ${i.name} passes a connection test.`} />;
   if (i.provider === "sampforce") return <SampforceActions busy={busy} run={run} toast={toast} />;
   if (i.provider === "samptrek") return <SamptrekActions base={base} busy={busy} run={run} toast={toast} />;
-  return <SampconnectActions canSync={i.canConfigure} busy={busy} run={run} toast={toast} />;
+  return <SampConnectActions chatReady={!!i.chatReady} canSync={i.canConfigure} reload={reload} />;
 }
 
 type RunFn = (k: string, fn: () => Promise<unknown>) => Promise<void>;
@@ -299,33 +310,6 @@ function SamptrekActions({ base, busy, run, toast }: { base: string; busy: strin
       </div>
       {won.length === 0 && <p className="text-sm text-[var(--muted)]">No won bids in your scope yet.</p>}
       <Button variant="primary" icon={<Send className="size-4" />} disabled={!f.bidId} loading={busy === "trek"} onClick={() => run("trek", async () => { const { bidId, ...extra } = f; await post(`/integrations/samptrek/push/${bidId}`, extra); toast({ tone: "ok", text: "Project created in SAMPTREK" }); })}>Send to SAMPTREK</Button>
-    </div>
-  );
-}
-
-function SampconnectActions({ canSync, busy, run, toast }: { canSync: boolean; busy: string | null; run: RunFn; toast: ToastFn }) {
-  const { data: contacts } = useApi<{ id: string; name: string; workspace?: string }[]>("/chat/contacts");
-  const [sel, setSel] = useState<string[]>([]);
-  const [url, setUrl] = useState<string | null>(null);
-  const make = (kind: "chat" | "call") => run(kind, async () => setUrl((await post<{ url: string }>("/integrations/sampconnect/link", { kind, userIds: sel })).url));
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="card space-y-4 p-5">
-        <h3 className="flex items-center gap-2 font-semibold"><Link2 className="size-4" />Start a SAMPCONNECT chat or call</h3>
-        <div className="max-h-64 space-y-1 overflow-auto rounded-lg border border-[var(--line)] p-2">
-          {(contacts ?? []).map((c) => <label key={c.id} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5"><input type="checkbox" checked={sel.includes(c.id)} onChange={(e) => setSel(e.target.checked ? [...sel, c.id] : sel.filter((x) => x !== c.id))} />{c.name}<span className="text-xs text-[var(--muted)]">{c.workspace}</span></label>)}
-          {contacts?.length === 0 && <p className="p-2 text-sm text-[var(--muted)]">No colleagues available to you.</p>}
-        </div>
-        <div className="flex gap-2"><Button variant="primary" disabled={!sel.length} loading={busy === "chat"} onClick={() => make("chat")}>Chat link</Button><Button disabled={!sel.length} loading={busy === "call"} onClick={() => make("call")}>Call link</Button></div>
-        {url && <a href={url} target="_blank" rel="noreferrer noopener" className="block break-all text-sm underline">{url}</a>}
-      </div>
-      {canSync && (
-        <div className="card space-y-4 p-5">
-          <h3 className="flex items-center gap-2 font-semibold"><Users className="size-4" />User sync</h3>
-          <p className="text-sm text-[var(--muted)]">Sends active SampBidX users (name, email, workspace and role) to SAMPCONNECT so chat and call links resolve to the right people.</p>
-          <Button icon={<RefreshCw className="size-4" />} loading={busy === "users"} onClick={() => run("users", async () => { const r = await post<{ synced: number }>("/integrations/sampconnect/sync-users"); toast({ tone: "ok", text: `${r.synced} users synced` }); })}>Sync users now</Button>
-        </div>
-      )}
     </div>
   );
 }
