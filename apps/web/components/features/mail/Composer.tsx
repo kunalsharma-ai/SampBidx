@@ -228,7 +228,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
 
   const showPreview = async () => {
     setBusy("preview");
-    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null })); }
+    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null })); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
@@ -390,7 +390,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <div>
             {(preview.missing.length > 0 || preview.unknown.length > 0) && <p className="mb-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-xs">Sample values are shown for: {[...preview.missing, ...preview.unknown].map((k) => `{{${k}}}`).join(", ")}. {preview.unknown.length ? "Unknown placeholders will stop the email from sending." : ""}</p>}
             <div className="mb-3 text-lg font-bold" data-no-translate>{preview.subject || "(no subject)"}</div>
-            <iframe title="Email preview" sandbox="allow-same-origin" className="h-[60vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;padding:16px">${preview.html}</body>`} />
+            <iframe title="Email preview" sandbox="allow-same-origin" className="h-[60vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={preview.html} />
             {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((x) => <a key={x.id} href={fileUrl(x.id)} target="_blank" rel="noreferrer" className="rounded-full bg-(--surface-2) px-3 py-1 text-xs"><Paperclip className="me-1 inline size-3" />{x.name}</a>)}</div>}
           </div>
         )}

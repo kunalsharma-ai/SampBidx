@@ -11,6 +11,7 @@ import { backgroundJobs } from "../common/jobs";
 import { OAuthService } from "./oauth";
 import { MailPolicyService, type MailActor } from "./policy";
 import { sanitizeMailHtml } from "./sanitize";
+import { artAttachments, brandOf, frameMail } from "./frame";
 
 /** Kept for the settings pages of earlier builds. */
 export const SMTP_PRESETS: Record<string, { host: string; port: number; encryption: string; note: string }> = Object.fromEntries(SMTP_PROVIDERS.map((p) => [p.key, { host: p.host, port: p.port, encryption: p.encryption, note: p.note }]));
@@ -286,8 +287,10 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       tenantId: cfg.tenantId, sentById: by?.id ?? null, to: [to], cc: [], bcc: [], subject: "SampBidX test email", kind: "TEST", attachmentIds: [], status: "SENDING", attempts: 1,
       text: `This is a test email from SampBidX sent through "${cfg.name}". Your SMTP settings work.`, configId: cfg.id === ENV_CONFIG_ID ? null : cfg.id, configScope: cfg.id === ENV_CONFIG_ID ? "ENV" : cfg.scope, provider: cfg.provider, fromName: cfg.fromName, fromEmail: cfg.fromEmail,
     } });
+    const tenant = cfg.tenantId ? await this.prisma.tenant.findUnique({ where: { id: cfg.tenantId }, select: { name: true, branding: true } }) : null;
+    const testHtml = frameMail(log, { html: null, text: log.text }, brandOf(tenant)) as string;
     try {
-      const info = await (await this.transport(cfg)).sendMail({ from: { name: cfg.fromName, address: cfg.fromEmail }, replyTo: cfg.replyTo || undefined, to, subject: log.subject, text: log.text as string, headers: { "X-SampBidX-Message": log.id } });
+      const info = await (await this.transport(cfg)).sendMail({ from: { name: cfg.fromName, address: cfg.fromEmail }, replyTo: cfg.replyTo || undefined, to, subject: log.subject, text: log.text as string, html: testHtml, attachments: artAttachments(testHtml), headers: { "X-SampBidX-Message": log.id } });
       await this.prisma.emailLog.update({ where: { id: log.id }, data: { status: "SENT", sentAt: new Date(), messageId: info.messageId, smtpResponse: String(info.response ?? "").slice(0, 300), events: [{ type: "accepted", at: new Date().toISOString(), source: "smtp" }] } });
       if (cfg.id === ENV_CONFIG_ID) this.noteServer("CONNECTED", null);
       else await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: "CONNECTED", lastError: null, lastTestedAt: new Date() } });
@@ -450,10 +453,12 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       body = { html: `${body.html ?? ""}<div class="sbx-signature" style="margin-top:18px">${row.signatureHtml}</div>`, text: `${body.text ?? ""}\n\n-- \n${htmlToText(row.signatureHtml)}` };
     }
     const files = row.attachmentIds.length ? await this.prisma.attachment.findMany({ where: { id: { in: row.attachmentIds } } }) : [];
-    const inline = await this.inlineImages(row.tenantId, body.html);
+    const tenant = row.tenantId ? await this.prisma.tenant.findUnique({ where: { id: row.tenantId }, select: { name: true, branding: true } }) : null;
+    const framed = frameMail(row, body, brandOf(tenant));
+    const inline = await this.inlineImages(row.tenantId, framed && /^\s*<html/i.test(framed) ? `<!doctype html>${framed}` : framed);
     const attachments = [
       ...files.map((f) => ({ filename: f.name, content: Buffer.from(f.data), contentType: f.mime })),
-      ...inline.files,
+      ...inline.files, ...artAttachments(inline.html),
     ];
 
     let lastError = "";

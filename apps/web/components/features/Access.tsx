@@ -183,12 +183,12 @@ export function Invitations({ embedded }: { embedded?: boolean }) {
   };
   const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast({ tone: "ok", text: "Copied" }));
   const tone: Record<string, "ok" | "warn" | "bad" | "neutral"> = { open: "ok", used: "neutral", expired: "warn", revoked: "bad" };
-  const add = canEdit && <Button icon={<Ticket className="size-4" />} disabled={cap?.seats.available === 0} title={cap?.seats.available === 0 ? "Every place of your plan is in use" : undefined} onClick={() => setOpen(true)}>New invitation</Button>;
+  const add = canEdit && <Button icon={<Ticket className="size-4" />} disabled={cap?.seats.available === 0} title={cap?.seats.available === 0 ? "Every place of your plan is in use" : undefined} onClick={() => setOpen(true)}>New code</Button>;
   return (
     <div className="space-y-5">
-      {embedded ? <div className="flex justify-end">{add}</div> : <PageHeader title="Invitations" subtitle="People join with an invitation code. The code decides their role and team; they cannot choose more access. An invitation uses a place only once it is accepted." actions={add} />}
+      {embedded ? <div className="flex justify-end">{add}</div> : <PageHeader title="Sign-up codes" subtitle="For people whose details you do not have yet: they sign up by themselves with a code, which decides their role and team. A code uses a place only once somebody signs up. To invite someone by name, use People." actions={add} />}
       <div className="card overflow-x-auto p-5">
-        {!rows ? null : rows.length === 0 ? <Empty icon={<Ticket className="size-6" />} title={embedded ? "No pending invitations" : "No invitations yet"} text="Create a code and share it, or send it by e-mail through your connected mail server." /> : (
+        {!rows ? null : rows.length === 0 ? <Empty icon={<Ticket className="size-6" />} title={embedded ? "No open codes" : "No codes yet"} text="Create a code and share it, or send it by e-mail through your connected mail server." /> : (
           <table className="w-full text-sm">
             <thead className="text-xs muted"><tr>{["Code", "Role", "Team", "For", "Sent by", "Expires", "State"].map((h) => <th key={h} className="pb-2 pe-3 text-start">{h}</th>)}<th /></tr></thead>
             <tbody>{rows.map((i) => (
@@ -213,7 +213,7 @@ export function Invitations({ embedded }: { embedded?: boolean }) {
           <FieldRulesEditor rules={rules ?? fields.data.rules} onChange={setRules} floor={fields.data.platformRules} />
         </div>
       )}
-      <Modal open={open} onClose={() => setOpen(false)} title="New invitation" footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy} disabled={!wide && f.role !== "SUPER_ADMIN" && !f.workspaceId} onClick={create} icon={<KeyRound className="size-4" />}>Create code</Button></>}>
+      <Modal open={open} onClose={() => setOpen(false)} title="New sign-up code" footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy} disabled={!wide && f.role !== "SUPER_ADMIN" && !f.workspaceId} onClick={create} icon={<KeyRound className="size-4" />}>Create code</Button></>}>
         <div className="space-y-3">
           <Field label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role, workspaceId: "" })}>{rolesToGive(me).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select></Field>
           {f.role !== "SUPER_ADMIN" && (live.length > 0 || !wide) && <Field label="Team" hint={wide ? "Optional" : "One of the teams you look after"}><Select value={f.workspaceId} onChange={(e) => setF({ ...f, workspaceId: e.target.value })}><option value="">{wide ? "No team" : "Choose a team"}</option>{live.map(({ team: t, depth }) => <option key={t.id} value={t.id}>{`${"\u00a0\u00a0".repeat(depth)}${t.name}`}</option>)}</Select></Field>}
@@ -222,7 +222,7 @@ export function Invitations({ embedded }: { embedded?: boolean }) {
           {f.email && <div className="flex items-center gap-2 text-sm"><Toggle checked={f.send} onChange={(v) => setF({ ...f, send: v })} label="E-mail the invitation" />E-mail the invitation</div>}
         </div>
       </Modal>
-      <Modal open={!!made} onClose={() => setMade(null)} title="Invitation ready">
+      <Modal open={!!made} onClose={() => setMade(null)} title="Code ready">
         {made && (
           <div className="space-y-3 text-sm">
             <p>{made.emailed ? <span className="inline-flex items-center gap-1 text-(--ok)"><Mail className="size-4" />Sent by e-mail.</span> : "Share the code or link. It is shown only now."}</p>

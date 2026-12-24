@@ -48,7 +48,7 @@ export default function Branding() {
         <div className="card h-fit overflow-hidden">
           <div className="border-b px-5 py-3 text-xs font-semibold uppercase tracking-widest muted">Preview</div>
           <div className="p-5">
-            <div className="flex items-center gap-3 rounded-2xl border bg-white p-4">{b.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={b.logoUrl} alt="" className="h-8" /> : <Logo height={26} />}<div><div className="text-sm font-extrabold text-slate-900">{b.displayName || data.name}</div><div className="text-[0.65rem] font-bold uppercase tracking-widest" style={{ color: b.accent || "#6d4aff" }}>Super Workspace</div></div></div>
+            <div className="flex items-center gap-3 rounded-2xl border bg-white p-4">{b.logoUrl ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={b.logoUrl} alt="" className="h-8" /> : <Logo height={26} />}<div><div className="text-sm font-extrabold text-slate-900">{b.displayName || data.name}</div><div className="text-[0.65rem] font-bold uppercase tracking-widest" style={{ color: b.accent || "#6d4aff" }}>Super Admin</div></div></div>
             <div className="mt-4 h-11 rounded-xl" style={{ background: `linear-gradient(135deg, ${b.accent || "#6d4aff"}, #ff5c8a)` }} />
             <p className="mt-3 text-xs muted">Sign-in link for your team: /w/{data.slug}</p>
           </div>

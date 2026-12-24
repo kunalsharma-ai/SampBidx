@@ -1,6 +1,6 @@
 import { backgroundJobs } from "../common/jobs";
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { inQuietHours, notificationPriority, sanitizePreferences, type NotificationCategory } from "@sampbidx/core";
+import { inQuietHours, notificationPriority, sanitizePreferences, type NotificationCategory, escapeHtml, mailCards } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { EventsService } from "../realtime/events.service";
 import { SmtpService } from "../smtp/smtp.service";
@@ -75,6 +75,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     const r = await this.smtp.send(tenantId, userId, {
       to: [to], subject: rows.length === 1 ? `SampBidX: ${lines[0]}` : `SampBidX: ${rows.length} new notifications`,
       text: rows.map((r, i) => `- ${lines[i]}${r.link ? `\n  ${base}${r.link}` : ""}`).join("\n") + "\n\nYou can change notification emails under Account > Notifications.",
+      html: `<p>${rows.length === 1 ? "There is something new for you in SampBidX." : `There are ${rows.length} new things for you in SampBidX.`}</p>${mailCards(rows.map((r, i) => ({ text: escapeHtml(lines[i]), href: r.link ? escapeHtml(`${base}${r.link}`) : undefined, action: "Open in SampBidX" })))}`,
     }, { kind: "NOTIFICATION" });
     if (r.ok) await this.prisma.notification.updateMany({ where: { userId, emailedAt: null, id: { in: (rows as { id?: string }[]).map((x) => x.id as string).filter(Boolean) } }, data: { emailedAt: new Date() } });
   }

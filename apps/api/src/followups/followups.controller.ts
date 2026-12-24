@@ -1,10 +1,7 @@
 import { teamAdmins } from "../common/organisation";
 import { WriteRule } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import {
-  addInterval, classifyReply, DEFAULT_SEQUENCE, FOLLOWUP_MODE_LABEL, FOLLOWUP_TARGET_LABEL, REMARK_KINDS, REMARK_LABEL, REPLY_LABEL, REPLY_SUGGESTION,
-  type FollowUpStep,
-} from "@sampbidx/core";
+import { addInterval, classifyReply, DEFAULT_SEQUENCE, FOLLOWUP_MODE_LABEL, FOLLOWUP_TARGET_LABEL, REMARK_KINDS, REMARK_LABEL, REPLY_LABEL, REPLY_SUGGESTION, type FollowUpStep, mailTable } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
@@ -198,7 +195,7 @@ export class FollowUpsController {
     const sel = can(u, "view_selling");
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     const rowsTxt = bids.map((x) => `- ${x.ref} ${x.title} (sent ${x.history[0]?.at.toISOString().slice(0, 10) ?? "n/a"}${sel && x.quotedValue ? `, ${x.currency} ${x.quotedValue.toFixed(2)}` : ""})`).join("\n");
-    const html = `<p>${esc(b.intro).replace(/\n/g, "<br>")}</p><table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px"><tr style="background:#0f172a;color:#fff"><th style="padding:6px 10px;text-align:left">Reference</th><th style="padding:6px 10px;text-align:left">Project</th><th style="padding:6px 10px;text-align:left">Sent</th>${sel ? '<th style="padding:6px 10px;text-align:right">Value</th>' : ""}</tr>${bids.map((x) => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">${esc(x.ref)}</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">${esc(x.title)}</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">${x.history[0]?.at.toISOString().slice(0, 10) ?? ""}</td>${sel ? `<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right">${x.quotedValue ? `${x.currency} ${x.quotedValue.toFixed(2)}` : ""}</td>` : ""}</tr>`).join("")}</table>`;
+    const html = `<p>${esc(b.intro).replace(/\n/g, "<br>")}</p>${mailTable(["Reference", "Project", "Sent", ...(sel ? ["Value"] : [])], bids.map((x) => [`<b>${esc(x.ref)}</b>`, esc(x.title), x.history[0]?.at.toISOString().slice(0, 10) ?? "", ...(sel ? [x.quotedValue ? `${x.currency} ${x.quotedValue.toFixed(2)}` : ""] : [])]), [3])}`;
     const r = await this.smtp.send(this.tid(u), u.id, { to: b.to, subject: b.subject, text: `${b.intro}\n\n${rowsTxt}`, html }, { kind: "FOLLOW_UP" });
     if (!r.ok) throw new ConflictException(`Not sent: ${r.error}`);
     for (const bid of bids) {

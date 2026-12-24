@@ -1,0 +1,43 @@
+import { MAIL_LOOKS, defaultMailTemplate, escapeHtml, htmlToText, mailLayout, mailPreheader, mailTitle, type MailLook } from "@sampbidx/core";
+import type { MailAttachment } from "./smtp.service";
+import { MAIL_ART } from "./mail-art";
+
+/** templateKey of a message that already has its own complete design (the visual quotation mailer). */
+export const DESIGNED = "DESIGNED";
+
+type Row = { kind: string; templateKey: string | null };
+/** Which design a message has. Quotations made in the visual mailer keep the design chosen there. */
+export function designKey(m: Row): string | null {
+  if (m.templateKey) return m.templateKey;
+  if (m.kind === "QUOTATION") return DESIGNED;
+  return MAIL_LOOKS[m.kind] ? m.kind : null;
+}
+const lookFor = (key: string | null): MailLook | null => (key ? MAIL_LOOKS[key] ?? defaultMailTemplate(key)?.look ?? null : null);
+
+export interface Branding { displayName?: string; accent?: string; logoUrl?: string }
+export const brandOf = (tenant: { name: string; branding: unknown } | null | undefined) => {
+  const b = (tenant?.branding ?? {}) as Branding;
+  return { brand: b.displayName || tenant?.name || "SampBidX", accent: b.accent || undefined, logoUrl: b.logoUrl || undefined };
+};
+
+/** Puts the organisation's design around a stored body. A body that already is a complete e-mail stays as it is. */
+export function frameMail(m: Row & { subject: string }, body: { html: string | null; text: string | null }, brand: ReturnType<typeof brandOf>): string | null {
+  const key = designKey(m);
+  const html = body.html ?? (body.text ? `<p>${escapeHtml(body.text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#c2410c">${u}</a>`).replace(/\n/g, "<br>")}</p>` : null);
+  if (!html || key === DESIGNED || /<html[\s>]/i.test(html)) return html;
+  const look = lookFor(key);
+  const internal = m.kind === "NOTIFICATION" || m.kind === "REPORT" || m.kind === "TEST";
+  return mailLayout(html, {
+    ...brand, look, title: look ? (look.title ? mailTitle(look, {}, m.subject) : m.subject) : undefined, preheader: mailPreheader(body.text || htmlToText(html)),
+    footer: internal ? "You received this e-mail because of your SampBidX account. You can choose which e-mails you get under Account > Notifications." : `Sent by ${brand.brand}.`,
+  });
+}
+
+const ART = /cid:sbx-([a-z]+)/g;
+/** The pictures of the design travel inside the message: nothing has to be loaded from a server, so they always show. */
+export function artAttachments(html: string | null): (MailAttachment & { contentDisposition: "inline" })[] {
+  const names = [...new Set([...(html ?? "").matchAll(ART)].map((m) => m[1]))].filter((n) => MAIL_ART[n]);
+  return names.map((n) => ({ filename: `${n}.png`, content: Buffer.from(MAIL_ART[n], "base64"), contentType: "image/png", cid: `sbx-${n}`, contentDisposition: "inline" }));
+}
+/** The same pictures for showing a message in the browser. */
+export const artForScreen = (html: string) => html.replace(ART, (whole, n: string) => (MAIL_ART[n] ? `data:image/png;base64,${MAIL_ART[n]}` : whole));

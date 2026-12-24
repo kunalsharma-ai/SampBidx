@@ -24,12 +24,12 @@ export type Dash = {
 export const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "short" });
 export const firstMoney = (m?: Record<string, string> | null) => { const e = Object.entries(m ?? {}); return e.length ? { cur: e[0][0], val: Number(e[0][1]), more: e.length - 1 } : null; };
 
-export function Kpi({ label, value, icon, sub, tone = "var(--accent)", decimals = 0, prefix = "", suffix = "", className, href }: { label: string; value: number; icon?: ReactNode; sub?: ReactNode; tone?: string; decimals?: number; prefix?: string; suffix?: string; className?: string; href?: string }) {
+export function Kpi({ label, value, icon, sub, tone = "var(--accent)", decimals = 0, prefix = "", suffix = "", className, href }: { label: string; /** null: there is nothing to measure yet */ value: number | null; icon?: ReactNode; sub?: ReactNode; tone?: string; decimals?: number; prefix?: string; suffix?: string; className?: string; href?: string }) {
   const inner = (
     <motion.div whileHover={{ y: -3 }} className={cx("card relative h-full overflow-hidden p-5", className)}>
       <div className="absolute -right-8 -top-8 size-28 rounded-full opacity-15 blur-2xl" style={{ background: tone }} />
       <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-wider muted">{label}</span>{icon && <span className="grid size-9 place-items-center rounded-xl" style={{ background: `color-mix(in oklab, ${tone} 14%, transparent)`, color: tone }}>{icon}</span>}</div>
-      <div className="mt-2 text-3xl font-extrabold tracking-tight"><AnimatedNumber value={value} decimals={decimals} prefix={prefix} suffix={suffix} /></div>
+      <div className="mt-2 text-3xl font-extrabold tracking-tight">{value === null ? "–" : <AnimatedNumber value={value} decimals={decimals} prefix={prefix} suffix={suffix} />}</div>
       {sub && <div className="mt-1 text-xs muted">{sub}</div>}
     </motion.div>
   );

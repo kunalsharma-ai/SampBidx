@@ -1,7 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { defaultMailTemplate, mailLayout, renderMailTemplate } from "@sampbidx/core";
+import { defaultMailTemplate, mailLayout, mailPreheader, mailTitle, renderMailTemplate } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { SmtpService } from "../smtp/smtp.service";
+import { brandOf } from "../smtp/frame";
 
 export interface SystemMail { to: string; subject: string; text: string; html?: string }
 
@@ -41,14 +42,14 @@ export class SystemMailer {
     const custom = tenant ? await this.prisma.mailTemplate.findFirst({ where: { tenantId: tenant.id, key, scope: "ORG", active: true }, orderBy: { updatedAt: "desc" } }) : null;
     const base = defaultMailTemplate(key);
     if (!base && !custom) throw new Error(`Unknown e-mail template ${key}`);
-    const look = (tenant?.branding ?? {}) as { displayName?: string; accent?: string; logoUrl?: string };
-    const brand = look.displayName || tenant?.name || "SampBidX";
+    const style = brandOf(tenant);
+    const brand = style.brand;
     const all = { company_name: brand, app_name: "SampBidX", login_url: `${webOrigin()}/login`, support_contact: "your administrator", ...vars };
     let r = renderMailTemplate(custom?.subject ?? base!.subject, custom?.html ?? base!.html, all);
     // An organisation's edited template must never stop a reset link from going out: fall back to the built-in one.
     const lostLink = ["activation_url", "reset_password_url", "verification_code"].some((k) => base?.html.includes(`{{${k}}}`) && !custom?.html.includes(`{{${k}}}`));
     if (custom && (r.unknown.length || r.missing.length || lostLink) && base) r = renderMailTemplate(base.subject, base.html, all);
-    return this.send({ to, subject: r.subject, text: r.text, html: mailLayout(r.html, { brand, accent: look.accent, logoUrl: look.logoUrl || undefined }) }, { tenantId: tenant?.id ?? null, userId: opts.userId ?? null, templateId: custom?.id ?? null, templateKey: key, queue: opts.queue, platform: opts.platform });
+    return this.send({ to, subject: r.subject, text: r.text, html: mailLayout(r.html, { ...style, look: base?.look, title: base?.look ? mailTitle(base.look, all, r.subject) : undefined, preheader: mailPreheader(r.text) }) }, { tenantId: tenant?.id ?? null, userId: opts.userId ?? null, templateId: custom?.id ?? null, templateKey: key, queue: opts.queue, platform: opts.platform });
   }
 
   /** queue: hand the message to the background queue instead of waiting for the mail server (security alerts). */
@@ -67,10 +68,4 @@ export class SystemMailer {
     }
     return { ok: false, error: r.error, logId: r.log.id };
   }
-}
-
-/** Branded HTML for a one-time code (kept for callers that build their own text). */
-export function codeMail(code: string, title: string, intro: string, minutes: number) {
-  const r = renderMailTemplate("", `<h1 style="margin:0 0 8px;font-size:20px">${title.replace(/[<>&"]/g, "")}</h1><p>${intro.replace(/[<>&"]/g, "")}</p><div style="font-size:34px;font-weight:800;letter-spacing:10px;color:#0f172a;background:#f1f5f9;border-radius:12px;padding:16px;text-align:center">{{verification_code}}</div><p style="color:#64748b;font-size:12px">The code expires in {{expiry_minutes}} minutes. If you did not ask for it, ignore this e-mail; nobody can use your account without the code.</p>`, { verification_code: code, expiry_minutes: minutes });
-  return { text: `${intro}\n\nYour SampBidX code: ${code}\n\nIt expires in ${minutes} minutes. If you did not ask for it, you can ignore this e-mail; nobody can sign in without the code.`, html: mailLayout(r.html) };
 }

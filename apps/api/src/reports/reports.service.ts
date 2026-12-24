@@ -5,10 +5,7 @@ import { createHash, randomBytes } from "crypto";
 import { join } from "path";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
-import {
-  applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, PERIODS, Period, QuoteResult,
-  REPORTS, resolvePeriod, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef,
-} from "@sampbidx/core";
+import { applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, PERIODS, Period, QuoteResult, REPORTS, resolvePeriod, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef, escapeHtml, mailButton, mailFacts, mailSmall } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { FxService } from "../fx/fx";
 import { can, type AuthUser } from "../common/context";
@@ -498,7 +495,8 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         const user = await this.prisma.user.findUniqueOrThrow({ where: { id: rid } });
         const subject = `${s.name}: ${done.name}`;
         const text = s.delivery === "EMAIL" ? `Your scheduled report "${s.name}" is attached.\n\nIt was generated with your own access level.` : `Your scheduled report "${s.name}" is ready.\n\nDownload (valid for ${LINK_DAYS} days): ${link}`;
-        const sent = await this.smtp.send(s.tenantId, s.ownerId, { to: [user.email], subject, text, attachments: s.delivery === "EMAIL" ? [{ filename: done.attachment.name, content: Buffer.from(done.attachment.data), contentType: done.attachment.mime }] : undefined }, { kind: "REPORT" });
+        const html = `<p>Hello ${escapeHtml(user.name)},</p>${s.delivery === "EMAIL" ? "<p>Your scheduled report is attached to this e-mail.</p>" : "<p>Your scheduled report is ready to download.</p>"}${mailFacts([["Report", escapeHtml(s.name)], ["Contents", escapeHtml(done.name)], ["Format", escapeHtml(s.format.toUpperCase())], ...(s.delivery === "EMAIL" ? [] : [["Link valid for", `${LINK_DAYS} days`] as [string, string]])])}${s.delivery === "EMAIL" ? "" : mailButton(escapeHtml(link), "Download the report")}${mailSmall("It was generated with your own access level.")}`;
+        const sent = await this.smtp.send(s.tenantId, s.ownerId, { to: [user.email], subject, text, html, attachments: s.delivery === "EMAIL" ? [{ filename: done.attachment.name, content: Buffer.from(done.attachment.data), contentType: done.attachment.mime }] : undefined }, { kind: "REPORT" });
         emailed = sent.ok;
         await this.notify.send([rid], { category: "announcement", type: "report.ready", params: { name: s.name, format: s.format.toUpperCase() }, link: "/reports?tab=exports", tenantId: s.tenantId });
         results.push(`${r.name}: ${emailed ? "emailed" : "in-app link (email not sent)"}`);

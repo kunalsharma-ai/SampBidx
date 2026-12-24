@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, cleanSmtpPassword, smtpEncryption, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
+import { MAIL_ART_NAMES, MAIL_LOOKS, mailButton, mailLayout, whiteContrast } from "./mailDesign";
+import { mailTitle, renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, cleanSmtpPassword, smtpEncryption, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
 
 describe("mail templates", () => {
   it("fills placeholders and escapes values in the body", () => {
@@ -81,5 +82,32 @@ describe("invitation e-mails", () => {
     expect(r.html).toContain("Meridian &lt;b&gt;Labs");
     expect(r.html).not.toMatch(/temporary password/i);
     expect(`${r.subject}${r.html}`).not.toMatch(/console admin|\{\{(company|user|app|activation|login)/i);
+  });
+});
+
+describe("e-mail design", () => {
+  it("every built-in message has a picture and a title, except the plain letter", () => {
+    expect(DEFAULT_MAIL_TEMPLATES.filter((t) => !t.look).map((t) => t.key)).toEqual(["GENERAL"]);
+    for (const l of [...DEFAULT_MAIL_TEMPLATES.flatMap((t) => (t.look ? [t.look] : [])), ...Object.values(MAIL_LOOKS)]) expect(MAIL_ART_NAMES).toContain(l.art);
+  });
+  it("keeps white text readable on any organisation colour", () => {
+    for (const accent of ["#facc15", "#ffffff", "#22d3ee", "#0f172a"]) {
+      const html = mailLayout(mailButton("https://x.test", "Go"), { brand: "Acme", accent, look: { art: "bell", tone: "violet", eyebrow: "News" } });
+      const used = [...html.matchAll(/bgcolor="(#[0-9a-f]{6})" style="(?:border-radius:14px;)?background:/g)].map((m) => m[1]).filter((c) => !["#eef1f8", "#ffffff"].includes(c));
+      expect(html).not.toContain("#c2410c");
+      expect(whiteContrast(html.match(/class="hero" align="center" bgcolor="(#[0-9a-f]{6})"/)![1])).toBeGreaterThanOrEqual(4.5);
+      expect(used.length).toBeGreaterThan(0);
+    }
+  });
+  it("keeps the colour of a warning whatever the organisation's colour is, and escapes names", () => {
+    const html = mailLayout("<p>x</p>", { brand: "A <b>", accent: "#2563eb", look: { art: "pause", tone: "red", eyebrow: "Stop" }, title: "<i>" });
+    expect(html).toContain("#be123c");
+    expect(html).toContain("A &lt;b&gt;");
+    expect(html).toContain("&lt;i&gt;");
+  });
+  it("fills titles, or uses the subject when a value is missing", () => {
+    const l = DEFAULT_MAIL_TEMPLATES.find((t) => t.key === "WELCOME")!.look!;
+    expect(mailTitle(l, { user_name: "Ann" })).toBe("Great to have you, Ann");
+    expect(mailTitle(l, {}, "The subject")).toBe("The subject");
   });
 });

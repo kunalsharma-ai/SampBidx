@@ -50,7 +50,7 @@ export interface Overview {
 export interface Message {
   id: string; to: string[]; cc: string[]; bcc: string[]; subject: string; kind: string; status: string; error: string | null; createdAt: string; sentAt: string | null; scheduledAt: string | null;
   deliveredAt: string | null; bouncedAt: string | null; openedAt: string | null; fromEmail: string | null; fromName: string | null; configScope: string | null; provider: string | null; attempts: number; nextAttemptAt: string | null;
-  senderName?: string | null; secret: boolean; html?: string | null; text?: string | null; replyTo: string | null; attachmentIds: string[]; events: { type: string; at: string; detail?: string; source?: string; recipient?: string }[];
+  senderName?: string | null; secret: boolean; html?: string | null; /** The message as the recipient sees it */ view?: string | null; text?: string | null; replyTo: string | null; attachmentIds: string[]; events: { type: string; at: string; detail?: string; source?: string; recipient?: string }[];
   smtpResponse: string | null; messageId: string | null; sentById: string | null; source: string | null; configId: string | null; signatureHtml: string | null;
   attachments?: { id: string; name: string; mime: string; size: number }[]; sender?: { name: string; email: string } | null;
 }

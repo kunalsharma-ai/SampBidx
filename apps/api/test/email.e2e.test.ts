@@ -359,6 +359,23 @@ describe("10-12. Composer: CC, BCC, attachments, signature, templates and placeh
     const r = await ex.post("/mail/messages").send({ action: "send", to: "a@acme.example", subject: "x", html: "<p>x</p>", attachmentIds: [up.body.id] });
     expect(r.status).toBe(400);
   });
+  it("sends every message in the organisation's design with its pictures inside, and shows the same design in previews and history", async () => {
+    const r = await sup.post("/mail/messages").send({ action: "send", templateId: "default:NEW_RFQ", to: "look@acme.example", subject: "New RFQ", html: "<p>Hello</p>", includeSignature: false });
+    expect(r.status).toBe(200);
+    const raw = last(orgSmtp).data.replace(/=\r?\n/g, "");
+    expect(raw).toMatch(/cid:sbx-inbox/);
+    expect(raw).toMatch(/Content-Id: <sbx-inbox>/i);
+    const seen = await sup.get(`/mail/messages/${r.body.id}`);
+    expect(seen.body.html).toBe("<p>Hello</p>");
+    expect(seen.body.view).toContain("data:image/png;base64,");
+    const letter = await sup.post("/mail/preview").send({ subject: "Hi", html: "<p>Plain</p>", includeSignature: false });
+    expect(letter.body.html).toContain("Plain");
+    expect(letter.body.html).not.toContain('class="hero"');
+    // A copy starts from the text alone, so the design is not wrapped twice.
+    const copy = await sup.post(`/mail/messages/${r.body.id}/duplicate`).send({});
+    expect((await sup.get(`/mail/messages/${copy.body.id}`)).body.html).toBe("<p>Hello</p>");
+  });
+
   it("templates: shared with workspaces, placeholders validated and filled", async () => {
     const bad = await sup.post("/mail/templates").send({ name: "Bad", subject: "Hi {{nope}}", html: "<p>x</p>", sharedWith: ["admin"] });
     expect(bad.status).toBe(400);

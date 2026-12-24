@@ -151,7 +151,7 @@ function MessageDrawer({ id, level, canSend, onClose, onChanged }: { id: string 
           {m.smtpResponse && !m.error && <p className="rounded-(--radius-sm) bg-(--surface-2) p-3 font-mono text-xs" data-no-translate>{m.smtpResponse}</p>}
 
           {secret ? <p className="rounded-(--radius-sm) border border-dashed p-4 text-sm muted">Account emails (codes, reset links) are not shown here, for security. Their content is removed once they are sent.</p>
-            : (m.html || m.text) ? <iframe title="Email content" sandbox="allow-same-origin" className="h-80 w-full rounded-(--radius-sm) border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;padding:12px">${m.html ?? `<pre style="white-space:pre-wrap;font-family:inherit">${(m.text ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c] as string)}</pre>`}${m.signatureHtml ? `<div style="margin-top:18px">${m.signatureHtml}</div>` : ""}</body>`} />
+            : m.view ? <iframe title="Email content" sandbox="allow-same-origin" className="h-[56vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={m.view} />
             : null}
 
           {!!m.attachments?.length && (

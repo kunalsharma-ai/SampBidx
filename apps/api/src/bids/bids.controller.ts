@@ -1,8 +1,5 @@
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import {
-  allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec,
-  countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine,
-} from "@sampbidx/core";
+import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable } from "@sampbidx/core";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -598,10 +595,9 @@ export class BidsController {
     if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("Only the approved, unchanged quotation can be emailed");
     const q = clientFacingQuote(snap.result);
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
-    const rows = q.lines.map((l) => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.quantity)}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.unitPrice)}</td><td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e5e7eb">${esc(l.lineTotal)}</td></tr>`).join("");
-    const html = `<div style="font-family:Arial,sans-serif;color:#0f172a">${esc(b.message).replace(/\n/g, "<br>")}<h3 style="margin-top:24px">Quotation ${esc(bid.ref)}: ${esc(bid.title)}</h3><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr style="background:#f1f5f9"><th style="padding:6px 10px;text-align:left">Item</th><th style="padding:6px 10px;text-align:right">Quantity</th><th style="padding:6px 10px;text-align:right">Unit price (${esc(q.currency)})</th><th style="padding:6px 10px;text-align:right">Total (${esc(q.currency)})</th></tr></thead><tbody>${rows}</tbody></table><p style="text-align:right;font-size:14px"><strong>Grand total: ${esc(q.currency)} ${esc(q.grandTotal)}</strong></p>${bid.validUntil ? `<p style="font-size:12px;color:#64748b">Valid until ${bid.validUntil.toISOString().slice(0, 10)}</p>` : ""}</div>`;
+    const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}`;
     const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}`;
-    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", bidId: id });
+    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id });
     await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
     if (!r.ok) {
       await this.notify.send([u.id, ...(await this.notify.superAdmins(bid.tenantId))], { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: `/bids/${id}`, tenantId: bid.tenantId });
