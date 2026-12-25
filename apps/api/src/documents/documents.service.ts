@@ -8,7 +8,7 @@ import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import {
   BID_CATEGORIES, DOCUMENT_TYPES, PDF_THEMES, canTransition, clientFacingQuote, countryByCode, nextOccurrence, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
-  resolveSignature, termsCategoriesFor, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
+  resolveSignature, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { SubscriptionAccess } from "../subscription/access";
@@ -21,10 +21,12 @@ import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 
 export { snapshotHash } from "../ops/flow";
+import { bidTerms } from "./terms";
 const FONTS = join(__dirname, "..", "..", "assets", "fonts");
 const webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3000").replace(/\/$/, "");
 export const SECTION_KEYS = ["cover", "client", "summary", "requirements", "quotation", "country_breakdown", "commercial", "timeline", "deliverables", "assumptions", "terms", "validity", "acceptance", "contact", "qr"] as const;
 
+const SPEC_LABEL: Record<string, string> = { loi: "LOI (min)", ir: "IR %", sampleSize: "Sample" };
 export interface PdfOptions { type: string; theme: string; layout: "compact" | "detailed" | "country_wise"; sections?: string[]; summary?: string; timeline?: string; deliverables?: string; assumptions?: string }
 export interface SendJob { bidId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; blocks: Block[]; visual: string; signatureId?: string | null; attachPdf: boolean; documentType?: string; pdfTheme?: string; expectedHash?: string | null; kind?: string }
 
@@ -58,7 +60,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: bid.tenantId } });
     const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string };
     const contact = bid.client.contacts.find((c) => c.isPrimary) ?? bid.client.contacts[0];
-    const terms = await this.applicableTerms(bid.tenantId, bid.category, bid.clientId);
+    const terms = await this.applicableTerms(bid.tenantId, bid.category, bid.clientId, (bid.quoteDetails as { termIds?: string[] } | null)?.termIds);
     const s: QuoteSnapshot = {
       ref: bid.ref, title: bid.title, category: bid.category, categoryLabel: BID_CATEGORIES[bid.category as keyof typeof BID_CATEGORIES] ?? bid.category, currency: bid.currency,
       clientName: bid.client.name, contactName: contact?.name, companyName: br.displayName || t.name, clientLogoUrl: bid.client.logoUrl, companyLogoUrl: br.logoUrl ?? null,
@@ -69,13 +71,8 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     return { bid, snapshot: s, brandAccent: br.accent ?? null, contacts: bid.client.contacts };
   }
 
-  async applicableTerms(tenantId: string, category: string, clientId: string | null) {
-    const now = new Date();
-    const rows = await this.prisma.termsDoc.findMany({ where: { tenantId, status: "APPROVED", archivedAt: null, category: { in: [...termsCategoriesFor(category), ...(clientId ? ["client"] : [])] }, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: now } }], AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }] }] }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }] });
-    // Client-specific clauses replace a general clause with the same title
-    const client = rows.filter((r) => r.clientId === clientId && clientId);
-    const general = rows.filter((r) => !r.clientId && !client.some((c) => c.title.toLowerCase() === r.title.toLowerCase()));
-    return [...general, ...client];
+  applicableTerms(tenantId: string, category: string, clientId: string | null, chosen?: string[]) {
+    return bidTerms(this.prisma, tenantId, category, clientId, chosen);
   }
 
   async signatureHtml(tenantId: string, userId: string, clientId: string | null, overrideId?: string | null) {
@@ -176,7 +173,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     if (has("requirements") && s.countries.length && o.layout !== "compact") {
       h2("Project specifications");
       const keys = [...new Set(s.countries.flatMap((c) => Object.keys(c.values)))].filter((k) => !["cpi", "notes"].includes(k)).slice(0, 6);
-      tableDraw(["Country", ...keys.map((k) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], s.countries.map((c) => [c.countryName ?? c.country, ...keys.map((k) => (c.values[k] == null ? "—" : String(c.values[k])))]), []);
+      tableDraw(["Country", ...keys.map((k) => SPEC_LABEL[k] ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], s.countries.map((c) => [c.countryName ?? c.country, ...keys.map((k) => (c.values[k] == null ? "—" : String(c.values[k])))]), []);
     }
     if (has("quotation")) {
       if (qt.quantitative) { h2("Quantitative quotation"); tableDraw(qt.quantitative.head, qt.quantitative.rows, [2, 3, 4, 6, 7]); }
@@ -218,6 +215,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     for (let i = range.start; i < range.start + range.count; i++) {
       if (has("cover") && i === 0) continue;
       doc.switchToPage(i);
+      doc.page.margins.bottom = 0; // the footer sits in the margin; otherwise each line of it would start a new, empty page
       doc.font("body").fontSize(7.5).fillColor(t.muted).text(`${s.companyName} · ${s.ref} · ${ref} v${version}`, 50, doc.page.height - 40, { width: W / 2, lineBreak: false });
       doc.text(`Page ${i + 1 - (has("cover") ? 1 : 0)} of ${range.count - (has("cover") ? 1 : 0)}`, 50 + W / 2, doc.page.height - 40, { width: W / 2, align: "right", lineBreak: false });
     }

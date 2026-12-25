@@ -177,3 +177,84 @@ describe("One bid", () => {
     expect((await admin.post("/bids").send({ title: "Foreign", clientId: c2.id, category: "quantitative" })).status).toBe(400);
   });
 });
+
+describe("Fees, tax, advance payment, feasibility and terms", () => {
+  type Priced = { id: string; status: string; quotedValue: string | null; pricingInput: { lines: { id: string; country: string; feasibility?: string }[]; taxes: object[] }; pricingResult: { grandTotal: string; taxTotal: string; charges: object[]; advance: object | null; countryTopUps?: object[]; lines: { country: string; quantity: string; lineTotal: string; feasibility?: string }[] } | null };
+  const defaults = { taxes: [{ country: "IN", label: "CGST", rate: "9" }, { country: "IN", label: "SGST", rate: "9" }, { country: "DE", label: "VAT", rate: "19" }], pmf: { amount: "200", currency: "USD", per: "country" }, setupFee: { amount: "50", currency: "USD" }, advancePercent: "40" };
+  let indian = "", id = "", input: object = {};
+  const read = async () => (await admin.get(`/bids/${id}`)).body as Priced;
+
+  it("lets only a Super Admin keep the defaults and checks them", async () => {
+    expect((await admin.put("/ops/settings").send({ quoteDefaults: defaults })).status).toBe(403);
+    expect((await sup.put("/ops/settings").send({ quoteDefaults: { ...defaults, advancePercent: "140" } })).status).toBe(400);
+    expect((await sup.put("/ops/settings").send({ quoteDefaults: { ...defaults, taxes: [{ country: "XX", label: "VAT", rate: "1" }] } })).status).toBe(400);
+    expect((ok(await sup.put("/ops/settings").send({ quoteDefaults: defaults }), 200) as { quoteDefaults: object }).quoteDefaults).toEqual(defaults);
+    ok(await sup.put("/ops/settings").send({ departments: ["Quant"] }), 200);
+    expect((await sup.get("/ops/settings")).body.quoteDefaults).toEqual(defaults);
+  });
+
+  it("starts a bid with the tax of the client's country, the fees and the advance payment", async () => {
+    indian = (await prisma.company.create({ data: { tenantId, code: "IND-1", type: "CLIENT", name: "Indian Client", country: "IN", currency: "USD" } })).id;
+    const b = ok(await admin.post("/bids").send({ title: "Fees and tax", clientId: indian, category: "quantitative", currency: "USD", specs: [spec("IN", 10), spec("DE", 10)] })) as Priced; id = b.id;
+    // India 120 is raised to 200, Germany 360 stays, setup 50: 610 ; CGST and SGST 54.90 each
+    expect(b.pricingResult).toMatchObject({ countryTopUps: [{ country: "IN", amount: "80.00" }], taxTotal: "109.80", grandTotal: "719.80", advance: { percent: "40", amount: "287.92", balance: "431.88" } });
+    expect((await admin.get(`/bids/${id}/charge-defaults`)).body).toMatchObject({ country: "IN", countryName: "India", taxes: [{ label: "CGST", rate: "9" }, { label: "SGST", rate: "9" }], pmf: { amount: "200", per: "country" }, missingRates: [] });
+  });
+
+  it("counts a passed country as zero and brings it back when it is quoted again", async () => {
+    const save = async (f: unknown) => ok(await admin.put(`/bids/${id}/countries`).send({ countries: [spec("IN", 10), spec("DE", 10, { feasibility: f }), spec("FR", 5, { segment: "", feasibility: "pass" })] }), 200) as Priced;
+    for (const f of ["PASS", 0]) {
+      const b = await save(f);
+      expect(b.pricingResult!.lines.find((l) => l.country === "DE")).toMatchObject({ quantity: "0", lineTotal: "0.00", feasibility: f === 0 ? "0" : "Pass" });
+      expect(b.pricingResult!.lines.find((l) => l.country === "FR")).toMatchObject({ lineTotal: "0.00", feasibility: "Pass" });
+      expect(b.pricingResult!.grandTotal).toBe("295.00"); // (200 + 50) + 18%
+    }
+    const b = await save("best effort");
+    expect(b.pricingResult).toMatchObject({ grandTotal: "719.80" });
+    expect(b.pricingResult!.lines.find((l) => l.country === "DE")!.feasibility).toBe("Best efforts");
+    ok(await admin.put(`/bids/${id}/countries`).send({ countries: [spec("IN", 10), spec("DE", 10, { feasibility: "Best efforts" }), spec("FR", 5, { segment: "" })] }), 200);
+    expect((await read()).pricingInput.lines.map((l) => l.country)).toEqual(["DE", "IN"]);
+    ok(await admin.put(`/bids/${id}/countries`).send({ countries: [spec("IN", 10), spec("DE", 10, { feasibility: "Best efforts" })] }), 200);
+  });
+
+  it("keeps a bid open instead of failing when a country without a cost is quoted again", async () => {
+    const cid = (ok(await admin.post("/bids").send({ title: "No cost yet", clientId: indian, category: "quantitative", currency: "USD", specs: [{ country: "FR", values: { sampleSize: 5, feasibility: "Pass" } }] })) as Priced).id;
+    const line = { id: "l-FR", label: "France", country: "FR", quantity: "5", method: "markup", value: "40", unitCost: null };
+    expect((ok(await admin.put(`/bids/${cid}/pricing`).send({ lines: [line], minimumCharge: "100" }), 200) as { grandTotal: string }).grandTotal).toBe("0.00");
+    const b = ok(await admin.put(`/bids/${cid}/countries`).send({ countries: [{ country: "FR", values: { sampleSize: 5 } }] }), 200) as Priced;
+    expect(b).toMatchObject({ pricingResult: null, quotedValue: null }); expect(b.pricingInput.lines).toHaveLength(1);
+  });
+
+  it("saves the minimum fee for the full project and an advance as an amount", async () => {
+    const b = await read(); input = { ...b.pricingInput, minimumCharge: "1000", minimumPer: "project", countryMinimums: {}, advance: { type: "fixed", value: "500" } };
+    const r = ok(await admin.put(`/bids/${id}/pricing`).send(input), 200) as Priced["pricingResult"];
+    expect(r).toMatchObject({ minimumChargeAdjustment: "520.00", grandTotal: "1239.00", advance: { percent: null, amount: "500.00", balance: "739.00" } });
+    expect((await admin.put(`/bids/${id}/pricing`).send({ ...input, advance: { type: "percent", value: "101" } })).status).toBe(400);
+  });
+
+  it("prints only the chosen terms, always with the mandatory ones, and asks for approval again after a change", async () => {
+    const mk = async (title: string, mandatory: boolean) => { const t = ok(await sup.post("/terms").send({ category: "quantitative", title, body: `${title} text`, mandatory })) as { id: string }; await sup.post(`/terms/${t.id}/approve`); return t.id; };
+    const must = await mk("Data protection", true), a = await mk("Cancellation", false), b = await mk("Late payment", false);
+    const q = (await admin.get(`/ops/bids/${id}/quotation`)).body;
+    expect(q.terms.automatic).toBe(true); expect(q.terms.items.map((c: { id: string }) => c.id).sort()).toEqual([must, a, b].sort());
+    const s = ok(await admin.put(`/ops/bids/${id}/quotation`).send({ termIds: [a] }), 200) as { terms: { automatic: boolean; items: { id: string; on: boolean }[] } };
+    expect(s.terms.automatic).toBe(false); expect(Object.fromEntries(s.terms.items.map((c) => [c.id, c.on]))).toEqual({ [must]: true, [a]: true, [b]: false });
+    ok(await admin.post(`/bids/${id}/submit`).send({})); ok(await sup.post(`/bids/${id}/approve`).send({}));
+    const { DocumentsService } = await import("../src/documents/documents.service");
+    const docs = app.get(DocumentsService, { strict: false }); const u = await prisma.user.findFirstOrThrow({ where: { email: "rita@o.example" } });
+    const { snapshot } = await docs.snapshot((await docs.actingUser(u.id))!, id);
+    expect(snapshot.terms!.map((t) => t.title).sort()).toEqual(["Cancellation", "Data protection"]);
+    expect(snapshot.quote).toMatchObject({ grandTotal: "1239.00", advance: { amount: "500.00", balance: "739.00" } });
+    const made = ok(await sup.post(`/bids/${id}/documents`).send({})) as { attachmentId: string };
+    const file = Buffer.from((await prisma.attachment.findUniqueOrThrow({ where: { id: made.attachmentId } })).data!).toString("latin1");
+    expect(file.match(/\/Type \/Page\b/g)!.length).toBeLessThanOrEqual(3); // cover and content, no empty pages at the end
+    expect((await admin.put(`/ops/bids/${id}/quotation`).send({ termIds: null })).status).toBe(409);
+    ok(await admin.put(`/ops/bids/${id}/quotation`).send({ termIds: null, confirmCancelApproval: true }), 200);
+    expect((await admin.get(`/ops/bids/${id}/quotation`)).body.terms.automatic).toBe(true); expect((await read()).status).toBe("quotation_prepared");
+  });
+
+  it("leaves a fee out when its currency has no exchange rate", async () => {
+    ok(await sup.put("/ops/settings").send({ quoteDefaults: { ...defaults, setupFee: { amount: "50", currency: "CHF" } } }), 200);
+    expect((await admin.get(`/bids/${id}/charge-defaults`)).body).toMatchObject({ setupFee: null, missingRates: ["CHF"] });
+  });
+});

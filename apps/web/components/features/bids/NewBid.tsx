@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, Plus, Upload } from "lucide-react";
-import { BID_CATEGORIES } from "@sampbidx/core";
+import { BID_CATEGORIES, isPassed } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
@@ -12,7 +12,7 @@ import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, fromLocal, opt
 import { DupList, type Dup } from "../ops/RfqForm";
 import { MasterOne } from "../MasterPick";
 import { CURRENCIES, ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
-import { SpecTable, specNumber, useCardPrices, type Spec } from "./SpecTable";
+import { SpecTable, quotedSample, specNumber, useCardPrices, type Spec } from "./SpecTable";
 
 type Read = {
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
@@ -75,7 +75,7 @@ export function NewBid({ base }: { base: string }) {
         request: {
           ...(from ? {} : { source: read ? "PASTE" : "MANUAL", sourceText: paste || null, emailSubject: read?.subject ?? null, senderName: read?.senderName ?? null, senderEmail: read?.senderEmail ?? null }),
           contactName: client.contactName || null, contactEmail: client.contactEmail || null, contactPhone: client.contactPhone || null, projectCategory: f.projectCategory || null, priority: f.priority, receivedAt: fromLocal(f.receivedAt) ?? undefined, projectStartAt: f.projectStartAt || null, projectDuration: f.projectDuration || null, budget: f.budget || null, description: f.description || null, attachmentIds: files.map((x) => x.id),
-          spec: { sampleSize: rows.reduce((a, r) => a + (specNumber(r.values.sampleSize) ?? 0), 0) || null, loi: specNumber(same("loi")), ir: specNumber(same("ir")), audience: list("audience").slice(0, 2000), methodology: list("methodology").slice(0, 500), languages: list("languages").slice(0, 300), timeline: f.timeline, targetCompletes: f.targetCompletes, notes: f.notes },
+          spec: { sampleSize: rows.reduce((a, r) => a + quotedSample(r), 0) || null, loi: specNumber(same("loi")), ir: specNumber(same("ir")), audience: list("audience").slice(0, 2000), methodology: list("methodology").slice(0, 500), languages: list("languages").slice(0, 300), timeline: f.timeline, targetCompletes: f.targetCompletes, notes: f.notes },
         }, ...o,
       });
       toast({ tone: "ok", text: `${b.ref} created` }); router.push(`${base}/bids/${b.id}`);
@@ -127,7 +127,7 @@ export function NewBid({ base }: { base: string }) {
             <Field label="Client's budget"><Input inputMode="decimal" value={f.budget} onChange={(e) => put("budget")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Target completes per group" className="sm:col-span-2 xl:col-span-3"><Input value={f.targetCompletes} onChange={set("targetCompletes")} /></Field>
             <Field label="Project description" className="sm:col-span-2"><Textarea value={f.description} onChange={set("description")} /></Field><Field label="Other requirements" className="sm:col-span-2"><Textarea value={f.notes} onChange={set("notes")} /></Field></div></details>
         </Step>
-        <Step n={3} title="Countries and sample" done={rows.length > 0 && rows.every((r) => specNumber(r.values.sampleSize))} hint="Use “Apply to…” under a column name to set one value for all or for selected countries.">
+        <Step n={3} title="Countries and sample" done={rows.length > 0 && rows.every((r) => specNumber(r.values.sampleSize) || isPassed(r.values.feasibility))} hint="Use “Apply to…” under a column name to set one value for all or for selected countries.">
           <div className="-mx-5 -mb-5 border-t"><SpecTable rows={rows} setRows={setRows} editable clientId={client.clientId || null} currency={f.currency} prices={prices} /></div>
         </Step>
         {canUse(me, "rfqs", "edit") && !from && <Step n={4} title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Step>}

@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable } from "@sampbidx/core";
+import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
 import { Prisma, type Bid, type Rfq } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -40,9 +40,10 @@ const lineSchema = z.object({
 const pricingSchema = z.object({
   lines: z.array(lineSchema).min(1, "Add at least one line").max(2000),
   discounts: z.array(z.object({ label: z.string().trim().min(1).max(100), type: z.enum(["percent", "fixed"]), value: money, component: z.enum(["quantitative", "qualitative", "other"]).optional() })).max(20).default([]),
-  minimumCharge: money.nullable().optional(),
+  minimumCharge: money.nullable().optional(), minimumPer: z.enum(["project", "country"]).optional(), countryMinimums: z.record(z.string().length(2), money).optional(),
   charges: z.array(z.object({ label: z.string().trim().min(1).max(100), amount: money, taxable: z.boolean().optional() })).max(20).default([]),
   taxes: z.array(z.object({ label: z.string().trim().min(1).max(60), rate: money })).max(5).default([]),
+  advance: z.object({ type: z.enum(["percent", "fixed"]), value: money }).nullable().optional(),
 });
 const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase(), values: z.record(z.string(), z.unknown()).default({}), overridden: z.array(z.string()).default([]), locked: z.boolean().default(false) });
 
@@ -393,7 +394,7 @@ export class BidsController {
     });
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
     const ts = tenant.settings as { minMarginPercent?: number; maxDiscountPercent?: number };
-    const input: QuoteInput = { currency: bid.currency, ...b, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
+    const input: QuoteInput = { currency: bid.currency, ...b, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       const status = ["draft", "under_analysis", "procurement_pending"].includes(bid.status) ? "quotation_prepared" : bid.status;
@@ -431,7 +432,7 @@ export class BidsController {
       const qty = Number((bc?.values as Record<string, unknown> | undefined)?.sampleSize ?? 0) || 1;
       lines.push({ id: `l-${country}-${Date.now()}`, label: `${country} sample`, component: bid.category === "qualitative" ? "qualitative" : bid.category === "other" ? "other" : "quantitative", country, quantity: String(qty), unitCost: c.unitCost, method: "margin", value: String(ts.minMarginPercent ?? 25), rateSource: c.source });
     }
-    const input: QuoteInput = { discounts: [], charges: [], taxes: [], ...(prev ?? {}), currency: bid.currency, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
+    const input: QuoteInput = { ...(prev ?? (await this.cardPrices.start(bid.tenantId, bid.clientId, bid.currency))), currency: bid.currency, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal } });
@@ -450,7 +451,15 @@ export class BidsController {
     const bid = await this.load(u, id);
     const prev = new Map(((bid.pricingInput as QuoteInput | null)?.lines ?? []).map((l) => [l.id, l]));
     const lines = can(u, "view_costs") ? b.lines : b.lines.map((l) => ({ ...l, unitCost: l.id ? prev.get(l.id)?.unitCost ?? null : null }));
-    return this.present(u, calculateQuote({ currency: bid.currency, ...b, lines }));
+    return this.present(u, calculateQuote({ currency: bid.currency, ...b, lines: withFeasibility(lines, bid.countries) }));
+  }
+
+  /** Tax, fees and advance payment from the bidding rules that fit this bid, offered on the Pricing tab. */
+  @RequireFeature("view_selling", "view")
+  @Get(":id/charge-defaults")
+  async chargeDefaults(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const bid = await this.load(u, id);
+    return this.cardPrices.defaults(bid.tenantId, bid.clientId, bid.currency);
   }
 
   // ---------------- Approval ----------------

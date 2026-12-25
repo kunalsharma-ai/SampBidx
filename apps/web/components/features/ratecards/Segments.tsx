@@ -5,7 +5,7 @@ import { Download, FileUp, Globe2, Pencil, Plus, Search, Trash2, Upload } from "
 import { bandLabel, countryByCode, marketOf, priceSegment, SCOPE_LABEL, segmentFeasibility, segmentId, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast } from "@/components/ui";
 import { post } from "@/lib/api";
-import { useApi } from "@/lib/hooks";
+import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtMoney, timeAgo } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
 import { CURRENCIES } from "../bids/ClientPick";
@@ -35,14 +35,22 @@ function Summary({ p }: { p: Parsed }) {
 
 /** A whole segment-wise card from one file, as a new draft. */
 export function UploadCardModal({ kind, base, onClose }: { kind: Kind; base: string; onClose: () => void }) {
-  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(false);
+  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canUse(me, "rate_cards", "full");
   const [f, setF] = useState({ name: "", scope: kind === "CLIENT" ? "MASTER" : "INDIVIDUAL", companyId: "", currency: "USD", validFrom: "", validTo: "" });
   const { data: companies } = useApi<{ id: string; name: string; code: string }[]>(`/companies?kind=${kind === "VENDOR" ? "vendors" : "clients"}`); const one = f.scope === "INDIVIDUAL";
+  const ready = !!p?.segments.length && f.name.trim().length >= 2 && !(one && !f.companyId);
+  const save = async (approve: boolean) => {
+    setBusy(approve ? "approve" : "draft");
+    let id = "";
+    try {
+      id = (await post<{ id: string }>("/rate-cards", { kind, ...f, companyId: one ? f.companyId : null, validFrom: f.validFrom || null, validTo: f.validTo || null, segments: p!.segments.map((s) => ({ ...s, source: p!.source })), markets: p!.markets })).id;
+      if (approve) await post(`/rate-cards/${id}/approve`, {});
+      toast({ tone: "ok", text: approve ? "Rate card approved. Bids use its prices now." : "Rate card saved as a draft. Approve it to use it in bids." });
+    } catch (e) { toast({ tone: "bad", text: errorText(e) }); if (!id) { setBusy(""); return; } }
+    router.push(`${base}/rate-cards/${id}`);
+  };
   return (
-    <Modal open wide onClose={onClose} title={kind === "CLIENT" ? "Upload a rate card" : "Upload a vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.segments.length || f.name.trim().length < 2 || (one && !f.companyId)} loading={busy} onClick={async () => {
-      setBusy(true);
-      try { const c = await post<{ id: string }>("/rate-cards", { kind, ...f, companyId: one ? f.companyId : null, validFrom: f.validFrom || null, validTo: f.validTo || null, segments: p!.segments.map((s) => ({ ...s, source: p!.source })), markets: p!.markets }); toast({ tone: "ok", text: "Rate card saved as a draft. Approve it to use it in bids." }); router.push(`${base}/rate-cards/${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
-    }}>Save rate card</Button></>}>
+    <Modal open wide onClose={onClose} title={kind === "CLIENT" ? "Upload a rate card" : "Upload a vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={approves ? "outline" : "primary"} disabled={!ready || !!busy} loading={busy === "draft"} onClick={() => save(false)}>Save as draft</Button>{approves && <Button disabled={!ready || !!busy} loading={busy === "approve"} onClick={() => save(true)}>Save and approve</Button>}</>}>
       <div className="space-y-4">
         <p className="text-sm muted">Each segment has its own table: interview length in the rows, incidence in the columns. In Excel, use the columns Panel, Segment, LOI and one column per incidence band.</p>
         <FileReaderBox kind={kind} onRead={(x) => { setP(x); setF((o) => ({ ...o, name: o.name || x.source.replace(/\.\w+$/, "").replace(/\s*\(\d+\)$/, "").replace(/_+/g, " ").trim().slice(0, 120) })); }} />

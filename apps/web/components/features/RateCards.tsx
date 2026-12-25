@@ -48,7 +48,7 @@ export function RateCardList({ base }: { base: string }) {
       </div>
       {isLoading && <Skeleton className="h-40" />}
       {error && <Empty title="Not available" text={errorText(error)} />}
-      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Upload your segment-wise rate card as HTML, Excel or CSV, or build one here." />}
+      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Upload your segment-wise rate card as HTML, Excel or CSV, or build one here. Bids use its prices once it is approved." action={canEdit && <Button icon={<Upload className="size-4" />} onClick={() => setUploading(true)}>Upload rate card</Button>} />}
       {!!data?.length && (
         <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Name</th><th>Applies to</th><th>Rates</th><th>Valid</th><th>Version</th><th>Status</th></tr></thead>
           <tbody>{data.map((r) => (

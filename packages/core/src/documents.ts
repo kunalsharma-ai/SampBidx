@@ -4,6 +4,7 @@
  * the pre-built template library. Pure functions shared by the API, the web app and tests.
  */
 import Decimal from "decimal.js";
+import { BEST_EFFORTS, isPassed, PASS, readFeasibility } from "./pricing";
 
 export const BLOCK_TYPES = ["heading", "paragraph", "quote_tables", "table", "image", "logo", "banner", "divider", "button", "qr", "social", "signature", "video", "html", "spacer"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -26,14 +27,14 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "terms", label: "Terms" }, { key: "signature", label: "Signature" }, { key: "proposal_link", label: "Proposal link" }, { key: "sender_name", label: "Sender name" },
 ];
 
-export interface QuoteLineView { label: string; component?: string; country?: string; quantity: string; unitPrice: string; lineTotal: string }
+export interface QuoteLineView { label: string; component?: string; country?: string; quantity: string; unitPrice: string; lineTotal: string; feasibility?: string }
 export interface SnapshotCountry { country: string; countryName?: string; values: Record<string, unknown> }
 /** The approved, client-facing quotation snapshot. Email and PDF both render from this object. */
 export interface QuoteSnapshot {
   ref: string; title: string; category: string; categoryLabel?: string; currency: string; clientName: string; contactName?: string; companyName: string;
   clientLogoUrl?: string | null; companyLogoUrl?: string | null; validUntil?: string | null; hash?: string | null; proposalLink?: string | null; senderName?: string;
   countries: SnapshotCountry[];
-  quote: { currency: string; lines: QuoteLineView[]; subtotal: string; discountTotal: string; minimumChargeAdjustment: string; charges: { label: string; amount: string }[]; taxes: { label: string; rate: string; amount: string }[]; taxTotal: string; grandTotal: string };
+  quote: { currency: string; lines: QuoteLineView[]; subtotal: string; discountTotal: string; minimumChargeAdjustment: string; countryTopUps?: { country: string; amount: string }[]; charges: { label: string; amount: string }[]; taxes: { label: string; rate: string; amount: string }[]; taxTotal: string; grandTotal: string; advance?: { percent: string | null; amount: string; balance: string } | null };
   terms?: { title: string; body: string }[];
 }
 
@@ -80,22 +81,27 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const q = linesFor(s, isQuant);
   const ql = linesFor(s, isQual);
   const other = s.quote.lines.filter((l) => !isQuant(l.component) && !isQual(l.component));
+  // A passed country stays in the table, so the client sees that it was considered.
+  const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(2));
+  const remark = (l: QuoteLineView) => (l.feasibility === BEST_EFFORTS || l.feasibility === PASS ? ` (${l.feasibility})` : "");
   const quantitative = (s.category === "quantitative" || s.category === "mixed") && q.length ? {
     head: ["Country", "Audience", "Sample", "LOI (min)", "IR %", "Feasibility", `CPI (${cur})`, `Total (${cur})`],
-    rows: q.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [spec.get(l.country ?? "")?.countryName ?? l.country ?? l.label, num(v.audience ?? v.targetAudience), num(l.quantity), num(v.loi), num(v.ir), num(v.feasibility ?? v.feasible), new Decimal(l.unitPrice).toFixed(2), new Decimal(l.lineTotal).toFixed(2)]; }),
+    rows: q.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [spec.get(l.country ?? "")?.countryName ?? l.country ?? l.label, num(v.audience ?? v.targetAudience), num(l.quantity), num(v.loi), num(v.ir), num(l.feasibility ?? readFeasibility(v.feasibility) ?? v.feasible), price(l), new Decimal(l.lineTotal).toFixed(2)]; }),
   } : null;
   const qualitative = (s.category === "qualitative" || s.category === "mixed") && ql.length ? {
     head: ["Country", "Methodology", "Participants", "Sessions", "Duration (min)", "Recruitment", "Incentive", `Total (${cur})`],
-    rows: ql.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [spec.get(l.country ?? "")?.countryName ?? l.country ?? "—", num(v.methodology ?? l.label), num(v.participants ?? l.quantity), num(v.sessions), num(v.duration ?? v.loi), num(v.recruitment), num(v.incentive), new Decimal(l.lineTotal).toFixed(2)]; }),
+    rows: ql.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [`${spec.get(l.country ?? "")?.countryName ?? l.country ?? "—"}${remark(l)}`, num(v.methodology ?? l.label), num(isPassed(l.feasibility) ? 0 : v.participants ?? l.quantity), num(v.sessions), num(v.duration ?? v.loi), num(v.recruitment), num(v.incentive), new Decimal(l.lineTotal).toFixed(2)]; }),
   } : null;
   const restLines = s.category === "other" ? s.quote.lines : other;
-  const otherT = restLines.length ? { head: ["Item", "Quantity", `Unit price (${cur})`, `Total (${cur})`], rows: restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : ""), num(l.quantity), new Decimal(l.unitPrice).toFixed(2), new Decimal(l.lineTotal).toFixed(2)]) } : null;
+  const otherT = restLines.length ? { head: ["Item", "Quantity", `Unit price (${cur})`, `Total (${cur})`], rows: restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), price(l), new Decimal(l.lineTotal).toFixed(2)]) } : null;
   const summary: [string, string][] = [["Subtotal", money(s.quote.subtotal, cur)]];
   if (nonZero(s.quote.discountTotal)) summary.push(["Discount", `- ${money(s.quote.discountTotal, cur)}`]);
-  if (nonZero(s.quote.minimumChargeAdjustment)) summary.push(["Minimum charge adjustment", money(s.quote.minimumChargeAdjustment, cur)]);
+  if (s.quote.countryTopUps) for (const c of s.quote.countryTopUps) summary.push([`Project minimum fee: ${spec.get(c.country)?.countryName ?? c.country}`, money(c.amount, cur)]);
+  else if (nonZero(s.quote.minimumChargeAdjustment)) summary.push(["Project minimum fee adjustment", money(s.quote.minimumChargeAdjustment, cur)]);
   for (const c of s.quote.charges) summary.push([c.label, money(c.amount, cur)]);
   for (const t of s.quote.taxes) summary.push([`${t.label} (${t.rate}%)`, money(t.amount, cur)]);
   summary.push(["Grand total", money(s.quote.grandTotal, cur)]);
+  if (s.quote.advance) summary.push([s.quote.advance.percent ? `Advance payment (${s.quote.advance.percent}%)` : "Advance payment", money(s.quote.advance.amount, cur)], ["Balance due", money(s.quote.advance.balance, cur)]);
   return { quantitative, qualitative, other: otherT, summary };
 }
 
@@ -105,7 +111,7 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
   if ((which === "all" || which === "quantitative") && qt.quantitative) parts.push(`<div style="font-weight:700;margin-top:8px;color:${t.primary}">Quantitative</div>${table(qt.quantitative.head, qt.quantitative.rows, t, [2, 3, 4, 6, 7])}`);
   if ((which === "all" || which === "qualitative") && qt.qualitative) parts.push(`<div style="font-weight:700;margin-top:8px;color:${t.primary}">Qualitative</div>${table(qt.qualitative.head, qt.qualitative.rows, t, [2, 3, 4, 7])}`);
   if ((which === "all" || which === "other") && qt.other) parts.push(`${qt.quantitative || qt.qualitative ? `<div style="font-weight:700;margin-top:8px;color:${t.primary}">Other items</div>` : ""}${table(qt.other.head, qt.other.rows, t, [1, 2, 3])}`);
-  if (which === "all") parts.push(`<table role="presentation" style="margin-left:auto;font-family:${t.font};font-size:13px;color:${t.text}">${qt.summary.map(([k, v], i) => `<tr><td style="padding:3px 12px;${i === qt.summary.length - 1 ? "font-weight:700;font-size:15px;border-top:2px solid " + t.primary : ""}">${esc(k)}</td><td style="padding:3px 0;text-align:right;${i === qt.summary.length - 1 ? "font-weight:700;font-size:15px;border-top:2px solid " + t.primary : ""}">${esc(v)}</td></tr>`).join("")}</table>`);
+  if (which === "all") parts.push(`<table role="presentation" style="margin-left:auto;font-family:${t.font};font-size:13px;color:${t.text}">${qt.summary.map(([k, v]) => `<tr><td style="padding:3px 12px;${k === "Grand total" ? "font-weight:700;font-size:15px;border-top:2px solid " + t.primary : ""}">${esc(k)}</td><td style="padding:3px 0;text-align:right;${k === "Grand total" ? "font-weight:700;font-size:15px;border-top:2px solid " + t.primary : ""}">${esc(v)}</td></tr>`).join("")}</table>`);
   return parts.join("");
 }
 
@@ -122,7 +128,7 @@ export function placeholderValues(s: QuoteSnapshot | null, t: Theme, extra: Reco
     client_name: s.clientName, contact_name: s.contactName ?? s.clientName, company_name: s.companyName, project_name: s.title, bid_ref: s.ref,
     category: s.categoryLabel ?? s.category, countries: s.countries.map((c) => c.countryName ?? c.country).join(", "),
     discount: nonZero(s.quote.discountTotal) ? money(s.quote.discountTotal, s.quote.currency) : "", tax: nonZero(s.quote.taxTotal) ? money(s.quote.taxTotal, s.quote.currency) : "",
-    grand_total: money(s.quote.grandTotal, s.quote.currency), validity: s.validUntil ? new Date(s.validUntil).toISOString().slice(0, 10) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
+    grand_total: money(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity: s.validUntil ? new Date(s.validUntil).toISOString().slice(0, 10) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
     terms: (s.terms ?? []).map((x) => x.title).join(", "), ...extra,
   };
 }

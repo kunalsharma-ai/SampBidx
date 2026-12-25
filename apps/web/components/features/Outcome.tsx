@@ -5,7 +5,7 @@ import { Badge, Button, Field, Input, Modal, Textarea, Toggle, errorText, useToa
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtMoney } from "@/lib/format";
-import { BID_STATUS_LABELS, awardSummary, countryByCode, outcomeKind, reasonList, type AwardLine, type BidStatus } from "@sampbidx/core";
+import { BID_STATUS_LABELS, awardSummary, countryByCode, isPassed, outcomeKind, reasonList, type AwardLine, type BidStatus } from "@sampbidx/core";
 
 type BidLite = { id: string; currency: string; countries: { country: string; values: Record<string, unknown> }[]; pricingResult: { lines?: { country?: string; lineTotal: string }[]; hidden?: boolean } | null; quotedValue?: string | null };
 type Suggest = { reason: string; label: string; evidence: string };
@@ -27,7 +27,7 @@ export function OutcomeModal({ bid, to, onClose, onDone }: { bid: BidLite; to: B
   const [busy, setBusy] = useState(false);
   const partial = to === "partially_won";
   const won = kind === "won";
-  const [lines, setLines] = useState<AwardLine[]>(() => bid.countries.map((c) => {
+  const [lines, setLines] = useState<AwardLine[]>(() => bid.countries.filter((c) => !isPassed(c.values.feasibility)).map((c) => {
     const total = (bid.pricingResult?.lines ?? []).filter((l) => l.country === c.country).reduce((s, l) => s + Number(l.lineTotal), 0);
     const sample = Number(c.values.sampleSize) || null;
     return { scope: c.country, level: "country", quotedSample: sample, awardedSample: partial ? null : sample, quotedValue: total ? total.toFixed(2) : null, awardedValue: partial ? null : total ? total.toFixed(2) : null };

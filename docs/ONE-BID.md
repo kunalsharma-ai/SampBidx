@@ -18,3 +18,15 @@
 - Upload a whole card or one segment as HTML, Excel or CSV. Excel and CSV use the columns Panel, Segment, LOI and one column per IR band. *Download* gives the same layout back.
 - Every change starts a new draft. The approved version prices bids until the draft is approved.
 - A price that comes from the card is marked on the bid and follows LOI, IR, country and sample. A price typed by hand stays.
+
+## Fees, tax, advance payment and terms
+- A Super Admin sets the defaults once under **System > Bidding rules**: project minimum fee (PMF), project setup fee, advance payment and tax rates by country. No rate is built in. They are stored in `tenant.settings.bidOps.quoteDefaults`.
+- A bid takes these defaults when it gets its first price. Afterwards they are changed on the bid's **Pricing** tab. The tax is the one of the **client's** country; the tab offers it again when it differs.
+- The minimum fee counts for the **full project** or **per country**. It is compared with the price after discounts, before setup fee, other charges and tax. Per country, single countries can have a fee of their own.
+- Tax = rate × (price after discounts + minimum fee adjustment + charges marked *Taxed*). The advance payment is a share of the grand total or a fixed amount, and the balance is printed under it.
+- **Terms**: by default all approved clauses that fit the bid are printed. On the **Quotation** tab people can choose clauses; mandatory ones always stay. A change after approval needs a new approval.
+
+## Feasibility
+- The Feasibility column takes a number, **Best efforts** or **Pass**.
+- **Pass** or **0**: the country stays on the quotation as not quoted. It counts as zero and needs no price or cost, and no minimum fee is added for it.
+- **Best efforts** is printed next to the country and is priced on the full sample. A number below the sample shows a warning and does not change the price.

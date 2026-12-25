@@ -90,14 +90,23 @@ export class OpsController {
   async saveSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const list = z.array(z.string().trim().min(1).max(80)).max(200).transform((v) => [...new Set(v)]);
     const amount = z.number().min(0).max(1e12).nullable();
+    const decimal = (max: number, message: string) => z.string().trim().regex(/^\d{1,12}(\.\d{1,4})?$/, message).refine((v) => Number(v) <= max, message);
+    const percent = decimal(100, "Enter a percentage from 0 to 100");
+    const fee = z.object({ amount: decimal(1e12, "Enter an amount"), currency: z.string().length(3).toUpperCase() });
     const b = parse(z.object({
       projectCategories: list.refine((v) => v.length > 0, "Keep at least one category").optional(), departments: list.optional(),
       stages: z.partialRecord(z.enum(RFQ_STAGES), z.object({ label: z.string().trim().max(60).optional(), enabled: z.boolean().optional(), slaHours: z.number().int().min(1).max(8760).nullable().optional() })).optional(),
       approval: z.object({ mode: z.enum(["ALWAYS", "OVER_LIMIT"]), autoApproveUpTo: amount, adminLimit: amount, requireCostSheet: z.boolean() }).optional(),
       defaultCapacity: z.number().int().min(1).max(200).optional(), approvalReminderHours: z.number().int().min(1).max(720).optional(),
+      quoteDefaults: z.object({
+        taxes: z.array(z.object({ country: z.string().length(2).toUpperCase().refine((c) => !!countryByCode(c), "Choose a country"), label: z.string().trim().min(1, "Give the tax a name, such as GST or VAT").max(60), rate: percent })).max(500),
+        pmf: fee.extend({ per: z.enum(["project", "country"]) }).nullable(), setupFee: fee.nullable(), advancePercent: percent.nullable(),
+      }).optional(),
       sharing: z.array(z.object({ id: z.string().uuid(), shareRecords: z.boolean() })).max(500).optional(),
     }), body);
     for (const [k, v] of Object.entries(b.stages ?? {})) if (v?.enabled === false && !OPTIONAL_STAGES.includes(k as RfqStage)) throw new BadRequestException(`"${stageLabel(k)}" is always part of the lifecycle and cannot be switched off`);
+    const perCountry = new Map<string, number>();
+    for (const t of b.quoteDefaults?.taxes ?? []) { const n = (perCountry.get(t.country) ?? 0) + 1; perCountry.set(t.country, n); if (n > 5) throw new BadRequestException(`${countryByCode(t.country)!.name} has more than 5 taxes`); }
     if (b.approval?.mode === "OVER_LIMIT" && b.approval.autoApproveUpTo === null) throw new BadRequestException({ message: "Enter the amount up to which quotations are approved automatically", fields: [{ path: "approval.autoApproveUpTo", message: "Required" }] });
     if (b.approval?.adminLimit != null && b.approval.autoApproveUpTo != null && b.approval.autoApproveUpTo > b.approval.adminLimit) throw new BadRequestException("The automatic limit cannot be above the Admin limit");
     const tenantId = u.tenantId as string;
