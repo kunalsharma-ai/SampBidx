@@ -49,7 +49,7 @@ export function SuperConnections({ ov }: { ov: Overview }) {
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1">
           <h2 className="text-lg font-bold">SMTP connections</h2>
-          <p className="text-sm muted">The default organisation connection sends everything: sign-in emails, notifications, RFQ and bid emails, for everyone in the organisation. Add backups for automatic fallback, or a team's own connection.</p>
+          <p className="text-sm muted">The default organisation connection sends everything: sign-in emails, notifications, bid emails, for everyone in the organisation. Add backups for automatic fallback, or a team's own connection.</p>
         </div>
         {ov.canConfigure && <Button icon={<Plus className="size-4" />} onClick={() => setForm({ open: true, c: null })}>Add connection</Button>}
       </div>

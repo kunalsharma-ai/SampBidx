@@ -254,7 +254,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, lastSyncAt: Date | null): Promise<"created" | "updated" | "duplicates" | "conflicts"> {
     const externalId = String(item.id ?? "").trim();
     const title = String(item.title ?? "").trim();
-    if (!externalId || !title) throw new Error("RFQ needs id and title");
+    if (!externalId || !title) throw new Error("Request needs id and title");
     let clientId: string | null = null;
     const client = (item.client ?? (item.client_id ? { id: item.client_id, name: item.client_name } : undefined)) as Record<string, unknown> | undefined;
     if (client?.id) {
@@ -276,7 +276,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const existing = await this.prisma.rfq.findFirst({ where: { tenantId, externalSource: "SAMPFORCE", externalId } });
     if (existing) {
       if (lastSyncAt && existing.updatedAt > lastSyncAt) {
-        await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "conflict", status: "CONFLICT", entityType: "Rfq", entityId: existing.id, externalId, message: "RFQ changed in both systems since the last sync. SampBidX kept its version.", payload: item as Prisma.InputJsonValue });
+        await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "conflict", status: "CONFLICT", entityType: "Rfq", entityId: existing.id, externalId, message: "Request changed in both systems since the last sync. SampBidX kept its version.", payload: item as Prisma.InputJsonValue });
         return "conflicts";
       }
       await this.prisma.rfq.update({ where: { id: existing.id }, data: fields });
@@ -284,7 +284,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     }
     const dup = await this.prisma.rfq.findFirst({ where: { tenantId, title: { equals: fields.title, mode: "insensitive" }, clientId, archivedAt: null, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } } });
     const rfq = await this.prisma.$transaction(async (tx) => {
-      const ref = await nextRef(tx, tenantId, "rfq", "RFQ");
+      const ref = await nextRef(tx, tenantId, "bid", "BID");
       const f = fields.extracted as { sampforce: { industry: unknown; countries: unknown; estimatedBudget: unknown } };
       const made = await tx.rfq.create({ data: { tenantId, ref, source: "SAMPFORCE", status: "NEW", ...fields, description: fields.sourceText, textHash: textHash(fields.sourceText), industry: typeof f.sampforce.industry === "string" ? f.sampforce.industry.slice(0, 80) : null, countries: Array.isArray(f.sampforce.countries) ? f.sampforce.countries.filter((c): c is string => typeof c === "string" && /^[A-Z]{2}$/.test(c)) : [], duplicateOf: dup?.id ?? null, externalSource: "SAMPFORCE", externalId, createdById: actorId } });
       await openRfq(tx, made, actorId, "Received from SAMPFORCE");
@@ -338,8 +338,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       ...(kind === "document" ? { document: { type: "quotation", reference: doc?.ref ?? null, approved_at: bid.approvedAt, total: snap?.result?.grandTotal ?? null, currency: bid.currency, url: doc ? `${web}/d/${encodeURIComponent(doc.ref)}` : `${web}/bids/${bid.id}` } } : {}),
     };
     const r = (await this.call(c, kind === "bid" ? "pushBid" : "pushDocument", { body, idempotencyKey: idem(body), action: `push_${kind}`, entity: { type: "Bid", id }, meta })) as { id?: string; created?: boolean; client_id?: string | null; rfq_id?: string | null; quotation_id?: string | null } | null;
-    const unmatched = [r && r.client_id === null ? "client" : null, r && body.rfq && r.rfq_id === null ? "RFQ" : null].filter(Boolean);
-    if (unmatched.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "WARNING", entityType: "Bid", entityId: id, externalId: r?.id, message: `Kept in SAMPFORCE, but no matching ${unmatched.join(" or ")} was found there. Send the client first, or sync RFQs.` });
+    const unmatched = [r && r.client_id === null ? "client" : null, r && body.rfq && r.rfq_id === null ? "request" : null].filter(Boolean);
+    if (unmatched.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "WARNING", entityType: "Bid", entityId: id, externalId: r?.id, message: `Kept in SAMPFORCE, but no matching ${unmatched.join(" or ")} was found there. Send the client first, or sync requests.` });
     return { ok: true, externalId: r?.id ?? null, created: r?.created ?? null, clientLinked: r?.client_id != null, rfqLinked: r?.rfq_id != null, quotationId: r?.quotation_id ?? null, replayed: !!meta.replayed };
   }
 
@@ -481,7 +481,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     this.requireConnected(c);
     if (!this.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SAMPCONNECT settings that new record channels are private");
     const rec = await this.chatRecord(u, type, id);
-    if (!rec) throw new NotFoundException(type === "bid" ? "Bid not found" : type === "rfq" ? "RFQ not found" : "Client not found");
+    if (!rec) throw new NotFoundException(type === "bid" ? "Bid not found" : type === "rfq" ? "Request not found" : "Client not found");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { id: true, name: true, email: true } });
     if (!(await this.sampconnectLinkUser(c, me))) throw new BadRequestException(`SAMPCONNECT has no active account for ${me.email}. Ask its administrator to invite you, then try again.`);
     const team = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", id: { in: rec.team.filter((x) => x !== me.id) } }, select: { id: true, name: true, email: true }, take: 99 });
@@ -491,7 +491,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         record: { type, id, title: `${rec.ref} ${rec.title}`.slice(0, 160), ...(process.env.WEB_ORIGIN ? { url: `${process.env.WEB_ORIGIN}/${rec.path}/${id}` } : {}) },
         // People without a SAMPCONNECT account are left out by SAMPCONNECT
         members: [me, ...team].map((x) => ({ externalUserId: x.id, email: x.email, name: x.name.slice(0, 120) })),
-        topic: `SampBidX ${type === "rfq" ? "RFQ" : type} ${rec.ref}`,
+        topic: `SampBidX ${type === "rfq" ? "request" : type} ${rec.ref}`,
       },
       action: "open_chat", entity, retryable: false,
     })) as { conversationId?: string | null } | null;
@@ -559,7 +559,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       : r.recordType === "client" ? { entityType: "Company", ref: (await this.prisma.company.findFirst({ where, select: { code: true } }))?.code }
       : r.recordType === "team" ? { entityType: "Workspace", ref: (await this.prisma.workspace.findFirst({ where, select: { name: true } }))?.name }
       : (r.recordType === "organisation" || r.recordType === "admins") && id === c.tenantId ? { entityType: "Tenant", ref: r.recordType } : null;
-    if (!known?.ref) return log("SKIPPED", "The chat does not belong to a bid, RFQ, client or group here");
+    if (!known?.ref) return log("SKIPPED", "The chat does not belong to a bid, client or group here");
     return log("SUCCESS", "New message in a linked chat. The text is not stored.", { entityType: known.entityType, entityId: id, payload: { ref: known.ref } });
   }
 

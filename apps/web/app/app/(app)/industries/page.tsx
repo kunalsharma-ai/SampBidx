@@ -1,3 +1,2 @@
-"use client";
-import { IndustryStudio } from "@/components/features/Studio";
-export default function P() { return <IndustryStudio />; }
+import { OldAddress } from "@/components/OldAddress";
+export default function P() { return <OldAddress to="/app/master-data" />; }

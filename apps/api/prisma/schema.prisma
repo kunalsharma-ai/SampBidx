@@ -107,6 +107,8 @@ model Tenant {
   companies  Company[]
   rfqs       Rfq[]
   bids       Bid[]
+  /// When the Master Data lists were first filled
+  masterSeededAt DateTime?
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -1417,7 +1419,11 @@ model RateCard {
   terms         String?
   /// [{id, country, audience, component, loiMin, loiMax, irMin, irMax, minQty, maxQty, rate, unit, note}]
   lines         Json                 @default("[]")
-  /// Previous approved versions: [{version, lines, approvedAt, approvedById}]
+  /// Segment-wise price tables: [{id, panel, name, loi, ir, rates, feasibility}] (packages/core rateSegments)
+  segments      Json                 @default("[]")
+  /// Price multiplier and feasibility factor per country for the segments: [{country, cpi, feasibility}]
+  markets       Json                 @default("[]")
+  /// Previous approved versions: [{version, lines, segments, markets, approvedAt, approvedById}]
   versions      Json                 @default("[]")
   createdById   String
   approvedById  String?
@@ -1737,6 +1743,30 @@ model BidRemark {
 }
 
 // ------------------------------------------------------------------ Industry studio and catalog
+/// Closed lists behind the dropdowns (industries, languages, products and more), one set per organisation
+model MasterItem {
+  id          String   @id @default(uuid())
+  tenantId    String
+  /// Key of packages/core MASTER_LISTS
+  list        String
+  value       String
+  /// Lower-case value: the same entry cannot be added twice
+  valueKey    String
+  note        String?
+  /// Products and services: {sku, unit, price, currency}
+  data        Json     @default("{}")
+  /// Removed entries stay stored and can be restored
+  active      Boolean  @default(true)
+  /// DEFAULT, MOVED (from the earlier Industries and Catalog pages or existing records) or ADDED
+  origin      String   @default("ADDED")
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, list, valueKey])
+}
+
+/// Earlier Industry studio. No longer shown; names moved to MasterItem and saved bid values refer to it.
 model IndustryConfig {
   id          String    @id @default(uuid())
   tenantId    String
@@ -1757,6 +1787,7 @@ model IndustryConfig {
   @@unique([tenantId, key])
 }
 
+/// Earlier Catalog. No longer shown; items moved to MasterItem. Kept because tiers, stock and purchase costs have no other home.
 model CatalogItem {
   id             String   @id @default(uuid())
   tenantId       String

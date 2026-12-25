@@ -257,7 +257,7 @@ function PushSummary({ r }: { r: PushResult }) {
         <ul className="mt-1 space-y-1 text-xs">{r.kept.map((k) => <li key={k.field}><span className="font-medium">{human(k.field)}</span>: SAMPFORCE has {show(k.sampforce)}, SampBidX sent {show(k.sampbidx)}</li>)}</ul>
       </div>}
       {r.clientLinked === false && <p className="text-amber-600">SAMPFORCE could not match the client. Send the client first, then send this again.</p>}
-      {r.rfqLinked === false && <p className="text-amber-600">SAMPFORCE could not match the RFQ, so the bid is not linked to one there.</p>}
+      {r.rfqLinked === false && <p className="text-amber-600">SAMPFORCE could not match the request, so the bid is not linked to one there.</p>}
     </div>
   );
 }
@@ -275,7 +275,7 @@ function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunF
       <div className="card space-y-4 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><ArrowDownToLine className="size-4" />Pull from SAMPFORCE</h3>
         <p className="text-sm text-[var(--muted)]">Fetches records changed since the last sync. Matching records are updated, same-name records are flagged as duplicates, and records edited in both places are logged as conflicts.</p>
-        <div className="flex flex-wrap gap-4">{(["clients", "profiles", "rfqs"] as const).map((k) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={what[k]} onChange={(e) => setWhat({ ...what, [k]: e.target.checked })} />{k === "rfqs" ? "RFQs" : k === "profiles" ? "Company profiles" : "Clients"}</label>)}</div>
+        <div className="flex flex-wrap gap-4">{(["clients", "profiles", "rfqs"] as const).map((k) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={what[k]} onChange={(e) => setWhat({ ...what, [k]: e.target.checked })} />{k === "rfqs" ? "Requests" : k === "profiles" ? "Company profiles" : "Clients"}</label>)}</div>
         <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={busy === "sync"} disabled={!Object.values(what).some(Boolean)} onClick={() => run("sync", async () => {
           const r = await post<{ created: number; updated: number; duplicates: number; conflicts: number; failed: number }>("/integrations/sampforce/sync", { what: Object.entries(what).filter(([, v]) => v).map(([k]) => k) });
           toast({ tone: r.failed ? "bad" : "ok", text: `Created ${r.created}, updated ${r.updated}, duplicates ${r.duplicates}, conflicts ${r.conflicts}, failed ${r.failed}` });

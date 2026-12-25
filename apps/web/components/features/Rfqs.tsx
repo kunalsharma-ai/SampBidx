@@ -1,13 +1,8 @@
 "use client";
-import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
-import { Badge, Button, Field, Input, Modal, Select, errorText, useToast } from "@/components/ui";
-import { useApi } from "@/lib/hooks";
-import { ApiError, post } from "@/lib/api";
+import { Badge } from "@/components/ui";
 import { cx } from "@/lib/format";
-import { BID_CATEGORIES, countryByCode, type ExtractionResult } from "@sampbidx/core";
+import { countryByCode, type ExtractionResult } from "@sampbidx/core";
 
 function Confidence({ c }: { c: string }) {
   return <Badge tone={c === "high" ? "ok" : c === "medium" ? "warn" : "bad"}>{c}</Badge>;
@@ -35,33 +30,5 @@ export function ExtractionView({ ex }: { ex: Partial<ExtractionResult> }) {
       {!!ex.missing?.length && <p className="text-xs muted">Not in the text: {ex.missing.join(", ")}. Ask the client or fill these in on the bid.</p>}
       {ex.engine && <p className="text-[0.7rem] muted">Read by SampBidX’s built-in rules. Nothing leaves SampBidX.</p>}
     </div>
-  );
-}
-
-export function NewBidModal({ base, rfq, onClose }: { base: string; rfq?: { id: string; title: string; client: { id: string } | null; extracted?: Partial<ExtractionResult> }; onClose: () => void }) {
-  const router = useRouter();
-  const toast = useToast();
-  const { data: clients } = useApi<{ id: string; name: string; currency: string }[]>("/companies?kind=clients");
-  const cat = rfq?.extracted?.category?.value;
-  const [f, setF] = useState({ title: rfq?.title ?? "", clientId: rfq?.client?.id ?? "", category: (cat ?? "quantitative") as string, industry: "", countries: "" });
-  const [busy, setBusy] = useState(false);
-  const [other, setOther] = useState<{ id: string; ref: string } | null>(null);
-  return (
-    <Modal open onClose={onClose} title={rfq ? "Create bid from RFQ" : "New bid"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={async () => {
-      setBusy(true);
-      try {
-        const b = await post<{ id: string }>("/bids", { title: f.title, clientId: f.clientId, category: f.category, industry: f.industry || undefined, rfqId: rfq?.id, confirmSecondBid: !!other, countries: f.countries.split(/[,\s]+/).filter(Boolean).map((c) => c.toUpperCase()) });
-        router.push(`${base}/bids/${b.id}`);
-      } catch (e) { const x = e instanceof ApiError ? (e.body.existingBid as { id: string; ref: string } | undefined) : undefined; if (x) setOther(x); else toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
-    }}>{other ? "Create a second bid" : "Create bid"}</Button></>}>
-      <div className="space-y-4">
-        {other && <div role="alert" className="rounded-xl border border-(--warn) p-3 text-sm"><span>This RFQ already has a bid. Open</span> <Link className="font-semibold text-(--accent)" href={`${base}/bids/${other.id}`}>{other.ref}</Link><span>, or create a second one for a separate offer.</span></div>}
-        <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-        <Field label="Client">{clients && !clients.length ? <p className="text-sm muted">Add a client first in Clients.</p> : <Select value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value })}><option value="">Choose a client</option>{clients?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</Field>
-        <Field label="Category"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{Object.entries(BID_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-        <Field label="Industry"><Input value={f.industry} onChange={(e) => setF({ ...f, industry: e.target.value })} placeholder="FMCG, healthcare…" /></Field>
-        <Field label="Countries" hint={rfq?.extracted?.countries?.length ? `Leave empty to use the ${rfq.extracted.countries.length} countries found in the RFQ` : "Country codes, e.g. US GB DE"}><Input value={f.countries} onChange={(e) => setF({ ...f, countries: e.target.value })} /></Field>
-      </div>
-    </Modal>
   );
 }

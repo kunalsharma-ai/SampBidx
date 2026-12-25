@@ -54,8 +54,8 @@ describe("RFQ intake", () => {
     const p = ok(await mgr.post("/ops/rfqs/parse-email").send({ text }));
     expect(p).toMatchObject({ subject: "Snack usage study US", senderEmail: "omar@orbit.example", senderName: "Omar Ruiz", client: { id: clientId, name: "Orbit Foods" }, sampleSize: 500 });
     const r = await rfq(mgr, p.subject, { source: "PASTE", sourceText: text, senderEmail: p.senderEmail, senderName: p.senderName, emailSubject: p.subject, receivedAt: p.receivedAt, spec: { sampleSize: 500 } });
-    expect(r.ref).toMatch(/^RFQ-\d{4}-\d{4}$/); expect(r.sourceText).toBe(text); expect(r.stage).toBe("REGISTERED"); expect(r.receivedAt.slice(0, 10)).toBe("2026-12-21");
-    const w = ok(await mgr.get(`/ops/rfqs/${r.id}/workspace`), 200); expect(w.createdBy).toBe("Mia Manager"); expect(w.stageHistory.map((h: any) => h.to)).toEqual(["RFQ registered", "RFQ received"]);
+    expect(r.ref).toMatch(/^BID-\d{4}-\d{4}$/); expect(r.sourceText).toBe(text); expect(r.stage).toBe("REGISTERED"); expect(r.receivedAt.slice(0, 10)).toBe("2026-12-21");
+    const w = ok(await mgr.get(`/ops/rfqs/${r.id}/workspace`), 200); expect(w.createdBy).toBe("Mia Manager"); expect(w.stageHistory.map((h: any) => h.to)).toEqual(["Registered", "Received"]);
     const again = await mgr.post("/rfqs").send({ title: "Something else", clientId, sourceText: text });
     expect(again.status).toBe(400); expect(again.body.duplicates[0]).toMatchObject({ ref: r.ref, score: 100 });
   });
@@ -150,7 +150,7 @@ describe("Assignment, sharing and isolation", () => {
   it("assigns in bulk and reports each row", async () => {
     const a = await rfq(mgr, "Bulk assign Oslo"), b = await rfq(mgr, "Bulk assign Lima", { countries: ["PE"] });
     const r = ok(await mgr.post("/ops/rfqs/bulk").send({ ids: [a.id, b.id, "00000000-0000-4000-8000-000000000000"], action: "assign", assigneeId: ex1Id }));
-    expect(r.changed).toBe(2); expect(r.results[2]).toMatchObject({ ok: false, message: "RFQ not found" });
+    expect(r.changed).toBe(2); expect(r.results[2]).toMatchObject({ ok: false, message: "Bid not found" });
   });
 });
 
@@ -253,7 +253,7 @@ describe("From RFQ to Won", () => {
     ok(await ex1.post(`/ops/bids/${bidId}/submissions`).send({ method: "EMAIL", recipient: "omar@orbit.example" }));
     ok(await ex1.post(`/bids/${bidId}/status`).send({ to: "won", awardedValue: "10450" }));
     const w = ok(await mgr.get(`/ops/rfqs/${rfqId}/workspace`), 200); expect(w.stageLabel).toBe("Won"); expect(w.nextStages).toEqual([]);
-    expect([...w.stageHistory].reverse().map((h: any) => h.to)).toEqual(["RFQ received", "RFQ registered", "Under initial review", "Unassigned", "Assigned", "Requirement analysis", "Vendor coordination", "Awaiting vendor quotation", "Quotation preparation", "Awaiting approval", "Quotation preparation", "Awaiting approval", "Approved for submission", "Bid submitted", "Awaiting client response", "Negotiation", "Quotation preparation", "Awaiting approval", "Approved for submission", "Bid submitted", "Won"]);
+    expect([...w.stageHistory].reverse().map((h: any) => h.to)).toEqual(["Received", "Registered", "Under initial review", "Unassigned", "Assigned", "Requirement analysis", "Vendor coordination", "Awaiting vendor quotation", "Quotation preparation", "Awaiting approval", "Quotation preparation", "Awaiting approval", "Approved for submission", "Bid submitted", "Awaiting client response", "Negotiation", "Quotation preparation", "Awaiting approval", "Approved for submission", "Bid submitted", "Won"]);
     expect((await mgr.post(`/ops/rfqs/${rfqId}/stage`).send({ to: "CANCELLED", note: "no" })).status).toBe(409);
   });
   it("records a lost bid and explains losses", async () => {

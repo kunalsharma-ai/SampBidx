@@ -13,6 +13,8 @@ export interface RateLine {
   id: string; country?: string | null; region?: string | null; audience?: string | null; component?: string | null; methodology?: string | null;
   loiMin?: number | null; loiMax?: number | null; irMin?: number | null; irMax?: number | null; minQty?: number | null; maxQty?: number | null;
   rate: string; unit?: string; note?: string;
+  /** Audience segment on segment-wise cards, "Panel / Segment" */
+  segment?: string | null;
 }
 export interface RateQuery { country: string; region?: string | null; audience?: string | null; component?: string | null; loi?: number | null; ir?: number | null; qty?: number | null }
 export interface RateMatch { line: RateLine; rate: string; exact: boolean; estimated: boolean; method: MissingRateRule; explanation: string }

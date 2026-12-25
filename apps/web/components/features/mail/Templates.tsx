@@ -16,7 +16,7 @@ interface Template {
 interface Resp { templates: Template[]; placeholders: { key: string; label: string; sample: string }[]; canCreate: boolean; level: MailLevel }
 
 const CATS: Record<string, { label: string; color: string }> = {
-  ACCOUNT: { label: "Account", color: "#6366f1" }, RFQ: { label: "RFQ", color: "#0ea5e9" }, BIDDING: { label: "Bidding", color: "#f59e0b" }, INTERNAL: { label: "Internal", color: "#10b981" }, GENERAL: { label: "General", color: "#64748b" },
+  ACCOUNT: { label: "Account", color: "#6366f1" }, RFQ: { label: "New requests", color: "#0ea5e9" }, BIDDING: { label: "Bidding", color: "#f59e0b" }, INTERNAL: { label: "Internal", color: "#10b981" }, GENERAL: { label: "General", color: "#64748b" },
 };
 
 /** The finished e-mail with sample values, in the organisation's own design. */

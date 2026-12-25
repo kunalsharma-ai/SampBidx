@@ -70,9 +70,9 @@ export class CompaniesService {
   }
 
   /** Pass `tx` to create the company inside a larger transaction. */
-  async create(u: AuthUser, body: unknown, tx?: Prisma.TransactionClient) {
+  async create(u: AuthUser, body: unknown, tx?: Prisma.TransactionClient, o: { fromBid?: boolean } = {}) {
     const b = parse(companySchema, body);
-    this.assertAccess(u, b.type, "create");
+    if (!o.fromBid) this.assertAccess(u, b.type, "create");
     const dups = await this.findDuplicates(u.tenantId as string, b.name, b.website);
     if (dups.length && !b.confirmDuplicate) throw new BadRequestException({ message: "This company may already exist", duplicates: dups });
     if (b.contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");

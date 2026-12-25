@@ -34,7 +34,7 @@ export class DashboardController {
     const in14 = new Date(Date.now() + 14 * 86400_000);
     const scopeWhere = await bidWhere(this.prisma, u, { archivedAt: null });
     const [bids, rfqs] = await Promise.all([
-      this.prisma.bid.findMany({ where: scopeWhere, select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, awardedValue: true, dueAt: true, createdAt: true, updatedAt: true, ownerId: true, workspaceId: true, client: { select: { id: true, name: true } } } }),
+      this.prisma.bid.findMany({ where: scopeWhere, select: { id: true, ref: true, rfqId: true, title: true, status: true, category: true, currency: true, quotedValue: true, awardedValue: true, dueAt: true, createdAt: true, updatedAt: true, ownerId: true, workspaceId: true, client: { select: { id: true, name: true } } } }),
       this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, priority: true, dueAt: true, createdAt: true, assigneeId: true, workspaceId: true } }),
     ]);
     const seeSelling = can(u, "view_selling");
@@ -78,8 +78,10 @@ export class DashboardController {
       clientMap.set(b.client.id, c);
     }
 
+    const withBid = new Set(bids.map((b) => b.rfqId));
     const deadlines = [
-      ...rfqs.filter((r) => r.dueAt && OPEN_RFQ.includes(r.status) && r.dueAt <= in14).map((r) => ({ kind: "rfq", id: r.id, ref: r.ref, title: r.title, dueAt: r.dueAt!, overdue: r.dueAt! < now })),
+      // A request that already has a bid is listed once, as the bid.
+      ...rfqs.filter((r) => !withBid.has(r.id) && r.dueAt && OPEN_RFQ.includes(r.status) && r.dueAt <= in14).map((r) => ({ kind: "rfq", id: r.id, ref: r.ref, title: r.title, dueAt: r.dueAt!, overdue: r.dueAt! < now })),
       ...bids.filter((b) => b.dueAt && OPEN_BID.includes(b.status) && b.dueAt <= in14).map((b) => ({ kind: "bid", id: b.id, ref: b.ref, title: b.title, dueAt: b.dueAt!, overdue: b.dueAt! < now })),
     ].sort((a, b) => +a.dueAt - +b.dueAt).slice(0, 12);
 

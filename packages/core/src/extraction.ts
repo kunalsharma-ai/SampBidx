@@ -83,13 +83,14 @@ export function extractRfq(text: string): ExtractionResult {
     const m = new RegExp(`\\b${group.replace(/\s+/g, "\\s+")}\\b`, "i").exec(t);
     if (m && group !== "EU" ) for (const c of codes) if (!seen.has(c)) { seen.add(c); r.countries.push({ value: c, confidence: "medium", source: snippet(t, m.index, m[0].length) + ` (group ${group})`, start: m.index }); }
   }
-  const aliases: Record<string, string> = { UK: "GB", USA: "US", "U.S.": "US", "U.K.": "GB", UAE: "AE", KSA: "SA", Holland: "NL", "South Korea": "KR", Korea: "KR" };
+  const aliases: Record<string, string> = { UK: "GB", USA: "US", US: "US", "U.S.": "US", "U.K.": "GB", UAE: "AE", KSA: "SA", Holland: "NL", "South Korea": "KR", Korea: "KR" };
   for (const c of COUNTRIES) {
     const m = new RegExp(`\\b${c.name.replace(/\s+/g, "\\s+")}\\b`, "i").exec(t);
     if (m && !seen.has(c.code)) { seen.add(c.code); r.countries.push({ value: c.code, confidence: "high", source: snippet(t, m.index, m[0].length), start: m.index }); }
   }
   for (const [alias, code] of Object.entries(aliases)) {
-    const m = new RegExp(`(^|[^A-Za-z])${alias.replace(/\./g, "\\.")}(?![A-Za-z])`).exec(t);
+    // "US" counts in capitals, but not in a headline such as "CONTACT US".
+    const m = new RegExp(`${alias === "US" ? "(?<![A-Z]{2}\\s)" : ""}(^|[^A-Za-z])${alias.replace(/\./g, "\\.")}(?![A-Za-z])`).exec(t);
     if (m && !seen.has(code)) { seen.add(code); r.countries.push({ value: code, confidence: "high", source: snippet(t, m.index, m[0].length), start: m.index }); }
   }
   // Two-letter codes only in an explicit list like "Markets: US, DE, FR"

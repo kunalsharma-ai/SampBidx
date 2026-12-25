@@ -39,7 +39,7 @@ export function HeroArt({ variant }: { variant: AuthVariant }) {
     return (
       <div aria-hidden>
         <div className="hero-kpis">
-          <div className="kpi"><Kpi icon={<Layers3 className="size-4" />} title="RFQs and quotations" /></div>
+          <div className="kpi"><Kpi icon={<Layers3 className="size-4" />} title="Bids and quotations" /></div>
           <div className="kpi" style={{ animationDelay: "-3s" }}><Kpi icon={<Users className="size-4" />} title="Teams and people" /></div>
         </div>
         <div className="hero-bars">{towers.map((t, i) => <div key={i} className="bar3d" style={{ ["--h" as string]: `${t.h}px`, animationDelay: `${t.d}s` }} />)}</div>
@@ -71,5 +71,5 @@ function Kpi({ icon, title }: { icon: React.ReactNode; title: string }) {
 
 export const VARIANT_COPY: Record<AuthVariant, { badge: string; title: string; lead: string; points: { icon: React.ReactNode; text: string }[] }> = {
   console: { badge: "Console Admin", title: "Platform command bridge", lead: "Clients, plans, features and security for the whole SampBidX platform.", points: [{ icon: <ShieldCheck className="size-4" />, text: "Restricted sign-in, short sessions" }, { icon: <Layers3 className="size-4" />, text: "Every client's plan and feature limits" }] },
-  app: { badge: "SampBidX", title: "Your organisation's bidding, in one place", lead: "RFQs, quotations, vendors, approvals and your people. Everyone signs in here and sees what they work on.", points: [{ icon: <Users className="size-4" />, text: "One directory for your whole organisation" }, { icon: <Layers3 className="size-4" />, text: "Everyone gets exactly the access they need" }] },
+  app: { badge: "SampBidX", title: "Your organisation's bidding, in one place", lead: "Bids, quotations, vendors, approvals and your people. Everyone signs in here and sees what they work on.", points: [{ icon: <Users className="size-4" />, text: "One directory for your whole organisation" }, { icon: <Layers3 className="size-4" />, text: "Everyone gets exactly the access they need" }] },
 };

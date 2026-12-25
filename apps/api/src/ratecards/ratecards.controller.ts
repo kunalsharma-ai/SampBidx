@@ -1,16 +1,15 @@
-import { closedTenantIds } from "../common/organisation";
-import { backgroundJobs } from "../common/jobs";
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
-import { detectConflicts, parseRateCsv, resolveRate, rowsToLines, type CardForResolve, type MissingRateRule, type PricingMode, type RateCardScope, type RateLine } from "@sampbidx/core";
+import { countryByCode, detectConflicts, parseRateCsv, rowsToLines, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
-import { parse, z } from "../common/zod";
+import { parse, parseChanges, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
-import { NotifyService } from "../notifications/notify.service";
+import { activeLines, RateCardService } from "./ratecards.service";
+import { SegmentRatesService } from "./segment-rates.service";
 
 const num = z.number().nullable().optional();
 const line = z.object({
@@ -18,75 +17,24 @@ const line = z.object({
   component: z.string().max(40).nullable().optional(), methodology: z.string().max(80).nullable().optional(), loiMin: num, loiMax: num, irMin: num, irMax: num, minQty: num, maxQty: num,
   rate: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d+(\.\d+)?$/.test(v), "Rate must be a number"), unit: z.string().max(40).optional(), note: z.string().max(300).optional(),
 });
+const band = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)]);
+const segments = z.array(z.object({
+  id: z.string().max(140).optional(), panel: z.string().trim().min(1, "Name the panel").max(80), name: z.string().trim().min(1, "Name the segment").max(120), loi: z.array(band).min(1).max(60), ir: z.array(band).min(1).max(40),
+  rates: z.array(z.array(z.number().min(0).max(1_000_000).nullable()).max(40)).max(60), feasibility: z.tuple([z.number().min(0), z.number().min(0), z.number().min(0)]).nullish(), difficulty: z.string().max(20).nullish(), source: z.string().max(200).nullish(), updatedAt: z.string().max(40).nullish(),
+}).refine((s) => s.rates.length === s.loi.length && s.rates.every((r) => r.length === s.ir.length), "The price table does not match its LOI and IR bands")).max(500)
+  .transform((v) => v.map((s) => ({ ...s, id: segmentId(s.panel, s.name) }))).refine((v) => new Set(v.map((s) => s.id)).size === v.length, "A segment is listed twice in the same panel");
+const markets = z.array(z.object({ country: z.string().length(2).toUpperCase().refine((c) => !!countryByCode(c), "Unknown country"), cpi: z.number().positive().max(100), feasibility: z.number().min(0).max(100) })).max(250).refine((v) => new Set(v.map((m) => m.country)).size === v.length, "A country is listed twice");
 const card = z.object({
   kind: z.enum(["CLIENT", "VENDOR"]), name: z.string().trim().min(2).max(120), scope: z.enum(["PROJECT", "INDIVIDUAL", "SHARED", "GROUP", "MASTER"]).default("INDIVIDUAL"),
   companyId: z.string().nullable().optional(), bidId: z.string().nullable().optional(), currency: z.string().length(3).transform((s) => s.toUpperCase()),
   validFrom: z.coerce.date().nullable().optional(), validTo: z.coerce.date().nullable().optional(), minimumCharge: z.string().regex(/^\d+(\.\d+)?$/).nullable().optional(),
-  terms: z.string().max(5000).nullable().optional(), lines: z.array(line).max(5000).default([]), missingRule: z.enum(["exact", "nearest", "round_up", "round_down", "interpolate", "manual"]).default("nearest"),
+  terms: z.string().max(5000).nullable().optional(), lines: z.array(line).max(5000).default([]), segments: segments.default([]), markets: markets.default([]), missingRule: z.enum(["exact", "nearest", "round_up", "round_down", "interpolate", "manual"]).default("nearest"),
   syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).default("LINKED"), sourceFileId: z.string().nullable().optional(),
 });
-type Card = Awaited<ReturnType<PrismaService["rateCard"]["findFirstOrThrow"]>>;
-
-/** The lines that are binding: the latest approved version, even while a new draft is being edited. */
-export function activeLines(c: Card): { lines: RateLine[]; version: number } | null {
-  if (c.status === "APPROVED") return { lines: c.lines as unknown as RateLine[], version: c.version };
-  const v = (c.versions as unknown as { version: number; lines: RateLine[] }[]).at(-1);
-  return v && c.status !== "EXPIRED" ? { lines: v.lines, version: v.version } : null;
-}
-
-@Injectable()
-export class RateCardService implements OnModuleInit, OnModuleDestroy {
-  private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private notify: NotifyService) {}
-  onModuleInit() { if (backgroundJobs()) this.timer = setInterval(() => this.expiry().catch(() => undefined), 6 * 3600_000); }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
-
-  /** Expiry alerts 14 days ahead, and expired cards stop applying. */
-  async expiry() {
-    const now = new Date();
-    await this.prisma.rateCard.updateMany({ where: { status: "APPROVED", validTo: { lt: now } }, data: { status: "EXPIRED" } });
-    const soon = await this.prisma.rateCard.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "APPROVED", validTo: { gte: now, lt: new Date(Date.now() + 14 * 86400_000) } } });
-    for (const c of soon) {
-      const key = `expiry:${c.id}:${c.validTo?.toISOString().slice(0, 10)}`;
-      if (await this.prisma.notification.findFirst({ where: { tenantId: c.tenantId, link: `/rate-cards/${c.id}`, params: { path: ["key"], equals: key } } })) continue;
-      await this.notify.send([c.createdById], { category: "deadline", type: "ratecard.expiring", params: { name: c.name, date: c.validTo?.toISOString().slice(0, 10), key }, link: `/rate-cards/${c.id}`, tenantId: c.tenantId });
-    }
-  }
-
-  /** Client cards that apply to one client, in priority order. */
-  async clientCards(tenantId: string, clientId: string, bidId?: string): Promise<CardForResolve[]> {
-    const client = await this.prisma.company.findFirst({ where: { id: clientId, tenantId } });
-    if (!client) return [];
-    const cards = await this.prisma.rateCard.findMany({
-      where: { tenantId, kind: "CLIENT", archivedAt: null, status: { in: ["APPROVED", "DRAFT", "PENDING"] }, OR: [
-        { scope: "PROJECT", bidId: bidId ?? "__none__" }, { scope: "INDIVIDUAL", companyId: clientId }, { scope: "MASTER" },
-        { assignments: { some: { OR: [{ clientId }, ...(client.clientGroup ? [{ clientGroup: client.clientGroup }] : [])] } } },
-      ] },
-      include: { assignments: true },
-    });
-    const now = new Date();
-    return cards.flatMap((c) => {
-      if (c.validFrom && c.validFrom > now) return [];
-      const a = activeLines(c);
-      if (!a) return [];
-      const asg = c.assignments.find((x) => x.clientId === clientId);
-      const overrides = (asg?.overrides ?? {}) as Record<string, string>;
-      const lines = c.syncMode === "LINKED" && Object.keys(overrides).length ? a.lines.map((l) => (overrides[l.id] ? { ...l, rate: overrides[l.id] } : l)) : a.lines;
-      const scope = (c.scope === "SHARED" && asg?.clientGroup ? "GROUP" : c.scope) as RateCardScope;
-      return [{ id: c.id, name: c.name, scope, version: a.version, lines, currency: c.currency }];
-    });
-  }
-
-  async vendorCards(tenantId: string, vendorId?: string): Promise<(CardForResolve & { vendorId: string | null })[]> {
-    const cards = await this.prisma.rateCard.findMany({ where: { tenantId, kind: "VENDOR", archivedAt: null, ...(vendorId ? { companyId: vendorId } : {}) } });
-    return cards.flatMap((c) => { const a = activeLines(c); return a ? [{ id: c.id, name: c.name, scope: "INDIVIDUAL" as RateCardScope, version: a.version, lines: a.lines, currency: c.currency, vendorId: c.companyId }] : []; });
-  }
-}
-
 @RequireFeature("rate_cards", "view")
 @Controller("rate-cards")
 export class RateCardsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   /** Client selling cards need selling visibility; vendor purchase cards need cost visibility. They are never mixed. */
@@ -107,7 +55,7 @@ export class RateCardsController {
     this.see(u, kind);
     const rows = await this.prisma.rateCard.findMany({ where: { tenantId: this.tid(u), kind, archivedAt: null, ...(status ? { status } : {}), ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) }, include: { assignments: { select: { id: true } } }, orderBy: { updatedAt: "desc" } });
     const companies = new Map((await this.prisma.company.findMany({ where: { id: { in: rows.map((r) => r.companyId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
-    return rows.map(({ lines, versions, assignments, ...r }) => ({ ...r, company: r.companyId ? companies.get(r.companyId) : null, lineCount: (lines as unknown[]).length, assigned: assignments.length, versionsCount: (versions as unknown[]).length, conflicts: detectConflicts(lines as unknown as RateLine[]).length }));
+    return rows.map(({ lines, versions, assignments, segments: sg, markets: mk, ...r }) => ({ ...r, company: r.companyId ? companies.get(r.companyId) : null, lineCount: (lines as unknown[]).length, segmentCount: (sg as unknown[]).length, marketCount: (mk as unknown[]).length, panels: [...new Set((sg as unknown as RateSegment[]).map((x) => x.panel))], assigned: assignments.length, versionsCount: (versions as unknown[]).length, conflicts: detectConflicts(lines as unknown as RateLine[]).length }));
   }
 
   @Get(":id")
@@ -123,7 +71,7 @@ export class RateCardsController {
     const b = parse(card, body);
     this.edit(u, b.kind);
     await this.checkRefs(u, b);
-    const c = await this.prisma.rateCard.create({ data: { tenantId: this.tid(u), ...b, minimumCharge: b.minimumCharge ?? null, lines: b.lines as object, createdById: u.id, shared: ["SHARED", "GROUP"].includes(b.scope) } });
+    const c = await this.prisma.rateCard.create({ data: { tenantId: this.tid(u), ...b, minimumCharge: b.minimumCharge ?? null, lines: b.lines as object, segments: b.segments as object, markets: b.markets as object, createdById: u.id, shared: ["SHARED", "GROUP"].includes(b.scope) } });
     await this.audit.log(u, "ratecard.created", { entityType: "RateCard", entityId: c.id, details: { kind: c.kind, name: c.name, lines: b.lines.length } });
     return c;
   }
@@ -144,10 +92,10 @@ export class RateCardsController {
   async update(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const c = await this.card(u, id);
     this.edit(u, c.kind);
-    const b = parse(card.omit({ kind: true }).partial(), body);
+    const b = parseChanges(card.omit({ kind: true }).partial(), body);
     await this.checkRefs(u, { kind: c.kind, scope: b.scope ?? c.scope, companyId: b.companyId !== undefined ? b.companyId : c.companyId, bidId: b.bidId !== undefined ? b.bidId : c.bidId });
     const newVersion = c.status === "APPROVED" || c.status === "EXPIRED";
-    const updated = await this.prisma.rateCard.update({ where: { id }, data: { ...b, ...(b.lines ? { lines: b.lines as object } : {}), ...(b.scope ? { shared: ["SHARED", "GROUP"].includes(b.scope) } : {}), ...(newVersion ? { status: "DRAFT", version: c.version + 1, approvedAt: null, approvedById: null } : c.status === "PENDING" ? { status: "DRAFT" } : {}) } });
+    const updated = await this.prisma.rateCard.update({ where: { id }, data: { ...b, ...(b.lines ? { lines: b.lines as object } : {}), ...(b.segments ? { segments: b.segments as object } : {}), ...(b.markets ? { markets: b.markets as object } : {}), ...(b.scope ? { shared: ["SHARED", "GROUP"].includes(b.scope) } : {}), ...(newVersion ? { status: "DRAFT", version: c.version + 1, approvedAt: null, approvedById: null } : c.status === "PENDING" ? { status: "DRAFT" } : {}) } });
     await this.audit.log(u, "ratecard.updated", { entityType: "RateCard", entityId: id, details: { version: updated.version, fields: Object.keys(b) } });
     return this.get(u, id);
   }
@@ -157,7 +105,7 @@ export class RateCardsController {
     const c = await this.card(u, id);
     this.edit(u, c.kind);
     if (c.status !== "DRAFT") throw new BadRequestException("Only drafts can be submitted");
-    if (!(c.lines as unknown[]).length) throw new BadRequestException("Add at least one rate");
+    if (!(c.lines as unknown[]).length && !(c.segments as unknown[]).length) throw new BadRequestException("Add at least one rate");
     await this.prisma.rateCard.update({ where: { id }, data: { status: "PENDING" } });
     await this.audit.log(u, "ratecard.submitted", { entityType: "RateCard", entityId: id });
     return this.get(u, id);
@@ -176,7 +124,7 @@ export class RateCardsController {
     }
     const conflicts = detectConflicts(c.lines as unknown as RateLine[]);
     if (conflicts.length && !acknowledgeConflicts) throw new BadRequestException({ message: `${conflicts.length} conflicting or duplicate slabs need review before approval`, conflicts });
-    const versions = [...(c.versions as object[]), { version: c.version, lines: c.lines, approvedAt: new Date(), approvedById: u.id, note: note ?? null }];
+    const versions = [...(c.versions as object[]), { version: c.version, lines: c.lines, segments: c.segments, markets: c.markets, approvedAt: new Date(), approvedById: u.id, note: note ?? null }];
     await this.prisma.rateCard.update({ where: { id }, data: { status: "APPROVED", approvedAt: new Date(), approvedById: u.id, versions: versions as object } });
     await this.audit.log(u, "ratecard.approved", { entityType: "RateCard", entityId: id, details: { version: c.version, conflictsAcknowledged: conflicts.length } });
     return this.get(u, id);
@@ -187,10 +135,10 @@ export class RateCardsController {
     const c = await this.card(u, id);
     if (!can(u, "rate_cards", "full")) throw new ForbiddenException("Rolling back needs full access");
     const { version } = parse(z.object({ version: z.number().int() }), body);
-    const v = (c.versions as { version: number; lines: object }[]).find((x) => x.version === version);
+    const v = (c.versions as { version: number; lines: object; segments?: object; markets?: object }[]).find((x) => x.version === version);
     if (!v) throw new NotFoundException("Version not found");
     const next = c.version + 1;
-    await this.prisma.rateCard.update({ where: { id }, data: { lines: v.lines, version: next, status: "APPROVED", approvedAt: new Date(), approvedById: u.id, versions: [...(c.versions as object[]), { version: next, lines: v.lines, approvedAt: new Date(), approvedById: u.id, note: `Rolled back to v${version}` }] as object } });
+    await this.prisma.rateCard.update({ where: { id }, data: { lines: v.lines, segments: v.segments ?? [], markets: v.markets ?? [], version: next, status: "APPROVED", approvedAt: new Date(), approvedById: u.id, versions: [...(c.versions as object[]), { version: next, lines: v.lines, segments: v.segments ?? [], markets: v.markets ?? [], approvedAt: new Date(), approvedById: u.id, note: `Rolled back to v${version}` }] as object } });
     await this.audit.log(u, "ratecard.rolled_back", { entityType: "RateCard", entityId: id, details: { to: version, newVersion: next } });
     return this.get(u, id);
   }
@@ -199,7 +147,7 @@ export class RateCardsController {
   async duplicate(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const c = await this.card(u, id);
     this.edit(u, c.kind);
-    const d = await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: c.kind, name: `${c.name} (copy)`.slice(0, 120), scope: c.scope, companyId: c.companyId, bidId: c.bidId, shared: c.shared, syncMode: c.syncMode, parentId: c.id, currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: c.lines as object, missingRule: c.missingRule, createdById: u.id } });
+    const d = await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: c.kind, name: `${c.name} (copy)`.slice(0, 120), scope: c.scope, companyId: c.companyId, bidId: c.bidId, shared: c.shared, syncMode: c.syncMode, parentId: c.id, currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: c.lines as object, segments: c.segments as object, markets: c.markets as object, missingRule: c.missingRule, createdById: u.id } });
     await this.audit.log(u, "ratecard.duplicated", { entityType: "RateCard", entityId: d.id, details: { from: id } });
     return d;
   }
@@ -227,7 +175,7 @@ export class RateCardsController {
       await this.prisma.rateCardAssignment.deleteMany({ where: { rateCardId: id, OR: [{ clientId: { in: clients.map((x) => x.id) } }, ...(b.clientGroup ? [{ clientGroup: b.clientGroup }] : [])] } });
     } else if ((b.syncMode ?? c.syncMode) === "COPY") {
       // Independent copies: each client gets its own editable card
-      for (const cl of clients) await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: "CLIENT", name: `${c.name} for ${cl.name}`.slice(0, 120), scope: "INDIVIDUAL", companyId: cl.id, parentId: c.id, syncMode: "COPY", currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: (activeLines(c)?.lines ?? c.lines) as object, missingRule: c.missingRule, createdById: u.id } });
+      for (const cl of clients) await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: "CLIENT", name: `${c.name} for ${cl.name}`.slice(0, 120), scope: "INDIVIDUAL", companyId: cl.id, parentId: c.id, syncMode: "COPY", currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: (activeLines(c)?.lines ?? c.lines) as object, segments: (activeLines(c)?.segments ?? c.segments) as object, markets: (activeLines(c)?.markets ?? c.markets) as object, missingRule: c.missingRule, createdById: u.id } });
     } else {
       for (const cl of clients) await this.prisma.rateCardAssignment.upsert({ where: { rateCardId_clientId: { rateCardId: id, clientId: cl.id } }, create: { tenantId: c.tenantId, rateCardId: id, clientId: cl.id }, update: {} });
       if (b.clientGroup && !(await this.prisma.rateCardAssignment.findFirst({ where: { rateCardId: id, clientGroup: b.clientGroup } }))) await this.prisma.rateCardAssignment.create({ data: { tenantId: c.tenantId, rateCardId: id, clientGroup: b.clientGroup } });
@@ -273,6 +221,43 @@ export class RateCardsController {
     throw new BadRequestException("Upload a CSV or Excel (.xlsx) file. PDF, Word and scanned images are not read automatically yet; enter those rates in the builder.");
   }
 
+  /** Reads a segment-wise rate card (HTML, Excel or CSV), whole or for one segment. Nothing is saved until the person confirms. */
+  @Post("import-segments")
+  async importSegments(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), name: z.string().max(200), dataBase64: z.string().min(1).max(11_500_000), target: z.object({ panel: z.string().trim().min(1).max(80), name: z.string().trim().min(1).max(120) }).optional() }), body);
+    this.edit(u, b.kind);
+    const r = await this.seg.read(b.name, b.dataBase64, b.target);
+    if (r.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments");
+    return { ...r, errors: r.errors.slice(0, 200), source: b.name };
+  }
+
+  /** Puts uploaded or edited segments into a card. The others stay as they are. An approved card gets a new draft version. */
+  @Post(":id/segments")
+  async putSegments(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const c = await this.card(u, id);
+    this.edit(u, c.kind);
+    const b = parse(z.object({ segments: segments.default([]), markets: markets.optional(), remove: z.array(z.string().max(140)).max(500).default([]), source: z.string().max(200).nullish() }), body);
+    const now = new Date().toISOString(); const have = c.segments as unknown as RateSegment[];
+    const fresh = new Map(b.segments.map((s) => [s.id, { ...s, source: b.source ?? s.source ?? null, updatedAt: now }]));
+    const next = [...have.filter((s) => !b.remove.includes(s.id)).map((s) => { const f = fresh.get(s.id); fresh.delete(s.id); return f ? { ...f, feasibility: f.feasibility ?? s.feasibility, difficulty: f.difficulty ?? s.difficulty } : s; }), ...fresh.values()];
+    const saved = await this.update(u, id, { segments: next, ...(b.markets ? { markets: b.markets } : {}) });
+    await this.audit.log(u, "ratecard.segments", { entityType: "RateCard", entityId: id, details: { changed: b.segments.map(segmentLabel).slice(0, 200), removed: b.remove, source: b.source ?? undefined } });
+    return saved;
+  }
+
+  /** The segment tables in the upload format: the whole card or one segment. Doubles as the template. */
+  @Get(":id/segments.xlsx")
+  async segmentFile(@CurrentUser() u: AuthUser, @Param("id") id: string, @Res() res: Response, @Query("segment") segment?: string) {
+    const c = await this.card(u, id);
+    const list = (c.segments as unknown as RateSegment[]).filter((s) => !segment || s.id === segment);
+    if (!list.length) throw new NotFoundException("Segment not found");
+    const buf = await this.seg.write(list, segment ? [] : (c.markets as unknown as RateMarket[]));
+    await this.audit.log(u, "ratecard.exported", { entityType: "RateCard", entityId: id, details: { segment } });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(segment ? list[0].name : c.name)}.xlsx"`);
+    res.send(buf);
+  }
+
   @Get(":id/export.xlsx")
   async export(@CurrentUser() u: AuthUser, @Param("id") id: string, @Res() res: Response) {
     const c = await this.card(u, id);
@@ -302,9 +287,9 @@ export class RateCardsController {
       mode: pricingMode, currency: bid.currency, clientCards: clientCards.map((c) => ({ id: c.id, name: c.name, scope: c.scope, version: c.version, currency: c.currency })),
       countries: bid.countries.map((bc) => {
         const v = bc.values as Record<string, unknown>;
-        const q = { country: bc.country, loi: v.loi != null ? Number(v.loi) : null, ir: v.ir != null ? Number(v.ir) : null, qty: Number(v.sampleSize ?? 0) || null, audience: v.audience ? String(v.audience) : null, component };
-        const selling = clientCards.length ? resolveRate(clientCards, q, pricingMode, "nearest") : null;
-        const costs = vendorCards.map((vc) => ({ vc, m: resolveRate([vc], q, "hybrid", (vc as unknown as { missingRule?: MissingRateRule }).missingRule ?? "nearest") })).filter((x) => x.m).sort((a, b) => Number(a.m!.rate) - Number(b.m!.rate));
+        const q = { country: bc.country, segment: v.segment ? String(v.segment) : null, loi: v.loi != null && v.loi !== "" ? Number(v.loi) : null, ir: v.ir != null && v.ir !== "" ? Number(v.ir) : null, qty: Number(v.sampleSize ?? 0) || null, audience: v.audience ? String(v.audience) : null, component };
+        const selling = clientCards.length ? this.seg.hit(clientCards, q, pricingMode) : null;
+        const costs = vendorCards.map((vc) => ({ vc, m: this.seg.hit([vc], q) })).filter((x) => x.m).sort((a, b) => Number(a.m!.rate) - Number(b.m!.rate));
         return {
           country: bc.country, sampleSize: Number(v.sampleSize ?? 0) || 0, query: q,
           selling: selling ? { rate: selling.rate, currency: selling.currency, source: selling.source, estimated: selling.estimated, explanation: selling.explanation, scope: selling.scope } : null,

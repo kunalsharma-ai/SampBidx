@@ -73,8 +73,9 @@ This file reflects the code in this repository. **Built** means the feature work
 | Template and signature studio, terms library, quotation PDF, Smart Mailer, scheduled quotation sends | Built | Scheduled sends are blocked if the approved quotation changes |
 | Report library (40 reports), custom report builder with formulas, exports (CSV, XLSX, PDF), schedules with approval | Built | Cost and margin columns are removed server-side for people without cost access |
 | Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand, through the portal, or read from the mailbox over IMAP (TLS only) and matched to the bid by message thread or bid reference; unmatched replies wait for review |
-| Industry studio: custom pricing fields and formulas, validation, preview, publish | Built | |
-| Product and service catalog with tiers, CSV import | Built | Cost prices hidden without cost access |
+| Industries | Replaced by Master Data | See [ONE-BID.md](ONE-BID.md) |
+| Products and services with SKU and price | Built in Master Data | Tiers and stock are no longer shown |
+| One bid form, Master Data lists, segment-wise rate cards | Built | See [ONE-BID.md](ONE-BID.md) |
 | Feasibility per bid | Built | |
 | Client portal: quotation view, PDF, accept, partial, reject, revision, feedback, PO upload, RFQ intake link | Built | Only client-facing prices; client confirms with an e-mail on file |
 | Change orders on awarded bids with repricing, second approver and client acceptance | Built | Sync to SAMPTREK only when SAMPTREK is connected |
@@ -137,7 +138,7 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | 14 Smart RFQ inbox | Done | Rule-based extraction; no OCR of scanned images |
 | 15 to 19 Quantitative, qualitative, mixed and universal bidding | Done | |
 | 20 Industry configuration studio | Done | |
-| 21 Product and service catalog | Done | |
+| 21 Product and service catalog | Now a Master Data list | |
 | 22 Multi-country setup | Done | |
 | 23 Sample allocation engine | Done | |
 | 24 Private proprietary AI | Partly | Added: win-chance estimate and usual price range per country from your own past bids, unusual-price flags, and won/lost reasons suggested from client messages, all marked as estimates. Still no trained models, no AI administration console and no OCR of scanned images |

@@ -174,7 +174,7 @@ export class PublicPortalController {
       await this.notify.send([c.ownerId], { category: "approval", type: "contract.accepted", params: { ref: c.ref, name: b.name }, link: `/contracts`, tenantId: link.tenantId });
       return { ok: true };
     }
-    if (link.kind !== "QUOTE") throw new BadRequestException("Use the RFQ form on this link");
+    if (link.kind !== "QUOTE") throw new BadRequestException("Use the bid form on this link");
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: link.bidId! } });
     const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string } | null;
     const decisive = ["ACCEPT", "PARTIAL", "REJECT"].includes(b.kind);
@@ -229,7 +229,7 @@ export class PublicPortalController {
     for (const f of b.files) ids.push((await this.files.store(owner, "portal", f, link.tenantId)).id);
     const due = b.dueAt ? new Date(b.dueAt) : null;
     const r = await this.prisma.$transaction(async (tx) => {
-      const ref = await nextRef(tx, link.tenantId, "rfq", "RFQ");
+      const ref = await nextRef(tx, link.tenantId, "bid", "BID");
       const made = await tx.rfq.create({ data: { tenantId: link.tenantId, ref, textHash: textHash(b.details), contactName: b.name, contactEmail: b.email.toLowerCase(), senderName: b.name, senderEmail: b.email.toLowerCase(), description: b.details, attachmentIds: ids, clientId: link.clientId, title: b.title, source: "CLIENT_PORTAL", sourceText: `${b.details}\n\nSubmitted by ${b.name} <${b.email}>${ids.length ? `\nAttachments: ${ids.length}` : ""}`, dueAt: due && !isNaN(+due) ? due : null, createdById: link.createdById, extracted: { portalAttachmentIds: ids } } });
       await openRfq(tx, made, link.createdById, "Sent by the client through the portal");
       return made;

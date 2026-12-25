@@ -51,7 +51,7 @@ export class RfqsController {
 
   private async load(u: AuthUser, id: string) {
     const r = await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true, logoUrl: true, currency: true } }, bids: { where: { archivedAt: null }, select: { id: true, ref: true, title: true, status: true, category: true } } } });
-    if (!r) throw new NotFoundException("RFQ not found");
+    if (!r) throw new NotFoundException("Bid not found");
     return r;
   }
 
@@ -86,7 +86,7 @@ export class RfqsController {
     if (status && status !== r.status) {
       const to = stageForStatus(status) as RfqStage;
       if (BID_DRIVEN_STAGES.includes(to)) throw new ConflictException("This status follows from the bid. Record it on the bid instead.");
-      if (!canMoveStage(r.stage as RfqStage, to)) throw new ConflictException(`This RFQ cannot move from "${r.status}" to "${status}"`);
+      if (!canMoveStage(r.stage as RfqStage, to)) throw new ConflictException(`This bid cannot move from "${r.status}" to "${status}"`);
       await this.rfqs.moveStage(u, id, to, fields.reason);
     }
     const { reason: _r, version: _v, ...changes } = fields;
@@ -107,7 +107,7 @@ export class RfqsController {
     if (b.assigneeId) {
       const t = await this.rfqs.target(u, b.assigneeId);
       if (b.workspaceId && t.workspaceId !== b.workspaceId) throw new BadRequestException("That person is not in the chosen team");
-      if (r.assigneeId && r.assigneeId !== b.assigneeId && !(b.reason ?? b.note)) throw new BadRequestException({ message: "Give a reason for moving this RFQ to someone else", fields: [{ path: "reason", message: "Required" }] });
+      if (r.assigneeId && r.assigneeId !== b.assigneeId && !(b.reason ?? b.note)) throw new BadRequestException({ message: "Give a reason for moving this bid to someone else", fields: [{ path: "reason", message: "Required" }] });
       await this.rfqs.assign(u, id, b.assigneeId, { deadline: b.deadline, priority: b.priority, instructions: b.instructions, reason: b.reason ?? b.note });
       return this.load(u, id);
     }
@@ -117,7 +117,7 @@ export class RfqsController {
     if (scope && !scope.includes(b.workspaceId)) throw new ForbiddenException("You can only assign to your own teams");
     const ws = await this.prisma.workspace.findFirst({ where: { id: b.workspaceId, tenantId: u.tenantId as string, archivedAt: null } });
     if (!ws) throw new BadRequestException("Team not found");
-    if (r.bids.some((x) => !["lost", "cancelled", "no_bid", "won", "partially_won", "converted_to_project"].includes(x.status))) throw new ConflictException("This RFQ has an open bid, so it needs a named person");
+    if (r.bids.some((x) => !["lost", "cancelled", "no_bid", "won", "partially_won", "converted_to_project"].includes(x.status))) throw new ConflictException("This bid has an open bid, so it needs a named person");
     await this.prisma.$transaction(async (tx) => {
       await tx.rfqAssignment.updateMany({ where: { rfqId: id, endedAt: null, role: "OWNER" }, data: { endedAt: new Date(), endReason: b.reason ?? b.note ?? "Returned to the team" } });
       await tx.rfq.update({ where: { id }, data: { workspaceId: ws.id, assigneeId: null, assignedAt: null, internalDeadline: b.deadline ?? undefined, priority: b.priority, instructions: b.instructions } });

@@ -1,8 +1,9 @@
 "use client";
 import { ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, FileText, Lock, Pencil, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
+import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, FileText, Lock, Pencil, Plus, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, Select, Textarea, errorText, useToast } from "@/components/ui";
 import { AnimatedNumber } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
@@ -67,30 +68,57 @@ export function Metric({ label, value, href, tone = "var(--accent)", icon, sub, 
 }
 
 /* ---------------------------------------------------------------- Searchable dropdown */
-/** One or many choices from a long list. Type to filter, arrow keys and Enter to choose. */
-export function Picker({ options, value, onChange, placeholder = "Choose", multiple, disabled, label, className, clearable = true }: { options: Option[]; value: string[]; onChange: (v: string[]) => void; placeholder?: string; multiple?: boolean; disabled?: boolean; label?: string; className?: string; clearable?: boolean }) {
-  const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [at, setAt] = useState(0);
-  const box = useRef<HTMLDivElement>(null); const input = useRef<HTMLInputElement>(null); const id = useId();
-  useEffect(() => { if (!open) return; const f = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; document.addEventListener("mousedown", f); input.current?.focus(); return () => document.removeEventListener("mousedown", f); }, [open]);
-  const shown = useMemo(() => { const s = q.trim().toLowerCase(); return (s ? options.filter((o) => `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(s)) : options).slice(0, 200); }, [options, q]);
+/** Opens below its button, above everything else, so tables and dialogs never cut it off. */
+export function usePopover(open: boolean, close: () => void, minWidth = 208) {
+  const anchor = useRef<HTMLDivElement>(null); const pop = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ host: Element; style: React.CSSProperties } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect(); if (!r) return;
+      const w = Math.min(Math.max(r.width, minWidth), window.innerWidth - 16); const below = window.innerHeight - r.bottom; const up = below < 300 && r.top > below;
+      setPos({ host: anchor.current?.closest(".ws") ?? document.body, style: { position: "fixed", zIndex: 70, width: w, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) } });
+    };
+    place();
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element; if (anchor.current?.contains(t) || pop.current?.contains(t)) return;
+      // A list opened from inside this popover is drawn after it; choosing there must not close this one.
+      const other = t.closest?.("[data-popover]"); if (other && pop.current && pop.current.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) return;
+      close();
+    };
+    document.addEventListener("mousedown", away); window.addEventListener("scroll", place, true); window.addEventListener("resize", place);
+    return () => { document.removeEventListener("mousedown", away); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const show = (body: ReactNode, className?: string) => (open && pos ? createPortal(<div ref={pop} data-popover style={pos.style} className={cx("card bg-(--surface-solid)! shadow-xl", className)}>{body}</div>, pos.host) : null);
+  return { anchor, show };
+}
+
+/** One or many choices from a closed list. Type to filter, arrow keys and Enter to choose. With `onAdd` a missing entry can be added on the spot. */
+export function Picker({ options, value, onChange, placeholder = "Choose", multiple, disabled, label, className, clearable = true, onAdd, small }: { options: Option[]; value: string[]; onChange: (v: string[]) => void; placeholder?: string; multiple?: boolean; disabled?: boolean; label?: string; className?: string; clearable?: boolean; onAdd?: (text: string) => Promise<string | null>; small?: boolean }) {
+  const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [at, setAt] = useState(0); const [adding, setAdding] = useState(false);
+  const input = useRef<HTMLInputElement>(null); const id = useId(); const { anchor, show } = usePopover(open, () => setOpen(false));
+  useEffect(() => { if (open) { const t = setTimeout(() => input.current?.focus(), 0); return () => clearTimeout(t); } }, [open]);
+  const text = q.trim().replace(/\s+/g, " "); const known = options.some((o) => o.label.toLowerCase() === text.toLowerCase());
+  const shown = useMemo(() => { const s = q.trim().toLowerCase(); return (s ? options.filter((o) => `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(s)) : options).slice(0, 250); }, [options, q]);
   const choose = (v: string) => { if (multiple) onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]); else { onChange([v]); setOpen(false); } };
+  const add = async () => { if (!onAdd || !text || known) return; setAdding(true); const v = await onAdd(text); setAdding(false); if (v) { setQ(""); choose(v); } };
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v);
   return (
-    <div ref={box} className={cx("relative", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setOpen(!open); }} className="inp flex items-center gap-2 text-start disabled:opacity-60">
+    <div ref={anchor} className={cx("relative", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
+      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} title={small && names.length ? names.join(", ") : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setOpen(!open); }} className={cx("inp flex items-center gap-2 text-start disabled:opacity-60", small && "gap-1! px-2! py-1! text-sm!")}>
         <span className={cx("min-w-0 flex-1 truncate", !names.length && "muted")}>{names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ") || placeholder}</span>
         {clearable && !!value.length && !disabled && <span role="button" tabIndex={0} aria-label="Clear" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange([]); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onChange([]); } }}><X className="size-3.5 muted" /></span>}
         <ChevronDown className="size-4 shrink-0 muted" />
       </button>
-      {open && (
-        <div className="card absolute inset-x-0 z-40 mt-1 min-w-52 overflow-hidden bg-(--surface-solid)! shadow-xl">
-          <input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (shown[at]) choose(shown[at].value); } }} placeholder="Type to search" className="w-full border-b bg-transparent px-3 py-2 text-sm outline-none" />
-          <ul id={id} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-60 overflow-y-auto p-1">
-            {shown.map((o, i) => <li key={o.value} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm", i === at && "bg-(--surface-2)", value.includes(o.value) && "font-semibold text-(--accent)")}>{multiple && <input type="checkbox" readOnly tabIndex={-1} checked={value.includes(o.value)} />}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.hint && <span className="text-xs muted">{o.hint}</span>}</li>)}
-            {!shown.length && <li className="px-3 py-2 text-sm muted">Nothing found</li>}
-          </ul>
-        </div>
-      )}
+      {show(<>
+        <input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={onAdd ? "Search, or type a new entry" : "Type to search"} className="w-full border-b bg-transparent px-3 py-2 text-sm outline-none" />
+        <ul id={id} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto p-1">
+          {shown.map((o, i) => <li key={o.value} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm", i === at && "bg-(--surface-2)", value.includes(o.value) && "font-semibold text-(--accent)")}>{multiple && <input type="checkbox" readOnly tabIndex={-1} checked={value.includes(o.value)} />}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.hint && <span className="text-xs muted">{o.hint}</span>}</li>)}
+          {!shown.length && <li className="px-3 py-2 text-sm muted">Nothing found</li>}
+        </ul>
+        {onAdd && <button type="button" disabled={!text || known || adding} onClick={() => void add()} className="flex w-full items-center gap-2 border-t px-3 py-2 text-start text-sm font-semibold text-(--accent) disabled:opacity-60"><Plus className="size-4 shrink-0" /><span>Add new</span>{text && !known && <span className="truncate" data-no-translate>{text}</span>}</button>}
+      </>, "overflow-hidden")}
     </div>
   );
 }
@@ -137,7 +165,7 @@ export function FilterPanel({ q, set, team = true, stages = true, extra }: { q: 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {team && multi("executiveId", "Person", l.people.map((p) => ({ value: p.id, label: p.name, hint: p.workspace })))}
             {team && multi("department", "Department", opts(l.departments))}
-            {stages && multi("stage", "RFQ status", l.stages.map((s) => ({ value: s.key, label: s.label })))}
+            {stages && multi("stage", "Bid status", l.stages.map((s) => ({ value: s.key, label: s.label })))}
             {multi("priority", "Priority", PRIORITY_OPTIONS)}
             {multi("projectCategory", "Project category", opts(l.projectCategories))}
             {multi("industry", "Industry", opts(l.industries))}

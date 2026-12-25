@@ -42,7 +42,7 @@ export interface FeatureDef {
 
 export const SYSTEM_MODULES: { key: string; name: string; icon: string }[] = [
   { key: "overview", name: "Dashboards", icon: "gauge" },
-  { key: "rfq", name: "RFQ Management", icon: "inbox" },
+  { key: "rfq", name: "New Requests", icon: "inbox" },
   { key: "bidding", name: "Bidding and Quotations", icon: "file-text" },
   { key: "directory", name: "Clients and Vendors", icon: "building" },
   { key: "commercial", name: "Commercial Controls", icon: "shield" },
@@ -63,9 +63,9 @@ const f = (key: string, module: string, name: string, description: string, icon:
 
 /** Built-in features. Their keys are referenced by the API; the Console can rename and re-describe them. */
 export const SYSTEM_FEATURES: FeatureDef[] = [
-  f("dashboard", "overview", "Dashboard", "Live status of RFQs, bids, deadlines and performance.", "gauge", ALL, "view"),
-  f("rfqs", "rfq", "RFQ Inbox", "Receive, extract and track client requests for quotation.", "inbox"),
-  f("rfq_assignment", "rfq", "RFQ Allocation", "Assign RFQs to people and teams.", "send", MGMT, "full", ["rfqs"]),
+  f("dashboard", "overview", "Dashboard", "Live status of bids, deadlines and performance.", "gauge", ALL, "view"),
+  f("rfqs", "rfq", "New Requests", "Receive, extract and track client requests for quotation.", "inbox"),
+  f("rfq_assignment", "rfq", "Bid Allocation", "Assign bids to people and teams.", "send", MGMT, "full", ["rfqs"]),
   f("bids", "bidding", "Bids and Quotations", "Build bids in four categories with multi-country specifications and pricing.", "file-text", ALL, "full", ["rfqs"]),
   f("approvals", "bidding", "Quotation Approval", "Approve, reject or return quotations before they are sent.", "check-circle", MGMT, "full", ["bids"]),
   f("clients", "directory", "Clients", "Client companies, contacts, currency and commercial terms.", "building"),
@@ -77,7 +77,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("users", "team", "User Management", "Create users, reset passwords and suspend access.", "user-plus", MGMT, "full"),
   f("reports", "insights", "Reports", "Report library, custom report builder, exports and scheduled reports.", "chart", ALL, "full"),
   f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full"),
-  f("procurement", "bidding", "Vendor Procurement", "Send sanitized RFQs to vendors, compare quotations, negotiate and issue purchase orders.", "shuffle", ALL, "full", ["vendors"]),
+  f("procurement", "bidding", "Vendor Procurement", "Send sanitized requests to vendors, compare quotations, negotiate and issue purchase orders.", "shuffle", ALL, "full", ["vendors"]),
   f("mailer", "automation", "Quotation Email", "Email approved quotations to clients through your SMTP server.", "mail", ALL, "full", ["approvals", "smtp"]),
   f("templates", "automation", "Template and Signature Studio", "Email body, proposal and signature templates with versions and approval.", "layout", ALL, "full"),
   f("terms", "commercial", "Terms and Conditions Library", "Category terms with mandatory locked clauses, versions and client overrides.", "file-text", ALL, "full"),
@@ -92,29 +92,27 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("smtp", "communication", "Email and SMTP", "Connect your outgoing mail server and send email from SampBidX.", "mail", ALL, "full"),
   f("smtp_personal", "communication", "Personal SMTP Connections", "Lets Super Admins allow Admins and Members to connect their own mail servers.", "mail-plus", ["super"], "full", ["smtp"]),
   f("email_analytics", "communication", "Email Analytics", "Delivery, failure, bounce and usage reports for every team, user and provider.", "bar-chart-3", MGMT, "view", ["smtp"]),
-  f("sampforce", "integrations", "SAMPFORCE", "Receive RFQs, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
+  f("sampforce", "integrations", "SAMPFORCE", "Receive requests, clients and company profiles from SAMPFORCE and send records back.", "zap", ALL, "full"),
   f("samptrek", "integrations", "SAMPTREK", "Send won bids to SAMPTREK and track project progress, payments and closure.", "trending-up", ALL, "full"),
-  f("sampconnect", "integrations", "SAMPCONNECT", "Chat directory by role, and the SAMPCONNECT chat of a bid, RFQ or client, already signed in.", "users", ALL, "full"),
+  f("sampconnect", "integrations", "SAMPCONNECT", "Chat directory by role, and the SAMPCONNECT chat of a bid or client, already signed in.", "users", ALL, "full"),
   f("client_onboarding", "onboarding", "Client Onboarding", "Onboarding Hub for new clients: submissions and documents from your forms, review, approval and adding to Clients.", "building", ALL, "full"),
   f("vendor_onboarding", "onboarding", "Vendor Onboarding", "Onboarding Hub for new vendors: submissions and documents from your forms, review, approval and adding to Vendors.", "truck", ALL, "full"),
   f("onboarding_connections", "onboarding", "Connect Onboarding Forms", "Connect forms, secrets, mapping, imports and delivery logs. Comes with Client or Vendor Onboarding.", "plug", MGMT, "full"),
-  f("industry_studio", "bidding", "Industry Configuration Studio", "Create industry verticals with custom fields, conditions, units and pricing formulas without code.", "sliders", ALL, "full"),
-  f("catalog", "commercial", "Product and Service Catalog", "Products, services, SKUs, tiered and supplier pricing, bundles, stock and price versions.", "package", ALL, "full"),
   f("feasibility", "bidding", "Feasibility Intelligence", "Internal, vendor and hybrid feasibility per country with overlap-aware totals.", "target", ALL, "full", ["bids"]),
-  f("client_portal", "communication", "Client Portal", "Secure links for clients to view, accept, reject or request revisions, upload POs and submit RFQs.", "globe", ALL, "full", ["bids"]),
+  f("client_portal", "communication", "Client Portal", "Secure links for clients to view, accept, reject or request revisions, upload POs and submit requests.", "globe", ALL, "full", ["bids"]),
   f("change_orders", "bidding", "Change Orders", "Scope changes after award with repricing, margin impact, approval and client acceptance.", "git-branch", ALL, "full", ["bids"]),
   f("contracts", "commercial", "Contract Management", "NDAs, MSAs, agreements and SOWs with versions, approvals, renewals, expiry alerts and e-acceptance.", "file-signature", ALL, "full"),
   f("workflows", "automation", "Workflow Automation Builder", "No-code workflows with triggers, conditions, delays, notifications and actions.", "workflow", MGMT, "full"),
   f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", MGMT, "full"),
   f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", MGMT, "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
-  f("rfq_override", "rfq", "RFQ Lock Override", "Take over an RFQ that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
-  f("bulk_operations", "rfq", "Bulk RFQ Operations", "Import RFQs from Excel or CSV, assign or move many at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
-  f("vendor_coordination", "bidding", "Vendor Coordination", "Vendor contacts, CPI and quotations recorded against an RFQ. Shows vendor prices for the RFQs a person can open.", "truck", ALL, "full", ["rfqs"]),
+  f("rfq_override", "rfq", "Bid Lock Override", "Take over a bid that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
+  f("bulk_operations", "rfq", "Bulk Bid Operations", "Import bids from Excel or CSV, assign or move many at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
+  f("vendor_coordination", "bidding", "Vendor Coordination", "Vendor contacts, CPI and quotations recorded against a bid. Shows vendor prices for the bids a person can open.", "truck", ALL, "full", ["rfqs"]),
   f("costing", "bidding", "Project Costing", "Cost sheets per bid with vendor, fieldwork and other costs. Shows cost, profit and margin of the bids a person can open.", "calculator", ALL, "full", ["bids"]),
   f("submissions", "bidding", "Bid Submissions", "Record how and when an approved quotation was submitted, with proof and the client's response.", "send", ALL, "full", ["bids"]),
-  f("follow_up_tasks", "automation", "Follow-up Tasks", "Dated follow-ups against an RFQ or bid with type, next action and reminders. Needs no mail server.", "calendar-check", ALL, "full", ["rfqs"]),
-  f("workload", "team", "Workload Balancing", "Load per person and rule-based suggestions for who should take an RFQ.", "scale", MGMT, "view", ["rfqs"]),
+  f("follow_up_tasks", "automation", "Follow-up Tasks", "Dated follow-ups against a bid with type, next action and reminders. Needs no mail server.", "calendar-check", ALL, "full", ["rfqs"]),
+  f("workload", "team", "Workload Balancing", "Load per person and rule-based suggestions for who should take a bid.", "scale", MGMT, "view", ["rfqs"]),
   f("client_history", "directory", "Client Relationship History", "Previous quotations, discussions and outcomes for each client.", "history", ALL, "view", ["clients"]),
   f("vendor_rate_history", "commercial", "Vendor Rate History", "Earlier vendor prices by country compared with new quotations.", "trending-up", ALL, "view", ["vendors", "view_costs"]),
   f("lost_analysis", "insights", "Lost Bid Analysis", "Why bids were lost, by reason, client, country, competitor and price level.", "chart", MGMT, "view", ["bids"]),
@@ -231,7 +229,7 @@ export function exceeds(giver: Record<string, EffectiveFeature>, want: Grants): 
 }
 
 /** System features that were replaced and must be retired from existing databases. */
-export const RETIRED_FEATURES = ["integrations"];
+export const RETIRED_FEATURES = ["integrations", "industry_studio", "catalog"];
 
 export function systemCatalog(): ConsoleFeature[] {
   return SYSTEM_FEATURES.map((s) => ({ ...s, enabled: true, locked: false }));

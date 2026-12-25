@@ -88,7 +88,7 @@ export function MessageStatus({ s }: { s: string }) {
 }
 
 export const SCOPE_LABEL: Record<string, string> = { ORG: "Organisation", WORKSPACE: "Team", USER: "Personal", PLATFORM: "Platform", ENV: "Server" };
-export const KIND_LABEL: Record<string, string> = { COMPOSED: "Composed", ACCOUNT: "Account", TEST: "Test", NOTIFICATION: "Notification", QUOTATION: "Quotation", FOLLOW_UP: "Follow-up", REPORT: "Report", VENDOR_RFQ: "Vendor RFQ", VENDOR_PO: "Purchase order", VENDOR_REMINDER: "Vendor reminder" };
+export const KIND_LABEL: Record<string, string> = { COMPOSED: "Composed", ACCOUNT: "Account", TEST: "Test", NOTIFICATION: "Notification", QUOTATION: "Quotation", FOLLOW_UP: "Follow-up", REPORT: "Report", VENDOR_RFQ: "Vendor request", VENDOR_PO: "Purchase order", VENDOR_REMINDER: "Vendor reminder" };
 
 export type Section = "compose" | "mailbox" | "templates" | "connections" | "permissions" | "analytics" | "logs" | "settings";
 export function SectionNav({ active, sections }: { active: Section; sections: { key: Section; label: string; icon: ReactNode; badge?: number }[] }) {

@@ -14,7 +14,7 @@ export const WRITE_RULE = "sbx:write-rule";
 export const WriteRule = (rule: "edit" | "team" | "open") => SetMetadata(WRITE_RULE, rule);
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const lockedError = (l: { userName: string; expiresAt: Date }) => new HttpException({ message: `${l.userName} is editing this RFQ right now. Wait until they finish, or ask an Admin to take over.`, lockedBy: l.userName, until: l.expiresAt }, 423);
+const lockedError = (l: { userName: string; expiresAt: Date }) => new HttpException({ message: `${l.userName} is editing this bid right now. Wait until they finish, or ask an Admin to take over.`, lockedBy: l.userName, until: l.expiresAt }, 423);
 
 @Injectable()
 export class OwnershipService {
@@ -51,9 +51,9 @@ export class OwnershipService {
 
   async assert(u: AuthUser, t: { rfqId: string | null; bidId: string | null; ownerId: string | null }, rule: "edit" | "team" = "edit") {
     if (!(await this.mayWrite(u, t))) {
-      if (!t.ownerId) throw new ForbiddenException("Take this RFQ first, then you can work on it");
+      if (!t.ownerId) throw new ForbiddenException("Take this bid first, then you can work on it");
       const owner = await this.prisma.user.findUnique({ where: { id: t.ownerId }, select: { name: true } });
-      throw new ForbiddenException(`This RFQ belongs to ${owner?.name ?? "someone else"}. Ask an Admin to add you.`);
+      throw new ForbiddenException(`This bid belongs to ${owner?.name ?? "someone else"}. Ask an Admin to add you.`);
     }
     if (rule === "edit") {
       const l = await this.activeLock(this.keyFor(t));

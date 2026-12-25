@@ -132,7 +132,7 @@ export function contractState(c: { status: string; endDate?: string | Date | nul
 
 // ------------------------------------------------------------------ Workflow automation
 export const WORKFLOW_TRIGGERS = {
-  "rfq.created": "New RFQ received", "bid.created": "Bid created", "bid.status_changed": "Bid stage changed", "approval.requested": "Approval requested",
+  "rfq.created": "New request received", "bid.created": "Bid created", "bid.status_changed": "Bid stage changed", "approval.requested": "Approval requested",
   "quotation.sent": "Quotation sent", "client.replied": "Client replied", "bid.won": "Bid won or partially won", "bid.lost": "Bid lost", "schedule.daily": "Every day at a set time",
 } as const;
 export type WorkflowTrigger = keyof typeof WORKFLOW_TRIGGERS;

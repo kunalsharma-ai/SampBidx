@@ -76,8 +76,8 @@ export function ClientRfqLink({ clientId }: { clientId: string }) {
   const live = data?.find((l) => !l.revokedAt && new Date(l.expiresAt) > new Date());
   return (
     <div className="card p-5">
-      <div className="mb-1 font-bold">RFQ submission link</div>
-      <p className="mb-3 text-sm muted">The client can send new requests through this link. Each one lands in RFQs with the source “Client portal”.</p>
+      <div className="mb-1 font-bold">Request link</div>
+      <p className="mb-3 text-sm muted">The client can send new requests through this link. Each one lands in Bids with the source “Client portal”.</p>
       {live ? <div className="flex flex-wrap items-center gap-2 text-sm"><Badge tone="ok">Active until {fmtDate(live.expiresAt)}</Badge>{live.url && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => copy(live.url!, toast)}>Copy link</Button>}{canUse(me, "client_portal", "edit") && <Button size="sm" variant="ghost" icon={<ShieldOff className="size-4" />} onClick={async () => { await post(`/portal/links/${live.id}/revoke`); mutate(); }}>Revoke</Button>}<span className="muted">{live.actions.length} submissions</span></div>
         : canUse(me, "client_portal", "edit") ? <Button size="sm" icon={<Plus className="size-4" />} onClick={async () => { try { const l = await post<{ url: string }>("/portal/links", { kind: "RFQ", clientId, days: 90 }); await copy(l.url, toast); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Create link</Button> : <p className="text-sm muted">No active link.</p>}
     </div>

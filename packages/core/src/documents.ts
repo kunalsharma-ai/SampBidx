@@ -303,7 +303,7 @@ export const EMAIL_STYLES: { key: string; name: string; subject: string; blocks:
     { type: "paragraph", text: "Dear {{contact_name}},\n\nAs the current term approaches its end, here is our renewal proposal for {{project_name}}." }, { type: "quote_tables" }, { type: "signature" } ] },
   { key: "follow_up", name: "Follow-up", subject: "Following up: quotation {{bid_ref}}", blocks: [
     { type: "paragraph", text: "Hi {{contact_name}},\n\nI wanted to check whether you had a chance to review our quotation for {{project_name}}. A quick summary is below." }, { type: "quote_tables" }, { type: "signature" } ] },
-  { key: "vendor_rfq", name: "Vendor RFQ", subject: "Request for quotation: {{project_name}}", blocks: [
+  { key: "vendor_rfq", name: "Vendor request", subject: "Request for quotation: {{project_name}}", blocks: [
     { type: "paragraph", text: "Hello,\n\nWe would like your feasibility and pricing for the study below. Please respond through your private vendor link before the deadline." }, { type: "signature" } ] },
   { key: "custom", name: "Custom (blank)", subject: "{{project_name}}", blocks: [{ type: "paragraph", text: "Dear {{contact_name}}," }, { type: "quote_tables" }, { type: "signature" }] },
 ];

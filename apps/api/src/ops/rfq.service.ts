@@ -1,7 +1,8 @@
 import { teamAdmins } from "../common/organisation";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
-import { DUPLICATE_AT, duplicateScore, extractRfq, PRIORITIES, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
+import { simpleParser } from "mailparser";
+import { Prisma, type Rfq } from "@prisma/client";
+import { DUPLICATE_AT, duplicateScore, extractRfq, parsePastedEmail, PRIORITIES, requestDetails, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { FilesService } from "../files/files.service";
@@ -9,6 +10,9 @@ import { NotifyService } from "../notifications/notify.service";
 import { WorkflowService } from "../workflows/workflows";
 import type { AuthUser } from "../common/context";
 import { z } from "../common/zod";
+import { MasterService } from "../master/master";
+import { SegmentRatesService } from "../ratecards/segment-rates.service";
+import { BidPricingService } from "../bids/bid-pricing.service";
 import { nextRef } from "../common/counters";
 import { rfqWhere, workspaceScope } from "../common/scope";
 import { assignOwner, openRfq, setRfqStage, textHash, type AssignInput } from "./flow";
@@ -21,7 +25,7 @@ export const SPEC = z.object({
   targetCompletes: txt(1000), languages: txt(300), timeline: txt(500), notes: txt(5000),
 });
 export const RFQ_FIELDS = z.object({
-  title: z.string().trim().min(3, "Give the RFQ a short title").max(200),
+  title: z.string().trim().min(3, "Give the bid a short title").max(200),
   clientId: z.string().uuid().nullable().optional(),
   source: z.enum(["MANUAL", "PASTE", "EMAIL", "UPLOAD", "API", "SAMPFORCE"]).default("MANUAL"),
   sourceText: z.string().max(200_000).optional().nullable(),
@@ -35,12 +39,13 @@ export const RFQ_FIELDS = z.object({
   emailSubject: txt(300), senderName: txt(120), senderEmail: email,
   internalDeadline: z.coerce.date().nullable().optional(), spec: SPEC.optional(), attachmentIds: z.array(z.string().uuid()).max(30).optional(),
 });
+export const READ_TEXT = z.object({ text: z.string().max(200_000).optional(), emlBase64: z.string().max(11_500_000).optional() });
 export type RfqInput = z.infer<typeof RFQ_FIELDS>;
 export interface DupHit { id: string | null; ref: string; title: string | null; score: number; reasons: string[]; owner: string | null; stage: string }
 
 @Injectable()
 export class RfqService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService) {}
 
   /** Likely duplicates in the whole organisation. Someone who may not open the other RFQ learns its number and owner, not its content. */
   async duplicates(u: AuthUser, i: DupInput, exceptId?: string, db: Prisma.TransactionClient = this.prisma): Promise<DupHit[]> {
@@ -58,6 +63,31 @@ export class RfqService {
     return hits.map((h) => ({ id: visible.has(h.r.id) ? h.r.id : null, ref: h.r.ref, title: visible.has(h.r.id) ? h.r.title : null, score: h.score, reasons: h.reasons, owner: h.r.assigneeId ? names.get(h.r.assigneeId) ?? null : null, stage: h.r.stage }));
   }
 
+  /** Reads a pasted request or a saved e-mail by fixed rules. Nothing is stored except the attachments of the e-mail. */
+  async read(u: AuthUser, b: z.infer<typeof READ_TEXT>) {
+    let head: ReturnType<typeof parsePastedEmail>; const attachments: { id: string; name: string; size: number }[] = []; const skipped: string[] = [];
+    if (b.emlBase64) {
+      const p = await simpleParser(Buffer.from(b.emlBase64, "base64"));
+      if (!p.from && !p.subject && !p.text) throw new BadRequestException("This file is not an e-mail message");
+      const from = p.from?.value[0];
+      head = { subject: p.subject?.slice(0, 300), senderName: from?.name?.slice(0, 120) || undefined, senderEmail: from?.address?.toLowerCase(), receivedAt: p.date?.toISOString(), body: (p.text ?? "").slice(0, 200_000) };
+      for (const a of p.attachments.slice(0, 30)) {
+        if (a.related) continue;
+        try { attachments.push(await this.files.store(u, "rfq", { name: a.filename ?? "attachment", mime: a.contentType, dataBase64: a.content.toString("base64") })); } catch (e) { skipped.push(`${a.filename ?? "attachment"}: ${(e as Error).message}`); }
+      }
+    } else {
+      if (!b.text?.trim()) throw new BadRequestException("Paste the e-mail first");
+      head = parsePastedEmail(b.text);
+    }
+    const ex = extractRfq(head.body);
+    const mail = head.senderEmail;
+    const contact = mail ? await this.prisma.contact.findFirst({ where: { tenantId: u.tenantId as string, email: { equals: mail, mode: "insensitive" }, company: { type: { not: "VENDOR" }, archivedAt: null } }, select: { id: true, name: true, phone: true, company: { select: { id: true, name: true } } } }) : null;
+    const [master, segments] = await Promise.all([this.master.rows(u.tenantId as string, { active: true }), this.seg.choices(u.tenantId as string, contact?.company.id ?? null)]);
+    const list = (k: string) => master.filter((m) => m.list === k).map((m) => m.value);
+    const more = requestDetails(head.body, ex, { industries: list("industries"), languages: list("languages"), methodologies: list("methodologies"), audiences: list("audiences"), genders: list("genders"), segments });
+    return { ...head, attachments, skipped, client: contact?.company ?? null, contactId: contact?.id ?? null, contactPhone: contact?.phone ?? more.phone, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null, age: ex.ageRange?.value ?? null, category: ex.category?.value ?? null, ...more, conflicts: ex.conflicts, missing: ex.missing.filter((m) => !(m === "sample size" && Object.keys(more.countrySamples).length) && !(m === "audience" && more.segment)) };
+  }
+
   dupInput(b: Partial<RfqInput>): DupInput {
     return { title: b.title ?? "", clientId: b.clientId, clientEmail: b.contactEmail ?? b.senderEmail, textHash: textHash(b.sourceText), countries: b.countries ?? [], sampleSize: b.spec?.sampleSize, dueAt: b.dueAt };
   }
@@ -72,14 +102,15 @@ export class RfqService {
   }
 
   /** Every new RFQ made in the app: typed in, pasted, imported or taken from the inbox. */
-  async create(u: AuthUser, b: RfqInput, o: { confirmDuplicate: boolean; quiet?: boolean }) {
+  async create(u: AuthUser, b: RfqInput, o: { confirmDuplicate: boolean; quiet?: boolean; bid?: (tx: Prisma.TransactionClient, r: Rfq) => Promise<void> }) {
     const tenantId = u.tenantId as string;
     await this.checkRefs(u, b);
     const ex = b.sourceText ? extractRfq(b.sourceText) : null;
     const extracted = ex ? { ...ex, ...(b.extracted ?? {}) } : b.extracted ?? {};
     if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
     const attachmentIds = await this.files.ownIds(u, "rfq", b.attachmentIds);
-    const mine = u.level === "member";
+    // Whoever writes the bid straight away is its owner; other requests wait to be assigned.
+    const mine = u.level === "member" || !!o.bid;
     const r = await this.prisma.$transaction(async (tx) => {
       // One at a time per organisation, so that two people entering the same request at once are both checked.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rfq-create:${tenantId}`}))`;
@@ -89,7 +120,7 @@ export class RfqService {
         throw new BadRequestException({ message: `This looks like ${d.ref}${d.title ? ` "${d.title}"` : ""}${d.owner ? `, handled by ${d.owner}` : ""}`, duplicate: { id: d.id, ref: d.ref, title: d.title }, duplicates: dups });
       }
       const dupId = dups.length ? (await tx.rfq.findUnique({ where: { tenantId_ref: { tenantId, ref: dups[0].ref } }, select: { id: true } }))?.id : null;
-      const ref = await nextRef(tx, tenantId, "rfq", "RFQ");
+      const ref = await nextRef(tx, tenantId, "bid", "BID");
       const made = await tx.rfq.create({
         data: {
           ...this.data(b), title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds,
@@ -97,6 +128,7 @@ export class RfqService {
         },
       });
       await openRfq(tx, made, u.id, b.source === "PASTE" || b.source === "EMAIL" ? "Transferred from an e-mail" : b.source === "UPLOAD" ? "Imported from a file" : "Entered by hand");
+      await o.bid?.(tx, made);
       return made;
     }, { timeout: 20_000 });
     await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, source: b.source, duplicateOf: r.duplicateOf ?? undefined } });
@@ -112,7 +144,7 @@ export class RfqService {
 
   async load(u: AuthUser, id: string) {
     const r = await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id }) });
-    if (!r) throw new NotFoundException("RFQ not found");
+    if (!r) throw new NotFoundException("Bid not found");
     return r;
   }
 
@@ -126,9 +158,18 @@ export class RfqService {
     if (sensitive.some(Boolean) && r.assigneeId && !reason) throw new BadRequestException({ message: "Give a reason for changing the deadline or priority", fields: [{ path: "reason", message: "Required" }] });
     if (fields.priority !== undefined && fields.priority !== r.priority && u.level === "member") throw new ForbiddenException("An Admin sets the priority");
     if (fields.spec) clean.spec = { ...(r.spec as object), ...fields.spec };
+    // A request with one bid is one thing for the people working on it, so both keep the same title, client, industry and deadline.
+    const bids = await this.prisma.bid.findMany({ where: { rfqId: id, archivedAt: null }, select: { id: true, clientId: true, status: true } });
+    const bid = bids.length === 1 ? bids[0] : null;
+    const newClient = bid && fields.clientId && fields.clientId !== bid.clientId ? fields.clientId : null;
+    if (newClient && !["draft", "under_analysis", "procurement_pending", "quotation_prepared"].includes(bid!.status)) throw new ConflictException("The client can no longer be changed: the quotation is approved, waiting for approval or sent.");
     const before = Object.fromEntries(Object.keys(clean).filter((k) => k !== "textHash").map((k) => [k, k === "sourceText" ? "(earlier text)" : (r as Record<string, unknown>)[k]]));
     const done = await this.prisma.rfq.updateMany({ where: { id, ...(version ? { version } : {}) }, data: { ...clean, ...(fields.extracted ? { extracted: fields.extracted as object } : {}), version: { increment: 1 } } });
-    if (!done.count) throw new ConflictException("Someone else saved this RFQ in the meantime. Reload it, then make your change again.");
+    if (!done.count) throw new ConflictException("Someone else saved this bid in the meantime. Reload it, then make your change again.");
+    if (bid) {
+      await this.prisma.bid.update({ where: { id: bid.id }, data: { title: fields.title, clientId: newClient ?? undefined, industry: fields.industry, dueAt: fields.dueAt } });
+      if (newClient) await this.cardPrices.refresh(r.tenantId, bid.id);
+    }
     const after = Object.fromEntries(Object.keys(before).map((k) => [k, k === "sourceText" ? "(updated)" : clean[k]]));
     await this.audit.log(u, "rfq.updated", { entityType: "rfq", entityId: id, before, after, details: { fields: Object.keys(before), reason } });
     if (sensitive.some(Boolean) && r.assigneeId && r.assigneeId !== u.id) await this.notify.send([r.assigneeId], { category: "deadline", type: sensitive[1] ? "rfq.priority" : "rfq.deadline", params: { ref: r.ref, reason }, link: `/rfqs/${id}`, tenantId: r.tenantId });
@@ -139,7 +180,7 @@ export class RfqService {
     const r = await this.load(u, id);
     await this.prisma.$transaction(async (tx) => {
       const same = await tx.rfq.updateMany({ where: { id, stage: r.stage }, data: { version: { increment: 1 } } });
-      if (!same.count) throw new ConflictException("Someone just moved this RFQ. Reload and try again.");
+      if (!same.count) throw new ConflictException("Someone just moved this bid. Reload and try again.");
       await setRfqStage(tx, id, r.stage, to, u.id, note);
     });
     await this.audit.log(u, "rfq.stage_changed", { entityType: "rfq", entityId: id, before: { stage: r.stage }, after: { stage: to }, details: { note } });
