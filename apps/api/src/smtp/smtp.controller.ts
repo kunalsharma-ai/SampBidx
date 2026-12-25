@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import type { SmtpConfig } from "@prisma/client";
-import { cleanSmtpPassword, smtpEncryption, EMAIL_FEATURE_KEYS, EMAIL_MODES, SMTP_PROVIDERS, SMTP_PROVIDER_KEYS } from "@sampbidx/core";
+import { cleanSmtpPassword, cleanSmtpUsername, trimPastedSecret, smtpEncryption, EMAIL_FEATURE_KEYS, EMAIL_MODES, SMTP_PROVIDERS, SMTP_PROVIDER_KEYS } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature, SuperOnly } from "../common/decorators";
@@ -23,9 +23,9 @@ const connectionSchema = z.object({
   host, port: z.number().int().min(1).max(65535),
   encryption: z.enum(["SSL", "TLS", "STARTTLS"]), // "TLS" is the older name of SSL
   authEnabled: z.boolean().default(true),
-  username: z.string().trim().max(254).optional().nullable(),
+  username: z.string().transform(cleanSmtpUsername).pipe(z.string().max(254)).optional().nullable(),
   /** Leave empty to keep the stored password */
-  password: z.string().max(512).optional().nullable(),
+  password: z.string().max(512).transform(trimPastedSecret).optional().nullable(),
   fromName: z.string().trim().min(1, "Enter the sender name").max(120),
   fromEmail: z.string().trim().toLowerCase().email("Enter a valid sender email"),
   replyTo: z.string().trim().toLowerCase().email("Enter a valid reply-to email").optional().nullable().or(z.literal("")),

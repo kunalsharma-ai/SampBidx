@@ -22,6 +22,7 @@ interface Mail { to: string[]; from: string; raw: string; secure: boolean; hello
 const prisma = new PrismaClient();
 const PW = "Str0ng!Own-Words";
 const SMTP_PW = "Mail-Server-Pass-77";
+const ODD_PW = `p@$$ "w\\\\%:#&+ö€ rd'<`;
 const dir = mkdtempSync(join(tmpdir(), "sbx-mail-"));
 let app: INestApplication;
 let owner: Agent;
@@ -34,7 +35,7 @@ const ports = { implicit: 0, starttls: 0, plain: 0 };
 function mailServer(o: { secure?: boolean; noTls?: boolean }) {
   const s = new SMTPServer({
     secure: !!o.secure, key: readFileSync(join(dir, "server.key")), cert: readFileSync(join(dir, "server.crt")), hideSTARTTLS: !!o.noTls, disabledCommands: o.noTls ? ["STARTTLS"] : [], authOptional: false, logger: false,
-    onAuth: (a, session, cb) => (a.username === "mailer@platform.example" && a.password === SMTP_PW ? cb(null, { user: a.username }) : cb(Object.assign(new Error("5.7.8 Username and Password not accepted"), { responseCode: 535 }))),
+    onAuth: (a, session, cb) => ((a.username === "mailer@platform.example" && a.password === SMTP_PW) || (a.username === "odd@platform.example" && a.password === ODD_PW) ? cb(null, { user: a.username }) : cb(Object.assign(new Error("5.7.8 Username and Password not accepted"), { responseCode: 535 }))),
     onRcptTo: (to, session, cb) => (mode === "refuse" ? cb(Object.assign(new Error("5.1.1 Mailbox does not exist"), { responseCode: 550 })) : mode === "busy" ? cb(Object.assign(new Error("4.7.1 Try again later"), { responseCode: 451 })) : cb()),
     onData: (stream, session, cb) => {
       const parts: Buffer[] = [];
@@ -103,6 +104,15 @@ describe("platform mail connection", () => {
     const o = (await owner.get("/console/email")).body.platformConnection;
     expect(o.lastAcceptedAt).toBeTruthy();
     expect(JSON.stringify(o)).not.toMatch(/passwordEnc|Mail-Server-Pass/);
+  });
+  it("signs in with exactly the password that was entered, also with unusual characters", async () => {
+    expect((await platform(ports.implicit, "SSL", { username: "odd@platform.example", password: ODD_PW })).body).toMatchObject({ status: "CONNECTED", check: { ok: true } });
+  });
+  it("ignores blanks and invisible characters pasted around the username and password", async () => {
+    expect((await platform(ports.implicit, "SSL", { username: "\u200bmailer@platform.example ", password: ` ${SMTP_PW}\u200b\n` })).body).toMatchObject({ status: "CONNECTED", username: "mailer@platform.example" });
+  });
+  it("keeps the saved password when the password field is left empty or blank", async () => {
+    for (const password of ["", "  ", null]) expect((await platform(ports.implicit, "SSL", { password, name: "Renamed" })).body).toMatchObject({ status: "CONNECTED", check: { ok: true } });
   });
   it("explains a password that can no longer be read", async () => {
     const c = await prisma.smtpConfig.findFirstOrThrow({ where: { scope: "PLATFORM" } });

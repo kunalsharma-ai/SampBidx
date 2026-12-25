@@ -59,6 +59,8 @@ export function friendly(e: unknown): string {
   if (err?.code === "EAUTH" || err?.responseCode === 535) {
     const hint = /gmail|google|gsmtp/i.test(m) ? " Google needs an app password (Google Account > Security > App passwords), not your normal password."
       : /outlook|office365|5\.7\.139|SmtpClientAuthentication/i.test(m) ? " For Microsoft 365, SMTP AUTH must be allowed for this mailbox, or use Sign in with Microsoft."
+      // The wording of Stalwart Mail Server, which gives this one answer for several different causes.
+      : /5\.7\.8 Authentication credentials invalid/i.test(m) ? " The connection and encryption work; the mail server itself refused this sign-in. It gives the same answer when the mailbox does not exist, when the username is only an alias, and when the password is not the mailbox's own password or an app password. The exact reason is in the mail server's log."
         : " Check both. Many providers need an app password or SMTP key instead of the normal password.";
     return `Authentication failed: the server rejected the username or password.${hint} (${said.slice(0, 160)})`;
   }

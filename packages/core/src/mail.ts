@@ -58,6 +58,14 @@ export function smtpEncryption(port: number, chosen: string): "SSL" | "STARTTLS"
   return chosen === "STARTTLS" ? "STARTTLS" : "SSL";
 }
 
+/** Characters nobody can see that copying from a page, chat or password manager can add: zero-width marks, direction marks, soft hyphen, byte order mark. */
+const INVISIBLE = "\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\ufeff";
+const PASTED_EDGES = new RegExp(`^[\\s${INVISIBLE}]+|[\\s${INVISIBLE}]+$`, "g");
+/** A password as typed or pasted, without blanks and invisible characters around it. Everything inside it stays as it is. */
+export const trimPastedSecret = (s: string) => s.replace(PASTED_EDGES, "");
+/** A user name has no blanks around it and no invisible characters anywhere. */
+export const cleanSmtpUsername = (s: string) => s.replace(new RegExp(`[${INVISIBLE}]`, "g"), "").trim();
+
 /** Google shows app passwords as four groups of four letters. The spaces are not part of the password. */
 export function cleanSmtpPassword(host: string, password: string): string {
   const joined = password.replace(/\s+/g, "");

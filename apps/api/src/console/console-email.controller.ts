@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import type { EmailLog, Prisma } from "@prisma/client";
-import { cleanSmtpPassword, defaultMailTemplate, smtpEncryption, SMTP_PROVIDER_KEYS, SMTP_PROVIDERS } from "@sampbidx/core";
+import { cleanSmtpPassword, cleanSmtpUsername, trimPastedSecret, defaultMailTemplate, smtpEncryption, SMTP_PROVIDER_KEYS, SMTP_PROVIDERS } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
@@ -120,7 +120,7 @@ export class ConsoleEmailController {
     const b = parse(z.object({
       name: z.string().trim().min(1).max(80).default("Platform mail"), provider: z.string().refine((p) => SMTP_PROVIDER_KEYS.includes(p), "Choose a provider"),
       host: z.string().trim().min(3).max(255).regex(/^[a-zA-Z0-9.-]+$/, "Enter a host name such as smtp.example.com"), port: z.number().int().min(1).max(65535), encryption: z.enum(["SSL", "TLS", "STARTTLS"]),
-      authEnabled: z.boolean().default(true), username: z.string().trim().max(254).nullable().optional(), password: z.string().max(512).nullable().optional(),
+      authEnabled: z.boolean().default(true), username: z.string().transform(cleanSmtpUsername).pipe(z.string().max(254)).nullable().optional(), password: z.string().max(512).transform(trimPastedSecret).nullable().optional(),
       fromName: z.string().trim().min(1, "Enter the sender name").max(120), fromEmail: z.string().trim().toLowerCase().email("Enter a valid sender email"),
       replyTo: z.string().trim().toLowerCase().email().nullable().optional().or(z.literal("")), providerDailyLimit: z.number().int().min(0).default(0), providerPerMinute: z.number().int().min(0).default(0), timeoutSec: z.number().int().min(5).max(120).default(20),
     }), body);

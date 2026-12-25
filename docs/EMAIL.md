@@ -56,6 +56,7 @@ The pictures travel inside the message, so they show without loading anything fr
 | The encryption setting does not fit this port | Port 465: SSL/TLS. Port 587, 25 or 2525: STARTTLS. The form sets this by itself |
 | Authentication failed (Google) | Use an app password, or Sign in with Google |
 | Authentication failed (Microsoft 365) | Allow SMTP AUTH for the mailbox, or Sign in with Microsoft |
+| Authentication failed with `535 5.7.8 Authentication credentials invalid` (Stalwart Mail Server) | The connection and encryption work; the mail server refused the sign-in. Use the mailbox's main address, not an alias, with its own password or an app password made in Stalwart. The mail server's log names the exact reason. To check outside SampBidX: `curl -v smtps://HOST:465 --user USERNAME` (it asks for the password) shows 235 when the sign-in works and 535 when it does not |
 | The server cannot be reached | Host name, port, and whether the hosting provider blocks outgoing mail ports (587 is usually open, 25 often is not) |
 | The sender is refused | The sender address must belong to the signed-in mailbox or a verified domain |
 | The saved password can no longer be read | `MASTER_KEY` changed. Enter the password again |

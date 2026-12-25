@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MAIL_ART_NAMES, MAIL_LOOKS, mailButton, mailLayout, whiteContrast } from "./mailDesign";
-import { mailTitle, renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, cleanSmtpPassword, smtpEncryption, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
+import { mailTitle, renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, cleanSmtpPassword, cleanSmtpUsername, trimPastedSecret, smtpEncryption, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
 
 describe("mail templates", () => {
   it("fills placeholders and escapes values in the body", () => {
@@ -31,6 +31,11 @@ describe("smtp errors and policy", () => {
     expect(classifySmtpError({ code: "ECONNECTION" })).toBe("transient");
     expect(classifySmtpError({ responseCode: 451 })).toBe("transient");
     expect(classifySmtpError({ responseCode: 550, code: "EENVELOPE" })).toBe("permanent");
+  });
+  it("removes what copying adds around a user name or password, and nothing else", () => {
+    expect(trimPastedSecret(" \u200bp@$$ \u200b w%:#ö\u00a0\n")).toBe("p@$$ \u200b w%:#ö");
+    expect(trimPastedSecret("  ")).toBe("");
+    expect(cleanSmtpUsername("\ufeff bids\u200b@example.com ")).toBe("bids@example.com");
   });
   it("resolves the SMTP mode with the platform and person overrides", () => {
     expect(effectiveEmailMode({ level: "admin", policyMode: "PERSONAL", personalAllowedByPlatform: true })).toBe("PERSONAL");
