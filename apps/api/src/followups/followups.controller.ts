@@ -1,4 +1,5 @@
 import { teamAdmins } from "../common/organisation";
+import { hasIndustry } from "../ops/query";
 import { WriteRule } from "../ops/ownership.guard";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { addInterval, classifyReply, DEFAULT_SEQUENCE, FOLLOWUP_MODE_LABEL, FOLLOWUP_TARGET_LABEL, REMARK_KINDS, REMARK_LABEL, REPLY_LABEL, REPLY_SUGGESTION, type FollowUpStep, mailTable } from "@sampbidx/core";
@@ -131,7 +132,7 @@ export class FollowUpsController {
     const bids = await this.prisma.bid.findMany({
       where: await bidWhere(this.prisma, u, {
         archivedAt: null, ...(f.bidIds?.length ? { id: { in: f.bidIds } } : {}), ...(f.clientIds?.length ? { clientId: { in: f.clientIds } } : {}), ...(f.category?.length ? { category: { in: f.category } } : {}),
-        ...(f.ownerIds?.length ? { ownerId: { in: f.ownerIds } } : {}), ...(f.workspaceIds?.length ? { workspaceId: { in: f.workspaceIds } } : {}), ...(f.industry ? { industry: f.industry } : {}),
+        ...(f.ownerIds?.length ? { ownerId: { in: f.ownerIds } } : {}), ...(f.workspaceIds?.length ? { workspaceId: { in: f.workspaceIds } } : {}), ...(f.industry ? { AND: [{ OR: hasIndustry([f.industry]) }] } : {}),
         ...(f.clientGroup ? { client: { clientGroup: f.clientGroup } } : {}), ...(f.country ? { countries: { some: { country: f.country } } } : {}),
       }),
       include: { client: { select: { id: true, name: true, contacts: { select: { email: true, isPrimary: true, defaultTo: true } } } }, history: { where: { to: "quotation_sent" }, orderBy: { at: "desc" }, take: 1 } },

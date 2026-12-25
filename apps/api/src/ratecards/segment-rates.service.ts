@@ -1,21 +1,41 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import Decimal from "decimal.js";
-import { bandLabel, countryByCode, findSegment, fxConvert, parseCsv, parseRateHtml, parseTableSheets, priceSegment, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
+import { bandLabel, countryByCode, findSegment, fxConvert, htmlTables, parseCsv, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
 import { wordTables } from "./word-tables";
 import { RateCardService, type ActiveCard } from "./ratecards.service";
 
-export interface RateRow { country: string; segment?: string | null; loi?: number | null; ir?: number | null; qty?: number | null; audience?: string | null; component?: string | null }
+export type RateRow = Partial<Omit<PriceQuery, "country">> & { country: string };
 export interface RateHit { rate: string; currency: string; source: string; estimated: boolean; explanation: string; scope: string; cardRate: string; cardCurrency: string }
 
+type Found = Omit<RateHit, "cardRate" | "cardCurrency"> & { feasibility: [number, number] | null };
 /** Finds the price of each country of a bid on the segment-wise cards, and reads and writes their files. */
 @Injectable()
 export class SegmentRatesService {
   constructor(private cards: RateCardService, private fx: FxService) {}
 
-  /** The best rate for one row. A segment is priced from its own table; cards without that segment only count with their ordinary slabs. */
-  hit(cards: ActiveCard[], r: RateRow, mode: PricingMode = "hybrid") {
+  /**
+   * The best rate for one row. Cards of its own service come first; what is sold per complete can also use the general survey card.
+   * A card of another service never counts, because its price is for something else.
+   */
+  hit(cards: ActiveCard[], r: RateRow, mode: PricingMode = "hybrid"): Found | null { const x = this.find(cards, r, mode); return x && "rate" in x ? x : null; }
+
+  private find(cards: ActiveCard[], r: RateRow, mode: PricingMode): Found | { missing: string[] } | null {
+    const own = r.service ? cards.filter((c) => c.service === r.service) : []; let missing: { missing: string[] } | null = null;
+    if (own.length) {
+      const seg = own.filter((c) => c.segments.length); const found = seg.length ? this.survey(seg, r, mode) : null; if (found) return found;
+      const lists = own.filter((c) => c.lines.length);
+      const p = lists.length ? priceService(lists, { key: r.country, country: r.country, segment: r.segment ?? null, loi: r.loi ?? null, ir: r.ir ?? null, qty: r.qty ?? null, audience: r.audience ?? null, component: r.component ?? "quantitative", service: r.service ?? null, band: r.band ?? null, general: r.general !== false }, mode === "strict") : null;
+      if (p && "price" in p) return p.price; missing = p;
+    }
+    const general = cards.filter((c) => !c.service);
+    // Lines marked "qualitative" on a general card were how groups and interviews were priced before there were cards for each service.
+    const old = r.general === false ? general.map((c) => ({ ...c, segments: [], lines: r.component === "qualitative" ? c.lines.filter((l) => l.component?.toLowerCase() === "qualitative") : [] })) : general;
+    return this.survey(old, r, mode) ?? missing;
+  }
+
+  private survey(cards: ActiveCard[], r: RateRow, mode: PricingMode): Found | null {
     const loi = r.loi ?? null, ir = r.ir ?? null;
     const ready = cards.map((c) => { const seg = r.segment && loi !== null && ir !== null ? segmentLines(c, r.segment, r.country) : []; return { ...c, lines: seg.length ? seg : c.lines, seg: !!seg.length }; });
     // The card's own bands decide between two values, so a segment is looked up by band and not by nearest slab.
@@ -34,11 +54,14 @@ export class SegmentRatesService {
     const cards = clientId ? await this.cards.clientCards(tenantId, clientId, bidId) : await this.cards.masterCards(tenantId);
     const table = await this.fx.table(tenantId);
     return rows.map((r) => {
-      const h = this.hit(cards, r);
-      if (!h) return { country: r.country, rate: null, feasibility: null, problem: r.segment && !cards.some((c) => findSegment(c.segments, r.segment as string)) ? "no_segment" : r.segment && (r.loi == null || r.ir == null) ? "incomplete" : "no_rate" };
+      const key = r.key ?? r.country;
+      // The general survey card is only asked for a segment; a card of the service itself needs none.
+      const open = !!r.service && r.general !== false && !r.segment; const f = this.find(open ? cards.filter((c) => c.service) : cards, r, "hybrid"); const h = f && "rate" in f ? f : null;
+      if (!h && (f || r.general === false)) return { key, country: r.country, rate: null, feasibility: null, problem: f && "missing" in f ? `missing:${f.missing.join(",")}` : cards.some((c) => c.service && c.service === r.service) ? "no_rate" : "no_card" };
+      if (!h) return { key, country: r.country, rate: null, feasibility: null, problem: open ? "choose_segment" : r.segment && !cards.some((c) => findSegment(c.segments, r.segment as string)) ? "no_segment" : r.segment && (r.loi == null || r.ir == null) ? "incomplete" : "no_rate" };
       const { feasibility, ...hit } = h;
       const rate = h.currency === currency ? new Decimal(h.rate).toFixed(2) : fxConvert(h.rate, h.currency, currency, table);
-      return { country: r.country, rate: rate === null ? null : ({ ...hit, rate: new Decimal(rate).toFixed(2), currency, cardRate: h.rate, cardCurrency: h.currency } as RateHit), feasibility, problem: rate === null ? `no_exchange_rate:${h.currency}` : null };
+      return { key, country: r.country, rate: rate === null ? null : ({ ...hit, rate: new Decimal(rate).toFixed(2), currency, cardRate: h.rate, cardCurrency: h.currency } as RateHit), feasibility, problem: rate === null ? `no_exchange_rate:${h.currency}` : null };
     });
   }
 
@@ -62,13 +85,31 @@ export class SegmentRatesService {
     if (ext === "docx") return parseTableSheets(await wordTables(buf), target);
     if (ext === "doc" || ext === "xls") throw new BadRequestException(`Old .${ext} files cannot be read. Open the file and save it as .${ext}x, then upload it again.`);
     if (ext !== "xlsx") throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx) or CSV");
+    return parseTableSheets(await this.workbook(buf), target);
+  }
+
+  /** The price list of a service, from the first table of the file that has prices. */
+  async readList(name: string, dataBase64: string, service: string): Promise<ListParse> {
+    const buf = Buffer.from(dataBase64, "base64"); const ext = name.toLowerCase().split(".").pop(); let sheets: TableSheet[];
+    if (ext === "html" || ext === "htm") sheets = htmlTables(buf.toString("utf8"));
+    else if (ext === "csv" || ext === "txt") { const t = buf.toString("utf8").replace(/^\ufeff/, ""); const first = t.split("\n")[0]; const semi = first.split(";").length > first.split(",").length; sheets = [{ name, rows: semi ? t.split(/\r?\n/).map((r) => r.split(";").map((c) => c.trim().replace(/^"(.*)"$/, "$1"))) : parseCsv(t) }]; }
+    else if (ext === "docx") sheets = await wordTables(buf);
+    else if (ext === "doc" || ext === "xls") throw new BadRequestException(`Old .${ext} files cannot be read. Open the file and save it as .${ext}x, then upload it again.`);
+    else if (ext === "xlsx") sheets = await this.workbook(buf);
+    else throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx) or CSV");
+    const read = sheets.map((x) => parseServiceList(x.rows, service)); const good = read.filter((x) => x.lines.length);
+    if (!good.length) return read[0] ?? { lines: [], errors: [{ row: 1, message: "No table was found in this file" }], ignored: [] };
+    return { lines: good.flatMap((x, i) => x.lines.map((l) => ({ ...l, id: `${i}-${l.id}` }))).slice(0, 5000), errors: good.flatMap((x) => x.errors), ignored: [...new Set(good.flatMap((x) => x.ignored))] };
+  }
+
+  private async workbook(buf: Buffer): Promise<TableSheet[]> {
     const wb = new ExcelJS.Workbook();
     try { await wb.xlsx.load(buf as unknown as ArrayBuffer); } catch { throw new BadRequestException("This Excel file could not be opened. Save it as .xlsx and try again."); }
-    return parseTableSheets(wb.worksheets.map((ws): TableSheet => {
+    return wb.worksheets.map((ws): TableSheet => {
       const rows: string[][] = [];
       ws.eachRow({ includeEmpty: true }, (row) => { const c: string[] = []; for (let i = 1; i <= Math.min(row.cellCount, 80); i++) { const v = row.getCell(i).value; c.push(v == null ? "" : typeof v === "object" ? String((v as { result?: unknown }).result ?? (v as { text?: unknown }).text ?? ((v as { richText?: { text: string }[] }).richText ?? []).map((x) => x.text).join("")) : String(v)); } rows.push(c); });
       return { name: ws.name, rows };
-    }), target);
+    });
   }
 
   /** The upload format, filled with the card's prices. Segments with other bands get their own sheet. */

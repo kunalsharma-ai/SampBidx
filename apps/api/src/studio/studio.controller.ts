@@ -1,6 +1,6 @@
 import { OwnershipService } from "../ops/ownership.guard";
 import { Body, Controller, Get, NotFoundException, Param, Put } from "@nestjs/common";
-import { countryByCode, feasibility } from "@sampbidx/core";
+import { formatPeople, specParts, countryByCode, feasibility } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -25,7 +25,7 @@ export class StudioController {
     const integrations = await this.prisma.integrationConnection.findMany({ where: { tenantId: bid.tenantId }, select: { provider: true, status: true } });
     const rows = bid.countries.map((c) => {
       const inp = inputs.find((i) => i.country === c.country);
-      const required = Number((c.values as { sampleSize?: number }).sampleSize) || 0;
+      const required = specParts(c.country, c.values as Record<string, unknown>, bid.category).reduce((a, p) => a + (formatPeople(p.values, p.part) ?? 0), 0);
       const vs = invites.flatMap((i) => ((i.quotes[0]?.lines ?? []) as { country: string; feasible?: number }[]).filter((l) => l.country === c.country && Number(l.feasible) > 0).map((l) => ({ name: vendors.get(i.vendorId) ?? "Vendor", feasible: Number(l.feasible) })));
       return { ...feasibility({ country: c.country, required, internal: inp?.internal ?? 0, vendors: vs, overlapPct: inp?.overlapPct ?? 30 }), countryName: countryByCode(c.country)?.name ?? c.country, overlapPct: inp?.overlapPct ?? 30, notes: inp?.notes ?? "", vendors: vs };
     });

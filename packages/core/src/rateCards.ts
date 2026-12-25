@@ -15,6 +15,8 @@ export interface RateLine {
   rate: string; unit?: string; note?: string;
   /** Audience segment on segment-wise cards, "Panel / Segment" */
   segment?: string | null;
+  /** Number that can be delivered at this price, on the price list of a service */
+  feasibility?: number | null;
 }
 export interface RateQuery { country: string; region?: string | null; audience?: string | null; component?: string | null; loi?: number | null; ir?: number | null; qty?: number | null }
 export interface RateMatch { line: RateLine; rate: string; exact: boolean; estimated: boolean; method: MissingRateRule; explanation: string }

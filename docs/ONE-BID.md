@@ -36,8 +36,32 @@
 ## Quotation PDFs, e-mails and ready-made texts
 - Eleven PDF designs (`PDF_THEMES` in `packages/core/src/documents.ts`, drawn in `apps/api/src/documents/pdf.ts`). Everything except the logos is vector drawing with embedded font subsets, so a PDF stays around 50 KB.
 - Header: the organisation's logo on the left, the client's on the right. Without a logo the name is printed. Logos are uploaded under **System > Branding**, on the client, or right where the PDF is made. The browser shrinks them; the API takes PNG or JPEG up to 300 KB. A logo that is only a web address is shown in e-mails but not printed: the server never loads pictures from other addresses.
+- The grand total is also written in English words (`amountInWords`): under the total in the PDF, in quotation and follow-up e-mails, on the quotation and in the client portal. INR, PKR, BDT, NPR and LKR use lakh and crore. Own templates can use `{{grand_total_words}}`.
 - The footer prints the company details from **Branding**. The default design is set there too; each quotation can use another one.
 - Quotation e-mails show the approved price table and both logos. *Show the price table in the e-mail* can be switched off. Small logos travel inside the message.
 - `packages/core/src/mailTexts.ts` holds the ready-made sentences and follow-up messages. They are fixed texts and can be edited before sending.
 - Follow-up steps can show the price table and attach the PDF (`prices`, `attachPdf`, `visual`). Both are left out when the sender may not see prices or the quotation is no longer the approved one. Follow-ups that were started earlier stay plain until somebody switches the table on.
 - The pictures in `apps/web/public/pdf-designs` show a sample quotation with invented figures. Make them again when a design changes.
+
+## The bid follows the service
+
+The service or methodology of a bid decides what the form asks and what the client reads. `packages/core/src/bidFormats.ts` is the only place that describes the services; the form, the price lines, the PDF, the e-mails, the client portal and the vendor request read it from there.
+
+| Service | Counted in | Fields of its own |
+| --- | --- | --- |
+| Online, telephone, face-to-face and paper surveys, sample only | completes | segment, LOI, IR |
+| Focus group (FGD) | groups | people per group, duration, setting, recruitment, incentive, deliverables |
+| In-depth interview (IDI) | interviews | duration, setting, recruitment, incentive, deliverables |
+| Online community, diary study | participants | days, tasks per person |
+| Ethnography, mystery shopping | visits | duration or cities |
+| Transcription, translation, reporting and other services | hours, words or units | language, deliverables |
+
+A methodology added in Master Data that nobody foresaw gets the general format of the study type. Changing the service removes figures that are counted differently, so 300 completes never become 300 groups. "Use the text for this service" on the Quotation tab writes a scope and a methodology text, which can be edited.
+
+## Target groups
+
+A bid can hold several target groups. Each has a name, industry, service, countries, sample, feasibility and price of its own. The first group stays in the values of the country; the others are under `values.groups.g2`, `g3` and so on, and `values.off` marks a country that is only in the later groups. Price lines carry the group. A bid with one group looks and works as before. A study with both quantitative and qualitative work starts with one group for each.
+
+## A rate card for every service
+
+Pricing > Rate cards shows every service with its card, an upload button and an Excel template. Surveys share the segment-wise card unless a survey has a card of its own. All other services have a price list with one price per row (country, audience, range of duration and quantity, price, feasibility). The newest approved card of the service prices the bid. Without a card, or when no row fits, price and feasibility are entered by hand on the bid; a price of another service is never used.

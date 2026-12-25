@@ -3,16 +3,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertTriangle, Archive, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
-import { SCOPE_LABEL, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { MarketsPanel, SegmentsPanel, UploadCardModal } from "./ratecards/Segments";
+import { isSurveyService, ReplaceList, ServicePanel, useServiceList, type Service } from "./ratecards/Services";
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 
 type Kind = "CLIENT" | "VENDOR";
-type Row = { id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
+type Row = { service: string | null; id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
 type Card = {
+  service: string | null;
   id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; companyId: string | null; company: { id: string; name: string; code: string } | null; bidId: string | null; currency: string; version: number; status: string;
   validFrom: string | null; validTo: string | null; minimumCharge: string | null; terms: string | null; lines: RateLine[]; segments: RateSegment[]; markets: RateMarket[]; missingRule: string; syncMode: string; versions: { version: number; lines: RateLine[]; segments?: RateSegment[]; approvedAt: string; note: string | null }[];
   assignments: { id: string; clientId: string | null; clientGroup: string | null; client: { name: string; code: string } | null; overrides: Record<string, string> }[]; conflicts: { a: string; b: string; reason: string }[];
@@ -20,11 +22,13 @@ type Card = {
 };
 const STATUS_TONE: Record<string, "neutral" | "info" | "ok" | "warn" | "bad"> = { DRAFT: "neutral", PENDING: "info", APPROVED: "ok", EXPIRED: "warn" };
 const RULES: Record<string, string> = { exact: "Exact match only", nearest: "Nearest slab (marked estimated)", round_up: "Round up to next slab", round_down: "Round down to previous slab", interpolate: "Interpolate between slabs", manual: "Ask for a manual rate" };
-const COLS: { k: keyof RateLine; label: string; w: string; num?: boolean }[] = [
+type RateCol = { k: keyof RateLine; label: string; w: string; num?: boolean };
+const GENERAL_COLS: RateCol[] = [
   { k: "country", label: "Country", w: "w-16" }, { k: "audience", label: "Audience", w: "w-32" }, { k: "component", label: "Component", w: "w-28" },
   { k: "loiMin", label: "LOI from", w: "w-16", num: true }, { k: "loiMax", label: "LOI to", w: "w-16", num: true }, { k: "irMin", label: "IR from", w: "w-16", num: true }, { k: "irMax", label: "IR to", w: "w-16", num: true },
   { k: "minQty", label: "Qty from", w: "w-16", num: true }, { k: "maxQty", label: "Qty to", w: "w-16", num: true }, { k: "rate", label: "Rate", w: "w-20" },
 ];
+const serviceName = (list: Service[], key: string | null) => (key ? list.find((x) => x.key === key)?.name ?? formatByKey(key)?.name ?? key.replace(/^own:/, "").replace(/^./, (c) => c.toUpperCase()) : "All surveys");
 const human = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
 
 export function RateCardList({ base }: { base: string }) {
@@ -36,29 +40,30 @@ export function RateCardList({ base }: { base: string }) {
   const { data, isLoading, error } = useApi<Row[]>(`/rate-cards?kind=${kind}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const canEdit = canUse(me, "rate_cards", "edit");
+  const [uploading, setUploading] = useState<{ service: Service | null } | null>(null);
+  const canEdit = canUse(me, "rate_cards", "edit"); const services = useServiceList();
   return (
     <div className="space-y-5">
-      <PageHeader title="Rate cards" subtitle="Prices for every segment. Approved cards price your bids; edits need approval."
-        actions={canEdit && <><Button variant="ghost" onClick={() => setImporting(true)}>Import a price list</Button><Button variant="outline" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New rate card</Button><Button variant="primary" icon={<Upload className="size-4" />} onClick={() => setUploading(true)}>Upload rate card</Button></>} />
+      <PageHeader title="Rate cards" subtitle="Prices for every service. Approved cards price your bids; edits need approval."
+        actions={canEdit && <><Button variant="ghost" onClick={() => setImporting(true)}>Import a price list</Button><Button variant="outline" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New rate card</Button><Button variant="primary" icon={<Upload className="size-4" />} onClick={() => setUploading({ service: null })}>Upload rate card</Button></>} />
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={kind} onChange={setKind} tabs={[...(sellOk ? [{ key: "CLIENT" as Kind, label: "Client rate cards" }] : []), ...(vendorOk ? [{ key: "VENDOR" as Kind, label: "Vendor rate cards" }] : [])]} />
         <Input className="ms-auto w-64" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {isLoading && <Skeleton className="h-40" />}
       {error && <Empty title="Not available" text={errorText(error)} />}
-      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Upload your segment-wise rate card as HTML, Word, Excel or CSV, or build one here. Bids use its prices once it is approved." action={canEdit && <Button icon={<Upload className="size-4" />} onClick={() => setUploading(true)}>Upload rate card</Button>} />}
+      {data && !q && <ServicePanel cards={data} base={base} canEdit={canEdit} onUpload={(service) => setUploading({ service })} />}
+      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Upload a rate card for a service above as HTML, Word, Excel or CSV, or build one here. Bids use its prices once it is approved." action={canEdit && <Button icon={<Upload className="size-4" />} onClick={() => setUploading({ service: null })}>Upload rate card</Button>} />}
       {!!data?.length && (
-        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Name</th><th>Applies to</th><th>Rates</th><th>Valid</th><th>Version</th><th>Status</th></tr></thead>
+        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Name</th><th>Service</th><th>Applies to</th><th>Rates</th><th>Valid</th><th>Version</th><th>Status</th></tr></thead>
           <tbody>{data.map((r) => (
-            <tr key={r.id}><td><Link className="font-semibold text-(--accent) hover:underline" href={`${base}/rate-cards/${r.id}`}>{r.name}</Link><div className="text-xs muted">{SCOPE_LABEL[r.scope]}</div></td>
+            <tr key={r.id}><td><Link className="font-semibold text-(--accent) hover:underline" href={`${base}/rate-cards/${r.id}`}>{r.name}</Link><div className="text-xs muted">{SCOPE_LABEL[r.scope]}</div></td><td>{serviceName(services, r.service)}</td>
               <td>{r.company ?? (r.assigned ? `${r.assigned} assignment(s)` : "—")}</td><td>{r.segmentCount > 0 ? <><b>{r.segmentCount}</b> segments{r.marketCount > 0 && <>, <b>{r.marketCount}</b> countries</>}<div className="max-w-72 truncate text-xs muted" data-no-translate>{r.panels.join(", ")}</div>{r.lineCount > 0 && <div className="text-xs muted">{r.lineCount} more rates</div>}</> : r.lineCount} {r.conflicts > 0 && <Badge tone="warn">{r.conflicts} conflicts</Badge>}</td>
               <td className="text-xs">{r.validFrom || r.validTo ? `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` : "Open-ended"}</td><td>v{r.version}</td><td><Badge tone={STATUS_TONE[r.status]}>{human(r.status)}</Badge></td></tr>
           ))}</tbody></table></div>
       )}
       {creating && <CardModal kind={kind} base={base} onClose={() => setCreating(false)} />}
-      {uploading && <UploadCardModal kind={kind} base={base} onClose={() => setUploading(false)} />}
+      {uploading && <UploadCardModal kind={kind} base={base} service={uploading.service} onClose={() => setUploading(null)} />}
       {importing && <ImportModal kind={kind} base={base} onClose={() => setImporting(false)} />}
     </div>
   );
@@ -72,16 +77,17 @@ function CompanyPicker({ kind, value, onChange }: { kind: "clients" | "vendors";
 function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: string; onClose: () => void; lines?: RateLine[] }) {
   const router = useRouter();
   const toast = useToast();
-  const [f, setF] = useState({ name: "", scope: kind === "VENDOR" ? "INDIVIDUAL" : "INDIVIDUAL", companyId: "", currency: "USD", missingRule: "nearest", validFrom: "", validTo: "" });
-  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ service: "", name: "", scope: "INDIVIDUAL", companyId: "", currency: "USD", missingRule: "nearest", validFrom: "", validTo: "" });
+  const [busy, setBusy] = useState(false); const services = useServiceList();
   return (
     <Modal open onClose={onClose} title={kind === "CLIENT" ? "New client rate card" : "New vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={async () => {
       setBusy(true);
-      try { const c = await post<{ id: string }>("/rate-cards", { kind, ...f, companyId: f.companyId || null, validFrom: f.validFrom || null, validTo: f.validTo || null, lines }); router.push(`${base}/rate-cards/${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+      try { const c = await post<{ id: string }>("/rate-cards", { kind, ...f, service: f.service || null, companyId: f.companyId || null, validFrom: f.validFrom || null, validTo: f.validTo || null, lines }); router.push(`${base}/rate-cards/${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
       setBusy(false);
     }}>Create</Button></>}>
       <div className="space-y-3">
         <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={kind === "CLIENT" ? "e.g. Standard panel rates 2027" : "e.g. Vendor B2C rates"} /></Field>
+        <Field label="Service"><Select value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })}><option value="">All surveys (price per complete)</option>{services.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</Select></Field>
         {kind === "CLIENT" && <Field label="Type"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["INDIVIDUAL", "SHARED", "GROUP", "MASTER"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field>}
         {(kind === "VENDOR" || f.scope === "INDIVIDUAL") && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><CompanyPicker kind={kind === "VENDOR" ? "vendors" : "clients"} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
         <div className="grid grid-cols-3 gap-3"><Field label="Currency"><Input maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
@@ -109,7 +115,7 @@ function ImportModal({ kind, base, onClose }: { kind: Kind; base: string; onClos
         {res && <>
           <div className="flex gap-3 text-sm"><Badge tone="ok">{res.lines.length} valid</Badge>{res.errors.length > 0 && <Badge tone="bad">{res.errors.length} rows need fixing</Badge>}<span className="muted">{res.source.file}{res.source.sheet ? ` · sheet ${res.source.sheet}` : ""}</span></div>
           {res.errors.length > 0 && <div className="max-h-32 overflow-auto rounded-lg border p-2 text-xs">{res.errors.map((e, i) => <div key={i}>Row {e.row}: {e.message}</div>)}</div>}
-          <div className="max-h-64 overflow-auto rounded-lg border"><table className="tbl text-xs"><thead><tr>{COLS.map((c) => <th key={c.k}>{c.label}</th>)}</tr></thead><tbody>{res.lines.slice(0, 200).map((l) => <tr key={l.id}>{COLS.map((c) => <td key={c.k}>{String(l[c.k] ?? "")}</td>)}</tr>)}</tbody></table></div>
+          <div className="max-h-64 overflow-auto rounded-lg border"><table className="tbl text-xs"><thead><tr>{GENERAL_COLS.map((c) => <th key={c.k}>{c.label}</th>)}</tr></thead><tbody>{res.lines.slice(0, 200).map((l) => <tr key={l.id}>{GENERAL_COLS.map((c) => <td key={c.k}>{String(l[c.k] ?? "")}</td>)}</tr>)}</tbody></table></div>
         </>}
       </div>
     </Modal>
@@ -122,20 +128,23 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
   const { data: c, mutate } = useApi<Card>(`/rate-cards/${id}`);
   const [chosen, setTab] = useState<"segments" | "markets" | "rates" | "assign" | "versions" | "terms" | null>(null);
   const [lines, setLines] = useState<RateLine[] | null>(null);
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(""); const services = useServiceList(); const [again, setAgain] = useState(false);
   if (!c) return <Skeleton className="h-96" />;
-  const tab = chosen ?? (c.lines.length && !c.segments.length ? "rates" : "segments");
+  const survey = isSurveyService(c.service); const tab = chosen ?? (!survey || (c.lines.length && !c.segments.length) ? "rates" : "segments");
+  const COLS: RateCol[] = c.service ? listColumns(c.service).map((x) => ({ ...x, w: x.k === "note" || x.k === "audience" ? "w-40" : "w-24" })) : GENERAL_COLS;
   const rows = lines ?? c.lines;
   const dirty = lines !== null;
   const conflictIds = new Set(c.conflicts.flatMap((x) => [x.a, x.b]));
   const set = (i: number, k: keyof RateLine, v: string) => setLines(rows.map((l, j) => (j === i ? { ...l, [k]: COLS.find((x) => x.k === k)?.num ? (v === "" ? null : Number(v)) : v } : l)));
+  // Countries may be typed by name; prices are found by code.
+  const named = (l: RateLine): RateLine => { const t = (l.country ?? "").trim(); if (!t || /^(all|all countries)$/i.test(t)) return { ...l, country: null }; const code = countryCode(t); if (!code) throw new Error(`Unknown country "${t}"`); return { ...l, country: code }; };
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast({ tone: "ok", text: ok }); setLines(null); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
   const approve = () => act("approve", () => post(`/rate-cards/${id}/approve`, { acknowledgeConflicts: c.conflicts.length > 0 && window.confirm(`${c.conflicts.length} conflicting slabs. Approve anyway?`) }), "Approved");
   return (
     <div className="space-y-5">
       <Link href={`${base}/rate-cards`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Rate cards</Link>
       <PageHeader title={<>{c.name} <Badge tone={STATUS_TONE[c.status]}>{human(c.status)}</Badge> <span className="text-base font-normal muted">v{c.version}</span></>}
-        subtitle={<>{c.kind === "CLIENT" ? "Selling rates" : "Purchase rates"} · {SCOPE_LABEL[c.scope]}{c.company ? ` · ${c.company.name}` : ""} · {c.currency} · {RULES[c.missingRule]}</>}
+        subtitle={<>{serviceName(services, c.service)} · {c.kind === "CLIENT" ? "Selling rates" : "Purchase rates"} · {SCOPE_LABEL[c.scope]}{c.company ? ` · ${c.company.name}` : ""} · {c.currency} · {RULES[c.missingRule]}</>}
         actions={<>
           <a href={`/api/rate-cards/${id}/${c.segments.length ? "segments" : "export"}.xlsx`} download><Button variant="ghost" icon={<Download className="size-4" />}>Excel</Button></a>
           {c.canEdit && <Button variant="ghost" icon={<Copy className="size-4" />} onClick={() => act("dup", async () => { const d = await post<{ id: string }>(`/rate-cards/${id}/duplicate`); router.push(`${base}/rate-cards/${d.id}`); }, "Duplicated")}>Duplicate</Button>}
@@ -146,7 +155,7 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
         </>} />
       {c.status === "DRAFT" && !dirty && (c.versions.length > 0 || c.canApprove) && <div className="card flex flex-wrap items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" /><span className="min-w-0 flex-1">{c.versions.length > 0 ? <>Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</> : "Bids use this card once it is approved."}</span>{c.canApprove && (c.segments.length > 0 || c.lines.length > 0) && <Button size="sm" loading={busy === "approve"} onClick={approve}>Approve and use in bids</Button>}</div>}
       {c.conflicts.length > 0 && <div className="card flex items-start gap-2 border-amber-500/40 p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 text-amber-600" /><div><b>{c.conflicts.length} conflicting or duplicate slabs</b>{c.conflicts.slice(0, 5).map((x, i) => <div key={i} className="muted">{x.reason}</div>)}</div></div>}
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: "segments", label: `Segments (${c.segments.length})` }, { key: "markets", label: `Countries (${c.markets.length})` }, { key: "rates", label: `Other rates (${rows.length})` }, ...(c.kind === "CLIENT" && ["SHARED", "GROUP"].includes(c.scope) ? [{ key: "assign" as const, label: `Assigned clients (${c.assignments.length})` }] : []), { key: "versions", label: `Versions (${c.versions.length})` }, { key: "terms", label: "Terms and validity" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[...(survey ? [{ key: "segments" as const, label: `Segments (${c.segments.length})` }, { key: "markets" as const, label: `Countries (${c.markets.length})` }] : []), { key: "rates", label: `${survey ? "Other rates" : "Price list"} (${rows.length})` }, ...(c.kind === "CLIENT" && ["SHARED", "GROUP"].includes(c.scope) ? [{ key: "assign" as const, label: `Assigned clients (${c.assignments.length})` }] : []), { key: "versions", label: `Versions (${c.versions.length})` }, { key: "terms", label: "Terms and validity" }]} />
       {tab === "segments" && <SegmentsPanel c={c} onSaved={() => void mutate()} />}
       {tab === "markets" && <MarketsPanel c={c} onSaved={() => void mutate()} />}
       {tab === "rates" && (
@@ -157,11 +166,12 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
                 <td>{c.canEdit && <button aria-label="Remove rate" className="muted hover:text-red-600" onClick={() => setLines(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>}</td></tr>
             ))}</tbody></table></div>
           {c.canEdit && <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3">
-            <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setLines([...rows, { id: `r${Date.now()}`, country: "", rate: "0" }])}>Add rate</Button>
-            <div className="flex items-center gap-2">{dirty && <span className="text-xs muted">{c.status === "APPROVED" ? "Saving creates a new draft version." : "Unsaved changes"}</span>}<Button size="sm" variant="ghost" disabled={!dirty} onClick={() => setLines(null)}>Discard</Button><Button size="sm" variant="primary" disabled={!dirty} loading={busy === "save"} onClick={() => act("save", () => put(`/rate-cards/${id}`, { lines: rows }), "Saved")}>Save rates</Button></div>
+            <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setLines([...rows, { id: `r${Date.now()}`, country: "", rate: "0" }])}>Add rate</Button>{c.service && !survey && <Button size="sm" variant="ghost" className="me-auto" icon={<Upload className="size-3.5" />} onClick={() => setAgain(true)}>Upload a new price list</Button>}
+            <div className="flex items-center gap-2">{dirty && <span className="text-xs muted">{c.status === "APPROVED" ? "Saving creates a new draft version." : "Unsaved changes"}</span>}<Button size="sm" variant="ghost" disabled={!dirty} onClick={() => setLines(null)}>Discard</Button><Button size="sm" variant="primary" disabled={!dirty} loading={busy === "save"} onClick={() => act("save", () => put(`/rate-cards/${id}`, { lines: rows.map(named) }), "Saved")}>Save rates</Button></div>
           </div>}
         </div>
       )}
+      {again && c.service && <ReplaceList c={{ id: c.id, kind: c.kind, service: c.service, name: c.name }} onClose={() => setAgain(false)} onDone={() => { setAgain(false); setLines(null); void mutate(); }} />}
       {tab === "assign" && <AssignPanel c={c} onChange={mutate} />}
       {tab === "versions" && (
         <div className="card p-4">{!c.versions.length && <div className="text-sm muted">No approved versions yet.</div>}
@@ -216,17 +226,17 @@ function AssignPanel({ c, onChange }: { c: Card; onChange: () => void }) {
 }
 
 /** "Fill from rate cards" for bid pricing: shows the suggestion per country with its source before applying. */
-export function RateSuggestModal({ bidId, onClose, onApply }: { bidId: string; onClose: () => void; onApply: (rows: { country: string; selling: string | null; cost: string | null }[]) => void }) {
+export function RateSuggestModal({ bidId, onClose, onApply }: { bidId: string; onClose: () => void; onApply: (rows: { country: string; group?: string | null; selling: string | null; cost: string | null }[]) => void }) {
   const [mode, setMode] = useState("");
-  const { data, isLoading } = useApi<{ mode: string; currency: string; clientCards: { name: string; scope: string; version: number }[]; countries: { country: string; sampleSize: number; selling: { rate: string; currency: string; source: string; estimated: boolean; explanation: string } | null; cost: { rate: string; currency: string; vendor: string; estimated: boolean; explanation: string } | null }[] }>(`/rate-cards/suggest/${bidId}${mode ? `?mode=${mode}` : ""}`);
+  const { data, isLoading } = useApi<{ mode: string; currency: string; clientCards: { name: string; scope: string; version: number }[]; countries: { country: string; group: string | null; groupName: string | null; unit: string; sampleSize: number; selling: { rate: string; currency: string; source: string; estimated: boolean; explanation: string } | null; cost: { rate: string; currency: string; vendor: string; estimated: boolean; explanation: string } | null }[] }>(`/rate-cards/suggest/${bidId}${mode ? `?mode=${mode}` : ""}`);
   return (
-    <Modal open onClose={onClose} wide title="Fill from rate cards" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!data} onClick={() => data && onApply(data.countries.map((c) => ({ country: c.country, selling: c.selling && c.selling.currency === data.currency ? c.selling.rate : null, cost: c.cost && c.cost.currency === data.currency ? c.cost.rate : null })))}>Apply to price lines</Button></>}>
+    <Modal open onClose={onClose} wide title="Fill from rate cards" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!data} onClick={() => data && onApply(data.countries.map((c) => ({ country: c.country, group: c.group, selling: c.selling && c.selling.currency === data.currency ? c.selling.rate : null, cost: c.cost && c.cost.currency === data.currency ? c.cost.rate : null })))}>Apply to price lines</Button></>}>
       {isLoading && <Skeleton className="h-40" />}
       {data && <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-3"><span>Pricing mode</span><Select className="w-56" value={mode || data.mode} onChange={(e) => setMode(e.target.value)}><option value="strict">Strict: approved card rates only</option><option value="hybrid">Hybrid: cards first, estimates marked</option><option value="judgment">Judgment: suggestions only</option></Select><span className="muted">{data.clientCards.length ? `Using ${data.clientCards.map((c) => `${c.name} v${c.version}`).join(", ")}` : "No approved client rate card applies to this client."}</span></div>
         <table className="tbl"><thead><tr><th>Country</th><th>Sample</th><th>Selling rate</th><th>Best vendor cost</th></tr></thead>
           <tbody>{data.countries.map((c) => (
-            <tr key={c.country}><td>{c.country}</td><td>{c.sampleSize}</td>
+            <tr key={`${c.country}${c.group ?? ""}`}><td>{c.country}{c.groupName && <div className="text-xs muted" data-no-translate>{c.groupName}</div>}</td><td>{c.sampleSize}{c.unit !== "completes" && <span className="muted"> {c.unit}</span>}</td>
               <td>{c.selling ? <><b>{c.selling.rate} {c.selling.currency}</b> {c.selling.estimated && <Badge tone="warn">Estimated</Badge>}<div className="text-xs muted">{c.selling.explanation}</div></> : <span className="muted">No rate</span>}</td>
               <td>{c.cost ? <><b>{c.cost.rate} {c.cost.currency}</b> · {c.cost.vendor} {c.cost.estimated && <Badge tone="warn">Estimated</Badge>}<div className="text-xs muted">{c.cost.explanation}</div></> : <span className="muted">—</span>}</td></tr>
           ))}</tbody></table>

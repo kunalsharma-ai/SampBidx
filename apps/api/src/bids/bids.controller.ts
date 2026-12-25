@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
+import { type LineInput, industryList, formatFor, formatOf, formatQuantity, specParts, type SpecPart, amountInWords, allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
 import { Prisma, type Bid, type Rfq } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -27,7 +27,7 @@ const money = z.union([z.string(), z.number()]).transform(String).refine((v) => 
 const lineSchema = z.object({
   id: z.string().max(60).optional(),
   label: z.string().trim().min(1).max(200),
-  component: z.enum(["quantitative", "qualitative", "other"]).optional(),
+  component: z.enum(["quantitative", "qualitative", "other"]).optional(), group: z.string().regex(/^g\d{1,3}$/).optional(),
   country: z.string().length(2).toUpperCase().optional(),
   quantity: money,
   unitCost: money.nullable().optional(),
@@ -46,7 +46,9 @@ const pricingSchema = z.object({
   advance: z.object({ type: z.enum(["percent", "fixed"]), value: money }).nullable().optional(),
 });
 /** Prices entered on the country list, in the currency of the bid. Null goes back to the rate card. */
-const ownPrices = z.record(z.string().length(2), z.string().regex(/^\d+(\.\d+)?$/, "Enter a price as a number").nullable()).default({});
+const ownPrices = z.record(z.string().regex(/^[A-Z]{2}(:g\d{1,3})?$/), z.string().regex(/^\d+(\.\d+)?$/, "Enter a price as a number").nullable()).default({});
+/** The industries of a bid with those of its target groups added, so that lists and filters find it under each one. */
+const withIndustries = (own: string | null | undefined, specs: { country: string; values: Record<string, unknown> }[]) => industryList([...industryList(own), ...specs.flatMap((s) => specParts(s.country, s.values, "quantitative").flatMap((p) => industryList(p.values.industry)))].join(", ")).join(", ").slice(0, 400);
 const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase(), values: z.record(z.string(), z.unknown()).default({}), overridden: z.array(z.string()).default([]), locked: z.boolean().default(false) });
 
 @Controller("bids")
@@ -146,7 +148,7 @@ export class BidsController {
       title: z.string().trim().min(3, "Give the bid a title").max(200),
       clientId: z.string().uuid("Choose a client"),
       category: z.enum(Object.keys(BID_CATEGORIES) as [keyof typeof BID_CATEGORIES]),
-      industry: z.string().trim().max(80).optional(),
+      industry: z.string().trim().max(400).optional(),
       rfqId: z.string().uuid().optional(),
       currency: z.string().length(3).toUpperCase().optional(),
       countries: z.array(z.string().length(2).toUpperCase()).max(250).default([]),
@@ -159,7 +161,7 @@ export class BidsController {
       specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
     }), body);
     this.mayPrice(u, b.prices);
-    if (b.specs) b.countries = b.specs.map((s) => s.country);
+    if (b.specs) { b.countries = b.specs.map((s) => s.country); b.industry = withIndustries(b.industry, b.specs) || undefined; }
     const own = new Map((b.specs ?? []).map((s) => [s.country, s]));
     const tenantId = u.tenantId as string;
     const client = await this.prisma.company.findFirst({ where: { id: b.clientId, tenantId, type: { not: "VENDOR" }, archivedAt: null } });
@@ -247,7 +249,7 @@ export class BidsController {
   @RequireFeature("bids", "edit")
   @Patch(":id")
   async update(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ title: z.string().trim().min(3).max(200).optional(), industry: z.string().max(80).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), validUntil: z.coerce.date().nullable().optional(), masterSpec: z.record(z.string(), z.unknown()).optional() }), body);
+    const b = parse(z.object({ title: z.string().trim().min(3).max(200).optional(), industry: z.string().max(400).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), validUntil: z.coerce.date().nullable().optional(), masterSpec: z.record(z.string(), z.unknown()).optional() }), body);
     const bid = await this.load(u, id);
     this.assertEditable(bid);
     const invalidated = await this.prisma.$transaction(async (tx) => {
@@ -311,6 +313,8 @@ export class BidsController {
     }
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await this.saveSpecs(tx, id, b.countries);
+      const industry = withIndustries(bid.industry, b.countries);
+      if (industry !== (bid.industry ?? "")) { await tx.bid.update({ where: { id }, data: { industry } }); if (bid.rfqId && (await tx.bid.count({ where: { rfqId: bid.rfqId, archivedAt: null } })) === 1) await tx.rfq.update({ where: { id: bid.rfqId }, data: { industry } }); }
       return this.invalidateApproval(tx, u, bid, "Country specifications changed");
     });
     await this.audit.log(u, "bid.countries_saved", { entityType: "bid", entityId: id, details: { countries: b.countries.map((c) => c.country), pricesEntered: Object.keys(b.prices), approvalCancelled: invalidated } });
@@ -372,9 +376,10 @@ export class BidsController {
     if (b.save) {
       if (!result.feasible) throw new BadRequestException({ message: "This allocation is not feasible", issues: result.issues });
       this.assertEditable(bid);
-      const locked = bid.countries.filter((c) => c.locked && (c.values as Record<string, unknown>).sampleSize !== result.allocations[c.country]);
+      const qtyKey = (v: unknown) => formatFor((v as Record<string, unknown>).methodology, bid.category).qty;
+      const locked = bid.countries.filter((c) => c.locked && (c.values as Record<string, unknown>)[qtyKey(c.values)] !== result.allocations[c.country]);
       if (locked.length) throw new ConflictException(`Unlock ${locked.map((c) => c.country).join(", ")} first`);
-      const specs = this.toSpecs(bid.countries).map((s) => ({ ...s, values: { ...s.values, sampleSize: result.allocations[s.country] ?? s.values.sampleSize }, overridden: [...new Set([...s.overridden, "sampleSize"])] }));
+      const specs = this.toSpecs(bid.countries).map((s) => ({ ...s, values: { ...s.values, [qtyKey(s.values)]: result.allocations[s.country] ?? s.values[qtyKey(s.values)] }, overridden: [...new Set([...s.overridden, qtyKey(s.values)])] }));
       await this.prisma.$transaction(async (tx) => {
         await this.saveSpecs(tx, id, specs);
         await this.invalidateApproval(tx, u, bid, "Sample allocation changed");
@@ -430,14 +435,17 @@ export class BidsController {
     const byCountry = new Map(b.costs.map((c) => [c.country.toUpperCase(), c]));
     const lines = [...(prev?.lines ?? [])];
     const touched = new Set<string>();
+    // One vendor price per country: it fits every target group that is counted in the same unit as the request to the vendor.
+    const unit = (p?: SpecPart) => (p ? formatOf(p.values, p.part).unit[0] : null);
+    const sameUnit = (l: LineInput) => { const p = specParts(l.country as string, (bid.countries.find((x) => x.country === l.country)?.values ?? {}) as Record<string, unknown>, bid.category); return !p.length || unit(p.find((x) => x.group === (l.group ?? "")) ?? p[0]) === unit(p[0]); };
     for (let i = 0; i < lines.length; i++) {
-      const c = lines[i].country ? byCountry.get(lines[i].country as string) : undefined;
+      const c = lines[i].country && sameUnit(lines[i]) ? byCountry.get(lines[i].country as string) : undefined;
       if (c) { lines[i] = { ...lines[i], unitCost: c.unitCost, costFromCard: false, ...(lines[i].fromCard ? {} : { rateSource: c.source, estimated: false }) }; touched.add(c.country.toUpperCase()); }
     }
     for (const [country, c] of byCountry) {
       if (touched.has(country)) continue;
       const bc = bid.countries.find((x) => x.country === country);
-      const qty = Number((bc?.values as Record<string, unknown> | undefined)?.sampleSize ?? 0) || 1;
+      const first = specParts(country, (bc?.values ?? {}) as Record<string, unknown>, bid.category)[0]; const qty = (first && formatQuantity(first.values, first.part)) || 1;
       lines.push({ id: `l-${country}-${Date.now()}`, label: `${country} sample`, component: bid.category === "qualitative" ? "qualitative" : bid.category === "other" ? "other" : "quantitative", country, quantity: String(qty), unitCost: c.unitCost, method: "margin", value: String(ts.minMarginPercent ?? 25), rateSource: c.source });
     }
     const input: QuoteInput = { ...(prev ?? (await this.cardPrices.start(bid.tenantId, bid.clientId, bid.currency))), currency: bid.currency, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
@@ -648,8 +656,8 @@ export class BidsController {
     if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("Only the approved, unchanged quotation can be emailed");
     const q = clientFacingQuote(snap.result);
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
-    const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}`;
-    const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}`;
+    const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}<p style="text-align:right"><i>${esc(amountInWords(q.grandTotal, q.currency))}</i></p>`;
+    const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}\nAmount in words: ${amountInWords(q.grandTotal, q.currency)}`;
     const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id });
     await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
     if (!r.ok) {

@@ -5,9 +5,9 @@ import { Badge, Button, Field, Input, Modal, Textarea, Toggle, errorText, useToa
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtMoney } from "@/lib/format";
-import { BID_STATUS_LABELS, awardSummary, countryByCode, isPassed, outcomeKind, reasonList, type AwardLine, type BidStatus } from "@sampbidx/core";
+import { BID_STATUS_LABELS, awardSummary, countryByCode, formatPeople, isPassed, specParts, outcomeKind, reasonList, type AwardLine, type BidStatus } from "@sampbidx/core";
 
-type BidLite = { id: string; currency: string; countries: { country: string; values: Record<string, unknown> }[]; pricingResult: { lines?: { country?: string; lineTotal: string }[]; hidden?: boolean } | null; quotedValue?: string | null };
+type BidLite = { category: string; id: string; currency: string; countries: { country: string; values: Record<string, unknown> }[]; pricingResult: { lines?: { country?: string; lineTotal: string }[]; hidden?: boolean } | null; quotedValue?: string | null };
 type Suggest = { reason: string; label: string; evidence: string };
 type Insights = {
   win: { available: false; reason: string } | { available: true; probability: number; confidence: string; basis: { label: string; decided: number; won: number; rate: number | null }[]; note: string };
@@ -27,9 +27,9 @@ export function OutcomeModal({ bid, to, onClose, onDone }: { bid: BidLite; to: B
   const [busy, setBusy] = useState(false);
   const partial = to === "partially_won";
   const won = kind === "won";
-  const [lines, setLines] = useState<AwardLine[]>(() => bid.countries.filter((c) => !isPassed(c.values.feasibility)).map((c) => {
+  const [lines, setLines] = useState<AwardLine[]>(() => bid.countries.filter((c) => specParts(c.country, c.values, bid.category).some((p) => !isPassed(p.values.feasibility))).map((c) => {
     const total = (bid.pricingResult?.lines ?? []).filter((l) => l.country === c.country).reduce((s, l) => s + Number(l.lineTotal), 0);
-    const sample = Number(c.values.sampleSize) || null;
+    const sample = specParts(c.country, c.values, bid.category).reduce((a, p) => a + (isPassed(p.values.feasibility) ? 0 : formatPeople(p.values, p.part) ?? 0), 0) || null;
     return { scope: c.country, level: "country", quotedSample: sample, awardedSample: partial ? null : sample, quotedValue: total ? total.toFixed(2) : null, awardedValue: partial ? null : total ? total.toFixed(2) : null };
   }));
   const sum = useMemo(() => awardSummary(lines.map((l) => ({ ...l, awardedValue: l.awardedValue || null }))), [lines]);

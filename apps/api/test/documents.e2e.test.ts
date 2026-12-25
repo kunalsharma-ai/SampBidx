@@ -284,6 +284,7 @@ describe("PDF designs, logos and follow-up letters", () => {
     expect(pv.status, JSON.stringify(pv.body)).toBe(201);
     expect(pv.body).toMatchObject({ prices: true, subject: "Any news on Orbit snacks study?" });
     expect(pv.body.html).toContain("3,000.00");
+    expect(pv.body.html).toContain("Fifteen thousand six hundred Dollars");
     expect(pv.body.html.indexOf("Grand total")).toBeLessThan(pv.body.html.indexOf("Kind regards"));
     const off = await mgr.post("/followups/preview").send({ bidId, step: { ...step, prices: false } });
     expect(off.body.prices).toBe(false);

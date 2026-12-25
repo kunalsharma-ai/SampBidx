@@ -14,7 +14,6 @@ const FILES = { body: "Poppins-Regular.ttf", semi: "Poppins-SemiBold.ttf", bold:
 type Weight = "body" | "semi" | "bold";
 const INK = "#1F2937", MUTED = "#6B7280", LINE = "#E5E7EB", WHITE = "#FFFFFF";
 const M = 40, HEAD = 178, SLIM = 58, FOOT = 54;
-const SPEC_LABEL: Record<string, string> = { segment: "Panel / Segment", loi: "LOI (min)", ir: "IR %", sampleSize: "Sample" };
 const group = (v: string) => v.replace(/^(-?\d+)(\.\d+)?$/, (_, a: string, b?: string) => a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ?? ""));
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -118,10 +117,16 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
   };
   const para = (txt?: string) => { const t = txt?.trim(); if (!t) return; font("body", 9.5, t).fillColor(INK).text(t, M, doc.y, { width: W, lineGap: 2 }); move(doc.y + 6); };
   const table = (t: { head: string[]; rows: string[][]; numeric: number[] }) => {
-    const n = t.head.length; const z = n > 7 ? 8 : 8.8;
+    const n = t.head.length; const add = (v: number[]) => v.reduce((a, b) => a + b, 0);
+    const words = (x: string, f: Weight, z: number) => Math.max(...x.split(/\s+/).map((v) => font(f, z, v).widthOfString(v)));
+    // No word is ever broken: a table with many columns gets a smaller type instead.
+    const least = (z: number) => t.head.map((h, i) => Math.max(words(h, "semi", z), ...t.rows.map((r) => words(r[i], "body", z))) + 15);
+    let z = n > 7 ? 8 : 8.8; while (z > 6 && add(least(z)) > W) z -= 0.4;
+    const min = least(z);
     // Columns get room by their longest text, so that figures never wrap.
-    const want = t.head.map((h, i) => { const words = (x: string, f: Weight) => Math.max(...x.split(/\s+/).map((v) => font(f, z, v).widthOfString(v))); return Math.max(h.length < 16 ? font("semi", z, h).widthOfString(h) : words(h, "semi"), ...t.rows.map((r) => (t.numeric.includes(i) ? font("body", z, r[i]).widthOfString(r[i]) : Math.min(Math.max(words(r[i], "body"), font("body", z, r[i]).widthOfString(r[i]) * 0.6), 190)))) + 15; });
-    const sum = want.reduce((a, b) => a + b, 0); const widths = sum > W ? want.map((w) => (w * W) / sum) : want.map((w, i) => (t.numeric.includes(i) ? w + (W - sum) / n / 2 : w));
+    const want = t.head.map((h, i) => Math.max(min[i], (h.length < 16 ? font("semi", z, h).widthOfString(h) : 0) + 15, ...t.rows.map((r) => (t.numeric.includes(i) ? font("body", z, r[i]).widthOfString(r[i]) : Math.min(font("body", z, r[i]).widthOfString(r[i]) * 0.6, 190)) + 15)));
+    const sum = add(want), low = add(min);
+    const widths = sum <= W ? want.map((w, i) => (t.numeric.includes(i) ? w + (W - sum) / n / 2 : w)) : low <= W ? want.map((w, i) => min[i] + ((w - min[i]) * (W - low)) / (sum - low)) : min.map((w) => (w * W) / low);
     if (sum <= W) { const rest = W - widths.reduce((a, b) => a + b, 0); const texts = widths.map((_, i) => i).filter((i) => !t.numeric.includes(i)); for (const i of texts.length ? texts : [0]) widths[i] += rest / (texts.length || 1); }
     const height = (c: string[], w: Weight) => Math.max(...c.map((v, i) => font(w, z, v).heightOfString(v || " ", { width: widths[i] - 13 }))) + 11;
     const row = (c: string[], header: boolean, odd: boolean) => {
@@ -157,7 +162,8 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
   // ---------------------------------------------------------------- first page
   move(HEAD + 20);
   if (has("client")) {
-    const cw = (W - 20) / 3, y = doc.y, h = 86;
+    const cw = (W - 20) / 3, y = doc.y;
+    const wordsH = qt.totalInWords ? font("body", 7.5, qt.totalInWords).heightOfString(qt.totalInWords, { width: cw - 24 }) : 0; const h = 80 + Math.max(6, wordsH);
     const card = (i: number, label: string, title: string, rows: (string | null | undefined)[]) => {
       const x = M + i * (cw + 10); doc.roundedRect(x, y, cw, h, 9).fill(d.tint); doc.roundedRect(x, y + 12, 3, 22, 1.5).fill(d.accent);
       line(label, x + 12, y + 10, cw - 22, "semi", 7.5, MUTED); line(title, x + 12, y + 21, cw - 22, "semi", 11, INK);
@@ -166,16 +172,14 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
     card(0, "PREPARED FOR", s.clientName, [s.contactName, s.contactEmail]);
     card(1, "PREPARED BY", s.companyName, [s.senderName, s.senderEmail, s.company?.phone]);
     const x = M + 2 * (cw + 10); if (clean) doc.roundedRect(x, y, cw, h, 9).fill("#111827"); else doc.roundedRect(x, y, cw, h, 9).fill(grad(x, y, x + cw, y + h));
-    line("GRAND TOTAL", x + 12, y + 12, cw - 24, "semi", 7.5, WHITE); line(total, x + 12, y + 27, cw - 24, "bold", 18, WHITE);
+    line("GRAND TOTAL", x + 12, y + 12, cw - 24, "semi", 7.5, WHITE); line(total, x + 12, y + 25, cw - 24, "bold", 18, WHITE);
+    if (wordsH) put(qt.totalInWords, x + 12, y + 51, "body", 7.5, WHITE, { width: cw - 24 });
     const sample = s.quote.lines.filter((l) => l.component !== "other" && !isPassed(l.feasibility)); const lands = new Set(sample.map((l) => l.country).filter(Boolean)).size;
-    line(lands ? `${lands} ${lands === 1 ? "country" : "countries"}` : (s.categoryLabel ?? ""), x + 12, y + 62, cw - 24, "body", 8.5, WHITE); move(y + h + 6);
+    line(lands ? `${lands} ${lands === 1 ? "country" : "countries"}` : (s.categoryLabel ?? ""), x + 12, y + 57 + wordsH, cw - 24, "semi", 8, WHITE); move(y + h + 6);
   }
   if (has("summary") && o.summary) { heading("Executive summary"); para(o.summary); }
   if (has("requirements") && s.countries.length && o.layout !== "compact") {
-    // Figures that stand in the price table are not repeated here.
-    const skip = ["cpi", "notes", "feasibility", "feasible", ...(qt.quantitative ? ["sampleSize", "loi", "ir", "audience", "targetAudience"] : [])];
-    const keys = [...new Set(s.countries.flatMap((c) => Object.keys(c.values).filter((k) => c.values[k] != null && c.values[k] !== "")))].filter((k) => !skip.includes(k)).slice(0, 7);
-    if (keys.length) { heading("Project specifications"); table({ head: ["Country", ...keys.map((k) => SPEC_LABEL[k] ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], rows: s.countries.map((c) => [c.countryName ?? c.country, ...keys.map((k) => (c.values[k] == null || c.values[k] === "" ? "—" : Array.isArray(c.values[k]) ? (c.values[k] as unknown[]).join(", ") : String(c.values[k])))]), numeric: [] }); }
+    if (qt.details) { heading("Project specifications"); table(qt.details); }
   }
   if (has("quotation")) {
     if (qt.quantitative) { heading(qt.qualitative ? "Quantitative costs" : "Costs by country"); table(money(qt.quantitative)); }
@@ -187,12 +191,14 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
     heading("Total by country"); table({ head: ["Country", `Total (${s.currency})`], rows: [...by.entries()].map(([c, v]) => [countryByCode(c)?.name ?? c, group(v.toFixed(2))]), numeric: [1] });
   }
   if (has("commercial")) {
-    const rows = qt.summary; const h = rows.reduce((a, [k]) => a + (k === "Grand total" ? 30 : 19), 0) + 12; heading("Cost summary", Math.min(h, 500) + 40);
-    const bw = W * 0.58, x = M + W - bw, y0 = doc.y; let y = y0 + 4; if (!clean) doc.roundedRect(x, y0, bw, h, 9).fill(d.tint);
+    const rows = qt.summary; const bw = W * 0.58; const wordsH = qt.totalInWords ? font("semi", 8.5, qt.totalInWords).heightOfString(qt.totalInWords, { width: bw - 28 }) + 7 : 0;
+    const h = rows.reduce((a, [k]) => a + (k === "Grand total" ? 30 + wordsH : 19), 0) + 12; heading("Cost summary", Math.min(h, 500) + 40);
+    const x = M + W - bw, y0 = doc.y; let y = y0 + 4; if (!clean) doc.roundedRect(x, y0, bw, h, 9).fill(d.tint);
     for (const [k, v] of rows) {
       const g = k === "Grand total";
       if (g) { if (clean) doc.roundedRect(x + 4, y + 1, bw - 8, 26, 6).fill("#111827"); else doc.roundedRect(x + 4, y + 1, bw - 8, 26, 6).fill(grad(x, y, x + bw, y)); }
       line(k, x + 14, y + (g ? 7 : 4), bw * 0.55, g ? "bold" : "body", g ? 11 : 9, g ? WHITE : INK); line(v, x + bw * 0.55, y + (g ? 7 : 4), bw * 0.45 - 14, g ? "bold" : "semi", g ? 11.5 : 9, g ? WHITE : INK, "right"); y += g ? 30 : 19;
+      if (g && wordsH) { put(qt.totalInWords, x + 14, y + 1, "semi", 8.5, INK, { width: bw - 28 }); y += wordsH; }
     }
     if (has("validity") && s.validUntil) { const lw = W - bw - 14; doc.roundedRect(M, y0, lw, 62, 9).lineWidth(1).strokeColor(d.accent).stroke(); line("VALID UNTIL", M + 13, y0 + 12, lw - 26, "semi", 7.5, MUTED); line(date(s.validUntil), M + 13, y0 + 25, lw - 26, "bold", 14, clean ? "#111827" : d.from); }
     move(y0 + Math.max(h, 66) + 6);

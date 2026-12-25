@@ -32,6 +32,8 @@ export interface LineInput {
   label: string;
   component?: Component;
   country?: string;
+  /** Further target group of the country ("g2"), see bidFormats. Empty for the first one. */
+  group?: string;
   quantity: string | number;
   /** Purchase or internal cost per unit. Null means the cost is not known yet. */
   unitCost?: string | number | null;
@@ -57,9 +59,10 @@ export interface LineInput {
 /** Copies the feasibility of each country onto its price lines. */
 export function withFeasibility(lines: LineInput[], countries: { country: string; values: unknown }[]): LineInput[] {
   const by = new Map(countries.map((c) => [c.country, readFeasibility((c.values as Record<string, unknown> | null)?.feasibility)]));
+  const inGroup = new Map(countries.flatMap((c) => Object.entries(((c.values as Record<string, unknown> | null)?.groups ?? {}) as Record<string, Record<string, unknown> | null>).map(([g, v]) => [`${c.country}:${g}`, readFeasibility(v?.feasibility)] as const)));
   return lines.map((l) => {
     const { feasibility: _old, ...rest } = l;
-    const f = l.country ? by.get(l.country) : null;
+    const f = l.country ? (l.group ? inGroup.get(`${l.country}:${l.group}`) : by.get(l.country)) : null;
     return f ? { ...rest, feasibility: f } : rest;
   });
 }
@@ -113,6 +116,7 @@ export interface LineResult {
   label: string;
   component: Component;
   country?: string;
+  group?: string;
   quantity: string;
   unitPrice: string;
   lineTotal: string;
@@ -238,7 +242,7 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
   const lines: LineResult[] = input.lines.map((l, idx) => {
     if (isPassed(l.feasibility)) {
       const zero = new Decimal(0).toFixed(decimals);
-      return { id: l.id, label: l.label, component: l.component ?? "other", country: l.country, quantity: "0", unitPrice: zero, lineTotal: zero, unitCost: null, lineCost: zero, lineProfit: zero, lineMarginPercent: null, estimated: false, feasibility: l.feasibility };
+      return { id: l.id, label: l.label, component: l.component ?? "other", country: l.country, ...(l.group ? { group: l.group } : {}), quantity: "0", unitPrice: zero, lineTotal: zero, unitCost: null, lineCost: zero, lineProfit: zero, lineMarginPercent: null, estimated: false, feasibility: l.feasibility };
     }
     const qty = dec(l.quantity, `Line ${idx + 1} quantity`);
     if (qty.isNeg()) throw new PricingError(`Line ${idx + 1} quantity cannot be negative`);
@@ -272,6 +276,7 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
       label: l.label,
       component: l.component ?? "other",
       country: l.country,
+      ...(l.group ? { group: l.group } : {}),
       quantity: qty.toString(),
       unitPrice: unitPrice.toFixed(decimals),
       lineTotal: lineTotal.toFixed(decimals),
@@ -478,7 +483,7 @@ export function clientFacingQuote(result: QuoteResult) {
   const r = redactQuote(result, { viewPurchaseCosts: false, viewMargins: false });
   return {
     currency: r.currency,
-    lines: r.lines.map(({ label, component, country, quantity, unitPrice, lineTotal, feasibility }) => ({ label, component, country, quantity, unitPrice, lineTotal, ...(feasibility ? { feasibility } : {}) })),
+    lines: r.lines.map(({ label, component, country, group, quantity, unitPrice, lineTotal, feasibility }) => ({ label, component, country, ...(group ? { group } : {}), quantity, unitPrice, lineTotal, ...(feasibility ? { feasibility } : {}) })),
     components: r.components.map(({ component, subtotal, discount, net }) => ({ component, subtotal, discount, net })),
     subtotal: r.subtotal,
     discountTotal: r.discountTotal,

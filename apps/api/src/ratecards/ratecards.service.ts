@@ -14,7 +14,7 @@ export function activeLines(c: Card): (SegmentRates & { lines: RateLine[]; versi
   return v && c.status !== "EXPIRED" ? { lines: v.lines, segments: v.segments ?? [], markets: v.markets ?? [], version: v.version } : null;
 }
 /** A card in use, with its segment tables. */
-export type ActiveCard = CardForResolve & SegmentRates;
+export type ActiveCard = CardForResolve & SegmentRates & { service: string | null };
 
 @Injectable()
 export class RateCardService implements OnModuleInit, OnModuleDestroy {
@@ -44,7 +44,7 @@ export class RateCardService implements OnModuleInit, OnModuleDestroy {
         { scope: "PROJECT", bidId: bidId ?? "__none__" }, { scope: "INDIVIDUAL", companyId: clientId }, { scope: "MASTER" },
         { assignments: { some: { OR: [{ clientId }, ...(client.clientGroup ? [{ clientGroup: client.clientGroup }] : [])] } } },
       ] },
-      include: { assignments: true },
+      include: { assignments: true }, orderBy: [{ approvedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     });
     const now = new Date();
     return cards.flatMap((c) => {
@@ -55,7 +55,7 @@ export class RateCardService implements OnModuleInit, OnModuleDestroy {
       const overrides = (asg?.overrides ?? {}) as Record<string, string>;
       const lines = c.syncMode === "LINKED" && Object.keys(overrides).length ? a.lines.map((l) => (overrides[l.id] ? { ...l, rate: overrides[l.id] } : l)) : a.lines;
       const scope = (c.scope === "SHARED" && asg?.clientGroup ? "GROUP" : c.scope) as RateCardScope;
-      return [{ id: c.id, name: c.name, scope, version: a.version, lines, segments: a.segments, markets: a.markets, currency: c.currency }];
+      return [{ id: c.id, name: c.name, scope, version: a.version, lines, segments: a.segments, markets: a.markets, currency: c.currency, service: c.service }];
     });
   }
 
@@ -63,11 +63,11 @@ export class RateCardService implements OnModuleInit, OnModuleDestroy {
   async masterCards(tenantId: string): Promise<ActiveCard[]> {
     const now = new Date();
     const cards = await this.prisma.rateCard.findMany({ where: { tenantId, kind: "CLIENT", scope: "MASTER", archivedAt: null }, orderBy: { approvedAt: "desc" } });
-    return cards.flatMap((c) => { const a = c.validFrom && c.validFrom > now ? null : activeLines(c); return a ? [{ id: c.id, name: c.name, scope: "MASTER" as RateCardScope, version: a.version, lines: a.lines, segments: a.segments, markets: a.markets, currency: c.currency }] : []; });
+    return cards.flatMap((c) => { const a = c.validFrom && c.validFrom > now ? null : activeLines(c); return a ? [{ id: c.id, name: c.name, scope: "MASTER" as RateCardScope, version: a.version, lines: a.lines, segments: a.segments, markets: a.markets, currency: c.currency, service: c.service }] : []; });
   }
 
   async vendorCards(tenantId: string, vendorId?: string): Promise<(ActiveCard & { vendorId: string | null })[]> {
     const cards = await this.prisma.rateCard.findMany({ where: { tenantId, kind: "VENDOR", archivedAt: null, ...(vendorId ? { companyId: vendorId } : {}) } });
-    return cards.flatMap((c) => { const a = activeLines(c); return a ? [{ id: c.id, name: c.name, scope: "INDIVIDUAL" as RateCardScope, version: a.version, lines: a.lines, segments: a.segments, markets: a.markets, currency: c.currency, vendorId: c.companyId }] : []; });
+    return cards.flatMap((c) => { const a = activeLines(c); return a ? [{ id: c.id, name: c.name, scope: "INDIVIDUAL" as RateCardScope, version: a.version, lines: a.lines, segments: a.segments, markets: a.markets, currency: c.currency, service: c.service, vendorId: c.companyId }] : []; });
   }
 }

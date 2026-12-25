@@ -4,7 +4,7 @@ import { recordBidStatus } from "../ops/flow";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import Decimal from "decimal.js";
-import { compareQuotes, DEFAULT_WEIGHTS, PO_TRANSITIONS, sanitizeForVendors, type PoStatus, type QuoteForCompare, type Weights } from "@sampbidx/core";
+import { formatOf, formatQuantity, formatSummary, specParts, compareQuotes, DEFAULT_WEIGHTS, PO_TRANSITIONS, sanitizeForVendors, type PoStatus, type QuoteForCompare, type Weights } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature } from "../common/decorators";
@@ -106,8 +106,12 @@ export class ProcurementController {
     const original = [bid.rfq?.sourceText ?? "", typeof spec.notes === "string" ? spec.notes : ""].filter(Boolean).join("\n\n");
     const s = sanitizeForVendors(original, this.confidential(bid));
     const requirements = bid.countries.map((c) => {
-      const v = c.values as Record<string, unknown>;
-      return { country: c.country, sampleSize: Number(v.sampleSize ?? 0) || 0, loi: v.loi != null ? Number(v.loi) : null, ir: v.ir != null ? Number(v.ir) : null, audience: String(v.audience ?? v.targetAudience ?? "") };
+      let v = c.values as Record<string, unknown>;
+      const parts = specParts(c.country, v, bid.category); const first = parts[0]; const unit = formatOf(first?.values ?? {}, first?.part ?? "quantitative");
+      // Vendors have to know what is counted and for whom: 4 groups are not 4 completes.
+      const notes = parts.length > 1 || !unit.card ? parts.map((p) => [[p.values.groupName, p.values.methodology].filter(Boolean).join(", "), formatSummary(p.values, p.part)].filter(Boolean).join(": ")).filter(Boolean).join("\n").slice(0, 2000) : "";
+      const count = parts.filter((p) => formatOf(p.values, p.part).unit[0] === unit.unit[0]).reduce((a, p) => a + (formatQuantity(p.values, p.part) ?? 0), 0); v = first?.values ?? v;
+      return { ...(notes ? { notes } : {}), country: c.country, sampleSize: Math.round(count), loi: v.loi != null ? Number(v.loi) : null, ir: v.ir != null ? Number(v.ir) : null, audience: String(v.audience ?? v.targetAudience ?? "") };
     });
     return { title: `${bid.category === "qualitative" ? "Qualitative" : bid.category === "mixed" ? "Mixed-method" : bid.category === "other" ? "Services" : "Quantitative"} study: ${requirements.map((r) => r.country).join(", ") || "countries to confirm"}`, brief: s.text.slice(0, 20000), removed: s.removed, requirements, original: original.slice(0, 20000) };
   }

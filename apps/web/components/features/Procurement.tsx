@@ -168,7 +168,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
                 <td><input aria-label="Sample" className="w-20 rounded-md border bg-transparent px-2 py-1" inputMode="numeric" value={r.sampleSize} onChange={(e) => setReq(i, { sampleSize: Number(e.target.value) || 0 })} /></td>
                 <td><input aria-label="LOI" className="w-16 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={r.loi ?? ""} onChange={(e) => setReq(i, { loi: e.target.value === "" ? null : Number(e.target.value) })} /></td>
                 <td><input aria-label="IR" className="w-16 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={r.ir ?? ""} onChange={(e) => setReq(i, { ir: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                <td><input aria-label="Audience" className="w-56 rounded-md border bg-transparent px-2 py-1" value={r.audience ?? ""} onChange={(e) => setReq(i, { audience: e.target.value })} /></td></tr>
+                <td><input aria-label="Audience" className="w-56 rounded-md border bg-transparent px-2 py-1" value={r.audience ?? ""} onChange={(e) => setReq(i, { audience: e.target.value })} />{r.notes && <div className="mt-1 max-w-72 whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>
             ))}</tbody></table></div>
           {!draft.requirements.length && <div className="text-sm text-red-600">This bid has no countries yet. Add them on the bid first.</div>}
           <div className="grid gap-3 md:grid-cols-2">
@@ -215,7 +215,7 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
       {tab === "pos" && <PoPanel r={r} onChange={mutate} />}
       {tab === "brief" && (
         <div className="card space-y-3 p-5"><div className="whitespace-pre-wrap text-sm">{r.brief || <span className="muted">No brief.</span>}</div>
-          <table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR</th><th>Audience</th></tr></thead><tbody>{r.requirements.map((q) => <tr key={q.country}><td>{cname(q.country)}</td><td>{q.sampleSize}</td><td>{q.loi ?? "—"}</td><td>{q.ir ?? "—"}</td><td>{q.audience || "—"}</td></tr>)}</tbody></table>
+          <table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR</th><th>Audience</th></tr></thead><tbody>{r.requirements.map((q) => <tr key={q.country}><td>{cname(q.country)}</td><td>{q.sampleSize}</td><td>{q.loi ?? "—"}</td><td>{q.ir ?? "—"}</td><td>{q.audience || "—"}{q.notes && <div className="whitespace-pre-line text-xs muted">{q.notes}</div>}</td></tr>)}</tbody></table>
           {r.attachments.map((f) => <a key={f.id} className="block text-sm text-(--accent)" href={fileUrl(f.id)}>{f.name}</a>)}
           <div className="text-xs muted">Vendors {r.rankFeedback ? "see their own price rank per country" : "do not see any ranking"}.</div>
         </div>
