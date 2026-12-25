@@ -239,7 +239,7 @@ export class RateCardsController {
     const b = parse(z.object({ segments: segments.default([]), markets: markets.optional(), remove: z.array(z.string().max(140)).max(500).default([]), source: z.string().max(200).nullish() }), body);
     const now = new Date().toISOString(); const have = c.segments as unknown as RateSegment[];
     const fresh = new Map(b.segments.map((s) => [s.id, { ...s, source: b.source ?? s.source ?? null, updatedAt: now }]));
-    const next = [...have.filter((s) => !b.remove.includes(s.id)).map((s) => { const f = fresh.get(s.id); fresh.delete(s.id); return f ? { ...f, feasibility: f.feasibility ?? s.feasibility, difficulty: f.difficulty ?? s.difficulty } : s; }), ...fresh.values()];
+    const next = [...have.filter((s) => !b.remove.includes(s.id)).map((s) => { const f = fresh.get(s.id); fresh.delete(s.id); return f ? { ...f, feasibility: f.feasibility ?? (b.source ? s.feasibility : null), difficulty: f.difficulty ?? s.difficulty } : s; }), ...fresh.values()];
     const saved = await this.update(u, id, { segments: next, ...(b.markets ? { markets: b.markets } : {}) });
     await this.audit.log(u, "ratecard.segments", { entityType: "RateCard", entityId: id, details: { changed: b.segments.map(segmentLabel).slice(0, 200), removed: b.remove, source: b.source ?? undefined } });
     return saved;

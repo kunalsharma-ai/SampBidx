@@ -46,32 +46,40 @@ export class BidPricingService {
   }
 
   /**
-   * Fills one line for each country with a segment that has a price. Lines somebody typed or changed by hand are never touched.
+   * Fills one line for each country with a segment that has a price. Lines somebody typed or changed by hand are never touched,
+   * unless `prices` names their country: a price there is what a person just entered on the country list, null goes back to the card.
    * The bid keeps its status: a person still checks and saves the pricing before it can go for approval.
    */
-  async refresh(tenantId: string, bidId: string): Promise<{ priced: number }> {
+  async refresh(tenantId: string, bidId: string, prices: Record<string, string | null> = {}): Promise<{ priced: number }> {
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: bidId }, include: { countries: { orderBy: { country: "asc" } } } });
     if (LOCKED_PRICING.includes(bid.status as BidStatus)) return { priced: 0 };
     const prev = bid.pricingInput as QuoteInput | null;
     const old = prev?.lines ?? [];
     const rows = bid.countries.map((c) => rateRow(c.country, c.values as Record<string, unknown>, bid.category)).filter((r) => r.segment);
-    if (!rows.length && !old.length) return { priced: 0 };
+    if (!rows.length && !old.length && !Object.values(prices).some(Boolean)) return { priced: 0 };
     const [quotes, vendors, table] = await Promise.all([this.seg.quote(tenantId, bid.clientId, bid.currency, rows, bidId), this.cards.vendorCards(tenantId), this.fx.table(tenantId)]);
     const cost = (r: RateRow) => vendors.flatMap((v) => { const h = this.seg.hit([v], r); const c = h && fxConvert(h.rate, h.currency, bid.currency, table); return c ? [Number(c)] : []; }).sort((a, b) => a - b)[0];
+    const quoted = new Map(rows.map((r, i) => [r.country, quotes[i]]));
     const fresh = new Map<string, LineInput>();
-    rows.forEach((r, i) => {
-      const q = quotes[i].rate; if (!q) return;
-      const before = old.find((l) => l.fromCard && l.country === r.country); const c = cost(r);
-      const keep = before && !before.costFromCard ? before.unitCost ?? null : null;
+    for (const c of bid.countries) {
+      const r = rateRow(c.country, c.values as Record<string, unknown>, bid.category); const q = quoted.get(r.country)?.rate;
+      const before = old.find((l) => l.fromCard && l.country === r.country);
+      const own = r.country in prices ? prices[r.country] : before?.ownPrice ?? null;
+      if (!q && !own) continue;
+      const found = cost(r); const keep = before && !before.costFromCard ? before.unitCost ?? null : null; const name = countryByCode(r.country)?.name ?? r.country;
       fresh.set(r.country, {
-        id: `card-${r.country}`, label: `${countryByCode(r.country)?.name ?? r.country}: ${r.segment}`.slice(0, 200), component: r.component as LineInput["component"], country: r.country, quantity: String(r.qty ?? 0),
-        unitCost: keep ?? (c === undefined ? null : c.toFixed(2)), costFromCard: keep === null && c !== undefined, method: "manual", value: q.rate, estimated: q.estimated, rateSource: `${q.source}: ${q.explanation}`.slice(0, 200), fromCard: true,
+        id: `card-${r.country}`, label: (r.segment ? `${name}: ${r.segment}` : name).slice(0, 200), component: r.component as LineInput["component"], country: r.country, quantity: String(r.qty ?? 0),
+        unitCost: keep ?? (found === undefined ? null : found.toFixed(2)), costFromCard: keep === null && found !== undefined, method: "manual", value: own ?? q!.rate, estimated: !own && !!q?.estimated,
+        rateSource: [own ? "Price entered on the bid" : "", q ? `${q.source}: ${q.explanation}` : ""].filter(Boolean).join(". ").slice(0, 200), fromCard: true, ...(own ? { ownPrice: own } : {}),
       });
-    });
-    const own = new Set(old.filter((l) => !l.fromCard && l.country).map((l) => l.country as string));
+    }
+    // A price entered on the country list also replaces the one of a line that was changed by hand.
+    const hand = (l: LineInput) => !l.fromCard && !!l.country && l.component !== "other" && l.country in prices;
+    const kept = old.filter((l) => !(hand(l) && prices[l.country as string] === null && fresh.has(l.country as string))).map((l) => (hand(l) && prices[l.country as string] ? { ...l, method: "manual" as const, value: prices[l.country as string] as string, estimated: false } : l));
+    const own = new Set(kept.filter((l) => !l.fromCard && l.country).map((l) => l.country as string));
     let lines: LineInput[] = [];
     const passed = bid.countries.filter((c) => isPassed((c.values as Record<string, unknown>).feasibility)).map((c) => c.country);
-    for (const l of old) {
+    for (const l of kept) {
       // Rows that were added only to show a passed country go away when it is quoted again.
       if (l.id === `pass-${l.country}` && !passed.includes(l.country as string) && Number(l.value) === 0) continue;
       if (!l.fromCard) { lines.push(l); continue; }
@@ -80,7 +88,10 @@ export class BidPricingService {
     }
     for (const [country, l] of fresh) if (!own.has(country)) lines.push(l);
     if (lines.length) for (const c of passed) if (!lines.some((l) => l.country === c)) lines.push({ id: `pass-${c}`, label: countryByCode(c)?.name ?? c, component: bid.category === "qualitative" ? "qualitative" : "quantitative", country: c, quantity: "0", unitCost: null, method: "manual", value: "0" });
-    lines = withFeasibility(lines, bid.countries);
+    lines = withFeasibility(lines, bid.countries).map(({ cardFeasibility: _old, ...l }) => {
+      const f = l.component !== "other" && l.country ? quoted.get(l.country)?.feasibility : null;
+      return f && f[1] > 0 ? { ...l, cardFeasibility: f[0] === f[1] ? String(f[1]) : `${f[0]} to ${f[1]}` } : l;
+    });
     const priced = lines.filter((l) => l.fromCard).length;
     if (JSON.stringify(lines) === JSON.stringify(old)) return { priced };
     if (!lines.length) {

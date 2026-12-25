@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+import JSZip from "jszip";
 import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 
 /** One bid instead of RFQ and bid, Master Data and segment-wise rate cards. All prices are invented. */
@@ -101,6 +102,33 @@ describe("Segment-wise rate card", () => {
     expect((await member.post(`/rate-cards/${cardId}/segments`).send({ segments: [] })).status).toBe(403);
     expect((await sup.post(`/rate-cards/${cardId}/segments`).send({ segments: [{ panel: "A", name: "b", loi: [[1, 5]], ir: [[1, 9]], rates: [[1, 2]] }] })).status).toBe(400);
   });
+  it("reads prices from tables in Word and web pages and refuses old Word files", async () => {
+    const cell = (t: string, x = "") => `<w:tc><w:tcPr>${x}</w:tcPr><w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p></w:tc>`; const row = (...c: string[]) => `<w:tr>${c.join("")}</w:tr>`;
+    const first = '<w:vMerge w:val="restart"/>', more = "<w:vMerge/>";
+    const doc = `<w:document><w:body><w:p><w:r><w:t>Health / </w:t></w:r><w:r><w:t>Nurses</w:t></w:r></w:p><w:tbl>${row(cell("LOI"), cell("100-50%"), cell("49-1%"))}${row(cell("1-10 Min"), cell("5"), cell("6.5"))}</w:tbl><w:p/>
+      <w:tbl>${row(cell("Panel"), cell("Segment"), cell("LOI"), cell("100-1%"))}${row(cell("Health", first), cell("Doctors", first), cell("1-10"), cell("8"))}${row(cell("", more), cell("", more), cell("11-20"), cell("9"))}</w:tbl></w:body></w:document>`;
+    const word = async (path: string) => { const z = new JSZip(); z.file(path, doc); return (await z.generateAsync({ type: "nodebuffer" })).toString("base64"); };
+    const read = async (name: string, dataBase64: string) => sup.post("/rate-cards/import-segments").send({ kind: "CLIENT", name, dataBase64 });
+    const r = ok(await read("card.docx", await word("word/document.xml"))) as { segments: object[]; errors: object[] };
+    expect(r.errors).toEqual([]); expect(r.segments).toMatchObject([{ panel: "Health", name: "Nurses", rates: [[5, 6.5]] }, { panel: "Health", name: "Doctors", loi: [[1, 10], [11, 20]], rates: [[8], [9]] }]);
+    expect((ok(await read("Nurses.csv", b64("LOI,100-1%\n1-10,4"))) as typeof r).segments).toMatchObject([{ panel: "General", name: "Nurses", rates: [[4]] }]);
+    expect((ok(await read("page.html", b64("<h3>Teachers</h3><table><tr><th>LOI</th><th>100-1%</th></tr><tr><td>1-10</td><td>2</td></tr></table>"))) as typeof r).segments).toMatchObject([{ name: "Teachers", rates: [[2]] }]);
+    expect((await read("old.doc", b64("x"))).body.message).toContain(".docx"); expect((await read("bad.docx", b64("not a zip"))).status).toBe(400); expect((await read("empty.docx", await word("other.xml"))).status).toBe(400);
+  });
+  it("lets the card be changed on the screen: a new segment, new bands and name, feasibility removed", async () => {
+    const seg = (x: object) => ({ panel: "Health", name: "Nurses", loi: [[1, 10]], ir: [[50, 100], [1, 49]], rates: [[5, null]], ...x });
+    type C = { segments: { id: string; name: string; feasibility: number[] | null; rates: (number | null)[][] }[] };
+    const put = async (body: object) => ok(await sup.post(`/rate-cards/${cardId}/segments`).send(body)) as C;
+    const n = (await put({ segments: [seg({ feasibility: [300, 20, 40] })] })).segments.find((s) => s.name === "Nurses")!; expect(n.feasibility).toEqual([300, 20, 40]);
+    // A file without feasibility keeps the figures, clearing them on the screen removes them
+    expect((await put({ segments: [seg({})], source: "n.csv" })).segments.find((s) => s.id === n.id)!.feasibility).toEqual([300, 20, 40]);
+    expect((await put({ segments: [seg({ feasibility: null })] })).segments.find((s) => s.id === n.id)!.feasibility).toBeNull();
+    const c = await put({ segments: [seg({ name: "Senior nurses", loi: [[1, 10], [11, 20]], rates: [[5, null], [7, 8]] })], remove: [n.id] });
+    expect(c.segments.map((s) => s.name)).toEqual(["IT Department", "Sales Team", "Senior nurses"]);
+    ok(await sup.put(`/rate-cards/${cardId}`).send({ name: "Standard 2027" }), 200); ok(await sup.post(`/rate-cards/${cardId}/approve`).send({}));
+    expect((await admin.post("/bid-form/rates").send({ currency: "USD", rows: [{ country: "FR", segment: "Health / Senior nurses", loi: 15, ir: 20 }] })).body[0].rate).toMatchObject({ rate: "8.00" });
+    ok(await sup.post(`/rate-cards/${cardId}/segments`).send({ remove: c.segments.slice(2).map((s) => s.id) })); ok(await sup.post(`/rate-cards/${cardId}/approve`).send({}));
+  });
 });
 
 describe("One bid", () => {
@@ -143,6 +171,21 @@ describe("One bid", () => {
     expect(again.pricingInput.lines.map((l) => [l.quantity, l.value])).toEqual([["150", "33"], ["300", "10.00"]]);
     expect((ok(await put([spec("DE", 150)]), 200) as typeof b).pricingInput.lines).toHaveLength(1);
   });
+  it("sends the card price and feasibility, or the price entered on the country list", async () => {
+    type B = { id: string; pricingInput: { lines: Record<string, string>[] }; pricingResult: { lines: Record<string, string>[] } };
+    const specs = [spec("DE", 100), spec("IN", 200), spec("FR", 50, { segment: null })];
+    const b = ok(await member.post("/bids").send({ title: "Own prices", clientId, category: "quantitative", currency: "USD", confirmDuplicate: true, specs, prices: { IN: "15" } })) as B;
+    expect(b.pricingInput.lines.map((l) => [l.country, l.value, l.ownPrice])).toEqual([["DE", "36.00", undefined], ["IN", "15", "15"]]);
+    expect(b.pricingResult.lines[0].feasibility).toBe("10 to 15");
+    const put = async (countries: object[], prices?: object) => (ok(await member.put(`/bids/${b.id}/countries`).send({ countries, prices }), 200) as B).pricingInput.lines.map((l) => [l.country, l.quantity, l.value]);
+    // The entered price stays when the sample changes, null brings the card price back, a country without a card price can get one
+    expect(await put([specs[0], spec("IN", 300), specs[2]], { FR: "9.5" })).toEqual([["DE", "100", "36.00"], ["IN", "300", "15"], ["FR", "50", "9.5"]]);
+    expect(await put(specs, { IN: null, FR: null })).toEqual([["DE", "100", "36.00"], ["IN", "200", "12.00"]]);
+    const own = (await prisma.bid.findUniqueOrThrow({ where: { id: b.id } })).pricingInput as B["pricingInput"];
+    ok(await member.put(`/bids/${b.id}/pricing`).send({ lines: own.lines.map((l) => ({ ...l, fromCard: false, value: "44" })) }), 200);
+    expect(await put(specs, { DE: null, IN: "13" })).toEqual([["IN", "200", "13"], ["DE", "100", "36.00"]]);
+    expect((await member.put(`/bids/${b.id}/countries`).send({ countries: specs, prices: { DE: "-1" } })).status).toBe(400);
+  });
   it("keeps title, client and deadline of request and bid the same", async () => {
     const { rfqId } = await prisma.bid.findUniqueOrThrow({ where: { id: bidId } }); const old = await prisma.company.findFirstOrThrow({ where: { code: "OLD-1" } });
     ok(await member.patch(`/rfqs/${rfqId}`).send({ title: "Snack study wave 2", clientId: old.id }), 200);
@@ -167,6 +210,7 @@ describe("One bid", () => {
     await prisma.user.update({ where: { id: u.id }, data: { access: { view_selling: "none" } } });
     const hid = (await other.post("/bid-form/rates").send({ clientId, currency: "USD", rows })).body;
     expect(hid[0]).toMatchObject({ rate: null, problem: "hidden" }); expect(hid[0].feasibility).toHaveLength(2); expect(JSON.stringify(hid)).not.toContain("36");
+    expect((await other.post("/bids").send({ title: "Not allowed", clientId, category: "quantitative", confirmDuplicate: true, specs: [spec("DE", 1)], prices: { DE: "1" } })).status).toBe(403);
   });
   it("keeps organisations apart", async () => {
     const t2 = await prisma.tenant.create({ data: { name: "Else", slug: "else" } as never });

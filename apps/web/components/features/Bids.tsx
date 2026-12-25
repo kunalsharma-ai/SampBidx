@@ -13,7 +13,7 @@ import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, canTransition, country
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { FeasibilityPanel } from "./Feasibility";
 import { useMaster } from "./MasterPick";
-import { SpecTable, useCardPrices, type Spec } from "./bids/SpecTable";
+import { SpecTable, useCardPrices, type OwnPrices, type Spec } from "./bids/SpecTable";
 import { AssignDialog, Discussion, RequestDetails, RequestReview, Reviews, Team, Trail, type RequestRow, type RequestSpace } from "./ops/RfqDetail";
 import { BidPortalPanel, ChangeOrdersPanel } from "./Portal";
 import { ClientNegotiation, NewRequestModal } from "./Procurement";
@@ -28,7 +28,7 @@ import { FollowUpTasks } from "./ops/Work";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
-type Line = { id?: string; label: string; component?: string; country?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean };
+type Line = { id?: string; label: string; component?: string; country?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean; ownPrice?: string; cardFeasibility?: string };
 type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
 type Result = QuoteResult & { hidden?: boolean; message?: string };
 type ChargeDefaults = { country: string | null; countryName: string | null; taxes: { label: string; rate: string }[]; pmf: { amount: string; per: "project" | "country" } | null; setupFee: { label: string; amount: string; taxable?: boolean } | null; advance: { type: string; value: string } | null; missingRates: string[] };
@@ -226,12 +226,17 @@ function ApproveModal({ bid, canApprove, onClose, onDone }: { bid: Bid; canAppro
 function CountriesPanel({ bid, editable, onChange }: { bid: Bid; editable: boolean; onChange: () => void }) {
   const saved = useMemo<Spec[]>(() => bid.countries.map(({ country, values, overridden, locked }) => ({ country, values, overridden, locked })), [bid.countries]);
   const [draft, setDraft] = useState<Spec[] | null>(null); const { act, busy } = useAct(); const rows = draft ?? saved;
+  const { data: me } = useMe(); const [typed, setTyped] = useState<OwnPrices>({});
+  // What each country costs now when it is not the card price: entered here, or changed on the Pricing tab.
+  const now = useMemo<OwnPrices>(() => Object.fromEntries((bid.pricingInput?.lines ?? []).filter((l) => l.country && l.component !== "other" && (l.ownPrice || !l.fromCard) && !l.id?.startsWith("pass-")).map((l) => [l.country as string, l.ownPrice ?? bid.pricingResult?.lines?.find((x) => x.id === l.id && Number(x.unitPrice))?.unitPrice ?? null])), [bid.pricingInput, bid.pricingResult]);
+  const own = { ...now, ...typed }; const dirty = !!draft || Object.keys(typed).length > 0;
+  const setOwn = (v: OwnPrices) => setTyped(Object.fromEntries(Object.entries(v).filter(([c, p]) => (p ?? null) !== (now[c] ?? null))));
   const prices = useCardPrices(rows, { clientId: bid.client.id, currency: bid.currency, category: bid.category });
   const defaults = Object.fromEntries(Object.entries(bid.masterSpec).filter(([k]) => ["segment", "loi", "ir", "audience", "methodology", "age", "gender"].includes(k)));
   return (
     <div className="card overflow-hidden">
-      <SpecTable rows={rows} setRows={setDraft} editable={editable} clientId={bid.client.id} currency={bid.currency} prices={prices} defaults={defaults} />
-      {editable && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><p className="text-xs muted">Saving also updates the price lines that come from the rate card. Prices changed by hand stay.</p><div className="flex gap-2">{draft && <Button variant="ghost" onClick={() => setDraft(null)}>Discard changes</Button>}<Button disabled={!draft} loading={busy === "save"} onClick={() => act("save", async () => { await put(`/bids/${bid.id}/countries`, { countries: rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).filter(([, v]) => v !== "" && v !== null)) })) }); setDraft(null); onChange(); }, "Countries saved")}>Save changes</Button></div></div>}
+      <SpecTable rows={rows} setRows={setDraft} editable={editable} clientId={bid.client.id} currency={bid.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} defaults={defaults} />
+      {editable && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><p className="text-xs muted">Saving also updates the price lines of the quotation. A price you enter stays until you choose the card price again.</p><div className="flex gap-2">{dirty && <Button variant="ghost" onClick={() => { setDraft(null); setTyped({}); }}>Discard changes</Button>}<Button disabled={!dirty} loading={busy === "save"} onClick={() => act("save", async () => { const changed = Object.entries(typed).filter(([c, v]) => v !== "" && rows.some((r) => r.country === c)); await put(`/bids/${bid.id}/countries`, { countries: rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).filter(([, v]) => v !== "" && v !== null)) })), ...(changed.length ? { prices: Object.fromEntries(changed) } : {}) }); setDraft(null); setTyped({}); onChange(); }, "Countries saved")}>Save changes</Button></div></div>}
     </div>
   );
 }
@@ -262,7 +267,7 @@ function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: boolean;
     timer.current = setTimeout(async () => { try { setPreview(await post<Result>(`/bids/${bid.id}/pricing/preview`, body)); setErr(null); } catch (e) { setErr(errorText(e)); } }, 350);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [body, bid.id]);
-  const setLine = (i: number, patch: Partial<Line>) => setInput({ ...input, lines: input.lines.map((l, j) => (j === i ? { ...l, ...patch, ...("unitCost" in patch ? { costFromCard: false } : { fromCard: false }) } : l)) });
+  const setLine = (i: number, patch: Partial<Line>) => setInput({ ...input, lines: input.lines.map((l, j) => (j === i ? { ...l, ...patch, ...("unitCost" in patch ? { costFromCard: false } : l.fromCard && "value" in patch && l.method === "manual" ? { ownPrice: patch.value, estimated: false } : { fromCard: false, ownPrice: undefined }) } : l)) });
   const products = (master.list("products")?.items ?? []).filter((x) => x.active);
   const addLine = (label: string, price?: string) => setInput({ ...input, lines: [...input.lines, { id: `l-${Date.now()}`, label, component: "other", quantity: "1", unitCost: null, method: "manual", value: price || "0" }] });
   const { data: rules } = useApi<ChargeDefaults>(`/bids/${bid.id}/charge-defaults`);
@@ -275,12 +280,12 @@ function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: boolean;
     <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
       <div className="card overflow-hidden">
         <div className="flex items-center justify-between border-b px-4 py-3"><div className="font-bold">Price lines</div><div className="flex gap-2">{editable && canUse(me, "rate_cards") && <Button size="sm" variant="ghost" onClick={() => setSuggest(true)}>Fill from rate cards</Button>}{editable && <One small className="w-48" label="Add a product or service" placeholder="Add a product or service" options={products.map((x) => ({ value: x.id, label: x.value, hint: x.data.price && (x.data.currency ?? cur) === cur ? fmtMoney(x.data.price, cur) : undefined }))} value="" onChange={(v) => { const x = products.find((y) => y.id === v); if (x) addLine(x.value, (x.data.currency ?? cur) === cur ? x.data.price : undefined); }} onAdd={async (t) => { const v = await master.add("products", t); if (v) addLine(v); return null; }} />}{editable && <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => addLine("New line")}>Add line</Button>}</div></div>
-        {suggest && <RateSuggestModal bidId={bid.id} onClose={() => setSuggest(false)} onApply={(rows) => { setInput({ ...input, lines: input.lines.map((l) => { const r = rows.find((x) => x.country === l.country); if (!r) return l; return { ...l, ...(r.cost && seeCosts ? { unitCost: r.cost } : {}), ...(r.selling ? { method: "manual", value: r.selling, fromCard: true } : {}) }; }) }); setSuggest(false); toast({ tone: "info", text: "Rates filled in. Review and save pricing." }); }} />}
+        {suggest && <RateSuggestModal bidId={bid.id} onClose={() => setSuggest(false)} onApply={(rows) => { setInput({ ...input, lines: input.lines.map((l) => { const r = rows.find((x) => x.country === l.country); if (!r) return l; return { ...l, ...(r.cost && seeCosts ? { unitCost: r.cost } : {}), ...(r.selling ? { method: "manual", value: r.selling, fromCard: true, ownPrice: undefined } : {}) }; }) }); setSuggest(false); toast({ tone: "info", text: "Rates filled in. Review and save pricing." }); }} />}
         <div className="overflow-x-auto">
           <table className="tbl text-sm"><thead><tr><th>Line</th><th>Qty</th>{seeCosts && <th>Unit cost</th>}<th>Method</th><th>Value</th><th className="text-right">Total</th><th /></tr></thead>
             <tbody>{input.lines.map((l, i) => { const r = lineRes(l.id); return (
               <tr key={l.id ?? i}>
-                <td><input aria-label="Line label" disabled={!editable} className="w-full min-w-28 rounded-md border bg-transparent px-2 py-1 outline-none focus:border-(--accent)" value={l.label} title={l.label} onChange={(e) => setLine(i, { label: e.target.value })} />{l.fromCard && <div className="mt-1 flex items-center gap-1.5 text-[0.7rem] muted" title={l.rateSource}><Badge tone={l.estimated ? "warn" : "ok"}>{l.estimated ? "Rate card, estimated" : "Rate card"}</Badge></div>}{r?.feasibility && <div className="mt-1"><FeasibilityBadge value={r.feasibility} /></div>}</td>
+                <td><input aria-label="Line label" disabled={!editable} className="w-full min-w-28 rounded-md border bg-transparent px-2 py-1 outline-none focus:border-(--accent)" value={l.label} title={l.label} onChange={(e) => setLine(i, { label: e.target.value })} />{l.fromCard && <div className="mt-1 flex items-center gap-1.5 text-[0.7rem] muted" title={l.rateSource}><Badge tone={l.ownPrice || l.estimated ? "warn" : "ok"}>{l.ownPrice ? "Own price" : l.estimated ? "Rate card, estimated" : "Rate card"}</Badge></div>}{r?.feasibility && <div className="mt-1"><FeasibilityBadge value={r.feasibility} /></div>}</td>
                 <td><input aria-label="Quantity" disabled={!editable} className="w-16 rounded-md border bg-transparent px-2 py-1 outline-none focus:border-(--accent)" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></td>
                 {seeCosts && <td><input aria-label="Unit cost" disabled={!editable} className="w-16 rounded-md border bg-transparent px-2 py-1 outline-none focus:border-(--accent)" inputMode="decimal" value={l.unitCost ?? ""} onChange={(e) => setLine(i, { unitCost: e.target.value })} /></td>}
                 <td><select aria-label="Pricing method" disabled={!editable} className="rounded-md border bg-transparent px-1.5 py-1" value={l.method} onChange={(e) => setLine(i, { method: e.target.value })}><option value="markup">Markup %</option><option value="margin">Margin %</option><option value="fixed_profit">Profit/unit</option><option value="manual">Manual</option></select></td>

@@ -48,6 +48,10 @@ export interface LineInput {
   costFromCard?: boolean;
   /** Feasibility of the line's country: see readFeasibility. A passed line counts as zero and needs no price or cost. */
   feasibility?: string;
+  /** Feasibility on the rate card, such as "230 to 250". Shown when nobody entered one for the country. */
+  cardFeasibility?: string;
+  /** Price a person entered instead of the card price. The line keeps following the card in everything else. */
+  ownPrice?: string;
 }
 
 /** Copies the feasibility of each country onto its price lines. */
@@ -277,7 +281,7 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
       lineMarginPercent: lineMargin ? pct(lineMargin) : null,
       estimated: !!l.estimated,
       rateSource: l.rateSource,
-      ...(l.feasibility ? { feasibility: l.feasibility } : {}),
+      ...(l.feasibility || l.cardFeasibility ? { feasibility: l.feasibility ?? l.cardFeasibility } : {}),
     };
   });
 

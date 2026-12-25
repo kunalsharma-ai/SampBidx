@@ -35,7 +35,7 @@ const lineSchema = z.object({
   value: money,
   estimated: z.boolean().optional(),
   rateSource: z.string().max(200).optional(),
-  fromCard: z.boolean().optional(), costFromCard: z.boolean().optional(),
+  fromCard: z.boolean().optional(), costFromCard: z.boolean().optional(), cardFeasibility: z.string().max(40).optional(), ownPrice: money.optional(),
 });
 const pricingSchema = z.object({
   lines: z.array(lineSchema).min(1, "Add at least one line").max(2000),
@@ -45,6 +45,8 @@ const pricingSchema = z.object({
   taxes: z.array(z.object({ label: z.string().trim().min(1).max(60), rate: money })).max(5).default([]),
   advance: z.object({ type: z.enum(["percent", "fixed"]), value: money }).nullable().optional(),
 });
+/** Prices entered on the country list, in the currency of the bid. Null goes back to the rate card. */
+const ownPrices = z.record(z.string().length(2), z.string().regex(/^\d+(\.\d+)?$/, "Enter a price as a number").nullable()).default({});
 const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase(), values: z.record(z.string(), z.unknown()).default({}), overridden: z.array(z.string()).default([]), locked: z.boolean().default(false) });
 
 @Controller("bids")
@@ -53,6 +55,10 @@ export class BidsController {
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
+  }
+
+  private mayPrice(u: AuthUser, prices: object) {
+    if (Object.keys(prices).length && !can(u, "view_selling")) throw new ForbiddenException("Your workspace cannot work with prices");
   }
 
   /** Never send internal values to someone who may not see them. */
@@ -150,8 +156,9 @@ export class BidsController {
       confirmSecondBid: z.boolean().default(false),
       confirmDuplicate: z.boolean().default(false),
       request: REQUEST.optional(),
-      specs: z.array(countrySpecSchema).max(250).optional(),
+      specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
     }), body);
+    this.mayPrice(u, b.prices);
     if (b.specs) b.countries = b.specs.map((s) => s.country);
     const own = new Map((b.specs ?? []).map((s) => [s.country, s]));
     const tenantId = u.tenantId as string;
@@ -217,7 +224,7 @@ export class BidsController {
       const input: RfqInput = { ...(b.request ?? parse(REQUEST, {})), title: b.title, clientId: client.id, countries, industry: b.industry, currency: b.currency ?? client.currency, dueAt: b.dueAt };
       rfq = await this.rfqs.create(u, input, { confirmDuplicate: b.confirmDuplicate || !b.request, quiet: true, bid: (tx, r) => make(tx, r, true) });
     }
-    await this.cardPrices.refresh(tenantId, bid.id);
+    await this.cardPrices.refresh(tenantId, bid.id, b.prices);
     await this.audit.log(u, "bid.created", { entityType: "bid", entityId: bid.id, details: { ref: bid.ref, client: client.name, category: b.category, countries: countries.length, rfq: rfq.ref } });
     void this.workflows.emit(bid.tenantId, "bid.created", { bidId: bid.id });
     return this.get(u, bid.id);
@@ -291,7 +298,8 @@ export class BidsController {
   @RequireFeature("bids", "edit")
   @Put(":id/countries")
   async putCountries(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ countries: z.array(countrySpecSchema).max(250) }), body);
+    const b = parse(z.object({ countries: z.array(countrySpecSchema).max(250), prices: ownPrices }), body);
+    this.mayPrice(u, b.prices);
     const bid = await this.load(u, id);
     this.assertEditable(bid);
     const existing = new Map(bid.countries.map((c) => [c.country, c]));
@@ -305,8 +313,8 @@ export class BidsController {
       await this.saveSpecs(tx, id, b.countries);
       return this.invalidateApproval(tx, u, bid, "Country specifications changed");
     });
-    await this.audit.log(u, "bid.countries_saved", { entityType: "bid", entityId: id, details: { countries: b.countries.map((c) => c.country), approvalCancelled: invalidated } });
-    await this.cardPrices.refresh(bid.tenantId, id);
+    await this.audit.log(u, "bid.countries_saved", { entityType: "bid", entityId: id, details: { countries: b.countries.map((c) => c.country), pricesEntered: Object.keys(b.prices), approvalCancelled: invalidated } });
+    await this.cardPrices.refresh(bid.tenantId, id, b.prices);
     return this.get(u, id);
   }
 

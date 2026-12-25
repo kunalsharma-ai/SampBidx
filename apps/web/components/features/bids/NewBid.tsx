@@ -12,7 +12,7 @@ import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, fromLocal, opt
 import { DupList, type Dup } from "../ops/RfqForm";
 import { MasterOne } from "../MasterPick";
 import { CURRENCIES, ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
-import { SpecTable, quotedSample, specNumber, useCardPrices, type Spec } from "./SpecTable";
+import { SpecTable, quotedSample, specNumber, totalAt, useCardPrices, type OwnPrices, type Spec } from "./SpecTable";
 
 type Read = {
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
@@ -37,6 +37,7 @@ export function NewBid({ base }: { base: string }) {
   const [f, setF] = useState<Form>(EMPTY); const [client, setClient] = useState<ClientValue>({ clientId: "", ...fromContact() }); const [rows, setRows] = useState<Spec[]>([]); const [files, setFiles] = useState<FileMeta[]>([]);
   const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [open, setOpen] = useState(!from); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
   const eml = useRef<HTMLInputElement>(null); const loaded = useRef(false);
+  const [own, setOwn] = useState<OwnPrices>({});
   const prices = useCardPrices(rows, { clientId: client.clientId || null, currency: f.currency, category: f.category });
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value })); const put = (k: keyof Form) => (v: string) => setF((o) => ({ ...o, [k]: v }));
 
@@ -68,10 +69,12 @@ export function NewBid({ base }: { base: string }) {
   const list = (k: string) => [...new Set(rows.flatMap((r) => s(r.values[k]).split(/\s*,\s*/)).filter(Boolean))].join(", ");
   const save = async (o: { confirmDuplicate?: boolean; confirmSecondBid?: boolean } = {}) => {
     setBusy("save"); setDups(null); setSecond(null);
+    const typed = Object.entries(own).filter(([c, v]) => Number(v) > 0 && rows.some((r) => r.country === c));
     try {
       const b = await post<{ id: string; ref: string }>("/bids", {
         title: f.title, clientId: client.clientId, category: f.category, industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
         specs: rows.map(({ country, values, overridden, locked }) => ({ country, overridden, locked, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "" && v !== null)) })),
+        ...(typed.length ? { prices: Object.fromEntries(typed) } : {}),
         request: {
           ...(from ? {} : { source: read ? "PASTE" : "MANUAL", sourceText: paste || null, emailSubject: read?.subject ?? null, senderName: read?.senderName ?? null, senderEmail: read?.senderEmail ?? null }),
           contactName: client.contactName || null, contactEmail: client.contactEmail || null, contactPhone: client.contactPhone || null, projectCategory: f.projectCategory || null, priority: f.priority, receivedAt: fromLocal(f.receivedAt) ?? undefined, projectStartAt: f.projectStartAt || null, projectDuration: f.projectDuration || null, budget: f.budget || null, description: f.description || null, attachmentIds: files.map((x) => x.id),
@@ -83,6 +86,7 @@ export function NewBid({ base }: { base: string }) {
   };
   if (from && error) return <div className="card p-6 text-sm">{errorText(error)}</div>;
   if (from && !rq) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
+  const total = totalAt(rows, prices.q, own);
   const missing = [!client.clientId && "Choose the company", f.title.trim().length < 3 && "Enter a title"].filter(Boolean) as string[]; const ready = !missing.length;
   const start: NewClientStart = { name: s(rq?.clientCompany) || companyFrom(read?.senderEmail ?? s(rq?.contactEmail)), person: read?.senderName ?? s(rq?.contactName), email: read?.senderEmail ?? s(rq?.contactEmail), phone: read?.contactPhone ?? s(rq?.contactPhone) };
   const ref = rq?.ref?.startsWith("BID-") || !rq ? rq?.ref ?? next?.ref : null;
@@ -128,12 +132,12 @@ export function NewBid({ base }: { base: string }) {
             <Field label="Project description" className="sm:col-span-2"><Textarea value={f.description} onChange={set("description")} /></Field><Field label="Other requirements" className="sm:col-span-2"><Textarea value={f.notes} onChange={set("notes")} /></Field></div></details>
         </Step>
         <Step n={3} title="Countries and sample" done={rows.length > 0 && rows.every((r) => specNumber(r.values.sampleSize) || isPassed(r.values.feasibility))} hint="Use “Apply to…” under a column name to set one value for all or for selected countries.">
-          <div className="-mx-5 -mb-5 border-t"><SpecTable rows={rows} setRows={setRows} editable clientId={client.clientId || null} currency={f.currency} prices={prices} /></div>
+          <div className="-mx-5 -mb-5 border-t"><SpecTable rows={rows} setRows={setRows} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
         </Step>
         {canUse(me, "rfqs", "edit") && !from && <Step n={4} title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Step>}
       </div>
       <div className="card sticky bottom-20 z-20 md:bottom-4 mt-5 flex items-center justify-between gap-3 bg-(--surface-solid)! px-5 py-3 shadow-lg">
-        <div className="text-sm">{missing.length > 0 ? <span className="text-(--warn)">{missing.map((m, i) => <span key={m}>{i > 0 && ", "}{m}</span>)}</span> : prices.total > 0 ? <><span className="muted">Total at card prices</span> <b className="text-lg tabular-nums">{fmtMoney(prices.total, f.currency)}</b></> : <span className="muted">Ready to create</span>}</div>{button}
+        <div className="text-sm">{missing.length > 0 ? <span className="text-(--warn)">{missing.map((m, i) => <span key={m}>{i > 0 && ", "}{m}</span>)}</span> : total > 0 ? <><span className="muted">Total of the countries</span> <b className="text-lg tabular-nums">{fmtMoney(total, f.currency)}</b></> : <span className="muted">Ready to create</span>}</div>{button}
       </div>
       <Modal open={!!dups} onClose={() => setDups(null)} title="This may be a duplicate" footer={<><Button variant="ghost" onClick={() => setDups(null)}>Go back</Button><Button icon={<Plus className="size-4" />} onClick={() => save({ confirmDuplicate: true })}>Create a separate bid</Button></>}><div className="space-y-3"><p className="text-sm">Save it only if it is a different request. It will be marked as a possible duplicate.</p><DupList dups={dups ?? []} base={base} /></div></Modal>
       <Modal open={!!second} onClose={() => setSecond(null)} title="This request already has a bid" footer={<><Button variant="ghost" onClick={() => setSecond(null)}>Go back</Button><Button onClick={() => save({ confirmSecondBid: true, confirmDuplicate: true })}>Create a second bid</Button></>}><p className="text-sm"><span>Open</span> {second && <Link className="font-semibold text-(--accent)" href={`${base}/bids/${second.id}`}>{second.ref}</Link>}<span>, or create a second one for a separate offer.</span></p></Modal>

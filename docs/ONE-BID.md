@@ -15,9 +15,11 @@
 
 ## Rate cards
 - A card holds segments (panel, name, LOI bands, IR bands, prices, feasibility) and country multipliers. Price = segment price × country multiplier.
-- Upload a whole card or one segment as HTML, Excel or CSV. Excel and CSV use the columns Panel, Segment, LOI and one column per IR band. *Download* gives the same layout back.
+- Upload a whole card or one segment as HTML, Word (.docx), Excel (.xlsx) or CSV. Tables use the columns Panel, Segment, LOI and one column per IR band. In Word and HTML, a table without a Segment column takes its name from the heading above it ("Panel / Segment"). *Download* gives the same layout back.
 - Every change starts a new draft. The approved version prices bids until the draft is approved.
-- A price that comes from the card is marked on the bid and follows LOI, IR, country and sample. A price typed by hand stays.
+- A price that comes from the card is marked on the bid and follows LOI, IR, country and sample. The price and feasibility stand next to LOI and IR on the country list. Typing another price there keeps it as the bid's own price until *Use card price* is chosen.
+- Everything on a card is changed on the screen: prices, feasibility, segment names, LOI and IR bands, countries, name and currency. Changes are a new draft; *Approve and use in bids* puts them into use, and *Versions* brings an earlier one back. No files on the server and no code change are needed.
+- A customer's real rate card must never be committed to this repository.
 
 ## Fees, tax, advance payment and terms
 - A Super Admin sets the defaults once under **System > Bidding rules**: project minimum fee (PMF), project setup fee, advance payment and tax rates by country. No rate is built in. They are stored in `tenant.settings.bidOps.quoteDefaults`.

@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import Decimal from "decimal.js";
-import { bandLabel, countryByCode, findSegment, fxConvert, parseCsv, parseMarketSheet, parseRateHtml, parseSegmentSheet, priceSegment, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type PricingMode, type RateMarket, type RateSegment, type SegmentParse } from "@sampbidx/core";
+import { bandLabel, countryByCode, findSegment, fxConvert, parseCsv, parseRateHtml, parseTableSheets, priceSegment, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
+import { wordTables } from "./word-tables";
 import { RateCardService, type ActiveCard } from "./ratecards.service";
 
 export interface RateRow { country: string; segment?: string | null; loi?: number | null; ir?: number | null; qty?: number | null; audience?: string | null; component?: string | null }
@@ -57,24 +58,17 @@ export class SegmentRatesService {
       const one = findSegment(r.segments, segmentLabel(target)) ?? (r.segments.length === 1 ? { ...r.segments[0], ...target } : null);
       return one ? { segments: [one], markets: [], errors: [] } : { segments: [], markets: [], errors: [{ row: 1, message: `This file has no segment called ${segmentLabel(target)}` }] };
     }
-    if (ext === "csv" || ext === "txt") return { ...parseSegmentSheet(parseCsv(buf.toString("utf8").replace(/^\ufeff/, "")), target), markets: [] };
-    if (ext !== "xlsx") throw new BadRequestException("Upload the rate card as HTML, Excel (.xlsx) or CSV");
+    if (ext === "csv" || ext === "txt") return parseTableSheets([{ name: name.replace(/\.\w+$/, ""), rows: parseCsv(buf.toString("utf8").replace(/^\ufeff/, "")) }], target);
+    if (ext === "docx") return parseTableSheets(await wordTables(buf), target);
+    if (ext === "doc" || ext === "xls") throw new BadRequestException(`Old .${ext} files cannot be read. Open the file and save it as .${ext}x, then upload it again.`);
+    if (ext !== "xlsx") throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx) or CSV");
     const wb = new ExcelJS.Workbook();
     try { await wb.xlsx.load(buf as unknown as ArrayBuffer); } catch { throw new BadRequestException("This Excel file could not be opened. Save it as .xlsx and try again."); }
-    const out: SegmentParse = { segments: [], markets: [], errors: [] };
-    for (const ws of wb.worksheets) {
+    return parseTableSheets(wb.worksheets.map((ws): TableSheet => {
       const rows: string[][] = [];
       ws.eachRow({ includeEmpty: true }, (row) => { const c: string[] = []; for (let i = 1; i <= Math.min(row.cellCount, 80); i++) { const v = row.getCell(i).value; c.push(v == null ? "" : typeof v === "object" ? String((v as { result?: unknown }).result ?? (v as { text?: unknown }).text ?? ((v as { richText?: { text: string }[] }).richText ?? []).map((x) => x.text).join("")) : String(v)); } rows.push(c); });
-      if (!rows.some((r) => r.some(Boolean))) continue;
-      const m = parseMarketSheet(rows);
-      const err = (e: { row: number; message: string }) => ({ row: e.row, message: `${ws.name}: ${e.message}` });
-      if (m.markets.length || m.errors.length) { if (!target) { out.markets.push(...m.markets); out.errors.push(...m.errors.map(err)); } continue; }
-      const hasSegment = rows.some((r) => r.some((c) => /^segment( name)?$/i.test(c.trim())));
-      const s = parseSegmentSheet(rows, target ?? (hasSegment ? undefined : { panel: "General", name: ws.name }));
-      for (const x of s.segments) if (!out.segments.some((y) => y.id === x.id)) out.segments.push(x);
-      out.errors.push(...s.errors.map(err));
-    }
-    return out;
+      return { name: ws.name, rows };
+    }), target);
   }
 
   /** The upload format, filled with the card's prices. Segments with other bands get their own sheet. */
