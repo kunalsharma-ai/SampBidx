@@ -9,7 +9,7 @@ import { IntegrationsService } from "../integrations/integrations.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
-import { parse, z } from "../common/zod";
+import { notBackdated, parse, z } from "../common/zod";
 import { nextRef } from "../common/counters";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 import { approvalEvent, assignOwner, recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
@@ -159,8 +159,10 @@ export class BidsController {
       confirmDuplicate: z.boolean().default(false),
       request: REQUEST.optional(),
       specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
+      draftId: z.string().uuid().optional(),
     }), body);
     this.mayPrice(u, b.prices);
+    if (!b.rfqId) { notBackdated(b.dueAt, "The submission deadline"); notBackdated(b.request?.receivedAt, "The received date"); }
     if (b.specs) { b.countries = b.specs.map((s) => s.country); b.industry = withIndustries(b.industry, b.specs) || undefined; }
     const own = new Map((b.specs ?? []).map((s) => [s.country, s]));
     const tenantId = u.tenantId as string;
@@ -228,6 +230,7 @@ export class BidsController {
     }
     await this.cardPrices.refresh(tenantId, bid.id, b.prices);
     await this.audit.log(u, "bid.created", { entityType: "bid", entityId: bid.id, details: { ref: bid.ref, client: client.name, category: b.category, countries: countries.length, rfq: rfq.ref } });
+    if (b.draftId) await this.prisma.bidDraft.deleteMany({ where: { id: b.draftId, tenantId, userId: u.id } });
     void this.workflows.emit(bid.tenantId, "bid.created", { bidId: bid.id });
     return this.get(u, bid.id);
   }
@@ -252,6 +255,7 @@ export class BidsController {
     const b = parse(z.object({ title: z.string().trim().min(3).max(200).optional(), industry: z.string().max(400).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), validUntil: z.coerce.date().nullable().optional(), masterSpec: z.record(z.string(), z.unknown()).optional() }), body);
     const bid = await this.load(u, id);
     this.assertEditable(bid);
+    if (b.dueAt && +b.dueAt !== +(bid.dueAt ?? 0)) notBackdated(b.dueAt, "The submission deadline");
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { ...b, masterSpec: b.masterSpec as object | undefined } });
       // The request carries the same title, industry and deadline, and the bid list reads them from there.

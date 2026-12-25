@@ -31,6 +31,8 @@ export function useGroups(rows: Spec[], setRows: (r: Spec[]) => void, category: 
   };
   return {
     groups, change, reset: () => setDraft({}),
+    /** Groups without countries, for a bid that is put aside and opened again. */
+    pending: draft, restore: setDraft,
     add: (p: Partial<Draft> = {}) => { const id = `g${Math.max(1, ...ids.map((x) => Number(x.slice(1) || 1))) + 1}`; const last = groups[groups.length - 1]; setDraft((d) => ({ ...d, ...Object.fromEntries(groups.map((g) => [g.id, g])), [id]: { id, name: "", industry: "", part: last.part, service: last.service, ...p } })); },
     remove: (id: string) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id))); setRows(withGroupRows(rows, id, [])); },
     /** Another study type for the whole bid: services that do not belong to it are taken off. */

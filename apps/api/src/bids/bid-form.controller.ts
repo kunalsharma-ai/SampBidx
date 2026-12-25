@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { countryByCode } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -7,12 +8,14 @@ import { can, type AuthUser } from "../common/context";
 import { peekRef } from "../common/counters";
 import { parse, z } from "../common/zod";
 import { CompaniesService } from "../directory/companies.service";
+import { logoBody, storeLogo } from "../documents/logo";
 import { READ_TEXT, RfqService } from "../ops/rfq.service";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
 
 const person = z.object({ name: z.string().trim().min(1, "Enter the contact person").max(120), designation: z.string().trim().max(120).nullish(), email: z.string().trim().toLowerCase().email("Enter a valid e-mail").nullish().or(z.literal("")), phone: z.string().trim().max(40).nullish() });
 const currency = z.string().length(3).toUpperCase();
 
+const MAX_DRAFTS = 50, MAX_DRAFT = 600_000;
 /** What the bid form needs beside the bid itself: the next number, clients, segments and live prices. */
 @Controller("bid-form")
 export class BidFormController {
@@ -67,6 +70,53 @@ export class BidFormController {
     await this.audit.log(u, "company.contact_added", { entityType: "company", entityId: id, details: { name: b.name } });
     return { contactId: made.id, client: this.brief(await this.client(u, id)) };
   }
+  /** The client's logo from the bid form. Adding a missing one is part of adding a client; replacing one needs the right to change clients. */
+  @RequireFeature("bids", "edit")
+  @Put("clients/:id/logo")
+  async clientLogo(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    this.mayAdd(u);
+    const c = await this.client(u, id); const { dataBase64 } = parse(logoBody, body);
+    if ((c.logoUrl || !dataBase64) && !can(u, "clients", "edit")) throw new ForbiddenException("You do not have permission to change this logo");
+    const logoUrl = dataBase64 ? await storeLogo(this.prisma, c.tenantId, u.id, dataBase64) : null;
+    await this.prisma.company.update({ where: { id }, data: { logoUrl } });
+    await this.audit.log(u, logoUrl ? "company.logo_uploaded" : "company.logo_removed", { entityType: "company", entityId: id });
+    return { logoUrl };
+  }
+
+  /** Unfinished new bids of the person who is signed in, newest first. */
+  @RequireFeature("bids", "edit")
+  @Get("drafts")
+  drafts(@CurrentUser() u: AuthUser) {
+    return this.prisma.bidDraft.findMany({ where: this.mine(u), select: { id: true, title: true, client: true, createdAt: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: MAX_DRAFTS });
+  }
+  @RequireFeature("bids", "edit")
+  @Get("drafts/:id")
+  async draft(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const d = await this.prisma.bidDraft.findFirst({ where: { id, ...this.mine(u) } });
+    if (!d) throw new NotFoundException("This draft is no longer there");
+    return { id: d.id, data: d.data, updatedAt: d.updatedAt };
+  }
+  /** Saves what is in the form. The form chooses the id, so that the first save can be repeated without making a second draft. */
+  @RequireFeature("bids", "edit")
+  @Put("drafts/:id")
+  async saveDraft(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ id: z.string().uuid(), title: z.string().trim().max(200).nullish(), client: z.string().trim().max(200).nullish(), data: z.record(z.string(), z.unknown()) }), { ...(body as object), id });
+    if (JSON.stringify(b.data).length > MAX_DRAFT) throw new BadRequestException("This draft is too large to be saved");
+    const values = { title: b.title || null, client: b.client || null, data: b.data as Prisma.InputJsonObject };
+    const own = { id, ...this.mine(u) };
+    if (!(await this.prisma.bidDraft.updateMany({ where: own, data: values })).count) {
+      if (await this.prisma.bidDraft.count({ where: this.mine(u) }) >= MAX_DRAFTS) throw new BadRequestException(`You can keep at most ${MAX_DRAFTS} drafts. Delete one you no longer need.`);
+      // Two saves at the same moment: the second one finds the draft of the first. A draft of somebody else is never touched.
+      await this.prisma.bidDraft.create({ data: { ...own, ...values } }).catch(async (e) => { if (e?.code !== "P2002" || !(await this.prisma.bidDraft.updateMany({ where: own, data: values })).count) throw new NotFoundException("This draft is no longer there"); });
+    }
+    return { savedAt: new Date() };
+  }
+  @RequireFeature("bids", "edit")
+  @Delete("drafts/:id")
+  async dropDraft(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    return { deleted: (await this.prisma.bidDraft.deleteMany({ where: { id, ...this.mine(u) } })).count };
+  }
+  private mine(u: AuthUser) { return { tenantId: u.tenantId as string, userId: u.id }; }
   private mayAdd(u: AuthUser) { if (!can(u, "clients", "view")) throw new ForbiddenException("You do not have permission to add clients"); }
 
   /** Audience segments with a price on the cards this client gets. */

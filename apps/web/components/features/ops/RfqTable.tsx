@@ -8,6 +8,7 @@ import { del, post } from "@/lib/api";
 import { cx, fmtDate, fmtMoney } from "@/lib/format";
 import { Countdown, FilterPanel, One, Page, Pager, PeriodPicker, PRIORITY_OPTIONS, PriorityBadge, StageBadge, countryNames, fromLocal, useAct, useLookups, useQuery } from "./bits";
 import { Failed, SearchBox } from "./Work";
+import { BidDrafts } from "../bids/Drafts";
 
 export type RfqItem = { id: string; ref: string; title: string; stage: string; stageLabel: string; priority: string; client: string | null; clientId: string | null; contactName: string | null; contactEmail: string | null; countries: string[]; industry: string | null; projectCategory: string | null; receivedAt: string; dueAt: string | null; internalDeadline: string | null; assigneeId: string | null; assignee: string | null; source: string; duplicateOf: string | null; updatedAt: string; budget: string | null; currency: string | null; bid: { id: string; ref: string; status: string; value: string | null; currency: string } | null; overdue: boolean; lockedBy: string | null };
 const COLS: { key: string; label: string; sort?: boolean; on: boolean }[] = [
@@ -39,6 +40,7 @@ export function RfqTable({ base, title, subtitle }: { base: string; title: strin
         {bulk && edit && <Button variant="outline" icon={<FileSpreadsheet className="size-4" />} onClick={() => setDlg("import")}>Import</Button>}
         {canUse(me, "bulk_operations") && <ExportButton search={search} total={d?.total ?? 0} ids={pick} />}
         {canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>}</>} />
+      {canUse(me, "bids", "edit") && <BidDrafts base={base} />}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox key={q.q ? "s" : "e"} value={q.q ?? ""} onChange={(v) => set({ q: v })} placeholder="Search bid, client, e-mail, country, person or vendor" /><PeriodPicker q={q} set={set} />
         <FilterPanel q={q} set={set} team={!exec} extra={<><Field label="Received from"><Input type="date" value={q.receivedFrom ?? ""} onChange={(e) => set({ receivedFrom: e.target.value })} /></Field><Field label="Received to"><Input type="date" value={q.receivedTo ?? ""} onChange={(e) => set({ receivedTo: e.target.value })} /></Field>{canUse(me, "view_selling") && <><Field label="Value from"><Input inputMode="decimal" defaultValue={q.minValue ?? ""} onBlur={(e) => set({ minValue: e.target.value })} /></Field><Field label="Value to"><Input inputMode="decimal" defaultValue={q.maxValue ?? ""} onBlur={(e) => set({ maxValue: e.target.value })} /></Field></>}<Field label="Assignment"><Select value={q.assigned ?? ""} onChange={(e) => set({ assigned: e.target.value })}><option value="">Any</option><option value="yes">Assigned</option><option value="no">Unassigned</option></Select></Field></>} />

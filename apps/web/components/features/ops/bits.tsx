@@ -3,7 +3,7 @@ import { ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } f
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, FileText, Lock, Pencil, Plus, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
+import { AlarmClock, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, FileText, Lock, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, Select, Textarea, errorText, useToast } from "@/components/ui";
 import { AnimatedNumber } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
@@ -28,6 +28,12 @@ export const PRIORITY_OPTIONS: Option[] = ["URGENT", "HIGH", "NORMAL", "LOW"].ma
 export const countryNames = (codes: string[]) => codes.map((c) => countryByCode(c)?.name ?? c).join(", ");
 export const opts = (v: string[]): Option[] => v.map((x) => ({ value: x, label: x }));
 export const toLocal = (d?: string | null) => { if (!d) return ""; const x = new Date(d); return new Date(+x - x.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+/** The moment now, the first and the last minute of today, as date fields write them. */
+export const nowLocal = () => toLocal(new Date().toISOString());
+export const dayStart = () => `${nowLocal().slice(0, 10)}T00:00`;
+export const dayEnd = () => `${nowLocal().slice(0, 10)}T23:59`;
+/** A day before today. Bids are never dated back. */
+export const isPastDay = (v: string) => !!v && v < dayStart();
 export const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
 export const hours = (h: number | null | undefined) => (h === null || h === undefined ? "No data yet" : h < 48 ? `${h} h` : `${(h / 24).toFixed(1)} days`);
 export const pct = (v: number | null | undefined) => (v === null || v === undefined ? "No decisions yet" : `${v}%`);
@@ -69,7 +75,7 @@ export function Metric({ label, value, href, tone = "var(--accent)", icon, sub, 
 
 /* ---------------------------------------------------------------- Searchable dropdown */
 /** Opens below its button, above everything else, so tables and dialogs never cut it off. */
-export function usePopover(open: boolean, close: () => void, minWidth = 208) {
+export function usePopover(open: boolean, close: () => void, minWidth = 256) {
   const anchor = useRef<HTMLDivElement>(null); const pop = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ host: Element; style: React.CSSProperties } | null>(null);
   useEffect(() => {
@@ -90,13 +96,13 @@ export function usePopover(open: boolean, close: () => void, minWidth = 208) {
     return () => { document.removeEventListener("mousedown", away); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  const show = (body: ReactNode, className?: string) => (open && pos ? createPortal(<div ref={pop} data-popover style={pos.style} className={cx("card bg-(--surface-solid)! shadow-xl", className)}>{body}</div>, pos.host) : null);
+  const show = (body: ReactNode, className?: string) => (open && pos ? createPortal(<div ref={pop} data-popover style={pos.style} className={cx("card rounded-xl! bg-(--surface-solid)! shadow-xl", className)}>{body}</div>, pos.host) : null);
   return { anchor, show };
 }
 
 /** One or many choices from a closed list. Type to filter, arrow keys and Enter to choose. With `onAdd` a missing entry can be added on the spot. */
 export function Picker({ options, value, onChange, placeholder = "Choose", multiple, disabled, label, className, clearable = true, onAdd, small }: { options: Option[]; value: string[]; onChange: (v: string[]) => void; placeholder?: string; multiple?: boolean; disabled?: boolean; label?: string; className?: string; clearable?: boolean; onAdd?: (text: string) => Promise<string | null>; small?: boolean }) {
-  const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [at, setAt] = useState(0); const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [at, setAt] = useState(0); const [adding, setAdding] = useState(false); const [ask, setAsk] = useState(false);
   const input = useRef<HTMLInputElement>(null); const id = useId(); const { anchor, show } = usePopover(open, () => setOpen(false));
   useEffect(() => { if (open) { const t = setTimeout(() => input.current?.focus(), 0); return () => clearTimeout(t); } }, [open]);
   const text = q.trim().replace(/\s+/g, " "); const known = options.some((o) => o.label.toLowerCase() === text.toLowerCase());
@@ -106,18 +112,19 @@ export function Picker({ options, value, onChange, placeholder = "Choose", multi
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v);
   return (
     <div ref={anchor} className={cx("relative", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} title={small && names.length ? names.join(", ") : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setOpen(!open); }} className={cx("inp flex items-center gap-2 text-start disabled:opacity-60", small && "gap-1! px-2! py-1! text-sm!")}>
+      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} title={small && names.length ? names.join(", ") : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setAsk(false); setOpen(!open); }} className={cx("inp flex items-center gap-2 text-start disabled:opacity-60", small && "gap-1! px-2! py-1! text-sm!")}>
         <span className={cx("min-w-0 flex-1 truncate", !names.length && "muted")}>{names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ") || placeholder}</span>
         {clearable && !!value.length && !disabled && <span role="button" tabIndex={0} aria-label="Clear" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange([]); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onChange([]); } }}><X className="size-3.5 muted" /></span>}
         <ChevronDown className="size-4 shrink-0 muted" />
       </button>
       {show(<>
-        <input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={onAdd ? "Search, or type a new entry" : "Type to search"} className="w-full border-b bg-transparent px-3 py-2 text-sm outline-none" />
-        <ul id={id} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto p-1">
-          {shown.map((o, i) => <li key={o.value} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm", i === at && "bg-(--surface-2)", value.includes(o.value) && "font-semibold text-(--accent)")}>{multiple && <input type="checkbox" readOnly tabIndex={-1} checked={value.includes(o.value)} />}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.hint && <span className="text-xs muted">{o.hint}</span>}</li>)}
-          {!shown.length && <li className="px-3 py-2 text-sm muted">Nothing found</li>}
+        {/* The search text, the entries and "Add new" start on one line: 0.75rem from the edge, icons and boxes in a column of their own. */}
+        <div className="flex items-center gap-2 border-b px-3"><Search className="size-4 shrink-0 muted" /><input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); setAsk(false); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={ask ? "Type the new name" : onAdd ? "Search or type new" : "Type to search"} className="bare min-w-0 flex-1 bg-transparent py-2.5 text-sm" /></div>
+        <ul id={id} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto py-1">
+          {shown.map((o, i) => <li key={o.value} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm leading-5", i === at && "bg-(--surface-2)", value.includes(o.value) && "font-semibold text-(--accent)")}><span className="grid size-4 shrink-0 translate-y-0.5 place-items-center">{multiple ? <input type="checkbox" readOnly tabIndex={-1} className="size-3.5" checked={value.includes(o.value)} /> : value.includes(o.value) && <Check className="size-4" />}</span><span className="min-w-0 flex-1 break-words">{o.label}</span>{o.hint && <span className="max-w-[45%] shrink-0 truncate text-xs leading-5 muted">{o.hint}</span>}</li>)}
+          {!shown.length && <li className="py-1.5 pe-3 ps-9 text-sm muted">Nothing found</li>}
         </ul>
-        {onAdd && <button type="button" disabled={!text || known || adding} onClick={() => void add()} className="flex w-full items-center gap-2 border-t px-3 py-2 text-start text-sm font-semibold text-(--accent) disabled:opacity-60"><Plus className="size-4 shrink-0" /><span>Add new</span>{text && !known && <span className="truncate" data-no-translate>{text}</span>}</button>}
+        {onAdd && (known && text ? null : <button type="button" disabled={adding} onClick={() => { if (text) void add(); else { setAsk(true); input.current?.focus(); } }} className="flex w-full items-start gap-2 border-t px-3 py-2.5 text-start text-sm font-semibold leading-5 text-(--accent) hover:bg-(--surface-2) disabled:opacity-60"><Plus className="size-4 shrink-0 translate-y-0.5" /><span className="min-w-0 flex-1 break-words"><span className="whitespace-nowrap">Add new</span>{text && <>: <span className="font-normal text-(--text)" data-no-translate>{text}</span></>}</span></button>)}
       </>, "overflow-hidden")}
     </div>
   );
