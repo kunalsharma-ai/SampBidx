@@ -3,10 +3,11 @@ import { useRef, useState } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { Button, errorText, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
+import { cx } from "@/lib/format";
 
 const MAX_W = 480, MAX_H = 160;
 /** Makes any picture (also SVG and WebP) a small PNG, so that quotations stay light. */
-async function smallLogo(file: File): Promise<string> {
+export async function smallLogo(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -19,7 +20,7 @@ async function smallLogo(file: File): Promise<string> {
 }
 
 /** Shows a logo and lets people upload, change or remove it. `path` is the API address that stores it. */
-export function LogoUpload({ label, name, value, path, canEdit, onSaved }: { label: string; name: string; value?: string | null; path: string; canEdit: boolean; onSaved: (url: string) => void }) {
+export function LogoUpload({ label, name, value, path, canEdit, onSaved, row }: { /** Picture, name and buttons side by side */ row?: boolean; label: string; name: string; value?: string | null; path: string; canEdit: boolean; onSaved: (url: string) => void }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -30,12 +31,12 @@ export function LogoUpload({ label, name, value, path, canEdit, onSaved }: { lab
     setBusy(false);
   };
   return (
-    <div className="rounded-xl border p-3">
-      <div className="mb-2 text-xs font-semibold muted">{label}</div>
-      <div className="grid h-16 place-items-center rounded-lg bg-white px-3 ring-1 ring-slate-200">
+    <div className={cx("rounded-xl border p-3", row && "flex flex-wrap items-center gap-x-4 gap-y-2")}>
+      <div className={cx("text-xs font-semibold muted", row ? "order-2 min-w-40 flex-1" : "mb-2")}>{label}</div>
+      <div className={cx("grid h-16 place-items-center rounded-lg bg-white px-3 ring-1 ring-slate-200", row && "w-40")}>
         {value ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={value} alt={name} className="max-h-12 max-w-full object-contain" /> : <span className="truncate text-sm font-bold text-slate-500" data-no-translate>{name}</span>}
       </div>
-      {canEdit && <div className="mt-2 flex gap-2">
+      {canEdit && <div className={cx("flex gap-2", row ? "order-3" : "mt-2")}>
         <Button size="sm" variant="ghost" loading={busy} icon={<ImagePlus className="size-3.5" />} onClick={() => input.current?.click()}>{value ? "Change logo" : "Upload logo"}</Button>
         {value && <Button size="sm" variant="ghost" disabled={busy} aria-label="Remove logo" icon={<Trash2 className="size-3.5" />} onClick={() => save(async () => null)} />}
         <input ref={input} type="file" aria-label={label} accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void save(() => smallLogo(f)); }} />

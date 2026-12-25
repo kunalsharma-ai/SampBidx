@@ -107,6 +107,7 @@ model Tenant {
   companies  Company[]
   rfqs       Rfq[]
   bids       Bid[]
+  bidDrafts  BidDraft[]
   /// When the Master Data lists were first filled
   masterSeededAt DateTime?
 }
@@ -248,6 +249,7 @@ model User {
 
   sessions   Session[]
   identities UserIdentity[]
+  bidDrafts  BidDraft[]
 
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
@@ -467,6 +469,22 @@ model Rfq {
   @@index([tenantId, textHash])
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
+}
+
+/// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
+model BidDraft {
+  id        String   @id
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  client    String?
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, userId, updatedAt])
 }
 
 model Bid {

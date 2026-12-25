@@ -212,8 +212,10 @@ export interface ApprovalPolicy {
   /** Above this, only a Super Admin can approve. Null: Admins approve any value. */
   adminLimit: number | null;
   requireCostSheet: boolean;
+  /** A Super Admin may approve a quotation they prepared themselves. Everybody else always needs a second person. */
+  superApprovesOwn?: boolean;
 }
-export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = { mode: "ALWAYS", autoApproveUpTo: null, adminLimit: null, requireCostSheet: false };
+export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = { mode: "ALWAYS", autoApproveUpTo: null, adminLimit: null, requireCostSheet: false, superApprovesOwn: true };
 
 /** valueBase is the quotation total in the organisation's reporting currency, or null when no exchange rate is stored. Unknown always means a person decides, at the higher level. */
 export function approvalRoute(p: ApprovalPolicy, valueBase: number | null, hasExceptions: boolean): { auto: boolean; level: "ADMIN" | "SUPER"; reason: string } {

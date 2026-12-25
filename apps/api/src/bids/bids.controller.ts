@@ -9,7 +9,7 @@ import { IntegrationsService } from "../integrations/integrations.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
-import { parse, z } from "../common/zod";
+import { notBackdated, parse, z } from "../common/zod";
 import { nextRef } from "../common/counters";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 import { approvalEvent, assignOwner, recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
@@ -125,6 +125,7 @@ export class BidsController {
       history: history.map((h) => ({ ...h, by: people.get(h.byId) })),
       approvals: approvals.map((a) => ({ ...a, requestedBy: people.get(a.requestedById), decidedBy: a.decidedById ? people.get(a.decidedById) : null })),
       pricingLocked: LOCKED_PRICING.includes(b.status as BidStatus),
+      approvesOwn: await this.approvesOwn(u),
       canChange: await this.own.mayWrite(u, { rfqId: b.rfqId, ownerId: b.ownerId }),
       categoryLabel: BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES],
     };
@@ -159,8 +160,10 @@ export class BidsController {
       confirmDuplicate: z.boolean().default(false),
       request: REQUEST.optional(),
       specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
+      draftId: z.string().uuid().optional(),
     }), body);
     this.mayPrice(u, b.prices);
+    if (!b.rfqId) { notBackdated(b.dueAt, "The submission deadline"); notBackdated(b.request?.receivedAt, "The received date"); }
     if (b.specs) { b.countries = b.specs.map((s) => s.country); b.industry = withIndustries(b.industry, b.specs) || undefined; }
     const own = new Map((b.specs ?? []).map((s) => [s.country, s]));
     const tenantId = u.tenantId as string;
@@ -228,6 +231,7 @@ export class BidsController {
     }
     await this.cardPrices.refresh(tenantId, bid.id, b.prices);
     await this.audit.log(u, "bid.created", { entityType: "bid", entityId: bid.id, details: { ref: bid.ref, client: client.name, category: b.category, countries: countries.length, rfq: rfq.ref } });
+    if (b.draftId) await this.prisma.bidDraft.deleteMany({ where: { id: b.draftId, tenantId, userId: u.id } });
     void this.workflows.emit(bid.tenantId, "bid.created", { bidId: bid.id });
     return this.get(u, bid.id);
   }
@@ -252,6 +256,7 @@ export class BidsController {
     const b = parse(z.object({ title: z.string().trim().min(3).max(200).optional(), industry: z.string().max(400).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), validUntil: z.coerce.date().nullable().optional(), masterSpec: z.record(z.string(), z.unknown()).optional() }), body);
     const bid = await this.load(u, id);
     this.assertEditable(bid);
+    if (b.dueAt && +b.dueAt !== +(bid.dueAt ?? 0)) notBackdated(b.dueAt, "The submission deadline");
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { ...b, masterSpec: b.masterSpec as object | undefined } });
       // The request carries the same title, industry and deadline, and the bid list reads them from there.
@@ -509,6 +514,11 @@ export class BidsController {
     return this.get(u, id);
   }
 
+  /** Only a Super Admin may approve their own quotation, and only while the organisation allows it in Bidding rules. */
+  private async approvesOwn(u: AuthUser) {
+    return u.level === "super" && can(u, "approvals", "full") && (await opsSettings(this.prisma, u.tenantId as string)).approval.superApprovesOwn !== false;
+  }
+
   /** Approval policy: small quotations without commercial exceptions may be approved by the rule the organisation set. The rule is recorded as the approver. */
   private async autoApprove(u: AuthUser, bid: Awaited<ReturnType<BidsController["load"]>>, result: QuoteResult, hash: string, reason: string) {
     const now = new Date();
@@ -542,7 +552,8 @@ export class BidsController {
     if (bid.status !== "approval_pending") throw new ConflictException("This bid is not waiting for approval");
     const approval = await this.prisma.approval.findFirst({ where: { bidId: id, status: "PENDING" }, orderBy: { createdAt: "desc" } });
     if (!approval) throw new ConflictException("No pending approval found");
-    if (approval.requestedById === u.id) throw new ForbiddenException("You cannot approve a quotation you submitted yourself");
+    const own = approval.requestedById === u.id;
+    if (own && !(await this.approvesOwn(u))) throw new ForbiddenException("You cannot approve a quotation you submitted yourself");
     if (approval.level === "SUPER" && u.level !== "super") throw new ForbiddenException(`This quotation needs a Super Admin${approval.reason ? ` (${approval.reason.toLowerCase()})` : ""}`);
     const hash = snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
     if (hash !== approval.snapshotHash) throw new ConflictException("The pricing changed after it was submitted. It must be submitted again.");
@@ -557,12 +568,12 @@ export class BidsController {
       const decided = await tx.approval.updateMany({ where: { id: approval.id, status: "PENDING" }, data: { status: "APPROVED", decidedById: u.id, decidedAt: now, comment: b.comment ?? approval.comment } });
       const fresh = await tx.bid.findUniqueOrThrow({ where: { id }, select: { status: true, pricingInput: true, pricingResult: true, quoteDetails: true } });
       if (!decided.count || fresh.status !== "approval_pending" || snapshotHash(fresh.pricingInput, fresh.pricingResult, fresh.quoteDetails) !== hash) throw new ConflictException("Someone just changed this quotation. Reload and check it again.");
-      await approvalEvent(tx, { tenantId: bid.tenantId, bidId: id, rfqId: bid.rfqId, kind: "QUOTATION", action: "APPROVED", byId: u.id, comment: b.comment, details: { revision: bid.revision, hash } });
+      await approvalEvent(tx, { tenantId: bid.tenantId, bidId: id, rfqId: bid.rfqId, kind: "QUOTATION", action: "APPROVED", byId: u.id, comment: b.comment, details: { revision: bid.revision, hash, ...(own ? { ownQuotation: true } : {}) } });
       await saveQuoteVersion(tx, id, "APPROVED", u.id, hash);
       await tx.bid.update({ where: { id }, data: { status: "approved", approvedSnapshot: snapshot as object, approvedAt: now, approvedById: u.id } });
       await recordBidStatus(tx, { bidId: id, from: "approval_pending", to: "approved", byId: u.id, note: b.comment ?? "Approved" });
     });
-    await this.audit.log(u, "bid.approved", { entityType: "bid", entityId: id, details: { hash, grandTotal: result.grandTotal, acknowledgedWarnings: result.warnings.filter((w) => w.requiresApproval).map((w) => w.code) } });
+    await this.audit.log(u, "bid.approved", { entityType: "bid", entityId: id, details: { hash, grandTotal: result.grandTotal, ownQuotation: own, acknowledgedWarnings: result.warnings.filter((w) => w.requiresApproval).map((w) => w.code) } });
     await this.notify.send([approval.requestedById, bid.ownerId].filter((x) => x !== u.id), { category: "approval", type: "approval.decided", params: { ref: bid.ref, decision: "approved" }, link: `/bids/${id}`, tenantId: bid.tenantId });
     return this.get(u, id);
   }

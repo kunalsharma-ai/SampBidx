@@ -21,7 +21,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "
  * Draws a quotation. Header, footer and decoration are vector shapes and the fonts hold only the letters in use,
  * so a document stays at some tens of KB. Headers and footers are drawn last, when the number of pages is known.
  */
-export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: string; version: number; origin: string; issued: Date }, logos: PdfLogos): Promise<Buffer> {
+export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: string; version: number; origin: string; issued: Date; /** Not a document yet: no number and nothing to verify */ preview?: boolean }, logos: PdfLogos): Promise<Buffer> {
   const d = pdfDesign(o.theme); const clean = d.shape === "clean"; const type = DOCUMENT_TYPES[o.type];
   const has = (k: string) => ((o.sections ?? DEFAULT_SECTIONS) as readonly string[]).includes(k); const cover = has("cover");
   const doc = new PDFDocument({ size: "A4", margins: { top: SLIM + 24, bottom: FOOT + 18, left: M, right: M }, bufferPages: true, info: { Title: `${type} ${s.ref}`, Author: s.companyName, Subject: s.title } });
@@ -223,9 +223,10 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
   }
   if ((has("contact") && s.senderName) || has("qr")) {
     ensure(84); const y = doc.y + 6; doc.roundedRect(M, y, W, 70, 9).fill(d.tint); let x = M + 14;
-    if (has("qr")) { doc.image(await QRCode.toBuffer(`${meta.origin}/d/${meta.ref}`, { margin: 1, width: 180 }), x, y + 8, { width: 54 }); x += 66; }
+    if (has("qr") && !meta.preview) { doc.image(await QRCode.toBuffer(`${meta.origin}/d/${meta.ref}`, { margin: 1, width: 180 }), x, y + 8, { width: 54 }); x += 66; }
     if (has("contact") && s.senderName) { line("Questions? We are happy to help.", x, y + 11, 220, "semi", 9.5, INK); line([s.senderName, s.companyName].join(", "), x, y + 27, 220, "body", 8.5, "#4B5563"); line([s.senderEmail ?? s.company?.email, s.company?.phone].filter(Boolean).join("  |  "), x, y + 41, 220, "body", 8.5, "#4B5563"); }
-    if (has("qr")) { const vx = M + W - 200; put(`Scan the code or open ${meta.origin.replace(/^https?:\/\//, "")}/d/${meta.ref} to verify this document. Fingerprint ${String(s.hash).slice(0, 16)}.`, vx, y + 13, "body", 7.5, MUTED, { width: 186, height: 46, ellipsis: true }); }
+    if (has("qr") && meta.preview) put("The code to verify this document is added when the quotation is approved.", M + W - 200, y + 13, "body", 7.5, MUTED, { width: 186, height: 46, ellipsis: true });
+    else if (has("qr")) { const vx = M + W - 200; put(`Scan the code or open ${meta.origin.replace(/^https?:\/\//, "")}/d/${meta.ref} to verify this document. Fingerprint ${String(s.hash).slice(0, 16)}.`, vx, y + 13, "body", 7.5, MUTED, { width: 186, height: 46, ellipsis: true }); }
     move(y + 76);
   }
 
@@ -241,8 +242,8 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
     foot();
     const c = clean ? MUTED : WHITE, y = PH - FOOT; const co = s.company ?? {};
     line(s.companyName, M, y + 17, W - 90, "semi", 8.5, clean ? INK : WHITE);
-    line([co.address?.replace(/\s*\n\s*/g, ", "), co.phone, co.email, co.website, co.taxId ? `Tax ID ${co.taxId}` : null].filter(Boolean).join("  |  ") || `${s.ref}  |  ${meta.ref} v${meta.version}`, M, y + 31, W - 90, "body", 7.5, c);
-    line(`Page ${i + 1 - first} of ${range.count - first}`, PW - M - 80, y + 17, 80, "semi", 8, c, "right"); line(`v${meta.version}`, PW - M - 80, y + 31, 80, "body", 7, c, "right");
+    line([co.address?.replace(/\s*\n\s*/g, ", "), co.phone, co.email, co.website, co.taxId ? `Tax ID ${co.taxId}` : null].filter(Boolean).join("  |  ") || (meta.preview ? s.ref : `${s.ref}  |  ${meta.ref} v${meta.version}`), M, y + 31, W - 90, "body", 7.5, c);
+    line(`Page ${i + 1 - first} of ${range.count - first}`, PW - M - 80, y + 17, 80, "semi", 8, c, "right"); line(meta.preview ? "Preview" : `v${meta.version}`, PW - M - 80, y + 31, 80, "body", 7, c, "right");
   }
   doc.end();
   return done;

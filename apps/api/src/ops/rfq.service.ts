@@ -9,7 +9,7 @@ import { FilesService } from "../files/files.service";
 import { NotifyService } from "../notifications/notify.service";
 import { WorkflowService } from "../workflows/workflows";
 import type { AuthUser } from "../common/context";
-import { z } from "../common/zod";
+import { notBackdated, z } from "../common/zod";
 import { MasterService } from "../master/master";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
 import { BidPricingService } from "../bids/bid-pricing.service";
@@ -154,6 +154,8 @@ export class RfqService {
     const { version, reason, ...fields } = b;
     const clean = Object.fromEntries(Object.entries(this.data(fields)).filter(([, v]) => v !== undefined));
     // The client's deadline and the priority steer everyone's work, so changing them needs a reason once the RFQ is being worked on.
+    if (fields.dueAt && +fields.dueAt !== +(r.dueAt ?? 0)) notBackdated(fields.dueAt, "The submission deadline");
+    if (fields.receivedAt && fields.receivedAt < r.receivedAt) notBackdated(fields.receivedAt, "The received date");
     const sensitive = [fields.dueAt !== undefined && +(fields.dueAt ?? 0) !== +(r.dueAt ?? 0), fields.priority !== undefined && fields.priority !== r.priority];
     if (sensitive.some(Boolean) && r.assigneeId && !reason) throw new BadRequestException({ message: "Give a reason for changing the deadline or priority", fields: [{ path: "reason", message: "Required" }] });
     if (fields.priority !== undefined && fields.priority !== r.priority && u.level === "member") throw new ForbiddenException("An Admin sets the priority");

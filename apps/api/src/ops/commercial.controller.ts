@@ -11,7 +11,7 @@ import { bidTerms } from "../documents/terms";
 import { WorkflowService } from "../workflows/workflows";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
-import { parse, z } from "../common/zod";
+import { notBackdated, parse, z } from "../common/zod";
 import { bidWhere, rfqWhere } from "../common/scope";
 import { approvalEvent, recordBidStatus, saveQuoteVersion, setRfqStage, snapshotHash } from "./flow";
 import { OwnershipService, WriteRule } from "./ownership.guard";
@@ -242,6 +242,7 @@ export class CommercialController {
   async submit(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ method: z.enum(Object.keys(SUBMISSION_METHODS) as [keyof typeof SUBMISSION_METHODS]), submittedAt: z.coerce.date().optional(), recipient: t(300), confirmationRef: t(200), notes: t(5000), attachmentIds: z.array(z.string().uuid()).max(20).default([]) }), body);
     const at = b.submittedAt ?? new Date();
+    notBackdated(b.submittedAt, "The submission time");
     if (at.getTime() > Date.now() + 5 * 60_000) throw new BadRequestException({ message: "The submission time cannot be in the future", fields: [{ path: "submittedAt", message: "In the future" }] });
     const bid = await this.bid(u, id);
     if (!["approved", "scheduled"].includes(bid.status)) throw new ConflictException(["quotation_sent", "awaiting_response", "negotiation"].includes(bid.status) ? "This quotation is already submitted" : "Only an approved quotation can be submitted");

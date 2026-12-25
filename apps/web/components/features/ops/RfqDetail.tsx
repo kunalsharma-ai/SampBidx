@@ -13,6 +13,8 @@ import { BID_STATUS_LABELS, NOTE_KINDS, REVIEW_KINDS, type BidStatus, type Extra
 import { Bar, Countdown, FileList, FileMeta, LOAD_TONE, LockBanner, One, PRIORITY_OPTIONS, PriorityBadge, ReasonModal, StageBadge, UploadButton, fromLocal, toLocal, useAct, useLock, useLookups, useQuery } from "./bits";
 import { formToRfq, rfqToForm, RfqFields, type RfqForm } from "./RfqForm";
 import { eventLabel, VendorPanel } from "./Commercial";
+import { Restored, useKept } from "../bids/Drafts";
+import type { Bar as StepsBar } from "../bids/Steps";
 import { Failed, FollowUpTasks } from "./Work";
 
 type Rfq = Record<string, unknown> & { id: string; ref: string; title: string; stage: string; priority: string; version: number; dueAt: string | null; internalDeadline: string | null; receivedAt: string; clientId: string | null; clientCompany: string | null; client: { id: string; name: string } | null; instructions: string | null; sourceText: string | null; emailSubject: string | null; senderName: string | null; senderEmail: string | null; source: string; assigneeId: string | null; assignee: { id: string; name: string } | null; workspace: { id: string; name: string; type: string } | null; extracted: Partial<ExtractionResult>; review: Record<string, string | null>; bids: { id: string; ref: string; title: string; status: string; currency?: string }[] };
@@ -76,13 +78,15 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
 }
 
 /** The request itself: client, project, files and the original text. `bidId` is set inside the bid page. */
-export function RequestDetails({ r, w, base, edit, reload, bidId }: { r: Rfq; w: Space; base: string; edit: boolean; reload: () => Promise<void>; bidId?: string }) {
-  const [f, setF] = useState<RfqForm | null>(null); const [why, setWhy] = useState(false); const { act, busy } = useAct(); const { data: me } = useMe();
+export function RequestDetails({ r, w, base, edit, reload, bidId, bar }: { r: Rfq; w: Space; base: string; edit: boolean; reload: () => Promise<void>; bidId?: string; bar?: StepsBar }) {
+  const { data: me } = useMe(); const kept = useKept<RfqForm>(`${me?.id}:${r.id}:details`, String(r.version)); const [f, put] = useState<RfqForm | null>(kept.start); const setF = (v: RfqForm | null) => { put(v); kept.keep(v); }; const [why, setWhy] = useState(false); const { act, busy } = useAct();
   const was = rfqToForm(r); const v = f ?? was; const sensitive = !!r.assigneeId && (v.dueAt !== was.dueAt || v.priority !== was.priority);
   const save = async (reason?: string) => { const b = formToRfq(v) as Record<string, unknown>; const old = formToRfq(was) as Record<string, unknown>; const diff = Object.fromEntries(Object.entries(b).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(old[k]))); await patch(`/rfqs/${r.id}`, { ...diff, version: r.version, reason }); setF(null); setWhy(false); await reload(); };
+  // In the guided steps nobody is asked for a reason: the step itself says what happened.
+  const next = async () => { let ok = false; await act("save", async () => { await save(sensitive ? "Changed while preparing the quotation" : undefined); ok = true; }); return ok; };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="space-y-4"><RfqFields f={v} setF={setF} disabled={!edit} priority={w.rights.priority} spec={!r.bids.length} />{edit && <div className="sticky bottom-4 z-10 flex justify-end gap-2">{f && <Button variant="soft" onClick={() => setF(null)}>Discard changes</Button>}<Button icon={<Save className="size-4" />} disabled={!f} loading={busy === "save"} onClick={() => (sensitive ? setWhy(true) : act("save", () => save(), "Bid saved"))}>Save changes</Button></div>}</div>
+      <div className="space-y-4"><Restored show={kept.restored} onDiscard={() => setF(null)} /><RfqFields f={v} setF={setF} disabled={!edit} priority={w.rights.priority} spec={!r.bids.length} />{edit && !bar && <div className="sticky bottom-4 z-10 flex justify-end gap-2">{f && <Button variant="soft" onClick={() => setF(null)}>Discard changes</Button>}<Button icon={<Save className="size-4" />} disabled={!f} loading={busy === "save"} onClick={() => (sensitive ? setWhy(true) : act("save", () => save(), "Bid saved"))}>Save changes</Button></div>}</div>
       <div className="space-y-4">
         <div className="card space-y-3 p-5"><div className="flex items-center justify-between"><h3 className="font-bold">Attachments</h3>{edit && <UploadButton scope="rfq" label="Add" onDone={async (x) => { await post(`/ops/rfqs/${r.id}/attachments`, { ids: x.map((y) => y.id) }); await reload(); }} />}</div>{w.attachments.length ? <FileList files={w.attachments} busy={!!busy} onRemove={edit ? (fid) => act("rm", async () => { await del(`/ops/rfqs/${r.id}/attachments/${fid}`); await reload(); }, "File removed from this bid") : undefined} /> : <p className="text-sm muted">No files yet.</p>}</div>
         {r.bids.filter((b) => b.id !== bidId).length > 0 && <div className="card p-5"><h3 className="mb-2 font-bold">Other bids for this request</h3>{r.bids.filter((b) => b.id !== bidId).map((b) => <Link key={b.id} href={`${base}/bids/${b.id}`} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-(--surface-2)"><span className="whitespace-nowrap font-mono text-xs muted">{b.ref}</span><span className="flex-1 truncate" data-no-translate>{b.title}</span><StatusBadge status={b.status} label={BID_STATUS_LABELS[b.status as BidStatus]} /></Link>)}</div>}
@@ -91,6 +95,7 @@ export function RequestDetails({ r, w, base, edit, reload, bidId }: { r: Rfq; w:
         {r.sourceText && Object.keys(r.extracted ?? {}).length > 0 && <details className="card p-5"><summary className="cursor-pointer font-bold">Values found in the text</summary><div className="mt-3"><ExtractionView ex={r.extracted} /></div></details>}
       </div>
       {why && <ReasonModal title="Why does the deadline or priority change?" text="The reason is stored in the history and sent to the person working on this bid." confirm="Save" onClose={() => setWhy(false)} onSave={save} />}
+      {bar && <div className="xl:col-span-2">{bar({ dirty: !!f, busy: busy === "save", save: next, problem: v.title.trim().length < 3 ? "Enter a title" : null })}</div>}
     </div>
   );
 }

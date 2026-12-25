@@ -1,16 +1,17 @@
 "use client";
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { ImagePlus, Plus, Trash2 } from "lucide-react";
 import { Button, Field, Input, Modal, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx } from "@/lib/format";
-import { api, post } from "@/lib/api";
+import { api, post, put } from "@/lib/api";
 import { COUNTRY_OPTIONS, One, opts } from "../ops/bits";
 import { MasterOne } from "../MasterPick";
+import { LogoUpload, smallLogo } from "../quote/LogoUpload";
 
 export const CURRENCIES = ["USD", "EUR", "GBP", "INR", "AED", "AUD", "BRL", "CAD", "CHF", "CNY", "DKK", "HKD", "IDR", "JPY", "KRW", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SAR", "SEK", "SGD", "THB", "TRY", "VND", "ZAR"];
 export type Contact = { id: string; name: string; designation: string | null; email: string | null; phone: string | null; isPrimary: boolean };
-export type Client = { id: string; name: string; currency: string; industry: string | null; contacts: Contact[] };
+export type Client = { id: string; name: string; currency: string; industry: string | null; logoUrl?: string | null; contacts: Contact[] };
 export type ClientValue = { clientId: string; contactId: string; contactName: string; contactEmail: string; contactPhone: string };
 export type NewClientStart = { name?: string; person?: string; email?: string; phone?: string };
 const mainContact = (c: Client) => c.contacts.find((x) => x.isPrimary) ?? c.contacts[0];
@@ -37,6 +38,7 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
         <Field label="E-mail"><Input type="email" disabled={disabled} value={value.contactEmail} onChange={(e) => onChange({ ...value, contactEmail: e.target.value })} placeholder="Filled in from the contact" /></Field>
         <Field label="Phone"><Input type="tel" disabled={disabled} value={value.contactPhone} onChange={(e) => onChange({ ...value, contactPhone: e.target.value })} placeholder="Filled in from the contact" /></Field>
       </div>
+      {c && value.clientId === c.id && (add || c.logoUrl) && <div className="mt-4"><LogoUpload row label="Client logo, shown on the right of the quotation" name={c.name} value={c.logoUrl} path={`/bid-form/clients/${c.id}/logo`} canEdit={add && (!c.logoUrl || canUse(me, "clients", "edit"))} onSaved={(logoUrl) => void mutate({ ...c, logoUrl: logoUrl || null }, { revalidate: false })} /></div>}
       {dlg === "client" && <AddClient start={start} onClose={() => setDlg(null)} onDone={(x) => { setDlg(null); void again(); take(x); }} />}
       {dlg === "contact" && c && <AddContact client={c} start={start} onClose={() => setDlg(null)} onDone={(x, id) => { setDlg(null); void mutate(x, { revalidate: false }); onChange({ ...value, ...fromContact(x.contacts.find((y) => y.id === id)) }); }} />}
     </>
@@ -51,10 +53,13 @@ const useContactFields = (start?: NewClientStart) => {
 };
 
 function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose: () => void; onDone: (c: Client) => void }) {
-  const toast = useToast(); const p = useContactFields(start); const [f, setF] = useState({ name: start?.name ?? "", industry: "", country: "", currency: "USD" }); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
+  const toast = useToast(); const p = useContactFields(start); const [f, setF] = useState({ name: start?.name ?? "", industry: "", country: "", currency: "USD" }); const [logo, setLogo] = useState(""); const file = useRef<HTMLInputElement>(null); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
   const save = async (confirmDuplicate = false) => {
     setBusy(true);
-    try { onDone(await post<Client>("/bid-form/clients", { name: f.name, industry: f.industry || null, country: f.country || null, currency: f.currency, contact: p.f.name.trim() ? p.body() : null, confirmDuplicate })); toast({ tone: "ok", text: "Client added" }); }
+    try { const made = await post<Client>("/bid-form/clients", { name: f.name, industry: f.industry || null, country: f.country || null, currency: f.currency, contact: p.f.name.trim() ? p.body() : null, confirmDuplicate });
+      // The client is saved by now, so a logo that fails must not bring the form back.
+      if (logo) try { made.logoUrl = (await put<{ logoUrl: string | null }>(`/bid-form/clients/${made.id}/logo`, { dataBase64: logo })).logoUrl; } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+      toast({ tone: "ok", text: "Client added" }); onDone(made); }
     catch (e) { const d = (e as { body?: { duplicates?: { code: string; name: string }[] } }).body?.duplicates; if (d) setDups(d); else toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
   };
   return (
@@ -66,6 +71,10 @@ function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose
           <Field label="Industry"><MasterOne list="industries" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} /></Field>
           <Field label="Country"><One label="Country" options={COUNTRY_OPTIONS} value={f.country} onChange={(v) => setF({ ...f, country: v })} /></Field>
           <Field label="Currency"><One label="Currency" clearable={false} options={opts(CURRENCIES)} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
+        <div className="flex items-center gap-3 rounded-xl border p-3"><div className="grid h-14 w-32 shrink-0 place-items-center rounded-lg bg-white px-2 ring-1 ring-slate-200">{logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={`data:image/png;base64,${logo}`} alt="" className="max-h-10 max-w-full object-contain" /> : <ImagePlus className="size-5 text-slate-400" />}</div>
+          <div className="min-w-0 flex-1"><div className="text-[0.8rem] font-semibold">Client logo</div><p className="text-xs muted">Optional. Shown on the right of the quotation.</p></div>
+          <Button size="sm" variant="soft" onClick={() => file.current?.click()}>{logo ? "Change logo" : "Upload logo"}</Button>{logo && <Button size="sm" variant="ghost" aria-label="Remove logo" icon={<Trash2 className="size-3.5" />} onClick={() => setLogo("")} />}
+          <input ref={file} hidden type="file" aria-label="Client logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={async (e) => { const x = e.target.files?.[0]; e.target.value = ""; if (!x) return; try { setLogo(await smallLogo(x)); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /></div>
         <p className="text-xs muted">The client is saved in your Clients list, so it is there for the next bid too.</p>
       </div>
     </Modal>

@@ -65,3 +65,22 @@ A bid can hold several target groups. Each has a name, industry, service, countr
 ## A rate card for every service
 
 Pricing > Rate cards shows every service with its card, an upload button and an Excel template. Surveys share the segment-wise card unless a survey has a card of its own. All other services have a price list with one price per row (country, audience, range of duration and quantity, price, feasibility). The newest approved card of the service prices the bid. Without a card, or when no row fits, price and feasibility are entered by hand on the bid; a price of another service is never used.
+
+## Drafts, client logo, dates and simple pricing
+
+- **Drafts.** The new bid form saves itself on the server a second after each change and when the page is left (`BidDraft`, `/bid-form/drafts`). Drafts are listed on the Bids page and above a new bid. Only their author sees them, at most 50 each. A draft is deleted when its bid is created. An untouched form leaves no draft.
+- **Unsaved changes on an existing bid** (Details, Countries and sample, Pricing) stay in the browser tab until they are saved or discarded. They are not brought back when somebody saved something newer.
+- **Client logo.** It can be uploaded while adding a client or next to the chosen client in the bid form. Anyone who may add clients can add a missing logo; replacing or removing one needs the right to change clients.
+- **Dates.** Received is now and the submission deadline is the end of today until something else is chosen. A new bid, a changed deadline and a submission cannot be dated back. The server allows one day of room for time zones. Imports and incoming e-mails keep their real dates.
+- **Pricing.** The default view asks for quantity and price. "Work out from cost" adds cost and profit, only for people who may see costs. Discount, fees, minimum fee, tax and advance payment are folded lines.
+- Project start and Project duration are no longer in the forms. Values already saved stay in the database.
+
+## Five steps from a new bid to the client
+
+1. **Client and project** and 2. **Countries** are the new bid form (`/bids/new`). "Next" on step 2 creates the bid.
+3. **Price**, 4. **Check the PDF** and 5. **Send to client** belong to the bid (`/bids/:id/send?step=…`). Steps 1 and 2 can be opened again there. The page of a bid shows its next step with one button.
+
+- **PDF preview.** `GET /bids/:id/documents/preview` draws the present figures without storing a document or using a number. The pages are drawn on the screen with pdf.js, because phones have no viewer inside a page.
+- **Confirming the PDF is the approval.** A Super Admin confirms their own quotation in step 4. It is recorded in the approval history and the audit log (`ownQuotation`). "Super Admins approve their own quotations" in Bidding rules switches this off. Admins and Members always need a second person, and step 4 then sends the request and waits.
+- **Changing anything after step 4** cancels the confirmation, so the client only ever gets the confirmed figures.
+- **E-mail.** It is addressed to the contact chosen on the bid. A failed send stays on the page with its reason. "Send it another way" offers the PDF and "Mark as sent".
