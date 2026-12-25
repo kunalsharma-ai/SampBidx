@@ -4,7 +4,8 @@
  * the pre-built template library. Pure functions shared by the API, the web app and tests.
  */
 import Decimal from "decimal.js";
-import { BEST_EFFORTS, isPassed, PASS, readFeasibility } from "./pricing";
+import { amountInWords } from "./amountWords";
+import { BEST_EFFORTS, currencyDecimals, isPassed, PASS, readFeasibility } from "./pricing";
 
 export const BLOCK_TYPES = ["heading", "paragraph", "quote_tables", "table", "image", "logo", "banner", "divider", "button", "qr", "social", "signature", "video", "html", "spacer"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -23,7 +24,7 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "client_logo", label: "Client logo" }, { key: "project_name", label: "Project name" }, { key: "bid_ref", label: "Bid reference" },
   { key: "category", label: "Category" }, { key: "countries", label: "Countries" }, { key: "quotation_table", label: "Quotation table" },
   { key: "quantitative_table", label: "Quantitative table" }, { key: "qualitative_table", label: "Qualitative table" }, { key: "product_table", label: "Product or service table" },
-  { key: "discount", label: "Discount" }, { key: "tax", label: "Tax" }, { key: "grand_total", label: "Grand total" }, { key: "validity", label: "Validity" },
+  { key: "discount", label: "Discount" }, { key: "tax", label: "Tax" }, { key: "grand_total", label: "Grand total" }, { key: "grand_total_words", label: "Grand total in words" }, { key: "validity", label: "Validity" },
   { key: "terms", label: "Terms" }, { key: "signature", label: "Signature" }, { key: "proposal_link", label: "Proposal link" }, { key: "sender_name", label: "Sender name" },
 ];
 
@@ -42,7 +43,7 @@ export interface QuoteSnapshot {
 }
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
-const money = (v: string | number, cur: string) => `${cur} ${new Decimal(v || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+const money = (v: string | number, cur: string) => `${cur} ${new Decimal(v || 0).toFixed(Math.max(2, currencyDecimals(cur))).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 const nonZero = (v?: string) => !!v && !new Decimal(v).isZero();
 
 export interface Theme { key: string; name: string; description: string; primary: string; accent: string; text: string; muted: string; bg: string; headerBg: string; font: string; radius: number; tableHeaderBg: string; tableHeaderText: string; layout: "band" | "minimal" | "card" | "split" | "centered" }
@@ -86,7 +87,7 @@ function tidy(head: string[], rows: string[][], numeric: number[]): QuoteTable {
   const keep = head.map((_, i) => i).filter((i) => i === 0 || rows.some((r) => r[i] !== "—"));
   return { head: keep.map((i) => head[i]), rows: rows.map((r) => keep.map((i) => r[i])), numeric: keep.flatMap((i, at) => (numeric.includes(i) ? [at] : [])) };
 }
-export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; summary: [string, string][] }
+export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; summary: [string, string][]; /** The grand total in English words */ totalInWords: string }
 /** The tables the spec requires per category, built from the snapshot only. */
 export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const cur = s.quote.currency;
@@ -111,7 +112,7 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   for (const t of s.quote.taxes) summary.push([`${t.label} (${t.rate}%)`, money(t.amount, cur)]);
   summary.push(["Grand total", money(s.quote.grandTotal, cur)]);
   if (s.quote.advance) summary.push([s.quote.advance.percent ? `Advance payment (${s.quote.advance.percent}%)` : "Advance payment", money(s.quote.advance.amount, cur)], ["Balance due", money(s.quote.advance.balance, cur)]);
-  return { quantitative, qualitative, other: otherT, summary };
+  return { quantitative, qualitative, other: otherT, summary, totalInWords: amountInWords(s.quote.grandTotal, cur) };
 }
 
 export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quantitative" | "qualitative" | "other" = "all") {
@@ -122,8 +123,8 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
   if ((which === "all" || which === "other") && qt.other) parts.push(`${qt.quantitative || qt.qualitative ? `<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Other items</div>` : ""}${table(qt.other.head, qt.other.rows, t, qt.other.numeric)}`);
   if (which === "all") {
     const strong = t.primary.toUpperCase() === "#FFFFFF" ? "#0F172A" : t.primary;
-    const row = ([k, v]: [string, string]) => { const g = k === "Grand total"; const c = `padding:${g ? "9px 12px" : "5px 12px"};${g ? `background:${strong};color:#FFFFFF;font-weight:700;font-size:15px` : "border-bottom:1px solid #E5E7EB"}`; return `<tr><td style="${c}">${esc(k)}</td><td style="${c};text-align:right;white-space:nowrap">${esc(v)}</td></tr>`; };
-    parts.push(`<table role="presentation" align="right" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px auto;min-width:280px;font-family:${t.font};font-size:13px;color:${t.text}">${qt.summary.map(row).join("")}</table><div style="clear:both;font-size:1px;line-height:1px">&nbsp;</div>`);
+    const row = ([k, v]: [string, string]) => { const g = k === "Grand total"; const c = `padding:${g ? "9px 12px" : "5px 12px"};${g ? `background:${strong};color:#FFFFFF;font-weight:700;font-size:15px` : "border-bottom:1px solid #E5E7EB"}`; return `<tr><td style="${c}">${esc(k)}</td><td style="${c};text-align:right;white-space:nowrap">${esc(v)}</td></tr>${g && qt.totalInWords ? `<tr><td colspan="2" style="padding:7px 12px;border-bottom:1px solid #E5E7EB;font-size:12px;font-style:italic;color:${t.text}">${esc(qt.totalInWords)}</td></tr>` : ""}`; };
+    parts.push(`<table role="presentation" align="right" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px auto;min-width:280px;max-width:380px;font-family:${t.font};font-size:13px;color:${t.text}">${qt.summary.map(row).join("")}</table><div style="clear:both;font-size:1px;line-height:1px">&nbsp;</div>`);
   }
   return parts.join("");
 }
@@ -131,7 +132,7 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
 export function quoteTablesText(s: QuoteSnapshot) {
   const qt = quoteTables(s);
   const block = (title: string, x: { head: string[]; rows: string[][] } | null) => (x ? `${title}\n${x.head.join(" | ")}\n${x.rows.map((r) => r.join(" | ")).join("\n")}\n` : "");
-  return [block("Quantitative", qt.quantitative), block("Qualitative", qt.qualitative), block("Items", qt.other), qt.summary.map(([k, v]) => `${k}: ${v}`).join("\n")].filter(Boolean).join("\n");
+  return [block("Quantitative", qt.quantitative), block("Qualitative", qt.qualitative), block("Items", qt.other), qt.summary.map(([k, v]) => `${k}: ${v}${k === "Grand total" && qt.totalInWords ? `\nAmount in words: ${qt.totalInWords}` : ""}`).join("\n")].filter(Boolean).join("\n");
 }
 
 // ------------------------------------------------------------------ placeholders and rendering
@@ -143,7 +144,7 @@ export function placeholderValues(s: QuoteSnapshot | null, t: Theme, extra: Reco
     client_name: s.clientName, contact_name: s.contactName ?? s.clientName, company_name: s.companyName, project_name: s.title, bid_ref: s.ref,
     category: s.categoryLabel ?? s.category, countries: s.countries.map((c) => c.countryName ?? c.country).join(", "),
     discount: nonZero(s.quote.discountTotal) ? money(s.quote.discountTotal, s.quote.currency) : "", tax: nonZero(s.quote.taxTotal) ? money(s.quote.taxTotal, s.quote.currency) : "",
-    grand_total: money(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity: s.validUntil ? letterDate(s.validUntil) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
+    grand_total: money(s.quote.grandTotal, s.quote.currency), grand_total_words: amountInWords(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity: s.validUntil ? letterDate(s.validUntil) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
     terms: (s.terms ?? []).map((x) => x.title).join(", "), ...extra,
   };
 }

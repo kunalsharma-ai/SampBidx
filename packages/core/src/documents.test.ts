@@ -26,6 +26,7 @@ describe("quotation tables", () => {
     const plain = (x: string) => x.replace(/(\d),(?=\d{3})/g, "$1");
     for (const v of ["3000.00", "10000.00", "15600.00", "Marta", "BID-0007"]) { expect(plain(html)).toContain(v); expect(plain(text)).toContain(v); }
     expect(html).toContain("10,000.00");
+    for (const x of [html, text]) expect(x).toContain("Fifteen thousand six hundred Dollars");
     expect(html).not.toContain("{{");
   });
   it("hides conditional sections that do not apply", () => {

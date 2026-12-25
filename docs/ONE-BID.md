@@ -36,6 +36,7 @@
 ## Quotation PDFs, e-mails and ready-made texts
 - Eleven PDF designs (`PDF_THEMES` in `packages/core/src/documents.ts`, drawn in `apps/api/src/documents/pdf.ts`). Everything except the logos is vector drawing with embedded font subsets, so a PDF stays around 50 KB.
 - Header: the organisation's logo on the left, the client's on the right. Without a logo the name is printed. Logos are uploaded under **System > Branding**, on the client, or right where the PDF is made. The browser shrinks them; the API takes PNG or JPEG up to 300 KB. A logo that is only a web address is shown in e-mails but not printed: the server never loads pictures from other addresses.
+- The grand total is also written in English words (`amountInWords`): under the total in the PDF, in quotation and follow-up e-mails, on the quotation and in the client portal. INR, PKR, BDT, NPR and LKR use lakh and crore. Own templates can use `{{grand_total_words}}`.
 - The footer prints the company details from **Branding**. The default design is set there too; each quotation can use another one.
 - Quotation e-mails show the approved price table and both logos. *Show the price table in the e-mail* can be switched off. Small logos travel inside the message.
 - `packages/core/src/mailTexts.ts` holds the ready-made sentences and follow-up messages. They are fixed texts and can be edited before sending.

@@ -18,6 +18,7 @@ export * from "./rateCards";
 export * from "./rateSegments";
 export * from "./masterData";
 export * from "./documents";
+export * from "./amountWords";
 export * from "./scheduling";
 export * from "./reports";
 export * from "./followups";

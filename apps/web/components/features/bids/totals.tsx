@@ -1,5 +1,5 @@
 "use client";
-import { BEST_EFFORTS, countryByCode, PASS } from "@sampbidx/core";
+import { amountInWords, BEST_EFFORTS, countryByCode, PASS } from "@sampbidx/core";
 import { Badge } from "@/components/ui";
 import { cx, fmtMoney } from "@/lib/format";
 
@@ -24,6 +24,7 @@ export function QuoteTotals({ q, className }: { q: Totals; className?: string })
     <div className={cx("space-y-1.5", className)}>
       {above(q).map(line)}
       <div className="flex items-end justify-between gap-4 border-t pt-2"><span className="font-semibold">Grand total</span><span className="text-xl font-extrabold tabular-nums">{fmtMoney(q.grandTotal, q.currency)}</span></div>
+      <div className="text-end text-xs italic muted" data-no-translate>{amountInWords(q.grandTotal, q.currency)}</div>
       {q.advance && <div className="space-y-1.5 rounded-lg bg-(--surface-2) p-2.5">{[{ label: "Advance payment", note: q.advance.percent ? `${q.advance.percent}%` : undefined, value: q.advance.amount }, { label: "Balance due", value: q.advance.balance }].map(line)}</div>}
     </div>
   );
