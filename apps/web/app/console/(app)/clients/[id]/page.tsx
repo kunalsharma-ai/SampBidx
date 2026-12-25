@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "@/components/features/PhoneInput";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -129,7 +130,7 @@ function Subscription({ c, onSaved }: { c: Client; onSaved: () => void }) {
         <h3 className="font-bold">Billing contact</h3>
         <Field label="Contact name"><Input value={f.contactName} onChange={(e) => setF({ ...f, contactName: e.target.value })} /></Field>
         <Field label="Contact email"><Input type="email" value={f.contactEmail} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} /></Field>
-        <Field label="Phone"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label="Phone"><PhoneInput country={c.country} value={f.phone} onChange={(phone) => setF({ ...f, phone })} /></Field>
         <Field label="Address"><Textarea className="min-h-20" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
       </div>
     </div>

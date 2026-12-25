@@ -1,17 +1,19 @@
 "use client";
+import { PhoneInput } from "../PhoneInput";
 import { useRef, useState } from "react";
-import { ImagePlus, Plus, Trash2 } from "lucide-react";
+import { ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, Field, Input, Modal, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx } from "@/lib/format";
 import { api, post, put } from "@/lib/api";
 import { COUNTRY_OPTIONS, One, opts } from "../ops/bits";
 import { MasterOne } from "../MasterPick";
+import { CURRENCIES, CompanyForm, type EditableCompany } from "../CompanyForm";
 import { LogoUpload, smallLogo } from "../quote/LogoUpload";
 
-export const CURRENCIES = ["USD", "EUR", "GBP", "INR", "AED", "AUD", "BRL", "CAD", "CHF", "CNY", "DKK", "HKD", "IDR", "JPY", "KRW", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "SAR", "SEK", "SGD", "THB", "TRY", "VND", "ZAR"];
+export { CURRENCIES };
 export type Contact = { id: string; name: string; designation: string | null; email: string | null; phone: string | null; isPrimary: boolean };
-export type Client = { id: string; name: string; currency: string; industry: string | null; logoUrl?: string | null; contacts: Contact[] };
+export type Client = { id: string;  country: string | null; name: string; currency: string; industry: string | null; logoUrl?: string | null; contacts: Contact[] };
 export type ClientValue = { clientId: string; contactId: string; contactName: string; contactEmail: string; contactPhone: string };
 export type NewClientStart = { name?: string; person?: string; email?: string; phone?: string };
 const mainContact = (c: Client) => c.contacts.find((x) => x.isPrimary) ?? c.contacts[0];
@@ -29,31 +31,36 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
     onChange({ clientId: id, ...fromContact() });
     try { take(await api<Client>(`/bid-form/clients/${id}`)); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
   };
+  const [edit, setEdit] = useState<EditableCompany | null>(null); const mayEdit = add && canUse(me, "clients", "edit") && !!value.clientId;
+  const openEdit = async () => { try { setEdit(await api<EditableCompany>(`/companies/${value.clientId}`)); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
+  /** The person on the bid keeps their place; new e-mail and phone come along. Somebody who was removed is replaced by the main contact. */
+  const edited = async () => { const x = await api<Client>(`/bid-form/clients/${value.clientId}`); void mutate(x, { revalidate: false }); void again(); const was = value.contactId || c?.contacts.find((y) => y.name === value.contactName)?.id; onChange({ clientId: x.id, ...fromContact(x.contacts.find((y) => y.id === was) ?? mainContact(x)) }); setEdit(null); };
   const plus = (label: string, on: () => void, off = false) => add && <Button type="button" variant="soft" className="shrink-0 px-3!" aria-label={label} title={label} disabled={off} icon={<Plus className="size-4" />} onClick={(e) => { e.preventDefault(); on(); }} />;
   return (
     <>
-      <div className={cx("grid gap-4 sm:grid-cols-2", !narrow && "xl:grid-cols-4")}>
-        <Field label="Company name"><div className="flex gap-1.5"><One className="min-w-0 flex-1" label="Company name" disabled={disabled} placeholder="Choose a client" options={(all ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.code }))} value={value.clientId} onChange={(v) => void choose(v)} />{plus("Add a new client", () => setDlg("client"))}</div></Field>
+      <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2", !narrow && "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.25fr)]")}>
+        <Field label="Company name"><div className="flex gap-1.5"><One className="min-w-0 flex-1" label="Company name" disabled={disabled} placeholder="Choose a client" options={(all ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.code }))} value={value.clientId} onChange={(v) => void choose(v)} />{mayEdit && <Button type="button" variant="soft" className="shrink-0 px-3!" aria-label="Edit client and contacts" title="Edit client and contacts" icon={<Pencil className="size-4" />} onClick={(e) => { e.preventDefault(); void openEdit(); }} />}{plus("Add a new client", () => setDlg("client"))}</div></Field>
         <Field label="Contact person"><div className="flex gap-1.5"><One className="min-w-0 flex-1" label="Contact person" disabled={disabled || !value.clientId} placeholder={value.clientId ? value.contactName || "Choose a contact" : "Choose the company first"} options={(c?.contacts ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.designation ?? undefined }))} value={value.contactId || (c?.contacts ?? []).find((x) => !!x.email && x.email.toLowerCase() === value.contactEmail.toLowerCase() && x.name === value.contactName)?.id || ""} onChange={(id) => onChange({ ...value, ...fromContact(c?.contacts.find((x) => x.id === id)) })} />{plus("Add a new contact person", () => setDlg("contact"), !value.clientId)}</div></Field>
         <Field label="E-mail"><Input type="email" disabled={disabled} value={value.contactEmail} onChange={(e) => onChange({ ...value, contactEmail: e.target.value })} placeholder="Filled in from the contact" /></Field>
-        <Field label="Phone"><Input type="tel" disabled={disabled} value={value.contactPhone} onChange={(e) => onChange({ ...value, contactPhone: e.target.value })} placeholder="Filled in from the contact" /></Field>
+        <Field label="Phone"><PhoneInput country={c?.country} disabled={disabled} value={value.contactPhone} onChange={(contactPhone) => onChange({ ...value, contactPhone })} placeholder="Filled in from the contact" /></Field>
       </div>
       {c && value.clientId === c.id && (add || c.logoUrl) && <div className="mt-4"><LogoUpload row label="Client logo, shown on the right of the quotation" name={c.name} value={c.logoUrl} path={`/bid-form/clients/${c.id}/logo`} canEdit={add && (!c.logoUrl || canUse(me, "clients", "edit"))} onSaved={(logoUrl) => void mutate({ ...c, logoUrl: logoUrl || null }, { revalidate: false })} /></div>}
+      {edit && <CompanyForm kind="clients" company={edit} onClose={() => setEdit(null)} onSaved={edited} />}
       {dlg === "client" && <AddClient start={start} onClose={() => setDlg(null)} onDone={(x) => { setDlg(null); void again(); take(x); }} />}
       {dlg === "contact" && c && <AddContact client={c} start={start} onClose={() => setDlg(null)} onDone={(x, id) => { setDlg(null); void mutate(x, { revalidate: false }); onChange({ ...value, ...fromContact(x.contacts.find((y) => y.id === id)) }); }} />}
     </>
   );
 }
 
-const useContactFields = (start?: NewClientStart) => {
+const useContactFields = (start?: NewClientStart, country?: string | null) => {
   const [f, setF] = useState({ name: start?.person ?? "", designation: "", email: start?.email ?? "", phone: start?.phone ?? "" });
   const body = () => ({ ...f, designation: f.designation || null, email: f.email || null, phone: f.phone || null });
-  const view = <><Field label="Contact person"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Designation"><MasterOne list="designations" label="Designation" value={f.designation} onChange={(v) => setF({ ...f, designation: v })} /></Field><Field label="E-mail"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field><Field label="Phone"><Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field></>;
+  const view = <><Field label="Contact person"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Designation"><MasterOne list="designations" label="Designation" value={f.designation} onChange={(v) => setF({ ...f, designation: v })} /></Field><Field label="E-mail"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field><Field label="Phone"><PhoneInput country={country} value={f.phone} onChange={(phone) => setF({ ...f, phone })} /></Field></>;
   return { f, body, view };
 };
 
 function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose: () => void; onDone: (c: Client) => void }) {
-  const toast = useToast(); const p = useContactFields(start); const [f, setF] = useState({ name: start?.name ?? "", industry: "", country: "", currency: "USD" }); const [logo, setLogo] = useState(""); const file = useRef<HTMLInputElement>(null); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
+  const toast = useToast(); const [f, setF] = useState({ name: start?.name ?? "", industry: "", country: "", currency: "USD" }); const p = useContactFields(start, f.country); const [logo, setLogo] = useState(""); const file = useRef<HTMLInputElement>(null); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
   const save = async (confirmDuplicate = false) => {
     setBusy(true);
     try { const made = await post<Client>("/bid-form/clients", { name: f.name, industry: f.industry || null, country: f.country || null, currency: f.currency, contact: p.f.name.trim() ? p.body() : null, confirmDuplicate });
@@ -82,7 +89,7 @@ function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose
 }
 
 function AddContact({ client, start, onClose, onDone }: { client: Client; start?: NewClientStart; onClose: () => void; onDone: (c: Client, id: string) => void }) {
-  const toast = useToast(); const known = client.contacts.some((x) => x.email && x.email === start?.email); const p = useContactFields(known ? undefined : start); const [busy, setBusy] = useState(false);
+  const toast = useToast(); const known = client.contacts.some((x) => x.email && x.email === start?.email); const p = useContactFields(known ? undefined : start, client.country); const [busy, setBusy] = useState(false);
   return (
     <Modal open onClose={onClose} title="New contact person" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p.f.name.trim()} loading={busy} onClick={async () => { setBusy(true); try { const r = await post<{ contactId: string; client: Client }>(`/bid-form/clients/${client.id}/contacts`, p.body()); toast({ tone: "ok", text: "Contact person added" }); onDone(r.client, r.contactId); } catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); } }}>Add contact person</Button></>}>
       <p className="mb-4 text-sm font-semibold" data-no-translate>{client.name}</p><div className="grid gap-4 sm:grid-cols-2">{p.view}</div>

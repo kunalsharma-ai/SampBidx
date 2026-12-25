@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "@/components/features/PhoneInput";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -111,7 +112,7 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
               <Field label="Sign-in address" hint={`Login link: /w/${f.slug || "company"}`}><Input value={f.slug} onChange={(e) => set("slug", e.target.value.toLowerCase())} /></Field>
               <Field label="Contact name"><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} /></Field>
               <Field label="Contact email"><Input type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} /></Field>
-              <Field label="Phone"><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
+              <Field label="Phone"><PhoneInput country={f.country} value={f.phone} onChange={(v) => set("phone", v)} /></Field>
               <Field label="Country"><Select value={f.country} onChange={(e) => set("country", e.target.value)}>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select></Field>
               <Field label="Website"><Input value={f.website} onChange={(e) => set("website", e.target.value)} /></Field>
               <Field label="Tax ID (GSTIN / VAT)"><Input value={f.taxId} onChange={(e) => set("taxId", e.target.value)} /></Field>

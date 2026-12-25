@@ -33,8 +33,8 @@ export function LogoUpload({ label, name, value, path, canEdit, onSaved, row }: 
   return (
     <div className={cx("rounded-xl border p-3", row && "flex flex-wrap items-center gap-x-4 gap-y-2")}>
       <div className={cx("text-xs font-semibold muted", row ? "order-2 min-w-40 flex-1" : "mb-2")}>{label}</div>
-      <div className={cx("grid h-16 place-items-center rounded-lg bg-white px-3 ring-1 ring-slate-200", row && "w-40")}>
-        {value ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={value} alt={name} className="max-h-12 max-w-full object-contain" /> : <span className="truncate text-sm font-bold text-slate-500" data-no-translate>{name}</span>}
+      <div className={cx("flex h-16 min-w-0 items-center justify-center overflow-hidden rounded-lg bg-white px-3 ring-1 ring-slate-200", row && "w-40 shrink-0")}>
+        {value ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={value} alt={name} className="max-h-12 max-w-full object-contain" /> : <span title={name} className={cx("line-clamp-3 min-w-0 text-center font-bold break-words text-slate-500", name.length > 24 ? "text-[0.68rem] leading-tight" : "text-sm")} data-no-translate>{name}</span>}
       </div>
       {canEdit && <div className={cx("flex gap-2", row ? "order-3" : "mt-2")}>
         <Button size="sm" variant="ghost" loading={busy} icon={<ImagePlus className="size-3.5" />} onClick={() => input.current?.click()}>{value ? "Change logo" : "Upload logo"}</Button>

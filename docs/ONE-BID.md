@@ -26,7 +26,7 @@
 - A bid takes these defaults when it gets its first price. Afterwards they are changed on the bid's **Pricing** tab. The tax is the one of the **client's** country; the tab offers it again when it differs.
 - The minimum fee counts for the **full project** or **per country**. It is compared with the price after discounts, before setup fee, other charges and tax. Per country, single countries can have a fee of their own.
 - Tax = rate × (price after discounts + minimum fee adjustment + charges marked *Taxed*). The advance payment is a share of the grand total or a fixed amount, and the balance is printed under it.
-- **Terms**: by default all approved clauses that fit the bid are printed. On the **Quotation** tab people can choose clauses; mandatory ones always stay. A change after approval needs a new approval.
+- **Terms**: by default all approved clauses that fit the bid are printed, on a page of their own. While an organisation has not approved any, the built-in clauses are used (`standardTerms`); a payment clause is left out when the bid has its own payment terms or an advance payment. On the **Quotation** tab people can choose clauses; mandatory ones always stay. A change after approval needs a new approval.
 
 ## Feasibility
 - The Feasibility column takes a number, **Best efforts** or **Pass**.
@@ -84,3 +84,21 @@ Pricing > Rate cards shows every service with its card, an upload button and an 
 - **Confirming the PDF is the approval.** A Super Admin confirms their own quotation in step 4. It is recorded in the approval history and the audit log (`ownQuotation`). "Super Admins approve their own quotations" in Bidding rules switches this off. Admins and Members always need a second person, and step 4 then sends the request and waits.
 - **Changing anything after step 4** cancels the confirmation, so the client only ever gets the confirmed figures.
 - **E-mail.** It is addressed to the contact chosen on the bid. A failed send stays on the page with its reason. "Send it another way" offers the PDF and "Mark as sent".
+
+## What the PDF takes from the form, and the Word file
+- `apps/api/src/documents/project.ts` puts the project category, industries, service, target audience, fieldwork timeline, target completes, description and other requirements into the PDF, and writes the scope of work for the service. Texts typed on the Quotation tab win. The client's budget, the priority and the dates of the request never leave the team. A description that is the client's own pasted e-mail is not printed.
+- A PDF of the approved figures is used again only while its texts and terms are the same (`QuoteDocument.contentHash`).
+- Service and target audience are asked for once per target group. "Service or audience differs by country" turns them into columns.
+- **Word.** `GET /bids/:id/documents/download?format=pdf|docx`, offered in step 4. While the PDF is drawn, every text, box and table row is written down with its place (`WordLayout`), and `word.ts` builds the document from that list: same page breaks, column widths and line heights, real headings and tables, Poppins embedded. The curved headers are pictures in `apps/api/assets/word`; run `node scripts/word-art.mjs` in `apps/api` after a design was changed. Files of quotations that are not approved are marked "Preview".
+
+## Changing a client and its contacts
+People with the edit right for clients change the details and add, change or remove contacts on **Clients** (open a client, then "Edit details" or "Add contact") and with the pencil beside the company on the bid form. Both use `CompanyForm.tsx` and `PATCH /companies/:id`. The form names the contacts it removes (`removedContactIds`), so a contact that a colleague added in the meantime stays.
+
+## Bids without a rate card
+Rate cards only save typing; no step needs one. Segment, price and feasibility can be typed on every country row, print in the PDF and Word file as entered, and a typed segment is offered on later bids (`GET /bid-form/segments` marks it `typed`). While a client has no card at all, `POST /bid-form/rates` answers `by_hand` and the form asks for the price instead of a segment.
+
+## Papers and terms of a client
+`ClientDocument` holds a client's terms, NDA, MSA, agreements and other files (**Clients**, open a client). The text of the terms is read from Word on the server (`wordText`) and from PDF in the browser, checked by the person, and stored as text. `bidTerms` puts it first and drops the general clauses, except mandatory ones; `render` adds it as a note below the signature of the quotation e-mail, but not to follow-up letters. A new wording archives the one before. The other files follow the rights for clients and are never sent.
+
+## Phone numbers and recipients
+`PhoneInput.tsx` puts the country code and flag in front of a number and stores one text, "+91 98765 43210" (`splitPhone`, `joinPhone`). The flags in `apps/web/public/flags` come from country-flag-icons (MIT). `Recipients.tsx` lists the contacts of the client in the e-mail step with To, CC and BCC.

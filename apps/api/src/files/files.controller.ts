@@ -45,7 +45,8 @@ export class FilesController {
     // Onboarding documents open through the Onboarding Hub, which checks the side and records every download.
     if (f.scope === "onboarding_hub") return false;
     if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
-    if (f.ownerId === u.id) return true;
+    // Papers of a client follow the rights for that client, also for the person who uploaded them.
+    if (f.ownerId === u.id && f.scope !== "client_document") return true;
     if (f.scope === "support") {
       const m = await this.prisma.supportMessage.findFirst({ where: { attachmentIds: { has: f.id } }, include: { ticket: true } });
       if (!m) return false;
@@ -79,6 +80,10 @@ export class FilesController {
       if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;
       const d = await this.prisma.quoteDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string } });
       return !!d && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: d.bidId }), select: { id: true } }));
+    }
+    if (f.scope === "client_document") {
+      const d = await this.prisma.clientDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string }, select: { company: { select: { type: true } } } });
+      return !!d && ((d.company.type !== "VENDOR" && can(u, "clients", "view")) || (["VENDOR", "BOTH"].includes(d.company.type) && can(u, "vendors", "view")));
     }
     if (f.scope === "asset") return true;
     if (f.scope === "contract") {

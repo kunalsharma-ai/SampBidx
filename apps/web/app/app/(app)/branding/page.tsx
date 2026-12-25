@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "@/components/features/PhoneInput";
 import { useEffect, useState } from "react";
 import { Button, Field, Input, PageHeader, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -42,7 +43,7 @@ export default function Branding() {
             <div><h3 className="font-bold">Company details on quotations</h3><p className="text-xs muted">Shown in the footer of every quotation PDF.</p></div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Address" className="sm:col-span-2"><Textarea rows={2} disabled={!canEdit} value={b.address ?? ""} onChange={(e) => setB({ ...b, address: e.target.value })} /></Field>
-              <Field label="Phone"><Input disabled={!canEdit} value={b.phone ?? ""} onChange={(e) => setB({ ...b, phone: e.target.value })} /></Field>
+              <Field label="Phone"><PhoneInput disabled={!canEdit} value={b.phone ?? ""} onChange={(phone) => setB({ ...b, phone })} /></Field>
               <Field label="E-mail"><Input type="email" disabled={!canEdit} value={b.email ?? ""} onChange={(e) => setB({ ...b, email: e.target.value })} /></Field>
               <Field label="Website"><Input disabled={!canEdit} value={b.website ?? ""} onChange={(e) => setB({ ...b, website: e.target.value })} /></Field>
               <Field label="Tax ID"><Input disabled={!canEdit} value={b.taxId ?? ""} onChange={(e) => setB({ ...b, taxId: e.target.value })} /></Field>

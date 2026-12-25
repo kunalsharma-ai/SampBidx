@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, Crown, KeyRound, LogOut, Power, Unlock } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
@@ -74,7 +75,7 @@ function Profile({ p, busy, save }: { p: Detail; busy: boolean; save: (b: object
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_260px]">
       <div>
-        <div className="grid gap-4 sm:grid-cols-2">{field("name", "Full name")}{field("title", "Job title")}{field("department", "Department")}{field("employeeCode", "Employee ID")}{field("phone", "Phone")}</div>
+        <div className="grid gap-4 sm:grid-cols-2">{field("name", "Full name")}{field("title", "Job title")}{field("department", "Department")}{field("employeeCode", "Employee ID")}<Field label="Phone"><PhoneInput disabled={!p.rights.edit} value={f.phone} onChange={(phone) => setF({ ...f, phone })} /></Field></div>
         {p.rights.edit && <Button className="mt-5" loading={busy} disabled={JSON.stringify(f) === JSON.stringify(start)} onClick={() => save(f)}>Save profile</Button>}
       </div>
       <dl className="space-y-3 text-sm">{facts.map(([l, v]) => <div key={l}><dt className="text-xs muted">{l}</dt><dd className="break-words font-semibold" data-no-translate>{v}</dd></div>)}</dl>

@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { countryByCode } from "@sampbidx/core";
+import { bidWhere } from "../common/scope";
+import { countryByCode, specParts } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -119,12 +120,16 @@ export class BidFormController {
   private mine(u: AuthUser) { return { tenantId: u.tenantId as string, userId: u.id }; }
   private mayAdd(u: AuthUser) { if (!can(u, "clients", "view")) throw new ForbiddenException("You do not have permission to add clients"); }
 
-  /** Audience segments with a price on the cards this client gets. */
+  /** Audience segments with a price on the cards this client gets, and the ones people typed on their last bids. */
   @RequireFeature("bids", "view")
   @Get("segments")
   async segments(@CurrentUser() u: AuthUser, @Query("clientId") clientId?: string) {
     if (clientId) await this.client(u, clientId);
-    return this.seg.choices(u.tenantId as string, clientId || null);
+    const priced = await this.seg.choices(u.tenantId as string, clientId || null);
+    const used = await this.prisma.bidCountry.findMany({ where: { bid: await bidWhere(this.prisma, u, {}) }, select: { country: true, values: true }, orderBy: { bid: { createdAt: "desc" } }, take: 500 });
+    const known = new Set(priced.map((s) => s.label.toLowerCase())); const typed: { label: string; typed: true }[] = [];
+    for (const label of used.flatMap((c) => specParts(c.country, c.values as Record<string, unknown>, "mixed").map((p) => String(p.values.segment ?? "").trim()))) if (label && !known.has(label.toLowerCase())) { known.add(label.toLowerCase()); typed.push({ label, typed: true }); }
+    return [...priced, ...typed];
   }
 
   /** Price and feasibility of every country row while the bid is being written. Nothing is saved. */

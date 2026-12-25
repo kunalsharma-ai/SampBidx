@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
  *  - that host serves only the Console (its home opens the Console sign-in).
  * Without CONSOLE_HOST the Console stays at /console/login, which is never linked from the workspace sign-in.
  */
-const SHARED = /^\/(_next|brand|i18n|favicon|apple-touch|android-chrome|api\/)/; // the API checks roles itself
+const SHARED = /^\/(_next|brand|flags|i18n|favicon|apple-touch|android-chrome|api\/)/; // the API checks roles itself
 
 export function proxy(req: NextRequest) {
   const consoleHost = process.env.CONSOLE_HOST?.toLowerCase();

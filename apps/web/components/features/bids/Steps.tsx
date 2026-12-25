@@ -35,8 +35,8 @@ export function StepBar({ back, label, icon, onNext, busy, disabled, note, child
   return (
     <div className="card sticky bottom-20 z-20 mt-5 flex flex-wrap items-center gap-3 bg-(--surface-solid)! px-4 py-3 shadow-lg md:bottom-4 md:px-5">
       {back && <Button variant="outline" size="lg" icon={<ArrowLeft className="size-4 rtl:rotate-180" />} onClick={back}>Back</Button>}
-      <div className="min-w-0 flex-1 text-end text-sm">{note}{children && <div className="text-xs">{children}</div>}</div>
-      {onNext && <Button size="lg" icon={icon} disabled={disabled} loading={busy} onClick={onNext}>{label}{!icon && <ArrowRight className="size-4 rtl:rotate-180" />}</Button>}
+      <div className="min-w-0 flex-1 text-end text-sm break-words max-sm:order-first max-sm:basis-full max-sm:text-start max-sm:empty:hidden">{note}{children && <div className="text-xs">{children}</div>}</div>
+      {onNext && <Button size="lg" className="ms-auto" icon={icon} disabled={disabled} loading={busy} onClick={onNext}>{label}{!icon && <ArrowRight className="size-4 rtl:rotate-180" />}</Button>}
     </div>
   );
 }

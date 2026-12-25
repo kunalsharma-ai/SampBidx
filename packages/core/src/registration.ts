@@ -132,6 +132,24 @@ const DIAL: Record<string, string> = {
 
 export const DIAL_CODES = COUNTRIES.filter((c, i, a) => DIAL[c.code] && a.findIndex((x) => x.code === c.code) === i).map((c) => ({ code: c.code, name: c.name, dial: DIAL[c.code] }));
 
+/**
+ * Takes "+91 98765 43210" apart into the country and the rest. Several countries share a code (+1, +7): `prefer` decides between them.
+ * `code` is null for a number without a country code, or with one that is not listed; the number is then left as it is.
+ */
+export function splitPhone(value: string | null | undefined, prefer?: string | null): { code: string | null; dial: string; number: string } {
+  const v = (value ?? "").replace(/^\s*00(?=[1-9])/, "+").trimStart(); const digits = /^\+[\d\s().-]*/.exec(v)?.[0].replace(/[^\d]/g, "") ?? "";
+  const hit = digits ? DIAL_CODES.filter((c) => digits.startsWith(c.dial.slice(1))) : [];
+  if (!hit.length) return { code: null, dial: "", number: v };
+  const c = hit.find((x) => x.code === prefer) ?? hit[0]; let left = c.dial.length - 1, i = 1;
+  for (; left > 0; i++) if (/\d/.test(v[i])) left--;
+  return { code: c.code, dial: c.dial, number: v.slice(i).replace(/^[\s.-]+/, "") };
+}
+/** One number with its country code, or nothing when no number is entered. */
+export function joinPhone(code: string | null, number: string): string {
+  const n = number.trimStart(); if (/^(\+|00)/.test(n)) return n.replace(/^00/, "+");
+  const dial = DIAL_CODES.find((c) => c.code === code)?.dial; return n && dial ? `${dial} ${n}` : n;
+}
+
 /** OTP and sign-in limits. */
 export const OTP_LENGTH = 6;
 export const OTP_TTL_MINUTES = 10;
