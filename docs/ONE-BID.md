@@ -74,3 +74,13 @@ Pricing > Rate cards shows every service with its card, an upload button and an 
 - **Dates.** Received is now and the submission deadline is the end of today until something else is chosen. A new bid, a changed deadline and a submission cannot be dated back. The server allows one day of room for time zones. Imports and incoming e-mails keep their real dates.
 - **Pricing.** The default view asks for quantity and price. "Work out from cost" adds cost and profit, only for people who may see costs. Discount, fees, minimum fee, tax and advance payment are folded lines.
 - Project start and Project duration are no longer in the forms. Values already saved stay in the database.
+
+## Five steps from a new bid to the client
+
+1. **Client and project** and 2. **Countries** are the new bid form (`/bids/new`). "Next" on step 2 creates the bid.
+3. **Price**, 4. **Check the PDF** and 5. **Send to client** belong to the bid (`/bids/:id/send?step=…`). Steps 1 and 2 can be opened again there. The page of a bid shows its next step with one button.
+
+- **PDF preview.** `GET /bids/:id/documents/preview` draws the present figures without storing a document or using a number. The pages are drawn on the screen with pdf.js, because phones have no viewer inside a page.
+- **Confirming the PDF is the approval.** A Super Admin confirms their own quotation in step 4. It is recorded in the approval history and the audit log (`ownQuotation`). "Super Admins approve their own quotations" in Bidding rules switches this off. Admins and Members always need a second person, and step 4 then sends the request and waits.
+- **Changing anything after step 4** cancels the confirmation, so the client only ever gets the confirmed figures.
+- **E-mail.** It is addressed to the contact chosen on the bid. A failed send stays on the page with its reason. "Send it another way" offers the PDF and "Mark as sent".

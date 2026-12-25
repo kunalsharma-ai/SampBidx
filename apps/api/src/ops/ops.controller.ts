@@ -96,7 +96,7 @@ export class OpsController {
     const b = parse(z.object({
       projectCategories: list.refine((v) => v.length > 0, "Keep at least one category").optional(), departments: list.optional(),
       stages: z.partialRecord(z.enum(RFQ_STAGES), z.object({ label: z.string().trim().max(60).optional(), enabled: z.boolean().optional(), slaHours: z.number().int().min(1).max(8760).nullable().optional() })).optional(),
-      approval: z.object({ mode: z.enum(["ALWAYS", "OVER_LIMIT"]), autoApproveUpTo: amount, adminLimit: amount, requireCostSheet: z.boolean() }).optional(),
+      approval: z.object({ mode: z.enum(["ALWAYS", "OVER_LIMIT"]), autoApproveUpTo: amount, adminLimit: amount, requireCostSheet: z.boolean(), superApprovesOwn: z.boolean().default(true) }).optional(),
       defaultCapacity: z.number().int().min(1).max(200).optional(), approvalReminderHours: z.number().int().min(1).max(720).optional(),
       quoteDefaults: z.object({
         taxes: z.array(z.object({ country: z.string().length(2).toUpperCase().refine((c) => !!countryByCode(c), "Choose a country"), label: z.string().trim().min(1, "Give the tax a name, such as GST or VAT").max(60), rate: percent })).max(500),

@@ -15,6 +15,7 @@ import { FeasibilityPanel } from "./Feasibility";
 import { useMaster } from "./MasterPick";
 import { BidDrafts, Restored, useKept } from "./bids/Drafts";
 import { PricingPanel } from "./bids/Pricing";
+import { NextStep, type Bar } from "./bids/Steps";
 import { TargetGroups, useGroups } from "./bids/TargetGroups";
 import { useCardPrices, type OwnPrices, type Spec } from "./bids/SpecTable";
 import { AssignDialog, Discussion, RequestDetails, RequestReview, Reviews, Team, Trail, type RequestRow, type RequestSpace } from "./ops/RfqDetail";
@@ -36,9 +37,11 @@ export type PricingInput = { lines: Line[]; discounts: { label: string; type: st
 export type Result = QuoteResult & { hidden?: boolean; message?: string };
 export type ChargeDefaults = { country: string | null; countryName: string | null; taxes: { label: string; rate: string }[]; pmf: { amount: string; per: "project" | "country" } | null; setupFee: { label: string; amount: string; taxable?: boolean } | null; advance: { type: string; value: string } | null; missingRates: string[] };
 export type Bid = BidRow & {
+  /** This person may confirm their own quotation without a second one. */
+  approvesOwn: boolean;
   industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
-  approvals: { id: string; status: string; level: string; reason: string | null; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
+  approvals: { id: string; status: string; level: string; reason: string | null; requestedById: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
 
 const OPEN = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "scheduled", "revised"];
@@ -121,8 +124,8 @@ export function BidView({ base, id }: { base: string; id: string }) {
           {w?.rights.claim && running && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${rfq}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
           {w?.rights.assign && running && r?.assigneeId && r.assigneeId !== me?.id && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${rfq}`), "Reminder sent")}>Remind</Button>}
           {w?.rights.assign && running && r && <Button variant="outline" icon={<Users className="size-4" />} onClick={() => setAssign(true)}>{r.assigneeId ? "Reassign" : "Assign"}</Button>}
-          {canUse(me, "mailer", "edit") && seeSelling && ["approved", "scheduled", "quotation_sent", "awaiting_response", "negotiation"].includes(bid.status) && <Button variant="ghost" icon={<Mail className="size-4" />} onClick={() => setEmailing(true)}>Email quotation</Button>}
-          {canEdit && bid.status === "quotation_prepared" && <Button icon={<Send className="size-4" />} onClick={async () => { try { await post(`/bids/${id}/submit`, {}); mutate(); toast({ tone: "ok", text: "Sent for approval" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Submit for approval</Button>}
+          {canUse(me, "mailer", "edit") && seeSelling && ["scheduled", "quotation_sent", "awaiting_response", "negotiation"].includes(bid.status) && <Button variant="ghost" icon={<Mail className="size-4" />} onClick={() => setEmailing(true)}>Email quotation</Button>}
+          {canEdit && !seeSelling && bid.status === "quotation_prepared" && <Button icon={<Send className="size-4" />} onClick={async () => { try { await post(`/bids/${id}/submit`, {}); mutate(); toast({ tone: "ok", text: "Sent for approval" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Submit for approval</Button>}
           {bid.status === "approval_pending" && decides && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
           {pending && pending.level !== "SUPER" && me?.level === "admin" && canUse(me, "approvals", "edit") && <Button variant="ghost" onClick={() => setEscalate(true)}>Escalate</Button>}
           {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
@@ -134,6 +137,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {w?.duplicateOf && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-(--warn) px-4 py-2.5 text-sm"><AlertTriangle className="size-4 text-(--warn)" /><span>This may be a duplicate of</span> <Link href={`${base}/rfqs/${w.duplicateOf.id}`} className="font-semibold text-(--accent)">{w.duplicateOf.ref} <span data-no-translate>{w.duplicateOf.title}</span></Link></div>}
       {r?.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}
       {bid.pricingLocked && <div className="mb-4 flex items-center gap-2 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm"><Lock className="size-4 text-(--accent)" />This quotation is approved or with the client, so its pricing is locked. Move it to “Revised” to change it.</div>}
+      {canEdit && seeSelling && <NextStep base={base} bid={bid} />}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="card p-4"><div className="text-xs muted">Submission deadline</div><div className="mt-1.5"><Countdown at={bid.dueAt} done={!running || ["quotation_sent", "awaiting_response", "negotiation"].includes(bid.status)} /></div></div>
         <div className="card p-4"><div className="text-xs muted">Countries</div><div className="text-2xl font-extrabold"><AnimatedNumber value={bid.countries.length} /></div></div>
@@ -227,7 +231,7 @@ function ApproveModal({ bid, canApprove, onClose, onDone }: { bid: Bid; canAppro
   );
 }
 
-function CountriesPanel({ bid, editable, onChange }: { bid: Bid; editable: boolean; onChange: () => void }) {
+export function CountriesPanel({ bid, editable, onChange, bar }: { bid: Bid; editable: boolean; onChange: () => unknown; bar?: Bar }) {
   const saved = useMemo<Spec[]>(() => bid.countries.map(({ country, values, overridden, locked }) => ({ country, values, overridden, locked })), [bid.countries]);
   const { data: me } = useMe(); const kept = useKept<{ rows: Spec[] | null; typed: OwnPrices }>(`${me?.id}:${bid.id}:countries`, JSON.stringify(saved));
   const [draft, putDraft] = useState<Spec[] | null>(kept.start?.rows ?? null); const { act, busy } = useAct(); const rows = draft ?? saved;
@@ -242,12 +246,15 @@ function CountriesPanel({ bid, editable, onChange }: { bid: Bid; editable: boole
   const prices = useCardPrices(rows, { clientId: bid.client.id, currency: bid.currency, category: bid.category });
   const groups = useGroups(rows, setDraft, bid.category); const parts = rows.flatMap((r) => specParts(r.country, r.values, bid.category));
   const defaults = Object.fromEntries(Object.entries(bid.masterSpec).filter(([k]) => ["segment", "loi", "ir", "audience", "methodology", "age", "gender"].includes(k)));
+  const store = async () => { const changed = Object.entries(typed).filter(([c, v]) => v !== "" && parts.some((p) => p.key === c)); await put(`/bids/${bid.id}/countries`, { countries: rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).filter(([, v]) => v !== "" && v !== null)) })), ...(changed.length ? { prices: Object.fromEntries(changed) } : {}) }); setDraft(null); setTyped({}); groups.reset(); await onChange(); };
+  const save = async () => { let ok = false; await act("save", async () => { await store(); ok = true; }); return ok; };
   return (<>
     <Restored show={kept.restored} onDiscard={discard} />
     <div className="card overflow-hidden">
       <TargetGroups rows={rows} setRows={setDraft} category={bid.category} state={groups} editable={editable} clientId={bid.client.id} currency={bid.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} defaults={defaults} />
-      {editable && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><p className="text-xs muted">Saving also updates the price lines of the quotation. A price you enter stays until you choose the card price again.</p><div className="flex gap-2">{dirty && <Button variant="ghost" onClick={discard}>Discard changes</Button>}<Button disabled={!dirty} loading={busy === "save"} onClick={() => act("save", async () => { const changed = Object.entries(typed).filter(([c, v]) => v !== "" && parts.some((p) => p.key === c)); await put(`/bids/${bid.id}/countries`, { countries: rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).filter(([, v]) => v !== "" && v !== null)) })), ...(changed.length ? { prices: Object.fromEntries(changed) } : {}) }); setDraft(null); setTyped({}); groups.reset(); onChange(); }, "Countries saved")}>Save changes</Button></div></div>}
-    </div></>
+      {editable && !bar && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><p className="text-xs muted">Saving also updates the price lines of the quotation. A price you enter stays until you choose the card price again.</p><div className="flex gap-2">{dirty && <Button variant="ghost" onClick={discard}>Discard changes</Button>}<Button disabled={!dirty} loading={busy === "save"} onClick={() => act("save", store, "Countries saved")}>Save changes</Button></div></div>}
+    </div>
+    {bar?.({ dirty, busy: busy === "save", save, problem: parts.length ? null : "Choose at least one country" })}</>
   );
 }
 

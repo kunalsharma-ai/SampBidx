@@ -13,6 +13,7 @@ import { One } from "../ops/bits";
 import { RateSuggestModal } from "../RateCards";
 import { Restored, useKept } from "./Drafts";
 import { FeasibilityBadge, QuoteTotals } from "./totals";
+import type { Bar } from "./Steps";
 
 /** Lines for the countries of the bid. A line starts with a price to fill in, or with its cost when one is known already. */
 function emptyInput(bid: Bid): PricingInput {
@@ -30,7 +31,7 @@ const START: Record<string, string> = { markup: "40", margin: "30", fixed_profit
  * What the client pays. The simple view asks for a quantity and a price; people who may see costs can switch to a view in which
  * the price is worked out from cost and profit. Everything else (discount, fees, tax, advance) is optional and folded away.
  */
-export function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: boolean; onSaved: () => void }) {
+export function PricingPanel({ bid, editable, onSaved, bar }: { bid: Bid; editable: boolean; onSaved: () => void; bar?: Bar }) {
   const { data: me } = useMe(); const seeCosts = canUse(me, "view_costs"); const toast = useToast(); const master = useMaster();
   const kept = useKept<PricingInput>(`${me?.id}:${bid.id}:pricing`, JSON.stringify([bid.pricingInput, bid.countries.map((c) => [c.country, c.values])]));
   const first = (): PricingInput => {
@@ -67,7 +68,7 @@ export function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: b
   const cur = bid.currency; const result = (l: Line) => preview?.lines?.find((x) => x.id === l.id); const unit = (l: Line) => result(l)?.unitPrice ?? "";
   // A price set by hand is shown as it was typed, a calculated one as the result. Nothing yet stays empty, so that the field asks for it.
   const price = (l: Line) => (l.method === "manual" ? (l.value === "0" ? "" : l.value) : Number(unit(l)) ? String(Number(Number(unit(l)).toFixed(2))) : "");
-  const save = async () => { setBusy(true); try { await put(`/bids/${bid.id}/pricing`, body); kept.keep(null); setDirty(false); toast({ tone: "ok", text: "Pricing saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); };
+  const save = async () => { setBusy(true); let ok = false; try { await put(`/bids/${bid.id}/pricing`, body); kept.keep(null); setDirty(false); ok = true; if (!bar) toast({ tone: "ok", text: "Pricing saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); return ok; };
   const discard = () => { fill(first()); setFresh(!bid.pricingInput); setDirty(false); kept.keep(null); };
   const missing = preview?.warnings?.filter((w) => w.code === "MISSING_COST").length ?? 0; const warnings = preview?.warnings?.filter((w) => w.code !== "MISSING_COST") ?? [];
   const cell = "inp px-2.5! py-1.5! text-sm! tabular-nums";
@@ -109,9 +110,10 @@ export function PricingPanel({ bid, editable, onSaved }: { bid: Bid; editable: b
           {costs && missing > 0 && <p className="text-xs muted"><span>Items without a cost:</span> {missing}. <span>The margin is shown once every item has one.</span></p>}
         </>}
         {!seeCosts && <p className="text-xs muted">Purchase costs are hidden for you. Any costs already entered are kept when you save.</p>}
-        {editable && <><Button className="w-full" loading={busy} onClick={save}>Save pricing</Button>{dirty && <p className="text-center text-xs text-(--warn)">Not saved yet</p>}</>}
+        {editable && !bar && <><Button className="w-full" loading={busy} onClick={save}>Save pricing</Button>{dirty && <p className="text-center text-xs text-(--warn)">Not saved yet</p>}</>}
       </aside>
-    </div></>
+    </div>
+    {bar?.({ dirty, busy, save, problem: err ?? (preview && Number(preview.grandTotal) > 0 ? null : "Enter a price to go on") })}</>
   );
 }
 

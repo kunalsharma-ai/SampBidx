@@ -5,7 +5,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { createHash, randomBytes } from "crypto";
 import QRCode from "qrcode";
 import {
-  BID_CATEGORIES, DOCUMENT_TYPES, DEFAULT_PDF_THEME, canTransition, clientFacingQuote, countryByCode, nextOccurrence, pdfDesign, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
+  BID_CATEGORIES, DOCUMENT_TYPES, DEFAULT_PDF_THEME, canTransition, clientFacingQuote, countryByCode, nextOccurrence, pdfDesign, placeholderValues, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
   resolveSignature, splitClosing, themeByKey, withIds, type Block, type BidStatus, type CompanyDetails, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -46,15 +46,20 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The approved, unchanged, client-facing snapshot. Both e-mail and PDF are rendered from this. */
-  async snapshot(u: AuthUser, bidId: string) {
-    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), include: { countries: { orderBy: { country: "asc" } }, client: { include: { contacts: true } } } });
+  async snapshot(u: AuthUser, bidId: string, preview = false) {
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), include: { countries: { orderBy: { country: "asc" } }, client: { include: { contacts: true } }, rfq: { select: { contactEmail: true } } } });
     if (!bid) throw new NotFoundException("Bid not found");
-    const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string; approvedAt: string } | null;
+    const now = snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
+    // A preview shows the figures as they are now. Everything that leaves the house uses the approved ones.
+    if (preview && !bid.pricingResult) throw new ConflictException("Add the price first");
+    const snap = preview ? { result: bid.pricingResult as unknown as QuoteResult, hash: now } : (bid.approvedSnapshot as { result: QuoteResult; hash: string } | null);
     if (!snap) throw new ConflictException("The quotation must be approved first");
-    if (snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("The pricing changed after approval. It must be approved again.");
+    if (snap.hash !== now) throw new ConflictException("The pricing changed after approval. It must be approved again.");
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: bid.tenantId } });
     const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string } & CompanyDetails;
-    const contact = bid.client.contacts.find((c) => c.isPrimary) ?? bid.client.contacts[0];
+    // The person chosen on the bid is the one addressed; otherwise the main contact of the client.
+    const asked = bid.rfq?.contactEmail?.toLowerCase();
+    const contact = (asked ? bid.client.contacts.find((c) => c.email?.toLowerCase() === asked) : undefined) ?? bid.client.contacts.find((c) => c.isPrimary) ?? bid.client.contacts[0];
     const terms = await this.applicableTerms(bid.tenantId, bid.category, bid.clientId, (bid.quoteDetails as { termIds?: string[] } | null)?.termIds);
     const s: QuoteSnapshot = {
       ref: bid.ref, title: bid.title, category: bid.category, categoryLabel: BID_CATEGORIES[bid.category as keyof typeof BID_CATEGORIES] ?? bid.category, currency: bid.currency,
@@ -96,7 +101,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const latest = await this.prisma.quoteDocument.findFirst({ where: { bidId, snapshotHash: snapshot.hash ?? "" }, orderBy: { version: "desc" } });
     const qr = latest ? await QRCode.toDataURL(`${webOrigin()}/d/${latest.ref}`, { margin: 0, width: 160 }) : null;
     const ctx = { snapshot, theme: themeByKey(o.visual, brandAccent), signatureHtml: sig.html, qrDataUrl: qr, absoluteBase: webOrigin() };
-    return { bid, snapshot, contacts, html: renderBlocksHtml(o.blocks, ctx), text: renderBlocksText(o.blocks, ctx) + (sig.html ? `\n\n--\n${u.name}` : ""), signatureId: sig.id, latestDocument: latest };
+    return { bid, snapshot, contacts, html: renderBlocksHtml(o.blocks, ctx), text: renderBlocksText(o.blocks, ctx) + (sig.html ? `\n\n--\n${u.name}` : ""), signatureId: sig.id, latestDocument: latest, values: placeholderValues(snapshot, ctx.theme) };
   }
 
   // ---------------------------------------------------------------- PDF
@@ -105,17 +110,30 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const { bid, snapshot } = await this.snapshot(u, bidId);
     const version = (await this.prisma.quoteDocument.count({ where: { bidId } })) + 1;
     const ref = `${await this.prisma.$transaction((tx) => nextRef(tx, bid.tenantId, "quote_document", "DOC"))}-${randomBytes(3).toString("hex").toUpperCase()}`;
-    const sections = (o.sections?.length ? o.sections : [...DEFAULT_SECTIONS]).filter((s) => (SECTION_KEYS as readonly string[]).includes(s));
-    // Scope, timeline and conditions written on the bid fill the matching PDF sections unless the person typed something else here.
-    const d = ((bid.approvedSnapshot as { details?: Record<string, string> } | null)?.details ?? {}) as Record<string, string | undefined>;
-    const join2 = (rows: [string, string | undefined][]) => rows.filter(([, v]) => v?.trim()).map(([k, v]) => `${k}: ${v}`).join("\n") || undefined;
-    const filled: PdfOptions = { ...o, sections, summary: o.summary || d.scope, timeline: o.timeline || d.timeline, deliverables: o.deliverables || join2([["Methodology", d.methodology], ["Country coverage", d.coverage]]), assumptions: o.assumptions || join2([["Payment terms", d.paymentTerms], ["Commercial conditions", d.conditions]]), remarks: o.remarks || d.notes };
+    const filled = this.content(o, (bid.approvedSnapshot as { details?: Record<string, string> } | null)?.details);
+    const sections = filled.sections as string[];
     const pdf = await drawPdf(snapshot, filled, { ref, version, origin: webOrigin(), issued: new Date() }, await this.logos(bid.tenantId, snapshot));
     const name = `${bid.ref} ${DOCUMENT_TYPES[o.type]} v${version}.pdf`;
     const att = await this.prisma.attachment.create({ data: { tenantId: bid.tenantId, ownerId: u.id, scope: "documents", name, mime: "application/pdf", size: pdf.length, data: new Uint8Array(pdf) } });
     const doc = await this.prisma.quoteDocument.create({ data: { tenantId: bid.tenantId, bidId, ref, type: o.type, theme: pdfDesign(o.theme).key, layout: o.layout, version, snapshotHash: snapshot.hash ?? "", attachmentId: att.id, sections, createdById: u.id } });
     await this.audit.log(u, "document.generated", { entityType: "Bid", entityId: bidId, details: { ref, type: o.type, version, hash: snapshot.hash } });
     return { ...doc, name, size: pdf.length };
+  }
+
+  /** The text of a PDF: what the person typed for it, otherwise what is written on the bid. */
+  private content(o: PdfOptions, details?: Record<string, string> | null): PdfOptions {
+    const sections = (o.sections?.length ? o.sections : [...DEFAULT_SECTIONS]).filter((s) => (SECTION_KEYS as readonly string[]).includes(s));
+    // Scope, timeline and conditions written on the bid fill the matching PDF sections unless the person typed something else here.
+    const d: Record<string, string | undefined> = details ?? {};
+    const join2 = (rows: [string, string | undefined][]) => rows.filter(([, v]) => v?.trim()).map(([k, v]) => `${k}: ${v}`).join("\n") || undefined;
+    return { ...o, sections, summary: o.summary || d.scope, timeline: o.timeline || d.timeline, deliverables: o.deliverables || join2([["Methodology", d.methodology], ["Country coverage", d.coverage]]), assumptions: o.assumptions || join2([["Payment terms", d.paymentTerms], ["Commercial conditions", d.conditions]]), remarks: o.remarks || d.notes };
+  }
+
+  /** The quotation as the client will get it, drawn from the present figures. Nothing is stored and no document number is used. */
+  async previewPdf(u: AuthUser, bidId: string, theme?: string) {
+    const { bid, snapshot } = await this.snapshot(u, bidId, true);
+    const o = this.content({ type: "QUOTATION", layout: "detailed", theme: theme ?? (await this.defaultTheme(bid.tenantId)) }, bid.quoteDetails as Record<string, string> | null);
+    return drawPdf(snapshot, o, { ref: "", version: 0, preview: true, origin: webOrigin(), issued: new Date() }, await this.logos(bid.tenantId, snapshot));
   }
 
   /** The two logos of a PDF. Only pictures uploaded here are used: the server never loads a picture from another address. */
