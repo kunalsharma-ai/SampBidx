@@ -297,10 +297,13 @@ export class ChangeOrdersController {
     await this.own.assertBid(u, c.bidId, "team");
     if (c.status !== "DRAFT") throw new ConflictException("Only draft change orders can be repriced");
     if (!can(u, "view_selling")) throw new ForbiddenException("You cannot price change orders");
-    const prev = new Map((((c.pricingInput as QuoteInput | null)?.lines ?? []) as QuoteInput["lines"]).map((l) => [l.id, l]));
+    const before = c.pricingInput as QuoteInput | null;
+    const prev = new Map(((before?.lines ?? []) as QuoteInput["lines"]).map((l) => [l.id, l]));
     // People without cost access keep the existing costs; they cannot set or see them.
     const lines = can(u, "view_costs") ? b.lines : b.lines.map((l) => ({ ...l, unitCost: l.id ? prev.get(l.id)?.unitCost ?? null : null }));
-    const input = { currency: bid.currency, lines, discounts: b.discounts, charges: b.charges, taxes: b.taxes } as unknown as QuoteInput;
+    // A passed country stays passed until its quantity is changed; the minimum fee and the advance payment stay as agreed.
+    const kept = lines.map((l) => { const p = l.id ? prev.get(l.id) : undefined; return p?.feasibility && Number(p.quantity) === Number(l.quantity) ? { ...l, feasibility: p.feasibility } : l; });
+    const input = { currency: bid.currency, lines: kept, discounts: b.discounts, charges: b.charges, taxes: b.taxes, advance: before?.advance, minimumCharge: before?.minimumCharge, minimumPer: before?.minimumPer, countryMinimums: before?.countryMinimums } as unknown as QuoteInput;
     let result: QuoteResult;
     try { result = calculateQuote(input); } catch (e) { throw new BadRequestException((e as Error).message); }
     const base = (c.baseSnapshot as { result: QuoteResult | null }).result;

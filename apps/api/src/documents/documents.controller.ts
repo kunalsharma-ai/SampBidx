@@ -13,7 +13,8 @@ import { CurrentUser, Public, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
-import { DocumentsService, SECTION_KEYS } from "./documents.service";
+import { DocumentsService } from "./documents.service";
+import { DEFAULT_SECTIONS, SECTION_KEYS } from "./pdf";
 
 const blockSchema = z.object({
   id: z.string().max(40), type: z.enum(BLOCK_TYPES), text: z.string().max(20000).optional(), level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), align: z.enum(["left", "center", "right"]).optional(),
@@ -54,8 +55,8 @@ export class TemplatesController {
   }
 
   @Get("library")
-  library() {
-    return { emailStyles: EMAIL_STYLES.map((e) => ({ key: e.key, name: e.name, subject: e.subject, blocks: withIds(e.blocks) })), visualStyles: VISUAL_STYLES, signatureLayouts: SIGNATURE_LAYOUTS, placeholders: PLACEHOLDERS, pdfThemes: PDF_THEMES, pdfLayouts: PDF_LAYOUTS, documentTypes: DOCUMENT_TYPES, sections: SECTION_KEYS, scopes: SIGNATURE_SCOPES };
+  async library(@CurrentUser() u: AuthUser) {
+    return { defaultPdfTheme: await this.docs.defaultTheme(this.tid(u)), defaultSections: DEFAULT_SECTIONS, emailStyles: EMAIL_STYLES.map((e) => ({ key: e.key, name: e.name, subject: e.subject, blocks: withIds(e.blocks) })), visualStyles: VISUAL_STYLES, signatureLayouts: SIGNATURE_LAYOUTS, placeholders: PLACEHOLDERS, pdfThemes: PDF_THEMES, pdfLayouts: PDF_LAYOUTS, documentTypes: DOCUMENT_TYPES, sections: SECTION_KEYS, scopes: SIGNATURE_SCOPES };
   }
 
   @Get()
@@ -236,6 +237,8 @@ export class PublicDocsController {
     res.setHeader("Content-Type", f.mime);
     res.setHeader("Cache-Control", "public, max-age=86400");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    // Webmail and the sandboxed preview load these pictures from another origin.
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     res.setHeader("Content-Security-Policy", "default-src 'none'");
     res.send(Buffer.from(f.data));
   }
@@ -365,8 +368,8 @@ export class MailerController {
   @Post("bids/:id/documents")
   async generate(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     if (!can(u, "view_selling")) throw new ForbiddenException("Quotation documents need access to selling prices");
-    const b = parse(z.object({ type: z.string().default("QUOTATION"), theme: z.string().default("corporate"), layout: z.enum(PDF_LAYOUTS).default("detailed"), sections: z.array(z.string()).max(20).optional(), summary: z.string().max(5000).optional(), timeline: z.string().max(3000).optional(), deliverables: z.string().max(3000).optional(), assumptions: z.string().max(5000).optional() }), body);
-    return this.docs.generate(u, id, b);
+    const b = parse(z.object({ type: z.string().default("QUOTATION"), theme: z.string().max(40).optional(), layout: z.enum(PDF_LAYOUTS).default("detailed"), sections: z.array(z.string()).max(20).optional(), summary: z.string().max(5000).optional(), timeline: z.string().max(3000).optional(), deliverables: z.string().max(3000).optional(), assumptions: z.string().max(5000).optional(), remarks: z.string().max(5000).optional() }), body);
+    return this.docs.generate(u, id, { ...b, theme: b.theme ?? (await this.docs.defaultTheme(this.tid(u))) });
   }
 
   @RequireFeature("mailer", "view")
@@ -385,7 +388,7 @@ export class MailerController {
     const emails = z.array(z.string().trim().toLowerCase().email("Enter valid e-mail addresses")).max(20);
     const b = parse(z.object({
       to: emails.min(1, "Add at least one recipient"), cc: emails.default([]), bcc: emails.default([]), subject: z.string().trim().min(1).max(300), blocks: z.array(blockSchema).min(1).max(80),
-      visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional(), attachPdf: z.boolean().default(true), documentType: z.string().default("QUOTATION"), pdfTheme: z.string().default("corporate"),
+      visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional(), attachPdf: z.boolean().default(true), documentType: z.string().default("QUOTATION"), pdfTheme: z.string().max(40).optional(),
       when: z.enum(["now", "at", "auto"]).default("now"), sendAt: z.coerce.date().optional(), timezone: z.string().max(60).optional(),
       recurrence: z.object({ every: z.enum(["day", "week", "month"]), interval: z.number().int().min(1).max(12), until: z.string().nullable().optional(), count: z.number().int().min(1).max(52).nullable().optional() }).nullable().optional(),
     }), body);
@@ -399,7 +402,7 @@ export class MailerController {
     if (!sendAt) throw new BadRequestException("Choose when to send");
     if (sendAt < new Date(Date.now() - 60_000)) throw new BadRequestException("The send time is in the past");
     if (b.when === "at") sendAt = nextWorkingSlot(sendAt, { ...rules, timezone: tz, startHour: 0, endHour: 24, workingDays: rules.weekendRule === "allow" ? [0, 1, 2, 3, 4, 5, 6] : rules.workingDays });
-    const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, documentType: b.documentType, pdfTheme: b.pdfTheme, snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
+    const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, documentType: b.documentType, pdfTheme: b.pdfTheme ?? (await this.docs.defaultTheme(this.tid(u))), snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: bidId } });
     if (bid.status === "approved") await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id: bidId }, data: { status: "scheduled" } });

@@ -3,12 +3,10 @@ import { recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
-import { join } from "path";
-import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import {
-  BID_CATEGORIES, DOCUMENT_TYPES, PDF_THEMES, canTransition, clientFacingQuote, countryByCode, nextOccurrence, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
-  resolveSignature, termsCategoriesFor, themeByKey, type Block, type BidStatus, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
+  BID_CATEGORIES, DOCUMENT_TYPES, DEFAULT_PDF_THEME, canTransition, clientFacingQuote, countryByCode, nextOccurrence, pdfDesign, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
+  resolveSignature, splitClosing, themeByKey, withIds, type Block, type BidStatus, type CompanyDetails, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { SubscriptionAccess } from "../subscription/access";
@@ -21,11 +19,10 @@ import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 
 export { snapshotHash } from "../ops/flow";
-const FONTS = join(__dirname, "..", "..", "assets", "fonts");
+import { bidTerms } from "./terms";
+import { logoBytes } from "./logo";
+import { DEFAULT_SECTIONS, SECTION_KEYS, drawPdf, type PdfLogos, type PdfOptions } from "./pdf";
 const webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3000").replace(/\/$/, "");
-export const SECTION_KEYS = ["cover", "client", "summary", "requirements", "quotation", "country_breakdown", "commercial", "timeline", "deliverables", "assumptions", "terms", "validity", "acceptance", "contact", "qr"] as const;
-
-export interface PdfOptions { type: string; theme: string; layout: "compact" | "detailed" | "country_wise"; sections?: string[]; summary?: string; timeline?: string; deliverables?: string; assumptions?: string }
 export interface SendJob { bidId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; blocks: Block[]; visual: string; signatureId?: string | null; attachPdf: boolean; documentType?: string; pdfTheme?: string; expectedHash?: string | null; kind?: string }
 
 @Injectable()
@@ -56,26 +53,28 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     if (!snap) throw new ConflictException("The quotation must be approved first");
     if (snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("The pricing changed after approval. It must be approved again.");
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: bid.tenantId } });
-    const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string };
+    const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string } & CompanyDetails;
     const contact = bid.client.contacts.find((c) => c.isPrimary) ?? bid.client.contacts[0];
-    const terms = await this.applicableTerms(bid.tenantId, bid.category, bid.clientId);
+    const terms = await this.applicableTerms(bid.tenantId, bid.category, bid.clientId, (bid.quoteDetails as { termIds?: string[] } | null)?.termIds);
     const s: QuoteSnapshot = {
       ref: bid.ref, title: bid.title, category: bid.category, categoryLabel: BID_CATEGORIES[bid.category as keyof typeof BID_CATEGORIES] ?? bid.category, currency: bid.currency,
       clientName: bid.client.name, contactName: contact?.name, companyName: br.displayName || t.name, clientLogoUrl: bid.client.logoUrl, companyLogoUrl: br.logoUrl ?? null,
-      validUntil: bid.validUntil?.toISOString() ?? null, hash: snap.hash, senderName: u.name,
+      validUntil: bid.validUntil?.toISOString() ?? null, hash: snap.hash, senderName: u.name, senderEmail: u.email, contactEmail: contact?.email,
+      company: { address: br.address, email: br.email, phone: br.phone, website: br.website, taxId: br.taxId },
       countries: bid.countries.map((c) => ({ country: c.country, countryName: countryByCode(c.country)?.name ?? c.country, values: c.values as Record<string, unknown> })),
       quote: clientFacingQuote(snap.result), terms: terms.map((x) => ({ title: x.title, body: x.body })),
     };
     return { bid, snapshot: s, brandAccent: br.accent ?? null, contacts: bid.client.contacts };
   }
 
-  async applicableTerms(tenantId: string, category: string, clientId: string | null) {
-    const now = new Date();
-    const rows = await this.prisma.termsDoc.findMany({ where: { tenantId, status: "APPROVED", archivedAt: null, category: { in: [...termsCategoriesFor(category), ...(clientId ? ["client"] : [])] }, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: now } }], AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }] }] }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }] });
-    // Client-specific clauses replace a general clause with the same title
-    const client = rows.filter((r) => r.clientId === clientId && clientId);
-    const general = rows.filter((r) => !r.clientId && !client.some((c) => c.title.toLowerCase() === r.title.toLowerCase()));
-    return [...general, ...client];
+  /** The PDF design the organisation chose as its standard. */
+  async defaultTheme(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
+    return pdfDesign((t.settings as { pdfTheme?: string } | null)?.pdfTheme ?? DEFAULT_PDF_THEME).key;
+  }
+
+  applicableTerms(tenantId: string, category: string, clientId: string | null, chosen?: string[]) {
+    return bidTerms(this.prisma, tenantId, category, clientId, chosen);
   }
 
   async signatureHtml(tenantId: string, userId: string, clientId: string | null, overrideId?: string | null) {
@@ -103,126 +102,43 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   // ---------------------------------------------------------------- PDF
   async generate(u: AuthUser, bidId: string, o: PdfOptions) {
     if (!DOCUMENT_TYPES[o.type]) throw new BadRequestException("Unknown document type");
-    const { bid, snapshot, brandAccent } = await this.snapshot(u, bidId);
+    const { bid, snapshot } = await this.snapshot(u, bidId);
     const version = (await this.prisma.quoteDocument.count({ where: { bidId } })) + 1;
     const ref = `${await this.prisma.$transaction((tx) => nextRef(tx, bid.tenantId, "quote_document", "DOC"))}-${randomBytes(3).toString("hex").toUpperCase()}`;
-    const sections = (o.sections?.length ? o.sections : [...SECTION_KEYS]).filter((s) => (SECTION_KEYS as readonly string[]).includes(s));
+    const sections = (o.sections?.length ? o.sections : [...DEFAULT_SECTIONS]).filter((s) => (SECTION_KEYS as readonly string[]).includes(s));
     // Scope, timeline and conditions written on the bid fill the matching PDF sections unless the person typed something else here.
     const d = ((bid.approvedSnapshot as { details?: Record<string, string> } | null)?.details ?? {}) as Record<string, string | undefined>;
     const join2 = (rows: [string, string | undefined][]) => rows.filter(([, v]) => v?.trim()).map(([k, v]) => `${k}: ${v}`).join("\n") || undefined;
-    const filled: PdfOptions = { ...o, sections, summary: o.summary || d.scope, timeline: o.timeline || d.timeline, deliverables: o.deliverables || join2([["Methodology", d.methodology], ["Country coverage", d.coverage]]), assumptions: o.assumptions || join2([["Payment terms", d.paymentTerms], ["Commercial conditions", d.conditions], ["Notes", d.notes]]) };
-    const pdf = await this.pdf(snapshot, filled, ref, version, brandAccent);
+    const filled: PdfOptions = { ...o, sections, summary: o.summary || d.scope, timeline: o.timeline || d.timeline, deliverables: o.deliverables || join2([["Methodology", d.methodology], ["Country coverage", d.coverage]]), assumptions: o.assumptions || join2([["Payment terms", d.paymentTerms], ["Commercial conditions", d.conditions]]), remarks: o.remarks || d.notes };
+    const pdf = await drawPdf(snapshot, filled, { ref, version, origin: webOrigin(), issued: new Date() }, await this.logos(bid.tenantId, snapshot));
     const name = `${bid.ref} ${DOCUMENT_TYPES[o.type]} v${version}.pdf`;
     const att = await this.prisma.attachment.create({ data: { tenantId: bid.tenantId, ownerId: u.id, scope: "documents", name, mime: "application/pdf", size: pdf.length, data: new Uint8Array(pdf) } });
-    const doc = await this.prisma.quoteDocument.create({ data: { tenantId: bid.tenantId, bidId, ref, type: o.type, theme: o.theme, layout: o.layout, version, snapshotHash: snapshot.hash ?? "", attachmentId: att.id, sections, createdById: u.id } });
+    const doc = await this.prisma.quoteDocument.create({ data: { tenantId: bid.tenantId, bidId, ref, type: o.type, theme: pdfDesign(o.theme).key, layout: o.layout, version, snapshotHash: snapshot.hash ?? "", attachmentId: att.id, sections, createdById: u.id } });
     await this.audit.log(u, "document.generated", { entityType: "Bid", entityId: bidId, details: { ref, type: o.type, version, hash: snapshot.hash } });
     return { ...doc, name, size: pdf.length };
   }
 
-  async pdf(s: QuoteSnapshot, o: PdfOptions, ref: string, version: number, brandAccent: string | null): Promise<Buffer> {
-    const pdfTheme = PDF_THEMES.find((p) => p.key === o.theme) ?? PDF_THEMES[2];
-    const t = themeByKey(pdfTheme.style, brandAccent);
-    const has = (k: string) => ((o.sections ?? SECTION_KEYS) as readonly string[]).includes(k);
-    const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true, info: { Title: `${DOCUMENT_TYPES[o.type]} ${s.ref}`, Author: s.companyName, Subject: s.title } });
-    doc.registerFont("body", join(FONTS, "DejaVuSans.ttf"));
-    doc.registerFont("bold", join(FONTS, "DejaVuSans-Bold.ttf"));
-    doc.registerFont("title", join(FONTS, pdfTheme.key === "executive" || pdfTheme.key === "royal" ? "DejaVuSerif-Bold.ttf" : "DejaVuSans-Bold.ttf"));
-    const chunks: Buffer[] = [];
-    doc.on("data", (c: Buffer) => chunks.push(c));
-    const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
-    const W = doc.page.width - 100;
-    const bottom = () => doc.page.height - 70;
-    const ensure = (h: number) => { if (doc.y + h > bottom()) doc.addPage(); };
-    const h2 = (txt: string) => { ensure(40); doc.moveDown(0.6).font("title").fontSize(14).fillColor(t.primary).text(txt).moveDown(0.3); doc.font("body").fontSize(10).fillColor(t.text); };
-    const para = (txt?: string) => { if (txt?.trim()) { doc.font("body").fontSize(10).fillColor(t.text).text(txt, { width: W, lineGap: 2 }); doc.moveDown(0.4); } };
-    const tableDraw = (head: string[], rows: string[][], numeric: number[]) => {
-      const n = head.length;
-      const widths = head.map((_, i) => (i === 0 ? W * (n > 5 ? 0.2 : 0.4) : (W * (n > 5 ? 0.8 : 0.6)) / (n - 1)));
-      const drawRow = (cells: string[], header: boolean) => {
-        const hgt = Math.max(...cells.map((c, i) => doc.font(header ? "bold" : "body").fontSize(header ? 8 : 9).heightOfString(c, { width: widths[i] - 8 }))) + 8;
-        if (doc.y + hgt > bottom()) { doc.addPage(); if (!header) drawRow(head, true); }
-        const y = doc.y;
-        if (header) doc.rect(50, y, W, hgt).fill(t.tableHeaderBg);
-        let x = 50;
-        cells.forEach((c, i) => { doc.fillColor(header ? t.tableHeaderText : t.text).font(header ? "bold" : "body").fontSize(header ? 8 : 9).text(c, x + 4, y + 4, { width: widths[i] - 8, align: numeric.includes(i) ? "right" : "left" }); x += widths[i]; });
-        doc.moveTo(50, y + hgt).lineTo(50 + W, y + hgt).strokeColor("#E5E7EB").lineWidth(0.5).stroke();
-        doc.x = 50; doc.y = y + hgt;
-      };
-      drawRow(head, true);
-      for (const r of rows) drawRow(r, false);
-      doc.moveDown(0.5);
-    };
-    const qt = quoteTables(s);
+  /** The two logos of a PDF. Only pictures uploaded here are used: the server never loads a picture from another address. */
+  private async logos(tenantId: string, s: QuoteSnapshot): Promise<PdfLogos> {
+    const [company, client] = await Promise.all([s.companyLogoUrl, s.clientLogoUrl].map((u) => logoBytes(this.prisma, tenantId, u)));
+    return { company, client };
+  }
 
-    // Cover
-    if (has("cover")) {
-      const dark = ["executive", "royal"].includes(pdfTheme.key);
-      if (dark) doc.rect(0, 0, doc.page.width, doc.page.height).fill(t.primary);
-      else doc.rect(0, 0, doc.page.width, 12).fill(t.primary);
-      const fg = dark ? "#FFFFFF" : t.primary;
-      doc.fillColor(fg).font("bold").fontSize(12).text(s.companyName.toUpperCase(), 50, 80, { characterSpacing: 2, align: pdfTheme.key === "royal" ? "center" : "left" });
-      doc.font("title").fontSize(30).fillColor(fg).text(DOCUMENT_TYPES[o.type], 50, 260, { align: pdfTheme.key === "royal" ? "center" : "left" });
-      doc.font("body").fontSize(16).fillColor(dark ? "#E2E8F0" : t.text).text(s.title, { align: pdfTheme.key === "royal" ? "center" : "left" });
-      doc.moveDown(2).fontSize(11).text(`Prepared for ${s.clientName}`, { align: pdfTheme.key === "royal" ? "center" : "left" });
-      doc.text(`Reference ${s.ref} · ${ref} · version ${version}`, { align: pdfTheme.key === "royal" ? "center" : "left" });
-      if (s.validUntil) doc.text(`Valid until ${s.validUntil.slice(0, 10)}`, { align: pdfTheme.key === "royal" ? "center" : "left" });
-      doc.addPage();
-    } else {
-      doc.font("title").fontSize(20).fillColor(t.primary).text(`${DOCUMENT_TYPES[o.type]} ${s.ref}`);
-      doc.font("body").fontSize(11).fillColor(t.text).text(s.title).moveDown();
-    }
-    if (has("client")) { h2("Client"); para(`${s.clientName}${s.contactName ? `\nAttention: ${s.contactName}` : ""}\nBid reference: ${s.ref}\nCategory: ${s.categoryLabel}`); }
-    if (has("summary") && o.summary) { h2("Executive summary"); para(o.summary); }
-    if (has("requirements") && s.countries.length && o.layout !== "compact") {
-      h2("Project specifications");
-      const keys = [...new Set(s.countries.flatMap((c) => Object.keys(c.values)))].filter((k) => !["cpi", "notes"].includes(k)).slice(0, 6);
-      tableDraw(["Country", ...keys.map((k) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], s.countries.map((c) => [c.countryName ?? c.country, ...keys.map((k) => (c.values[k] == null ? "—" : String(c.values[k])))]), []);
-    }
-    if (has("quotation")) {
-      if (qt.quantitative) { h2("Quantitative quotation"); tableDraw(qt.quantitative.head, qt.quantitative.rows, [2, 3, 4, 6, 7]); }
-      if (qt.qualitative) { h2("Qualitative quotation"); tableDraw(qt.qualitative.head, qt.qualitative.rows, [2, 3, 4, 7]); }
-      if (qt.other) { h2(s.category === "other" ? "Products and services" : "Other items"); tableDraw(qt.other.head, qt.other.rows, [1, 2, 3]); }
-    }
-    if (has("country_breakdown") && o.layout === "country_wise") {
-      h2("Country-wise breakdown");
-      const by = new Map<string, number>();
-      for (const l of s.quote.lines) by.set(l.country ?? "Other", (by.get(l.country ?? "Other") ?? 0) + Number(l.lineTotal));
-      tableDraw(["Country", `Total (${s.currency})`], [...by.entries()].map(([c, v]) => [countryByCode(c)?.name ?? c, v.toFixed(2)]), [1]);
-    }
-    if (has("commercial")) { h2("Commercial summary"); tableDraw(["", ""], qt.summary.map(([k, v]) => [k, v]), [1]); }
-    if (has("timeline") && o.timeline) { h2("Timeline"); para(o.timeline); }
-    if (has("deliverables") && o.deliverables) { h2("Deliverables"); para(o.deliverables); }
-    if (has("assumptions") && o.assumptions) { h2("Assumptions"); para(o.assumptions); }
-    if (has("terms") && s.terms?.length && o.layout !== "compact") { h2("Terms and conditions"); for (const x of s.terms) { ensure(30); doc.font("bold").fontSize(9.5).fillColor(t.text).text(x.title); doc.font("body").fontSize(9).text(x.body, { width: W }); doc.moveDown(0.3); } }
-    if (has("validity") && s.validUntil) { h2("Validity"); para(`This ${DOCUMENT_TYPES[o.type].toLowerCase()} is valid until ${s.validUntil.slice(0, 10)}.`); }
-    if (has("acceptance")) {
-      h2("Acceptance"); ensure(90);
-      para(`Accepted on behalf of ${s.clientName}:`);
-      const y = doc.y + 30;
-      doc.moveTo(50, y).lineTo(250, y).strokeColor(t.muted).stroke(); doc.moveTo(310, y).lineTo(510, y).stroke();
-      doc.font("body").fontSize(8).fillColor(t.muted).text("Name, title and signature", 50, y + 4).text("Date", 310, y + 4);
-      doc.x = 50; doc.y = y + 24;
-      para(`Authorised by ${s.companyName}${s.senderName ? `: ${s.senderName}` : ""}`);
-    }
-    if (has("contact") && s.senderName) { h2("Contact"); para(`${s.senderName}, ${s.companyName}`); }
-    if (has("qr")) {
-      ensure(110);
-      const png = await QRCode.toBuffer(`${webOrigin()}/d/${ref}`, { margin: 0, width: 200 });
-      const y = doc.y + 6;
-      doc.image(png, 50, y, { width: 80 });
-      doc.font("body").fontSize(8).fillColor(t.muted).text(`Scan or visit ${webOrigin()}/d/${ref} to verify this document. Fingerprint ${String(s.hash).slice(0, 16)}.`, 140, y + 20, { width: W - 90 });
-      doc.x = 50; doc.y = y + 90;
-    }
-    // Footer with page numbers on every page except the cover
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-      if (has("cover") && i === 0) continue;
-      doc.switchToPage(i);
-      doc.font("body").fontSize(7.5).fillColor(t.muted).text(`${s.companyName} · ${s.ref} · ${ref} v${version}`, 50, doc.page.height - 40, { width: W / 2, lineBreak: false });
-      doc.text(`Page ${i + 1 - (has("cover") ? 1 : 0)} of ${range.count - (has("cover") ? 1 : 0)}`, 50 + W / 2, doc.page.height - 40, { width: W / 2, align: "right", lineBreak: false });
-    }
-    doc.end();
-    return done;
+  /** The newest PDF of the approved figures in this design; a new one is made when there is none. Without a design the newest PDF of any design counts. */
+  async quotationPdf(u: AuthUser, bidId: string, tenantId: string, hash: string, theme?: string | null, type = "QUOTATION") {
+    let doc = await this.prisma.quoteDocument.findFirst({ where: { bidId, snapshotHash: hash, type, ...(theme ? { theme } : {}) }, orderBy: { version: "desc" } });
+    doc ??= await this.generate(u, bidId, { type, theme: theme ?? (await this.defaultTheme(tenantId)), layout: "detailed" });
+    return this.prisma.attachment.findUniqueOrThrow({ where: { id: doc.attachmentId } });
+  }
+
+  /** A follow-up letter with the approved price table between the text and the closing. */
+  async renderLetter(u: AuthUser, bidId: string, body: string, visual?: string) {
+    const { main, closing } = splitClosing(body);
+    const sig = await this.signatureHtml(u.tenantId as string, u.id, null);
+    // An organisation signature already names the sender, so only the first line of the closing is kept.
+    const end = sig.html ? closing.split("\n")[0] : closing;
+    const r = await this.render(u, bidId, { blocks: withIds([{ type: "paragraph", text: main }, { type: "quote_tables" }, ...(end ? [{ type: "paragraph" as const, text: end }] : []), { type: "signature" }]), visual: visual ?? "modern_corporate" });
+    return { html: r.html, text: r.text, hash: r.snapshot.hash ?? "" };
   }
 
   // ---------------------------------------------------------------- sending
@@ -243,9 +159,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const attachments: { filename: string; content: Buffer; contentType: string }[] = [];
     const attIds: string[] = [];
     if (job.attachPdf) {
-      let docRow = await this.prisma.quoteDocument.findFirst({ where: { bidId: job.bidId, snapshotHash: snapshot.hash ?? "", type: job.documentType ?? "QUOTATION" }, orderBy: { version: "desc" } });
-      if (!docRow) { const g = await this.generate(u, job.bidId, { type: job.documentType ?? "QUOTATION", theme: job.pdfTheme ?? "corporate", layout: "detailed" }); docRow = await this.prisma.quoteDocument.findUniqueOrThrow({ where: { id: g.id } }); }
-      const f = await this.prisma.attachment.findUniqueOrThrow({ where: { id: docRow.attachmentId } });
+      const f = await this.quotationPdf(u, job.bidId, bid.tenantId, snapshot.hash ?? "", job.pdfTheme, job.documentType);
       attachments.push({ filename: f.name, content: Buffer.from(f.data), contentType: f.mime });
       attIds.push(f.id);
     }

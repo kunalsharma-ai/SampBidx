@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable } from "@sampbidx/core";
+import { allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
 import { Prisma, type Bid, type Rfq } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -35,15 +35,18 @@ const lineSchema = z.object({
   value: money,
   estimated: z.boolean().optional(),
   rateSource: z.string().max(200).optional(),
-  fromCard: z.boolean().optional(), costFromCard: z.boolean().optional(),
+  fromCard: z.boolean().optional(), costFromCard: z.boolean().optional(), cardFeasibility: z.string().max(40).optional(), ownPrice: money.optional(),
 });
 const pricingSchema = z.object({
   lines: z.array(lineSchema).min(1, "Add at least one line").max(2000),
   discounts: z.array(z.object({ label: z.string().trim().min(1).max(100), type: z.enum(["percent", "fixed"]), value: money, component: z.enum(["quantitative", "qualitative", "other"]).optional() })).max(20).default([]),
-  minimumCharge: money.nullable().optional(),
+  minimumCharge: money.nullable().optional(), minimumPer: z.enum(["project", "country"]).optional(), countryMinimums: z.record(z.string().length(2), money).optional(),
   charges: z.array(z.object({ label: z.string().trim().min(1).max(100), amount: money, taxable: z.boolean().optional() })).max(20).default([]),
   taxes: z.array(z.object({ label: z.string().trim().min(1).max(60), rate: money })).max(5).default([]),
+  advance: z.object({ type: z.enum(["percent", "fixed"]), value: money }).nullable().optional(),
 });
+/** Prices entered on the country list, in the currency of the bid. Null goes back to the rate card. */
+const ownPrices = z.record(z.string().length(2), z.string().regex(/^\d+(\.\d+)?$/, "Enter a price as a number").nullable()).default({});
 const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase(), values: z.record(z.string(), z.unknown()).default({}), overridden: z.array(z.string()).default([]), locked: z.boolean().default(false) });
 
 @Controller("bids")
@@ -52,6 +55,10 @@ export class BidsController {
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
+  }
+
+  private mayPrice(u: AuthUser, prices: object) {
+    if (Object.keys(prices).length && !can(u, "view_selling")) throw new ForbiddenException("Your workspace cannot work with prices");
   }
 
   /** Never send internal values to someone who may not see them. */
@@ -149,8 +156,9 @@ export class BidsController {
       confirmSecondBid: z.boolean().default(false),
       confirmDuplicate: z.boolean().default(false),
       request: REQUEST.optional(),
-      specs: z.array(countrySpecSchema).max(250).optional(),
+      specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
     }), body);
+    this.mayPrice(u, b.prices);
     if (b.specs) b.countries = b.specs.map((s) => s.country);
     const own = new Map((b.specs ?? []).map((s) => [s.country, s]));
     const tenantId = u.tenantId as string;
@@ -216,7 +224,7 @@ export class BidsController {
       const input: RfqInput = { ...(b.request ?? parse(REQUEST, {})), title: b.title, clientId: client.id, countries, industry: b.industry, currency: b.currency ?? client.currency, dueAt: b.dueAt };
       rfq = await this.rfqs.create(u, input, { confirmDuplicate: b.confirmDuplicate || !b.request, quiet: true, bid: (tx, r) => make(tx, r, true) });
     }
-    await this.cardPrices.refresh(tenantId, bid.id);
+    await this.cardPrices.refresh(tenantId, bid.id, b.prices);
     await this.audit.log(u, "bid.created", { entityType: "bid", entityId: bid.id, details: { ref: bid.ref, client: client.name, category: b.category, countries: countries.length, rfq: rfq.ref } });
     void this.workflows.emit(bid.tenantId, "bid.created", { bidId: bid.id });
     return this.get(u, bid.id);
@@ -290,7 +298,8 @@ export class BidsController {
   @RequireFeature("bids", "edit")
   @Put(":id/countries")
   async putCountries(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ countries: z.array(countrySpecSchema).max(250) }), body);
+    const b = parse(z.object({ countries: z.array(countrySpecSchema).max(250), prices: ownPrices }), body);
+    this.mayPrice(u, b.prices);
     const bid = await this.load(u, id);
     this.assertEditable(bid);
     const existing = new Map(bid.countries.map((c) => [c.country, c]));
@@ -304,8 +313,8 @@ export class BidsController {
       await this.saveSpecs(tx, id, b.countries);
       return this.invalidateApproval(tx, u, bid, "Country specifications changed");
     });
-    await this.audit.log(u, "bid.countries_saved", { entityType: "bid", entityId: id, details: { countries: b.countries.map((c) => c.country), approvalCancelled: invalidated } });
-    await this.cardPrices.refresh(bid.tenantId, id);
+    await this.audit.log(u, "bid.countries_saved", { entityType: "bid", entityId: id, details: { countries: b.countries.map((c) => c.country), pricesEntered: Object.keys(b.prices), approvalCancelled: invalidated } });
+    await this.cardPrices.refresh(bid.tenantId, id, b.prices);
     return this.get(u, id);
   }
 
@@ -393,7 +402,7 @@ export class BidsController {
     });
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
     const ts = tenant.settings as { minMarginPercent?: number; maxDiscountPercent?: number };
-    const input: QuoteInput = { currency: bid.currency, ...b, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
+    const input: QuoteInput = { currency: bid.currency, ...b, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       const status = ["draft", "under_analysis", "procurement_pending"].includes(bid.status) ? "quotation_prepared" : bid.status;
@@ -431,7 +440,7 @@ export class BidsController {
       const qty = Number((bc?.values as Record<string, unknown> | undefined)?.sampleSize ?? 0) || 1;
       lines.push({ id: `l-${country}-${Date.now()}`, label: `${country} sample`, component: bid.category === "qualitative" ? "qualitative" : bid.category === "other" ? "other" : "quantitative", country, quantity: String(qty), unitCost: c.unitCost, method: "margin", value: String(ts.minMarginPercent ?? 25), rateSource: c.source });
     }
-    const input: QuoteInput = { discounts: [], charges: [], taxes: [], ...(prev ?? {}), currency: bid.currency, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
+    const input: QuoteInput = { ...(prev ?? (await this.cardPrices.start(bid.tenantId, bid.clientId, bid.currency))), currency: bid.currency, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal } });
@@ -450,7 +459,15 @@ export class BidsController {
     const bid = await this.load(u, id);
     const prev = new Map(((bid.pricingInput as QuoteInput | null)?.lines ?? []).map((l) => [l.id, l]));
     const lines = can(u, "view_costs") ? b.lines : b.lines.map((l) => ({ ...l, unitCost: l.id ? prev.get(l.id)?.unitCost ?? null : null }));
-    return this.present(u, calculateQuote({ currency: bid.currency, ...b, lines }));
+    return this.present(u, calculateQuote({ currency: bid.currency, ...b, lines: withFeasibility(lines, bid.countries) }));
+  }
+
+  /** Tax, fees and advance payment from the bidding rules that fit this bid, offered on the Pricing tab. */
+  @RequireFeature("view_selling", "view")
+  @Get(":id/charge-defaults")
+  async chargeDefaults(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const bid = await this.load(u, id);
+    return this.cardPrices.defaults(bid.tenantId, bid.clientId, bid.currency);
   }
 
   // ---------------- Approval ----------------

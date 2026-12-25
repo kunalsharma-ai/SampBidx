@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_STYLES, VISUAL_STYLES, combineTerms, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml, resolveSignature, sanitizeHtml, themeByKey, withIds, type QuoteSnapshot } from "./documents";
+import { DEFAULT_PDF_THEME, EMAIL_STYLES, PDF_THEMES, VISUAL_STYLES, combineTerms, pdfDesign, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml, resolveSignature, sanitizeHtml, themeByKey, withIds, withPriceTable, type QuoteSnapshot } from "./documents";
 import { nextWorkingSlot, zonedTime, nextOccurrence } from "./scheduling";
+import { FOLLOW_UP_TEXTS, MAIL_SNIPPETS, addToLetter } from "./mailTexts";
 
 const snap: QuoteSnapshot = {
   ref: "BID-0007", title: "Soft drinks U&A", category: "mixed", currency: "USD", clientName: "Zenith", contactName: "Marta", companyName: "Northwind", validUntil: "2027-01-31",
@@ -12,7 +13,7 @@ const snap: QuoteSnapshot = {
 describe("quotation tables", () => {
   it("builds separate quantitative and qualitative tables plus a combined summary for mixed bids", () => {
     const t = quoteTables(snap);
-    expect(t.quantitative?.rows[0]).toEqual(["India", "Adults 18-45", "500", "15", "40", "—", "6.00", "3000.00"]);
+    expect(t.quantitative?.rows[0]).toEqual(["India", "Adults 18-45", "500", "15", "40", "6.00", "3000.00"]);
     expect(t.qualitative?.rows[0][1]).toBe("Focus groups");
     expect(t.other?.rows[0][0]).toBe("Translation");
     expect(t.summary.at(-1)).toEqual(["Grand total", "USD 15,600.00"]);
@@ -22,7 +23,9 @@ describe("quotation tables", () => {
     const style = EMAIL_STYLES.find((e) => e.key === "professional")!;
     const html = renderBlocksHtml(withIds(style.blocks), { snapshot: snap, theme: themeByKey("modern_corporate") });
     const text = renderBlocksText(withIds(style.blocks), { snapshot: snap, theme: themeByKey("modern_corporate") });
-    for (const v of ["3000.00", "10000.00", "15,600.00", "Marta", "BID-0007"]) { expect(html).toContain(v); expect(text).toContain(v); }
+    const plain = (x: string) => x.replace(/(\d),(?=\d{3})/g, "$1");
+    for (const v of ["3000.00", "10000.00", "15600.00", "Marta", "BID-0007"]) { expect(plain(html)).toContain(v); expect(plain(text)).toContain(v); }
+    expect(html).toContain("10,000.00");
     expect(html).not.toContain("{{");
   });
   it("hides conditional sections that do not apply", () => {
@@ -79,5 +82,28 @@ describe("terms and scheduling", () => {
     const d = new Date("2026-12-01T09:00:00Z");
     expect(nextOccurrence(d, { every: "week", interval: 2 }, 1)?.toISOString()).toBe("2026-12-15T09:00:00.000Z");
     expect(nextOccurrence(d, { every: "day", interval: 1, count: 3 }, 3)).toBeNull();
+  });
+});
+
+describe("designs and ready-made texts", () => {
+  it("has eleven PDF designs with unique keys and falls back to the standard one", () => {
+    expect(new Set(PDF_THEMES.map((t) => t.key)).size).toBe(11);
+    expect(pdfDesign("does-not-exist").key).toBe(DEFAULT_PDF_THEME);
+  });
+  it("adds the price table once, under the opening, and can take it out", () => {
+    const blocks = withIds([{ type: "paragraph", text: "Hello" }, { type: "signature" }]);
+    const on = withPriceTable(blocks, true);
+    expect(on.map((b) => b.type)).toEqual(["paragraph", "quote_tables", "signature"]);
+    expect(withPriceTable(on, true)).toHaveLength(3);
+    expect(withPriceTable(on, false).map((b) => b.type)).toEqual(["paragraph", "signature"]);
+  });
+  it("puts a ready-made sentence before the closing of a letter", () => {
+    expect(addToLetter("Dear Ana,\n\nAny news?\n\nKind regards,\nAsha", "We can start now.")).toBe("Dear Ana,\n\nAny news?\n\nWe can start now.\n\nKind regards,\nAsha");
+    expect(addToLetter("Dear Ana", "We can start now.")).toBe("Dear Ana\n\nWe can start now.");
+  });
+  it("uses only placeholders that are filled in", () => {
+    const known = new Set(["contact_name", "client_name", "project_name", "bid_ref", "quote_date", "validity", "sender_name", "company_name"]);
+    const all = [...MAIL_SNIPPETS.map((s) => s.text), ...FOLLOW_UP_TEXTS.flatMap((t) => [t.subject, t.body])].join(" ");
+    expect([...all.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).filter((k) => !known.has(k))).toEqual([]);
   });
 });

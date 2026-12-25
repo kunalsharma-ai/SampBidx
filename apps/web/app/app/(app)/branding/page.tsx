@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Button, Field, Input, PageHeader, Skeleton, errorText, useToast } from "@/components/ui";
+import { Button, Field, Input, PageHeader, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { put } from "@/lib/api";
 import { Logo } from "@/components/brand/Logo";
+import { DEFAULT_PDF_THEME } from "@sampbidx/core";
+import { DesignGallery } from "@/components/features/quote/DesignGallery";
+import { LogoUpload } from "@/components/features/quote/LogoUpload";
 
-type S = { name: string; slug: string; branding: { displayName?: string; accent?: string; logoUrl?: string }; settings: { defaultCurrency?: string; minMarginPercent?: number; maxDiscountPercent?: number; quoteValidityDays?: number } };
+type S = { name: string; slug: string; branding: { displayName?: string; accent?: string; logoUrl?: string; address?: string; email?: string; phone?: string; website?: string; taxId?: string }; settings: { defaultCurrency?: string; minMarginPercent?: number; maxDiscountPercent?: number; quoteValidityDays?: number; pdfTheme?: string } };
 
 export default function Branding() {
   const { data: me, mutate: mMe } = useMe();
@@ -32,8 +35,22 @@ export default function Branding() {
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Display name"><Input disabled={!canEdit} value={b.displayName ?? ""} placeholder={data.name} onChange={(e) => setB({ ...b, displayName: e.target.value })} /></Field>
               <Field label="Accent colour"><div className="flex gap-2"><input aria-label="Pick accent colour" type="color" disabled={!canEdit} value={b.accent ?? "#6d4aff"} onChange={(e) => setB({ ...b, accent: e.target.value })} className="h-10 w-14 cursor-pointer rounded-lg border" /><Input disabled={!canEdit} value={b.accent ?? ""} placeholder="#6d4aff" onChange={(e) => setB({ ...b, accent: e.target.value })} /></div></Field>
-              <Field label="Logo URL" hint="A link to your logo image (PNG or SVG)" className="sm:col-span-2"><Input disabled={!canEdit} value={b.logoUrl ?? ""} onChange={(e) => setB({ ...b, logoUrl: e.target.value })} placeholder="https://…" /></Field>
+              <div className="sm:col-span-2"><LogoUpload label="Your logo: app, e-mails and the left side of quotations" name={b.displayName || data.name} value={b.logoUrl} path="/org/logo" canEdit={canEdit} onSaved={(logoUrl) => { setB({ ...b, logoUrl }); mMe(); }} /></div>
             </div>
+          </section>
+          <section className="card space-y-4 p-6">
+            <div><h3 className="font-bold">Company details on quotations</h3><p className="text-xs muted">Shown in the footer of every quotation PDF.</p></div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Address" className="sm:col-span-2"><Textarea rows={2} disabled={!canEdit} value={b.address ?? ""} onChange={(e) => setB({ ...b, address: e.target.value })} /></Field>
+              <Field label="Phone"><Input disabled={!canEdit} value={b.phone ?? ""} onChange={(e) => setB({ ...b, phone: e.target.value })} /></Field>
+              <Field label="E-mail"><Input type="email" disabled={!canEdit} value={b.email ?? ""} onChange={(e) => setB({ ...b, email: e.target.value })} /></Field>
+              <Field label="Website"><Input disabled={!canEdit} value={b.website ?? ""} onChange={(e) => setB({ ...b, website: e.target.value })} /></Field>
+              <Field label="Tax ID"><Input disabled={!canEdit} value={b.taxId ?? ""} onChange={(e) => setB({ ...b, taxId: e.target.value })} /></Field>
+            </div>
+          </section>
+          <section className="card space-y-4 p-6">
+            <div><h3 className="font-bold">Default quotation PDF design</h3><p className="text-xs muted">People can still choose another design for a single quotation. Save to apply.</p></div>
+            <DesignGallery value={s.pdfTheme ?? DEFAULT_PDF_THEME} onChange={(pdfTheme) => canEdit && setS({ ...s, pdfTheme })} />
           </section>
           <section className="card space-y-4 p-6">
             <h3 className="font-bold">Commercial guardrails</h3>

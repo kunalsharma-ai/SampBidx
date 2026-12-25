@@ -14,7 +14,7 @@ import { bidWhere } from "../common/scope";
 import { FollowUpsService } from "./followups.service";
 import { WorkflowService } from "../workflows/workflows";
 
-const step = z.object({ after: z.number().min(0).max(365), unit: z.enum(["hours", "days", "business_days", "weeks"]), subject: z.string().max(250).optional(), body: z.string().max(20000).optional(), templateId: z.string().uuid().nullish(), attachPdf: z.boolean().optional() });
+const step = z.object({ after: z.number().min(0).max(365), unit: z.enum(["hours", "days", "business_days", "weeks"]), subject: z.string().max(250).optional(), body: z.string().max(20000).optional(), templateId: z.string().uuid().nullish(), attachPdf: z.boolean().optional(), prices: z.boolean().optional(), visual: z.string().max(40).optional() });
 const seqBody = z.object({
   target: z.enum(["CLIENT", "VENDOR_INVITE", "PURCHASE_ORDER", "APPROVAL"]).default("CLIENT"), bidId: z.string().uuid().nullish(), targetId: z.string().uuid().nullish(),
   mode: z.enum(["AUTO", "SEMI", "MANUAL", "REMINDER"]).default("AUTO"), steps: z.array(step).min(1).max(12).optional(), continuous: z.boolean().optional(),
@@ -64,6 +64,14 @@ export class FollowUpsController {
     if (!s) throw new NotFoundException("Follow-up not found");
     const preview = ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"].includes(s.status) ? (s.pendingDraft as { subject: string; body: string } | null) ?? (await this.svc.draft(s)) : null;
     return { ...s, preview };
+  }
+
+  /** Shows a follow-up as the client will receive it. */
+  @RequireFeature("follow_ups", "view")
+  @Post("followups/preview")
+  preview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ bidId: z.string().uuid(), step }), body);
+    return this.svc.preview(u, b.bidId, b.step as FollowUpStep);
   }
 
   @Post("followups")

@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { Prisma, type OrgRole } from "@prisma/client";
 import * as argon2 from "argon2";
-import { defaultGrants, ORG_ROLES, roleGrants, validateGrants, type Grants, type StaffLevel } from "@sampbidx/core";
+import { defaultGrants, ORG_ROLES, PDF_THEMES, roleGrants, validateGrants, type Grants, type StaffLevel } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
@@ -12,6 +12,7 @@ import { createPendingUser } from "../common/users";
 import { ActivationService, type InvitationState } from "../auth/activation.service";
 import { workspaceScope } from "../common/scope";
 import { seats, takeSeat, withTeamsBelow } from "../common/organisation";
+import { logoAddress, logoBody, storeLogo } from "../documents/logo";
 import { adminRights, grantSchema, PeopleService } from "./people.service";
 
 const roleEnum = z.enum(ORG_ROLES);
@@ -462,13 +463,25 @@ export class OrganisationController {
   @Put("settings")
   async putSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({
-      branding: z.object({ displayName: z.string().trim().max(120).optional(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), logoUrl: z.string().url().max(500).optional().or(z.literal("")), theme: z.string().max(40).optional() }).optional(),
-      settings: z.object({ defaultCurrency: z.string().length(3).toUpperCase().optional(), minMarginPercent: z.number().min(0).max(99).optional(), maxDiscountPercent: z.number().min(0).max(100).optional(), quoteValidityDays: z.number().int().min(1).max(365).optional() }).optional(),
+      branding: z.object({ displayName: z.string().trim().max(120).optional(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), logoUrl: logoAddress.optional(), theme: z.string().max(40).optional(), address: z.string().trim().max(400).optional(), email: z.string().trim().email().max(200).optional().or(z.literal("")), phone: z.string().trim().max(60).optional(), website: z.string().trim().max(200).optional(), taxId: z.string().trim().max(60).optional() }).optional(),
+      settings: z.object({ defaultCurrency: z.string().length(3).toUpperCase().optional(), minMarginPercent: z.number().min(0).max(99).optional(), maxDiscountPercent: z.number().min(0).max(100).optional(), quoteValidityDays: z.number().int().min(1).max(365).optional(), pdfTheme: z.enum(PDF_THEMES.map((t) => t.key) as [string, ...string[]]).optional() }).optional(),
     }), body);
     const t = await this.tenant(u);
     const updated = await this.prisma.tenant.update({ where: { id: t.id }, data: { branding: { ...(t.branding as object), ...(b.branding ?? {}) }, settings: { ...(t.settings as object), ...(b.settings ?? {}) } } });
     await this.audit.log(u, "organisation.settings_updated", { entityType: "tenant", entityId: t.id, details: b });
     return { branding: updated.branding, settings: updated.settings };
+  }
+
+  /** The organisation's own logo: app, e-mails and the left side of quotations. */
+  @RequireFeature("branding", "edit")
+  @Put("logo")
+  async logo(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const { dataBase64 } = parse(logoBody, body);
+    const t = await this.tenant(u);
+    const logoUrl = dataBase64 ? await storeLogo(this.prisma, t.id, u.id, dataBase64) : "";
+    await this.prisma.tenant.update({ where: { id: t.id }, data: { branding: { ...(t.branding as object), logoUrl } } });
+    await this.audit.log(u, logoUrl ? "organisation.logo_uploaded" : "organisation.logo_removed", { entityType: "tenant", entityId: t.id });
+    return { logoUrl };
   }
 
   @RequireFeature("audit", "view")

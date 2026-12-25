@@ -5,6 +5,8 @@ import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { isPassed } from "@sampbidx/core";
+import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { uploadFiles, fileUrl, type UploadedFile } from "@/lib/upload";
 
 const human = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -266,7 +268,7 @@ function ContractModal({ c, types, canEdit, onClose, onDone }: { c: Ctr | null; 
 type PortalView = {
   kind: "QUOTE" | "RFQ" | "CONTRACT"; company: { name: string; logoUrl: string | null }; client: string; expiresAt: string;
   history: { kind: string; name: string; note: string | null; at: string }[];
-  quote?: { ref: string; title: string; status: string; validUntil: string | null; expired: boolean; countries: { code: string; name: string }[]; pricing: { currency: string; lines: { label: string; country?: string; quantity: string; unitPrice: string; lineTotal: string }[]; subtotal: string; discountTotal: string; taxTotal: string; grandTotal: string } | null; pdf: boolean; documentRef: string | null };
+  quote?: { ref: string; title: string; status: string; validUntil: string | null; expired: boolean; countries: { code: string; name: string }[]; pricing: (Totals & { lines: { label: string; country?: string; quantity: string; unitPrice: string; lineTotal: string; feasibility?: string }[] }) | null; pdf: boolean; documentRef: string | null };
   project?: { projectStatus: string; progressStatus: string; updatedAt: string } | null; canDecide?: boolean;
   contract?: { ref: string; type: string; title: string; terms: string | null; startDate: string | null; endDate: string | null; value: string | null; currency: string | null; version: number; acceptedAt: string | null; acceptedName: string | null; canAccept: boolean };
 };
@@ -305,15 +307,15 @@ export function ClientPortal({ token }: { token: string }) {
             <div className="ms-auto flex flex-col items-end gap-2"><Badge tone={q.expired ? "bad" : q.status === "awaiting_your_decision" ? "info" : ["won", "partially_won", "converted_to_project"].includes(q.status) ? "ok" : "neutral"}>{q.expired ? "Expired" : human(q.status)}</Badge>{q.pdf && <a className="text-sm font-semibold text-(--accent) hover:underline" href={`/api${base}/pdf`}>Download PDF{q.documentRef ? ` (${q.documentRef})` : ""}</a>}</div></div>
           {q.pricing ? (
             <div className="mt-5 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-2">Item</th><th className="p-2">Country</th><th className="p-2 text-right">Quantity</th><th className="p-2 text-right">Unit price</th><th className="p-2 text-right">Total</th></tr></thead>
-              <tbody>{q.pricing.lines.map((l, i) => <tr key={i} className="border-t"><td className="p-2">{l.label}</td><td className="p-2">{l.country ?? ""}</td><td className="p-2 text-right">{Number(l.quantity).toLocaleString()}</td><td className="p-2 text-right">{fmtMoney(l.unitPrice, q.pricing!.currency)}</td><td className="p-2 text-right">{fmtMoney(l.lineTotal, q.pricing!.currency)}</td></tr>)}</tbody>
-              <tfoot className="text-sm">{Number(q.pricing.discountTotal) > 0 && <tr><td colSpan={4} className="p-2 text-right muted">Discount</td><td className="p-2 text-right">−{fmtMoney(q.pricing.discountTotal, q.pricing.currency)}</td></tr>}{Number(q.pricing.taxTotal) > 0 && <tr><td colSpan={4} className="p-2 text-right muted">Tax</td><td className="p-2 text-right">{fmtMoney(q.pricing.taxTotal, q.pricing.currency)}</td></tr>}<tr className="border-t font-bold"><td colSpan={4} className="p-2 text-right">Total</td><td className="p-2 text-right text-lg">{fmtMoney(q.pricing.grandTotal, q.pricing.currency)}</td></tr></tfoot></table></div>
+              <tbody>{q.pricing.lines.map((l, i) => <tr key={i} className="border-t"><td className="p-2">{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="p-2">{l.country ?? ""}</td><td className="p-2 text-right">{Number(l.quantity).toLocaleString()}</td><td className="p-2 text-right">{fmtMoney(l.unitPrice, q.pricing!.currency)}</td><td className="p-2 text-right">{fmtMoney(l.lineTotal, q.pricing!.currency)}</td></tr>)}</tbody>
+            </table><QuoteTotals q={q.pricing} className="ms-auto mt-4 w-80 max-w-full px-2" /></div>
           ) : <p className="mt-4 text-sm muted">This quotation is being updated. Your contact will share the new version.</p>}
           {data.project && <div className="mt-5 rounded-xl border p-4 text-sm"><div className="font-semibold">Project status</div>{human(data.project.projectStatus)} · {human(data.project.progressStatus)} <span className="muted">(updated {fmtDate(data.project.updatedAt)})</span></div>}
           <div className="mt-6 flex flex-wrap gap-2">{Object.entries(ACTS).filter(([k]) => data.canDecide || !["ACCEPT", "PARTIAL", "REJECT"].includes(k)).map(([k, v]) => <Button key={k} variant={act === k ? "primary" : "ghost"} onClick={() => { setAct(k); setAgree(false); setDone(null); }}>{v}</Button>)}</div>
           {act && (
             <div className="mt-5 space-y-4 rounded-xl border p-4">
               {identity}
-              {act === "PARTIAL" && <Field label="Countries you approve"><div className="flex flex-wrap gap-2">{q.countries.map((x) => <label key={x.code} className={cx("cursor-pointer rounded-lg border px-3 py-1.5 text-sm", countries.includes(x.code) && "border-(--accent) bg-(--surface-2)")}><input type="checkbox" className="mr-1.5" checked={countries.includes(x.code)} onChange={(e) => setCountries(e.target.checked ? [...countries, x.code] : countries.filter((y) => y !== x.code))} />{x.name}</label>)}</div></Field>}
+              {act === "PARTIAL" && <Field label="Countries you approve"><div className="flex flex-wrap gap-2">{q.countries.filter((x) => !q.pricing?.lines.some((l) => l.country === x.code && isPassed(l.feasibility))).map((x) => <label key={x.code} className={cx("cursor-pointer rounded-lg border px-3 py-1.5 text-sm", countries.includes(x.code) && "border-(--accent) bg-(--surface-2)")}><input type="checkbox" className="mr-1.5" checked={countries.includes(x.code)} onChange={(e) => setCountries(e.target.checked ? [...countries, x.code] : countries.filter((y) => y !== x.code))} />{x.name}</label>)}</div></Field>}
               <Field label={act === "REJECT" ? "Reason (optional)" : act === "REVISION" ? "What should change?" : "Message"}><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
               {["ACCEPT", "PARTIAL", "PO_UPLOAD", "FEEDBACK", "REVISION"].includes(act) && fileInput(3)}
               {["ACCEPT", "PARTIAL"].includes(act) && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />I confirm that I am authorised to accept this quotation and its terms on behalf of {data.client}.</label>}

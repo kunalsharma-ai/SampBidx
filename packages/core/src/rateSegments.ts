@@ -145,13 +145,59 @@ export function parseMarketSheet(rows: string[][]): { markets: RateMarket[]; err
   return { markets, errors };
 }
 
+/** One table of a file: a worksheet, or a table in a Word or web page with the heading above it. */
+export interface TableSheet { name: string; rows: string[][] }
+/** Reads every table of a file. A table without a Segment column belongs to the segment in its name ("Panel / Segment" or just the segment). */
+export function parseTableSheets(sheets: TableSheet[], target?: { panel: string; name: string }): SegmentParse {
+  const out: SegmentParse = { segments: [], markets: [], errors: [] };
+  for (const { name, rows } of sheets) {
+    if (!rows.some((r) => r.some((c) => c.trim()))) continue;
+    const err = (e: { row: number; message: string }) => ({ row: e.row, message: `${name}: ${e.message}` });
+    const m = parseMarketSheet(rows);
+    if (m.markets.length || m.errors.length) { if (!target) { out.markets.push(...m.markets.filter((x) => !out.markets.some((y) => y.country === x.country))); out.errors.push(...m.errors.map(err)); } continue; }
+    const hasSegment = rows.some((r) => r.some((c) => /^segment( name)?$/i.test(c.trim())));
+    const cut = name.indexOf(" / "); const named = cut > 0 ? { panel: name.slice(0, cut).trim().slice(0, 80), name: name.slice(cut + 3).trim().slice(0, 120) } : { panel: "General", name: name.trim().slice(0, 120) || "Segment" };
+    const s = parseSegmentSheet(rows, target ?? (hasSegment ? undefined : named));
+    for (const x of s.segments) if (!out.segments.some((y) => y.id === x.id)) out.segments.push(x);
+    out.errors.push(...s.errors.map(err));
+  }
+  return out;
+}
+
+const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-" };
+/** Plain text of a piece of HTML or Word XML. */
+export const markupText = (v: string) => v.replace(/<[^<>]*>/g, " ").replace(/&(?:#(\d{1,6})|#x([0-9a-f]{1,5})|([a-z]{2,6}));/gi, (all, d, h, n) => { const code = d ? Number(d) : h ? parseInt(h, 16) : 0; return n ? ENTITY[n.toLowerCase()] ?? all : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " "; }).replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ").trim();
+/** Puts cells that span rows or columns on a plain grid. A cell over several rows is repeated in each, one over several columns stands in the first. */
+export function spanGrid(rows: { text: string; cols: number; rows: number }[][]): string[][] {
+  const out: string[][] = []; const down = new Map<number, { text: string; left: number }>();
+  for (const cells of rows) {
+    const r: string[] = []; let at = 0;
+    const held = () => { for (let h = down.get(at); h && h.left > 0; h = down.get(at)) { r[at++] = h.text; h.left--; } };
+    for (const c of cells) { held(); for (let i = 0; i < Math.min(Math.max(c.cols, 1), 80); i++) { r[at] = i ? "" : c.text; down.set(at++, { text: i ? "" : c.text, left: Math.max(c.rows, 1) - 1 }); } }
+    held(); out.push(Array.from(r, (x) => x ?? ""));
+  }
+  return out;
+}
+/** The tables of an ordinary web page, each named after its caption or the heading above it. */
+export function htmlTables(html: string): TableSheet[] {
+  const page = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  const parts = page.split(/<table\b[^>]*>/i); let title = "";
+  return parts.slice(1).map((part, i) => {
+    const above = [...parts[i].split(/<\/table>/i).pop()!.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)].pop(); if (above) title = markupText(above[1]);
+    const body = part.split(/<\/table>/i)[0]; const caption = /<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(body);
+    const span = (tag: string, k: string) => Number(new RegExp(`${k}\\s*=\\s*["']?(\\d{1,3})`, "i").exec(tag)?.[1] ?? 1);
+    const rows = body.split(/<tr\b[^>]*>/i).slice(1).map((r) => r.split(/(?=<t[dh]\b)/i).filter((c) => /^<t[dh]\b/i.test(c)).map((c) => { const tag = /^<[^>]*>/.exec(c)?.[0] ?? ""; return { text: markupText(c), cols: span(tag, "colspan"), rows: span(tag, "rowspan") }; }));
+    return { name: (caption && markupText(caption[1])) || title || `Table ${i + 1}`, rows: spanGrid(rows) };
+  });
+}
+
 /**
  * Reads the interactive HTML rate card. Only its data is taken: the JSON with panels, segments and prices, the incidence bands and the country list.
  * Nothing in the page is executed.
  */
 export function parseRateHtml(html: string): SegmentParse {
   const fail = (message: string): SegmentParse => ({ segments: [], markets: [], errors: [{ row: 1, message }] });
-  const start = html.search(/const\s+D\s*=\s*\{/); if (start < 0) return fail("This HTML page is not a rate card SampBidX can read. Upload the Excel template instead.");
+  const start = html.search(/const\s+D\s*=\s*\{/); if (start < 0) { const t = parseTableSheets(htmlTables(html)); return t.segments.length || t.markets.length ? t : fail("No price table was found in this page. It needs a table with LOI in the first column and one column for each incidence band."); }
   const from = html.indexOf("{", start); let depth = 0, str = false, end = -1;
   for (let i = from; i < html.length; i++) {
     const c = html[i];

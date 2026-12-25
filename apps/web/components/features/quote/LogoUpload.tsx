@@ -1,0 +1,45 @@
+"use client";
+import { useRef, useState } from "react";
+import { ImagePlus, Trash2 } from "lucide-react";
+import { Button, errorText, useToast } from "@/components/ui";
+import { put } from "@/lib/api";
+
+const MAX_W = 480, MAX_H = 160;
+/** Makes any picture (also SVG and WebP) a small PNG, so that quotations stay light. */
+async function smallLogo(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error("This picture could not be read. Use PNG, JPG, SVG or WebP.")); img.src = url; });
+    const w = img.naturalWidth || MAX_W, h = img.naturalHeight || MAX_H, k = Math.min(MAX_W / w, MAX_H / h, file.type === "image/svg+xml" ? Infinity : 1);
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png").split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Shows a logo and lets people upload, change or remove it. `path` is the API address that stores it. */
+export function LogoUpload({ label, name, value, path, canEdit, onSaved }: { label: string; name: string; value?: string | null; path: string; canEdit: boolean; onSaved: (url: string) => void }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (dataBase64: () => Promise<string | null>) => {
+    setBusy(true);
+    try { const r = await put<{ logoUrl: string | null }>(path, { dataBase64: await dataBase64() }); onSaved(r.logoUrl ?? ""); toast({ tone: "ok", text: r.logoUrl ? "Logo saved" : "Logo removed" }); }
+    catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  return (
+    <div className="rounded-xl border p-3">
+      <div className="mb-2 text-xs font-semibold muted">{label}</div>
+      <div className="grid h-16 place-items-center rounded-lg bg-white px-3 ring-1 ring-slate-200">
+        {value ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={value} alt={name} className="max-h-12 max-w-full object-contain" /> : <span className="truncate text-sm font-bold text-slate-500" data-no-translate>{name}</span>}
+      </div>
+      {canEdit && <div className="mt-2 flex gap-2">
+        <Button size="sm" variant="ghost" loading={busy} icon={<ImagePlus className="size-3.5" />} onClick={() => input.current?.click()}>{value ? "Change logo" : "Upload logo"}</Button>
+        {value && <Button size="sm" variant="ghost" disabled={busy} aria-label="Remove logo" icon={<Trash2 className="size-3.5" />} onClick={() => save(async () => null)} />}
+        <input ref={input} type="file" aria-label={label} accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void save(() => smallLogo(f)); }} />
+      </div>}
+    </div>
+  );
+}

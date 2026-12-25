@@ -15,6 +15,29 @@
 
 ## Rate cards
 - A card holds segments (panel, name, LOI bands, IR bands, prices, feasibility) and country multipliers. Price = segment price × country multiplier.
-- Upload a whole card or one segment as HTML, Excel or CSV. Excel and CSV use the columns Panel, Segment, LOI and one column per IR band. *Download* gives the same layout back.
+- Upload a whole card or one segment as HTML, Word (.docx), Excel (.xlsx) or CSV. Tables use the columns Panel, Segment, LOI and one column per IR band. In Word and HTML, a table without a Segment column takes its name from the heading above it ("Panel / Segment"). *Download* gives the same layout back.
 - Every change starts a new draft. The approved version prices bids until the draft is approved.
-- A price that comes from the card is marked on the bid and follows LOI, IR, country and sample. A price typed by hand stays.
+- A price that comes from the card is marked on the bid and follows LOI, IR, country and sample. The price and feasibility stand next to LOI and IR on the country list. Typing another price there keeps it as the bid's own price until *Use card price* is chosen.
+- Everything on a card is changed on the screen: prices, feasibility, segment names, LOI and IR bands, countries, name and currency. Changes are a new draft; *Approve and use in bids* puts them into use, and *Versions* brings an earlier one back. No files on the server and no code change are needed.
+- A customer's real rate card must never be committed to this repository.
+
+## Fees, tax, advance payment and terms
+- A Super Admin sets the defaults once under **System > Bidding rules**: project minimum fee (PMF), project setup fee, advance payment and tax rates by country. No rate is built in. They are stored in `tenant.settings.bidOps.quoteDefaults`.
+- A bid takes these defaults when it gets its first price. Afterwards they are changed on the bid's **Pricing** tab. The tax is the one of the **client's** country; the tab offers it again when it differs.
+- The minimum fee counts for the **full project** or **per country**. It is compared with the price after discounts, before setup fee, other charges and tax. Per country, single countries can have a fee of their own.
+- Tax = rate × (price after discounts + minimum fee adjustment + charges marked *Taxed*). The advance payment is a share of the grand total or a fixed amount, and the balance is printed under it.
+- **Terms**: by default all approved clauses that fit the bid are printed. On the **Quotation** tab people can choose clauses; mandatory ones always stay. A change after approval needs a new approval.
+
+## Feasibility
+- The Feasibility column takes a number, **Best efforts** or **Pass**.
+- **Pass** or **0**: the country stays on the quotation as not quoted. It counts as zero and needs no price or cost, and no minimum fee is added for it.
+- **Best efforts** is printed next to the country and is priced on the full sample. A number below the sample shows a warning and does not change the price.
+
+## Quotation PDFs, e-mails and ready-made texts
+- Eleven PDF designs (`PDF_THEMES` in `packages/core/src/documents.ts`, drawn in `apps/api/src/documents/pdf.ts`). Everything except the logos is vector drawing with embedded font subsets, so a PDF stays around 50 KB.
+- Header: the organisation's logo on the left, the client's on the right. Without a logo the name is printed. Logos are uploaded under **System > Branding**, on the client, or right where the PDF is made. The browser shrinks them; the API takes PNG or JPEG up to 300 KB. A logo that is only a web address is shown in e-mails but not printed: the server never loads pictures from other addresses.
+- The footer prints the company details from **Branding**. The default design is set there too; each quotation can use another one.
+- Quotation e-mails show the approved price table and both logos. *Show the price table in the e-mail* can be switched off. Small logos travel inside the message.
+- `packages/core/src/mailTexts.ts` holds the ready-made sentences and follow-up messages. They are fixed texts and can be edited before sending.
+- Follow-up steps can show the price table and attach the PDF (`prices`, `attachPdf`, `visual`). Both are left out when the sender may not see prices or the quotation is no longer the approved one. Follow-ups that were started earlier stay plain until somebody switches the table on.
+- The pictures in `apps/web/public/pdf-designs` show a sample quotation with invented figures. Make them again when a design changes.

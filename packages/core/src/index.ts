@@ -31,6 +31,7 @@ export * from "./registration";
 export * from "./greeting";
 export * from "./mail";
 export * from "./mailDesign";
+export * from "./mailTexts";
 export * from "./bidOps";
 export * from "./subscription";
 export * from "./requestDetails";

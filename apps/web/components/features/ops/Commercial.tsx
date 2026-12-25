@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, History, Plus, Save, Send, Trash2, Truck } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Textarea } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -93,18 +94,33 @@ export function CostingPanel({ bidId, currency, blocked, onSaved }: { bidId: str
 }
 
 /* ---------------------------------------------------------------- Quotation wording and versions */
-type Quote = { details: Record<string, string>; defaults: { coverage: string; methodology: string }; sampleSize: number | null; currency: string; validUntil: string | null; status: string; editable: boolean; versions: { id: string; number: number; revision: number; event: string; currency: string; grandTotal: string | null; details: Record<string, string>; by: string | null; at: string; lines: { label: string; country?: string; quantity: string; unitPrice: string; lineTotal: string }[] }[]; approvalHistory: { id: string; kind: string; action: string; by: string | null; comment: string | null; at: string }[] };
+type Clause = { id: string; title: string; body: string; mandatory: boolean; forClient: boolean; on: boolean };
+type Quote = { terms: { automatic: boolean; items: Clause[] }; details: Record<string, string>; defaults: { coverage: string; methodology: string }; sampleSize: number | null; currency: string; validUntil: string | null; status: string; editable: boolean; versions: { id: string; number: number; revision: number; event: string; currency: string; grandTotal: string | null; details: Record<string, string>; by: string | null; at: string; lines: { label: string; country?: string; quantity: string; unitPrice: string; lineTotal: string }[] }[]; approvalHistory: { id: string; kind: string; action: string; by: string | null; comment: string | null; at: string }[] };
 const DETAILS: [string, string][] = [["scope", "Scope of work"], ["methodology", "Methodology"], ["coverage", "Country coverage"], ["timeline", "Project timeline"], ["paymentTerms", "Payment terms"], ["conditions", "Special conditions"], ["notes", "Notes for the client"]];
 const EVENT: Record<string, string> = { SUBMITTED_FOR_APPROVAL: "Sent for approval", APPROVED: "Approved", AUTO_APPROVED: "Approved by policy", SUBMITTED: "Submitted to client", REVISED: "Revised", REQUESTED: "Requested", RETURNED: "Returned for revision", REJECTED: "Rejected", CHANGES_REQUESTED: "Changes requested", ESCALATED: "Escalated", COMMENTED: "Comment", INVALIDATED: "Approval cancelled" };
 export const eventLabel = (e: string) => EVENT[e] ?? e.replace(/_/g, " ").toLowerCase();
+/** Terms and conditions of one quotation: all that fit, or only the chosen ones. */
+function TermsChoice({ terms, value, onChange, edit }: { terms: Quote["terms"]; value: string[] | null | undefined; onChange: (v: string[] | null) => void; edit: boolean }) {
+  const all = value === null || (value === undefined && terms.automatic);
+  const on = (c: Clause) => c.mandatory || all || (value ? value.includes(c.id) : c.on);
+  const picked = terms.items.filter(on).map((c) => c.id);
+  return (
+    <div><div className="mb-1.5 text-[0.8rem] font-semibold">Terms and conditions</div>
+      {!terms.items.length ? <p className="text-sm muted"><span>No approved clause fits this bid yet.</span> <Link href="/app/terms" className="font-semibold text-(--accent)">Open terms and conditions</Link></p> : <>
+        <Select aria-label="Which terms apply" disabled={!edit} value={all ? "all" : "some"} onChange={(e) => onChange(e.target.value === "all" ? null : picked)}><option value="all">All approved clauses for this kind of bid</option><option value="some">Only the clauses I choose</option></Select>
+        <ul className="scroll-thin mt-2 max-h-72 divide-y overflow-y-auto rounded-xl border">{terms.items.map((c) => <li key={c.id} className="px-3 py-2 text-sm"><label className="flex items-start gap-2.5"><input type="checkbox" className="mt-1" checked={on(c)} disabled={!edit || all || c.mandatory} onChange={() => onChange(on(c) ? picked.filter((x) => x !== c.id) : [...picked, c.id])} /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><b data-no-translate>{c.title}</b>{c.mandatory && <Badge tone="info">Mandatory</Badge>}{c.forClient && <Badge tone="accent">For this client</Badge>}</span><span className="line-clamp-2 text-xs muted" data-no-translate>{c.body}</span></span></label></li>)}</ul></>}
+    </div>
+  );
+}
 export function QuoteDetailsPanel({ bidId, blocked, onSaved }: { bidId: string; blocked?: boolean; onSaved?: () => void }) {
   const { data: d, error, mutate } = useApi<Quote>(`/ops/bids/${bidId}/quotation`); const { act, busy } = useAct(); const [f, setF] = useState<Record<string, string> | null>(null); const [ask, setAsk] = useState(""); const [open, setOpen] = useState<Quote["versions"][number] | null>(null);
+  const [terms, setTerms] = useState<string[] | null | undefined>(undefined); // undefined: not changed, null: all clauses
   if (error && !d) return <Failed e={error} />; if (!d) return <Skeleton className="h-60" />;
   const v = f ?? Object.fromEntries(DETAILS.map(([k]) => [k, d.details[k] ?? (d.defaults as Record<string, string>)[k] ?? ""])); const edit = d.editable && !blocked;
-  const save = (confirmCancelApproval = false) => act("s", async () => { try { const r = await put<Quote>(`/ops/bids/${bidId}/quotation`, { ...v, confirmCancelApproval }); setF(null); await mutate(r, { revalidate: false }); onSaved?.(); } catch (e) { const b = (e as { body?: { needsConfirmation?: boolean; message?: string } }).body; if (b?.needsConfirmation) { setAsk(b.message ?? ""); return; } throw e; } });
+  const save = (confirmCancelApproval = false) => act("s", async () => { try { const r = await put<Quote>(`/ops/bids/${bidId}/quotation`, { ...v, ...(terms === undefined ? {} : { termIds: terms }), confirmCancelApproval }); setF(null); setTerms(undefined); await mutate(r, { revalidate: false }); onSaved?.(); } catch (e) { const b = (e as { body?: { needsConfirmation?: boolean; message?: string } }).body; if (b?.needsConfirmation) { setAsk(b.message ?? ""); return; } throw e; } });
   return (
     <div className="grid gap-5 xl:grid-cols-2">
-      <div className="card space-y-4 p-5"><h3 className="font-bold">Quotation details</h3><p className="text-xs muted">Printed in the client's PDF together with the prices.</p>{DETAILS.map(([k, l]) => <Field key={k} label={l}>{["coverage", "timeline", "paymentTerms"].includes(k) ? <Input disabled={!edit} value={v[k]} onChange={(e) => setF({ ...v, [k]: e.target.value })} /> : <Textarea className="min-h-16" disabled={!edit} value={v[k]} onChange={(e) => setF({ ...v, [k]: e.target.value })} />}</Field>)}{edit && <Button loading={!!busy} disabled={!f} icon={<Save className="size-4" />} onClick={() => save()}>Save details</Button>}</div>
+      <div className="card space-y-4 p-5"><h3 className="font-bold">Quotation details</h3><p className="text-xs muted">Printed in the client's PDF together with the prices.</p>{DETAILS.map(([k, l]) => <Field key={k} label={l}>{["coverage", "timeline", "paymentTerms"].includes(k) ? <Input disabled={!edit} value={v[k]} onChange={(e) => setF({ ...v, [k]: e.target.value })} /> : <Textarea className="min-h-16" disabled={!edit} value={v[k]} onChange={(e) => setF({ ...v, [k]: e.target.value })} />}</Field>)}<TermsChoice terms={d.terms} value={terms} onChange={setTerms} edit={edit} />{edit && <Button loading={!!busy} disabled={!f && terms === undefined} icon={<Save className="size-4" />} onClick={() => save()}>Save details</Button>}</div>
       <div className="space-y-5">
         <div className="card p-5"><h3 className="mb-3 flex items-center gap-2 font-bold"><History className="size-4 text-(--accent)" />Versions</h3>{!d.versions.length ? <p className="text-sm muted">A version is stored each time the quotation is sent for approval, approved or submitted.</p> : <ul className="divide-y">{d.versions.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2 text-sm"><b>v{x.number}</b><Badge tone={["APPROVED", "AUTO_APPROVED", "SUBMITTED"].includes(x.event) ? "ok" : "info"}>{eventLabel(x.event)}</Badge>{x.grandTotal && <span className="tabular-nums">{fmtMoney(x.grandTotal, x.currency)}</span>}<span className="flex-1 text-xs muted" data-no-translate>{x.by}, {fmtDateTime(x.at)}</span><Button size="sm" variant="ghost" onClick={() => setOpen(x)}>View</Button></li>)}</ul>}</div>
         <ApprovalHistory rows={d.approvalHistory} />

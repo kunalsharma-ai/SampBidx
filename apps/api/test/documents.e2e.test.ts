@@ -96,7 +96,8 @@ describe("Template studio", () => {
   it("offers the pre-built library and starts templates from it", async () => {
     const lib = (await mgr.get("/templates/library")).body;
     expect(lib.emailStyles.length).toBeGreaterThanOrEqual(18);
-    expect(lib.visualStyles.length).toBe(10);
+    expect(lib.visualStyles.length).toBe(12);
+    expect(lib).toMatchObject({ defaultPdfTheme: "aurora" });
     const t = await mgr.post("/templates/duplicate").send({ fromStyle: "professional", name: "Orbit standard", visual: "executive_premium" });
     expect(t.status).toBe(201);
     tid = t.body.id;
@@ -108,8 +109,8 @@ describe("Template studio", () => {
     const p = await mgr.post("/templates/preview").send({ blocks: t.blocks, visual: t.visual, bidId });
     expect(p.status).toBe(201);
     expect(p.body.usingBid).toMatch(/^BID-/);
-    expect(p.body.html).toContain("3000.00");
-    expect(p.body.html).toContain("10000.00");
+    expect(p.body.html).toContain("3,000.00");
+    expect(p.body.html).toContain("10,000.00");
     expect(p.body.html).toContain("Omar Ruiz");
   });
 
@@ -205,7 +206,7 @@ describe("Smart Mailer", () => {
     expect(s.status, JSON.stringify(s.body)).toBe(201);
     const raw = mails.at(-1)!;
     expect(raw).toMatch(/application\/pdf/);
-    expect(raw.replace(/=\r\n/g, "")).toContain("3000.00");
+    expect(raw.replace(/=\r\n/g, "")).toContain("3,000.00");
     expect((await mgr.get(`/bids/${bidId}`)).body.status).toBe("quotation_sent");
   });
 
@@ -216,6 +217,100 @@ describe("Smart Mailer", () => {
     expect((await mgr.post(`/mailer/quotation/${bidId}/send`).send({ to: ["omar@orbit.example"], subject: "Q", blocks: [{ id: "t", type: "quote_tables" }] })).status).toBe(409);
     const list = (await sup.get("/mailer/suppressions")).body;
     await sup.delete(`/mailer/suppressions/${list[0].id}`);
+  });
+});
+
+describe("PDF designs, logos and follow-up letters", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const plain = (raw: string) => raw.replace(/=\r\n/g, "").replace(/=3D/g, "=");
+
+  it("stores small PNG or JPEG logos for the organisation and the client, and nothing else", async () => {
+    const own = await sup.put("/org/logo").send({ dataBase64: png });
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    const client = await mgr.put(`/companies/${clientId}/logo`).send({ dataBase64: png });
+    expect(client.body.logoUrl).toMatch(/^\/api\/public\/assets\//);
+    expect((await anon.get(client.body.logoUrl.replace("/api", ""))).headers).toMatchObject({ "content-type": "image/png", "cross-origin-resource-policy": "cross-origin" });
+    expect((await mgr.put(`/companies/${clientId}/logo`).send({ dataBase64: Buffer.from("<svg onload=alert(1)>").toString("base64") })).status).toBe(400);
+    expect((await sup.put("/org/logo").send({ dataBase64: "A".repeat(600_000) })).status).toBe(400);
+    expect((await ex.put("/org/logo").send({ dataBase64: png })).status).toBe(403);
+    // Saving the client or the branding form again keeps the uploaded address.
+    expect((await mgr.patch(`/companies/${clientId}`).send({ logoUrl: client.body.logoUrl })).status).toBe(200);
+    expect((await sup.put("/org/settings").send({ branding: { logoUrl: own.body.logoUrl, address: "12 Lake Road", phone: "+91 11 5550 0148", email: "bids@d1.example" }, settings: { pdfTheme: "ocean" } })).status).toBe(200);
+    expect((await sup.put("/org/settings").send({ branding: { logoUrl: "javascript:alert(1)" } })).status).toBe(400);
+    expect((await sup.put("/org/settings").send({ settings: { pdfTheme: "nope" } })).status).toBe(400);
+  });
+
+  it("makes every design as a small PDF with both logos", async () => {
+    const lib = (await mgr.get("/templates/library")).body;
+    expect(lib.defaultPdfTheme).toBe("ocean");
+    for (const t of lib.pdfThemes) {
+      const g = await mgr.post(`/bids/${bidId}/documents`).send({ theme: t.key, remarks: "Weekly progress report." });
+      expect(g.status, t.key).toBe(201);
+      const f = await mgr.get(`/files/${g.body.attachmentId}`);
+      const b = Buffer.from(f.body);
+      expect(b.subarray(0, 4).toString()).toBe("%PDF");
+      expect(b.length, t.key).toBeLessThan(100_000);
+      expect(b.toString("latin1").match(/\/Subtype \/Image/g)?.length ?? 0, t.key).toBeGreaterThanOrEqual(2);
+      expect(b.toString("latin1").match(/\/Type \/Page\b(?!s)/g)!.length).toBeLessThanOrEqual(4);
+    }
+    const std = await mgr.post(`/bids/${bidId}/documents`).send({});
+    expect(std.body.theme).toBe("ocean");
+  });
+
+  it("never loads a logo from another address", async () => {
+    const kept = (await prisma.company.findUniqueOrThrow({ where: { id: clientId } })).logoUrl;
+    const real = globalThis.fetch; const seen: string[] = [];
+    globalThis.fetch = (async (u: unknown) => { seen.push(String(u)); throw new Error("no"); }) as typeof fetch;
+    try {
+      await mgr.patch(`/companies/${clientId}`).send({ logoUrl: "http://169.254.169.254/logo.png" });
+      expect((await mgr.post(`/bids/${bidId}/documents`).send({ theme: "royal" })).status).toBe(201);
+    } finally { globalThis.fetch = real; }
+    expect(seen).toEqual([]);
+    await mgr.patch(`/companies/${clientId}`).send({ logoUrl: kept });
+  });
+
+  it("sends the chosen design and carries both logos inside the message", async () => {
+    const s = await mgr.post(`/mailer/quotation/${bidId}/send`).send({ to: ["omar@orbit.example"], subject: "Royal", pdfTheme: "royal", blocks: [{ id: "p", type: "paragraph", text: "Hello" }, { id: "t", type: "quote_tables" }] });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    const raw = plain(mails.at(-1)!);
+    expect(raw).toContain("application/pdf");
+    expect(raw.match(/src="cid:[0-9a-f-]{36}@sampbidx"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(raw).not.toContain("/api/public/assets/");
+  });
+
+  it("shows the approved price table and the PDF in a client follow-up", async () => {
+    const step = { after: 3, unit: "days", subject: "Any news on {{project_name}}?", body: "Dear {{contact_name}},\n\nAny news?\n\nKind regards,\n{{sender_name}}", prices: true, attachPdf: true, visual: "ocean_breeze" };
+    const pv = await mgr.post("/followups/preview").send({ bidId, step });
+    expect(pv.status, JSON.stringify(pv.body)).toBe(201);
+    expect(pv.body).toMatchObject({ prices: true, subject: "Any news on Orbit snacks study?" });
+    expect(pv.body.html).toContain("3,000.00");
+    expect(pv.body.html.indexOf("Grand total")).toBeLessThan(pv.body.html.indexOf("Kind regards"));
+    const off = await mgr.post("/followups/preview").send({ bidId, step: { ...step, prices: false } });
+    expect(off.body.prices).toBe(false);
+    expect(off.body.html).not.toContain("3,000.00");
+    const q = await mgr.post("/followups").send({ bidId, steps: [step], maxAttempts: 1 });
+    expect(q.status, JSON.stringify(q.body)).toBe(201);
+    expect((await mgr.patch(`/followups/${q.body.id}`).send({ action: "send_now" })).status).toBe(200);
+    const raw = plain(mails.at(-1)!);
+    expect(raw).toContain("3,000.00");
+    expect(raw).toContain("application/pdf");
+  });
+
+  it("keeps prices out of follow-ups for people who may not see them, and out when the figures are no longer approved", async () => {
+    const step = { after: 1, unit: "days", subject: "Hello", body: "Dear client", prices: true };
+    const bid = await prisma.bid.findUniqueOrThrow({ where: { id: bidId } });
+    const mona = await prisma.user.findFirstOrThrow({ where: { email: "mona@d1.example" } });
+    await prisma.user.update({ where: { id: mona.id }, data: { access: { view_selling: "none" } } });
+    const hidden = await mgr.post("/followups/preview").send({ bidId, step });
+    expect(hidden.body.prices).toBe(false);
+    expect(hidden.body.html).not.toContain("3,000.00");
+    await prisma.user.update({ where: { id: mona.id }, data: { access: mona.access ?? {} } });
+    expect((await mgr.post("/followups/preview").send({ bidId, step })).body.prices).toBe(true);
+    await prisma.bid.update({ where: { id: bidId }, data: { quoteDetails: { notes: "changed" } } });
+    const changed = await mgr.post("/followups/preview").send({ bidId, step });
+    expect(changed.body.prices).toBe(false);
+    expect(changed.body.html).not.toContain("3,000.00");
+    await prisma.bid.update({ where: { id: bidId }, data: { quoteDetails: bid.quoteDetails ?? {} } });
   });
 });
 

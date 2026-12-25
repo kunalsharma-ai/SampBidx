@@ -48,7 +48,7 @@ export function RateCardList({ base }: { base: string }) {
       </div>
       {isLoading && <Skeleton className="h-40" />}
       {error && <Empty title="Not available" text={errorText(error)} />}
-      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Upload your segment-wise rate card as HTML, Excel or CSV, or build one here." />}
+      {data?.length === 0 && <Empty icon={<FileSpreadsheet className="size-6" />} title="No rate cards yet" text="Upload your segment-wise rate card as HTML, Word, Excel or CSV, or build one here. Bids use its prices once it is approved." action={canEdit && <Button icon={<Upload className="size-4" />} onClick={() => setUploading(true)}>Upload rate card</Button>} />}
       {!!data?.length && (
         <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Name</th><th>Applies to</th><th>Rates</th><th>Valid</th><th>Version</th><th>Status</th></tr></thead>
           <tbody>{data.map((r) => (
@@ -130,6 +130,7 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
   const conflictIds = new Set(c.conflicts.flatMap((x) => [x.a, x.b]));
   const set = (i: number, k: keyof RateLine, v: string) => setLines(rows.map((l, j) => (j === i ? { ...l, [k]: COLS.find((x) => x.k === k)?.num ? (v === "" ? null : Number(v)) : v } : l)));
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast({ tone: "ok", text: ok }); setLines(null); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
+  const approve = () => act("approve", () => post(`/rate-cards/${id}/approve`, { acknowledgeConflicts: c.conflicts.length > 0 && window.confirm(`${c.conflicts.length} conflicting slabs. Approve anyway?`) }), "Approved");
   return (
     <div className="space-y-5">
       <Link href={`${base}/rate-cards`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Rate cards</Link>
@@ -138,12 +139,12 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
         actions={<>
           <a href={`/api/rate-cards/${id}/${c.segments.length ? "segments" : "export"}.xlsx`} download><Button variant="ghost" icon={<Download className="size-4" />}>Excel</Button></a>
           {c.canEdit && <Button variant="ghost" icon={<Copy className="size-4" />} onClick={() => act("dup", async () => { const d = await post<{ id: string }>(`/rate-cards/${id}/duplicate`); router.push(`${base}/rate-cards/${d.id}`); }, "Duplicated")}>Duplicate</Button>}
-          {c.canEdit && c.status === "DRAFT" && !dirty && <Button icon={<Send className="size-4" />} loading={busy === "submit"} onClick={() => act("submit", () => post(`/rate-cards/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
-          {c.canApprove && ["DRAFT", "PENDING"].includes(c.status) && !dirty && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "approve"} onClick={() => act("approve", () => post(`/rate-cards/${id}/approve`, { acknowledgeConflicts: c.conflicts.length > 0 && window.confirm(`${c.conflicts.length} conflicting slabs. Approve anyway?`) }), "Approved")}>Approve</Button>}
+          {c.canEdit && !c.canApprove && c.status === "DRAFT" && !dirty && <Button icon={<Send className="size-4" />} loading={busy === "submit"} onClick={() => act("submit", () => post(`/rate-cards/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
+          {c.canApprove && c.status === "PENDING" && !dirty && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "approve"} onClick={approve}>Approve</Button>}
           {c.canApprove && c.status === "PENDING" && <Button variant="ghost" onClick={() => act("reject", () => post(`/rate-cards/${id}/approve`, { reject: true }), "Returned to draft")}>Return</Button>}
           {c.canEdit && <Button variant="ghost" icon={<Archive className="size-4" />} onClick={() => act("arch", async () => { await post(`/rate-cards/${id}/archive`); router.push(`${base}/rate-cards`); }, "Archived")}>Archive</Button>}
         </>} />
-      {c.status === "DRAFT" && c.versions.length > 0 && <div className="card flex items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" />Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</div>}
+      {c.status === "DRAFT" && !dirty && (c.versions.length > 0 || c.canApprove) && <div className="card flex flex-wrap items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" /><span className="min-w-0 flex-1">{c.versions.length > 0 ? <>Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</> : "Bids use this card once it is approved."}</span>{c.canApprove && (c.segments.length > 0 || c.lines.length > 0) && <Button size="sm" loading={busy === "approve"} onClick={approve}>Approve and use in bids</Button>}</div>}
       {c.conflicts.length > 0 && <div className="card flex items-start gap-2 border-amber-500/40 p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 text-amber-600" /><div><b>{c.conflicts.length} conflicting or duplicate slabs</b>{c.conflicts.slice(0, 5).map((x, i) => <div key={i} className="muted">{x.reason}</div>)}</div></div>}
       <Tabs value={tab} onChange={setTab} tabs={[{ key: "segments", label: `Segments (${c.segments.length})` }, { key: "markets", label: `Countries (${c.markets.length})` }, { key: "rates", label: `Other rates (${rows.length})` }, ...(c.kind === "CLIENT" && ["SHARED", "GROUP"].includes(c.scope) ? [{ key: "assign" as const, label: `Assigned clients (${c.assignments.length})` }] : []), { key: "versions", label: `Versions (${c.versions.length})` }, { key: "terms", label: "Terms and validity" }]} />
       {tab === "segments" && <SegmentsPanel c={c} onSaved={() => void mutate()} />}
@@ -174,13 +175,14 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
 
 function TermsPanel({ c, onSaved }: { c: Card; onSaved: () => void }) {
   const toast = useToast();
-  const [f, setF] = useState({ terms: c.terms ?? "", minimumCharge: c.minimumCharge ?? "", validFrom: c.validFrom?.slice(0, 10) ?? "", validTo: c.validTo?.slice(0, 10) ?? "", missingRule: c.missingRule });
+  const [f, setF] = useState({ name: c.name, currency: c.currency, terms: c.terms ?? "", minimumCharge: c.minimumCharge ?? "", validFrom: c.validFrom?.slice(0, 10) ?? "", validTo: c.validTo?.slice(0, 10) ?? "", missingRule: c.missingRule });
   return (
     <div className="card max-w-2xl space-y-3 p-5">
+      <div className="grid grid-cols-[1fr_7rem] gap-3"><Field label="Name"><Input disabled={!c.canEdit} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Currency"><Input disabled={!c.canEdit} maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field></div>
       <div className="grid grid-cols-2 gap-3"><Field label="Valid from"><Input type="date" disabled={!c.canEdit} value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to" hint="You are notified 14 days before expiry."><Input type="date" disabled={!c.canEdit} value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
       <div className="grid grid-cols-2 gap-3"><Field label={`Minimum charge (${c.currency})`}><Input disabled={!c.canEdit} inputMode="decimal" value={f.minimumCharge} onChange={(e) => setF({ ...f, minimumCharge: e.target.value })} /></Field><Field label="Missing combinations"><Select disabled={!c.canEdit} value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></div>
       <Field label="Terms"><Textarea disabled={!c.canEdit} rows={5} value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></Field>
-      {c.canEdit && <Button variant="primary" onClick={async () => { try { await put(`/rate-cards/${c.id}`, { terms: f.terms || null, minimumCharge: f.minimumCharge || null, validFrom: f.validFrom || null, validTo: f.validTo || null, missingRule: f.missingRule }); toast({ tone: "ok", text: "Saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save</Button>}
+      {c.canEdit && <Button variant="primary" onClick={async () => { try { await put(`/rate-cards/${c.id}`, { name: f.name, currency: f.currency, terms: f.terms || null, minimumCharge: f.minimumCharge || null, validFrom: f.validFrom || null, validTo: f.validTo || null, missingRule: f.missingRule }); toast({ tone: "ok", text: "Saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save</Button>}
     </div>
   );
 }

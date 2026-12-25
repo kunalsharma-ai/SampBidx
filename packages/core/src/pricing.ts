@@ -12,6 +12,21 @@ Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 export type PricingMethod = "markup" | "margin" | "fixed_profit" | "manual";
 export type Component = "quantitative" | "qualitative" | "other";
 
+/** Written in the Feasibility column instead of a number. */
+export const BEST_EFFORTS = "Best efforts";
+export const PASS = "Pass";
+/** A number of completes, "Best efforts" or "Pass" in one spelling; null when empty or not understood. */
+export function readFeasibility(v: unknown): string | null {
+  const t = String(v ?? "").trim().toLowerCase().replace(/[\s_]+|(?<=[a-z])-(?=[a-z])/g, " ");
+  if (!t) return null;
+  if (/^best efforts?( basis)?$/.test(t) || t === "be") return BEST_EFFORTS;
+  if (/^(pass|no bid)$/.test(t)) return PASS;
+  const n = Number(t.replace(/,/g, ""));
+  return Number.isFinite(n) && n >= 0 ? String(Math.floor(n)) : null;
+}
+/** True for a country we do not quote ("Pass" or 0): it stays on the quotation and counts as zero. */
+export const isPassed = (v: unknown) => { const f = readFeasibility(v); return f === PASS || f === "0"; };
+
 export interface LineInput {
   id?: string;
   label: string;
@@ -31,6 +46,22 @@ export interface LineInput {
   fromCard?: boolean;
   /** The purchase cost came from a vendor rate card too. */
   costFromCard?: boolean;
+  /** Feasibility of the line's country: see readFeasibility. A passed line counts as zero and needs no price or cost. */
+  feasibility?: string;
+  /** Feasibility on the rate card, such as "230 to 250". Shown when nobody entered one for the country. */
+  cardFeasibility?: string;
+  /** Price a person entered instead of the card price. The line keeps following the card in everything else. */
+  ownPrice?: string;
+}
+
+/** Copies the feasibility of each country onto its price lines. */
+export function withFeasibility(lines: LineInput[], countries: { country: string; values: unknown }[]): LineInput[] {
+  const by = new Map(countries.map((c) => [c.country, readFeasibility((c.values as Record<string, unknown> | null)?.feasibility)]));
+  return lines.map((l) => {
+    const { feasibility: _old, ...rest } = l;
+    const f = l.country ? by.get(l.country) : null;
+    return f ? { ...rest, feasibility: f } : rest;
+  });
 }
 
 export interface DiscountInput {
@@ -47,6 +78,12 @@ export interface ChargeInput {
   taxable?: boolean;
 }
 
+/** What the client pays before the work starts: a share of the grand total, or a fixed amount. */
+export interface AdvanceInput {
+  type: "percent" | "fixed";
+  value: string | number;
+}
+
 export interface TaxInput {
   label: string;
   /** Percent, e.g. 18 for 18%. */
@@ -57,10 +94,15 @@ export interface QuoteInput {
   currency: string;
   lines: LineInput[];
   discounts?: DiscountInput[];
-  /** Minimum project charge on the discounted subtotal (before charges and tax). */
+  /** Project minimum fee (PMF): the least the client pays after discounts, before charges and tax. */
   minimumCharge?: string | number | null;
+  /** The fee counts once for the whole project (default) or for each quoted country. */
+  minimumPer?: "project" | "country";
+  /** Countries with a fee of their own when the fee counts per country. */
+  countryMinimums?: Record<string, string | number>;
   charges?: ChargeInput[];
   taxes?: TaxInput[];
+  advance?: AdvanceInput | null;
   /** Thresholds used for warnings. */
   minMarginPercent?: string | number;
   maxDiscountPercent?: string | number;
@@ -80,6 +122,7 @@ export interface LineResult {
   lineMarginPercent: string | null;
   estimated: boolean;
   rateSource?: string;
+  feasibility?: string;
 }
 
 export interface ComponentTotals {
@@ -97,6 +140,7 @@ export type WarningCode =
   | "MISSING_COST"
   | "ESTIMATED_PRICE"
   | "MINIMUM_CHARGE_APPLIED"
+  | "ADVANCE_LIMITED"
   | "INVALID_INPUT";
 
 export interface PricingWarning {
@@ -116,11 +160,15 @@ export interface QuoteResult {
   discountTotal: string;
   discountedSubtotal: string;
   minimumChargeAdjustment: string;
+  /** Which countries were raised to their minimum fee, and by how much. Only when the fee counts per country. */
+  countryTopUps?: { country: string; amount: string }[];
   charges: { label: string; amount: string; taxable: boolean }[];
   taxableBase: string;
   taxes: { label: string; rate: string; amount: string }[];
   taxTotal: string;
   grandTotal: string;
+  /** Absent on quotations saved before advance payments existed. `percent` is null for a fixed amount. */
+  advance?: { percent: string | null; amount: string; balance: string } | null;
   /** Internal figures. Must be removed for users without cost/margin permission. */
   internal: {
     totalCost: string | null;
@@ -188,6 +236,10 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
   let costKnown = true;
   let totalCost = new Decimal(0);
   const lines: LineResult[] = input.lines.map((l, idx) => {
+    if (isPassed(l.feasibility)) {
+      const zero = new Decimal(0).toFixed(decimals);
+      return { id: l.id, label: l.label, component: l.component ?? "other", country: l.country, quantity: "0", unitPrice: zero, lineTotal: zero, unitCost: null, lineCost: zero, lineProfit: zero, lineMarginPercent: null, estimated: false, feasibility: l.feasibility };
+    }
     const qty = dec(l.quantity, `Line ${idx + 1} quantity`);
     if (qty.isNeg()) throw new PricingError(`Line ${idx + 1} quantity cannot be negative`);
     const value = dec(l.value, `Line ${idx + 1} value`);
@@ -229,6 +281,7 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
       lineMarginPercent: lineMargin ? pct(lineMargin) : null,
       estimated: !!l.estimated,
       rateSource: l.rateSource,
+      ...(l.feasibility || l.cardFeasibility ? { feasibility: l.feasibility ?? l.cardFeasibility } : {}),
     };
   });
 
@@ -280,13 +333,34 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
     }
   }
 
-  // Minimum project charge
+  // Project minimum fee. A quotation where every country is passed has nothing to raise.
   let minAdj = new Decimal(0);
-  if (input.minimumCharge !== undefined && input.minimumCharge !== null && input.minimumCharge !== "") {
-    const min = dec(input.minimumCharge, "Minimum charge");
+  const countryTopUps: { country: string; amount: Decimal }[] = [];
+  const given = (v: unknown): v is string | number => v !== undefined && v !== null && v !== "";
+  const quoted = lines.filter((l) => !isPassed(l.feasibility));
+  if (input.minimumPer === "country") {
+    // Each country keeps its share of the discounts of its component.
+    const nets = new Map<string, Decimal>();
+    for (const l of quoted) {
+      if (!l.country || new Decimal(l.quantity).isZero()) continue;
+      const c = comps.get(l.component)!;
+      const net = c.subtotal.isZero() ? new Decimal(0) : new Decimal(l.lineTotal).mul(c.subtotal.sub(c.discount)).div(c.subtotal);
+      nets.set(l.country, (nets.get(l.country) ?? new Decimal(0)).add(net));
+    }
+    for (const [country, net] of nets) {
+      const own = input.countryMinimums?.[country];
+      const fee = given(own) ? own : input.minimumCharge;
+      if (!given(fee)) continue;
+      const amount = round(dec(fee, `Minimum fee for ${country}`).sub(net));
+      if (amount.gt(0)) countryTopUps.push({ country, amount });
+    }
+    minAdj = countryTopUps.reduce((t, c) => t.add(c.amount), minAdj);
+    if (countryTopUps.length) warnings.push({ code: "MINIMUM_CHARGE_APPLIED", message: `Project minimum fee applied for ${countryTopUps.map((c) => c.country).join(", ")} (+${fmt(minAdj)} ${input.currency})`, requiresApproval: false });
+  } else if (given(input.minimumCharge) && quoted.length) {
+    const min = dec(input.minimumCharge, "Project minimum fee");
     if (discountedSubtotal.lt(min)) {
       minAdj = round(min.sub(discountedSubtotal));
-      warnings.push({ code: "MINIMUM_CHARGE_APPLIED", message: `Minimum project charge applied (+${fmt(minAdj)} ${input.currency})`, requiresApproval: false });
+      warnings.push({ code: "MINIMUM_CHARGE_APPLIED", message: `Project minimum fee applied (+${fmt(minAdj)} ${input.currency})`, requiresApproval: false });
     }
   }
 
@@ -303,6 +377,20 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
   const taxTotal = taxes.reduce((s, t) => s.add(t.amount), new Decimal(0));
   const netRevenue = discountedSubtotal.add(minAdj).add(chargeTotal);
   const grandTotal = netRevenue.add(taxTotal);
+
+  let advance: NonNullable<QuoteResult["advance"]> | null = null;
+  if (input.advance && !dec(input.advance.value, "Advance payment").isZero()) {
+    const value = dec(input.advance.value, "Advance payment");
+    const percent = input.advance.type === "percent";
+    if (value.isNeg()) throw new PricingError("Advance payment cannot be negative");
+    if (percent && value.gt(100)) throw new PricingError("Advance payment cannot be more than 100%");
+    let amount = percent ? round(grandTotal.mul(value).div(100)) : round(value);
+    if (amount.gt(grandTotal)) {
+      amount = grandTotal;
+      warnings.push({ code: "ADVANCE_LIMITED", message: "The advance payment is higher than the grand total, so it was limited to the grand total", requiresApproval: false });
+    }
+    advance = { percent: percent ? value.toString() : null, amount: fmt(amount), balance: fmt(grandTotal.sub(amount)) };
+  }
 
   let grossProfit: Decimal | null = null;
   let grossMargin: Decimal | null = null;
@@ -334,11 +422,13 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
     discountTotal: fmt(discountTotal),
     discountedSubtotal: fmt(discountedSubtotal),
     minimumChargeAdjustment: fmt(minAdj),
+    ...(countryTopUps.length ? { countryTopUps: countryTopUps.map((c) => ({ country: c.country, amount: fmt(c.amount) })) } : {}),
     charges: charges.map((c) => ({ label: c.label, amount: fmt(c.amount), taxable: c.taxable })),
     taxableBase: fmt(taxableBase),
     taxes: taxes.map((t) => ({ label: t.label, rate: t.rate, amount: fmt(t.amount) })),
     taxTotal: fmt(taxTotal),
     grandTotal: fmt(grandTotal),
+    advance,
     internal: {
       totalCost: costKnown ? fmt(totalCost) : null,
       grossProfit: grossProfit ? fmt(grossProfit) : null,
@@ -388,14 +478,16 @@ export function clientFacingQuote(result: QuoteResult) {
   const r = redactQuote(result, { viewPurchaseCosts: false, viewMargins: false });
   return {
     currency: r.currency,
-    lines: r.lines.map(({ label, component, country, quantity, unitPrice, lineTotal }) => ({ label, component, country, quantity, unitPrice, lineTotal })),
+    lines: r.lines.map(({ label, component, country, quantity, unitPrice, lineTotal, feasibility }) => ({ label, component, country, quantity, unitPrice, lineTotal, ...(feasibility ? { feasibility } : {}) })),
     components: r.components.map(({ component, subtotal, discount, net }) => ({ component, subtotal, discount, net })),
     subtotal: r.subtotal,
     discountTotal: r.discountTotal,
     minimumChargeAdjustment: r.minimumChargeAdjustment,
+    ...(r.countryTopUps ? { countryTopUps: r.countryTopUps } : {}),
     charges: r.charges,
     taxes: r.taxes,
     taxTotal: r.taxTotal,
     grandTotal: r.grandTotal,
+    advance: r.advance ?? null,
   };
 }
