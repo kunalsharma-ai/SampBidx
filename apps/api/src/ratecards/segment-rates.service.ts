@@ -55,6 +55,8 @@ export class SegmentRatesService {
     const table = await this.fx.table(tenantId);
     return rows.map((r) => {
       const key = r.key ?? r.country;
+      // Rate cards are a help, not a condition: without any, people enter the price themselves.
+      if (!cards.length) return { key, country: r.country, rate: null, feasibility: null, problem: "by_hand" };
       // The general survey card is only asked for a segment; a card of the service itself needs none.
       const open = !!r.service && r.general !== false && !r.segment; const f = this.find(open ? cards.filter((c) => c.service) : cards, r, "hybrid"); const h = f && "rate" in f ? f : null;
       if (!h && (f || r.general === false)) return { key, country: r.country, rate: null, feasibility: null, problem: f && "missing" in f ? `missing:${f.missing.join(",")}` : cards.some((c) => c.service && c.service === r.service) ? "no_rate" : "no_card" };

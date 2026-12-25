@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+import { quoteTables } from "@sampbidx/core";
 import JSZip from "jszip";
 import { DocumentsService } from "../src/documents/documents.service";
 import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
@@ -66,6 +67,15 @@ describe("from the price to the client", () => {
     const c = ok<{ id: string }>(await sup.post("/terms").send({ category: "quantitative", title: "Our clause", body: "Our own words." })).id; ok(await sup.post(`/terms/${c}/approve`).send({}));
     expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toEqual([{ title: "Our clause", body: "Our own words." }]);
     await prisma.termsDoc.update({ where: { id: c }, data: { archivedAt: new Date() } });
+  });
+  it("works without any rate card: what is typed by hand is priced and printed", async () => {
+    expect((await sup.post("/bid-form/rates").send({ clientId, currency: "USD", rows: [{ key: "DE", country: "DE", segment: "Tea drinkers", loi: 10, ir: 50, qty: 200 }] })).body[0]).toMatchObject({ rate: null, problem: "by_hand" });
+    const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Typed by hand", clientId, category: "quantitative", currency: "USD", specs: [{ country: "DE", values: { segment: "Tea drinkers", sampleSize: 200, loi: 10, ir: 50, feasibility: 150 } }, { country: "IN", values: { segment: "Coffee drinkers", sampleSize: 100, loi: 10, ir: 50, feasibility: "Best efforts" } }], prices: { DE: "9.50", IN: "4" } })).id;
+    const b = (await sup.get(`/bids/${id}`)).body; ok(await sup.put(`/bids/${id}/pricing`).send(b.pricingInput), 200);
+    const t = quoteTables((await docs.snapshot(await user(), id, true)).snapshot); const row = (c: string) => t.quantitative!.rows.find((r) => r[0] === c)!;
+    expect(row("Germany")).toEqual(expect.arrayContaining(["200", "10", "50", "150", "9.50", "1900.00"])); expect(row("India")).toEqual(expect.arrayContaining(["100", "Best efforts", "4.00", "400.00"]));
+    expect(JSON.stringify(t.details)).toContain("Tea drinkers"); expect(JSON.stringify(t.summary)).toContain("2,300.00");
+    expect((await sup.get("/bid-form/segments")).body).toEqual(expect.arrayContaining([{ label: "Tea drinkers", typed: true }]));
   });
   it("does not print the client's own e-mail as the description", async () => {
     const mail = "Hello, please quote 100 completes in Germany.\nMy boss must not know the price yet."; const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Pasted study", clientId, category: "quantitative", currency: "USD", specs: [{ country: "DE", values: { sampleSize: 100 } }], request: { source: "PASTE", sourceText: mail, description: mail.replace("\n", " ") } })).id;

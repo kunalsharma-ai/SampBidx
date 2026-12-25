@@ -3710,5 +3710,7 @@
 "Edit vendor": "वेंडर बदलें",
 "Changes saved": "बदलाव सहेजे गए",
 "Only for your team.": "केवल आपकी टीम के लिए।",
-"Enter a name for every contact, or remove the empty one.": "हर संपर्क का नाम लिखें, या खाली वाला हटाएँ।"
+"Enter a name for every contact, or remove the empty one.": "हर संपर्क का नाम लिखें, या खाली वाला हटाएँ।",
+"Enter the price here": "कीमत यहाँ लिखें",
+"You can type segment, feasibility and price yourself. A rate card is not needed.": "सेगमेंट, feasibility और कीमत आप खुद लिख सकते हैं। रेट कार्ड ज़रूरी नहीं है।"
 }

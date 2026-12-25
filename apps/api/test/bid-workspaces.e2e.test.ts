@@ -140,6 +140,8 @@ describe("Assignment, sharing and isolation", () => {
     expect(await prisma.rfqAssignment.count({ where: { rfqId: r.id, role: "OWNER", endedAt: null } })).toBe(1);
   });
   it("shows executives the whole desk only when the Super Workspace turns sharing on", async () => {
+    // The tests above let people race, so who holds which bid differs by run. This one always belongs to the colleague.
+    const theirs = await rfq(mgr, "Colleague only study"); ok(await mgr.post(`/rfqs/${theirs.id}/assign`).send({ assigneeId: ex1Id }));
     const total = ok(await ex2.get("/ops/rfqs"), 200).total;
     expect((await mgr.put("/ops/settings").send({ sharing: [{ id: execWs, shareRecords: true }] })).status).toBe(403);
     ok(await sup.put("/ops/settings").send({ sharing: [{ id: execWs, shareRecords: true }] }), 200);

@@ -3710,5 +3710,7 @@
 "Edit vendor": "Modifier le fournisseur",
 "Changes saved": "Modifications enregistrées",
 "Only for your team.": "Réservé à votre équipe.",
-"Enter a name for every contact, or remove the empty one.": "Indiquez un nom pour chaque contact ou supprimez celui qui est vide."
+"Enter a name for every contact, or remove the empty one.": "Indiquez un nom pour chaque contact ou supprimez celui qui est vide.",
+"Enter the price here": "Saisissez le prix ici",
+"You can type segment, feasibility and price yourself. A rate card is not needed.": "Vous pouvez saisir vous-même le segment, la faisabilité et le prix. Aucune grille tarifaire n'est nécessaire."
 }

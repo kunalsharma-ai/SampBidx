@@ -93,3 +93,6 @@ Pricing > Rate cards shows every service with its card, an upload button and an 
 
 ## Changing a client and its contacts
 People with the edit right for clients change the details and add, change or remove contacts on **Clients** (open a client, then "Edit details" or "Add contact") and with the pencil beside the company on the bid form. Both use `CompanyForm.tsx` and `PATCH /companies/:id`. The form names the contacts it removes (`removedContactIds`), so a contact that a colleague added in the meantime stays.
+
+## Bids without a rate card
+Rate cards only save typing; no step needs one. Segment, price and feasibility can be typed on every country row, print in the PDF and Word file as entered, and a typed segment is offered on later bids (`GET /bid-form/segments` marks it `typed`). While a client has no card at all, `POST /bid-form/rates` answers `by_hand` and the form asks for the price instead of a segment.
