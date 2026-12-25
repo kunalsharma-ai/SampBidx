@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, parseChanges, z } from "../common/zod";
+import { logoBody, storeLogo } from "../documents/logo";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
 
 @Controller("companies")
@@ -62,6 +63,19 @@ export class CompaniesController {
   @Post()
   create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     return this.companies.create(u, body);
+  }
+
+  /** The logo shown on the right of quotations for this client. */
+  @Put(":id/logo")
+  async logo(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string } });
+    if (!c) throw new NotFoundException("Not found");
+    this.assertAccess(u, c.type, "edit");
+    const { dataBase64 } = parse(logoBody, body);
+    const logoUrl = dataBase64 ? await storeLogo(this.prisma, c.tenantId, u.id, dataBase64) : null;
+    await this.prisma.company.update({ where: { id }, data: { logoUrl } });
+    await this.audit.log(u, logoUrl ? "company.logo_uploaded" : "company.logo_removed", { entityType: "company", entityId: id });
+    return { logoUrl };
   }
 
   @Patch(":id")

@@ -16,7 +16,7 @@ export const FOLLOWUP_TARGETS = ["CLIENT", "VENDOR_INVITE", "PURCHASE_ORDER", "A
 export type FollowUpTarget = (typeof FOLLOWUP_TARGETS)[number];
 export const FOLLOWUP_TARGET_LABEL: Record<FollowUpTarget, string> = { CLIENT: "Client quotation", VENDOR_INVITE: "Vendor quotation", PURCHASE_ORDER: "Purchase order acceptance", APPROVAL: "Internal approval" };
 export type IntervalUnit = "hours" | "days" | "business_days" | "weeks";
-export interface FollowUpStep { after: number; unit: IntervalUnit; subject?: string; body?: string; templateId?: string | null; attachPdf?: boolean }
+export interface FollowUpStep { after: number; unit: IntervalUnit; subject?: string; body?: string; templateId?: string | null; attachPdf?: boolean; /** The approved price table is shown in the e-mail */ prices?: boolean; /** Design of an e-mail with a price table */ visual?: string }
 
 /** Statuses a client follow-up can run in. Closed, won, cancelled and similar bids are never followed up. */
 export const FOLLOWUP_ELIGIBLE_STATUSES = ["quotation_sent", "awaiting_response", "negotiation", "revised"];
@@ -26,9 +26,9 @@ export const FOLLOWUP_EXCLUDED_REASON: Record<string, string> = {
 };
 
 export const DEFAULT_SEQUENCE: FollowUpStep[] = [
-  { after: 3, unit: "business_days", subject: "Following up: {{project_name}} ({{bid_ref}})", body: "Dear {{contact_name}},\n\nI hope you are well. I wanted to check whether you had a chance to review our quotation {{bid_ref}} for {{project_name}}.\n\nPlease let me know if you have any questions or would like us to revise anything.\n\nKind regards,\n{{sender_name}}" },
-  { after: 5, unit: "business_days", subject: "Quotation {{bid_ref}}: any update?", body: "Dear {{contact_name}},\n\nJust a gentle reminder about our quotation {{bid_ref}} for {{project_name}}. We are happy to adjust the scope or timeline if that helps.\n\nKind regards,\n{{sender_name}}" },
-  { after: 1, unit: "weeks", subject: "Checking in on {{project_name}}", body: "Dear {{contact_name}},\n\nI am checking in once more on {{bid_ref}}. If the project is on hold, just let me know and I will pause these reminders.\n\nKind regards,\n{{sender_name}}" },
+  { after: 3, unit: "business_days", prices: true, subject: "Following up: {{project_name}} ({{bid_ref}})", body: "Dear {{contact_name}},\n\nI hope you are well. I wanted to check whether you had a chance to review our quotation {{bid_ref}} for {{project_name}}.\n\nPlease let me know if you have any questions or would like us to revise anything.\n\nKind regards,\n{{sender_name}}" },
+  { after: 5, unit: "business_days", prices: true, subject: "Quotation {{bid_ref}}: any update?", body: "Dear {{contact_name}},\n\nJust a gentle reminder about our quotation {{bid_ref}} for {{project_name}}. We are happy to adjust the scope or timeline if that helps.\n\nKind regards,\n{{sender_name}}" },
+  { after: 1, unit: "weeks", prices: true, subject: "Checking in on {{project_name}}", body: "Dear {{contact_name}},\n\nI am checking in once more on {{bid_ref}}. If the project is on hold, just let me know and I will pause these reminders.\n\nKind regards,\n{{sender_name}}" },
 ];
 
 /** Adds one interval. Business days skip the rule set's non-working days and holidays; the result is moved into working hours. */

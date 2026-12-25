@@ -3,7 +3,7 @@ import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
-  addInterval, classifyReply, DEFAULT_RULES, fillText, FOLLOWUP_ELIGIBLE_STATUSES, FOLLOWUP_EXCLUDED_REASON, REPLY_LABEL, REPLY_SUGGESTION,
+  addInterval, classifyReply, DEFAULT_RULES, fillText, letterDate, FOLLOWUP_ELIGIBLE_STATUSES, FOLLOWUP_EXCLUDED_REASON, REPLY_LABEL, REPLY_SUGGESTION,
   type FollowUpStep, type FollowUpTarget, type WorkingRules,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -11,6 +11,7 @@ import { can, type AuthUser } from "../common/context";
 import { bidWhere } from "../common/scope";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
+import { artForScreen, brandOf, DESIGNED, frameMail } from "../smtp/frame";
 import { SmtpService } from "../smtp/smtp.service";
 import { DocumentsService } from "../documents/documents.service";
 
@@ -147,7 +148,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     if (s.target === "PURCHASE_ORDER" && s.targetId) vendorRef = (await this.prisma.purchaseOrder.findUnique({ where: { id: s.targetId } }))?.ref ?? "";
     const vals: Record<string, string> = {
       client_name: bid?.client.name ?? "", contact_name: s.target === "CLIENT" ? contact?.name ?? bid?.client.name ?? "" : "there", project_name: bid?.title ?? "", bid_ref: bid?.ref ?? "", reference: vendorRef || bid?.ref || "",
-      company_name: (t.branding as { displayName?: string }).displayName || t.name, sender_name: sender?.name ?? "", quote_date: bid?.history[0]?.at.toISOString().slice(0, 10) ?? "", validity: bid?.validUntil?.toISOString().slice(0, 10) ?? "",
+      company_name: (t.branding as { displayName?: string }).displayName || t.name, sender_name: sender?.name ?? "", quote_date: bid?.history[0] ? letterDate(bid.history[0].at) : "", validity: bid?.validUntil ? letterDate(bid.validUntil) : "",
     };
     const defaults: Record<string, [string, string]> = {
       VENDOR_INVITE: ["Reminder: quotation request {{reference}}", "Hello,\n\nThis is a reminder that we are waiting for your quotation for request {{reference}}. Please use the link in our original e-mail to respond.\n\nThank you,\n{{sender_name}}\n{{company_name}}"],
@@ -156,6 +157,22 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     };
     const [ds, db] = defaults[s.target] ?? ["Following up: {{bid_ref}}", "Dear {{contact_name}},\n\nFollowing up on our quotation {{bid_ref}}.\n\nKind regards,\n{{sender_name}}"];
     return { subject: fillText(step.subject || ds, vals).slice(0, 250), body: fillText(step.body || db, vals), step: s.attempts };
+  }
+
+  /** The designed e-mail of a client follow-up with its price table and PDF, or null when it goes out as a plain letter.
+   *  Prices are only used when the sender may see them and the quotation is still the approved one. */
+  private async designed(u: AuthUser, bidId: string, step: FollowUpStep, body: string): Promise<{ html: string; text: string; hash: string } | null> {
+    if (!step.prices || !can(u, "view_selling")) return null;
+    try { return await this.docs.renderLetter(u, bidId, body, step.visual); } catch (e) { if (e instanceof ConflictException || e instanceof NotFoundException) return null; throw e; }
+  }
+
+  async preview(u: AuthUser, bidId: string, step: FollowUpStep) {
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }) });
+    if (!bid) throw new NotFoundException("Bid not found");
+    const d = await this.draft({ tenantId: bid.tenantId, target: "CLIENT", bidId, targetId: null, steps: [step], attempts: 0, createdById: u.id });
+    const letter = await this.designed(u, bidId, step, d.body);
+    const t = await this.prisma.tenant.findUnique({ where: { id: bid.tenantId } });
+    return { subject: d.subject, prices: !!letter, html: letter?.html ?? artForScreen(frameMail({ kind: "FOLLOW_UP", templateKey: null, subject: d.subject }, { html: null, text: d.body }, brandOf(t)) ?? "") };
   }
 
   /** Sends (or reminds) for one sequence now. Used by the scheduler and by "send now"/"approve". */
@@ -187,7 +204,10 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       const supp = await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: s.recipients } } });
       const to = s.recipients.filter((r) => !supp.some((x) => x.email === r));
       if (!to.length) return this.stop(id, "All recipients opted out or bounced", opts.byId);
-      const r = await this.smtp.send(s.tenantId, s.createdById, { to, subject: d.subject, text: d.body }, { kind: "FOLLOW_UP", bidId: s.bidId ?? undefined });
+      const all = s.steps as unknown as FollowUpStep[]; const now = all[Math.min(s.attempts, all.length - 1)];
+      const letter = s.target === "CLIENT" && s.bidId && now ? await this.designed(owner, s.bidId, now, d.body) : null;
+      const pdf = letter && now.attachPdf && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : null;
+      const r = await this.smtp.send(s.tenantId, s.createdById, { to, subject: d.subject, text: letter?.text ?? d.body, html: letter?.html, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", bidId: s.bidId ?? undefined, ...(letter ? { templateKey: DESIGNED } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
       if (!r.ok) {
         const fails = await this.prisma.followUpEvent.count({ where: { sequenceId: id, kind: "FAILED", at: { gte: s.lastSentAt ?? s.createdAt } } });
         await this.event(id, s.tenantId, "FAILED", { step: s.attempts, note: r.error, emailLogId: r.log.id });

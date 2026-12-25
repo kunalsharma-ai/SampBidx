@@ -14,10 +14,11 @@ import { post } from "@/lib/api";
 import { APP } from "@/lib/routing";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { COUNTRIES, countryByCode } from "@sampbidx/core";
+import { LogoUpload } from "./quote/LogoUpload";
 
 type Company = { id: string; code: string; type: string; name: string; website: string | null; industry: string | null; country: string | null; currency: string; clientGroup: string | null; countriesCovered: string[]; qualityScore: number | null; contactCount: number; bidCount: number };
 type Contact = { id?: string; name: string; designation?: string | null; email?: string | null; phone?: string | null; kind: string; isPrimary: boolean; defaultTo: boolean; defaultCc: boolean };
-type Detail = Company & { contacts: Contact[]; registeredAddress: string | null; billingAddress: string | null; taxId: string | null; paymentTerms: string | null; notes: string | null; riskLevel: string | null; deliveryScore: number | null;
+type Detail = Company & { logoUrl: string | null; contacts: Contact[]; registeredAddress: string | null; billingAddress: string | null; taxId: string | null; paymentTerms: string | null; notes: string | null; riskLevel: string | null; deliveryScore: number | null;
   bids: { id: string; ref: string; title: string; status: string; currency: string; quotedValue: string | null; createdAt: string }[]; rfqs: { id: string; ref: string; title: string; status: string; createdAt: string }[] };
 
 export function CompaniesPanel({ base }: { base: string }) {
@@ -115,7 +116,7 @@ function CompanyForm({ kind, onClose, onSaved }: { kind: "clients" | "vendors"; 
 
 function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: string; onClose: () => void; onChanged: () => void }) {
   const { data: me } = useMe();
-  const { data: c } = useApi<Detail>(`/companies/${id}`);
+  const { data: c, mutate: reload } = useApi<Detail>(`/companies/${id}`);
   const toast = useToast();
   return (
     <Modal open onClose={onClose} wide title={c ? <span className="flex items-center gap-2">{c.name}<Badge>{c.code}</Badge></span> : "Loading"}
@@ -123,6 +124,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
       {!c ? <Skeleton className="h-60" /> : (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">
+            <LogoUpload label={c.type === "VENDOR" ? "Logo" : "Logo, shown on the right of your quotations"} name={c.name} value={c.logoUrl} path={`/companies/${id}/logo`} canEdit={canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "edit")} onSaved={() => { reload(); onChanged(); }} />
             {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
             {c.type !== "VENDOR" && canUse(me, "client_history") && <Link href={`${APP}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Bids, past prices and results</Link>}
             {c.type !== "CLIENT" && canUse(me, "vendor_rate_history") && <Link href={`${APP}/vendor-rates?vendor=${encodeURIComponent(c.name)}`} className="flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Rate history</Link>}

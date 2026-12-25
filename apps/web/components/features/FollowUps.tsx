@@ -1,14 +1,17 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { Lock, AlertTriangle, CheckCircle2, Clock, Flag, History, Inbox, MessageSquareReply, Pause, Play, Plus, Repeat, Send, SkipForward, Square, Tag, X } from "lucide-react";
-import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Lock, AlertTriangle, CheckCircle2, Clock, Eye, Flag, History, Inbox, MessageSquareReply, Pause, Play, Plus, Repeat, Send, SkipForward, Square, Tag, X } from "lucide-react";
+import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
+import { FOLLOW_UP_TEXTS, VISUAL_STYLES, addToLetter } from "@sampbidx/core";
 import { patch, post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { ReadyTexts } from "./quote/ReadyTexts";
+import { EmailPreview } from "./Templates";
 
-type Step = { after: number; unit: "hours" | "days" | "business_days" | "weeks"; subject?: string; body?: string };
+type Step = { after: number; unit: "hours" | "days" | "business_days" | "weeks"; subject?: string; body?: string; prices?: boolean; attachPdf?: boolean; visual?: string };
 type Ev = { id: string; kind: string; note: string | null; at: string; step: number | null };
 type Seq = { id: string; target: string; targetLabel: string; bidId: string | null; mode: string; status: string; steps: Step[]; continuous: boolean; maxAttempts: number; reviewAfter: number; recipients: string[]; attempts: number; nextAt: string | null; lastSentAt: string | null; stopReason: string | null; pendingDraft: { subject: string; body: string } | null; createdAt: string; events: Ev[]; bid: { id: string; ref: string; title: string; status: string; client: { id: string; name: string } } | null };
 type ListRes = { rows: Seq[]; counts: Record<string, number>; defaults: Step[]; modes: Record<string, string>; targets: Record<string, string>; replyLabels: Record<string, string> };
@@ -18,7 +21,30 @@ const TONE: Record<string, "ok" | "warn" | "bad" | "info" | "neutral" | "accent"
 const UNIT: Record<string, string> = { hours: "hours", days: "calendar days", business_days: "business days", weeks: "weeks" };
 const human = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
-export function StepsEditor({ steps, onChange }: { steps: Step[]; onChange: (s: Step[]) => void }) {
+/** Fills a message with one of the ready-made follow-up texts. */
+function FollowUpTextPicker({ onPick }: { onPick: (t: { subject: string; body: string }) => void }) {
+  return <Select aria-label="Ready-made message" value="" onChange={(e) => { const t = FOLLOW_UP_TEXTS.find((x) => x.key === e.target.value); if (t) onPick({ subject: t.subject, body: t.body }); }}><option value="">Choose a ready-made message</option>{FOLLOW_UP_TEXTS.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</Select>;
+}
+
+/** Shows a follow-up exactly as the client will receive it. */
+function FollowUpPreview({ bidId, step, onClose }: { bidId: string; step: Step; onClose: () => void }) {
+  const [d, setD] = useState<{ subject: string; html: string; prices: boolean } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { let on = true; post<NonNullable<typeof d>>("/followups/preview", { bidId, step }).then((r) => on && setD(r), (e) => on && setError(errorText(e))); return () => { on = false; }; }, [bidId, step]);
+  return (
+    <Modal open wide onClose={onClose} title="Preview">
+      {error ? <Empty icon={<Lock className="size-6" />} title="Not available" text={error} /> : !d ? <Skeleton className="h-96" /> : <div className="space-y-3">
+        <div className="text-sm font-semibold" data-no-translate>{d.subject}</div>
+        {step.prices && !d.prices && <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs">The price table is left out: the quotation is not approved in its current form, or you may not see prices.</div>}
+        <EmailPreview html={d.html} />
+      </div>}
+    </Modal>
+  );
+}
+
+export function StepsEditor({ steps, onChange, bidId }: { steps: Step[]; onChange: (s: Step[]) => void; bidId?: string }) {
+  const set = (i: number, p: Partial<Step>) => onChange(steps.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const [show, setShow] = useState<Step | null>(null);
   return (
     <div className="space-y-3">
       {steps.map((s, i) => (
@@ -29,17 +55,28 @@ export function StepsEditor({ steps, onChange }: { steps: Step[]; onChange: (s: 
             <span className="muted font-normal">{i === 0 ? "from the quotation" : "from the previous follow-up"}</span>
             {steps.length > 1 && <Button size="sm" variant="ghost" className="ms-auto" aria-label="Remove step" icon={<X className="size-4" />} onClick={() => onChange(steps.filter((_, j) => j !== i))} />}
           </div>
+          <div className="mb-2"><FollowUpTextPicker onPick={(t) => set(i, t)} /></div>
           <Input className="mb-2" placeholder="Subject" value={s.subject ?? ""} onChange={(e) => onChange(steps.map((x, j) => (j === i ? { ...x, subject: e.target.value } : x)))} />
           <Textarea rows={4} placeholder="Message" value={s.body ?? ""} onChange={(e) => onChange(steps.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} />
+          <div className="mt-2 space-y-2">
+            <ReadyTexts use="followup" onAdd={(t) => set(i, { body: addToLetter(s.body ?? "", t) })} />
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <ToggleRow checked={!!s.prices} onChange={(v) => set(i, { prices: v, ...(v ? {} : { attachPdf: false }) })} label="Show the price table in the e-mail" />
+              {s.prices && <ToggleRow checked={!!s.attachPdf} onChange={(v) => set(i, { attachPdf: v })} label="Attach quotation PDF" />}
+              {s.prices && <Select aria-label="Design" className="w-48" value={s.visual ?? "modern_corporate"} onChange={(e) => set(i, { visual: e.target.value })}>{VISUAL_STYLES.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}</Select>}
+              {bidId && <Button size="sm" variant="ghost" className="ms-auto" icon={<Eye className="size-4" />} onClick={() => setShow(s)}>Preview</Button>}
+            </div>
+          </div>
         </div>
       ))}
-      {steps.length < 12 && <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => onChange([...steps, { after: 1, unit: "weeks", subject: steps[steps.length - 1]?.subject, body: steps[steps.length - 1]?.body }])}>Add step</Button>}
+      {steps.length < 12 && <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => onChange([...steps, { after: 1, unit: "weeks", subject: steps[steps.length - 1]?.subject, body: steps[steps.length - 1]?.body, prices: steps[steps.length - 1]?.prices, visual: steps[steps.length - 1]?.visual }])}>Add step</Button>}
+      {show && bidId && <FollowUpPreview bidId={bidId} step={show} onClose={() => setShow(null)} />}
       <p className="text-[11px] muted">Placeholders: {"{{contact_name}} {{client_name}} {{project_name}} {{bid_ref}} {{quote_date}} {{validity}} {{sender_name}} {{company_name}}"}. Times follow your working hours and holidays from Bid Scheduling.</p>
     </div>
   );
 }
 
-function SequenceSettings({ v, set, modes, defaults }: { v: { mode: string; continuous: boolean; maxAttempts: number; reviewAfter: number; steps: Step[] }; set: (x: typeof v) => void; modes: Record<string, string>; defaults: Step[] }) {
+function SequenceSettings({ v, set, modes, defaults, bidId }: { bidId?: string; v: { mode: string; continuous: boolean; maxAttempts: number; reviewAfter: number; steps: Step[] }; set: (x: typeof v) => void; modes: Record<string, string>; defaults: Step[] }) {
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -47,8 +84,8 @@ function SequenceSettings({ v, set, modes, defaults }: { v: { mode: string; cont
         <Field label="Maximum attempts"><Input type="number" min={1} max={20} value={v.maxAttempts} onChange={(e) => set({ ...v, maxAttempts: Number(e.target.value) })} /></Field>
         <Field label="Review after (sends)" hint="0 = no mandatory review"><Input type="number" min={0} max={20} value={v.reviewAfter} onChange={(e) => set({ ...v, reviewAfter: Number(e.target.value) })} /></Field>
       </div>
-      <Toggle checked={v.continuous} onChange={(c) => set({ ...v, continuous: c })} label="Keep following up with the last step until the client responds (up to the maximum)" />
-      <StepsEditor steps={v.steps.length ? v.steps : defaults} onChange={(s) => set({ ...v, steps: s })} />
+      <ToggleRow checked={v.continuous} onChange={(c) => set({ ...v, continuous: c })} label="Keep following up with the last step until the client responds (up to the maximum)" />
+      <StepsEditor bidId={bidId} steps={v.steps.length ? v.steps : defaults} onChange={(s) => set({ ...v, steps: s })} />
     </div>
   );
 }
@@ -103,6 +140,9 @@ function SequenceModal({ s, base, canEdit, onClose, act }: { s: Seq; base: strin
   const [draft, setDraft] = useState<{ subject: string; body: string } | null>(null);
   const open = ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"].includes(s.status);
   const d = draft ?? data?.preview ?? null;
+  const step = s.steps[Math.min(s.attempts, s.steps.length - 1)];
+  const forClient = s.target === "CLIENT" && !!s.bidId && !!step;
+  const [show, setShow] = useState<Step | null>(null);
   return (
     <Modal open wide onClose={onClose} title={<>{s.bid ? `${s.bid.ref} · ${s.bid.title}` : s.targetLabel} <Badge tone={TONE[s.status]}>{human(s.status)}</Badge></>}>
       <div className="grid gap-5 md:grid-cols-[1fr_18rem]">
@@ -113,6 +153,14 @@ function SequenceModal({ s, base, canEdit, onClose, act }: { s: Seq; base: strin
               <div className="mb-1 text-xs font-semibold uppercase muted">{s.status === "AWAITING_APPROVAL" ? "Waiting for your approval" : `Next follow-up (step ${s.attempts + 1})`}</div>
               <Input className="mb-2 font-medium" value={d.subject} disabled={!canEdit} onChange={(e) => setDraft({ ...d, subject: e.target.value })} />
               <Textarea rows={8} value={d.body} disabled={!canEdit} onChange={(e) => setDraft({ ...d, body: e.target.value })} />
+              {forClient && <div className="mt-2 space-y-2">
+                {canEdit && <ReadyTexts use="followup" onAdd={(t) => setDraft({ ...d, body: addToLetter(d.body, t) })} />}
+                <div className="flex flex-wrap items-center gap-3">
+                  {canEdit && <ToggleRow checked={!!step.prices} onChange={(v) => act(s, "edit", { steps: s.steps.map((x) => ({ ...x, prices: v })) })} label="Show the price table in the e-mail" />}
+                  <Button size="sm" variant="ghost" className="ms-auto" icon={<Eye className="size-4" />} onClick={() => setShow({ ...step, subject: d.subject, body: d.body })}>Preview</Button>
+                </div>
+                {show && <FollowUpPreview bidId={s.bidId!} step={show} onClose={() => setShow(null)} />}
+              </div>}
             </div>
           )}
           {canEdit && open && (
@@ -188,7 +236,7 @@ function Recovery({ base, defaults, modes, onDone }: { base: string; defaults: S
           <div className="card space-y-3 p-4">
             <div className="font-semibold">Assign a sequence to {sel.length} selected bid(s)</div>
             <SequenceSettings v={cfg} set={setCfg} modes={modes} defaults={defaults} />
-            <Toggle checked={replace} onChange={setReplace} label="Replace existing automation (needs full access); otherwise existing sequences are kept" />
+            <ToggleRow checked={replace} onChange={setReplace} label="Replace existing automation (needs full access); otherwise existing sequences are kept" />
             <Button variant="primary" loading={busy} disabled={!sel.length} icon={<Repeat className="size-4" />} onClick={assign}>Start follow-ups</Button>
           </div>
         </>
@@ -211,7 +259,8 @@ function Consolidated({ c, onClose, onDone }: { c: { clientId: string; client: s
       <div className="space-y-3">
         <Field label="To"><div className="flex flex-wrap gap-2">{company?.contacts.filter((x) => x.email).map((x) => <label key={x.email} className="flex items-center gap-1 rounded-full border px-2 py-1 text-sm"><input type="checkbox" checked={to.includes(x.email!)} onChange={() => setTo(to.includes(x.email!) ? to.filter((y) => y !== x.email) : [...to, x.email!])} />{x.name} &lt;{x.email}&gt;</label>)}</div></Field>
         <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
-        <Field label="Message"><Textarea rows={5} value={intro} onChange={(e) => setIntro(e.target.value)} /></Field>
+        <Field label="Message"><Textarea rows={7} value={intro} onChange={(e) => setIntro(e.target.value)} /></Field>
+        <ReadyTexts use="followup" onAdd={(t) => setIntro(addToLetter(intro, t))} />
         <Field label="Quotations in the reference table">{c.bids.map((b) => <label key={b.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ids.includes(b.id)} onChange={() => setIds(ids.includes(b.id) ? ids.filter((x) => x !== b.id) : [...ids, b.id])} /><span className="font-mono text-xs">{b.ref}</span>{b.title}</label>)}</Field>
       </div>
     </Modal>
@@ -327,7 +376,7 @@ function StartModal({ bidId, onClose, onDone }: { bidId: string; onClose: () => 
   const save = async () => { try { await post("/followups", { bidId, ...v }); toast({ tone: "ok", text: "Follow-up started" }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
     <Modal open wide onClose={onClose} title="Start a follow-up sequence" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!v} onClick={save}>Start</Button></>}>
-      {!v || !data ? <Skeleton className="h-60" /> : <SequenceSettings v={v} set={setCfg} modes={data.modes} defaults={data.defaults} />}
+      {!v || !data ? <Skeleton className="h-60" /> : <SequenceSettings bidId={bidId} v={v} set={setCfg} modes={data.modes} defaults={data.defaults} />}
     </Modal>
   );
 }

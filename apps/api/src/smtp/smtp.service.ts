@@ -549,13 +549,15 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
   private async inlineImages(tenantId: string | null, html: string | null) {
     if (!html) return { html, files: [] as MailAttachment[] };
     const ids = [...new Set([...html.matchAll(/src="(?:[^"]*?)\/api\/files\/([0-9a-f-]{36})"/g)].map((m) => m[1]))];
-    if (!ids.length) return { html, files: [] };
-    const rows = await this.prisma.attachment.findMany({ where: { id: { in: ids }, tenantId, scope: "email", mime: { startsWith: "image/" } } });
+    // Small logos and signature pictures travel inside the message too, so that they show without "download pictures".
+    const logos = [...new Set([...html.matchAll(/src="(?:[^"]*?)\/api\/public\/assets\/([0-9a-f-]{36})"/g)].map((m) => m[1]))];
+    if (!ids.length && !logos.length) return { html, files: [] };
+    const rows = await this.prisma.attachment.findMany({ where: { tenantId, mime: { startsWith: "image/" }, OR: [{ id: { in: ids }, scope: "email" }, { id: { in: logos }, scope: "asset", size: { lte: 150_000 } }] } });
     let out = html;
     const files: MailAttachment[] = [];
     for (const r of rows) {
       const cid = `${r.id}@sampbidx`;
-      out = out.replace(new RegExp(`src="[^"]*?/api/files/${r.id}"`, "g"), `src="cid:${cid}"`);
+      out = out.replace(new RegExp(`src="[^"]*?/api/(?:files|public/assets)/${r.id}"`, "g"), `src="cid:${cid}"`);
       files.push({ filename: r.name, content: Buffer.from(r.data), contentType: r.mime, cid });
     }
     return { html: out, files };

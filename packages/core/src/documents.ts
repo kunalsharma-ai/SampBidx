@@ -27,12 +27,15 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "terms", label: "Terms" }, { key: "signature", label: "Signature" }, { key: "proposal_link", label: "Proposal link" }, { key: "sender_name", label: "Sender name" },
 ];
 
+export interface CompanyDetails { address?: string; email?: string; phone?: string; website?: string; taxId?: string }
 export interface QuoteLineView { label: string; component?: string; country?: string; quantity: string; unitPrice: string; lineTotal: string; feasibility?: string }
 export interface SnapshotCountry { country: string; countryName?: string; values: Record<string, unknown> }
 /** The approved, client-facing quotation snapshot. Email and PDF both render from this object. */
 export interface QuoteSnapshot {
   ref: string; title: string; category: string; categoryLabel?: string; currency: string; clientName: string; contactName?: string; companyName: string;
-  clientLogoUrl?: string | null; companyLogoUrl?: string | null; validUntil?: string | null; hash?: string | null; proposalLink?: string | null; senderName?: string;
+  clientLogoUrl?: string | null; companyLogoUrl?: string | null; validUntil?: string | null; hash?: string | null; proposalLink?: string | null; senderName?: string; senderEmail?: string; contactEmail?: string | null;
+  /** The sender's details for the footer of the PDF */
+  company?: CompanyDetails;
   countries: SnapshotCountry[];
   quote: { currency: string; lines: QuoteLineView[]; subtotal: string; discountTotal: string; minimumChargeAdjustment: string; countryTopUps?: { country: string; amount: string }[]; charges: { label: string; amount: string }[]; taxes: { label: string; rate: string; amount: string }[]; taxTotal: string; grandTotal: string; advance?: { percent: string | null; amount: string; balance: string } | null };
   terms?: { title: string; body: string }[];
@@ -54,6 +57,8 @@ export const VISUAL_STYLES: Theme[] = [
   { key: "royal_professional", name: "Royal Professional", description: "Deep purple and gold, centred crest-style header.", primary: "#3B0764", accent: "#CA8A04", text: "#1F1033", muted: "#6B5B7B", bg: "#FFFFFF", headerBg: "#3B0764", font: "'Palatino Linotype', Palatino, serif", radius: 4, tableHeaderBg: "#3B0764", tableHeaderText: "#FEF9C3", layout: "centered" },
   { key: "elegant_international", name: "Elegant International", description: "Two-tone teal, generous margins, suited to multi-country bids.", primary: "#115E59", accent: "#14B8A6", text: "#134E4A", muted: "#5F7A78", bg: "#FFFFFF", headerBg: "#F0FDFA", font: "Arial, sans-serif", radius: 6, tableHeaderBg: "#115E59", tableHeaderText: "#FFFFFF", layout: "band" },
   { key: "creative_business", name: "Creative Business", description: "Bold coral accents and asymmetric blocks.", primary: "#E11D48", accent: "#F97316", text: "#1F2937", muted: "#6B7280", bg: "#FFFFFF", headerBg: "#FFF1F2", font: "'Trebuchet MS', Arial, sans-serif", radius: 12, tableHeaderBg: "#FFE4E6", tableHeaderText: "#9F1239", layout: "card" },
+  { key: "ocean_breeze", name: "Ocean Breeze", description: "Blue to turquoise header with soft blue tables.", primary: "#1E40AF", accent: "#06B6D4", text: "#0F172A", muted: "#475569", bg: "#F0F9FF", headerBg: "#1E40AF", font: "'Segoe UI', Arial, sans-serif", radius: 12, tableHeaderBg: "#1E40AF", tableHeaderText: "#FFFFFF", layout: "band" },
+  { key: "carnival", name: "Carnival", description: "Indigo header with orange accents.", primary: "#4338CA", accent: "#F97316", text: "#1E1B4B", muted: "#6B7280", bg: "#F5F3FF", headerBg: "#4338CA", font: "'Trebuchet MS', Arial, sans-serif", radius: 12, tableHeaderBg: "#4338CA", tableHeaderText: "#FFFFFF", layout: "band" },
   { key: "white_label", name: "Custom White-Label", description: "Uses your own brand colours and logo only.", primary: "#334155", accent: "#334155", text: "#0F172A", muted: "#64748B", bg: "#FFFFFF", headerBg: "#FFFFFF", font: "Arial, sans-serif", radius: 6, tableHeaderBg: "#F1F5F9", tableHeaderText: "#0F172A", layout: "minimal" },
 ];
 export const themeByKey = (k?: string | null, brandAccent?: string | null): Theme => {
@@ -67,13 +72,21 @@ function linesFor(s: QuoteSnapshot, comp: (c?: string) => boolean) { return s.qu
 const isQuant = (c?: string) => !c || c === "quantitative";
 const isQual = (c?: string) => c === "qualitative";
 
+/** 8380.00 becomes 8,380.00 */
+const grouped = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? v.replace(/\B(?<!\.\d*)(?=(\d{3})+(?!\d))/g, ",") : v);
 function table(head: string[], rows: string[][], t: Theme, numeric: number[] = []) {
-  const th = head.map((h, i) => `<th style="padding:8px 10px;text-align:${numeric.includes(i) ? "right" : "left"};background:${t.tableHeaderBg};color:${t.tableHeaderText};font-weight:600;font-size:12px;border-bottom:2px solid ${t.primary}">${esc(h)}</th>`).join("");
-  const tr = rows.map((r, ri) => `<tr style="background:${ri % 2 && t.layout === "split" ? "#F8FAFC" : "#FFFFFF"}">${r.map((c, i) => `<td style="padding:7px 10px;border-bottom:1px solid #E5E7EB;font-size:13px;text-align:${numeric.includes(i) ? "right" : "left"}">${esc(c)}</td>`).join("")}</tr>`).join("");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-family:${t.font};color:${t.text}"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  const th = head.map((h, i) => `<th style="padding:8px;text-align:${numeric.includes(i) ? "right" : "left"};background:${t.tableHeaderBg};color:${t.tableHeaderText};font-weight:600;font-size:12px;border-bottom:2px solid ${t.primary}">${esc(h)}</th>`).join("");
+  const tr = rows.map((r, ri) => `<tr style="background:${ri % 2 ? "#F8FAFC" : "#FFFFFF"}">${r.map((c, i) => `<td style="padding:7px 8px;border-bottom:1px solid #E5E7EB;font-size:13px;text-align:${numeric.includes(i) ? "right" : "left"}">${esc(numeric.includes(i) ? grouped(c) : c)}</td>`).join("")}</tr>`).join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;margin:8px 0 12px;font-family:${t.font};color:${t.text}"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
 }
 
-export interface QuoteTables { quantitative: { head: string[]; rows: string[][] } | null; qualitative: { head: string[]; rows: string[][] } | null; other: { head: string[]; rows: string[][] } | null; summary: [string, string][] }
+export interface QuoteTable { head: string[]; rows: string[][]; /** Columns with figures, aligned right */ numeric: number[] }
+/** Leaves out columns in which no row has a value. */
+function tidy(head: string[], rows: string[][], numeric: number[]): QuoteTable {
+  const keep = head.map((_, i) => i).filter((i) => i === 0 || rows.some((r) => r[i] !== "—"));
+  return { head: keep.map((i) => head[i]), rows: rows.map((r) => keep.map((i) => r[i])), numeric: keep.flatMap((i, at) => (numeric.includes(i) ? [at] : [])) };
+}
+export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; summary: [string, string][] }
 /** The tables the spec requires per category, built from the snapshot only. */
 export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const cur = s.quote.currency;
@@ -84,16 +97,12 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   // A passed country stays in the table, so the client sees that it was considered.
   const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(2));
   const remark = (l: QuoteLineView) => (l.feasibility === BEST_EFFORTS || l.feasibility === PASS ? ` (${l.feasibility})` : "");
-  const quantitative = (s.category === "quantitative" || s.category === "mixed") && q.length ? {
-    head: ["Country", "Audience", "Sample", "LOI (min)", "IR %", "Feasibility", `CPI (${cur})`, `Total (${cur})`],
-    rows: q.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [spec.get(l.country ?? "")?.countryName ?? l.country ?? l.label, num(v.audience ?? v.targetAudience), num(l.quantity), num(v.loi), num(v.ir), num(l.feasibility ?? readFeasibility(v.feasibility) ?? v.feasible), price(l), new Decimal(l.lineTotal).toFixed(2)]; }),
-  } : null;
-  const qualitative = (s.category === "qualitative" || s.category === "mixed") && ql.length ? {
-    head: ["Country", "Methodology", "Participants", "Sessions", "Duration (min)", "Recruitment", "Incentive", `Total (${cur})`],
-    rows: ql.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [`${spec.get(l.country ?? "")?.countryName ?? l.country ?? "—"}${remark(l)}`, num(v.methodology ?? l.label), num(isPassed(l.feasibility) ? 0 : v.participants ?? l.quantity), num(v.sessions), num(v.duration ?? v.loi), num(v.recruitment), num(v.incentive), new Decimal(l.lineTotal).toFixed(2)]; }),
-  } : null;
+  const quantitative = (s.category === "quantitative" || s.category === "mixed") && q.length ? tidy(["Country", "Audience", "Sample", "LOI (min)", "IR %", "Feasibility", `CPI (${cur})`, `Total (${cur})`],
+    q.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [spec.get(l.country ?? "")?.countryName ?? l.country ?? l.label, num(v.audience ?? v.targetAudience), num(l.quantity), num(v.loi), num(v.ir), num(l.feasibility ?? readFeasibility(v.feasibility) ?? v.feasible), price(l), new Decimal(l.lineTotal).toFixed(2)]; }), [2, 3, 4, 6, 7]) : null;
+  const qualitative = (s.category === "qualitative" || s.category === "mixed") && ql.length ? tidy(["Country", "Methodology", "Participants", "Sessions", "Duration (min)", "Recruitment", "Incentive", `Total (${cur})`],
+    ql.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [`${spec.get(l.country ?? "")?.countryName ?? l.country ?? "—"}${remark(l)}`, num(v.methodology ?? l.label), num(isPassed(l.feasibility) ? 0 : v.participants ?? l.quantity), num(v.sessions), num(v.duration ?? v.loi), num(v.recruitment), num(v.incentive), new Decimal(l.lineTotal).toFixed(2)]; }), [2, 3, 4, 7]) : null;
   const restLines = s.category === "other" ? s.quote.lines : other;
-  const otherT = restLines.length ? { head: ["Item", "Quantity", `Unit price (${cur})`, `Total (${cur})`], rows: restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), price(l), new Decimal(l.lineTotal).toFixed(2)]) } : null;
+  const otherT = restLines.length ? tidy(["Item", "Quantity", `Unit price (${cur})`, `Total (${cur})`], restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), price(l), new Decimal(l.lineTotal).toFixed(2)]), [1, 2, 3]) : null;
   const summary: [string, string][] = [["Subtotal", money(s.quote.subtotal, cur)]];
   if (nonZero(s.quote.discountTotal)) summary.push(["Discount", `- ${money(s.quote.discountTotal, cur)}`]);
   if (s.quote.countryTopUps) for (const c of s.quote.countryTopUps) summary.push([`Project minimum fee: ${spec.get(c.country)?.countryName ?? c.country}`, money(c.amount, cur)]);
@@ -108,10 +117,14 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
 export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quantitative" | "qualitative" | "other" = "all") {
   const qt = quoteTables(s);
   const parts: string[] = [];
-  if ((which === "all" || which === "quantitative") && qt.quantitative) parts.push(`<div style="font-weight:700;margin-top:8px;color:${t.primary}">Quantitative</div>${table(qt.quantitative.head, qt.quantitative.rows, t, [2, 3, 4, 6, 7])}`);
-  if ((which === "all" || which === "qualitative") && qt.qualitative) parts.push(`<div style="font-weight:700;margin-top:8px;color:${t.primary}">Qualitative</div>${table(qt.qualitative.head, qt.qualitative.rows, t, [2, 3, 4, 7])}`);
-  if ((which === "all" || which === "other") && qt.other) parts.push(`${qt.quantitative || qt.qualitative ? `<div style="font-weight:700;margin-top:8px;color:${t.primary}">Other items</div>` : ""}${table(qt.other.head, qt.other.rows, t, [1, 2, 3])}`);
-  if (which === "all") parts.push(`<table role="presentation" style="margin-left:auto;font-family:${t.font};font-size:13px;color:${t.text}">${qt.summary.map(([k, v]) => `<tr><td style="padding:3px 12px;${k === "Grand total" ? "font-weight:700;font-size:15px;border-top:2px solid " + t.primary : ""}">${esc(k)}</td><td style="padding:3px 0;text-align:right;${k === "Grand total" ? "font-weight:700;font-size:15px;border-top:2px solid " + t.primary : ""}">${esc(v)}</td></tr>`).join("")}</table>`);
+  if ((which === "all" || which === "quantitative") && qt.quantitative) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Quantitative</div>${table(qt.quantitative.head, qt.quantitative.rows, t, qt.quantitative.numeric)}`);
+  if ((which === "all" || which === "qualitative") && qt.qualitative) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Qualitative</div>${table(qt.qualitative.head, qt.qualitative.rows, t, qt.qualitative.numeric)}`);
+  if ((which === "all" || which === "other") && qt.other) parts.push(`${qt.quantitative || qt.qualitative ? `<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Other items</div>` : ""}${table(qt.other.head, qt.other.rows, t, qt.other.numeric)}`);
+  if (which === "all") {
+    const strong = t.primary.toUpperCase() === "#FFFFFF" ? "#0F172A" : t.primary;
+    const row = ([k, v]: [string, string]) => { const g = k === "Grand total"; const c = `padding:${g ? "9px 12px" : "5px 12px"};${g ? `background:${strong};color:#FFFFFF;font-weight:700;font-size:15px` : "border-bottom:1px solid #E5E7EB"}`; return `<tr><td style="${c}">${esc(k)}</td><td style="${c};text-align:right;white-space:nowrap">${esc(v)}</td></tr>`; };
+    parts.push(`<table role="presentation" align="right" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px auto;min-width:280px;font-family:${t.font};font-size:13px;color:${t.text}">${qt.summary.map(row).join("")}</table><div style="clear:both;font-size:1px;line-height:1px">&nbsp;</div>`);
+  }
   return parts.join("");
 }
 
@@ -122,13 +135,15 @@ export function quoteTablesText(s: QuoteSnapshot) {
 }
 
 // ------------------------------------------------------------------ placeholders and rendering
+/** A date as it is written in a letter: 24 Jan 2027. */
+export const letterDate = (d: string | Date) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 export function placeholderValues(s: QuoteSnapshot | null, t: Theme, extra: Record<string, string> = {}): Record<string, string> {
   if (!s) return { company_name: extra.company_name ?? "", sender_name: extra.sender_name ?? "", ...extra };
   return {
     client_name: s.clientName, contact_name: s.contactName ?? s.clientName, company_name: s.companyName, project_name: s.title, bid_ref: s.ref,
     category: s.categoryLabel ?? s.category, countries: s.countries.map((c) => c.countryName ?? c.country).join(", "),
     discount: nonZero(s.quote.discountTotal) ? money(s.quote.discountTotal, s.quote.currency) : "", tax: nonZero(s.quote.taxTotal) ? money(s.quote.taxTotal, s.quote.currency) : "",
-    grand_total: money(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity: s.validUntil ? new Date(s.validUntil).toISOString().slice(0, 10) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
+    grand_total: money(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity: s.validUntil ? letterDate(s.validUntil) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
     terms: (s.terms ?? []).map((x) => x.title).join(", "), ...extra,
   };
 }
@@ -155,6 +170,25 @@ export function sanitizeHtml(html: string) {
 const safeUrl = (u?: string) => (u && /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,|\/api\/)/i.test(u) ? u : "");
 
 export interface RenderContext { snapshot: QuoteSnapshot | null; theme: Theme; signatureHtml?: string; values?: Record<string, string>; qrDataUrl?: string | null; absoluteBase?: string }
+/** The sender's logo on the left and the client's on the right, on white plates so that every logo can be read. A missing logo shows the name. */
+function mailHeader(s: QuoteSnapshot | null, t: Theme, company: string, abs: (u: string) => string) {
+  const dark = t.layout === "band" || t.layout === "centered" || t.layout === "split" || t.layout === "card"; const bg = t.layout === "minimal" ? "#FFFFFF" : t.primary;
+  const side = (url: string | null | undefined, name: string, align: "left" | "right") => {
+    const u = safeUrl(url ?? undefined);
+    const inner = u ? `<img src="${esc(abs(u))}" alt="${esc(name)}" height="36" style="display:block;height:36px;max-width:170px;border:0">` : `<span style="font-family:${t.font};font-weight:700;font-size:${align === "left" ? 18 : 14}px;color:${dark ? "#FFFFFF" : t.primary}">${esc(name)}</span>`;
+    return `<td align="${align}" valign="middle" style="padding:16px 24px">${u && dark ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#FFFFFF;border-radius:8px;padding:6px 10px">${inner}</td></tr></table>` : inner}</td>`;
+  };
+  return `<tr><td bgcolor="${bg}" style="padding:0;background:${dark ? `${bg} linear-gradient(100deg,${t.primary},${t.accent})` : bg}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${side(s?.companyLogoUrl, company, "left")}${s ? side(s.clientLogoUrl, s.clientName, "right") : ""}</tr></table></td></tr><tr><td style="height:4px;line-height:4px;font-size:1px;background:${t.accent}">&nbsp;</td></tr>`;
+}
+/** Adds the price tables under the first paragraph when a text does not have them, or takes them out. */
+export function withPriceTable(blocks: Block[], show: boolean): Block[] {
+  const has = blocks.some((b) => b.type === "quote_tables" || /\{\{\s*(quotation|quantitative|qualitative|product)_table\s*\}\}/.test(b.text ?? ""));
+  if (!show) return blocks.filter((b) => b.type !== "quote_tables").map((b) => (b.text ? { ...b, text: b.text.replace(/\{\{\s*(quotation|quantitative|qualitative|product)_table\s*\}\}/g, "") } : b));
+  if (has) return blocks;
+  const at = blocks.findIndex((b) => b.type === "paragraph") + 1;
+  return [...blocks.slice(0, at), { id: "prices", type: "quote_tables" }, ...blocks.slice(at)];
+}
+
 /** Renders email-safe HTML (tables and inline styles only) from blocks. Irrelevant sections are hidden. */
 export function renderBlocksHtml(blocks: Block[], ctx: RenderContext): string {
   const t = ctx.theme;
@@ -191,7 +225,7 @@ export function renderBlocksHtml(blocks: Block[], ctx: RenderContext): string {
       case "html": out.push(sanitizeHtml(fillText(b.text ?? "", vals))); break;
     }
   }
-  const header = t.layout === "band" || t.layout === "centered" ? `<tr><td style="background:${t.headerBg};padding:18px 24px;text-align:${t.layout === "centered" ? "center" : "left"}">${ctx.snapshot?.companyLogoUrl ? `<img src="${esc(abs(ctx.snapshot.companyLogoUrl))}" alt="" style="max-height:40px">` : `<span style="color:#FFFFFF;font-family:${t.font};font-weight:700;font-size:18px">${esc(vals.company_name ?? "")}</span>`}</td></tr>` : t.layout === "split" ? `<tr><td style="border-top:4px solid ${t.primary};padding:0"></td></tr>` : "";
+  const header = mailHeader(ctx.snapshot, t, vals.company_name ?? "", abs);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${t.bg}"><tr><td align="center"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;${t.layout === "card" ? `border-radius:${t.radius}px;border:1px solid #E5E7EB;` : ""}">${header}<tr><td style="padding:24px">${out.join("")}</td></tr></table></td></tr></table>`;
 }
 
@@ -316,14 +350,24 @@ export const EMAIL_STYLES: { key: string; name: string; subject: string; blocks:
 export const withIds = (blocks: Omit<Block, "id">[]): Block[] => blocks.map((b, i) => ({ ...b, id: `b${i + 1}` }) as Block);
 
 // ------------------------------------------------------------------ PDF themes and document types
-export const PDF_THEMES = [
-  { key: "executive", name: "Executive", description: "Full-bleed navy cover, serif headings.", style: "executive_premium" },
-  { key: "minimal", name: "Minimal", description: "Plain white cover and thin rules.", style: "luxury_minimal" },
-  { key: "corporate", name: "Corporate", description: "Blue band header on every page.", style: "modern_corporate" },
-  { key: "international", name: "International", description: "Teal accents with country-wise sections.", style: "elegant_international" },
-  { key: "royal", name: "Royal", description: "Centred cover with purple and gold.", style: "royal_professional" },
-  { key: "commercial", name: "Commercial", description: "Totals first, compact tables.", style: "quick_commercial" },
-] as const;
+/** Shape of the coloured header and footer of a PDF design. */
+export type PdfShape = "wave" | "diagonal" | "band" | "arc" | "circles" | "mosaic" | "clean";
+export interface PdfDesign { key: string; name: string; description: string; /** E-mail design with the same look */ style: string; shape: PdfShape; from: string; to: string; accent: string; tint: string }
+export const PDF_THEMES: PdfDesign[] = [
+  { key: "aurora", name: "Aurora", description: "Violet to pink with a flowing wave.", style: "glass_fluent", shape: "wave", from: "#6D28D9", to: "#DB2777", accent: "#F59E0B", tint: "#FAF5FF" },
+  { key: "ocean", name: "Ocean", description: "Deep blue to turquoise waves.", style: "ocean_breeze", shape: "wave", from: "#1E40AF", to: "#06B6D4", accent: "#22D3EE", tint: "#F0F9FF" },
+  { key: "sunset", name: "Sunset", description: "Orange to rose with bold diagonals.", style: "creative_business", shape: "diagonal", from: "#EA580C", to: "#E11D48", accent: "#FBBF24", tint: "#FFF7ED" },
+  { key: "emerald", name: "Emerald", description: "Fresh greens with a soft arc.", style: "quick_commercial", shape: "arc", from: "#065F46", to: "#10B981", accent: "#A3E635", tint: "#F0FDF4" },
+  { key: "carnival", name: "Carnival", description: "Multicolour geometric blocks.", style: "carnival", shape: "mosaic", from: "#4338CA", to: "#7C3AED", accent: "#F97316", tint: "#F5F3FF" },
+  { key: "corporate", name: "Corporate", description: "Clean blue band, classic and clear.", style: "modern_corporate", shape: "band", from: "#1D4ED8", to: "#0EA5E9", accent: "#0EA5E9", tint: "#EFF6FF" },
+  { key: "international", name: "International", description: "Teal with globe circles, suited to many countries.", style: "elegant_international", shape: "circles", from: "#115E59", to: "#14B8A6", accent: "#FBBF24", tint: "#F0FDFA" },
+  { key: "royal", name: "Royal", description: "Deep purple with a gold arc.", style: "royal_professional", shape: "arc", from: "#3B0764", to: "#7E22CE", accent: "#EAB308", tint: "#FAF5FF" },
+  { key: "executive", name: "Executive", description: "Navy and gold with sharp diagonals.", style: "executive_premium", shape: "diagonal", from: "#0F172A", to: "#1E3A5F", accent: "#D4A640", tint: "#F8FAFC" },
+  { key: "commercial", name: "Commercial", description: "Green band with circles and strong totals.", style: "quick_commercial", shape: "circles", from: "#166534", to: "#65A30D", accent: "#FACC15", tint: "#F7FEE7" },
+  { key: "minimal", name: "Minimal", description: "White page, thin lines, one accent.", style: "luxury_minimal", shape: "clean", from: "#111827", to: "#111827", accent: "#6366F1", tint: "#F9FAFB" },
+];
+export const DEFAULT_PDF_THEME = "aurora";
+export const pdfDesign = (key?: string | null) => PDF_THEMES.find((p) => p.key === key) ?? PDF_THEMES[0];
 export const PDF_LAYOUTS = ["compact", "detailed", "country_wise"] as const;
 export const DOCUMENT_TYPES: Record<string, string> = {
   QUOTATION: "Quotation", COMMERCIAL_PROPOSAL: "Commercial proposal", TECHNICAL_PROPOSAL: "Technical proposal", COMBINED_PROPOSAL: "Combined proposal",

@@ -58,6 +58,11 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
+/** A switch with its text beside it; the text can be clicked too. */
+export function ToggleRow({ label, ...t }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return <div className="flex items-center gap-2.5 text-sm"><Toggle {...t} label={label} /><span className={t.disabled ? "opacity-60" : "cursor-pointer"} onClick={() => !t.disabled && t.onChange(!t.checked)}>{label}</span></div>;
+}
+
 /* ---------- Badges ---------- */
 export function Badge({ children, tone = "neutral", className }: { children: ReactNode; tone?: "neutral" | "ok" | "warn" | "bad" | "accent" | "info"; className?: string }) {
   const t = {

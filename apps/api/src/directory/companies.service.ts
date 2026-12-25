@@ -4,6 +4,7 @@ import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
+import { logoAddress } from "../documents/logo";
 import { nextRef } from "../common/counters";
 
 export const contactSchema = z.object({
@@ -22,7 +23,7 @@ export const companySchema = z.object({
   type: z.enum(["CLIENT", "VENDOR", "BOTH", "PROSPECT", "PARTNER"]),
   name: z.string().trim().min(2, "Enter the company name").max(200),
   website: z.string().trim().max(300).optional().nullable(),
-  logoUrl: z.string().trim().url().max(500).optional().nullable().or(z.literal("")),
+  logoUrl: logoAddress.optional().nullable(),
   industry: z.string().trim().max(120).optional().nullable(),
   country: z.string().trim().length(2).toUpperCase().optional().nullable(),
   region: z.string().trim().max(80).optional().nullable(),

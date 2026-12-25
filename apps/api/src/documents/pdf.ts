@@ -1,0 +1,245 @@
+import { join } from "path";
+import PDFDocument from "pdfkit";
+import QRCode from "qrcode";
+import { DOCUMENT_TYPES, countryByCode, isPassed, pdfDesign, quoteTables, type PdfDesign, type QuoteSnapshot, type QuoteTable } from "@sampbidx/core";
+
+export const SECTION_KEYS = ["cover", "client", "summary", "requirements", "quotation", "country_breakdown", "commercial", "remarks", "timeline", "deliverables", "assumptions", "terms", "validity", "acceptance", "contact", "qr"] as const;
+/** The first page already has a full header, so a separate cover page is an extra. */
+export const DEFAULT_SECTIONS = SECTION_KEYS.filter((s) => s !== "cover");
+export interface PdfOptions { type: string; theme: string; layout: "compact" | "detailed" | "country_wise"; sections?: string[]; summary?: string; timeline?: string; deliverables?: string; assumptions?: string; remarks?: string }
+export interface PdfLogos { company: Buffer | null; client: Buffer | null }
+
+const FONTS = join(__dirname, "..", "..", "assets", "fonts");
+const FILES = { body: "Poppins-Regular.ttf", semi: "Poppins-SemiBold.ttf", bold: "Poppins-Bold.ttf", bodyWide: "DejaVuSans.ttf", semiWide: "DejaVuSans-Bold.ttf", boldWide: "DejaVuSans-Bold.ttf" };
+type Weight = "body" | "semi" | "bold";
+const INK = "#1F2937", MUTED = "#6B7280", LINE = "#E5E7EB", WHITE = "#FFFFFF";
+const M = 40, HEAD = 178, SLIM = 58, FOOT = 54;
+const SPEC_LABEL: Record<string, string> = { segment: "Panel / Segment", loi: "LOI (min)", ir: "IR %", sampleSize: "Sample" };
+const group = (v: string) => v.replace(/^(-?\d+)(\.\d+)?$/, (_, a: string, b?: string) => a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ?? ""));
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+
+/**
+ * Draws a quotation. Header, footer and decoration are vector shapes and the fonts hold only the letters in use,
+ * so a document stays at some tens of KB. Headers and footers are drawn last, when the number of pages is known.
+ */
+export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: string; version: number; origin: string; issued: Date }, logos: PdfLogos): Promise<Buffer> {
+  const d = pdfDesign(o.theme); const clean = d.shape === "clean"; const type = DOCUMENT_TYPES[o.type];
+  const has = (k: string) => ((o.sections ?? DEFAULT_SECTIONS) as readonly string[]).includes(k); const cover = has("cover");
+  const doc = new PDFDocument({ size: "A4", margins: { top: SLIM + 24, bottom: FOOT + 18, left: M, right: M }, bufferPages: true, info: { Title: `${type} ${s.ref}`, Author: s.companyName, Subject: s.title } });
+  for (const [k, f] of Object.entries(FILES)) doc.registerFont(k, join(FONTS, f));
+  const chunks: Buffer[] = []; doc.on("data", (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
+  const PW = doc.page.width, PH = doc.page.height, W = PW - 2 * M;
+  const img = (b: Buffer | null) => { try { return b ? (doc as unknown as { openImage(b: Buffer): { width: number; height: number } }).openImage(b) : null; } catch { return null; } };
+  const own = img(logos.company), client = img(logos.client);
+
+  // ---------------------------------------------------------------- basics
+  const known = new Map<string, boolean>();
+  /** Poppins, or DejaVu for a text with letters that Poppins does not have. */
+  const font = (w: Weight, size: number, txt = "") => {
+    const wide = [...txt].some((c) => { const n = c.codePointAt(0)!; if (n < 127) return false; if (!known.has(c)) { doc.font("body"); known.set(c, (doc as unknown as { _font: { font: { hasGlyphForCodePoint(n: number): boolean } } })._font.font.hasGlyphForCodePoint(n)); } return !known.get(c); });
+    return doc.font(wide ? `${w}Wide` : w).fontSize(size);
+  };
+  const put = (txt: string, x: number, y: number, w: Weight, size: number, color: string, opt: PDFKit.Mixins.TextOptions = {}) => font(w, size, txt).fillColor(color).text(txt, x, y, { lineGap: 0, ...opt });
+  /** One line that always fits: smaller first, then cut. */
+  const line = (txt: string, x: number, y: number, width: number, w: Weight, size: number, color: string, align: "left" | "right" | "center" = "left") => {
+    let z = size; while (z > size * 0.7 && font(w, z, txt).widthOfString(txt) > width) z -= 0.5;
+    let t = txt; if (font(w, z, txt).widthOfString(t) > width) { while (t.length > 1 && doc.widthOfString(`${t}…`) > width) t = t.slice(0, -1); t = `${t.trim()}…`; }
+    const at = align === "left" ? x : align === "right" ? x + width - doc.widthOfString(t) : x + (width - doc.widthOfString(t)) / 2;
+    doc.fillColor(color).text(t, at, y, { lineBreak: false });
+  };
+  const grad = (x0: number, y0: number, x1: number, y1: number) => doc.linearGradient(x0, y0, x1, y1).stop(0, d.from).stop(1, d.to);
+  const bottom = () => PH - FOOT - 18;
+  const ensure = (h: number) => { if (doc.y + h > bottom()) doc.addPage(); };
+  const move = (y: number) => { doc.x = M; doc.y = y; };
+
+  // ---------------------------------------------------------------- shapes
+  /** The coloured area at the top of a page, `h` high. */
+  const top = (h: number) => {
+    doc.save();
+    if (clean) { doc.rect(0, 0, PW, 5).fill(d.accent); doc.moveTo(M, h - 4).lineTo(PW - M, h - 4).lineWidth(0.8).strokeColor(LINE).stroke(); doc.restore(); return; }
+    const g = () => grad(0, 0, PW, h);
+    const soft = (c: string, a: number, draw: () => typeof doc) => { draw().fillOpacity(a).fill(c).fillOpacity(1); };
+    if (d.shape === "wave") {
+      doc.moveTo(0, 0).lineTo(PW, 0).lineTo(PW, h - 6).bezierCurveTo(PW * 0.72, h + 22, PW * 0.36, h - 40, 0, h + 8).fill(d.accent);
+      doc.moveTo(0, 0).lineTo(PW, 0).lineTo(PW, h - 14).bezierCurveTo(PW * 0.7, h + 14, PW * 0.34, h - 44, 0, h).fill(g());
+      soft(WHITE, 0.1, () => doc.moveTo(0, h * 0.55).bezierCurveTo(PW * 0.3, h * 0.15, PW * 0.6, h * 1.05, PW, h * 0.35).lineTo(PW, h * 0.7).bezierCurveTo(PW * 0.6, h * 1.25, PW * 0.3, h * 0.4, 0, h * 0.85).closePath());
+    } else if (d.shape === "diagonal") {
+      doc.polygon([0, 0], [PW, 0], [PW, h - 22], [0, h + 4]).fill(d.accent);
+      doc.polygon([0, 0], [PW, 0], [PW, h - 28], [0, h - 2]).fill(g());
+      soft(WHITE, 0.09, () => doc.polygon([PW * 0.55, 0], [PW * 0.72, 0], [PW * 0.5, h - 16], [PW * 0.33, h - 13]));
+      soft(d.accent, 0.35, () => doc.polygon([PW * 0.76, 0], [PW * 0.79, 0], [PW * 0.57, h - 18], [PW * 0.54, h - 17]));
+    } else if (d.shape === "arc") {
+      doc.moveTo(0, 0).lineTo(PW, 0).lineTo(PW, h - 18).quadraticCurveTo(PW / 2, h + 20, 0, h - 18).fill(d.accent);
+      doc.moveTo(0, 0).lineTo(PW, 0).lineTo(PW, h - 23).quadraticCurveTo(PW / 2, h + 15, 0, h - 23).fill(g());
+      doc.rect(0, 0, PW, h - 24).clip(); soft(WHITE, 0.08, () => doc.circle(PW * 0.5, -h * 0.5, h * 1.25)); soft(WHITE, 0.07, () => doc.circle(PW * 0.5, -h * 0.5, h * 0.95));
+    } else if (d.shape === "circles") {
+      doc.rect(0, 0, PW, h - 4).fill(g()); doc.rect(0, h - 4, PW, 4).fill(d.accent); doc.rect(0, 0, PW, h - 4).clip();
+      for (const [x, y, r, a] of [[0.86, 0.3, 0.75, 0.09], [0.86, 0.3, 0.5, 0.1], [0.62, 1.05, 0.4, 0.09], [0.08, 1, 0.45, 0.08]]) soft(WHITE, a, () => doc.circle(PW * x, h * y, h * r));
+      soft(d.accent, 0.5, () => doc.circle(PW * 0.6, h * 0.2, h * 0.06));
+    } else if (d.shape === "mosaic") {
+      doc.rect(0, 0, PW, h - 4).fill(g()); const colors = ["#F97316", "#FACC15", "#EC4899", "#06B6D4", "#22C55E"]; const b = h > 100 ? 22 : 10;
+      const cells: [number, number, number][] = [[0, 0, 0], [1, 0, 3], [3, 0, 2], [0, 1, 1], [2, 1, 4], [4, 1, 0], [1, 2, 2], [3, 2, 3], [0, 3, 4], [2, 3, 1]];
+      doc.rect(0, 0, PW, h - 4).clip();
+      for (const [cx, cy, c] of cells) { const x = PW * 0.5 + cx * b - b * 2, y = h - 4 - b * (cy + 1) * 0.98; if ((cx + cy) % 3 === 0) soft(colors[c], 0.85, () => doc.circle(x + b / 2, y + b / 2, b / 2)); else if ((cx + cy) % 3 === 1) soft(colors[c], 0.85, () => doc.polygon([x, y], [x + b, y + b], [x, y + b])); else soft(colors[c], 0.85, () => doc.rect(x, y, b, b)); }
+      doc.restore(); doc.save(); colors.forEach((c, i) => doc.rect((PW / 5) * i, h - 4, PW / 5 + 1, 4).fill(c));
+    } else { doc.rect(0, 0, PW, h - 4).fill(g()); doc.rect(0, h - 4, PW * 0.35, 4).fill(d.accent); doc.rect(PW * 0.35, h - 4, PW * 0.65, 4).fill(d.from); }
+    doc.restore();
+  };
+  const foot = () => {
+    const y = PH - FOOT; doc.save();
+    if (clean) doc.moveTo(M, y + 6).lineTo(PW - M, y + 6).lineWidth(0.8).strokeColor(LINE).stroke();
+    else {
+      const g = () => grad(0, y, PW, PH);
+      if (d.shape === "wave") { doc.moveTo(0, y + 2).bezierCurveTo(PW * 0.3, y - 16, PW * 0.66, y + 18, PW, y - 4).lineTo(PW, PH).lineTo(0, PH).fill(d.accent); doc.moveTo(0, y + 6).bezierCurveTo(PW * 0.3, y - 12, PW * 0.66, y + 22, PW, y).lineTo(PW, PH).lineTo(0, PH).fill(g()); }
+      else if (d.shape === "diagonal") { doc.polygon([0, y + 6], [PW, y - 8], [PW, PH], [0, PH]).fill(d.accent); doc.polygon([0, y + 10], [PW, y - 4], [PW, PH], [0, PH]).fill(g()); }
+      else if (d.shape === "arc") { doc.moveTo(0, y + 8).quadraticCurveTo(PW / 2, y - 14, PW, y + 8).lineTo(PW, PH).lineTo(0, PH).fill(d.accent); doc.moveTo(0, y + 12).quadraticCurveTo(PW / 2, y - 10, PW, y + 12).lineTo(PW, PH).lineTo(0, PH).fill(g()); }
+      else { doc.rect(0, y + 3, PW, FOOT - 3).fill(g()); if (d.shape === "mosaic") ["#F97316", "#FACC15", "#EC4899", "#06B6D4", "#22C55E"].forEach((c, i) => doc.rect((PW / 5) * i, y, PW / 5 + 1, 3).fill(c)); else doc.rect(0, y, PW, 3).fill(d.accent); }
+    }
+    doc.restore();
+  };
+  const onTop = clean ? "#111827" : WHITE;
+  /** A logo on a white plate, or the company's name when there is none. */
+  const logo = (i: ReturnType<typeof img>, name: string, y: number, w: number, h: number, side: "left" | "right") => {
+    const x0 = side === "left" ? M : PW - M - w;
+    if (!i) { line(name, x0, y + h / 2 - (h > 40 ? 9 : 6), w, "bold", h > 40 ? (side === "left" ? 16 : 13) : 10, onTop, side); return; }
+    const pad = clean ? 0 : 6; const k = Math.min((w - 2 * pad) / i.width, (h - 2 * pad) / i.height, 1.5); const iw = i.width * k, ih = i.height * k; const pw = iw + 2 * pad;
+    const x = side === "left" ? M : PW - M - pw;
+    if (!clean) doc.roundedRect(x, y, pw, h, 7).fill(WHITE);
+    doc.image(i as unknown as Buffer, x + pad, y + (h - ih) / 2, { width: iw, height: ih });
+  };
+
+  // ---------------------------------------------------------------- content helpers
+  const heading = (txt: string, need = 70) => {
+    ensure(need); const y = doc.y + 10;
+    if (clean) { doc.rect(M, y + 3, 3, 13).fill(d.accent); put(txt, M + 11, y, "semi", 12.5, "#111827"); }
+    else { doc.roundedRect(M, y + 1, 16, 16, 5).fill(grad(M, y, M + 16, y + 16)); doc.circle(M + 8, y + 9, 3).fill(WHITE); put(txt, M + 24, y, "semi", 12.5, d.from); }
+    move(y + 25);
+  };
+  const para = (txt?: string) => { const t = txt?.trim(); if (!t) return; font("body", 9.5, t).fillColor(INK).text(t, M, doc.y, { width: W, lineGap: 2 }); move(doc.y + 6); };
+  const table = (t: { head: string[]; rows: string[][]; numeric: number[] }) => {
+    const n = t.head.length; const z = n > 7 ? 8 : 8.8;
+    // Columns get room by their longest text, so that figures never wrap.
+    const want = t.head.map((h, i) => { const words = (x: string, f: Weight) => Math.max(...x.split(/\s+/).map((v) => font(f, z, v).widthOfString(v))); return Math.max(h.length < 16 ? font("semi", z, h).widthOfString(h) : words(h, "semi"), ...t.rows.map((r) => (t.numeric.includes(i) ? font("body", z, r[i]).widthOfString(r[i]) : Math.min(Math.max(words(r[i], "body"), font("body", z, r[i]).widthOfString(r[i]) * 0.6), 190)))) + 15; });
+    const sum = want.reduce((a, b) => a + b, 0); const widths = sum > W ? want.map((w) => (w * W) / sum) : want.map((w, i) => (t.numeric.includes(i) ? w + (W - sum) / n / 2 : w));
+    if (sum <= W) { const rest = W - widths.reduce((a, b) => a + b, 0); const texts = widths.map((_, i) => i).filter((i) => !t.numeric.includes(i)); for (const i of texts.length ? texts : [0]) widths[i] += rest / (texts.length || 1); }
+    const height = (c: string[], w: Weight) => Math.max(...c.map((v, i) => font(w, z, v).heightOfString(v || " ", { width: widths[i] - 13 }))) + 11;
+    const row = (c: string[], header: boolean, odd: boolean) => {
+      const h = height(c, header ? "semi" : "body");
+      if (doc.y + h > bottom()) { doc.addPage(); if (!header) row(t.head, true, false); }
+      const y = doc.y;
+      if (header) { if (clean) doc.moveTo(M, y + h).lineTo(M + W, y + h).lineWidth(1.2).strokeColor("#111827").stroke(); else { doc.roundedRect(M, y, W, h, 6).fill(grad(M, y, M + W, y)); doc.rect(M, y + h - 6, W, 6).fill(grad(M, y, M + W, y)); } }
+      else { if (odd) doc.rect(M, y, W, h).fill(d.tint); doc.moveTo(M, y + h).lineTo(M + W, y + h).lineWidth(0.5).strokeColor(LINE).stroke(); }
+      let x = M; c.forEach((v, i) => { put(v, x + 7, y + 5.5, header ? "semi" : "body", z, header ? (clean ? "#111827" : WHITE) : INK, { width: widths[i] - 13, align: t.numeric.includes(i) ? "right" : "left" }); x += widths[i]; });
+      move(y + h);
+    };
+    row(t.head, true, false); t.rows.forEach((r, i) => row(r, false, i % 2 === 1)); move(doc.y + 6);
+  };
+  const money = (q: QuoteTable): QuoteTable => ({ ...q, rows: q.rows.map((r) => r.map((c, i) => (q.numeric.includes(i) ? group(c) : c))) });
+  const qt = quoteTables(s); const total = qt.summary.find(([k]) => k === "Grand total")?.[1] ?? "";
+
+  // ---------------------------------------------------------------- cover
+  if (cover) {
+    if (clean) doc.rect(0, 0, 14, PH).fill(d.accent);
+    else {
+      doc.rect(0, 0, PW, PH).fill(grad(0, 0, PW, PH)); doc.save();
+      for (const [x, y, r, a] of [[0.95, 0.12, 190, 0.08], [0.95, 0.12, 120, 0.09], [0.02, 0.92, 230, 0.07], [0.6, 0.98, 120, 0.07]]) doc.circle(PW * x, PH * y, r).fillOpacity(a).fill(WHITE);
+      doc.fillOpacity(1).restore(); doc.roundedRect(M, 292, 64, 5, 2.5).fill(d.accent);
+    }
+    logo(own, s.companyName, 56, 190, 62, "left"); logo(client, s.clientName, 56, 190, 62, "right");
+    put(type, M, 312, "bold", 34, onTop, { width: W }); put(s.title, M, doc.y + 6, "body", 17, onTop, { width: W });
+    put(`Prepared for ${s.clientName}`, M, doc.y + 40, "semi", 13, onTop, { width: W });
+    put([`Reference ${s.ref}`, `Date ${date(meta.issued.toISOString())}`, ...(s.validUntil ? [`Valid until ${date(s.validUntil)}`] : [])].join("     "), M, doc.y + 8, "body", 10.5, onTop, { width: W });
+    put([s.companyName, s.company?.address?.replace(/\s*\n\s*/g, ", "), s.company?.email, s.company?.phone, s.company?.website].filter(Boolean).join("  |  "), M, PH - 84, "body", 9, onTop, { width: W, height: 26, ellipsis: true });
+    doc.addPage();
+  }
+
+  // ---------------------------------------------------------------- first page
+  move(HEAD + 20);
+  if (has("client")) {
+    const cw = (W - 20) / 3, y = doc.y, h = 86;
+    const card = (i: number, label: string, title: string, rows: (string | null | undefined)[]) => {
+      const x = M + i * (cw + 10); doc.roundedRect(x, y, cw, h, 9).fill(d.tint); doc.roundedRect(x, y + 12, 3, 22, 1.5).fill(d.accent);
+      line(label, x + 12, y + 10, cw - 22, "semi", 7.5, MUTED); line(title, x + 12, y + 21, cw - 22, "semi", 11, INK);
+      rows.filter((r): r is string => !!r).slice(0, 3).forEach((r, n) => line(r, x + 12, y + 40 + n * 13, cw - 22, "body", 8.5, "#4B5563"));
+    };
+    card(0, "PREPARED FOR", s.clientName, [s.contactName, s.contactEmail]);
+    card(1, "PREPARED BY", s.companyName, [s.senderName, s.senderEmail, s.company?.phone]);
+    const x = M + 2 * (cw + 10); if (clean) doc.roundedRect(x, y, cw, h, 9).fill("#111827"); else doc.roundedRect(x, y, cw, h, 9).fill(grad(x, y, x + cw, y + h));
+    line("GRAND TOTAL", x + 12, y + 12, cw - 24, "semi", 7.5, WHITE); line(total, x + 12, y + 27, cw - 24, "bold", 18, WHITE);
+    const sample = s.quote.lines.filter((l) => l.component !== "other" && !isPassed(l.feasibility)); const lands = new Set(sample.map((l) => l.country).filter(Boolean)).size;
+    line(lands ? `${lands} ${lands === 1 ? "country" : "countries"}` : (s.categoryLabel ?? ""), x + 12, y + 62, cw - 24, "body", 8.5, WHITE); move(y + h + 6);
+  }
+  if (has("summary") && o.summary) { heading("Executive summary"); para(o.summary); }
+  if (has("requirements") && s.countries.length && o.layout !== "compact") {
+    // Figures that stand in the price table are not repeated here.
+    const skip = ["cpi", "notes", "feasibility", "feasible", ...(qt.quantitative ? ["sampleSize", "loi", "ir", "audience", "targetAudience"] : [])];
+    const keys = [...new Set(s.countries.flatMap((c) => Object.keys(c.values).filter((k) => c.values[k] != null && c.values[k] !== "")))].filter((k) => !skip.includes(k)).slice(0, 7);
+    if (keys.length) { heading("Project specifications"); table({ head: ["Country", ...keys.map((k) => SPEC_LABEL[k] ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], rows: s.countries.map((c) => [c.countryName ?? c.country, ...keys.map((k) => (c.values[k] == null || c.values[k] === "" ? "—" : Array.isArray(c.values[k]) ? (c.values[k] as unknown[]).join(", ") : String(c.values[k])))]), numeric: [] }); }
+  }
+  if (has("quotation")) {
+    if (qt.quantitative) { heading(qt.qualitative ? "Quantitative costs" : "Costs by country"); table(money(qt.quantitative)); }
+    if (qt.qualitative) { heading(qt.quantitative ? "Qualitative costs" : "Costs by country"); table(money(qt.qualitative)); }
+    if (qt.other) { heading(s.category === "other" ? "Products and services" : "Other items"); table(money(qt.other)); }
+  }
+  if (has("country_breakdown") && o.layout === "country_wise") {
+    const by = new Map<string, number>(); for (const l of s.quote.lines) by.set(l.country ?? "Other", (by.get(l.country ?? "Other") ?? 0) + Number(l.lineTotal));
+    heading("Total by country"); table({ head: ["Country", `Total (${s.currency})`], rows: [...by.entries()].map(([c, v]) => [countryByCode(c)?.name ?? c, group(v.toFixed(2))]), numeric: [1] });
+  }
+  if (has("commercial")) {
+    const rows = qt.summary; const h = rows.reduce((a, [k]) => a + (k === "Grand total" ? 30 : 19), 0) + 12; heading("Cost summary", Math.min(h, 500) + 40);
+    const bw = W * 0.58, x = M + W - bw, y0 = doc.y; let y = y0 + 4; if (!clean) doc.roundedRect(x, y0, bw, h, 9).fill(d.tint);
+    for (const [k, v] of rows) {
+      const g = k === "Grand total";
+      if (g) { if (clean) doc.roundedRect(x + 4, y + 1, bw - 8, 26, 6).fill("#111827"); else doc.roundedRect(x + 4, y + 1, bw - 8, 26, 6).fill(grad(x, y, x + bw, y)); }
+      line(k, x + 14, y + (g ? 7 : 4), bw * 0.55, g ? "bold" : "body", g ? 11 : 9, g ? WHITE : INK); line(v, x + bw * 0.55, y + (g ? 7 : 4), bw * 0.45 - 14, g ? "bold" : "semi", g ? 11.5 : 9, g ? WHITE : INK, "right"); y += g ? 30 : 19;
+    }
+    if (has("validity") && s.validUntil) { const lw = W - bw - 14; doc.roundedRect(M, y0, lw, 62, 9).lineWidth(1).strokeColor(d.accent).stroke(); line("VALID UNTIL", M + 13, y0 + 12, lw - 26, "semi", 7.5, MUTED); line(date(s.validUntil), M + 13, y0 + 25, lw - 26, "bold", 14, clean ? "#111827" : d.from); }
+    move(y0 + Math.max(h, 66) + 6);
+  } else if (has("validity") && s.validUntil) { heading("Validity"); para(`This ${type.toLowerCase()} is valid until ${date(s.validUntil)}.`); }
+  for (const [k, title, txt] of [["remarks", "Remarks", o.remarks], ["timeline", "Timeline", o.timeline], ["deliverables", "Deliverables", o.deliverables], ["assumptions", "Payment and commercial conditions", o.assumptions]] as const) if (has(k) && txt?.trim()) { heading(title); para(txt); }
+  if (has("terms") && s.terms?.length && o.layout !== "compact") {
+    heading("Terms and conditions");
+    s.terms.forEach((x, i) => {
+      const w = W - 26; const need = font("semi", 9.2, x.title).heightOfString(x.title, { width: w }) + font("body", 8.6, x.body).heightOfString(x.body, { width: w, lineGap: 1.2 });
+      ensure(Math.min(need, 120) + 8); const y = doc.y; doc.circle(M + 8, y + 8, 8).fill(clean ? "#111827" : i % 2 ? d.to : d.from); line(String(i + 1), M, y + 3.4, 16, "semi", 7.5, WHITE, "center");
+      put(x.title, M + 26, y, "semi", 9.2, INK, { width: w }); put(x.body, M + 26, doc.y + 1, "body", 8.6, "#4B5563", { width: w, lineGap: 1.2 }); move(doc.y + 7);
+    });
+  }
+  if (has("acceptance")) {
+    heading("Acceptance", 125); const cw = (W - 12) / 2, y = doc.y;
+    [[`For ${s.clientName}`, "Name, title and signature"], [`For ${s.companyName}`, s.senderName ?? "Authorised signature"]].forEach(([a, b], i) => {
+      const x = M + i * (cw + 12); doc.roundedRect(x, y, cw, 82, 9).lineWidth(0.8).strokeColor(LINE).stroke(); line(a, x + 13, y + 10, cw - 26, "semi", 9.5, INK);
+      doc.moveTo(x + 13, y + 58).lineTo(x + cw * 0.64, y + 58).moveTo(x + cw * 0.7, y + 58).lineTo(x + cw - 13, y + 58).lineWidth(0.7).strokeColor("#9CA3AF").stroke();
+      line(b, x + 13, y + 63, cw * 0.6, "body", 7.5, MUTED); line("Date", x + cw * 0.7, y + 63, cw * 0.25, "body", 7.5, MUTED);
+    });
+    move(y + 90);
+  }
+  if ((has("contact") && s.senderName) || has("qr")) {
+    ensure(84); const y = doc.y + 6; doc.roundedRect(M, y, W, 70, 9).fill(d.tint); let x = M + 14;
+    if (has("qr")) { doc.image(await QRCode.toBuffer(`${meta.origin}/d/${meta.ref}`, { margin: 1, width: 180 }), x, y + 8, { width: 54 }); x += 66; }
+    if (has("contact") && s.senderName) { line("Questions? We are happy to help.", x, y + 11, 220, "semi", 9.5, INK); line([s.senderName, s.companyName].join(", "), x, y + 27, 220, "body", 8.5, "#4B5563"); line([s.senderEmail ?? s.company?.email, s.company?.phone].filter(Boolean).join("  |  "), x, y + 41, 220, "body", 8.5, "#4B5563"); }
+    if (has("qr")) { const vx = M + W - 200; put(`Scan the code or open ${meta.origin.replace(/^https?:\/\//, "")}/d/${meta.ref} to verify this document. Fingerprint ${String(s.hash).slice(0, 16)}.`, vx, y + 13, "body", 7.5, MUTED, { width: 186, height: 46, ellipsis: true }); }
+    move(y + 76);
+  }
+
+  // ---------------------------------------------------------------- header and footer of every page
+  const range = doc.bufferedPageRange(); const first = cover ? 1 : 0;
+  for (let i = range.start + first; i < range.start + range.count; i++) {
+    doc.switchToPage(i); doc.page.margins.top = 0; doc.page.margins.bottom = 0; // otherwise text in the margins would start a new page
+    if (i === first) {
+      top(HEAD); logo(own, s.companyName, 22, 185, 50, "left"); logo(client, s.clientName, 22, 185, 50, "right");
+      line(type, M, 86, W * 0.62, "bold", 23, onTop); line(s.title, M, 117, W * 0.62, "body", 11.5, onTop);
+      [["Reference", s.ref], ["Date", date(meta.issued.toISOString())], ...(s.validUntil ? [["Valid until", date(s.validUntil)]] : [])].forEach(([k, v], n) => { const rx = M + W * 0.66, rw = W * 0.34; line(k, rx, 88 + n * 15, rw * 0.42, "body", 8.5, onTop); line(v, rx + rw * 0.4, 88 + n * 15, rw * 0.6, "semi", 8.5, onTop, "right"); });
+    } else { top(SLIM); logo(own, s.companyName, 11, 130, 30, "left"); logo(client, s.clientName, 11, 130, 30, "right"); line(`${type}  ${s.ref}`, PW / 2 - 95, 20, 190, "semi", 9, onTop, "center"); }
+    foot();
+    const c = clean ? MUTED : WHITE, y = PH - FOOT; const co = s.company ?? {};
+    line(s.companyName, M, y + 17, W - 90, "semi", 8.5, clean ? INK : WHITE);
+    line([co.address?.replace(/\s*\n\s*/g, ", "), co.phone, co.email, co.website, co.taxId ? `Tax ID ${co.taxId}` : null].filter(Boolean).join("  |  ") || `${s.ref}  |  ${meta.ref} v${meta.version}`, M, y + 31, W - 90, "body", 7.5, c);
+    line(`Page ${i + 1 - first} of ${range.count - first}`, PW - M - 80, y + 17, 80, "semi", 8, c, "right"); line(`v${meta.version}`, PW - M - 80, y + 31, 80, "body", 7, c, "right");
+  }
+  doc.end();
+  return done;
+}
+
+export type { PdfDesign };

@@ -32,3 +32,12 @@
 - The Feasibility column takes a number, **Best efforts** or **Pass**.
 - **Pass** or **0**: the country stays on the quotation as not quoted. It counts as zero and needs no price or cost, and no minimum fee is added for it.
 - **Best efforts** is printed next to the country and is priced on the full sample. A number below the sample shows a warning and does not change the price.
+
+## Quotation PDFs, e-mails and ready-made texts
+- Eleven PDF designs (`PDF_THEMES` in `packages/core/src/documents.ts`, drawn in `apps/api/src/documents/pdf.ts`). Everything except the logos is vector drawing with embedded font subsets, so a PDF stays around 50 KB.
+- Header: the organisation's logo on the left, the client's on the right. Without a logo the name is printed. Logos are uploaded under **System > Branding**, on the client, or right where the PDF is made. The browser shrinks them; the API takes PNG or JPEG up to 300 KB. A logo that is only a web address is shown in e-mails but not printed: the server never loads pictures from other addresses.
+- The footer prints the company details from **Branding**. The default design is set there too; each quotation can use another one.
+- Quotation e-mails show the approved price table and both logos. *Show the price table in the e-mail* can be switched off. Small logos travel inside the message.
+- `packages/core/src/mailTexts.ts` holds the ready-made sentences and follow-up messages. They are fixed texts and can be edited before sending.
+- Follow-up steps can show the price table and attach the PDF (`prices`, `attachPdf`, `visual`). Both are left out when the sender may not see prices or the quotation is no longer the approved one. Follow-ups that were started earlier stay plain until somebody switches the table on.
+- The pictures in `apps/web/public/pdf-designs` show a sample quotation with invented figures. Make them again when a design changes.

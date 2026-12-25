@@ -2,6 +2,8 @@ import { MAIL_LOOKS, defaultMailTemplate, escapeHtml, htmlToText, mailLayout, ma
 import type { MailAttachment } from "./smtp.service";
 import { MAIL_ART } from "./mail-art";
 
+const webOrigin = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
+
 /** templateKey of a message that already has its own complete design (the visual quotation mailer). */
 export const DESIGNED = "DESIGNED";
 
@@ -17,7 +19,7 @@ const lookFor = (key: string | null): MailLook | null => (key ? MAIL_LOOKS[key] 
 export interface Branding { displayName?: string; accent?: string; logoUrl?: string }
 export const brandOf = (tenant: { name: string; branding: unknown } | null | undefined) => {
   const b = (tenant?.branding ?? {}) as Branding;
-  return { brand: b.displayName || tenant?.name || "SampBidX", accent: b.accent || undefined, logoUrl: b.logoUrl || undefined };
+  return { brand: b.displayName || tenant?.name || "SampBidX", accent: b.accent || undefined, logoUrl: b.logoUrl?.startsWith("/") ? `${webOrigin()}${b.logoUrl}` : b.logoUrl || undefined };
 };
 
 /** Puts the organisation's design around a stored body. A body that already is a complete e-mail stays as it is. */
