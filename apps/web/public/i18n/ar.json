@@ -3702,5 +3702,13 @@
 "This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "هذا نص العميل نفسه، لذلك لا يُطبع. اكتب بكلماتك ليظهر في ملف PDF.",
 "Word": "Word",
 "Word has the same layout and can be edited.": "ملف Word له التخطيط نفسه ويمكن تعديله.",
-"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "ملف Word له التخطيط نفسه ويمكن تعديله. حتى الاعتماد يُوسم الملفان بأنهما معاينة."
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "ملف Word له التخطيط نفسه ويمكن تعديله. حتى الاعتماد يُوسم الملفان بأنهما معاينة.",
+"Edit client and contacts": "تعديل العميل وجهات الاتصال",
+"Edit contact": "تعديل جهة الاتصال",
+"Edit details": "تعديل التفاصيل",
+"Edit client": "تعديل العميل",
+"Edit vendor": "تعديل المورّد",
+"Changes saved": "تم حفظ التغييرات",
+"Only for your team.": "لفريقك فقط.",
+"Enter a name for every contact, or remove the empty one.": "أدخل اسمًا لكل جهة اتصال أو احذف الفارغة."
 }

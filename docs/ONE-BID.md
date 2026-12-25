@@ -90,3 +90,6 @@ Pricing > Rate cards shows every service with its card, an upload button and an 
 - A PDF of the approved figures is used again only while its texts and terms are the same (`QuoteDocument.contentHash`).
 - Service and target audience are asked for once per target group. "Service or audience differs by country" turns them into columns.
 - **Word.** `GET /bids/:id/documents/download?format=pdf|docx`, offered in step 4. While the PDF is drawn, every text, box and table row is written down with its place (`WordLayout`), and `word.ts` builds the document from that list: same page breaks, column widths and line heights, real headings and tables, Poppins embedded. The curved headers are pictures in `apps/api/assets/word`; run `node scripts/word-art.mjs` in `apps/api` after a design was changed. Files of quotations that are not approved are marked "Preview".
+
+## Changing a client and its contacts
+People with the edit right for clients change the details and add, change or remove contacts on **Clients** (open a client, then "Edit details" or "Add contact") and with the pencil beside the company on the bid form. Both use `CompanyForm.tsx` and `PATCH /companies/:id`. The form names the contacts it removes (`removedContactIds`), so a contact that a colleague added in the meantime stays.

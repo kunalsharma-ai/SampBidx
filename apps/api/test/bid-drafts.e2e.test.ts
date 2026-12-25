@@ -78,4 +78,13 @@ describe("no dates in the past", () => {
     const old = new Date(day(-30)); await prisma.bid.update({ where: { id: b.id }, data: { dueAt: old } });
     ok(await sup.patch(`/bids/${b.id}`).send({ dueAt: old.toISOString(), title: "Renamed study" }));
   });
+  it("changes a client and its contacts without losing somebody a colleague added", async () => {
+    const id = (await sup.post("/companies").send({ type: "CLIENT", name: "Edit Me Foods", contacts: [{ name: "Ana", email: "ana@edit.example", isPrimary: true }, { name: "Ben", email: "ben@edit.example" }] })).body.id;
+    const c = (await sup.get(`/companies/${id}`)).body; const [ana, ben] = c.contacts;
+    expect((await sup.post(`/bid-form/clients/${id}/contacts`).send({ name: "Cleo", email: "cleo@edit.example" })).status).toBe(201);
+    const r = await sup.patch(`/companies/${id}`).send({ name: "Edited Foods", taxId: "T-1", contacts: [{ ...ana, phone: "+49 30 1" }, { name: "Dan", email: "dan@edit.example" }], removedContactIds: [ben.id] });
+    expect(r.status, JSON.stringify(r.body)).toBe(200); expect(r.body).toMatchObject({ name: "Edited Foods", taxId: "T-1" });
+    expect(r.body.contacts.map((x: { name: string }) => x.name)).toEqual(["Ana", "Cleo", "Dan"]); expect(r.body.contacts[0]).toMatchObject({ id: ana.id, phone: "+49 30 1", isPrimary: true });
+    expect((await sup.patch(`/companies/${id}`).send({ contacts: [{ name: "Eve", email: "not-an-email" }] })).status).toBe(400);
+  });
 });

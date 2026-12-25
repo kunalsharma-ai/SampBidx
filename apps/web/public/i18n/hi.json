@@ -3702,5 +3702,13 @@
 "This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "यह क्लाइंट का अपना टेक्स्ट है, इसलिए यह नहीं छपता। PDF में लाने के लिए अपने शब्दों में लिखें।",
 "Word": "Word",
 "Word has the same layout and can be edited.": "Word का लेआउट वही है और उसे बदला जा सकता है।",
-"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word का लेआउट वही है और उसे बदला जा सकता है। स्वीकृति तक दोनों फ़ाइलों पर प्रीव्यू लिखा रहता है।"
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word का लेआउट वही है और उसे बदला जा सकता है। स्वीकृति तक दोनों फ़ाइलों पर प्रीव्यू लिखा रहता है।",
+"Edit client and contacts": "क्लाइंट और संपर्क बदलें",
+"Edit contact": "संपर्क बदलें",
+"Edit details": "जानकारी बदलें",
+"Edit client": "क्लाइंट बदलें",
+"Edit vendor": "वेंडर बदलें",
+"Changes saved": "बदलाव सहेजे गए",
+"Only for your team.": "केवल आपकी टीम के लिए।",
+"Enter a name for every contact, or remove the empty one.": "हर संपर्क का नाम लिखें, या खाली वाला हटाएँ।"
 }

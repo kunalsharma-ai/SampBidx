@@ -83,15 +83,15 @@ export class CompaniesController {
     const existing = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string } });
     if (!existing) throw new NotFoundException("Not found");
     this.assertAccess(u, existing.type, "edit");
-    const b = parseChanges(companySchema.partial().extend({ contacts: z.array(contactSchema).max(100).optional() }), body);
+    const b = parseChanges(companySchema.partial().extend({ contacts: z.array(contactSchema).max(100).optional(), /** Contacts to delete. Without it every contact that is not in the list is deleted */ removedContactIds: z.array(z.string().uuid()).max(100).optional() }), body);
     if (b.type) this.assertAccess(u, b.type, "edit");
-    const { contacts, confirmDuplicate, ...data } = b;
+    const { contacts, confirmDuplicate, removedContactIds, ...data } = b;
     await this.prisma.$transaction(async (tx) => {
       await tx.company.update({ where: { id }, data: { ...data, logoUrl: data.logoUrl === "" ? null : data.logoUrl } });
       if (contacts) {
         if (contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");
         const keep = contacts.filter((c) => c.id).map((c) => c.id as string);
-        await tx.contact.deleteMany({ where: { companyId: id, id: { notIn: keep } } });
+        await tx.contact.deleteMany({ where: { companyId: id, id: removedContactIds ? { in: removedContactIds, notIn: keep } : { notIn: keep } } });
         for (const { id: cid, ...ct } of contacts) {
           const d = { ...ct, email: ct.email || null };
           if (cid) await tx.contact.updateMany({ where: { id: cid, companyId: id }, data: d });

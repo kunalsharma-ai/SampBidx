@@ -3702,5 +3702,13 @@
 "This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "Es el texto del propio cliente, por eso no se imprime. Escriba sus propias palabras para incluirlas en el PDF.",
 "Word": "Word",
 "Word has the same layout and can be edited.": "Word tiene el mismo diseño y se puede editar.",
-"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word tiene el mismo diseño y se puede editar. Hasta la aprobación, ambos archivos se marcan como vista previa."
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word tiene el mismo diseño y se puede editar. Hasta la aprobación, ambos archivos se marcan como vista previa.",
+"Edit client and contacts": "Editar cliente y contactos",
+"Edit contact": "Editar contacto",
+"Edit details": "Editar datos",
+"Edit client": "Editar cliente",
+"Edit vendor": "Editar proveedor",
+"Changes saved": "Cambios guardados",
+"Only for your team.": "Solo para su equipo.",
+"Enter a name for every contact, or remove the empty one.": "Escriba un nombre para cada contacto o elimine el vacío."
 }
