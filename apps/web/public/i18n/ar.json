@@ -3689,5 +3689,18 @@
 "You do not have access to PDF documents.": "ليس لديك صلاحية لملفات PDF.",
 "You do not have access to prices. A person with access to them goes on from here.": "ليس لديك صلاحية للأسعار. يتابع من هنا شخص لديه الصلاحية.",
 "Optional. Click here, and countries, sample, audience, deadline and more are filled in by themselves.": "اختياري. انقر هنا لتُملأ الدول والعينة والجمهور والموعد وغيرها تلقائياً.",
-"No sample yet:": "لا توجد عينة بعد:"
+"No sample yet:": "لا توجد عينة بعد:",
+"All standard clauses": "جميع البنود القياسية",
+"Choose the terms and conditions": "اختيار الشروط والأحكام",
+"More details for the PDF (optional)": "تفاصيل إضافية لملف PDF (اختياري)",
+"Only for your team, never in the PDF.": "لفريقك فقط، ولا يظهر أبدًا في ملف PDF.",
+"Printed in the PDF.": "يُطبع في ملف PDF.",
+"Service from step 1:": "الخدمة من الخطوة 1:",
+"Service or audience differs by country": "تختلف الخدمة أو الجمهور حسب البلد",
+"The file could not be made": "تعذر إنشاء الملف",
+"These are standard clauses, because your organisation has not approved its own yet.": "هذه بنود قياسية لأن مؤسستك لم تعتمد بنودها الخاصة بعد.",
+"This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "هذا نص العميل نفسه، لذلك لا يُطبع. اكتب بكلماتك ليظهر في ملف PDF.",
+"Word": "Word",
+"Word has the same layout and can be edited.": "ملف Word له التخطيط نفسه ويمكن تعديله.",
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "ملف Word له التخطيط نفسه ويمكن تعديله. حتى الاعتماد يُوسم الملفان بأنهما معاينة."
 }

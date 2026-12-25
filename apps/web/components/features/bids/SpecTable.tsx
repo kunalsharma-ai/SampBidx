@@ -91,11 +91,11 @@ export function useCardPrices(rows: Spec[], o: { clientId: string | null; curren
 }
 const n = (v: number) => v.toLocaleString("en-US");
 
-export function SpecTable({ rows, setRows, category, group, service, copy, editable, clientId, currency, prices, own, setOwn, defaults = {} }: { rows: Spec[]; setRows: (r: Spec[]) => void; /** Study type of these rows */ category: BidPart; /** Target group the rows belong to */ group: string; /** Service of new rows */ service: string; copy?: ReactNode; editable: boolean; clientId: string | null; currency: string; prices: ReturnType<typeof useCardPrices>; own?: OwnPrices; setOwn?: (v: OwnPrices) => void; defaults?: Record<string, unknown> }) {
+export function SpecTable({ rows, setRows, category, group, service, copy, editable, clientId, currency, prices, own, setOwn, defaults = {}, once }: { /** Service and audience are the same for all countries and stand above the list */ once?: boolean; rows: Spec[]; setRows: (r: Spec[]) => void; /** Study type of these rows */ category: BidPart; /** Target group the rows belong to */ group: string; /** Service of new rows */ service: string; copy?: ReactNode; editable: boolean; clientId: string | null; currency: string; prices: ReturnType<typeof useCardPrices>; own?: OwnPrices; setOwn?: (v: OwnPrices) => void; defaults?: Record<string, unknown> }) {
   const toast = useToast(); const [undo, setUndo] = useState<Spec[] | null>(null); const [total, setTotal] = useState("");
   const { data: seg } = useApi<{ label: string }[]>(`/bid-form/segments${clientId ? `?clientId=${clientId}` : ""}`);
   const segments = useMemo(() => (seg ?? []).map((s) => s.label), [seg]);
-  const spec = columns(rows, category, service); const cols = [...spec, ...(rows.some((r) => str(r.values.cpi) !== "") ? [{ k: "cpi", label: "Own CPI", w: "min-w-20", kind: "num" as const }] : [])];
+  const spec = columns(rows, category, service).filter((c) => !once || !["methodology", "audience"].includes(c.k)); const cols = [...spec, ...(rows.some((r) => str(r.values.cpi) !== "") ? [{ k: "cpi", label: "Own CPI", w: "min-w-20", kind: "num" as const }] : [])];
   const formats = [...new Set((rows.length ? rows : [{ values: { methodology: service } }]).map((r) => formatFor(r.values.methodology, category)))]; const one = new Set(formats.map((x) => x.unit[0])).size === 1; const x0 = formats[0];
   const PRICE: Col = { ...PRICE_COL, label: !one ? "Price per unit" : x0.card ? "Price (CPI)" : x0.price };
   // The results stand next to the figures they follow from.

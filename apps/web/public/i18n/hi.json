@@ -3689,5 +3689,18 @@
 "You do not have access to PDF documents.": "आपके पास PDF देखने का अधिकार नहीं है।",
 "You do not have access to prices. A person with access to them goes on from here.": "आपके पास कीमत देखने का अधिकार नहीं है। यहाँ से आगे वह व्यक्ति करेगा जिसके पास यह अधिकार है।",
 "Optional. Click here, and countries, sample, audience, deadline and more are filled in by themselves.": "वैकल्पिक। यहाँ क्लिक करें, तो देश, सैंपल, ऑडियंस, अंतिम तारीख आदि अपने आप भर जाते हैं।",
-"No sample yet:": "अभी सैंपल नहीं भरा:"
+"No sample yet:": "अभी सैंपल नहीं भरा:",
+"All standard clauses": "सभी मानक शर्तें",
+"Choose the terms and conditions": "नियम और शर्तें चुनें",
+"More details for the PDF (optional)": "PDF के लिए और जानकारी (वैकल्पिक)",
+"Only for your team, never in the PDF.": "केवल आपकी टीम के लिए, PDF में कभी नहीं।",
+"Printed in the PDF.": "PDF में छपता है।",
+"Service from step 1:": "चरण 1 से सेवा:",
+"Service or audience differs by country": "सेवा या ऑडियंस हर देश में अलग है",
+"The file could not be made": "फ़ाइल नहीं बन सकी",
+"These are standard clauses, because your organisation has not approved its own yet.": "ये मानक शर्तें हैं, क्योंकि आपके संगठन ने अभी अपनी शर्तें स्वीकृत नहीं की हैं।",
+"This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "यह क्लाइंट का अपना टेक्स्ट है, इसलिए यह नहीं छपता। PDF में लाने के लिए अपने शब्दों में लिखें।",
+"Word": "Word",
+"Word has the same layout and can be edited.": "Word का लेआउट वही है और उसे बदला जा सकता है।",
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word का लेआउट वही है और उसे बदला जा सकता है। स्वीकृति तक दोनों फ़ाइलों पर प्रीव्यू लिखा रहता है।"
 }

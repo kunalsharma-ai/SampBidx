@@ -1,13 +1,13 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
-import { countryByCode, formatWording, calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
+import { countryByCode, formatWording, STANDARD_TERM, calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { FilesService } from "../files/files.service";
 import { FxService } from "../fx/fx";
-import { bidTerms } from "../documents/terms";
+import { bidTerms, statesPayment } from "../documents/terms";
 import { WorkflowService } from "../workflows/workflows";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
@@ -167,12 +167,12 @@ export class CommercialController {
   async quotation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const b = await this.bid(u, id);
     const spec = b.masterSpec as Record<string, unknown>;
-    const [clauses, versions, events] = await Promise.all([bidTerms(this.prisma, b.tenantId, b.category, b.clientId), this.prisma.quoteVersion.findMany({ where: { bidId: id }, orderBy: { number: "desc" } }), this.prisma.approvalEvent.findMany({ where: { bidId: id }, orderBy: { at: "desc" }, take: 200 })]);
+    const [clauses, versions, events] = await Promise.all([bidTerms(this.prisma, b.tenantId, b.category, b.clientId, { ownPayment: statesPayment(b) }), this.prisma.quoteVersion.findMany({ where: { bidId: id }, orderBy: { number: "desc" } }), this.prisma.approvalEvent.findMany({ where: { bidId: id }, orderBy: { at: "desc" }, take: 200 })]);
     const names = await this.names([...versions.map((v) => v.createdById), ...events.map((e) => e.byId)]);
     const sell = can(u, "view_selling");
     const picked = (b.quoteDetails as { termIds?: string[] }).termIds;
     return {
-      terms: { automatic: !picked, items: clauses.map((c) => ({ id: c.id, title: c.title, body: c.body, mandatory: c.mandatory, forClient: !!c.clientId, on: c.mandatory || !picked || picked.includes(c.id) })) },
+      terms: { automatic: !picked, standard: clauses.some((c) => c.standard), items: clauses.map((c) => ({ id: c.id, title: c.title, body: c.body, mandatory: c.mandatory, forClient: !!c.clientId, on: c.mandatory || !picked || (!c.standard && picked.length > 0 && picked.every((x) => STANDARD_TERM.test(x))) || picked.includes(c.id) })) },
       details: b.quoteDetails, defaults: { coverage: b.countries.map((c) => c.country).join(", "), methodology: spec.methodology ?? "" }, wording: formatWording(b.countries.map((c) => ({ name: countryByCode(c.country)?.name ?? c.country, values: c.values as Record<string, unknown> })), b.category), sampleSize: spec.sampleSize ?? null, currency: b.currency, validUntil: b.validUntil, status: b.status,
       editable: can(u, "bids", "edit") && ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised", "approval_pending", "approved"].includes(b.status) && (await this.own.mayWrite(u, { rfqId: b.rfqId, ownerId: b.ownerId })),
       versions: versions.map((v) => ({ id: v.id, number: v.number, revision: v.revision, event: v.event, currency: v.currency, grandTotal: sell ? v.grandTotal?.toString() ?? null : null, details: v.details, by: v.createdById ? names.get(v.createdById) ?? null : "Approval policy", at: v.createdAt, lines: sell ? ((v.result as unknown as QuoteResult).lines ?? []).map((l) => ({ label: l.label, country: l.country, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.lineTotal })) : [] })),
@@ -183,7 +183,7 @@ export class CommercialController {
   @Put("bids/:id/quotation")
   async saveQuotation(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const s = z.string().trim().max(10_000).optional();
-    const b = parse(z.object({ scope: s, methodology: s, coverage: s, timeline: s, paymentTerms: s, conditions: s, notes: s, termIds: z.array(z.string().uuid()).max(500).nullable().optional(), confirmCancelApproval: z.boolean().default(false) }), body);
+    const b = parse(z.object({ scope: s, methodology: s, coverage: s, timeline: s, paymentTerms: s, conditions: s, notes: s, termIds: z.array(z.string().uuid().or(z.string().regex(STANDARD_TERM))).max(500).nullable().optional(), confirmCancelApproval: z.boolean().default(false) }), body);
     const { confirmCancelApproval, ...fields } = b;
     const bid = await this.bid(u, id);
     if (!["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised", "approval_pending", "approved"].includes(bid.status)) throw new ConflictException("This quotation has been sent or decided. Create a revision to change it.");

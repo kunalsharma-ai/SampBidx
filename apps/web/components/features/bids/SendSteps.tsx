@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download, ExternalLink, Plus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download, ExternalLink, FileText, Plus } from "lucide-react";
 import { BID_STATUS_LABELS, type BidStatus } from "@sampbidx/core";
 import { Button, Field, Select, Skeleton, StatusBadge, Textarea, errorText } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -13,6 +13,7 @@ import { useLibrary } from "../Templates";
 import { DesignGallery } from "../quote/DesignGallery";
 import { LockBanner, useAct, useLock, useQuery } from "../ops/bits";
 import { RequestDetails, type RequestRow, type RequestSpace } from "../ops/RfqDetail";
+import { TermsChoice, type QuoteTerms } from "../ops/Commercial";
 import { PricingPanel } from "./Pricing";
 import { PdfView } from "./PdfView";
 import { STEPS, StepBar, Steps, openStep, stepIndex, type Bar, type StepKey } from "./Steps";
@@ -62,7 +63,7 @@ const NoPrices = () => <div className="card p-6 text-sm">You do not have access 
 /** The quotation exactly as the client gets it. "Next" confirms it: that is the approval, or the request for one. */
 function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: boolean; theme: string | null; setTheme: (v: string) => void; reload: () => Promise<void>; go: (k: StepKey) => void }) {
   const { data: me } = useMe(); const { data: lib } = useLibrary(); const { act, busy } = useAct(); const [ack, setAck] = useState(false);
-  const { data: d, mutate } = useApi<{ details: Record<string, string>; editable: boolean }>(`/ops/bids/${bid.id}/quotation`); const [notes, setNotes] = useState<string | null>(null);
+  const { data: d, mutate } = useApi<{ details: Record<string, string>; editable: boolean; terms: QuoteTerms }>(`/ops/bids/${bid.id}/quotation`); const [notes, setNotes] = useState<string | null>(null);
   const saved = d?.details.notes ?? ""; const text = notes ?? saved;
   const design = theme ?? lib?.defaultPdfTheme ?? "";
   const pending = bid.approvals.find((a) => a.status === "PENDING"); const waiting = bid.status === "approval_pending"; const approved = bid.status === "approved";
@@ -81,6 +82,12 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
     if (status === "approval_pending" && decides) status = (await post<{ status: string }>(`/bids/${bid.id}/approve`, { acknowledgeWarnings: ack })).status;
     await reload(); if (status === "approved") go("email");
   });
+  const chooseTerms = (termIds: string[] | null) => act("terms", async () => { await put(`/ops/bids/${bid.id}/quotation`, { termIds, confirmCancelApproval: true }); await mutate(); await reload(); });
+  const download = (format: "pdf" | "docx") => act(format, async () => {
+    if (rewrite) await store();
+    const res = await fetch(`/api/bids/${bid.id}/documents/download?format=${format}&theme=${design}`, { credentials: "same-origin" }); if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? "The file could not be made");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `${bid.ref}.${format}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  });
   const stuck = waiting && !decides; const needsAck = !approved && decides && exceptions.length > 0;
   return (
     <>
@@ -89,8 +96,10 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
         <aside className="order-1 h-fit space-y-4 lg:order-2">
           {stuck && <div role="status" className="card flex gap-3 border-(--accent)! p-5 text-sm"><Clock className="size-5 shrink-0 text-(--accent)" /><div><b>Waiting for approval</b><p className="mt-1 muted">{pending?.level === "SUPER" ? "A Super Admin has to approve this quotation. You can send it as soon as that is done." : "Another person has to approve this quotation. You can send it as soon as that is done."}</p></div></div>}
           <section className="card space-y-4 p-5"><div><h2 className="font-bold">This is what the client gets</h2><p className="text-xs muted">Scroll through the pages. Go back to change countries or prices.</p></div>
+            {lib && canUse(me, "pdf_documents") && <div><div className="mb-1.5 text-[0.8rem] font-semibold">Download</div><div className="grid grid-cols-2 gap-2"><Button variant="outline" icon={<Download className="size-4" />} loading={busy === "pdf"} onClick={() => download("pdf")}>PDF</Button><Button variant="outline" icon={<FileText className="size-4" />} loading={busy === "docx"} onClick={() => download("docx")}>Word</Button></div><p className="mt-1.5 text-xs muted">{approved ? "Word has the same layout and can be edited." : "Word has the same layout and can be edited. Until the approval both files are marked as a preview."}</p></div>}
             <details><summary className="cursor-pointer select-none text-sm font-semibold">Change the design</summary><div className="mt-3"><DesignGallery small value={design} onChange={setTheme} /></div></details>
-            <Field label="Remarks for the client" hint="Optional. Printed in the PDF."><Textarea rows={3} disabled={!rewrite} value={text} onChange={(e) => setNotes(e.target.value)} onBlur={() => void act("notes", store)} /></Field></section>
+            <Field label="Remarks for the client" hint="Optional. Printed in the PDF."><Textarea rows={3} disabled={!rewrite} value={text} onChange={(e) => setNotes(e.target.value)} onBlur={() => void act("notes", store)} /></Field>
+            {d && <details><summary className="cursor-pointer select-none text-sm font-semibold">Choose the terms and conditions</summary><div className="mt-3"><TermsChoice terms={d.terms} value={undefined} onChange={chooseTerms} edit={rewrite && busy !== "terms"} /></div></details>}</section>
           {!approved && exceptions.length > 0 && <section className="card space-y-3 p-5 text-sm">{exceptions.map((x, i) => <p key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--warn)" />{x.message}</p>)}{decides && <label className="flex items-start gap-2 font-semibold"><input type="checkbox" className="mt-1" checked={ack} onChange={(e) => setAck(e.target.checked)} />I have seen this and want to go on</label>}</section>}
         </aside>
       </div>

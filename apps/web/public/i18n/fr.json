@@ -3689,5 +3689,18 @@
 "You do not have access to PDF documents.": "Vous n'avez pas accès aux documents PDF.",
 "You do not have access to prices. A person with access to them goes on from here.": "Vous n'avez pas accès aux prix. Une personne autorisée prend la suite.",
 "Optional. Click here, and countries, sample, audience, deadline and more are filled in by themselves.": "Facultatif. Cliquez ici : pays, échantillon, cible, échéance et plus sont remplis automatiquement.",
-"No sample yet:": "Pas encore d'échantillon :"
+"No sample yet:": "Pas encore d'échantillon :",
+"All standard clauses": "Toutes les clauses standard",
+"Choose the terms and conditions": "Choisir les conditions générales",
+"More details for the PDF (optional)": "Plus de détails pour le PDF (facultatif)",
+"Only for your team, never in the PDF.": "Réservé à votre équipe, jamais dans le PDF.",
+"Printed in the PDF.": "Imprimé dans le PDF.",
+"Service from step 1:": "Service de l'étape 1 :",
+"Service or audience differs by country": "Le service ou la cible varie selon le pays",
+"The file could not be made": "Le fichier n'a pas pu être créé",
+"These are standard clauses, because your organisation has not approved its own yet.": "Ce sont des clauses standard, car votre organisation n'a pas encore approuvé les siennes.",
+"This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "C'est le texte du client, il n'est donc pas imprimé. Écrivez vos propres mots pour les avoir dans le PDF.",
+"Word": "Word",
+"Word has the same layout and can be edited.": "Word a la même mise en page et peut être modifié.",
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word a la même mise en page et peut être modifié. Jusqu'à l'approbation, les deux fichiers portent la mention aperçu."
 }

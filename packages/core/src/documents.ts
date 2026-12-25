@@ -41,6 +41,8 @@ export interface QuoteSnapshot {
   countries: SnapshotCountry[];
   quote: { currency: string; lines: QuoteLineView[]; subtotal: string; discountTotal: string; minimumChargeAdjustment: string; countryTopUps?: { country: string; amount: string }[]; charges: { label: string; amount: string }[]; taxes: { label: string; rate: string; amount: string }[]; taxTotal: string; grandTotal: string; advance?: { percent: string | null; amount: string; balance: string } | null };
   terms?: { title: string; body: string }[];
+  /** What the bid says about the project as a whole, for example the industry and the fieldwork timeline */
+  facts?: [string, string][];
 }
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
@@ -89,7 +91,7 @@ function tidy(head: string[], rows: string[][], numeric: number[]): QuoteTable {
   return { head: keep.map((i) => head[i]), rows: rows.map((r) => keep.map((i) => r[i])), numeric: keep.flatMap((i, at) => (numeric.includes(i) ? [at] : [])) };
 }
 const without = (t: QuoteTable, names: string[]): QuoteTable => { const keep = t.head.map((_, i) => i).filter((i) => !names.includes(t.head[i])); return { head: keep.map((i) => t.head[i]), rows: t.rows.map((r) => keep.map((i) => r[i])), numeric: keep.flatMap((i, at) => (t.numeric.includes(i) ? [at] : [])) }; };
-export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; /** What each country gets, apart from the figures in the price tables */ details: QuoteTable | null; summary: [string, string][]; /** The grand total in English words */ totalInWords: string }
+export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; /** What each country gets, apart from the figures in the price tables */ details: QuoteTable | null; /** Further columns, when they do not all fit beside each other */ moreDetails: QuoteTable | null; summary: [string, string][]; /** The grand total in English words */ totalInWords: string }
 /** Columns that already stand in a price table. */
 const PRICED = ["sampleSize", "sessions", "perSession", "loi", "ir", "duration", "days", "recruitment", "incentive", "methodology"];
 const written = (v: unknown) => (Array.isArray(v) ? v.join(", ") : num(v));
@@ -122,7 +124,7 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const qualitative = talks && talks.head.length > 8 ? without(talks, ["Recruitment", "Incentive"]) : talks;
   const restLines = s.category === "other" ? s.quote.lines : other;
   const otherT = restLines.length ? tidy(["Item", "Quantity", "Unit", `Unit price (${cur})`, `Total (${cur})`], restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), s.category === "other" && l.country ? knownFormat(lineValues(spec.get(l.country)?.values ?? {}, l.group, s.category).methodology)?.unit[Number(l.quantity) === 1 ? 0 : 1] ?? "—" : "—", price(l), new Decimal(l.lineTotal).toFixed(2)]), [1, 3, 4]) : null;
-  const details = specTable(s, { quantitative, qualitative });
+  const [details, moreDetails] = specTables(s, { quantitative, qualitative });
   const summary: [string, string][] = [["Subtotal", money(s.quote.subtotal, cur)]];
   if (nonZero(s.quote.discountTotal)) summary.push(["Discount", `- ${money(s.quote.discountTotal, cur)}`]);
   if (s.quote.countryTopUps) for (const c of s.quote.countryTopUps) summary.push([`Project minimum fee: ${spec.get(c.country)?.countryName ?? c.country}`, money(c.amount, cur)]);
@@ -131,11 +133,12 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   for (const t of s.quote.taxes) summary.push([`${t.label} (${t.rate}%)`, money(t.amount, cur)]);
   summary.push(["Grand total", money(s.quote.grandTotal, cur)]);
   if (s.quote.advance) summary.push([s.quote.advance.percent ? `Advance payment (${s.quote.advance.percent}%)` : "Advance payment", money(s.quote.advance.amount, cur)], ["Balance due", money(s.quote.advance.balance, cur)]);
-  return { quantitative, qualitative, other: otherT, details, summary, totalInWords: amountInWords(s.quote.grandTotal, cur) };
+  return { quantitative, qualitative, other: otherT, details, moreDetails, summary, totalInWords: amountInWords(s.quote.grandTotal, cur) };
 }
 
+const SPEC_COLUMNS = 8;
 /** The other specifications of every country, in the order and with the names of the bid form. */
-function specTable(s: QuoteSnapshot, t: { quantitative: QuoteTable | null; qualitative: QuoteTable | null }): QuoteTable | null {
+function specTables(s: QuoteSnapshot, t: { quantitative: QuoteTable | null; qualitative: QuoteTable | null }): [QuoteTable | null, QuoteTable | null] {
   const own = new Map(FORMAT_FIELDS.map((f) => [f.k, f.label])); const LABEL: Record<string, string> = { sampleSize: "Sample", ir: "IR %", targetAudience: "Target audience" };
   const parts = s.countries.flatMap((c) => specParts(c.country, c.values, s.category).map((p) => ({ ...p, name: c.countryName ?? c.country })));
   const named = parts.some((p) => p.values.groupName);
@@ -149,8 +152,9 @@ function specTable(s: QuoteSnapshot, t: { quantitative: QuoteTable | null; quali
   const cell = (p: (typeof parts)[number], k: string) => (skip(p, k) ? "—" : written(p.values[k]));
   const all = [...new Set(parts.flatMap((p) => Object.keys(p.values)))].filter((k) => parts.some((p) => cell(p, k) !== "—"));
   const at = (k: string) => { if (k === "industry") return -1; const i = FORMAT_FIELDS.findIndex((f) => f.k === k); return i < 0 ? 99 : i; };
-  const keys = all.sort((a, b) => at(a) - at(b)).slice(0, 8); if (!keys.length) return null;
-  return { head: ["Country", ...(named ? ["Target group"] : []), ...keys.map((k) => LABEL[k] ?? own.get(k) ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], rows: parts.map((p) => [p.name, ...(named ? [num(p.values.groupName)] : []), ...keys.map((k) => cell(p, k))]).filter((r) => r.slice(named ? 2 : 1).some((c) => c !== "—")), numeric: [] };
+  const keys = all.sort((a, b) => at(a) - at(b));
+  const part = (keys: string[]): QuoteTable | null => (!keys.length ? null : { head: ["Country", ...(named ? ["Target group"] : []), ...keys.map((k) => LABEL[k] ?? own.get(k) ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], rows: parts.map((p) => [p.name, ...(named ? [num(p.values.groupName)] : []), ...keys.map((k) => cell(p, k))]).filter((r) => r.slice(named ? 2 : 1).some((c) => c !== "—")), numeric: [] });
+  return [part(keys.slice(0, SPEC_COLUMNS)), part(keys.slice(SPEC_COLUMNS))];
 }
 
 export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quantitative" | "qualitative" | "other" = "all") {
@@ -160,7 +164,7 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
   if ((which === "all" || which === "qualitative") && qt.qualitative) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Qualitative</div>${table(qt.qualitative.head, qt.qualitative.rows, t, qt.qualitative.numeric)}`);
   if ((which === "all" || which === "other") && qt.other) parts.push(`${qt.quantitative || qt.qualitative ? `<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Other items</div>` : ""}${table(qt.other.head, qt.other.rows, t, qt.other.numeric)}`);
   // Groups, interviews and the like are described by more than their figures, so a mail lists the other details as well.
-  if (which === "all" && qt.details && (qt.qualitative || s.category === "other")) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Specifications</div>${table(qt.details.head, qt.details.rows, t)}`);
+  if (which === "all" && qt.details && (qt.qualitative || s.category === "other")) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Specifications</div>${[qt.details, qt.moreDetails].map((x) => (x ? table(x.head, x.rows, t) : "")).join("")}`);
   if (which === "all") {
     const strong = t.primary.toUpperCase() === "#FFFFFF" ? "#0F172A" : t.primary;
     const row = ([k, v]: [string, string]) => { const g = k === "Grand total"; const c = `padding:${g ? "9px 12px" : "5px 12px"};${g ? `background:${strong};color:#FFFFFF;font-weight:700;font-size:15px` : "border-bottom:1px solid #E5E7EB"}`; return `<tr><td style="${c}">${esc(k)}</td><td style="${c};text-align:right;white-space:nowrap">${esc(v)}</td></tr>${g && qt.totalInWords ? `<tr><td colspan="2" style="padding:7px 12px;border-bottom:1px solid #E5E7EB;font-size:12px;font-style:italic;color:${t.text}">${esc(qt.totalInWords)}</td></tr>` : ""}`; };
@@ -172,7 +176,7 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
 export function quoteTablesText(s: QuoteSnapshot) {
   const qt = quoteTables(s);
   const block = (title: string, x: { head: string[]; rows: string[][] } | null) => (x ? `${title}\n${x.head.join(" | ")}\n${x.rows.map((r) => r.join(" | ")).join("\n")}\n` : "");
-  return [block("Quantitative", qt.quantitative), block("Qualitative", qt.qualitative), block("Items", qt.other), block("Specifications", qt.qualitative || s.category === "other" ? qt.details : null), qt.summary.map(([k, v]) => `${k}: ${v}${k === "Grand total" && qt.totalInWords ? `\nAmount in words: ${qt.totalInWords}` : ""}`).join("\n")].filter(Boolean).join("\n");
+  return [block("Quantitative", qt.quantitative), block("Qualitative", qt.qualitative), block("Items", qt.other), block("Specifications", qt.qualitative || s.category === "other" ? qt.details : null), block("Further specifications", qt.qualitative || s.category === "other" ? qt.moreDetails : null), qt.summary.map(([k, v]) => `${k}: ${v}${k === "Grand total" && qt.totalInWords ? `\nAmount in words: ${qt.totalInWords}` : ""}`).join("\n")].filter(Boolean).join("\n");
 }
 
 // ------------------------------------------------------------------ placeholders and rendering
@@ -437,10 +441,26 @@ export const TERMS_LIBRARY: TermsSeed[] = [
   { category: "product", title: "Delivery and warranty", body: "Products are delivered within the agreed lead time. Manufacturing defects are covered for 12 months from delivery." },
   { category: "service", title: "Service levels", body: "Service levels and response times are as stated in the statement of work." },
   { category: "service", title: "Payment", body: "Service fees are invoiced monthly in advance and payable within 15 days.", topics: { payment_days: "15" } },
+  { category: "service", title: "Changes to the scope", body: "The price covers the scope stated in the quotation. Work beyond it is quoted separately and starts after written approval." },
+  { category: "service", title: "Confidentiality", body: "Material received from the client is used only for this project and is not shared with third parties without consent." },
   { category: "vendor", title: "Vendor quality", body: "The vendor guarantees that all completes meet the agreed quality standards and accepts replacement of rejected completes." },
   { category: "vendor", title: "Vendor confidentiality", body: "The vendor shall not contact or identify the end client and shall keep all study materials confidential.", mandatory: true },
   { category: "procurement", title: "Purchase order", body: "Work starts only on a signed purchase order. Invoices must quote the PO number." },
 ];
+export const STANDARD_TERM = /^std:[a-z]+:[a-z0-9-]+$/;
+/**
+ * Clauses for organisations that have not approved any of their own, so that no quotation goes out without terms.
+ * A payment clause is left out when the bid states its own payment terms.
+ */
+export function standardTerms(bidCategory: string, ownPayment = false) {
+  const mixed = bidCategory === "mixed";
+  const list = TERMS_LIBRARY.filter((t) => (bidCategory === "other" ? t.category === "service" && t.title !== "Payment" : termsCategoriesFor(bidCategory).includes(t.category)) && !(ownPayment && t.title === "Payment"));
+  return list.map((t) => ({
+    id: `std:${t.category}:${t.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, category: t.category as string, body: t.body, topics: t.topics ?? {},
+    // Both parts of a mixed study have a clause with this name, and they say different things.
+    title: mixed && list.filter((x) => x.title === t.title).length > 1 ? `${t.title} (${t.category} part)` : t.title,
+  }));
+}
 /** Combines terms for a bid and flags conflicting values on the same topic (for example different payment days). */
 export function combineTerms(items: { id: string; title: string; category: string; topics?: Record<string, string> | null }[]) {
   const seen = new Map<string, { value: string; id: string; title: string }>();

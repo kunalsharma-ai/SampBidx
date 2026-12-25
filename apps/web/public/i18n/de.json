@@ -3689,5 +3689,18 @@
 "You do not have access to PDF documents.": "Sie haben keinen Zugriff auf PDF-Dokumente.",
 "You do not have access to prices. A person with access to them goes on from here.": "Sie haben keinen Zugriff auf Preise. Ab hier macht eine Person mit Zugriff weiter.",
 "Optional. Click here, and countries, sample, audience, deadline and more are filled in by themselves.": "Optional. Hier klicken, dann werden Länder, Stichprobe, Zielgruppe, Frist und mehr automatisch ausgefüllt.",
-"No sample yet:": "Noch keine Stichprobe:"
+"No sample yet:": "Noch keine Stichprobe:",
+"All standard clauses": "Alle Standardklauseln",
+"Choose the terms and conditions": "Bedingungen auswählen",
+"More details for the PDF (optional)": "Weitere Angaben für das PDF (optional)",
+"Only for your team, never in the PDF.": "Nur für Ihr Team, nie im PDF.",
+"Printed in the PDF.": "Wird im PDF gedruckt.",
+"Service from step 1:": "Leistung aus Schritt 1:",
+"Service or audience differs by country": "Leistung oder Zielgruppe ist je Land verschieden",
+"The file could not be made": "Die Datei konnte nicht erstellt werden",
+"These are standard clauses, because your organisation has not approved its own yet.": "Dies sind Standardklauseln, weil Ihre Organisation noch keine eigenen freigegeben hat.",
+"This is the client's own text, so it is not printed. Write your own words to have it in the PDF.": "Das ist der Text des Kunden, daher wird er nicht gedruckt. Schreiben Sie eigene Worte, damit sie im PDF stehen.",
+"Word": "Word",
+"Word has the same layout and can be edited.": "Word hat dasselbe Layout und kann bearbeitet werden.",
+"Word has the same layout and can be edited. Until the approval both files are marked as a preview.": "Word hat dasselbe Layout und kann bearbeitet werden. Bis zur Freigabe sind beide Dateien als Vorschau gekennzeichnet."
 }

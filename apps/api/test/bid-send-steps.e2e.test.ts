@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+import JSZip from "jszip";
+import { DocumentsService } from "../src/documents/documents.service";
 import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 
 /** The guided way to the client: price, PDF as it will look, confirmation, sent. */
 type A = ReturnType<typeof agent>;
 const prisma = new PrismaClient();
-let app: INestApplication; let sup: A; let admin: A; let clientId = "";
+let app: INestApplication; let sup: A; let admin: A; let clientId = ""; let docs: DocumentsService;
+const user = async () => (await docs.actingUser((await prisma.user.findFirstOrThrow({ where: { email: "rita@s.example" } })).id))!;
 const ok = <T = Record<string, never>>(r: { status: number; body: unknown }, status = 201) => { expect(r.status, JSON.stringify(r.body)).toBe(status); return r.body as T; };
 const pdf = (who: A, id: string, q = "") => who.get(`/bids/${id}/documents/preview${q}`).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
 const line = { id: "l-1", label: "Germany completes", component: "quantitative", country: "DE", quantity: "100", method: "manual", value: "12" };
@@ -15,7 +18,7 @@ const price = async (who: A, id: string) => ok(await who.put(`/bids/${id}/pricin
 
 beforeAll(async () => {
   await resetDb();
-  const r = await makeApp(); app = r.app;
+  const r = await makeApp(); app = r.app; docs = app.get(DocumentsService);
   const owner = await setupConsole(app, r.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   const feats = (await owner.get("/console/features")).body.filter((f: { implemented: boolean }) => f.implemented).map((f: { key: string }) => f.key);
   const plan = (await owner.post("/console/plans").send({ name: "All", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 20, storageGb: 5 }, features: feats })).body;
@@ -48,5 +51,37 @@ describe("from the price to the client", () => {
     const s = (await sup.get("/ops/settings")).body; ok(await sup.put("/ops/settings").send({ approval: { ...s.approval, superApprovesOwn: false } }), 200);
     const id = await make(sup); await price(sup, id); expect((await sup.get(`/bids/${id}`)).body.approvesOwn).toBe(false);
     ok(await sup.post(`/bids/${id}/submit`).send({})); expect((await sup.post(`/bids/${id}/approve`).send({ acknowledgeWarnings: true })).status).toBe(403);
+  });
+  it("prints what was entered once, keeps team matters out, and has terms from the start", async () => {
+    const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Filled study", clientId, category: "quantitative", currency: "USD", industry: "Food, Retail", specs: [{ country: "DE", values: { sampleSize: 100, methodology: "Online survey (CAWI)", audience: "Snack buyers" } }],
+      request: { source: "MANUAL", projectCategory: "Usage and attitude", budget: "98765", description: "Who buys snacks and why.", spec: { timeline: "3 weeks", targetCompletes: "50 heavy users", notes: "Data in SPSS." } } })).id;
+    await price(sup, id); const { snapshot: s, text } = await docs.snapshot(await user(), id, true);
+    expect(Object.fromEntries(s.facts!)).toEqual({ "Project category": "Usage and attitude", Industry: "Food, Retail", "Service / methodology": "Online survey (CAWI)", "Target audience": "Snack buyers", "Fieldwork timeline": "3 weeks", "Target completes per group": "50 heavy users" });
+    expect(text).toMatchObject({ description: "Who buys snacks and why.", requirements: "Data in SPSS." }); expect(text.scope).toContain("panels"); expect(JSON.stringify([s, text])).not.toContain("98765");
+    // Nobody approved a clause here, so the built-in ones are used and can be chosen like any other.
+    expect(s.terms!.map((t) => t.title)).toContain("Valid completes");
+    const q = (await sup.get(`/ops/bids/${id}/quotation`)).body.terms; expect(q).toMatchObject({ automatic: true, standard: true });
+    ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: [q.items[0].id] }), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toHaveLength(1);
+    // An approved clause of the organisation takes over, also where built-in ones had been chosen.
+    const c = ok<{ id: string }>(await sup.post("/terms").send({ category: "quantitative", title: "Our clause", body: "Our own words." })).id; ok(await sup.post(`/terms/${c}/approve`).send({}));
+    expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toEqual([{ title: "Our clause", body: "Our own words." }]);
+    await prisma.termsDoc.update({ where: { id: c }, data: { archivedAt: new Date() } });
+  });
+  it("does not print the client's own e-mail as the description", async () => {
+    const mail = "Hello, please quote 100 completes in Germany.\nMy boss must not know the price yet."; const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Pasted study", clientId, category: "quantitative", currency: "USD", specs: [{ country: "DE", values: { sampleSize: 100 } }], request: { source: "PASTE", sourceText: mail, description: mail.replace("\n", " ") } })).id;
+    await price(sup, id); expect((await docs.snapshot(await user(), id, true)).text.description).toBe("");
+  });
+  it("offers the preview as PDF and as Word, and a new PDF when the texts change", async () => {
+    const id = await make(admin); await price(admin, id); const get = (q: string) => sup.get(`/bids/${id}/documents/download?${q}`).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
+    const w = await get("format=docx&theme=ocean"); expect(w.status).toBe(200); expect(w.headers["content-disposition"]).toMatch(/^attachment; filename="BID-.* preview\.docx"$/);
+    const zip = await JSZip.loadAsync(w.body as Buffer); const text = async (f: string) => (await zip.file(f)!.async("string")).replace(/<[^>]+>/g, " ");
+    expect(await text("word/document.xml")).toMatch(/Terms and conditions/); expect(await text("word/document.xml")).toContain("1,200.00"); expect(await text("word/footer1.xml")).toContain("Preview");
+    expect((await get("format=pdf")).headers["content-disposition"]).toContain("preview.pdf"); expect(await prisma.quoteDocument.count({ where: { bidId: id } })).toBe(0); expect((await get("format=exe")).status).toBe(400);
+    ok(await admin.post(`/bids/${id}/submit`).send({})); ok(await sup.post(`/bids/${id}/approve`).send({ acknowledgeWarnings: true }));
+    const count = () => prisma.quoteDocument.count({ where: { bidId: id } });
+    expect((await get("format=pdf")).headers["content-disposition"]).not.toContain("preview"); await get("format=pdf"); expect(await count()).toBe(1);
+    const b = await prisma.bid.findUniqueOrThrow({ where: { id } }); await prisma.rfq.update({ where: { id: b.rfqId! }, data: { description: "Added later." } });
+    await get("format=pdf"); expect(await count()).toBe(2);
+    const done = await JSZip.loadAsync((await get("format=docx")).body as Buffer); expect(await done.file("word/footer1.xml")!.async("string")).not.toContain("Preview");
   });
 });

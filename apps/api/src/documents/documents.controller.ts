@@ -340,9 +340,9 @@ export class TermsController {
 
   @Get("for-bid/:bidId")
   async forBid(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string) {
-    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true, category: true, clientId: true } });
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true, tenantId: true, category: true, clientId: true, quoteDetails: true, pricingResult: true } });
     if (!bid) throw new NotFoundException("Bid not found");
-    const items = await this.docs.applicableTerms(this.tid(u), bid.category, bid.clientId);
+    const items = await this.docs.applicableTerms(bid.tenantId, bid);
     return { categories: termsCategoriesFor(bid.category), items, ...combineTerms(items.map((i) => ({ ...i, topics: i.topics as Record<string, string> }))) };
   }
 }
@@ -380,6 +380,17 @@ export class MailerController {
     const pdf = await this.docs.previewPdf(u, id, theme?.slice(0, 40) || undefined);
     res.setHeader("Content-Type", "application/pdf"); res.setHeader("Content-Disposition", "inline; filename=preview.pdf"); res.setHeader("Cache-Control", "no-store");
     res.end(pdf);
+  }
+
+  /** The quotation as a PDF or Word file, straight from the preview. */
+  @RequireFeature("pdf_documents", "view")
+  @Get("bids/:id/documents/download")
+  async download(@CurrentUser() u: AuthUser, @Param("id") id: string, @Query() query: Record<string, string>, @Res() res: Response) {
+    if (!can(u, "view_selling")) throw new ForbiddenException("Quotation documents need access to selling prices");
+    const q = parse(z.object({ format: z.enum(["pdf", "docx"]).default("pdf"), theme: z.string().max(40).optional() }), query);
+    const f = await this.docs.download(u, id, q.format, q.theme || undefined);
+    res.setHeader("Content-Type", q.format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); res.setHeader("Content-Disposition", `attachment; filename="${f.name.replace(/[^\w .-]/g, "_")}"`); res.setHeader("Cache-Control", "no-store");
+    res.end(f.data);
   }
 
   @RequireFeature("mailer", "view")

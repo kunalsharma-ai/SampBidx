@@ -1549,6 +1549,8 @@ model QuoteDocument {
   layout       String
   version      Int
   snapshotHash String
+  /// Fingerprint of the texts and terms in it. Null for documents from before it was kept
+  contentHash  String?
   attachmentId String
   sections     String[]
   createdById  String

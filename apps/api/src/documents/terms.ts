@@ -1,15 +1,24 @@
-import { termsCategoriesFor } from "@sampbidx/core";
+import { STANDARD_TERM, standardTerms, termsCategoriesFor } from "@sampbidx/core";
 import type { PrismaService } from "../common/prisma.service";
 
+export interface BidTerm { id: string; title: string; body: string; category: string; mandatory: boolean; clientId: string | null; topics: unknown; /** One of the built-in clauses, used until the organisation approves its own */ standard: boolean }
+
+/** True when the bid says itself how it is paid, so that a general payment clause would contradict it. */
+export const statesPayment = (bid: { quoteDetails: unknown; pricingResult: unknown }) => !!(bid.quoteDetails as { paymentTerms?: string } | null)?.paymentTerms?.trim() || !!(bid.pricingResult as { advance?: unknown } | null)?.advance;
+
 /**
- * The approved, current clauses that fit a bid. `chosen` holds the clauses picked on the bid:
- * without it every clause applies, and mandatory clauses always stay.
+ * The clauses that fit a bid: the approved, current ones of the organisation, or the built-in ones while it has none.
+ * `chosen` holds the clauses picked on the bid: without it every clause applies, and mandatory clauses always stay.
  */
-export async function bidTerms(prisma: PrismaService, tenantId: string, category: string, clientId: string | null, chosen?: string[]) {
+export async function bidTerms(prisma: PrismaService, tenantId: string, category: string, clientId: string | null, o: { chosen?: string[]; ownPayment?: boolean } = {}): Promise<BidTerm[]> {
   const now = new Date();
   const rows = await prisma.termsDoc.findMany({ where: { tenantId, status: "APPROVED", archivedAt: null, category: { in: [...termsCategoriesFor(category), ...(clientId ? ["client"] : [])] }, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: now } }], AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }] }] }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }] });
   // Client-specific clauses replace a general clause with the same title
   const client = rows.filter((r) => r.clientId === clientId && clientId);
   const general = rows.filter((r) => !r.clientId && !client.some((c) => c.title.toLowerCase() === r.title.toLowerCase()));
-  return [...general, ...client].filter((r) => !chosen || r.mandatory || chosen.includes(r.id));
+  const own = [...general, ...client].map((r) => ({ id: r.id, title: r.title, body: r.body, category: r.category, mandatory: r.mandatory, clientId: r.clientId, topics: r.topics, standard: false }));
+  const all = own.length ? own : standardTerms(category, o.ownPayment).map((t) => ({ ...t, mandatory: false, clientId: null, standard: true }));
+  // A choice among the built-in clauses says nothing about the organisation's own ones.
+  const chosen = own.length && o.chosen?.length && o.chosen.every((id) => STANDARD_TERM.test(id)) ? undefined : o.chosen;
+  return all.filter((r) => !chosen || r.mandatory || chosen.includes(r.id));
 }
