@@ -3,16 +3,18 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, Plus, Upload } from "lucide-react";
-import { BID_CATEGORIES, isPassed } from "@sampbidx/core";
+import { BID_CATEGORIES, formatPeople, formatQuantity, isPassed, knownFormat, qualitativeInText, specParts } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, fromLocal, opts, toLocal } from "../ops/bits";
 import { DupList, type Dup } from "../ops/RfqForm";
-import { MasterOne } from "../MasterPick";
+import { MasterMany, MasterOne } from "../MasterPick";
 import { CURRENCIES, ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
-import { SpecTable, quotedSample, specNumber, totalAt, useCardPrices, type OwnPrices, type Spec } from "./SpecTable";
+import { specNumber, totalAt, useCardPrices, type OwnPrices, type Spec } from "./SpecTable";
+import { ServicePick } from "./ServicePick";
+import { TargetGroups, useGroups } from "./TargetGroups";
 
 type Read = {
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
@@ -35,10 +37,11 @@ export function NewBid({ base }: { base: string }) {
   const { data: next } = useApi<{ ref: string }>(from ? null : "/bid-form/next", { refreshInterval: 60_000 });
   const { data: rq, error } = useApi<Record<string, unknown> & { id: string; ref: string; bids: { id: string; ref: string }[] }>(from ? `/rfqs/${from}` : null);
   const [f, setF] = useState<Form>(EMPTY); const [client, setClient] = useState<ClientValue>({ clientId: "", ...fromContact() }); const [rows, setRows] = useState<Spec[]>([]); const [files, setFiles] = useState<FileMeta[]>([]);
-  const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [open, setOpen] = useState(!from); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
+  const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [talks, setTalks] = useState<ReturnType<typeof qualitativeInText> | null>(null); const [open, setOpen] = useState(!from); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
   const eml = useRef<HTMLInputElement>(null); const loaded = useRef(false);
   const [own, setOwn] = useState<OwnPrices>({});
   const prices = useCardPrices(rows, { clientId: client.clientId || null, currency: f.currency, category: f.category });
+  const groups = useGroups(rows, setRows, f.category);
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value })); const put = (k: keyof Form) => (v: string) => setF((o) => ({ ...o, [k]: v }));
 
   useEffect(() => {
@@ -58,18 +61,28 @@ export function NewBid({ base }: { base: string }) {
       const r = await post<Read>("/bid-form/read", body); setRead(r); if (text) setPaste(text); else setPaste(r.body); setFiles((x) => [...x, ...r.attachments]);
       const or = (v: unknown, old: string) => s(v) || old;
       setF((o) => ({ ...o, title: o.title || (r.subject ?? "").replace(/^((re|fw|fwd)\s*:\s*)+/i, "").slice(0, 200), category: or(r.category, o.category), industry: or(r.industry, o.industry), currency: or(r.currency, o.currency), dueAt: r.dueDate ? `${r.dueDate}T18:00` : o.dueAt, budget: or(r.budget, o.budget), projectDuration: or(r.duration, o.projectDuration), receivedAt: r.receivedAt ? toLocal(r.receivedAt) : o.receivedAt, description: o.description || r.body }));
-      const common = Object.fromEntries(Object.entries({ segment: r.segment, loi: r.loi, ir: r.ir, audience: r.audience, age: r.age, gender: r.gender, methodology: r.methodology, languages: r.languages.length === 1 ? r.languages[0] : null }).filter(([, v]) => s(v) !== ""));
-      setRows((o) => [...new Set([...o.map((x) => x.country), ...r.countries])].map((c) => { const old = o.find((x) => x.country === c); const n = r.countrySamples[c] ?? (r.countries.length === 1 ? r.sampleSize : null); return { country: c, values: { ...(old?.values ?? {}), ...common, ...(n ? { sampleSize: n } : {}) }, overridden: old?.overridden ?? [], locked: old?.locked ?? false }; }));
+      const cat = r.category ?? f.category; const known = r.methodology ? knownFormat(r.methodology) : null; const q = qualitativeInText(r.body); const single = r.countries.length === 1;
+      const clean = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([, x]) => s(x) !== "")); const who = { audience: r.audience, age: r.age, gender: r.gender, languages: r.languages.length === 1 ? r.languages[0] : null };
+      const isQual = !!known?.parts.includes("qualitative") && !known.parts.includes("quantitative");
+      const survey = clean({ segment: r.segment, loi: r.loi, ir: r.ir, ...who, methodology: isQual ? null : r.methodology });
+      // Numbers of a qualitative study are for the whole project, so they are only filled in when there is one country or a figure is written next to each.
+      const fgd = known?.key === "fgd" || (!isQual && (q.sessions !== null || /\b(fgds?|focus groups?)\b/i.test(r.body))); const talks = clean({ methodology: isQual ? r.methodology : null, ...who, ...(fgd ? { perSession: q.perSession, ...(single ? { sessions: q.sessions } : {}) } : single ? { sampleSize: q.interviews } : {}), ...(known && !known.fields.includes("duration") ? {} : { duration: q.duration }) });
+      setRows((o) => [...new Set([...o.map((x) => x.country), ...r.countries])].map((c) => { const old = o.find((x) => x.country === c); const each = q.byCountry[c] ? { ...talks, [fgd ? "sessions" : "sampleSize"]: q.byCountry[c] } : talks; const n = r.countrySamples[c] ?? (single ? r.sampleSize : null); const base = { country: c, overridden: old?.overridden ?? [], locked: old?.locked ?? false };
+        if (cat === "qualitative") return { ...base, values: { ...(old?.values ?? {}), ...each } };
+        const have = old?.values ?? {}; const both = cat === "mixed" ? { part: "quantitative", groups: { ...((have.groups as object) ?? {}), g2: { part: "qualitative", ...each } } } : {};
+        return { ...base, values: { ...have, ...survey, ...(n ? { sampleSize: n } : {}), ...both } }; }));
+      if (cat === "qualitative" || cat === "mixed") setTalks(q); groups.reset();
       if (r.client) { const c = await api<Client>(`/bid-form/clients/${r.client.id}`); setClient({ clientId: c.id, ...fromContact(c.contacts.find((x) => x.id === r.contactId) ?? c.contacts[0]) }); }
       toast({ tone: r.skipped.length ? "info" : "ok", text: r.skipped.length ? `Read, but not every attachment could be stored: ${r.skipped.join("; ")}` : "Specifications filled in. Check them before you save." });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy("");
   };
-  const same = (k: string) => { const v = [...new Set(rows.map((r) => s(r.values[k])))]; return v.length === 1 && v[0] ? v[0] : ""; };
-  const list = (k: string) => [...new Set(rows.flatMap((r) => s(r.values[k]).split(/\s*,\s*/)).filter(Boolean))].join(", ");
+  const parts = rows.flatMap((r) => specParts(r.country, r.values, f.category));
+  const same = (k: string) => { const v = [...new Set(parts.map((r) => s(r.values[k])))]; return v.length === 1 && v[0] ? v[0] : ""; };
+  const list = (k: string) => [...new Set(parts.flatMap((r) => s(r.values[k]).split(/\s*,\s*/)).filter(Boolean))].join(", ");
   const save = async (o: { confirmDuplicate?: boolean; confirmSecondBid?: boolean } = {}) => {
     setBusy("save"); setDups(null); setSecond(null);
-    const typed = Object.entries(own).filter(([c, v]) => Number(v) > 0 && rows.some((r) => r.country === c));
+    const typed = Object.entries(own).filter(([c, v]) => Number(v) > 0 && parts.some((p) => p.key === c));
     try {
       const b = await post<{ id: string; ref: string }>("/bids", {
         title: f.title, clientId: client.clientId, category: f.category, industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
@@ -78,7 +91,7 @@ export function NewBid({ base }: { base: string }) {
         request: {
           ...(from ? {} : { source: read ? "PASTE" : "MANUAL", sourceText: paste || null, emailSubject: read?.subject ?? null, senderName: read?.senderName ?? null, senderEmail: read?.senderEmail ?? null }),
           contactName: client.contactName || null, contactEmail: client.contactEmail || null, contactPhone: client.contactPhone || null, projectCategory: f.projectCategory || null, priority: f.priority, receivedAt: fromLocal(f.receivedAt) ?? undefined, projectStartAt: f.projectStartAt || null, projectDuration: f.projectDuration || null, budget: f.budget || null, description: f.description || null, attachmentIds: files.map((x) => x.id),
-          spec: { sampleSize: rows.reduce((a, r) => a + quotedSample(r), 0) || null, loi: specNumber(same("loi")), ir: specNumber(same("ir")), audience: list("audience").slice(0, 2000), methodology: list("methodology").slice(0, 500), languages: list("languages").slice(0, 300), timeline: f.timeline, targetCompletes: f.targetCompletes, notes: f.notes },
+          spec: { sampleSize: parts.reduce((a, p) => a + (isPassed(p.values.feasibility) ? 0 : formatPeople(p.values, p.part) ?? 0), 0) || null, loi: specNumber(same("loi")), ir: specNumber(same("ir")), audience: list("audience").slice(0, 2000), methodology: list("methodology").slice(0, 500), languages: list("languages").slice(0, 300), timeline: f.timeline, targetCompletes: f.targetCompletes, notes: f.notes },
         }, ...o,
       });
       toast({ tone: "ok", text: `${b.ref} created` }); router.push(`${base}/bids/${b.id}`);
@@ -86,7 +99,7 @@ export function NewBid({ base }: { base: string }) {
   };
   if (from && error) return <div className="card p-6 text-sm">{errorText(error)}</div>;
   if (from && !rq) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const total = totalAt(rows, prices.q, own);
+  const total = totalAt(rows, prices.q, own, null, f.category);
   const missing = [!client.clientId && "Choose the company", f.title.trim().length < 3 && "Enter a title"].filter(Boolean) as string[]; const ready = !missing.length;
   const start: NewClientStart = { name: s(rq?.clientCompany) || companyFrom(read?.senderEmail ?? s(rq?.contactEmail)), person: read?.senderName ?? s(rq?.contactName), email: read?.senderEmail ?? s(rq?.contactEmail), phone: read?.contactPhone ?? s(rq?.contactPhone) };
   const ref = rq?.ref?.startsWith("BID-") || !rq ? rq?.ref ?? next?.ref : null;
@@ -106,6 +119,7 @@ export function NewBid({ base }: { base: string }) {
                 {read.senderEmail && <p><b data-no-translate>{read.senderName} {read.senderEmail}</b> {read.client ? <Badge tone="ok">Known client</Badge> : <Badge tone="warn">New client: use + below</Badge>}</p>}
                 {read.languages.length > 1 && <p><span className="muted">Languages found:</span> <b>{read.languages.join(", ")}</b>. <span>Choose one for each country.</span></p>}
                 {read.sampleSize && read.countries.length > 1 && !Object.keys(read.countrySamples).length && <p><span className="muted">Sample found:</span> <b>{read.sampleSize.toLocaleString("en-US")}</b>. <span>Split it across the countries below.</span></p>}
+                {talks && read.countries.length > 1 && !Object.keys(talks.byCountry).length && (talks.sessions || talks.interviews) && <p><span className="muted">Found for the whole project:</span> <b>{[talks.sessions && `${talks.sessions} groups`, talks.interviews && `${talks.interviews} interviews`].filter(Boolean).join(", ")}</b>. <span>Split it across the countries below.</span></p>}
                 {read.conflicts.map((c) => <p key={c} className="flex gap-1.5 text-(--warn)"><AlertTriangle className="size-3.5 shrink-0" />{c}</p>)}
                 {read.missing.length > 0 && <p className="muted">Not in the text: {read.missing.join(", ")}</p>}</div>}
             </div>
@@ -118,9 +132,10 @@ export function NewBid({ base }: { base: string }) {
         <Step n={2} title="Project" done={f.title.trim().length > 2}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>
-            <Field label="Study type"><Select value={f.category} onChange={set("category")}>{Object.entries(BID_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+            <Field label="Study type"><Select value={f.category} onChange={(e) => { setF((o) => ({ ...o, category: e.target.value })); setOwn({}); groups.study(e.target.value); }}>{Object.entries(BID_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+            {f.category !== "mixed" && groups.groups.length === 1 && <Field label="Service / methodology"><ServicePick part={groups.groups[0].part} value={groups.groups[0].service} onChange={(v) => { setOwn({}); groups.change(groups.groups[0], { service: v }); }} /></Field>}
             <Field label="Project category"><MasterOne list="projectCategories" label="Project category" value={f.projectCategory} onChange={put("projectCategory")} /></Field>
-            <Field label="Industry"><MasterOne list="industries" label="Industry" value={f.industry} onChange={put("industry")} /></Field>
+            <Field label="Industries"><MasterMany list="industries" label="Industries" value={f.industry} onChange={put("industry")} /></Field>
             <Field label="Currency"><One label="Currency" clearable={false} options={opts([...new Set([...CURRENCIES, f.currency])])} value={f.currency} onChange={put("currency")} /></Field>
             <Field label="Submission deadline"><Input type="datetime-local" value={f.dueAt} onChange={set("dueAt")} /></Field>
             <Field label="Priority"><Select value={f.priority} disabled={!!from && me?.level === "member"} onChange={set("priority")}>{PRIORITY_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
@@ -131,8 +146,8 @@ export function NewBid({ base }: { base: string }) {
             <Field label="Client's budget"><Input inputMode="decimal" value={f.budget} onChange={(e) => put("budget")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Target completes per group" className="sm:col-span-2 xl:col-span-3"><Input value={f.targetCompletes} onChange={set("targetCompletes")} /></Field>
             <Field label="Project description" className="sm:col-span-2"><Textarea value={f.description} onChange={set("description")} /></Field><Field label="Other requirements" className="sm:col-span-2"><Textarea value={f.notes} onChange={set("notes")} /></Field></div></details>
         </Step>
-        <Step n={3} title="Countries and sample" done={rows.length > 0 && rows.every((r) => specNumber(r.values.sampleSize) || isPassed(r.values.feasibility))} hint="Use “Apply to…” under a column name to set one value for all or for selected countries.">
-          <div className="-mx-5 -mb-5 border-t"><SpecTable rows={rows} setRows={setRows} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
+        <Step n={3} title="Target groups and countries" done={parts.length > 0 && parts.every((p) => formatQuantity(p.values, p.part) || isPassed(p.values.feasibility))} hint="The columns fit the service you choose. Use “Apply to…” under a column name to set one value for all or for selected countries.">
+          <div className="-mx-5 -mb-5 border-t"><TargetGroups rows={rows} setRows={setRows} category={f.category} state={groups} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
         </Step>
         {canUse(me, "rfqs", "edit") && !from && <Step n={4} title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Step>}
       </div>

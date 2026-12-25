@@ -83,10 +83,10 @@ export class BidFormController {
   @Post("rates")
   async rates(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const n = z.number().min(0).nullish();
-    const b = parse(z.object({ clientId: z.string().uuid().nullish(), currency, component: z.enum(["quantitative", "qualitative"]).default("quantitative"), rows: z.array(z.object({ country: z.string().length(2).toUpperCase(), segment: z.string().max(220).nullish(), loi: n, ir: n, qty: n, audience: z.string().max(2000).nullish() })).max(250) }), body);
+    const b = parse(z.object({ clientId: z.string().uuid().nullish(), currency, component: z.enum(["quantitative", "qualitative"]).default("quantitative"), rows: z.array(z.object({ key: z.string().max(10).optional(), service: z.string().max(110).nullish(), band: n, general: z.boolean().optional(), component: z.enum(["quantitative", "qualitative"]).optional(), country: z.string().length(2).toUpperCase(), segment: z.string().max(220).nullish(), loi: n, ir: n, qty: n, audience: z.string().max(2000).nullish() })).max(500) }), body);
     if (b.clientId) await this.client(u, b.clientId);
     const bad = b.rows.find((r) => !countryByCode(r.country)); if (bad) throw new BadRequestException(`Unknown country code ${bad.country}`);
-    const out = await this.seg.quote(u.tenantId as string, b.clientId ?? null, b.currency, b.rows.map((r) => ({ ...r, component: b.component })));
+    const out = await this.seg.quote(u.tenantId as string, b.clientId ?? null, b.currency, b.rows.map((r) => ({ ...r, component: r.component ?? b.component })));
     return can(u, "view_selling") ? out : out.map((r) => ({ ...r, rate: null, problem: r.rate ? "hidden" : r.problem }));
   }
 }

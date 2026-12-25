@@ -1423,6 +1423,8 @@ model RateCard {
   segments      Json                 @default("[]")
   /// Price multiplier and feasibility factor per country for the segments: [{country, cpi, feasibility}]
   markets       Json                 @default("[]")
+  /// Service the card belongs to (packages/core serviceKey). Null: the general survey card, for everything sold per complete.
+  service       String?
   /// Previous approved versions: [{version, lines, segments, markets, approvedAt, approvedById}]
   versions      Json                 @default("[]")
   createdById   String

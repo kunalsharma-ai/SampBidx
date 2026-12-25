@@ -1,4 +1,5 @@
 import { closedTenantIds } from "../common/organisation";
+import { hasIndustry } from "../ops/query";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
@@ -141,11 +142,11 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         ...(p.clientIds?.length ? { clientId: { in: p.clientIds } } : {}),
         ...(p.ownerIds?.length ? { ownerId: { in: p.ownerIds } } : {}),
         ...(p.workspaceIds?.length ? { workspaceId: { in: p.workspaceIds } } : {}),
-        ...(p.industry ? { industry: p.industry } : {}),
+        // Under AND, because OR already limits the bids to those the person may see.
+        AND: [...(p.industry ? [{ OR: hasIndustry([p.industry]) }] : []), ...(p.search ? [{ OR: [{ ref: { contains: p.search, mode: "insensitive" as const } }, { title: { contains: p.search, mode: "insensitive" as const } }] }] : [])],
         ...(p.clientGroup ? { client: { clientGroup: p.clientGroup } } : {}),
         ...(p.country ? { countries: { some: { country: p.country } } } : {}),
         ...(p.minRevision ? { revision: { gte: Number(p.minRevision) || 1 } } : {}),
-        ...(p.search ? { OR: [{ ref: { contains: p.search, mode: "insensitive" as const } }, { title: { contains: p.search, mode: "insensitive" as const } }] } : {}),
       });
       const fx = await this.fx.table(tid);
       const bids = await this.prisma.bid.findMany({

@@ -14,7 +14,6 @@ const FILES = { body: "Poppins-Regular.ttf", semi: "Poppins-SemiBold.ttf", bold:
 type Weight = "body" | "semi" | "bold";
 const INK = "#1F2937", MUTED = "#6B7280", LINE = "#E5E7EB", WHITE = "#FFFFFF";
 const M = 40, HEAD = 178, SLIM = 58, FOOT = 54;
-const SPEC_LABEL: Record<string, string> = { segment: "Panel / Segment", loi: "LOI (min)", ir: "IR %", sampleSize: "Sample" };
 const group = (v: string) => v.replace(/^(-?\d+)(\.\d+)?$/, (_, a: string, b?: string) => a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ?? ""));
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -118,10 +117,16 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
   };
   const para = (txt?: string) => { const t = txt?.trim(); if (!t) return; font("body", 9.5, t).fillColor(INK).text(t, M, doc.y, { width: W, lineGap: 2 }); move(doc.y + 6); };
   const table = (t: { head: string[]; rows: string[][]; numeric: number[] }) => {
-    const n = t.head.length; const z = n > 7 ? 8 : 8.8;
+    const n = t.head.length; const add = (v: number[]) => v.reduce((a, b) => a + b, 0);
+    const words = (x: string, f: Weight, z: number) => Math.max(...x.split(/\s+/).map((v) => font(f, z, v).widthOfString(v)));
+    // No word is ever broken: a table with many columns gets a smaller type instead.
+    const least = (z: number) => t.head.map((h, i) => Math.max(words(h, "semi", z), ...t.rows.map((r) => words(r[i], "body", z))) + 15);
+    let z = n > 7 ? 8 : 8.8; while (z > 6 && add(least(z)) > W) z -= 0.4;
+    const min = least(z);
     // Columns get room by their longest text, so that figures never wrap.
-    const want = t.head.map((h, i) => { const words = (x: string, f: Weight) => Math.max(...x.split(/\s+/).map((v) => font(f, z, v).widthOfString(v))); return Math.max(h.length < 16 ? font("semi", z, h).widthOfString(h) : words(h, "semi"), ...t.rows.map((r) => (t.numeric.includes(i) ? font("body", z, r[i]).widthOfString(r[i]) : Math.min(Math.max(words(r[i], "body"), font("body", z, r[i]).widthOfString(r[i]) * 0.6), 190)))) + 15; });
-    const sum = want.reduce((a, b) => a + b, 0); const widths = sum > W ? want.map((w) => (w * W) / sum) : want.map((w, i) => (t.numeric.includes(i) ? w + (W - sum) / n / 2 : w));
+    const want = t.head.map((h, i) => Math.max(min[i], (h.length < 16 ? font("semi", z, h).widthOfString(h) : 0) + 15, ...t.rows.map((r) => (t.numeric.includes(i) ? font("body", z, r[i]).widthOfString(r[i]) : Math.min(font("body", z, r[i]).widthOfString(r[i]) * 0.6, 190)) + 15)));
+    const sum = add(want), low = add(min);
+    const widths = sum <= W ? want.map((w, i) => (t.numeric.includes(i) ? w + (W - sum) / n / 2 : w)) : low <= W ? want.map((w, i) => min[i] + ((w - min[i]) * (W - low)) / (sum - low)) : min.map((w) => (w * W) / low);
     if (sum <= W) { const rest = W - widths.reduce((a, b) => a + b, 0); const texts = widths.map((_, i) => i).filter((i) => !t.numeric.includes(i)); for (const i of texts.length ? texts : [0]) widths[i] += rest / (texts.length || 1); }
     const height = (c: string[], w: Weight) => Math.max(...c.map((v, i) => font(w, z, v).heightOfString(v || " ", { width: widths[i] - 13 }))) + 11;
     const row = (c: string[], header: boolean, odd: boolean) => {
@@ -174,10 +179,7 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
   }
   if (has("summary") && o.summary) { heading("Executive summary"); para(o.summary); }
   if (has("requirements") && s.countries.length && o.layout !== "compact") {
-    // Figures that stand in the price table are not repeated here.
-    const skip = ["cpi", "notes", "feasibility", "feasible", ...(qt.quantitative ? ["sampleSize", "loi", "ir", "audience", "targetAudience"] : [])];
-    const keys = [...new Set(s.countries.flatMap((c) => Object.keys(c.values).filter((k) => c.values[k] != null && c.values[k] !== "")))].filter((k) => !skip.includes(k)).slice(0, 7);
-    if (keys.length) { heading("Project specifications"); table({ head: ["Country", ...keys.map((k) => SPEC_LABEL[k] ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], rows: s.countries.map((c) => [c.countryName ?? c.country, ...keys.map((k) => (c.values[k] == null || c.values[k] === "" ? "—" : Array.isArray(c.values[k]) ? (c.values[k] as unknown[]).join(", ") : String(c.values[k])))]), numeric: [] }); }
+    if (qt.details) { heading("Project specifications"); table(qt.details); }
   }
   if (has("quotation")) {
     if (qt.quantitative) { heading(qt.qualitative ? "Quantitative costs" : "Costs by country"); table(money(qt.quantitative)); }

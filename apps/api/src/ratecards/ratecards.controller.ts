@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
-import { countryByCode, detectConflicts, parseRateCsv, rowsToLines, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { formatOf, countryByCode, detectConflicts, formatByKey, listColumns, parseRateCsv, priceQuery, specParts, rowsToLines, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -15,7 +15,7 @@ const num = z.number().nullable().optional();
 const line = z.object({
   id: z.string().max(60), country: z.string().max(60).nullable().optional(), region: z.string().max(60).nullable().optional(), audience: z.string().max(200).nullable().optional(),
   component: z.string().max(40).nullable().optional(), methodology: z.string().max(80).nullable().optional(), loiMin: num, loiMax: num, irMin: num, irMax: num, minQty: num, maxQty: num,
-  rate: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d+(\.\d+)?$/.test(v), "Rate must be a number"), unit: z.string().max(40).optional(), note: z.string().max(300).optional(),
+  rate: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d+(\.\d+)?$/.test(v), "Rate must be a number"), unit: z.string().max(40).optional(), note: z.string().max(300).nullable().optional().transform((v) => v ?? undefined), feasibility: z.number().int().min(0).max(100_000_000).nullable().optional(),
 });
 const band = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)]);
 const segments = z.array(z.object({
@@ -29,7 +29,7 @@ const card = z.object({
   companyId: z.string().nullable().optional(), bidId: z.string().nullable().optional(), currency: z.string().length(3).transform((s) => s.toUpperCase()),
   validFrom: z.coerce.date().nullable().optional(), validTo: z.coerce.date().nullable().optional(), minimumCharge: z.string().regex(/^\d+(\.\d+)?$/).nullable().optional(),
   terms: z.string().max(5000).nullable().optional(), lines: z.array(line).max(5000).default([]), segments: segments.default([]), markets: markets.default([]), missingRule: z.enum(["exact", "nearest", "round_up", "round_down", "interpolate", "manual"]).default("nearest"),
-  syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).default("LINKED"), sourceFileId: z.string().nullable().optional(),
+  service: z.string().trim().max(110).refine((v) => !!formatByKey(v) || /^own:./.test(v), "Unknown service").nullable().optional(), syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).default("LINKED"), sourceFileId: z.string().nullable().optional(),
 });
 @RequireFeature("rate_cards", "view")
 @Controller("rate-cards")
@@ -56,6 +56,31 @@ export class RateCardsController {
     const rows = await this.prisma.rateCard.findMany({ where: { tenantId: this.tid(u), kind, archivedAt: null, ...(status ? { status } : {}), ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) }, include: { assignments: { select: { id: true } } }, orderBy: { updatedAt: "desc" } });
     const companies = new Map((await this.prisma.company.findMany({ where: { id: { in: rows.map((r) => r.companyId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
     return rows.map(({ lines, versions, assignments, segments: sg, markets: mk, ...r }) => ({ ...r, company: r.companyId ? companies.get(r.companyId) : null, lineCount: (lines as unknown[]).length, segmentCount: (sg as unknown[]).length, marketCount: (mk as unknown[]).length, panels: [...new Set((sg as unknown as RateSegment[]).map((x) => x.panel))], assigned: assignments.length, versionsCount: (versions as unknown[]).length, conflicts: detectConflicts(lines as unknown as RateLine[]).length }));
+  }
+
+  /** An empty file with the right columns for one service. */
+  @Get("template.xlsx")
+  async template(@CurrentUser() u: AuthUser, @Query("service") raw: string | undefined, @Query("name") name: string | undefined, @Res() res: Response) {
+    if (!can(u, "view_selling") && !can(u, "view_costs")) throw new ForbiddenException("Your workspace cannot work with prices");
+    const service = parse(z.string().max(110), raw ?? ""); const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet("Rates");
+    const survey = formatByKey(service)?.card; const cols = survey ? ["Panel", "Segment", "LOI", "75-100%", "50-74%", "30-49%", "20-29%", "10-19%", "5-9%", "1-4%"] : listColumns(service).map((c) => c.label);
+    ws.addRow(cols); ws.getRow(1).font = { bold: true }; ws.views = [{ state: "frozen", ySplit: 1 }]; ws.columns.forEach((c, i) => { c.width = Math.max(14, cols[i].length + 4); });
+    const help = wb.addWorksheet("How to fill"); help.getColumn(1).width = 110;
+    for (const t of survey ? ["One row for each interview length of a segment, for example 11-15 Min in the column LOI.", "Write the price for one complete under each incidence band. Leave a cell empty when there is no price.", "A row called Feasibility (N) under a segment holds the number of completes that can be delivered."]
+      : ["One row is one price. Leave Country empty when the price is the same in all countries.", "Leave the audience and the from/to columns empty when they do not change the price.", "Feasibility is the number that can be delivered. It is shown on the bid beside the price.", "Prices are in the currency you choose when you upload the file."]) help.addRow([t]);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(`Rate card ${(name ?? "").slice(0, 80)}`.trim())}.xlsx"`);
+    res.send(Buffer.from(await wb.xlsx.writeBuffer()));
+  }
+
+  /** Reads the price list of one service. Nothing is saved until the person has seen it. */
+  @Post("service/read")
+  async readService(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(110), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000) }), body);
+    this.edit(u, b.kind);
+    const empty = { segments: [], markets: [], lines: [], errors: [] as { row: number; message: string }[], ignored: [] as string[], source: b.name };
+    if (formatByKey(b.service)?.card) { const s = await this.seg.read(b.name, b.dataBase64); if (s.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments"); if (s.segments.length) return { ...empty, ...s, errors: s.errors.slice(0, 200) }; const l = await this.seg.readList(b.name, b.dataBase64, b.service); return l.lines.length ? { ...empty, ...l } : { ...empty, errors: s.errors }; }
+    return { ...empty, ...(await this.seg.readList(b.name, b.dataBase64, b.service)) };
   }
 
   @Get(":id")
@@ -147,7 +172,7 @@ export class RateCardsController {
   async duplicate(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const c = await this.card(u, id);
     this.edit(u, c.kind);
-    const d = await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: c.kind, name: `${c.name} (copy)`.slice(0, 120), scope: c.scope, companyId: c.companyId, bidId: c.bidId, shared: c.shared, syncMode: c.syncMode, parentId: c.id, currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: c.lines as object, segments: c.segments as object, markets: c.markets as object, missingRule: c.missingRule, createdById: u.id } });
+    const d = await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: c.kind, name: `${c.name} (copy)`.slice(0, 120), scope: c.scope, companyId: c.companyId, bidId: c.bidId, shared: c.shared, syncMode: c.syncMode, service: c.service, parentId: c.id, currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: c.lines as object, segments: c.segments as object, markets: c.markets as object, missingRule: c.missingRule, createdById: u.id } });
     await this.audit.log(u, "ratecard.duplicated", { entityType: "RateCard", entityId: d.id, details: { from: id } });
     return d;
   }
@@ -175,7 +200,7 @@ export class RateCardsController {
       await this.prisma.rateCardAssignment.deleteMany({ where: { rateCardId: id, OR: [{ clientId: { in: clients.map((x) => x.id) } }, ...(b.clientGroup ? [{ clientGroup: b.clientGroup }] : [])] } });
     } else if ((b.syncMode ?? c.syncMode) === "COPY") {
       // Independent copies: each client gets its own editable card
-      for (const cl of clients) await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: "CLIENT", name: `${c.name} for ${cl.name}`.slice(0, 120), scope: "INDIVIDUAL", companyId: cl.id, parentId: c.id, syncMode: "COPY", currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: (activeLines(c)?.lines ?? c.lines) as object, segments: (activeLines(c)?.segments ?? c.segments) as object, markets: (activeLines(c)?.markets ?? c.markets) as object, missingRule: c.missingRule, createdById: u.id } });
+      for (const cl of clients) await this.prisma.rateCard.create({ data: { tenantId: c.tenantId, kind: "CLIENT", name: `${c.name} for ${cl.name}`.slice(0, 120), scope: "INDIVIDUAL", companyId: cl.id, parentId: c.id, syncMode: "COPY", service: c.service, currency: c.currency, validFrom: c.validFrom, validTo: c.validTo, minimumCharge: c.minimumCharge, terms: c.terms, lines: (activeLines(c)?.lines ?? c.lines) as object, segments: (activeLines(c)?.segments ?? c.segments) as object, markets: (activeLines(c)?.markets ?? c.markets) as object, missingRule: c.missingRule, createdById: u.id } });
     } else {
       for (const cl of clients) await this.prisma.rateCardAssignment.upsert({ where: { rateCardId_clientId: { rateCardId: id, clientId: cl.id } }, create: { tenantId: c.tenantId, rateCardId: id, clientId: cl.id }, update: {} });
       if (b.clientGroup && !(await this.prisma.rateCardAssignment.findFirst({ where: { rateCardId: id, clientGroup: b.clientGroup } }))) await this.prisma.rateCardAssignment.create({ data: { tenantId: c.tenantId, rateCardId: id, clientGroup: b.clientGroup } });
@@ -263,8 +288,9 @@ export class RateCardsController {
     const c = await this.card(u, id);
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("Rates");
-    ws.columns = ["Country", "Region", "Audience", "Component", "Methodology", "LOI min", "LOI max", "IR min", "IR max", "Min qty", "Max qty", "Rate", "Unit", "Note"].map((h) => ({ header: h, width: 14 }));
-    for (const l of c.lines as unknown as RateLine[]) ws.addRow([l.country, l.region, l.audience, l.component, l.methodology, l.loiMin, l.loiMax, l.irMin, l.irMax, l.minQty, l.maxQty, Number(l.rate), l.unit, l.note]);
+    if (c.service) { const cols = listColumns(c.service); ws.columns = cols.map((x) => ({ header: x.label, width: 18 })); for (const l of c.lines as unknown as RateLine[]) ws.addRow(cols.map((x) => (x.k === "rate" ? Number(l.rate) : l[x.k] ?? null))); }
+    else ws.columns = ["Country", "Region", "Audience", "Component", "Methodology", "LOI min", "LOI max", "IR min", "IR max", "Min qty", "Max qty", "Rate", "Unit", "Note"].map((h) => ({ header: h, width: 14 }));
+    if (!c.service) for (const l of c.lines as unknown as RateLine[]) ws.addRow([l.country, l.region, l.audience, l.component, l.methodology, l.loiMin, l.loiMax, l.irMin, l.irMax, l.minQty, l.maxQty, Number(l.rate), l.unit, l.note]);
     ws.getRow(1).font = { bold: true };
     await this.audit.log(u, "ratecard.exported", { entityType: "RateCard", entityId: id });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -282,20 +308,18 @@ export class RateCardsController {
     const clientCards = can(u, "view_selling") ? await this.svc.clientCards(this.tid(u), bid.clientId, bid.id) : [];
     const vendorCards = can(u, "view_costs") ? await this.svc.vendorCards(this.tid(u)) : [];
     const vendors = new Map((await this.prisma.company.findMany({ where: { id: { in: vendorCards.map((v) => v.vendorId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
-    const component = bid.category === "qualitative" ? "qualitative" : bid.category === "other" ? "other" : "quantitative";
     return {
       mode: pricingMode, currency: bid.currency, clientCards: clientCards.map((c) => ({ id: c.id, name: c.name, scope: c.scope, version: c.version, currency: c.currency })),
-      countries: bid.countries.map((bc) => {
-        const v = bc.values as Record<string, unknown>;
-        const q = { country: bc.country, segment: v.segment ? String(v.segment) : null, loi: v.loi != null && v.loi !== "" ? Number(v.loi) : null, ir: v.ir != null && v.ir !== "" ? Number(v.ir) : null, qty: Number(v.sampleSize ?? 0) || null, audience: v.audience ? String(v.audience) : null, component };
+      countries: bid.countries.flatMap((bc) => specParts(bc.country, bc.values as Record<string, unknown>, bid.category).map((part) => {
+        const q = { ...priceQuery(part), ...(bid.category === "other" ? { component: "other" } : {}) };
         const selling = clientCards.length ? this.seg.hit(clientCards, q, pricingMode) : null;
         const costs = vendorCards.map((vc) => ({ vc, m: this.seg.hit([vc], q) })).filter((x) => x.m).sort((a, b) => Number(a.m!.rate) - Number(b.m!.rate));
         return {
-          country: bc.country, sampleSize: Number(v.sampleSize ?? 0) || 0, query: q,
+          country: bc.country, group: part.group || null, groupName: part.values.groupName ? String(part.values.groupName) : null, unit: formatOf(part.values, part.part).unit[1], sampleSize: q.qty ?? 0, query: q,
           selling: selling ? { rate: selling.rate, currency: selling.currency, source: selling.source, estimated: selling.estimated, explanation: selling.explanation, scope: selling.scope } : null,
           cost: costs[0] ? { rate: costs[0].m!.rate, currency: costs[0].m!.currency, vendor: vendors.get(costs[0].vc.vendorId ?? "") ?? "Vendor", source: costs[0].m!.source, estimated: costs[0].m!.estimated, explanation: costs[0].m!.explanation } : null,
         };
-      }),
+      })),
     };
   }
 }

@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoun
 import type { Response } from "express";
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
-import { balanceRfqs, convertTotals, loadOf, LOST_REASONS, OPEN_STAGES, PRE_SUBMISSION_STAGES, stageLabel, suggestAssignees, TERMINAL_STAGES, toBase, winRate, type FxTable, type PersonLoad } from "@sampbidx/core";
+import { industryList, balanceRfqs, convertTotals, loadOf, LOST_REASONS, OPEN_STAGES, PRE_SUBMISSION_STAGES, stageLabel, suggestAssignees, TERMINAL_STAGES, toBase, winRate, type FxTable, type PersonLoad } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { FxService } from "../fx/fx";
@@ -164,6 +164,8 @@ export class InsightController {
     const departments = new Map<string, { department: string; people: number; active: number; submitted: number; won: number; lost: number; overdue: number }>();
     for (const p of people) { const k = p.department ?? "Not set"; const d = departments.get(k) ?? { department: k, people: 0, active: 0, submitted: 0, won: 0, lost: 0, overdue: 0 }; d.people++; d.active += p.active; d.submitted += p.submitted; d.won += p.won; d.lost += p.lost; d.overdue += p.overdue; departments.set(k, d); }
     const turn = approvals.map((a) => (+a.decidedAt! - +a.createdAt) / HOUR);
+    // A bid for several industries counts in each of them, like a bid for several countries.
+    const industries = (v?: string | null): [string, string][] => { const l = industryList(v); return l.length ? l.map((x) => [x, x]) : [["", "Not set"]]; };
     return {
       base: fx.base, missingRates: missing,
       totals: { received: rfqs.length, submitted: sentRows.length, won: wonRows.length, lost: lostN, winRate: winRate(wonRows.length, lostN), quotedValue: sell ? round(vals(sentRows, "quotedValue").reduce((a, b) => a + b, 0), 2) : null, wonValue: sell ? round(vals(wonRows, "awardedValue").reduce((a, b) => a + b, 0), 2) : null, averageProject: sell ? mean(vals(wonRows, "awardedValue")) : null, pipeline: pipeline?.total ?? null, approvalHours: mean(turn), approvalsDecided: turn.length, returned: approvals.filter((a) => ["RETURNED", "REJECTED"].includes(a.status)).length },
@@ -171,7 +173,7 @@ export class InsightController {
       countries: table((r) => (r.countries.length ? r.countries.map((c) => [c, c]) : none), (b) => { const c = b.rfq?.countries.length ? b.rfq.countries : b.countries.map((x) => x.country); return c.length ? c.map((x) => [x, x]) : none; }),
       clients: table((r) => [[r.clientId ?? r.clientCompany ?? "", r.client?.name ?? r.clientCompany ?? "Not set"]], (b) => [[b.clientId, b.client.name]]),
       projectTypes: table((r) => [[r.projectCategory ?? "", r.projectCategory ?? "Not set"]], (b) => [[b.rfq?.projectCategory ?? "", b.rfq?.projectCategory ?? "Not set"]]),
-      industries: table((r) => [[r.industry ?? "", r.industry ?? "Not set"]], (b) => [[b.industry ?? b.rfq?.industry ?? "", b.industry ?? b.rfq?.industry ?? "Not set"]]),
+      industries: table((r) => industries(r.industry), (b) => industries(b.industry ?? b.rfq?.industry)),
       departments: [...departments.values()].map((d) => ({ ...d, winRate: winRate(d.won, d.lost) })), hasDepartments: [...dep.values()].some(Boolean),
     };
   }

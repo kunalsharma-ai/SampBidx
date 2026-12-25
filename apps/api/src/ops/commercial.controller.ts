@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
-import { calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
+import { countryByCode, formatWording, calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
@@ -29,7 +29,7 @@ export class CommercialController {
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private fx: FxService, private workflows: WorkflowService, private own: OwnershipService, private q: OpsQuery, private rfqs: RfqService) {}
 
   private async bid(u: AuthUser, id: string) {
-    const b = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true } }, rfq: { select: { id: true, ref: true, stage: true } }, countries: { select: { country: true } } } });
+    const b = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true } }, rfq: { select: { id: true, ref: true, stage: true } }, countries: { select: { country: true, values: true }, orderBy: { country: "asc" } } } });
     if (!b) throw new NotFoundException("Bid not found");
     return b;
   }
@@ -173,7 +173,7 @@ export class CommercialController {
     const picked = (b.quoteDetails as { termIds?: string[] }).termIds;
     return {
       terms: { automatic: !picked, items: clauses.map((c) => ({ id: c.id, title: c.title, body: c.body, mandatory: c.mandatory, forClient: !!c.clientId, on: c.mandatory || !picked || picked.includes(c.id) })) },
-      details: b.quoteDetails, defaults: { coverage: b.countries.map((c) => c.country).join(", "), methodology: spec.methodology ?? "" }, sampleSize: spec.sampleSize ?? null, currency: b.currency, validUntil: b.validUntil, status: b.status,
+      details: b.quoteDetails, defaults: { coverage: b.countries.map((c) => c.country).join(", "), methodology: spec.methodology ?? "" }, wording: formatWording(b.countries.map((c) => ({ name: countryByCode(c.country)?.name ?? c.country, values: c.values as Record<string, unknown> })), b.category), sampleSize: spec.sampleSize ?? null, currency: b.currency, validUntil: b.validUntil, status: b.status,
       editable: can(u, "bids", "edit") && ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised", "approval_pending", "approved"].includes(b.status) && (await this.own.mayWrite(u, { rfqId: b.rfqId, ownerId: b.ownerId })),
       versions: versions.map((v) => ({ id: v.id, number: v.number, revision: v.revision, event: v.event, currency: v.currency, grandTotal: sell ? v.grandTotal?.toString() ?? null : null, details: v.details, by: v.createdById ? names.get(v.createdById) ?? null : "Approval policy", at: v.createdAt, lines: sell ? ((v.result as unknown as QuoteResult).lines ?? []).map((l) => ({ label: l.label, country: l.country, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.lineTotal })) : [] })),
       approvalHistory: events.map((e) => ({ id: e.id, kind: e.kind, action: e.action, by: e.byId ? names.get(e.byId) ?? null : "Approval policy", comment: e.comment, at: e.at })),

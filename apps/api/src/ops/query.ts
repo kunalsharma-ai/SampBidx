@@ -10,6 +10,9 @@ import { withTeamsBelow } from "../common/organisation";
 const csv = z.string().max(2000).transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)).optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}/, "Use YYYY-MM-DD").optional();
 const num = z.coerce.number().min(0).optional();
+/** Bids can name several industries, written as "FMCG, Healthcare". Finds those that contain one of `list` as a whole entry. */
+export const hasIndustry = (list: string[]) => list.flatMap((v) => [{ industry: v }, { industry: { startsWith: `${v}, ` } }, { industry: { endsWith: `, ${v}` } }, { industry: { contains: `, ${v}, ` } }]);
+
 export const FILTERS = z.object({
   period: z.enum(PERIODS as unknown as [Period, ...Period[]]).default("all"), from: day, to: day,
   executiveId: csv, department: csv, projectCategory: csv, industry: csv, country: csv, clientId: csv, stage: csv, priority: csv, source: csv,
@@ -95,8 +98,9 @@ export class OpsQuery {
 
   private async rfqConditions(u: AuthUser, f: Filters): Promise<Prisma.RfqWhereInput[]> {
     const and: Prisma.RfqWhereInput[] = [];
-    const inList = (k: "projectCategory" | "industry" | "clientId" | "stage" | "priority" | "source") => { const v = f[k]; if (v?.length) and.push({ [k]: { in: v } }); };
-    (["projectCategory", "industry", "clientId", "stage", "priority", "source"] as const).forEach(inList);
+    const inList = (k: "projectCategory" | "clientId" | "stage" | "priority" | "source") => { const v = f[k]; if (v?.length) and.push({ [k]: { in: v } }); };
+    (["projectCategory", "clientId", "stage", "priority", "source"] as const).forEach(inList);
+    if (f.industry?.length) and.push({ OR: hasIndustry(f.industry) });
     if (f.country?.length) and.push({ countries: { hasSome: f.country.map((c) => c.toUpperCase()) } });
     if (f.executiveId?.length) and.push({ assigneeId: { in: f.executiveId } });
     if (f.department?.length) and.push({ assigneeId: { in: await this.people(u, { department: { in: f.department } }) } });
@@ -130,7 +134,7 @@ export class OpsQuery {
     if (f.department?.length) and.push({ ownerId: { in: await this.people(u, { department: { in: f.department } }) } });
     if (f.mine === "true") and.push({ ownerId: u.id });
     if (f.clientId?.length) and.push({ clientId: { in: f.clientId } });
-    if (f.industry?.length) and.push({ OR: [{ industry: { in: f.industry } }, { rfq: { industry: { in: f.industry } } }] });
+    if (f.industry?.length) and.push({ OR: [...hasIndustry(f.industry), { rfq: { OR: hasIndustry(f.industry) } }] });
     if (f.projectCategory?.length) and.push({ rfq: { projectCategory: { in: f.projectCategory } } });
     if (f.country?.length) and.push({ OR: [{ countries: { some: { country: { in: f.country.map((c) => c.toUpperCase()) } } } }, { rfq: { countries: { hasSome: f.country.map((c) => c.toUpperCase()) } } }] });
     if (f.priority?.length) and.push({ rfq: { priority: { in: f.priority } } });

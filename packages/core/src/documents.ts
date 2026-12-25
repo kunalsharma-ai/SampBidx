@@ -5,6 +5,7 @@
  */
 import Decimal from "decimal.js";
 import { amountInWords } from "./amountWords";
+import { FORMAT_FIELDS, formatFor, formatOf, knownFormat, lineValues, specParts, type BidFormat } from "./bidFormats";
 import { BEST_EFFORTS, currencyDecimals, isPassed, PASS, readFeasibility } from "./pricing";
 
 export const BLOCK_TYPES = ["heading", "paragraph", "quote_tables", "table", "image", "logo", "banner", "divider", "button", "qr", "social", "signature", "video", "html", "spacer"] as const;
@@ -29,7 +30,7 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
 ];
 
 export interface CompanyDetails { address?: string; email?: string; phone?: string; website?: string; taxId?: string }
-export interface QuoteLineView { label: string; component?: string; country?: string; quantity: string; unitPrice: string; lineTotal: string; feasibility?: string }
+export interface QuoteLineView { label: string; component?: string; country?: string; group?: string; quantity: string; unitPrice: string; lineTotal: string; feasibility?: string }
 export interface SnapshotCountry { country: string; countryName?: string; values: Record<string, unknown> }
 /** The approved, client-facing quotation snapshot. Email and PDF both render from this object. */
 export interface QuoteSnapshot {
@@ -87,8 +88,17 @@ function tidy(head: string[], rows: string[][], numeric: number[]): QuoteTable {
   const keep = head.map((_, i) => i).filter((i) => i === 0 || rows.some((r) => r[i] !== "—"));
   return { head: keep.map((i) => head[i]), rows: rows.map((r) => keep.map((i) => r[i])), numeric: keep.flatMap((i, at) => (numeric.includes(i) ? [at] : [])) };
 }
-export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; summary: [string, string][]; /** The grand total in English words */ totalInWords: string }
-/** The tables the spec requires per category, built from the snapshot only. */
+const without = (t: QuoteTable, names: string[]): QuoteTable => { const keep = t.head.map((_, i) => i).filter((i) => !names.includes(t.head[i])); return { head: keep.map((i) => t.head[i]), rows: t.rows.map((r) => keep.map((i) => r[i])), numeric: keep.flatMap((i, at) => (t.numeric.includes(i) ? [at] : [])) }; };
+export interface QuoteTables { quantitative: QuoteTable | null; qualitative: QuoteTable | null; other: QuoteTable | null; /** What each country gets, apart from the figures in the price tables */ details: QuoteTable | null; summary: [string, string][]; /** The grand total in English words */ totalInWords: string }
+/** Columns that already stand in a price table. */
+const PRICED = ["sampleSize", "sessions", "perSession", "loi", "ir", "duration", "days", "recruitment", "incentive", "methodology"];
+const written = (v: unknown) => (Array.isArray(v) ? v.join(", ") : num(v));
+/** Heading for the quantity and the price. Rows that are counted differently get neutral ones and name their unit in the cell. */
+function counted(formats: BidFormat[], quantity: string, price: string) {
+  const one = new Set(formats.map((x) => x.unit[0])).size <= 1;
+  return { one, quantity: !one ? "Quantity" : formats[0]?.card ? "Sample" : formats[0]?.quantity ?? quantity, price: !one ? "Price per unit" : formats[0]?.price ?? price };
+}
+/** The tables the spec requires per category, built from the snapshot only. The columns follow the methodology of each country. */
 export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const cur = s.quote.currency;
   const spec = new Map(s.countries.map((c) => [c.country, c]));
@@ -98,12 +108,21 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   // A passed country stays in the table, so the client sees that it was considered.
   const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(2));
   const remark = (l: QuoteLineView) => (l.feasibility === BEST_EFFORTS || l.feasibility === PASS ? ` (${l.feasibility})` : "");
-  const quantitative = (s.category === "quantitative" || s.category === "mixed") && q.length ? tidy(["Country", "Audience", "Sample", "LOI (min)", "IR %", "Feasibility", `CPI (${cur})`, `Total (${cur})`],
-    q.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [spec.get(l.country ?? "")?.countryName ?? l.country ?? l.label, num(v.audience ?? v.targetAudience), num(l.quantity), num(v.loi), num(v.ir), num(l.feasibility ?? readFeasibility(v.feasibility) ?? v.feasible), price(l), new Decimal(l.lineTotal).toFixed(2)]; }), [2, 3, 4, 6, 7]) : null;
-  const qualitative = (s.category === "qualitative" || s.category === "mixed") && ql.length ? tidy(["Country", "Methodology", "Participants", "Sessions", "Duration (min)", "Recruitment", "Incentive", `Total (${cur})`],
-    ql.map((l) => { const v = spec.get(l.country ?? "")?.values ?? {}; return [`${spec.get(l.country ?? "")?.countryName ?? l.country ?? "—"}${remark(l)}`, num(v.methodology ?? l.label), num(isPassed(l.feasibility) ? 0 : v.participants ?? l.quantity), num(v.sessions), num(v.duration ?? v.loi), num(v.recruitment), num(v.incentive), new Decimal(l.lineTotal).toFixed(2)]; }), [2, 3, 4, 7]) : null;
+  const country = (l: QuoteLineView) => spec.get(l.country ?? "")?.countryName ?? l.country;
+  const read = (l: QuoteLineView, part: string) => { const v = lineValues(spec.get(l.country ?? "")?.values ?? {}, l.group, s.category); return { l, v, x: formatOf(v, part) }; };
+  const amount = (x: BidFormat, v: string, one: boolean) => (one || v === "—" ? v : `${grouped(v)} ${x.unit[Number(v) === 1 ? 0 : 1]}`);
+  const qr = q.map((l) => read(l, "quantitative")); const qh = counted(qr.map((r) => r.x), "Sample", "CPI");
+  const methods = new Set(qr.map((r) => written(r.v.methodology))).size > 1 || qr.some((r) => !r.x.card);
+  const quantitative = (s.category === "quantitative" || s.category === "mixed") && q.length ? tidy(["Country", "Target group", "Methodology", "Audience", qh.quantity, "LOI (min)", "IR %", "Products per person", "Days", "Cities / locations", "Feasibility", `${qh.price} (${cur})`, `Total (${cur})`],
+    qr.map(({ l, v, x }) => [country(l) ?? l.label, num(v.groupName), methods ? written(v.methodology) : "—", num(v.audience ?? v.targetAudience), amount(x, num(l.quantity), qh.one), x.fields.includes("duration") ? num(v.duration) : num(v.loi), num(v.ir), ...["products", "days", "locations"].map((k) => (x.fields.includes(k) ? num(v[k]) : "—")), num(l.feasibility ?? readFeasibility(v.feasibility) ?? v.feasible), price(l), new Decimal(l.lineTotal).toFixed(2)]), [4, 5, 6, 7, 8, 9, 11, 12]) : null;
+  const lr = ql.map((l) => read(l, "qualitative")); const lh = counted(lr.map((r) => r.x), "Participants", "Price per participant");
+  const talks = (s.category === "qualitative" || s.category === "mixed") && ql.length ? tidy(["Country", "Target group", "Methodology", lh.quantity, "Sessions", "People per group", "Duration (min)", "Days", "Recruitment", "Incentive", "Feasibility", `${lh.price} (${cur})`, `Total (${cur})`],
+    lr.map(({ l, v, x }) => { const has = (k: string) => (x.fields.includes(k) ? num(v[k]) : "—"); return [country(l) ?? "—", num(v.groupName), num(v.methodology ?? l.label), amount(x, num(isPassed(l.feasibility) ? 0 : x.qty === "sampleSize" ? v.participants ?? l.quantity : l.quantity), lh.one), x.qty === "sessions" ? "—" : num(v.sessions), has("perSession"), num(v.duration ?? v.loi), has("days"), num(v.recruitment), num(v.incentive), num(l.feasibility ?? readFeasibility(v.feasibility) ?? v.feasible), price(l), new Decimal(l.lineTotal).toFixed(2)]; }), [3, 4, 5, 6, 7, 10, 11, 12]) : null;
+  // A wide price table cannot be read on paper, so these two go to the specifications then.
+  const qualitative = talks && talks.head.length > 8 ? without(talks, ["Recruitment", "Incentive"]) : talks;
   const restLines = s.category === "other" ? s.quote.lines : other;
-  const otherT = restLines.length ? tidy(["Item", "Quantity", `Unit price (${cur})`, `Total (${cur})`], restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), price(l), new Decimal(l.lineTotal).toFixed(2)]), [1, 2, 3]) : null;
+  const otherT = restLines.length ? tidy(["Item", "Quantity", "Unit", `Unit price (${cur})`, `Total (${cur})`], restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), s.category === "other" && l.country ? knownFormat(lineValues(spec.get(l.country)?.values ?? {}, l.group, s.category).methodology)?.unit[Number(l.quantity) === 1 ? 0 : 1] ?? "—" : "—", price(l), new Decimal(l.lineTotal).toFixed(2)]), [1, 3, 4]) : null;
+  const details = specTable(s, { quantitative, qualitative });
   const summary: [string, string][] = [["Subtotal", money(s.quote.subtotal, cur)]];
   if (nonZero(s.quote.discountTotal)) summary.push(["Discount", `- ${money(s.quote.discountTotal, cur)}`]);
   if (s.quote.countryTopUps) for (const c of s.quote.countryTopUps) summary.push([`Project minimum fee: ${spec.get(c.country)?.countryName ?? c.country}`, money(c.amount, cur)]);
@@ -112,7 +131,26 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   for (const t of s.quote.taxes) summary.push([`${t.label} (${t.rate}%)`, money(t.amount, cur)]);
   summary.push(["Grand total", money(s.quote.grandTotal, cur)]);
   if (s.quote.advance) summary.push([s.quote.advance.percent ? `Advance payment (${s.quote.advance.percent}%)` : "Advance payment", money(s.quote.advance.amount, cur)], ["Balance due", money(s.quote.advance.balance, cur)]);
-  return { quantitative, qualitative, other: otherT, summary, totalInWords: amountInWords(s.quote.grandTotal, cur) };
+  return { quantitative, qualitative, other: otherT, details, summary, totalInWords: amountInWords(s.quote.grandTotal, cur) };
+}
+
+/** The other specifications of every country, in the order and with the names of the bid form. */
+function specTable(s: QuoteSnapshot, t: { quantitative: QuoteTable | null; qualitative: QuoteTable | null }): QuoteTable | null {
+  const own = new Map(FORMAT_FIELDS.map((f) => [f.k, f.label])); const LABEL: Record<string, string> = { sampleSize: "Sample", ir: "IR %", targetAudience: "Target audience" };
+  const parts = s.countries.flatMap((c) => specParts(c.country, c.values, s.category).map((p) => ({ ...p, name: c.countryName ?? c.country })));
+  const named = parts.some((p) => p.values.groupName);
+  const skip = (p: (typeof parts)[number], k: string) => {
+    if (["cpi", "notes", "feasibility", "feasible", "groupName", "part"].includes(k)) return true;
+    const x = formatFor(p.values.methodology, p.part), known = knownFormat(p.values.methodology);
+    if (known && own.has(k) && !x.fields.includes(k)) return true; // left over from another methodology
+    if (p.part === "qualitative" ? t.qualitative : t.quantitative) return p.part === "qualitative" ? ([...PRICED, "participants"].includes(k) && !(k === "recruitment" && !t.qualitative!.head.includes("Recruitment")) && !(k === "incentive" && !t.qualitative!.head.includes("Incentive"))) : ["sampleSize", "loi", "ir", "audience", "targetAudience", "products", "days", "locations", ...(x.card ? [] : ["duration"])].includes(k) || (k === "methodology" && !!t.quantitative!.head.includes("Methodology"));
+    return false;
+  };
+  const cell = (p: (typeof parts)[number], k: string) => (skip(p, k) ? "—" : written(p.values[k]));
+  const all = [...new Set(parts.flatMap((p) => Object.keys(p.values)))].filter((k) => parts.some((p) => cell(p, k) !== "—"));
+  const at = (k: string) => { if (k === "industry") return -1; const i = FORMAT_FIELDS.findIndex((f) => f.k === k); return i < 0 ? 99 : i; };
+  const keys = all.sort((a, b) => at(a) - at(b)).slice(0, 8); if (!keys.length) return null;
+  return { head: ["Country", ...(named ? ["Target group"] : []), ...keys.map((k) => LABEL[k] ?? own.get(k) ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()))], rows: parts.map((p) => [p.name, ...(named ? [num(p.values.groupName)] : []), ...keys.map((k) => cell(p, k))]).filter((r) => r.slice(named ? 2 : 1).some((c) => c !== "—")), numeric: [] };
 }
 
 export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quantitative" | "qualitative" | "other" = "all") {
@@ -121,6 +159,8 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
   if ((which === "all" || which === "quantitative") && qt.quantitative) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Quantitative</div>${table(qt.quantitative.head, qt.quantitative.rows, t, qt.quantitative.numeric)}`);
   if ((which === "all" || which === "qualitative") && qt.qualitative) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Qualitative</div>${table(qt.qualitative.head, qt.qualitative.rows, t, qt.qualitative.numeric)}`);
   if ((which === "all" || which === "other") && qt.other) parts.push(`${qt.quantitative || qt.qualitative ? `<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Other items</div>` : ""}${table(qt.other.head, qt.other.rows, t, qt.other.numeric)}`);
+  // Groups, interviews and the like are described by more than their figures, so a mail lists the other details as well.
+  if (which === "all" && qt.details && (qt.qualitative || s.category === "other")) parts.push(`<div style="font-family:${t.font};font-weight:700;font-size:14px;margin-top:8px;color:${t.primary}">Specifications</div>${table(qt.details.head, qt.details.rows, t)}`);
   if (which === "all") {
     const strong = t.primary.toUpperCase() === "#FFFFFF" ? "#0F172A" : t.primary;
     const row = ([k, v]: [string, string]) => { const g = k === "Grand total"; const c = `padding:${g ? "9px 12px" : "5px 12px"};${g ? `background:${strong};color:#FFFFFF;font-weight:700;font-size:15px` : "border-bottom:1px solid #E5E7EB"}`; return `<tr><td style="${c}">${esc(k)}</td><td style="${c};text-align:right;white-space:nowrap">${esc(v)}</td></tr>${g && qt.totalInWords ? `<tr><td colspan="2" style="padding:7px 12px;border-bottom:1px solid #E5E7EB;font-size:12px;font-style:italic;color:${t.text}">${esc(qt.totalInWords)}</td></tr>` : ""}`; };
@@ -132,7 +172,7 @@ export function quoteTablesHtml(s: QuoteSnapshot, t: Theme, which: "all" | "quan
 export function quoteTablesText(s: QuoteSnapshot) {
   const qt = quoteTables(s);
   const block = (title: string, x: { head: string[]; rows: string[][] } | null) => (x ? `${title}\n${x.head.join(" | ")}\n${x.rows.map((r) => r.join(" | ")).join("\n")}\n` : "");
-  return [block("Quantitative", qt.quantitative), block("Qualitative", qt.qualitative), block("Items", qt.other), qt.summary.map(([k, v]) => `${k}: ${v}${k === "Grand total" && qt.totalInWords ? `\nAmount in words: ${qt.totalInWords}` : ""}`).join("\n")].filter(Boolean).join("\n");
+  return [block("Quantitative", qt.quantitative), block("Qualitative", qt.qualitative), block("Items", qt.other), block("Specifications", qt.qualitative || s.category === "other" ? qt.details : null), qt.summary.map(([k, v]) => `${k}: ${v}${k === "Grand total" && qt.totalInWords ? `\nAmount in words: ${qt.totalInWords}` : ""}`).join("\n")].filter(Boolean).join("\n");
 }
 
 // ------------------------------------------------------------------ placeholders and rendering

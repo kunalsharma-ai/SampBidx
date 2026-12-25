@@ -1,19 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import Decimal from "decimal.js";
-import { calculateQuote, countryByCode, currencyDecimals, fxConvert, isPassed, LOCKED_PRICING, PricingError, withFeasibility, type BidStatus, type ChargeInput, type LineInput, type AdvanceInput, type QuoteInput, type QuoteResult, type TaxInput } from "@sampbidx/core";
+import { calculateQuote, countryByCode, currencyDecimals, fxConvert, formatLineLabel, isPassed, LOCKED_PRICING, priceKey, priceQuery, PricingError, specParts, withFeasibility, type BidStatus, type ChargeInput, type LineInput, type AdvanceInput, type QuoteInput, type QuoteResult, type TaxInput } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { FxService } from "../fx/fx";
 import { RateCardService } from "../ratecards/ratecards.service";
 import { opsSettings } from "../ops/settings";
-import { SegmentRatesService, type RateRow } from "../ratecards/segment-rates.service";
+import { SegmentRatesService } from "../ratecards/segment-rates.service";
 
-const num = (v: unknown) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-/** What the rate cards need to know about one country of a bid. */
-export const rateRow = (country: string, v: Record<string, unknown>, category: string): RateRow => ({
-  country, segment: v.segment ? String(v.segment) : null, loi: num(v.loi), ir: num(v.ir), qty: num(v.sampleSize), audience: v.audience ? String(v.audience) : null,
-  component: category === "qualitative" ? "qualitative" : "quantitative",
-});
 
 /** Keeps the price lines that come from the rate cards in step with the countries of the bid. */
 @Injectable()
@@ -55,41 +49,43 @@ export class BidPricingService {
     if (LOCKED_PRICING.includes(bid.status as BidStatus)) return { priced: 0 };
     const prev = bid.pricingInput as QuoteInput | null;
     const old = prev?.lines ?? [];
-    const rows = bid.countries.map((c) => rateRow(c.country, c.values as Record<string, unknown>, bid.category)).filter((r) => r.segment);
+    // One priced part for each target group of each country.
+    const parts = bid.countries.flatMap((c) => specParts(c.country, c.values as Record<string, unknown>, bid.category)).map((p) => ({ ...p, q: priceQuery(p) }));
+    const keyOf = (l: LineInput) => (l.country ? priceKey(l.country, l.group) : undefined);
+    const rows = parts.map((p) => p.q).filter((q) => q.segment || q.service);
     if (!rows.length && !old.length && !Object.values(prices).some(Boolean)) return { priced: 0 };
     const [quotes, vendors, table] = await Promise.all([this.seg.quote(tenantId, bid.clientId, bid.currency, rows, bidId), this.cards.vendorCards(tenantId), this.fx.table(tenantId)]);
-    const cost = (r: RateRow) => vendors.flatMap((v) => { const h = this.seg.hit([v], r); const c = h && fxConvert(h.rate, h.currency, bid.currency, table); return c ? [Number(c)] : []; }).sort((a, b) => a - b)[0];
-    const quoted = new Map(rows.map((r, i) => [r.country, quotes[i]]));
+    const cost = (r: (typeof rows)[number]) => vendors.flatMap((v) => { const h = this.seg.hit([v], r); const c = h && fxConvert(h.rate, h.currency, bid.currency, table); return c ? [Number(c)] : []; }).sort((a, b) => a - b)[0];
+    const quoted = new Map(rows.map((r, i) => [r.key, quotes[i]]));
     const fresh = new Map<string, LineInput>();
-    for (const c of bid.countries) {
-      const r = rateRow(c.country, c.values as Record<string, unknown>, bid.category); const q = quoted.get(r.country)?.rate;
-      const before = old.find((l) => l.fromCard && l.country === r.country);
-      const own = r.country in prices ? prices[r.country] : before?.ownPrice ?? null;
+    for (const { key, country, group, part, values, q: r } of parts) {
+      const q = quoted.get(key)?.rate; const before = old.find((l) => l.fromCard && keyOf(l) === key);
+      const own = key in prices ? prices[key] : before?.ownPrice ?? null;
       if (!q && !own) continue;
-      const found = cost(r); const keep = before && !before.costFromCard ? before.unitCost ?? null : null; const name = countryByCode(r.country)?.name ?? r.country;
-      fresh.set(r.country, {
-        id: `card-${r.country}`, label: (r.segment ? `${name}: ${r.segment}` : name).slice(0, 200), component: r.component as LineInput["component"], country: r.country, quantity: String(r.qty ?? 0),
+      const found = cost(r); const keep = before && !before.costFromCard ? before.unitCost ?? null : null; const name = countryByCode(country)?.name ?? country;
+      fresh.set(key, {
+        id: `card-${key}`, label: (r.segment || r.service || values.groupName ? formatLineLabel(name, values, part) : name).slice(0, 200), component: r.component as LineInput["component"], country, ...(group ? { group } : {}), quantity: String(r.qty ?? 0),
         unitCost: keep ?? (found === undefined ? null : found.toFixed(2)), costFromCard: keep === null && found !== undefined, method: "manual", value: own ?? q!.rate, estimated: !own && !!q?.estimated,
         rateSource: [own ? "Price entered on the bid" : "", q ? `${q.source}: ${q.explanation}` : ""].filter(Boolean).join(". ").slice(0, 200), fromCard: true, ...(own ? { ownPrice: own } : {}),
       });
     }
     // A price entered on the country list also replaces the one of a line that was changed by hand.
-    const hand = (l: LineInput) => !l.fromCard && !!l.country && l.component !== "other" && l.country in prices;
-    const kept = old.filter((l) => !(hand(l) && prices[l.country as string] === null && fresh.has(l.country as string))).map((l) => (hand(l) && prices[l.country as string] ? { ...l, method: "manual" as const, value: prices[l.country as string] as string, estimated: false } : l));
-    const own = new Set(kept.filter((l) => !l.fromCard && l.country).map((l) => l.country as string));
+    const hand = (l: LineInput) => !l.fromCard && !!l.country && l.component !== "other" && (keyOf(l) as string) in prices;
+    const kept = old.filter((l) => !(hand(l) && prices[keyOf(l) as string] === null && fresh.has(keyOf(l) as string))).map((l) => (hand(l) && prices[keyOf(l) as string] ? { ...l, method: "manual" as const, value: prices[keyOf(l) as string] as string, estimated: false } : l));
+    const own = new Set(kept.filter((l) => !l.fromCard && l.country).map((l) => keyOf(l) as string));
     let lines: LineInput[] = [];
-    const passed = bid.countries.filter((c) => isPassed((c.values as Record<string, unknown>).feasibility)).map((c) => c.country);
+    const passed = parts.filter((p) => isPassed(p.values.feasibility));
     for (const l of kept) {
       // Rows that were added only to show a passed country go away when it is quoted again.
-      if (l.id === `pass-${l.country}` && !passed.includes(l.country as string) && Number(l.value) === 0) continue;
+      if (l.id === `pass-${keyOf(l)}` && !passed.some((p) => p.key === keyOf(l)) && Number(l.value) === 0) continue;
       if (!l.fromCard) { lines.push(l); continue; }
-      const f = l.country && !own.has(l.country) ? fresh.get(l.country) : undefined;
-      if (f) { lines.push(f); fresh.delete(l.country as string); }
+      const f = l.country && !own.has(keyOf(l) as string) ? fresh.get(keyOf(l) as string) : undefined;
+      if (f) { lines.push(f); fresh.delete(keyOf(l) as string); }
     }
-    for (const [country, l] of fresh) if (!own.has(country)) lines.push(l);
-    if (lines.length) for (const c of passed) if (!lines.some((l) => l.country === c)) lines.push({ id: `pass-${c}`, label: countryByCode(c)?.name ?? c, component: bid.category === "qualitative" ? "qualitative" : "quantitative", country: c, quantity: "0", unitCost: null, method: "manual", value: "0" });
+    for (const [key, l] of fresh) if (!own.has(key)) lines.push(l);
+    if (lines.length) for (const { key, country: c, group, q } of passed) if (!lines.some((l) => keyOf(l) === key)) lines.push({ id: `pass-${key}`, label: countryByCode(c)?.name ?? c, component: q.component as LineInput["component"], country: c, ...(group ? { group } : {}), quantity: "0", unitCost: null, method: "manual", value: "0" });
     lines = withFeasibility(lines, bid.countries).map(({ cardFeasibility: _old, ...l }) => {
-      const f = l.component !== "other" && l.country ? quoted.get(l.country)?.feasibility : null;
+      const f = l.component !== "other" && l.country ? quoted.get(keyOf(l) as string)?.feasibility : null;
       return f && f[1] > 0 ? { ...l, cardFeasibility: f[0] === f[1] ? String(f[1]) : `${f[0]} to ${f[1]}` } : l;
     });
     const priced = lines.filter((l) => l.fromCard).length;

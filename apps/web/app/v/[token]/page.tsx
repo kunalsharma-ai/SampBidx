@@ -57,7 +57,7 @@ export default function VendorPortal({ params }: { params: Promise<{ token: stri
           {tab === "request" && (
             <div className="card space-y-4 p-5">
               <div className="whitespace-pre-wrap text-sm">{data.rfq.brief || "No additional brief."}</div>
-              <table className="tbl text-sm"><thead><tr><th>Country</th><th>Completes needed</th><th>LOI (min)</th><th>Incidence</th><th>Audience</th></tr></thead><tbody>{data.rfq.requirements.map((r) => <tr key={r.country}><td>{cname(r.country)}</td><td>{r.sampleSize}</td><td>{r.loi ?? "—"}</td><td>{r.ir != null ? `${r.ir}%` : "—"}</td><td>{r.audience || "—"}</td></tr>)}</tbody></table>
+              <table className="tbl text-sm"><thead><tr><th>Country</th><th>Quantity needed</th><th>LOI (min)</th><th>Incidence</th><th>Audience</th></tr></thead><tbody>{data.rfq.requirements.map((r) => <tr key={r.country}><td>{cname(r.country)}</td><td>{r.sampleSize}</td><td>{r.loi ?? "—"}</td><td>{r.ir != null ? `${r.ir}%` : "—"}</td><td>{r.audience || "—"}{r.notes && <div className="whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>)}</tbody></table>
               {data.rfq.attachments.map((f) => <div key={f.id} className="flex items-center gap-2 text-sm"><FileText className="size-4 muted" />{f.name}</div>)}
               {data.rank && <div className="rounded-lg border p-3 text-sm"><div className="mb-1 font-semibold">Your price position</div>{data.rank.map((r) => <div key={r.country}>{cname(r.country)}: {r.position === 1 ? "lowest price" : `#${r.position}`} of {r.of} offers</div>)}<div className="mt-1 text-xs muted">Other vendors' names and prices are never shared.</div></div>}
               {data.open && data.invite.status !== "DECLINED" && (
