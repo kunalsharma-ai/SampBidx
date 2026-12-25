@@ -96,3 +96,9 @@ People with the edit right for clients change the details and add, change or rem
 
 ## Bids without a rate card
 Rate cards only save typing; no step needs one. Segment, price and feasibility can be typed on every country row, print in the PDF and Word file as entered, and a typed segment is offered on later bids (`GET /bid-form/segments` marks it `typed`). While a client has no card at all, `POST /bid-form/rates` answers `by_hand` and the form asks for the price instead of a segment.
+
+## Papers and terms of a client
+`ClientDocument` holds a client's terms, NDA, MSA, agreements and other files (**Clients**, open a client). The text of the terms is read from Word on the server (`wordText`) and from PDF in the browser, checked by the person, and stored as text. `bidTerms` puts it first and drops the general clauses, except mandatory ones; `render` adds it as a note below the signature of the quotation e-mail, but not to follow-up letters. A new wording archives the one before. The other files follow the rights for clients and are never sent.
+
+## Phone numbers and recipients
+`PhoneInput.tsx` puts the country code and flag in front of a number and stores one text, "+91 98765 43210" (`splitPhone`, `joinPhone`). The flags in `apps/web/public/flags` come from country-flag-icons (MIT). `Recipients.tsx` lists the contacts of the client in the e-mail step with To, CC and BCC.

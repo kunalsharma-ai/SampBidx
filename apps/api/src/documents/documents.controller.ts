@@ -399,7 +399,7 @@ export class MailerController {
     if (!can(u, "view_selling")) throw new ForbiddenException("Quotations need access to selling prices");
     const b = parse(z.object({ blocks: z.array(blockSchema).max(80), visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional() }), body);
     const r = await this.docs.render(u, bidId, b);
-    return { html: r.html, text: r.text, signatureId: r.signatureId, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
+    return { html: r.html, text: r.text, signatureId: r.signatureId, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
   }
 
   /** Send now, at a chosen time, or automatically at the next working slot. */

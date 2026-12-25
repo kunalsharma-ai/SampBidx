@@ -29,6 +29,8 @@ function run(cmd: string, args: string[], opts: { stdin?: NodeJS.ReadableStream;
     child.stderr!.on("data", (d) => (err += d));
     child.on("error", (e) => reject((e as NodeJS.ErrnoException).code === "ENOENT" ? new Error(`${cmd} is not installed on the server`) : e));
     child.on("close", (code) => resolve({ code: code ?? 1, out, err, child }));
+    // pg_restore --list stops reading after the table of contents. Its exit code says how it went, so the broken pipe is no error.
+    child.stdin?.on("error", () => undefined);
     if (opts.stdin) opts.stdin.pipe(child.stdin!);
   });
 }

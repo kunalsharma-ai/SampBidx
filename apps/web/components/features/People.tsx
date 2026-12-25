@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Crown, KeyRound, Search, Ticket, UserPlus, Users } from "lucide-react";
@@ -166,7 +167,7 @@ function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: Team
           <Field label="Job title"><Input value={p.title} onChange={set("title")} /></Field>
           <Field label="Department"><Input value={p.department} onChange={set("department")} /></Field>
           <Field label="Employee ID"><Input value={p.employeeCode} onChange={set("employeeCode")} /></Field>
-          <Field label="Phone"><Input value={p.phone} onChange={set("phone")} /></Field>
+          <Field label="Phone"><PhoneInput value={p.phone} onChange={(phone) => setP({ ...p, phone })} /></Field>
         </div>
         <RoleFields f={f} set={setF} teams={teams} />
         <p className="text-xs muted">The person gets an e-mail with a personal link, chooses their own password and can then sign in. You do not have to share a password.</p>

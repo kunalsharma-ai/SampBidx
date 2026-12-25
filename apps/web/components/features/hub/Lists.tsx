@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "../PhoneInput";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -37,7 +38,7 @@ function AddByHand({ p }: { p: PageProps }) {
       <Button icon={<Plus className="size-4" />} onClick={() => { setV({}); setOpen(true); }}>Add by hand</Button>
       <Modal open={open} onClose={() => setOpen(false)} title={p.side === "clients" ? "Add a client by hand" : "Add a vendor by hand"} footer={<><Button variant="soft" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy === "add"} disabled={!v.companyName?.trim()} onClick={save}>Add</Button></>}>
         <p className="mb-4 text-sm muted">For details that arrived by e-mail or phone. You can add the rest and the documents afterwards.</p>
-        <div className="grid gap-3 sm:grid-cols-2">{fields.map((f) => <Field key={f.key} label={f.label} hint={f.rule === "list" ? "Separate with commas" : undefined} className={f.type === "long" || f.key === "companyName" ? "sm:col-span-2" : undefined}>{f.type === "long" ? <Textarea rows={3} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} /> : <Input type={f.type === "email" ? "email" : "text"} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}</Field>)}</div>
+        <div className="grid gap-3 sm:grid-cols-2">{fields.map((f) => <Field key={f.key} label={f.label} hint={f.rule === "list" ? "Separate with commas" : undefined} className={f.type === "long" || f.key === "companyName" ? "sm:col-span-2" : undefined}>{f.type === "long" ? <Textarea rows={3} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} /> : f.key === "phone" ? <PhoneInput country={v.country} value={v[f.key] ?? ""} onChange={(x) => setV({ ...v, [f.key]: x })} /> : <Input type={f.type === "email" ? "email" : "text"} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}</Field>)}</div>
       </Modal>
     </>
   );

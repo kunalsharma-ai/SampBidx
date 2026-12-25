@@ -77,6 +77,37 @@ describe("from the price to the client", () => {
     expect(JSON.stringify(t.details)).toContain("Tea drinkers"); expect(JSON.stringify(t.summary)).toContain("2,300.00");
     expect((await sup.get("/bid-form/segments")).body).toEqual(expect.arrayContaining([{ label: "Tea drinkers", typed: true }]));
   });
+  it("keeps a client's papers and prints its terms in the bid and under the signature", async () => {
+    const c = ok<{ id: string }>(await sup.post("/companies").send({ type: "CLIENT", name: "Papers Client", currency: "USD", contacts: [{ name: "Pia Papers", email: "pia@papers.example", designation: "Buyer", isPrimary: true }, { name: "Carl Copy", email: "carl@papers.example" }, { name: "Nora Nomail" }] })).id; const at = `/companies/${c}/documents`;
+    const zip = new JSZip(); zip.file("word/document.xml", '<w:document><w:body><w:p><w:r><w:t>Payment &amp; delivery</w:t></w:r></w:p><w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>Pay in </w:t></w:r><w:r><w:t>45 days</w:t></w:r></w:p></w:body></w:document>');
+    const word = (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
+    const text = ok<{ text: string }>(await sup.post(`${at}/read`).send({ dataBase64: word }), 200).text; expect(text).toBe("Payment & delivery\n• Pay in 45 days");
+    const file = { name: "terms.docx", mime: "application/msword", dataBase64: word };
+    expect((await sup.post(at).send({ kind: "TERMS", text: " ", file })).status).toBe(400); expect((await sup.post(at).send({ kind: "NDA", file: { ...file, name: "nda.exe" } })).status).toBe(400); expect((await sup.post(at).send({ kind: "NDA" })).status).toBe(400);
+    const first = ok<{ id: string }>(await sup.post(at).send({ kind: "TERMS", text, file })).id; const nda = ok<{ id: string }>(await sup.post(at).send({ kind: "NDA", file: { name: "Orbit NDA.pdf", mime: "application/pdf", dataBase64: word } })).id;
+    const list = ok<{ id: string; kind: string; title: string; file: { id: string } }[]>(await sup.get(at), 200); expect(list.map((d) => [d.kind, d.title])).toEqual([["NDA", "Orbit NDA"], ["TERMS", "Terms and conditions"]]);
+    expect((await admin.get(`/files/${list[0].file.id}`)).status).toBe((await admin.get(at)).status);
+    // Another wording replaces the first, which stays in the archive.
+    const second = ok<{ id: string }>(await sup.patch(`${at}/${first}`).send({ text: `${text}\nLate fee 2%` }), 200).id; expect((await sup.patch(`${at}/${first}`).send({ text: "Old window" })).status).toBe(404);
+    expect(await prisma.clientDocument.count({ where: { companyId: c, kind: "TERMS" } })).toBe(2);
+
+    const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Papers study", clientId: c, category: "quantitative", currency: "USD", specs: [{ country: "DE", values: { sampleSize: 100 } }] })).id; await price(sup, id);
+    const terms = (await docs.snapshot(await user(), id, true)).snapshot.terms!; expect(terms[0]).toEqual({ title: "Terms for Papers Client", body: expect.stringContaining("Late fee 2%") }); expect(terms).toHaveLength(1);
+    // Choosing clauses can never take the client's terms out.
+    const q = ok<{ terms: { items: { id: string; mandatory: boolean; forClient: boolean }[] } }>(await sup.get(`/ops/bids/${id}/quotation`), 200); expect(q.terms.items).toMatchObject([{ id: second, mandatory: true, forClient: true }]);
+    ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: [] }), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toHaveLength(1);
+    const st = (await sup.get("/ops/settings")).body; ok(await sup.put("/ops/settings").send({ approval: { ...st.approval, superApprovesOwn: true } }), 200);
+    ok(await sup.post(`/bids/${id}/submit`).send({})); ok(await sup.post(`/bids/${id}/approve`).send({ acknowledgeWarnings: true })); ok(await sup.put("/ops/settings").send({ approval: st.approval }), 200);
+    const mail = ok<{ html: string; text: string; contacts: { email: string; designation: string | null }[]; withoutEmail: string[] }>(await sup.post(`/mailer/quotation/${id}/preview`).send({ blocks: [{ id: "a", type: "paragraph", text: "Dear client" }, { id: "s", type: "signature" }] }));
+    expect(mail.html.indexOf("Note: Terms and conditions")).toBeGreaterThan(mail.html.indexOf("Dear client")); expect(mail.html).toContain("Late fee 2%"); expect(mail.text).toContain("Late fee 2%"); expect(mail.html).not.toContain("Orbit NDA");
+    expect(mail.contacts.map((x) => x.email).sort()).toEqual(["carl@papers.example", "pia@papers.example"]); expect(mail.withoutEmail).toEqual(["Nora Nomail"]);
+    // A follow-up letter does not repeat them.
+    expect((await docs.renderLetter(await user(), id, "Hello")).html).not.toContain("Late fee");
+
+    ok(await sup.post(`${at}/${second}/archive`).send({}), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms!.some((t) => t.body.includes("Late fee"))).toBe(false);
+    ok(await sup.post(`${at}/${nda}/archive`).send({}), 200); expect(ok<unknown[]>(await sup.get(at), 200)).toEqual([]);
+    expect((await sup.get(`/companies/00000000-0000-4000-8000-000000000000/documents`)).status).toBe(404);
+  });
   it("does not print the client's own e-mail as the description", async () => {
     const mail = "Hello, please quote 100 completes in Germany.\nMy boss must not know the price yet."; const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Pasted study", clientId, category: "quantitative", currency: "USD", specs: [{ country: "DE", values: { sampleSize: 100 } }], request: { source: "PASTE", sourceText: mail, description: mail.replace("\n", " ") } })).id;
     await price(sup, id); expect((await docs.snapshot(await user(), id, true)).text.description).toBe("");

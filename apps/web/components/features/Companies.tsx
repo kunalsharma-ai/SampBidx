@@ -1,6 +1,7 @@
 "use client";
 import { CompanyForm, type CompanyContact } from "./CompanyForm";
 import Link from "next/link";
+import { ClientDocuments } from "./ClientDocuments";
 import { useSearchParams } from "next/navigation";
 import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
@@ -78,6 +79,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
             {c.contacts.map((ct) => <div key={ct.id} className="flex items-center gap-2 rounded-xl border px-3 py-2"><div className="min-w-0 flex-1"><div className="font-semibold"><span data-no-translate>{ct.name}</span> {ct.isPrimary && <Badge tone="accent">Primary</Badge>}</div><div className="text-xs break-words muted" data-no-translate>{[ct.designation, ct.email, ct.phone].filter(Boolean).join(" · ")}</div></div>{mayEdit && <Button size="sm" variant="ghost" aria-label="Edit contact" title="Edit contact" icon={<Pencil className="size-3.5" />} onClick={() => setEdit({ contact: ct.id })} />}</div>)}
           </div>
           <div className="space-y-4 text-sm">
+            {c.type !== "VENDOR" && <ClientDocuments companyId={id} canEdit={canUse(me, "clients", "edit")} />}
             {c.type !== "VENDOR" && <ClientRfqLink clientId={id} />}
             <div><div className="mb-2 font-bold">Bids</div>{!c.bids.length ? <p className="muted">No bids yet.</p> : c.bids.map((b) => <a key={b.id} href={`${base}/bids/${b.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{b.ref}</span><span className="flex-1 truncate">{b.title}</span>{b.quotedValue && <span className="text-xs">{fmtMoney(b.quotedValue, b.currency)}</span>}<StatusBadge status={b.status} /></a>)}</div>
             <div><div className="mb-2 font-bold">New requests</div>{!c.rfqs.length ? <p className="muted">No open requests.</p> : c.rfqs.map((r) => <a key={r.id} href={`${base}/rfqs/${r.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{r.ref}</span><span className="flex-1 truncate">{r.title}</span><span className="text-xs muted">{fmtDate(r.createdAt)}</span></a>)}</div>

@@ -69,7 +69,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
       validUntil: bid.validUntil?.toISOString() ?? null, hash: snap.hash, senderName: u.name, senderEmail: u.email, contactEmail: contact?.email,
       company: { address: br.address, email: br.email, phone: br.phone, website: br.website, taxId: br.taxId },
       countries: bid.countries.map((c) => ({ country: c.country, countryName: countryByCode(c.country)?.name ?? c.country, values: c.values as Record<string, unknown> })),
-      quote: clientFacingQuote(snap.result), terms: terms.map((x) => ({ title: x.title, body: x.body })),
+      quote: clientFacingQuote(snap.result), terms: terms.map((x) => ({ title: x.title, body: x.body })), clientTerms: terms.find((x) => x.uploaded)?.body ?? null,
     };
     const text = projectText(bid, s.countries); s.facts = text.facts;
     // Two PDFs of the same prices can still say different things, for example after a change of the description or the terms.
@@ -100,13 +100,14 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     return d?.bannerHref ? { ...d, bannerHref: `${webOrigin()}/api/public/sig/${id}/click` } : d;
   }
 
-  async render(u: AuthUser, bidId: string, o: { blocks: Block[]; visual: string; signatureId?: string | null }) {
+  async render(u: AuthUser, bidId: string, o: { blocks: Block[]; visual: string; signatureId?: string | null; /** Leaves out the client's terms below the signature */ plain?: boolean }) {
     const { bid, snapshot, brandAccent, contacts } = await this.snapshot(u, bidId);
     const sig = await this.signatureHtml(bid.tenantId, u.id, bid.clientId, o.signatureId);
     const latest = await this.prisma.quoteDocument.findFirst({ where: { bidId, snapshotHash: snapshot.hash ?? "" }, orderBy: { version: "desc" } });
     const qr = latest ? await QRCode.toDataURL(`${webOrigin()}/d/${latest.ref}`, { margin: 0, width: 160 }) : null;
-    const ctx = { snapshot, theme: themeByKey(o.visual, brandAccent), signatureHtml: sig.html, qrDataUrl: qr, absoluteBase: webOrigin() };
-    return { bid, snapshot, contacts, html: renderBlocksHtml(o.blocks, ctx), text: renderBlocksText(o.blocks, ctx) + (sig.html ? `\n\n--\n${u.name}` : ""), signatureId: sig.id, latestDocument: latest, values: placeholderValues(snapshot, ctx.theme) };
+    const note = o.plain ? null : snapshot.clientTerms;
+    const ctx = { snapshot, theme: themeByKey(o.visual, brandAccent), signatureHtml: sig.html, qrDataUrl: qr, absoluteBase: webOrigin(), note };
+    return { bid, snapshot, contacts, html: renderBlocksHtml(o.blocks, ctx), text: renderBlocksText(o.blocks, ctx) + (sig.html ? `\n\n--\n${u.name}` : "") + (note ? `\n\nNote: Terms and conditions\n${note}` : ""), signatureId: sig.id, latestDocument: latest, values: placeholderValues(snapshot, ctx.theme) };
   }
 
   // ---------------------------------------------------------------- PDF
@@ -173,7 +174,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const sig = await this.signatureHtml(u.tenantId as string, u.id, null);
     // An organisation signature already names the sender, so only the first line of the closing is kept.
     const end = sig.html ? closing.split("\n")[0] : closing;
-    const r = await this.render(u, bidId, { blocks: withIds([{ type: "paragraph", text: main }, { type: "quote_tables" }, ...(end ? [{ type: "paragraph" as const, text: end }] : []), { type: "signature" }]), visual: visual ?? "modern_corporate" });
+    const r = await this.render(u, bidId, { blocks: withIds([{ type: "paragraph", text: main }, { type: "quote_tables" }, ...(end ? [{ type: "paragraph" as const, text: end }] : []), { type: "signature" }]), visual: visual ?? "modern_corporate", plain: true });
     return { html: r.html, text: r.text, hash: r.snapshot.hash ?? "" };
   }
 

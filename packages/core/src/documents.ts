@@ -41,6 +41,8 @@ export interface QuoteSnapshot {
   countries: SnapshotCountry[];
   quote: { currency: string; lines: QuoteLineView[]; subtotal: string; discountTotal: string; minimumChargeAdjustment: string; countryTopUps?: { country: string; amount: string }[]; charges: { label: string; amount: string }[]; taxes: { label: string; rate: string; amount: string }[]; taxTotal: string; grandTotal: string; advance?: { percent: string | null; amount: string; balance: string } | null };
   terms?: { title: string; body: string }[];
+  /** The client's own terms, repeated as a note below the signature of the e-mail */
+  clientTerms?: string | null;
   /** What the bid says about the project as a whole, for example the industry and the fieldwork timeline */
   facts?: [string, string][];
 }
@@ -214,7 +216,7 @@ export function sanitizeHtml(html: string) {
 
 const safeUrl = (u?: string) => (u && /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,|\/api\/)/i.test(u) ? u : "");
 
-export interface RenderContext { snapshot: QuoteSnapshot | null; theme: Theme; signatureHtml?: string; values?: Record<string, string>; qrDataUrl?: string | null; absoluteBase?: string }
+export interface RenderContext { snapshot: QuoteSnapshot | null; theme: Theme; signatureHtml?: string; values?: Record<string, string>; qrDataUrl?: string | null; absoluteBase?: string; /** Terms printed as a note at the very end, below the signature */ note?: string | null }
 /** The sender's logo on the left and the client's on the right, on white plates so that every logo can be read. A missing logo shows the name. */
 function mailHeader(s: QuoteSnapshot | null, t: Theme, company: string, abs: (u: string) => string) {
   const dark = t.layout === "band" || t.layout === "centered" || t.layout === "split" || t.layout === "card"; const bg = t.layout === "minimal" ? "#FFFFFF" : t.primary;
@@ -270,6 +272,7 @@ export function renderBlocksHtml(blocks: Block[], ctx: RenderContext): string {
       case "html": out.push(sanitizeHtml(fillText(b.text ?? "", vals))); break;
     }
   }
+  if (ctx.note?.trim()) out.push(`<div style="margin-top:20px;padding-top:12px;border-top:1px solid #E5E7EB;font-family:${t.font};font-size:11px;line-height:1.55;color:${t.muted}"><b style="color:${t.text}">Note: Terms and conditions</b><br>${esc(ctx.note.trim()).replace(/\n/g, "<br>")}</div>`);
   const header = mailHeader(ctx.snapshot, t, vals.company_name ?? "", abs);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${t.bg}"><tr><td align="center"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;${t.layout === "card" ? `border-radius:${t.radius}px;border:1px solid #E5E7EB;` : ""}">${header}<tr><td style="padding:24px">${out.join("")}</td></tr></table></td></tr></table>`;
 }

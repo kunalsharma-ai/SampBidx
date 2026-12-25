@@ -1,4 +1,5 @@
 "use client";
+import { DialPicker } from "@/components/features/PhoneInput";
 import { FormEvent, Suspense, use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -114,6 +115,7 @@ function Wizard({ levelParam }: { levelParam: string }) {
   };
   const resend = async () => { if (!reg) return; try { await post(`/auth/signup/${reg.registrationId}/resend`); setSentAt(Date.now()); } catch (ex) { setErr((ex as ApiError).message); } };
 
+  const [dial, setDial] = useState<string | null>(null);
   const control = (f: RegistrationField) => {
     const id = `f-${f.key}`;
     const val = v[f.key];
@@ -121,7 +123,7 @@ function Wizard({ levelParam }: { levelParam: string }) {
     const locked = f.key === "email" && !!opts?.invitation?.email;
     let input: React.ReactNode;
     if (f.type === "country") input = <select {...common} value={String(val ?? "")} onChange={(e) => set(f.key, e.target.value)}><option value="">Choose…</option>{[...COUNTRIES].filter((c, i, a) => a.findIndex((x) => x.code === c.code) === i).sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>;
-    else if (f.type === "dial") input = <select {...common} value={String(val ?? "")} onChange={(e) => set(f.key, e.target.value)}>{[...DIAL_CODES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.code} value={c.dial}>{c.name} {c.dial}</option>)}</select>;
+    else if (f.type === "dial") input = <DialPicker className="w-full" code={dial ?? DIAL_CODES.find((c) => c.dial === val)?.code ?? null} onChange={(c) => { setDial(c); set(f.key, DIAL_CODES.find((x) => x.code === c)?.dial ?? ""); }} />;
     else if (f.type === "language") input = <select {...common} value={String(val ?? "en")} onChange={(e) => set(f.key, e.target.value)}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.native}</option>)}</select>;
     else if (f.type === "select") input = <select {...common} value={String(val ?? "")} onChange={(e) => set(f.key, e.target.value)}><option value="">Choose…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</select>;
     else if (f.type === "textarea") input = <textarea {...common} rows={2} maxLength={f.max} value={String(val ?? "")} onChange={(e) => set(f.key, e.target.value)} />;

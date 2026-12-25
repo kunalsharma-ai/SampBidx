@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "./PhoneInput";
 import { useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { COUNTRIES } from "@sampbidx/core";
@@ -62,13 +63,13 @@ export function CompanyForm({ kind, company, contact, onClose, onSaved }: { kind
       <div className="mt-6">
         <div className="mb-2 flex items-center justify-between"><span className="text-sm font-bold">Contacts</span><Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setContacts([...contacts, blank(!contacts.length)])}>Add contact</Button></div>
         <div className="space-y-2">{contacts.map((c, i) => (
-          <div key={c.id ?? `new-${i}`} ref={i === first ? (el) => { if (el && !shown.current) { shown.current = true; setTimeout(() => { el.scrollIntoView({ block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); }, 60); } } : undefined} className={cx("grid items-end gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto_auto]", i === first && "border-(--accent)")}>
+          <div key={c.id ?? `new-${i}`} ref={i === first ? (el) => { if (el && !shown.current) { shown.current = true; setTimeout(() => { el.scrollIntoView({ block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); }, 60); } } : undefined} className={cx("grid items-end gap-2 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]", i === first && "border-(--accent)")}>
             <Field label="Name"><Input value={c.name} onChange={(e) => set(i, { name: e.target.value })} /></Field>
             <Field label="Email"><Input type="email" value={c.email ?? ""} onChange={(e) => set(i, { email: e.target.value })} /></Field>
-            <Field label="Phone"><Input type="tel" value={c.phone ?? ""} onChange={(e) => set(i, { phone: e.target.value })} /></Field>
-            <Field label="Designation"><MasterOne list="designations" label="Designation" value={c.designation ?? ""} onChange={(v) => set(i, { designation: v })} /></Field>
             <label className="flex items-center gap-1.5 pb-2.5 text-xs"><input type="radio" checked={c.isPrimary} onChange={() => setContacts(contacts.map((x, j) => ({ ...x, isPrimary: j === i })))} />Primary</label>
             <button aria-label="Remove contact" className="pb-2.5 muted hover:text-(--bad)" onClick={() => setContacts(contacts.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
+            <Field label="Phone"><PhoneInput country={f.country} value={c.phone ?? ""} onChange={(phone) => set(i, { phone })} /></Field>
+            <Field label="Designation"><MasterOne list="designations" label="Designation" value={c.designation ?? ""} onChange={(v) => set(i, { designation: v })} /></Field>
           </div>
         ))}</div>
         {nameless && <p className="mt-2 text-xs text-(--warn)">Enter a name for every contact, or remove the empty one.</p>}

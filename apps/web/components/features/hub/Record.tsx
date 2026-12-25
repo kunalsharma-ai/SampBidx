@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "../PhoneInput";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
@@ -111,7 +112,7 @@ function Details({ p, r, set, run, busy, reveal }: Ctx & { reveal: { on: boolean
           const e = r.edited[f.key], locked = f.sensitive && !full;
           return (
             <div key={f.key} className={`min-w-0 ${f.type === "long" ? "sm:col-span-2" : ""}`}>
-              {edit && !locked ? <Field label={f.label} hint={f.rule === "list" ? "Separate with commas" : f.sensitive && edit[f.key].includes("•") ? "Leave as it is to keep the stored value" : undefined}>{f.type === "long" ? <Textarea rows={3} value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} /> : <Input type={f.type === "email" ? "email" : "text"} autoComplete="off" value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} />}</Field>
+              {edit && !locked ? <Field label={f.label} hint={f.rule === "list" ? "Separate with commas" : f.sensitive && edit[f.key].includes("•") ? "Leave as it is to keep the stored value" : undefined}>{f.type === "long" ? <Textarea rows={3} value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} /> : f.key === "phone" ? <PhoneInput value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x })} /> : <Input type={f.type === "email" ? "email" : "text"} autoComplete="off" value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} />}</Field>
                 : <><dt className="flex items-center gap-1.5 text-xs muted"><span>{f.label}</span>{f.sensitive && <Lock className="size-3" />}{e && <Badge tone="accent" className="py-0!">Edited</Badge>}</dt><dd className="mt-0.5 whitespace-pre-wrap break-words font-medium" data-no-translate>{shown(f.key, r.profile[f.key]) || "—"}</dd></>}
               {e && <p className="mt-1 text-xs muted"><span>Form&apos;s value:</span> <span data-no-translate className="break-words">{shown(f.key, e.original) || "—"}{e.by ? ` (${e.by}, ${fmtDate(e.at)})` : ""}</span></p>}
             </div>

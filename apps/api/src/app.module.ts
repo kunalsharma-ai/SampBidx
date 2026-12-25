@@ -43,6 +43,7 @@ import { OrganisationController } from "./organisation/organisation.controller";
 import { OrganisationLifecycle } from "./console/organisations.service";
 import { PeopleService } from "./organisation/people.service";
 import { CompaniesController } from "./directory/companies.controller";
+import { ClientDocumentsController } from "./directory/client-documents.controller";
 import { RfqsController } from "./rfqs/rfqs.controller";
 import { BidsController } from "./bids/bids.controller";
 import { DashboardController } from "./dashboard/dashboard.controller";
@@ -88,7 +89,7 @@ import { ConsoleSubscriptionsController, SubscriptionController } from "./subscr
 @Module({
   controllers: [
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,

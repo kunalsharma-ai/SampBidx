@@ -366,9 +366,10 @@ model Company {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
-  contacts Contact[]
-  rfqs     Rfq[]
-  bids     Bid[]
+  contacts  Contact[]
+  rfqs      Rfq[]
+  bids      Bid[]
+  documents ClientDocument[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -1536,6 +1537,25 @@ model TermsDoc {
   updatedAt     DateTime  @updatedAt
 
   @@index([tenantId, category])
+}
+
+/// A paper of one client: its NDA, MSA or agreement, or the terms that apply to all its bids. Replaced ones stay as archived rows.
+model ClientDocument {
+  id           String    @id @default(uuid())
+  tenantId     String
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// TERMS, NDA, MSA, AGREEMENT, OTHER
+  kind         String
+  title        String
+  /// Wording of the terms, printed in quotations and below the signature of their e-mails. Only for TERMS
+  text         String?
+  attachmentId String?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  archivedAt   DateTime?
+
+  @@index([tenantId, companyId, kind])
 }
 
 /// Immutable generated quotation/proposal document (spec 44). Never updated; a new version is a new row.

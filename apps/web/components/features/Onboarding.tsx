@@ -1,4 +1,5 @@
 "use client";
+import { PhoneInput } from "./PhoneInput";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -21,7 +22,8 @@ function FieldInput({ f, value, onChange, invalid }: { f: OnboardingField; value
   if (f.type === "currency") return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{CURRENCY_LIST.map((c) => <option key={c}>{c}</option>)}</Select>;
   if (f.type === "select") return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</Select>;
   if (f.type === "textarea") return <Textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} />;
-  const type = f.type === "email" ? "email" : f.type === "tel" ? "tel" : f.type === "url" ? "url" : f.type === "number" || f.type === "year" ? "number" : "text";
+  if (f.type === "tel") return <PhoneInput invalid={invalid} value={value} onChange={onChange} />;
+  const type = f.type === "email" ? "email" : f.type === "url" ? "url" : f.type === "number" || f.type === "year" ? "number" : "text";
   return <Input invalid={invalid} type={type} value={value} maxLength={f.max} placeholder={f.patternHint} autoComplete={f.sensitive ? "off" : undefined} onChange={(e) => onChange(f.key === "gstin" || f.key === "pan" || f.key === "cin" || f.key === "ifsc" ? e.target.value.toUpperCase() : e.target.value)} />;
 }
 

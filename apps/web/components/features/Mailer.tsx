@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { Recipients, inLine, startRoles, type MailContact, type Roles } from "./Recipients";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Palette, Paperclip, X, Send, ShieldCheck } from "lucide-react";
 import { fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
@@ -93,16 +94,14 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const [subject, setSubject] = useState("");
   const [visual, setVisual] = useState("modern_corporate");
   const [signatureId, setSignatureId] = useState<string>("");
-  const [to, setTo] = useState<string[]>([]);
-  const [cc, setCc] = useState("");
-  const [bcc, setBcc] = useState("");
+  const [roles, setRoles] = useState<Roles>({}); const started = useRef(false); const to = inLine(roles, "to"), cc = inLine(roles, "cc"), bcc = inLine(roles, "bcc");
   const [attachPdf, setAttachPdf] = useState(true);
   const [design, setDesign] = useState<string | null>(guided?.theme ?? null);
   const [prices, setPrices] = useState(true);
   const [when, setWhen] = useState<"now" | "at" | "auto">("now");
   const [sendAt, setSendAt] = useState("");
   const [rec, setRec] = useState("");
-  const [preview, setPreview] = useState<{ html: string; contacts: { name: string; email: string; defaultTo: boolean; defaultCc: boolean }[]; latestDocument: Doc | null; values: Record<string, string> } | null>(null);
+  const [preview, setPreview] = useState<{ html: string; contacts: MailContact[]; withoutEmail: string[]; latestDocument: Doc | null; values: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState("");
   const fill = (s: string) => s.replace(/\{\{\s*bid_ref\s*\}\}/g, bid.ref).replace(/\{\{\s*project_name\s*\}\}/g, bid.title).replace(/\{\{\s*client_name\s*\}\}/g, bid.client.name).replace(/\{\{\s*\w+\s*\}\}/g, "").trim();
   useEffect(() => {
@@ -123,7 +122,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
       try {
         const p = await post<NonNullable<typeof preview>>(`/mailer/quotation/${bid.id}/preview`, body);
         setPreview(p);
-        if (!to.length) { setTo(guided?.contact ? [guided.contact] : p.contacts.filter((c) => c.defaultTo).map((c) => c.email)); setCc(p.contacts.filter((c) => c.defaultCc).map((c) => c.email).join(", ")); }
+        if (!started.current) { started.current = true; setRoles(startRoles(p.contacts, guided?.contact)); }
       } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     }, 300);
     return () => clearTimeout(h);
@@ -142,11 +141,10 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
     const at = group === "Opening" ? first + 1 : sign < 0 ? blocks.length : sign;
     setBlocks([...blocks.slice(0, at), block, ...blocks.slice(at)]);
   };
-  const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
   const send = async () => {
     setBusy(true); setFailed("");
     try {
-      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc: list(cc), bcc: list(bcc), subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? new Date(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
+      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc, bcc, subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? new Date(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
       toast({ tone: "ok", text: r.scheduled ? `Scheduled for ${fmtDateTime(r.sendAt)}` : "Accepted by your mail server for delivery" });
       onSent(); onClose();
     } catch (e) { setFailed(errorText(e)); if (guided) window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -154,16 +152,12 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   };
   const canSchedule = canUse(me, "scheduling", "edit");
   const label = when === "now" ? (guided ? "Send to client" : "Send now") : "Schedule"; const icon = when === "now" ? <Send className="size-4" /> : <CalendarClock className="size-4" />;
-  const why = !to.length ? "Choose who gets the e-mail" : !subject.trim() ? "Enter a subject" : when === "at" && !sendAt ? "Choose the time" : null;
+  const why = !to.length ? "Choose at least one person for To" : !subject.trim() ? "Enter a subject" : when === "at" && !sendAt ? "Choose the time" : null;
   const form = (<>
     {failed && <div role="alert" className="mb-4 rounded-xl border border-(--bad) bg-(--surface-solid) p-4 text-sm"><b className="text-(--bad)">The e-mail was not sent</b><p className="mt-1">{failed}</p></div>}
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
       <div className={cx("space-y-3", guided && "card h-fit p-5")}>
-          <Field label="To" hint="The client's contacts. Others need full mailer access.">
-            <div className="space-y-1">{preview?.contacts.map((c) => <label key={c.email} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={to.includes(c.email)} onChange={(e) => setTo(e.target.checked ? [...to, c.email] : to.filter((x) => x !== c.email))} />{c.name} <span className="muted">{c.email}</span></label>)}
-              <Input placeholder="Other addresses, comma separated" onBlur={(e) => { const extra = list(e.target.value); if (extra.length) setTo([...new Set([...to, ...extra])]); e.target.value = ""; }} />
-              {to.filter((x) => !preview?.contacts.some((c) => c.email === x)).map((x) => <Badge key={x} tone="warn">{x}</Badge>)}</div>
-          </Field>
+          {preview ? <Recipients contacts={preview.contacts} withoutEmail={preview.withoutEmail} value={roles} onChange={setRoles} /> : <Skeleton className="h-40" />}
           <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           <div className="space-y-2"><div className="text-xs font-semibold muted">Message text</div>
             {blocks.filter((b) => b.type === "paragraph" || b.type === "heading").map((b) => <div key={b.id} className="flex items-start gap-1">{b.type === "heading" ? <Input aria-label="Heading" className="font-semibold" value={shown(b.text)} onChange={(e) => editText(b.id, e.target.value)} /> : <Textarea aria-label="Paragraph" rows={Math.min(9, Math.max(2, shown(b.text).split("\n").reduce((a, l) => a + Math.max(1, Math.ceil(l.length / 34)), 0)))} value={shown(b.text)} onChange={(e) => editText(b.id, e.target.value)} />}<Button size="sm" variant="ghost" aria-label="Remove this text" icon={<X className="size-3.5" />} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))} /></div>)}
@@ -173,7 +167,6 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
           <Field label="Ready-made message"><Select value={source} onChange={(e) => choose(e.target.value)}>{approvedTpls.length > 0 && <optgroup label="Your approved templates">{approvedTpls.map((t) => <option key={t.id} value={`tpl:${t.id}`}>{t.name}{t.isDefault ? " (default)" : ""}</option>)}</optgroup>}<optgroup label="Pre-built styles">{lib?.emailStyles.map((s) => <option key={s.key} value={`style:${s.key}`}>{s.name}</option>)}</optgroup></Select></Field>
           <div className="grid grid-cols-2 gap-2"><Field label="Design"><Select value={visual} onChange={(e) => setVisual(e.target.value)}>{lib?.visualStyles.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}</Select></Field>
             <Field label="Signature"><Select value={signatureId} onChange={(e) => setSignatureId(e.target.value)}><option value="">Automatic</option>{(sigs ?? []).filter((s) => s.status === "APPROVED").map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field></div>
-          <div className="grid grid-cols-2 gap-2"><Field label="CC"><Input value={cc} onChange={(e) => setCc(e.target.value)} /></Field><Field label="BCC"><Input value={bcc} onChange={(e) => setBcc(e.target.value)} /></Field></div>
           <div className="rounded-xl border p-3"><ToggleRow checked={prices} onChange={(v) => { setPrices(v); setBlocks(withPriceTable(blocks, v)); }} label="Show the price table in the e-mail" /></div>
           <div className="space-y-2 rounded-xl border p-3"><ToggleRow checked={attachPdf} onChange={setAttachPdf} label="Attach quotation PDF" />{attachPdf && <><DesignGallery small value={pdfTheme} onChange={setDesign} /><div className="flex items-center gap-2 text-xs"><Paperclip className="size-3.5 shrink-0" />{ready ? `${ready.ref} v${ready.version}` : "A new PDF in this design is made when you send."}</div></>}</div>
           <Field label="When"><Select value={when} onChange={(e) => setWhen(e.target.value as typeof when)}><option value="now">Send now</option>{canSchedule && <option value="at">At a chosen time</option>}{canSchedule && <option value="auto">Automatically, next working slot</option>}</Select></Field>
@@ -185,6 +178,6 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
       {preview ? <EmailPreview className={cx("self-start", !guided && "lg:sticky lg:top-0")} html={preview.html} /> : <Skeleton className="h-96" />}
     </div>
   </>);
-  if (guided) return <>{form}<StepBar back={guided.back} label={label} icon={icon} busy={busy} disabled={!!why} onNext={() => void send()} note={why ? <span className="text-(--warn)">{why}</span> : <><span className="muted">Goes to</span> <b data-no-translate>{to.join(", ")}</b></>} /></>;
+  if (guided) return <>{form}<StepBar back={guided.back} label={label} icon={icon} busy={busy} disabled={!!why} onNext={() => void send()} note={why ? <span className="text-(--warn)">{why}</span> : <><span className="muted">Goes to</span> <b data-no-translate>{to.join(", ")}</b>{cc.length > 0 && <span data-no-translate> · CC {cc.length}</span>}{bcc.length > 0 && <span data-no-translate> · BCC {bcc.length}</span>}</>} /></>;
   return <Modal open onClose={onClose} wide title={`Send quotation ${bid.ref}`} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!!why} icon={icon} onClick={send}>{label}</Button></>}>{form}</Modal>;
 }
