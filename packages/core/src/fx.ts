@@ -13,6 +13,13 @@ export function toBase(amount: string | number | null | undefined, currency: str
   return new Decimal(String(amount)).mul(r.rate).toFixed(2);
 }
 
+/** Converts between two currencies through the base currency, unrounded. Null when a rate is missing. */
+export function fxConvert(amount: string | number, from: string, to: string, t: FxTable): string | null {
+  if (from === to) return String(amount);
+  const a = from === t.base ? "1" : t.rates[from]?.rate, b = to === t.base ? "1" : t.rates[to]?.rate;
+  return a && b && Number(b) > 0 ? new Decimal(String(amount)).mul(a).div(b).toString() : null;
+}
+
 /** Adds per-currency totals into one base-currency total and lists currencies that had no rate. */
 export function convertTotals(totals: Record<string, string> | null | undefined, t: FxTable) {
   const missing: string[] = [];

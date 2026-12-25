@@ -318,7 +318,7 @@ export function WorkflowsCenter() {
   return (
     <div>
       <PageHeader title="Workflows" subtitle="Automate routine steps: when something happens, check conditions, then notify, assign, change stage, start follow-ups, request approval, generate reports or add remarks. Test before you turn one on." actions={edit && <Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>New workflow</Button>} />
-      {!data ? <Skeleton className="h-64" /> : !data.rows.length ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new RFQ arrives with high priority, notify the Admins." /> : (
+      {!data ? <Skeleton className="h-64" /> : !data.rows.length ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new bid arrives with high priority, notify the Admins." /> : (
         <div className="grid gap-4 md:grid-cols-2">{data.rows.filter((w) => w.status !== "ARCHIVED").map((w) => (
           <div key={w.id} className="card p-5">
             <div className="flex items-center gap-2"><GitBranch className="size-4 text-(--accent)" /><button className="font-bold hover:underline" onClick={() => setOpen(w)}>{w.name}</button><Badge tone={W_TONE[w.status] ?? "neutral"}>{human(w.status)}</Badge><span className="ms-auto text-xs muted">v{w.version}</span></div>
@@ -415,7 +415,7 @@ function WorkflowTest({ w }: { w: Wf }) {
   return (
     <div className="space-y-4">
       <p className="text-sm muted">Test mode walks through every step against a real record and shows what would happen. Nothing is changed and nobody is notified.</p>
-      {w.trigger !== "schedule.daily" && <Field label={w.trigger.startsWith("rfq") ? "RFQ" : "Bid"}><Select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose…</option>{(Array.isArray(list) ? list : []).slice(0, 100).map((x) => <option key={x.id} value={x.id}>{x.ref} · {x.title}</option>)}</Select></Field>}
+      {w.trigger !== "schedule.daily" && <Field label={w.trigger.startsWith("rfq") ? "Request" : "Bid"}><Select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose…</option>{(Array.isArray(list) ? list : []).slice(0, 100).map((x) => <option key={x.id} value={x.id}>{x.ref} · {x.title}</option>)}</Select></Field>}
       <Button icon={<Play className="size-4" />} onClick={async () => { try { setRes(await post(`/workflows/${w.id}/test`, w.trigger.startsWith("rfq") ? { rfqId: target || undefined } : { bidId: target || undefined })); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Run test</Button>
       {res && <div className="space-y-2">{res.problems.length > 0 && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{res.problems.map((p) => <div key={p}>{p}</div>)}</div>}{res.run && <RunLog run={res.run} />}</div>}
     </div>

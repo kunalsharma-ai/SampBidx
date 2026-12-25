@@ -238,7 +238,7 @@ function DeleteModal({ c, open, onClose }: { c: Client; open: boolean; onClose: 
   return (
     <Modal open={open} onClose={onClose} title={`Delete ${c.name} permanently?`} footer={<><Button variant="ghost" onClick={onClose}>Keep in archive</Button><Button variant="danger" loading={busy} disabled={f.slug !== c.slug || !f.password || f.reason.trim().length < 3} onClick={async () => { setBusy(true); try { await post(`/console/clients/${c.id}/delete-permanently`, { ...f, code: f.code || undefined }); toast({ tone: "ok", text: "Client deleted permanently" }); router.push("/console/clients"); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Delete permanently</Button></>}>
       <div className="space-y-4">
-        <p className="rounded-xl border border-(--bad)/40 bg-(--bad)/10 p-3 text-sm">This removes all people, RFQs, bids, prices, files and history of this client. It cannot be undone. Take a backup first if you may need the data.</p>
+        <p className="rounded-xl border border-(--bad)/40 bg-(--bad)/10 p-3 text-sm">This removes all people, bids, prices, files and history of this client. It cannot be undone. Take a backup first if you may need the data.</p>
         <Field label={`Type ${c.slug} to confirm`}><Input value={f.slug} onChange={set("slug")} autoComplete="off" data-no-translate /></Field>
         <Field label="Your Console password"><Input type="password" value={f.password} onChange={set("password")} autoComplete="current-password" /></Field>
         {me?.mfaEnabled && <Field label="Code from your authenticator app"><Input inputMode="numeric" value={f.code} onChange={set("code")} /></Field>}

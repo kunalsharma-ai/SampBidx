@@ -3,7 +3,7 @@ import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
-import { parse, z } from "../common/zod";
+import { parse, parseChanges, z } from "../common/zod";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
 
 @Controller("companies")
@@ -44,7 +44,7 @@ export class CompaniesController {
   async get(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const c = await this.prisma.company.findFirst({
       where: { id, tenantId: u.tenantId as string },
-      include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] }, bids: { orderBy: { createdAt: "desc" }, take: 50, select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, createdAt: true } }, rfqs: { orderBy: { createdAt: "desc" }, take: 50, select: { id: true, ref: true, title: true, status: true, createdAt: true } } },
+      include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] }, bids: { orderBy: { createdAt: "desc" }, take: 50, select: { id: true, ref: true, title: true, status: true, category: true, currency: true, quotedValue: true, createdAt: true } }, rfqs: { where: { bids: { none: {} } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, ref: true, title: true, status: true, createdAt: true } } },
     });
     if (!c) throw new NotFoundException("Not found");
     this.assertAccess(u, c.type, "view");
@@ -69,7 +69,7 @@ export class CompaniesController {
     const existing = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string } });
     if (!existing) throw new NotFoundException("Not found");
     this.assertAccess(u, existing.type, "edit");
-    const b = parse(companySchema.partial().extend({ contacts: z.array(contactSchema).max(100).optional() }), body);
+    const b = parseChanges(companySchema.partial().extend({ contacts: z.array(contactSchema).max(100).optional() }), body);
     if (b.type) this.assertAccess(u, b.type, "edit");
     const { contacts, confirmDuplicate, ...data } = b;
     await this.prisma.$transaction(async (tx) => {

@@ -89,13 +89,13 @@ export function InboxPanel() {
                   {m.note && <p className="mt-1 text-xs text-amber-600">{m.note}</p>}
                   {m.bid && <p className="mt-1 text-xs"><Link2 className="me-1 inline size-3.5" />{m.bid.ref} {m.bid.title}{m.matchedBy ? ` · ${BY[m.matchedBy] ?? m.matchedBy}` : ""}</p>}
                 </div>
-                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canUse(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create RFQ</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
+                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canUse(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create bid</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
               </li>
             ))}
           </ul>
         )}
       </div>
-      <Modal open={!!dup} onClose={() => setDup(null)} title="This may be a duplicate" footer={<><Button variant="ghost" onClick={() => setDup(null)}>Go back</Button><Button loading={busy === "dup"} onClick={() => dup && run("dup", () => makeRfq(dup.m, true))}>Save as a separate RFQ</Button></>}><p className="text-sm"><span>Similar requests already exist:</span> <b>{dup?.refs}</b></p></Modal>
+      <Modal open={!!dup} onClose={() => setDup(null)} title="This may be a duplicate" footer={<><Button variant="ghost" onClick={() => setDup(null)}>Go back</Button><Button loading={busy === "dup"} onClick={() => dup && run("dup", () => makeRfq(dup.m, true))}>Save as a separate bid</Button></>}><p className="text-sm"><span>Similar requests already exist:</span> <b>{dup?.refs}</b></p></Modal>
       {assign && <AssignModal m={assign} onClose={() => setAssign(null)} onDone={async () => { setAssign(null); await Promise.all([mutate(), reloadMsgs()]); }} />}
     </div>
   );

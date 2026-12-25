@@ -1,10 +1,10 @@
 /** English text for notification emails. The web app renders in-app notifications in each user's language. */
 const T: Record<string, string> = {
-  "rfq.received": "New RFQ {ref}: {title}",
+  "rfq.received": "New request {ref}: {title}",
   "account.signup": "New organisation request {ref} from {company}",
   "account.joined": "{name} joined {workspace} with an invitation",
   "escalation.rule": "Escalation ({rule}): {ref} {title} needs attention ({hours} h)",
-  "rfq.assigned": "RFQ {ref} was assigned to you",
+  "rfq.assigned": "Bid {ref} was assigned to you",
   "bid.assigned": "Bid {ref} was assigned to you",
   "deadline.bid": "Bid {ref} is due soon",
   "bid.status": "Bid {ref} moved to {status}",
@@ -47,7 +47,7 @@ const T: Record<string, string> = {
   "rfq.available": "{ref} is waiting for someone in {workspace}: {title}",
   "rfq.claimed": "{name} took {ref}",
   "rfq.shared": "{from} added you to {ref}: {title}",
-  "rfq.imported": "{count} RFQs were imported",
+  "rfq.imported": "{count} bids were imported",
   "rfq.lock_taken": "{from} took over editing {ref}: {reason}",
   "rfq.clarification": "{from} asked for clarification on {ref}",
   "rfq.instruction": "{from} added an instruction to {ref}",

@@ -1,7 +1,7 @@
 /** Escalation triggers Super Admins can configure (spec 68). */
 export const ESCALATION_TRIGGERS = {
   APPROVAL_WAITING: { label: "Approval waiting", text: "A bid has waited for approval longer than" },
-  RFQ_UNASSIGNED: { label: "RFQ not assigned", text: "A new RFQ has had no assignee for longer than" },
+  RFQ_UNASSIGNED: { label: "Bid not assigned", text: "A new bid has had no assignee for longer than" },
   DEADLINE_NOT_SUBMITTED: { label: "Deadline close, quotation not sent", text: "A bid's deadline is closer than this and the quotation is not sent yet:" },
   CLIENT_NO_REPLY: { label: "No client reply", text: "A sent quotation has had no client reply for longer than" },
   VENDOR_NO_RESPONSE: { label: "No vendor response", text: "A vendor invitation has had no response for longer than" },

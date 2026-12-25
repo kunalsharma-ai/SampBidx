@@ -55,7 +55,7 @@ const PERSON: Record<Person["status"], { label: string; tone: "ok" | "warn" | "n
 /** Integrations > SAMPCONNECT > Sync and actions. */
 export function SampConnectActions({ chatReady, canSync, reload }: { chatReady: boolean; canSync: boolean; reload: () => void }) {
   const { data: me } = useMe();
-  const kinds = ([["bid", "Bid", "bids"], ["rfq", "RFQ", "rfqs"], ["client", "Client", "clients"]] as const).filter(([, , f]) => canUse(me, f));
+  const kinds = ([["bid", "Bid", "bids"], ["rfq", "New request", "rfqs"], ["client", "Client", "clients"]] as const).filter(([, , f]) => canUse(me, f));
   const [picked, setType] = useState<ChatRecord | null>(null);
   const type = picked ?? kinds[0]?.[0] ?? "bid";
   const [id, setId] = useState("");
@@ -65,7 +65,7 @@ export function SampConnectActions({ chatReady, canSync, reload }: { chatReady: 
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><MessagesSquare className="size-4" />Open the chat of a record</h3>
-        <p className="text-sm text-[var(--muted)]">Every bid, RFQ and client has one chat in SAMPCONNECT. The people who work on the record are added when it is opened, and it opens with you signed in. The same button is on the bid, RFQ and client pages.</p>
+        <p className="text-sm text-[var(--muted)]">Every bid and client has one chat in SAMPCONNECT. The people who work on the record are added when it is opened, and it opens with you signed in. The same button is on the bid and client pages.</p>
         {!chatReady ? <p className="rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">Chats are off until a Super Admin confirms, under Configuration, that new record channels are private in SAMPCONNECT.</p> : <>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Type"><Select value={type} onChange={(e) => { setType(e.target.value as ChatRecord); setId(""); }}>{kinds.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select></Field>

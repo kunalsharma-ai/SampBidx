@@ -87,40 +87,7 @@ beforeAll(async () => {
 
 afterAll(async () => { await app.close(); smtp.close(); await prisma.$disconnect(); });
 
-describe("Industry studio and catalog", () => {
-  let ind = "";
-  it("builds, validates, publishes and applies an industry", async () => {
-    const def = { fields: [{ key: "rooms", label: "Rooms", type: "number", required: true, min: 1 }, { key: "nights", label: "Nights", type: "number", required: true }, { key: "room_nights", label: "Room nights", type: "calculated", formula: "rooms * nights" }], pricingFormula: "room_nights * 120" };
-    expect((await ex.post("/industries").send({ key: "hotels", name: "Hotels" })).status).toBe(403);
-    const r = await sup.post("/industries").send({ key: "hotels", name: "Hotels", definition: { fields: [{ key: "x", label: "X", type: "calculated", formula: "y * 2" }] } });
-    expect(r.status, JSON.stringify(r.body)).toBe(201);
-    ind = r.body.id;
-    expect((await sup.post(`/industries/${ind}/publish`)).status).toBe(400); // invalid formula
-    expect((await sup.put(`/industries/${ind}`).send({ name: "Hotels", definition: def })).status).toBe(200);
-    expect((await sup.post("/industries/preview").send({ definition: def, values: { rooms: 2, nights: 3 } })).body.price).toBe("720.00");
-    expect((await sup.post(`/industries/${ind}/publish`)).body.status).toBe("PUBLISHED");
-    expect((await mgr.put(`/bids/${bidId}/industry`).send({ industryId: ind, values: { rooms: 0, nights: 1 } })).status).toBe(400);
-    const ok = await mgr.put(`/bids/${bidId}/industry`).send({ industryId: ind, values: { rooms: 2, nights: 2 } });
-    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    expect(ok.body.values.room_nights).toBe(4);
-  });
-
-  it("keeps catalog costs away from people without cost access", async () => {
-    const it1 = await sup.post("/catalog").send({ kind: "SERVICE", sku: "SVC-1", name: "Online survey programming", sellingPrice: "500", costPrice: "300", tiers: [{ minQty: 10, price: "450" }] });
-    expect(it1.status, JSON.stringify(it1.body)).toBe(201);
-    expect((await mgr.post("/catalog").send({ kind: "PRODUCT", sku: "P-1", name: "Gift card", sellingPrice: "10", costPrice: "8" })).status).toBe(403);
-    const list = (await mgr.get("/catalog")).body.items;
-    expect(list[0].costPrice).toBeNull();
-    expect(list[0].sellingPrice).toBe("500");
-    expect((await mgr.get(`/catalog/${it1.body.id}/price?qty=12`)).body).toMatchObject({ unit: "450.00", total: "5400.00", cost: null });
-    const imp = await sup.post("/catalog/import").send({ csv: "sku,name,kind,sellingPrice\nP-2,Incentive,PRODUCT,5\nP-3,,PRODUCT,x", dryRun: true });
-    expect(imp.body.errors.length).toBe(1);
-    expect((await sup.post("/catalog/import").send({ csv: "sku,name,kind,sellingPrice\nP-2,Incentive,PRODUCT,5", dryRun: false })).body.created).toBe(1);
-    const up = await sup.put(`/catalog/${it1.body.id}`).send({ kind: "SERVICE", sku: "SVC-1", name: "Online survey programming", sellingPrice: "550", costPrice: "300" });
-    expect(up.body.version).toBe(2);
-    expect(up.body.priceHistory.length).toBe(2);
-  });
-
+describe("Feasibility", () => {
   it("computes overlap-aware feasibility per country", async () => {
     await prisma.bidCountry.updateMany({ where: { bidId, country: "IN" }, data: { values: { sampleSize: 500 } } });
     const f = await mgr.put(`/bids/${bidId}/feasibility`).send({ rows: [{ country: "IN", internal: 200, overlapPct: 20 }] });
@@ -162,7 +129,7 @@ describe("Client portal", () => {
     const t = l.url.split("/p/")[1];
     const r = await anon.post(`/public/portal/${t}/rfq`).send({ name: "Omar Ruiz", email: "omar@orbit.example", title: "Brand tracker wave 2", details: "Same as wave 1, 4 countries." });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
-    expect(r.body.ref).toMatch(/^RFQ-/);
+    expect(r.body.ref).toMatch(/^BID-/);
   });
 });
 

@@ -16,7 +16,7 @@ const COMMON: Step[] = [
 const EXTRA: Record<string, Step[]> = {
   super: [{ sel: 'a[href="/app/people"]', title: "Your people", text: "Add Super Admins, Admins and Members up to your plan's number of users, and decide what each of them may do." }],
   admin: [{ sel: 'a[href="/app/approvals"]', title: "Approvals", text: "Bids from your team that need your commercial decision wait here." }],
-  member: [{ sel: 'a[href="/app/rfqs"]', title: "Your RFQs", text: "Requests assigned to you. Create a bid from each one." }],
+  member: [{ sel: 'a[href="/app/bids"]', title: "Your bids", text: "Bids assigned to you, with their deadline and next step." }],
   console: [{ sel: 'a[href="/console/clients"]', title: "Clients", text: "Each paying organisation, its plan and its number of users." }],
 };
 

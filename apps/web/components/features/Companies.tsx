@@ -1,4 +1,7 @@
 "use client";
+import { MasterOne } from "./MasterPick";
+import { CURRENCIES } from "./bids/ClientPick";
+import { COUNTRY_OPTIONS, One, Picker, opts } from "./ops/bits";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ClientRfqLink } from "./Portal";
@@ -85,21 +88,22 @@ function CompanyForm({ kind, onClose, onSaved }: { kind: "clients" | "vendors"; 
         <Field label="Company name" className="sm:col-span-2"><Input value={f.name} onChange={(e) => { setDups(null); setF({ ...f, name: e.target.value }); }} /></Field>
         <Field label="Type"><Select value={f.type} onChange={s("type")}>{kind === "clients" ? <><option value="CLIENT">Client</option><option value="PROSPECT">Prospect</option><option value="PARTNER">Partner</option><option value="BOTH">Client and vendor</option></> : <><option value="VENDOR">Vendor</option><option value="BOTH">Client and vendor</option></>}</Select></Field>
         <Field label="Website"><Input value={f.website} onChange={s("website")} placeholder="example.com" /></Field>
-        <Field label="Industry"><Input value={f.industry} onChange={s("industry")} /></Field>
+        <Field label="Industry"><MasterOne list="industries" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} /></Field>
         <Field label="Country"><Select value={f.country} onChange={s("country")}><option value="">Not set</option>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select></Field>
-        <Field label="Currency"><Select value={f.currency} onChange={s("currency")}>{["USD", "EUR", "GBP", "INR", "AED", "SGD", "AUD", "JPY", "CAD"].map((c) => <option key={c}>{c}</option>)}</Select></Field>
+        <Field label="Currency"><One label="Currency" clearable={false} options={opts(CURRENCIES)} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field>
         <Field label="Tax ID"><Input value={f.taxId} onChange={s("taxId")} /></Field>
         <Field label="Payment terms"><Input value={f.paymentTerms} onChange={s("paymentTerms")} placeholder="Net 30" /></Field>
-        {kind === "vendors" && <Field label="Countries covered" hint="Country codes, e.g. US, GB, DE" className="sm:col-span-3"><Input value={f.countriesCovered} onChange={s("countriesCovered")} /></Field>}
+        {kind === "vendors" && <Field label="Countries covered" className="sm:col-span-3"><Picker multiple label="Countries covered" options={COUNTRY_OPTIONS} value={f.countriesCovered.split(/[,\s]+/).filter(Boolean)} onChange={(v) => setF({ ...f, countriesCovered: v.join(",") })} /></Field>}
         <Field label="Billing address" className="sm:col-span-3"><Textarea className="min-h-16" value={f.billingAddress} onChange={s("billingAddress")} /></Field>
       </div>
       <div className="mt-6">
         <div className="mb-2 flex items-center justify-between"><span className="text-sm font-bold">Contacts</span><Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setContacts([...contacts, { name: "", email: "", kind: "GENERAL", isPrimary: false, defaultTo: false, defaultCc: false }])}>Add contact</Button></div>
         <div className="space-y-2">{contacts.map((c, i) => (
-          <div key={i} className="grid items-end gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_1fr_1fr_auto_auto]">
+          <div key={i} className="grid items-end gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto_auto]">
             <Field label="Name"><Input value={c.name} onChange={(e) => setContacts(contacts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></Field>
             <Field label="Email"><Input type="email" value={c.email ?? ""} onChange={(e) => setContacts(contacts.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))} /></Field>
-            <Field label="Role"><Input value={c.designation ?? ""} onChange={(e) => setContacts(contacts.map((x, j) => (j === i ? { ...x, designation: e.target.value } : x)))} /></Field>
+            <Field label="Phone"><Input type="tel" value={c.phone ?? ""} onChange={(e) => setContacts(contacts.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} /></Field>
+            <Field label="Designation"><MasterOne list="designations" label="Designation" value={c.designation ?? ""} onChange={(v) => setContacts(contacts.map((x, j) => (j === i ? { ...x, designation: v } : x)))} /></Field>
             <label className="flex items-center gap-1.5 pb-2.5 text-xs"><input type="radio" checked={c.isPrimary} onChange={() => setContacts(contacts.map((x, j) => ({ ...x, isPrimary: j === i })))} />Primary</label>
             <button aria-label="Remove contact" className="pb-2.5 muted hover:text-(--bad)" onClick={() => setContacts(contacts.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
           </div>
@@ -120,7 +124,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">
             {[["Website", c.website], ["Industry", c.industry], ["Country", c.country ? countryByCode(c.country)?.name : null], ["Currency", c.currency], ["Tax ID", c.taxId], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
-            {c.type !== "VENDOR" && canUse(me, "client_history") && <Link href={`${APP}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />RFQs, bids, past prices and results</Link>}
+            {c.type !== "VENDOR" && canUse(me, "client_history") && <Link href={`${APP}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Bids, past prices and results</Link>}
             {c.type !== "CLIENT" && canUse(me, "vendor_rate_history") && <Link href={`${APP}/vendor-rates?vendor=${encodeURIComponent(c.name)}`} className="flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Rate history</Link>}
             <div className="pt-2 font-bold">Contacts</div>
             {!c.contacts.length && <p className="muted">No contacts yet.</p>}
@@ -129,7 +133,7 @@ function CompanyDetail({ id, base, onClose, onChanged }: { id: string; base: str
           <div className="space-y-4 text-sm">
             {c.type !== "VENDOR" && <ClientRfqLink clientId={id} />}
             <div><div className="mb-2 font-bold">Bids</div>{!c.bids.length ? <p className="muted">No bids yet.</p> : c.bids.map((b) => <a key={b.id} href={`${base}/bids/${b.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{b.ref}</span><span className="flex-1 truncate">{b.title}</span>{b.quotedValue && <span className="text-xs">{fmtMoney(b.quotedValue, b.currency)}</span>}<StatusBadge status={b.status} /></a>)}</div>
-            <div><div className="mb-2 font-bold">RFQs</div>{!c.rfqs.length ? <p className="muted">No RFQs yet.</p> : c.rfqs.map((r) => <a key={r.id} href={`${base}/rfqs/${r.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{r.ref}</span><span className="flex-1 truncate">{r.title}</span><span className="text-xs muted">{fmtDate(r.createdAt)}</span></a>)}</div>
+            <div><div className="mb-2 font-bold">New requests</div>{!c.rfqs.length ? <p className="muted">No open requests.</p> : c.rfqs.map((r) => <a key={r.id} href={`${base}/rfqs/${r.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{r.ref}</span><span className="flex-1 truncate">{r.title}</span><span className="text-xs muted">{fmtDate(r.createdAt)}</span></a>)}</div>
           </div>
         </div>
       )}

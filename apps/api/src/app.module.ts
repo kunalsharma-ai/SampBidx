@@ -68,7 +68,12 @@ import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { ProcurementService } from "./procurement/procurement.service";
 import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
-import { RateCardService, RateCardsController } from "./ratecards/ratecards.controller";
+import { RateCardsController } from "./ratecards/ratecards.controller";
+import { RateCardService } from "./ratecards/ratecards.service";
+import { SegmentRatesService } from "./ratecards/segment-rates.service";
+import { MasterController, MasterService } from "./master/master";
+import { BidFormController } from "./bids/bid-form.controller";
+import { BidPricingService } from "./bids/bid-pricing.service";
 import { OnboardingService } from "./onboarding/onboarding.service";
 import { OnboardingController, PublicOnboardingController } from "./onboarding/onboarding.controller";
 import { HubService } from "./onboarding/hub.service";
@@ -86,13 +91,13 @@ import { ConsoleSubscriptionsController, SubscriptionController } from "./subscr
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
-    ProcurementController, VendorPortalController, RateCardsController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
   ],
   providers: [
-    MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,

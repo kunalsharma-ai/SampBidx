@@ -19,12 +19,12 @@ export interface ProviderDef {
 export const PROVIDERS: ProviderDef[] = [
   {
     key: "sampforce", name: "SAMPFORCE", feature: "sampforce",
-    tagline: "CRM: RFQs, clients and company profiles flow in; clients, profiles, bids and documents flow back.",
-    receives: ["RFQs", "Clients", "Company profiles"],
+    tagline: "CRM: requests, clients and company profiles flow in; clients, profiles, bids and documents flow back.",
+    receives: ["Requests", "Clients", "Company profiles"],
     sends: ["Clients", "Company profiles", "Bid information", "Quotation documents"],
     endpoints: [
       { key: "health", method: "GET", path: "/api/v1/sampbidx/health", label: "Health check" },
-      { key: "listRfqs", method: "GET", path: "/api/v1/sampbidx/rfqs?updated_since={since}", label: "List RFQs changed since" },
+      { key: "listRfqs", method: "GET", path: "/api/v1/sampbidx/rfqs?updated_since={since}", label: "List requests changed since" },
       { key: "listClients", method: "GET", path: "/api/v1/sampbidx/clients?updated_since={since}", label: "List clients changed since" },
       { key: "listProfiles", method: "GET", path: "/api/v1/sampbidx/company-profiles?updated_since={since}", label: "List company profiles changed since" },
       { key: "pushClient", method: "POST", path: "/api/v1/sampbidx/clients", label: "Create or update a client" },
@@ -33,7 +33,7 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "pushDocument", method: "POST", path: "/api/v1/sampbidx/documents", label: "Send a quotation document" },
     ],
     webhookEvents: [
-      { event: "rfq.created", label: "New RFQ" }, { event: "rfq.updated", label: "RFQ changed" },
+      { event: "rfq.created", label: "New request" }, { event: "rfq.updated", label: "Request changed" },
       { event: "client.upserted", label: "Client created or changed" }, { event: "company_profile.upserted", label: "Company profile created or changed" },
       { event: "sampforce.ping", label: "Test message from SampForce (answered, nothing stored)" },
     ],
@@ -61,8 +61,8 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     key: "sampconnect", name: "SAMPCONNECT", feature: "sampconnect",
-    tagline: "Communication: chat with the people of your organisation and about each bid, RFQ and client, opened already signed in.",
-    sends: ["Names and emails of your people", "Bid, RFQ and client titles with a link back", "Team names and who is in them"],
+    tagline: "Communication: chat with the people of your organisation and about each bid and client, opened already signed in.",
+    sends: ["Names and emails of your people", "Bid and client titles with a link back", "Team names and who is in them"],
     receives: ["Chat of the record", "New message notices, without the text"],
     // SAMPCONNECT's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
     providerSecret: true,

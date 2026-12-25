@@ -14,7 +14,7 @@ export const RFQ_STAGES = [
 export type RfqStage = (typeof RFQ_STAGES)[number];
 
 export const RFQ_STAGE_LABELS: Record<RfqStage, string> = {
-  RECEIVED: "RFQ received", REGISTERED: "RFQ registered", INITIAL_REVIEW: "Under initial review", UNASSIGNED: "Unassigned", ASSIGNED: "Assigned",
+  RECEIVED: "Received", REGISTERED: "Registered", INITIAL_REVIEW: "Under initial review", UNASSIGNED: "Unassigned", ASSIGNED: "Assigned",
   REQUIREMENT_ANALYSIS: "Requirement analysis", VENDOR_COORDINATION: "Vendor coordination", AWAITING_VENDOR: "Awaiting vendor quotation", COSTING: "Costing preparation",
   QUOTATION_PREP: "Quotation preparation", AWAITING_APPROVAL: "Awaiting approval", APPROVED: "Approved for submission", SUBMITTED: "Bid submitted",
   AWAITING_CLIENT: "Awaiting client response", NEGOTIATION: "Negotiation", WON: "Won", LOST: "Lost", CANCELLED: "Cancelled", NO_BID: "No bid", ON_HOLD: "On hold",
@@ -189,7 +189,7 @@ export function suggestAssignees(people: PersonLoad[], rfq: { projectCategory?: 
     const l = loadOf(p, now);
     const match = !!rfq.projectCategory && p.categories.includes(rfq.projectCategory);
     const after = p.capacity > 0 ? Math.round(((l.points + workPoints(rfq, now)) / p.capacity) * 100) : 999;
-    return { id: p.id, name: p.name, load: l.percent, after, match, rank: after - (match ? 25 : 0), reasons: [`${l.percent}% loaded now, ${after}% with this RFQ`, ...(match ? [`Handles ${rfq.projectCategory}`] : [])] };
+    return { id: p.id, name: p.name, load: l.percent, after, match, rank: after - (match ? 25 : 0), reasons: [`${l.percent}% loaded now, ${after}% with this bid`, ...(match ? [`Handles ${rfq.projectCategory}`] : [])] };
   }).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 }
 /** Spreads several unassigned RFQs: most urgent first, each to the best person after the ones already placed. */

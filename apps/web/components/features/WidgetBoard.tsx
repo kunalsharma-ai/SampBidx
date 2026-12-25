@@ -84,7 +84,7 @@ export function recommend(d: { bids: { awaitingApproval: number; drafts: number 
   const soon = d.deadlines.filter((x) => new Date(x.dueAt).getTime() - Date.now() < 48 * 3600_000);
   if (soon.length) out.push({ text: `${soon.length} deadline(s) in the next 48 hours, starting with ${soon[0].ref}.`, href: `${base}/bids`, tone: "bad" });
   if (d.bids.awaitingApproval) out.push({ text: `${d.bids.awaitingApproval} bid(s) are waiting for approval.`, href: approver ? `${base}/approvals` : `${base}/bids`, tone: "warn" });
-  if (d.rfqs.new) out.push({ text: `${d.rfqs.new} new RFQ(s) have not been picked up yet.`, href: `${base}/rfqs`, tone: "warn" });
+  if (d.rfqs.new) out.push({ text: `${d.rfqs.new} new request(s) have not been picked up yet.`, href: `${base}/rfqs`, tone: "warn" });
   if (d.bids.drafts > 3) out.push({ text: `${d.bids.drafts} bids are still drafts. Close the ones you will not quote.`, href: `${base}/bids`, tone: "info" });
   if (d.converted?.pipeline.missing.length) out.push({ text: `Add exchange rates for ${d.converted.pipeline.missing.join(", ")} so totals can be added up.`, href: `${base}/settings/currency`, tone: "info" });
   return out;

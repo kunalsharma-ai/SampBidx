@@ -2,7 +2,7 @@
 import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Contact, Factory, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Package, Palette, Plug, Plus, Repeat, Scale, Send, ShoppingCart, SlidersHorizontal, Table2, ThumbsDown, Ticket, TrendingUp, UserPlus, Users } from "lucide-react";
+import { Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Contact, Database, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Palette, Plug, Plus, Repeat, Scale, Send, ShoppingCart, SlidersHorizontal, Table2, ThumbsDown, Ticket, TrendingUp, UserPlus, Users } from "lucide-react";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
@@ -22,8 +22,7 @@ const NAV: NavItem[] = [
   { href: `${APP}/tasks`, label: "nav.myTasks", icon: <ListChecks className={i} />, feature: "rfqs", section: "sec.overview" },
   { href: `${APP}/reports`, label: "nav.reports", icon: <BarChart3 className={i} />, feature: "reports", section: "sec.overview" },
   { href: `${APP}/analytics`, label: "nav.biddingAnalytics", memberLabel: "nav.myAnalytics", icon: <ChartSpline className={i} />, feature: ["team_performance", "reports"], section: "sec.overview" },
-  { href: `${APP}/rfqs`, label: "nav.rfqs", memberLabel: "nav.myRfqs", icon: <Inbox className={i} />, feature: "rfqs", section: "sec.pipeline" },
-  { href: `${APP}/bids`, label: "nav.bids", memberLabel: "nav.myBids", icon: <FileStack className={i} />, feature: "bids", section: "sec.pipeline" },
+  { href: `${APP}/bids`, label: "nav.bids", memberLabel: "nav.myBids", icon: <FileStack className={i} />, feature: ["bids", "rfqs"], section: "sec.pipeline" },
   { href: `${APP}/approvals`, label: "nav.approvals", icon: <CheckSquare className={i} />, feature: "approvals", section: "sec.pipeline" },
   { href: `${APP}/submissions`, label: "nav.submissions", icon: <Send className={i} />, feature: "submissions", section: "sec.pipeline" },
   { href: `${APP}/follow-up-tasks`, label: "nav.followUpTasks", icon: <BellRing className={i} />, feature: "follow_up_tasks", section: "sec.pipeline" },
@@ -31,8 +30,7 @@ const NAV: NavItem[] = [
   { href: `${APP}/procurement`, label: "nav.procurement", icon: <ShoppingCart className={i} />, feature: "procurement", section: "sec.procurement" },
   { href: `${APP}/vendor-rates`, label: "nav.vendorRates", icon: <TrendingUp className={i} />, feature: "vendor_rate_history", section: "sec.procurement" },
   { href: `${APP}/rate-cards`, label: "nav.rateCards", icon: <Table2 className={i} />, feature: "rate_cards", section: "sec.pricing" },
-  { href: `${APP}/catalog`, label: "nav.catalog", icon: <Package className={i} />, feature: "catalog", section: "sec.pricing" },
-  { href: `${APP}/industries`, label: "nav.industries", icon: <Factory className={i} />, feature: "industry_studio", section: "sec.pricing" },
+  { href: `${APP}/master-data`, label: "nav.masterData", icon: <Database className={i} />, feature: ["bids", "rfqs", "clients"], section: "sec.pricing" },
   { href: `${APP}/contracts`, label: "nav.contracts", icon: <FileSignature className={i} />, feature: "contracts", section: "sec.clients" },
   { href: `${APP}/clients`, label: "nav.clients", icon: <Building2 className={i} />, feature: "clients", section: "sec.clients" },
   { href: `${APP}/projects`, label: "nav.projects", icon: <FolderKanban className={i} />, feature: "samptrek", section: "sec.clients" },
@@ -77,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const brand = me?.tenant?.branding;
   const brandAccent = brand?.accent && (!me?.preferences?.theme || me.preferences.theme === "signature") ? { ["--accent" as string]: brand.accent } : {};
   const logo = brand?.logoUrl ? (/* eslint-disable-next-line @next/next/no-img-element */ <img src={brand.logoUrl} alt="" className="h-8 w-auto" />) : <Logo height={30} dark={look.mode === "dark"} />;
-  const mayCreate = !!me && canUse(me, "rfqs", "edit");
+  const mayCreate = !!me && canUse(me, "bids", "edit");
   return (
     <div className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }}>
       <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} />
@@ -95,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <MenuButton onClick={() => setOpen(true)} />
               <div className="truncate text-sm"><span className="font-extrabold bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${sec.c1}, ${sec.c2})` }}>{sec.name}</span></div>
               <div className="ms-auto flex items-center gap-2 md:gap-3">
-                {mayCreate && <Link href={`${APP}/rfqs/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newRfq")}</Link>}
+                {mayCreate && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
                 <CommandPalette items={nav.map((n) => ({ href: n.href, label: n.label }))} />
                 {me && <HeaderTools level={level} />}
                 {me && <UserChip me={me} level={level} accountHref={`${APP}/account`} />}

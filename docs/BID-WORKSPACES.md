@@ -2,6 +2,8 @@
 
 They work in the same application, API, database and sign-in as the rest of SampBidX. Every rule below is enforced by the API; the screens only reflect it. Nothing here uses AI or an outside bidding service: e-mail reading, duplicate scores and assignment suggestions are written rules in `packages/core/src/bidOps.ts`.
 
+> Since 25 December 2026 the screens say **bid** instead of RFQ, and both are one record for people. See [ONE-BID.md](ONE-BID.md). "RFQ" below is the request record behind a bid.
+
 ## RFQ lifecycle
 
 `RFQ received` → `RFQ registered` → `Under initial review` → `Unassigned` → `Assigned to executive` → `Requirement analysis` → `Vendor coordination` → `Awaiting vendor quotation` → `Costing preparation` → `Quotation preparation` → `Awaiting manager approval` → `Approved for submission` → `Bid submitted` → `Awaiting client response` → `Negotiation` → `Won` / `Lost`. An RFQ can also become `Cancelled`, `No bid` or `On hold`.

@@ -114,7 +114,7 @@ export default function ConsoleHome() {
                 <div className="rounded-xl bg-white/5 p-3"><Database className="mb-1 size-4 text-emerald-300" /><div className="muted text-xs">Database</div><div className="font-bold">{o.health.database === "ok" ? "Healthy" : o.health.database} · {o.health.dbLatencyMs}ms</div></div>
                 <div className="rounded-xl bg-white/5 p-3"><Server className="mb-1 size-4 text-cyan-300" /><div className="muted text-xs">API uptime</div><div className="font-bold">{Math.floor(o.health.uptimeSeconds / 3600)}h {Math.floor((o.health.uptimeSeconds % 3600) / 60)}m</div></div>
                 <div className="rounded-xl bg-white/5 p-3"><Cpu className="mb-1 size-4 text-amber-300" /><div className="muted text-xs">Memory</div><div className="font-bold">{o.health.memoryMb} MB</div></div>
-                <div className="rounded-xl bg-white/5 p-3"><Activity className="mb-1 size-4 text-rose-300" /><div className="muted text-xs">Platform activity</div><div className="font-bold">{o.activity.rfqs} RFQs · {o.activity.bids} bids</div></div>
+                <div className="rounded-xl bg-white/5 p-3"><Activity className="mb-1 size-4 text-rose-300" /><div className="muted text-xs">Platform activity</div><div className="font-bold">{o.activity.rfqs} requests · {o.activity.bids} bids</div></div>
               </div>
               <p className="mt-3 text-xs muted">Storage: {o.storage.note}</p>
             </section>

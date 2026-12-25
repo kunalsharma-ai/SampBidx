@@ -1,11 +1,11 @@
 # SampBidX
 
-Bid, RFQ and quotation management for market research and sample businesses. One role hierarchy for every organisation:
+Bid and quotation management for market research and sample businesses. One role hierarchy for every organisation:
 
 1. **Console Admin**: runs the platform. Creates client organisations with their primary Super Admin and sets the subscription, the total number of users and the available capabilities. Nothing else about a client's people.
 2. **Super Admin**: runs one organisation: its people, teams, permissions and settings.
 3. **Admin**: looks after the people and teams given to them, within the access a Super Admin allows.
-4. **Member**: works on assigned RFQs, bids and tasks.
+4. **Member**: works on assigned bids and tasks.
 
 A 100-user plan means 100 users in total, in whatever mix of roles the client chooses. The API enforces every rule on each request, not only the menus. See [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 

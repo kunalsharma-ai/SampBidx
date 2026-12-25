@@ -9,7 +9,7 @@ export const PERIODS = ["today", "yesterday", "this_week", "last_week", "last_7_
 export type Period = (typeof PERIODS)[number];
 export const PERIOD_LABEL: Record<Period, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", last_7_days: "Last 7 days", fortnight: "Last 14 days", last_30_days: "Last 30 days", this_month: "This month", last_month: "Last month", this_quarter: "This quarter", last_quarter: "Last quarter", half_year: "Last 6 months", this_year: "Calendar year to date", financial_year: "Financial year to date", last_financial_year: "Last financial year", all: "All-time history", custom: "Custom range" };
 export type DateBasis = "received" | "created" | "sent" | "decided";
-export const BASIS_LABEL: Record<DateBasis, string> = { received: "RFQ received date", created: "Bid created date", sent: "Quotation sent date", decided: "Award or closure date" };
+export const BASIS_LABEL: Record<DateBasis, string> = { received: "Request received date", created: "Bid created date", sent: "Quotation sent date", decided: "Award or closure date" };
 
 const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 /** Resolves a period to [from, to) in UTC, plus the equally long previous period for comparison. fyStartMonth is 1-12 (April = 4). */
@@ -59,12 +59,12 @@ export const SOURCE_COLUMNS: Record<Source, ColumnDef[]> = {
     { key: "lostValue", label: "Lost opportunity value", type: "money", sensitivity: "selling" }, { key: "discount", label: "Discount", type: "money", sensitivity: "selling" },
     { key: "cost", label: "Internal cost", type: "money", sensitivity: "cost" }, { key: "procurementCost", label: "Procurement cost (POs)", type: "money", sensitivity: "cost" },
     { key: "profit", label: "Expected profit", type: "money", sensitivity: "margin" }, { key: "marginPct", label: "Margin %", type: "percent", sensitivity: "margin" },
-    { key: "receivedAt", label: "RFQ received", type: "date" }, { key: "createdAt", label: "Bid created", type: "date" }, { key: "sentAt", label: "Quotation sent", type: "date" }, { key: "decidedAt", label: "Decided", type: "date" },
+    { key: "receivedAt", label: "Request received", type: "date" }, { key: "createdAt", label: "Bid created", type: "date" }, { key: "sentAt", label: "Quotation sent", type: "date" }, { key: "decidedAt", label: "Decided", type: "date" },
     { key: "turnaroundHours", label: "Turnaround (h)", type: "hours" }, { key: "responseDays", label: "Client response (days)", type: "number" }, { key: "reason", label: "Won/lost reason", type: "text" },
     { key: "followUps", label: "Follow-ups sent", type: "number" }, { key: "lastRemark", label: "Latest remark", type: "text" }, { key: "projectConverted", label: "Converted to project", type: "text" },
   ],
   rfqs: [
-    { key: "ref", label: "RFQ", type: "text" }, { key: "title", label: "Title", type: "text" }, { key: "client", label: "Client", type: "text" }, { key: "source", label: "Source", type: "text" }, { key: "priority", label: "Priority", type: "text" },
+    { key: "ref", label: "Bid", type: "text" }, { key: "title", label: "Title", type: "text" }, { key: "client", label: "Client", type: "text" }, { key: "source", label: "Source", type: "text" }, { key: "priority", label: "Priority", type: "text" },
     { key: "status", label: "Status", type: "text" }, { key: "assignee", label: "Assignee", type: "text" }, { key: "workspace", label: "Team", type: "text" }, { key: "receivedAt", label: "Received", type: "date" }, { key: "dueAt", label: "Due", type: "date" },
     { key: "bids", label: "Bids", type: "number" }, { key: "responseHours", label: "Time to first quotation (h)", type: "hours" },
   ],
@@ -99,7 +99,7 @@ export interface ReportDef { key: string; name: string; group: string; source: S
 const B = ["ref", "title", "client", "category", "owner", "status", "currency", "quotedValue", "awardedValue", "sentAt", "decidedAt"];
 /** The report library. Every report runs a real server-side query on the source it names. */
 export const REPORTS: ReportDef[] = [
-  { key: "rfq_register", name: "Complete RFQ register", group: "Registers", source: "rfqs", description: "Every RFQ received with assignment, status and response time.", basis: "received" },
+  { key: "rfq_register", name: "Complete bid register", group: "Registers", source: "rfqs", description: "Every request received with assignment, status and response time.", basis: "received" },
   { key: "bid_register", name: "Complete bid register", group: "Registers", source: "bids", description: "One row per bid (revisions are not double counted; mixed-method bids count once)." },
   { key: "client_wise", name: "Client-wise bidding", group: "Performance", source: "bids", description: "Bids, wins and values grouped by client.", groupBy: "client" },
   { key: "weekly", name: "Weekly bidding performance", group: "Performance", source: "bids", description: "Last week's bids and outcomes.", preset: { period: "last_week" }, groupBy: "status" },
@@ -134,7 +134,7 @@ export const REPORTS: ReportDef[] = [
   { key: "awarded_revenue", name: "Awarded revenue", group: "Commercial", source: "bids", description: "Awarded value by client (awarded, not invoiced or collected).", needs: ["selling"], preset: { status: ["won", "partially_won", "converted_to_project"] }, groupBy: "client", basis: "decided" },
   { key: "lost_value", name: "Lost opportunity value", group: "Commercial", source: "bids", description: "Value of lost quotations and the unawarded part of partial wins.", needs: ["selling"], preset: { status: ["lost", "partially_won"] }, groupBy: "client", basis: "decided" },
   { key: "client_revenue", name: "Client revenue contribution", group: "Commercial", source: "bids", description: "Share of awarded value per client.", needs: ["selling"], preset: { status: ["won", "partially_won", "converted_to_project"] }, groupBy: "client" },
-  { key: "response_time", name: "Bid response time", group: "Performance", source: "rfqs", description: "Hours from RFQ receipt to first quotation sent.", basis: "received" },
+  { key: "response_time", name: "Bid response time", group: "Performance", source: "rfqs", description: "Hours from receiving the request to first quotation sent.", basis: "received" },
   { key: "turnaround", name: "Quotation turnaround time", group: "Performance", source: "bids", description: "Turnaround per bid and owner.", groupBy: "owner", columns: ["ref", "client", "owner", "receivedAt", "sentAt", "turnaroundHours"] },
   { key: "conversion", name: "Bid-to-project conversion", group: "Performance", source: "bids", description: "Won bids and whether they became projects.", preset: { status: ["won", "partially_won", "converted_to_project"] }, columns: [...B, "projectConverted"] },
   { key: "user_activity", name: "User activity", group: "Governance", source: "audit", description: "Sign-ins, changes and exports by user." },

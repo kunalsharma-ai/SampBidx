@@ -77,7 +77,7 @@ export class CommercialController {
     const b = parse(this.vendorSchema, body);
     const r = await this.rfqs.load(u, id);
     await this.vendorData(u, b);
-    if ((await this.prisma.rfqVendor.count({ where: { rfqId: id } })) >= 500) throw new BadRequestException("This RFQ already has 500 vendor entries");
+    if ((await this.prisma.rfqVendor.count({ where: { rfqId: id } })) >= 500) throw new BadRequestException("This bid already has 500 vendor entries");
     const attachmentIds = await this.files.ownIds(u, "vendor_quote", b.attachmentIds);
     const v = await this.prisma.rfqVendor.create({ data: { ...b, attachmentIds, respondedAt: b.respondedAt ?? (["RESPONSE_RECEIVED", "QUOTATION_RECEIVED"].includes(b.status) ? new Date() : null), tenantId: r.tenantId, rfqId: id, createdById: u.id } });
     await this.audit.log(u, "vendor.added", { entityType: "RfqVendor", entityId: v.id, rfqId: id, after: b });
@@ -287,11 +287,11 @@ export class CommercialController {
   @Post("reviews")
   async askReview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ rfqId: z.string().uuid().optional(), bidId: z.string().uuid().optional(), kind: z.enum(Object.keys(REVIEW_KINDS) as [keyof typeof REVIEW_KINDS]), summary: z.string().trim().min(3, "Say what should be reviewed").max(5000) }), body);
-    if (!b.rfqId && !b.bidId) throw new BadRequestException("Choose an RFQ or a bid");
+    if (!b.rfqId && !b.bidId) throw new BadRequestException("Choose a bid");
     const bid = b.bidId ? await this.bid(u, b.bidId) : null;
     const rfqId = bid?.rfqId ?? b.rfqId ?? null;
     const rfq = rfqId ? await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id: rfqId }) }) : null;
-    if (!bid && !rfq) throw new NotFoundException("RFQ not found");
+    if (!bid && !rfq) throw new NotFoundException("Bid not found");
     await this.own.assert(u, { rfqId, bidId: bid?.id ?? null, ownerId: bid?.ownerId ?? rfq!.assigneeId }, "team");
     const r = await this.prisma.$transaction(async (tx) => {
       const open = await tx.reviewRequest.findFirst({ where: { tenantId: u.tenantId as string, kind: b.kind, status: "PENDING", ...(bid ? { bidId: bid.id } : { rfqId }) } });
@@ -407,7 +407,7 @@ export class CommercialController {
     const b = parse(this.fuSchema, body);
     const bid = b.bidId ? await this.bid(u, b.bidId) : null;
     const rfqId = bid?.rfqId ?? b.rfqId ?? null;
-    if (!bid && !rfqId) throw new BadRequestException({ message: "Choose the RFQ this follow-up belongs to", fields: [{ path: "rfqId", message: "Required" }] });
+    if (!bid && !rfqId) throw new BadRequestException({ message: "Choose the bid this follow-up belongs to", fields: [{ path: "rfqId", message: "Required" }] });
     const rfq = rfqId ? await this.rfqs.load(u, rfqId) : null;
     await this.own.assert(u, { rfqId, bidId: bid?.id ?? null, ownerId: bid?.ownerId ?? rfq?.assigneeId ?? null }, "team");
     const assigneeId = b.assigneeId ?? rfq?.assigneeId ?? bid?.ownerId ?? u.id;
@@ -421,7 +421,7 @@ export class CommercialController {
     if (id === u.id || id === ownerId) return;
     if (u.level === "member") {
       if (rfqId && (await this.prisma.rfqAssignment.findFirst({ where: { rfqId, userId: id, endedAt: null } }))) return;
-      throw new ForbiddenException("You can plan follow-ups for yourself and the team of this RFQ");
+      throw new ForbiddenException("You can plan follow-ups for yourself and the team of this bid");
     }
     await this.rfqs.target(u, id);
   }

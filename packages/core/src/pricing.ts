@@ -27,6 +27,10 @@ export interface LineInput {
   estimated?: boolean;
   /** Source of the rate, e.g. "Client rate card v3" */
   rateSource?: string;
+  /** Selling price taken from a rate card: it follows the card until somebody changes the line. */
+  fromCard?: boolean;
+  /** The purchase cost came from a vendor rate card too. */
+  costFromCard?: boolean;
 }
 
 export interface DiscountInput {

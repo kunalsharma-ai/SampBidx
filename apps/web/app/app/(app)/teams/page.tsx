@@ -33,7 +33,7 @@ export default function TeamsPage() {
       ) : (
         <div className="card overflow-x-auto">
           <table className="tbl text-sm">
-            <thead><tr><th>Team</th><th>Kind</th><th>Admins</th><th>People</th><th>RFQs</th><th>Bids</th><th>Records</th>{isSuper && <th />}</tr></thead>
+            <thead><tr><th>Team</th><th>Kind</th><th>Admins</th><th>People</th><th>Requests</th><th>Bids</th><th>Records</th>{isSuper && <th />}</tr></thead>
             <tbody>{rows.map(({ team: t, depth }) => (
               <tr key={t.id}>
                 <td><div style={{ paddingInlineStart: depth * 22 }}><div className="font-semibold" data-no-translate>{depth > 0 && <span className="me-1.5 muted">└</span>}{t.name}</div>{t.description && <div className="max-w-72 truncate text-xs muted" data-no-translate>{t.description}</div>}</div></td>
@@ -54,7 +54,7 @@ export default function TeamsPage() {
       {edit && <TeamForm team={edit === "new" ? null : edit} teams={(data ?? []).filter((t) => !t.archived)} onClose={() => setEdit(null)} onDone={() => { setEdit(null); mutate(); }} />}
       <Modal open={!!closing} onClose={() => setClosing(null)} title="Archive this team?" footer={<><Button variant="ghost" onClick={() => setClosing(null)}>Cancel</Button><Button variant="danger" loading={busy} onClick={() => archive(closing!)}>Archive team</Button></>}>
         <p className="text-sm"><b data-no-translate>{closing?.name}</b></p>
-        <p className="mt-2 text-sm muted">Its {closing?.users} people can still sign in. They have no team until you give them another one. RFQs, bids and history stay, and you can restore the team later.</p>
+        <p className="mt-2 text-sm muted">Its {closing?.users} people can still sign in. They have no team until you give them another one. Bids and history stay, and you can restore the team later.</p>
       </Modal>
     </div>
   );
@@ -78,7 +78,7 @@ function TeamForm({ team, teams, onClose, onDone }: { team: TeamRow | null; team
         <div className="grid gap-4 sm:grid-cols-[1fr_160px]"><Field label="Name"><Input value={f.name} maxLength={80} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Kind"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(TEAM_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field></div>
         <Field label="Part of" hint="Admins of the upper team also look after the teams below it."><Select value={f.parentId} onChange={(e) => setF({ ...f, parentId: e.target.value })}><option value="">Nothing, it stands alone</option>{teamTree(teams.filter((t) => !blocked.has(t.id))).map(({ team: t, depth }) => <option key={t.id} value={t.id}>{`${"\u00a0\u00a0".repeat(depth)}${t.name}`}</option>)}</Select></Field>
         <Field label="Description"><Textarea className="min-h-20" maxLength={500} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-        <div className="flex items-start gap-3 text-sm"><Toggle checked={f.shareRecords} onChange={(v) => setF({ ...f, shareRecords: v })} label="Share records in the team" /><div><div className="font-semibold">Share records in the team</div><div className="text-xs muted">Members of the team can read each other’s RFQs and bids. Changing a record stays with its owner.</div></div></div>
+        <div className="flex items-start gap-3 text-sm"><Toggle checked={f.shareRecords} onChange={(v) => setF({ ...f, shareRecords: v })} label="Share records in the team" /><div><div className="font-semibold">Share records in the team</div><div className="text-xs muted">Members of the team can read each other’s bids. Changing a record stays with its owner.</div></div></div>
       </div>
     </Modal>
   );

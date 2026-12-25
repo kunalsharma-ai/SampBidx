@@ -2,9 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Forbi
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
 import ExcelJS from "exceljs";
-import { simpleParser } from "mailparser";
 import {
-  canMoveStage, countryByCode, DUPLICATE_AT, extractRfq, manualStages, NOTE_KINDS, parseCsv, parsePastedEmail, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage,
+  canMoveStage, countryByCode, DUPLICATE_AT, manualStages, NOTE_KINDS, parseCsv, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -18,8 +17,9 @@ import { rfqWhere, workspaceScope } from "../common/scope";
 import { METRICS, OpsQuery, parseFilters } from "./query";
 import { assignOwner } from "./flow";
 import { opsSettings } from "./settings";
+import { MasterService } from "../master/master";
 import { OwnershipService, WriteRule } from "./ownership.guard";
-import { RFQ_FIELDS, RfqService, type RfqInput } from "./rfq.service";
+import { READ_TEXT, RFQ_FIELDS, RfqService, type RfqInput } from "./rfq.service";
 
 const LOCK_SECONDS = 180;
 const SORTS: Record<string, (d: "asc" | "desc") => Prisma.RfqOrderByWithRelationInput> = {
@@ -54,7 +54,7 @@ const PRIORITY_IN: Record<string, "LOW" | "NORMAL" | "HIGH" | "URGENT"> = { crit
 
 @Controller("ops")
 export class OpsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private q: OpsQuery, private rfqs: RfqService, private own: OwnershipService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private q: OpsQuery, private rfqs: RfqService, private own: OwnershipService, private files: FilesService, private master: MasterService) {}
 
   // ---------------------------------------------------------------- Settings
   /** Lists used by forms and filters. */
@@ -64,14 +64,13 @@ export class OpsController {
     const tenantId = u.tenantId as string;
     const s = await opsSettings(this.prisma, tenantId);
     const scope = await workspaceScope(this.prisma, u);
-    const where = await rfqWhere(this.prisma, u, { archivedAt: null });
     const [people, clients, ind] = await Promise.all([
       this.prisma.user.findMany({ where: { tenantId, role: { not: "SUPER_ADMIN" }, status: "ACTIVE", ...(scope ? { workspaceId: { in: scope } } : {}) }, select: { id: true, name: true, title: true, department: true, workspaceId: true, projectCategories: true, role: true, workspace: { select: { name: true } } }, orderBy: { name: "asc" } }),
       can(u, "clients") ? this.prisma.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 2000 }) : [],
-      this.prisma.rfq.findMany({ where: { AND: [where, { industry: { not: null } }] }, distinct: ["industry"], select: { industry: true }, take: 200 }),
+      this.master.rows(tenantId, { list: "industries", active: true }),
     ]);
     return {
-      projectCategories: s.projectCategories, departments: [...new Set([...s.departments, ...people.map((p) => p.department).filter((d): d is string => !!d)])].sort(), industries: ind.map((x) => x.industry as string).sort(),
+      projectCategories: s.projectCategories, departments: [...new Set([...s.departments, ...people.map((p) => p.department).filter((d): d is string => !!d)])].sort(), industries: ind.map((x) => x.value),
       stages: RFQ_STAGES.filter((k) => stageEnabled(k, s.stages)).map((k) => ({ key: k, label: stageLabel(k, s.stages) })), clients,
       people: people.map((p) => ({ id: p.id, name: p.name, title: p.title, department: p.department, workspaceId: p.workspaceId, workspace: p.workspace?.name, role: p.role, projectCategories: p.projectCategories })),
       vendors: can(u, "vendor_coordination", "edit") && can(u, "vendors") ? await this.prisma.company.findMany({ where: { tenantId, type: { not: "CLIENT" }, archivedAt: null }, select: { id: true, name: true, currency: true, contacts: { select: { name: true, email: true }, take: 1, orderBy: { isPrimary: "desc" } } }, orderBy: { name: "asc" }, take: 2000 }) : [],
@@ -103,7 +102,8 @@ export class OpsController {
     if (b.approval?.adminLimit != null && b.approval.autoApproveUpTo != null && b.approval.autoApproveUpTo > b.approval.adminLimit) throw new BadRequestException("The automatic limit cannot be above the Admin limit");
     const tenantId = u.tenantId as string;
     const before = await opsSettings(this.prisma, tenantId);
-    const { sharing, ...rest } = b;
+    const { sharing, projectCategories, ...rest } = b;
+    if (projectCategories) await this.master.replace(u, "projectCategories", projectCategories);
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Tenant" WHERE id = ${tenantId} FOR UPDATE`;
       const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
@@ -165,7 +165,7 @@ export class OpsController {
     const items = await this.present(u, rows);
     const d = (x: Date | null) => x?.toISOString().slice(0, 16).replace("T", " ") ?? "";
     await this.audit.log(u, "rfq.exported", { entityType: "rfq", details: { rows: items.length, format, filters: rest } });
-    return sendTable(res, format, `RFQs ${new Date().toISOString().slice(0, 10)}`, ["RFQ", "Title", "Client", "Contact", "Contact e-mail", "Countries", "Industry", "Project category", "Priority", "Stage", "Assigned to", "Received", "Submission deadline", "Internal deadline", "Budget", "Currency", "Bid", ...(can(u, "view_selling") ? ["Quoted value"] : [])],
+    return sendTable(res, format, `Bids ${new Date().toISOString().slice(0, 10)}`, ["Bid", "Title", "Client", "Contact", "Contact e-mail", "Countries", "Industry", "Project category", "Priority", "Stage", "Assigned to", "Received", "Submission deadline", "Internal deadline", "Budget", "Currency", "Bid", ...(can(u, "view_selling") ? ["Quoted value"] : [])],
       items.map((r) => [r.ref, r.title, r.client, r.contactName, r.contactEmail, r.countries.join(", "), r.industry, r.projectCategory, PRIORITY_LABELS[r.priority], r.stageLabel, r.assignee, d(r.receivedAt), d(r.dueAt), d(r.internalDeadline), r.budget ? Number(r.budget) : "", r.currency, r.bid?.ref, ...(can(u, "view_selling") ? [r.bid?.value ? Number(r.bid.value) : ""] : [])]));
   }
 
@@ -174,25 +174,7 @@ export class OpsController {
   @RequireFeature("rfqs", "edit")
   @Post("rfqs/parse-email")
   async parseEmail(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ text: z.string().max(200_000).optional(), emlBase64: z.string().max(11_500_000).optional() }), body);
-    let head: ReturnType<typeof parsePastedEmail>; const attachments: { id: string; name: string; size: number }[] = []; const skipped: string[] = [];
-    if (b.emlBase64) {
-      const p = await simpleParser(Buffer.from(b.emlBase64, "base64"));
-      if (!p.from && !p.subject && !p.text) throw new BadRequestException("This file is not an e-mail message");
-      const from = p.from?.value[0];
-      head = { subject: p.subject?.slice(0, 300), senderName: from?.name?.slice(0, 120) || undefined, senderEmail: from?.address?.toLowerCase(), receivedAt: p.date?.toISOString(), body: (p.text ?? "").slice(0, 200_000) };
-      for (const a of p.attachments.slice(0, 30)) {
-        if (a.related) continue;
-        try { attachments.push(await this.files.store(u, "rfq", { name: a.filename ?? "attachment", mime: a.contentType, dataBase64: a.content.toString("base64") })); } catch (e) { skipped.push(`${a.filename ?? "attachment"}: ${(e as Error).message}`); }
-      }
-    } else {
-      if (!b.text?.trim()) throw new BadRequestException("Paste the e-mail first");
-      head = parsePastedEmail(b.text);
-    }
-    const ex = extractRfq(head.body);
-    const mail = head.senderEmail;
-    const contact = mail ? await this.prisma.contact.findFirst({ where: { tenantId: u.tenantId as string, email: { equals: mail, mode: "insensitive" }, company: { type: { not: "VENDOR" }, archivedAt: null } }, select: { name: true, phone: true, company: { select: { id: true, name: true } } } }) : null;
-    return { ...head, attachments, skipped, client: contact?.company ?? null, contactPhone: contact?.phone ?? null, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null };
+    return this.rfqs.read(u, parse(READ_TEXT, body));
   }
 
   @RequireFeature("rfqs", "edit")
@@ -211,11 +193,11 @@ export class OpsController {
     const m = await this.prisma.inboundEmail.findFirst({ where: { id: messageId, tenantId: u.tenantId as string } });
     if (!m) throw new NotFoundException("Message not found");
     if (m.status === "MATCHED") throw new BadRequestException("This message is already on a bid");
-    if (m.note?.startsWith("RFQ ")) throw new ConflictException(`This message already became ${m.note}`);
+    if (/^(Bid|Bid) /.test(m.note ?? "")) throw new ConflictException(`This message already became ${m.note}`);
     const contact = await this.prisma.contact.findFirst({ where: { tenantId: m.tenantId, email: { equals: m.fromEmail, mode: "insensitive" }, company: { type: { not: "VENDOR" } } }, select: { companyId: true, phone: true } });
     const title = m.subject.replace(/^((re|fw|fwd)\s*:\s*)+/i, "").trim();
     const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt } as RfqInput, b);
-    await this.prisma.inboundEmail.update({ where: { id: m.id }, data: { status: "IGNORED", note: `RFQ ${r.ref}` } });
+    await this.prisma.inboundEmail.update({ where: { id: m.id }, data: { status: "IGNORED", note: `Bid ${r.ref}` } });
     return r;
   }
 
@@ -238,11 +220,11 @@ export class OpsController {
   @Post("rfqs/import")
   async import(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     rateLimit(`ops-import:${u.id}`, 20, 10 * 60_000, "Too many imports. Please wait a few minutes.");
-    if (!can(u, "rfqs", "edit")) throw new ForbiddenException("Your workspace cannot add RFQs");
+    if (!can(u, "rfqs", "edit")) throw new ForbiddenException("Your workspace cannot add bids");
     const b = parse(z.object({ name: z.string().max(200), dataBase64: z.string().min(1).max(11_500_000), dryRun: z.boolean().default(true), includeDuplicates: z.array(z.number().int()).max(1000).default([]) }), body);
     const all = (await this.rows(b.name, b.dataBase64)).filter((r) => r.some((c) => c.trim()));
-    if (all.length < 2) throw new BadRequestException("The file needs a header row and at least one RFQ");
-    if (all.length > 1001) throw new BadRequestException("Import at most 1,000 RFQs at a time");
+    if (all.length < 2) throw new BadRequestException("The file needs a header row and at least one bid");
+    if (all.length > 1001) throw new BadRequestException("Import at most 1,000 bids at a time");
     const head = all[0].map((h) => h.trim().toLowerCase().replace(/[_*]+/g, " ").trim());
     const col = Object.fromEntries(Object.entries(IMPORT_COLUMNS).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
     if (col.title < 0) throw new BadRequestException(`No "Title" column found. Columns in the file: ${all[0].join(", ").slice(0, 300)}`);
@@ -296,11 +278,11 @@ export class OpsController {
   @Post("rfqs/bulk")
   async bulk(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({
-      ids: z.array(z.string().uuid()).min(1, "Choose at least one RFQ").max(500), action: z.enum(["assign", "stage", "priority"]),
+      ids: z.array(z.string().uuid()).min(1, "Choose at least one bid").max(500), action: z.enum(["assign", "stage", "priority"]),
       assigneeId: z.string().uuid().optional(), deadline: z.coerce.date().nullable().optional(), stage: z.enum(RFQ_STAGES).optional(), priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).optional(), reason: z.string().trim().max(500).optional(),
     }), body);
-    if (b.action === "assign" && !can(u, "rfq_assignment", "edit")) throw new ForbiddenException("Your workspace cannot assign RFQs");
-    if (b.action !== "assign" && !can(u, "rfqs", "edit")) throw new ForbiddenException("Your workspace cannot change RFQs");
+    if (b.action === "assign" && !can(u, "rfq_assignment", "edit")) throw new ForbiddenException("Your workspace cannot assign bids");
+    if (b.action !== "assign" && !can(u, "rfqs", "edit")) throw new ForbiddenException("Your workspace cannot change bids");
     const results: { id: string; ref?: string; ok: boolean; message?: string }[] = [];
     for (const id of [...new Set(b.ids)]) {
       let ref: string | undefined;
@@ -382,7 +364,7 @@ export class OpsController {
   /** Starts or extends editing. One database statement decides who gets it, so two people can never hold it together. */
   private async takeLock(u: AuthUser, kind: string, id: string) {
     const t = await this.lockTarget(u, kind, id);
-    if (!(await this.own.mayWrite(u, t))) throw new ForbiddenException("Only the team of this RFQ can edit it");
+    if (!(await this.own.mayWrite(u, t))) throw new ForbiddenException("Only the team of this bid can edit it");
     if (!can(u, kind === "bids" ? "bids" : "rfqs", "edit")) throw new ForbiddenException("Your workspace has view access only");
     const key = this.own.keyFor(t);
     const until = new Date(Date.now() + LOCK_SECONDS * 1000);
@@ -434,10 +416,10 @@ export class OpsController {
   @Post("rfqs/:id/claim")
   async claim(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const r = await this.rfqs.load(u, id);
-    if (u.level !== "member") throw new BadRequestException("Use Assign to give this RFQ to someone");
+    if (u.level !== "member") throw new BadRequestException("Use Assign to give this bid to someone");
     await this.prisma.$transaction(async (tx) => {
       const got = await tx.rfq.updateMany({ where: { id, assigneeId: null }, data: { assigneeId: u.id } });
-      if (!got.count) throw new ConflictException("Someone else just took this RFQ");
+      if (!got.count) throw new ConflictException("Someone else just took this bid");
       await assignOwner(tx, id, { id: u.id, workspaceId: u.workspaceId }, u.id, { reason: "Taken from the unassigned list" });
     });
     await this.audit.log(u, "rfq.claimed", { entityType: "rfq", entityId: id, before: { assigneeId: null }, after: { assigneeId: u.id } });
@@ -473,11 +455,11 @@ export class OpsController {
   private async changeStage(u: AuthUser, id: string, to: RfqStage, note?: string) {
     const r = await this.rfqs.load(u, id);
     const s = await opsSettings(this.prisma, r.tenantId);
-    if (!canMoveStage(r.stage as RfqStage, to) || !manualStages(r.stage as RfqStage, !!r.assigneeId, s.stages).includes(to)) throw new ConflictException(`An RFQ cannot move from "${stageLabel(r.stage, s.stages)}" to "${stageLabel(to, s.stages)}" here`);
+    if (!canMoveStage(r.stage as RfqStage, to) || !manualStages(r.stage as RfqStage, !!r.assigneeId, s.stages).includes(to)) throw new ConflictException(`A bid cannot move from "${stageLabel(r.stage, s.stages)}" to "${stageLabel(to, s.stages)}" here`);
     if (["CANCELLED", "NO_BID", "ON_HOLD"].includes(to) && !note) throw new BadRequestException({ message: "Give a reason", fields: [{ path: "note", message: "Required" }] });
     if (["CANCELLED", "NO_BID"].includes(to)) {
       const open = await this.prisma.bid.findFirst({ where: { rfqId: id, archivedAt: null, status: { notIn: ["lost", "cancelled", "no_bid"] } }, select: { ref: true } });
-      if (open) throw new ConflictException(`${open.ref} is still open. Close the bid first; the RFQ follows it.`);
+      if (open) throw new ConflictException(`${open.ref} is still open. Close the bid first; its stage follows.`);
     }
     return this.rfqs.moveStage(u, id, to, note);
   }
@@ -514,7 +496,7 @@ export class OpsController {
     if (b.parentId && !(await this.prisma.rfqNote.findFirst({ where: { id: b.parentId, rfqId: id, ...(u.level === "member" ? { kind: { not: "MANAGEMENT" } } : {}) } }))) throw new NotFoundException("The note you are answering was not found");
     // A note reaches only people who may open this RFQ; a confidential one only Admins and Super Admins.
     const allowed = new Set([...(await this.rfqs.managers(r.tenantId, r.workspaceId)), ...(b.kind === "MANAGEMENT" ? [] : [r.assigneeId, ...(await this.prisma.rfqAssignment.findMany({ where: { rfqId: id, endedAt: null }, select: { userId: true } })).map((x) => x.userId)])].filter(Boolean) as string[]);
-    if (b.recipientIds.some((x) => !allowed.has(x))) throw new BadRequestException("One of the recipients cannot open this RFQ. Add them to its team first.");
+    if (b.recipientIds.some((x) => !allowed.has(x))) throw new BadRequestException("One of the recipients cannot open this bid. Add them to its team first.");
     let to = b.recipientIds;
     if (!to.length && b.kind === "CLARIFICATION") to = u.level === "member" ? await this.rfqs.managers(r.tenantId, r.workspaceId) : r.assigneeId ? [r.assigneeId] : [];
     if (!to.length && b.kind === "INSTRUCTION" && r.assigneeId) to = [r.assigneeId];
@@ -545,7 +527,7 @@ export class OpsController {
     const b = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(20) }), body);
     const r = await this.rfqs.load(u, id);
     const ids = await this.files.ownIds(u, "rfq", b.ids);
-    if (r.attachmentIds.length + ids.length > 100) throw new BadRequestException("An RFQ can hold at most 100 files");
+    if (r.attachmentIds.length + ids.length > 100) throw new BadRequestException("A bid can hold at most 100 files");
     await this.prisma.rfq.update({ where: { id }, data: { attachmentIds: { push: ids.filter((x) => !r.attachmentIds.includes(x)) } } });
     await this.audit.log(u, "rfq.files_added", { entityType: "rfq", entityId: id, details: { files: (await this.files.meta(ids)).map((f) => f.name) } });
     return this.files.meta([...r.attachmentIds, ...ids]);

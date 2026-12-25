@@ -11,4 +11,9 @@ export function parse<T extends ZodType>(schema: T, data: unknown): z.infer<T> {
   }
   return r.data;
 }
+/** Checks a partial change and returns only what was sent. Defaults of the full schema must not overwrite fields nobody touched. */
+export function parseChanges<T extends ZodType>(schema: T, data: unknown): Partial<z.infer<T>> {
+  const keys = new Set(Object.keys((data ?? {}) as object));
+  return Object.fromEntries(Object.entries(parse(schema, data) as object).filter(([k]) => keys.has(k))) as Partial<z.infer<T>>;
+}
 export { z };

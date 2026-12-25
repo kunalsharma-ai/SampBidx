@@ -55,7 +55,7 @@ function SuperHome() {
       <WidgetBoard level="super" widgets={[
         { id: "kpis", title: "Key figures", span: "full", node: (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Kpi label="Open RFQs" value={d.rfqs.awaitingQuotation} icon={<Inbox className="size-4" />} sub={`${d.rfqs.new} new, ${d.rfqs.inProgress} in progress`} tone="#6d4aff" href="/app/rfqs" />
+        <Kpi label="Bids without a quotation" value={d.rfqs.awaitingQuotation} icon={<Inbox className="size-4" />} sub={`${d.rfqs.new} new, ${d.rfqs.inProgress} in progress`} tone="#6d4aff" href="/app/rfqs" />
         <Kpi label="Active bids" value={d.bids.active} icon={<FileStack className="size-4" />} sub={`${d.bids.awaitingApproval} waiting for approval`} tone="#ff5c8a" href="/app/bids" />
         <Kpi label="Win rate" value={d.bids.winRate} decimals={1} suffix="%" icon={<Trophy className="size-4" />} sub={d.bids.winRate === null ? "No decided bids yet" : `${d.bids.won + d.bids.partiallyWon} won, ${d.bids.lost} lost`} tone="#10b981" />
         {conv && conv.complete && pipeline?.more ? <Kpi label="Pipeline" value={Number(conv.total)} prefix={`${conv.base} `} icon={<Wallet className="size-4" />} sub={`All currencies in ${conv.base}${conv.ratesAsOf ? `, rates as of ${fmtDate(conv.ratesAsOf)}` : ""}`} tone="#ffb020" href="/app/settings/currency" />
@@ -73,7 +73,7 @@ function SuperHome() {
         { id: "workspaces", title: "Team performance", span: "wide", node: (
           <Panel title={<span className="flex items-center gap-2"><Crown className="size-4 text-(--accent)" />Team performance</span>} action={<Link href="/app/teams" className="text-xs font-semibold text-(--accent)">Manage</Link>}>
           {d.workspacePerformance.length ? <IsoBars data={d.workspacePerformance.map((w) => ({ label: w.name, value: w.bids }))} palette={["#6d4aff", "#ff5c8a", "#22c1ee", "#ffb020", "#10b981", "#a855f7"]} /> : <p className="text-sm muted">Create teams to see how each performs.</p>}
-          {d.workspacePerformance.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">{d.workspacePerformance.map((w) => <div key={w.id} className="rounded-xl bg-(--surface-2) px-3 py-2"><div className="truncate font-semibold">{w.name}</div><div className="muted">{w.users} people · {w.rfqs} RFQs · {w.bids} bids · {w.won} won</div></div>)}</div>}
+          {d.workspacePerformance.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">{d.workspacePerformance.map((w) => <div key={w.id} className="rounded-xl bg-(--surface-2) px-3 py-2"><div className="truncate font-semibold">{w.name}</div><div className="muted">{w.users} people · {w.bids} bids · {w.won} won</div></div>)}</div>}
         </Panel>
         ) },
         { id: "deadlines", title: "Deadlines, next 14 days", span: "third", node: (
