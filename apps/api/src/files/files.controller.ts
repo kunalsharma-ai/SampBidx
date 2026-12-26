@@ -7,7 +7,7 @@ import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 
-const SCOPE_FEATURE: Record<string, string | null> = { support: "support_chat", chat: "workspace_chat", onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions" };
+const SCOPE_FEATURE: Record<string, string | null> = { onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions" };
 
 @Controller("files")
 export class FilesController {
@@ -16,13 +16,10 @@ export class FilesController {
   /** Upload one file (base64 JSON body). The file is private until it is attached to a message or record. */
   @Post()
   async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ scope: z.enum(["support", "chat", "onboarding", "email", "procurement", "remark", "contract", "rfq", "vendor_quote", "submission"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
-    if (u.isPlatform && b.scope !== "support") throw new ForbiddenException("Console accounts can only attach files to support tickets");
-    if (!u.isPlatform) {
-      const feat = SCOPE_FEATURE[b.scope];
-      const ok = feat ? can(u, feat, "edit") : can(u, "client_onboarding", "edit") || can(u, "vendor_onboarding", "edit");
-      if (!ok) throw new ForbiddenException("Your workspace cannot upload files here");
-    }
+    const b = parse(z.object({ scope: z.enum(["onboarding", "email", "procurement", "remark", "contract", "rfq", "vendor_quote", "submission"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
+    const feat = SCOPE_FEATURE[b.scope];
+    const ok = !u.isPlatform && (feat ? can(u, feat, "edit") : can(u, "client_onboarding", "edit") || can(u, "vendor_onboarding", "edit"));
+    if (!ok) throw new ForbiddenException("You cannot upload files here");
     return this.files.store(u, b.scope, b);
   }
 
@@ -47,6 +44,7 @@ export class FilesController {
     if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
     // Papers of a client follow the rights for that client, also for the person who uploaded them.
     if (f.ownerId === u.id && f.scope !== "client_document") return true;
+    // Files of old support tickets and of the old Team Chat stay available to the people who had them.
     if (f.scope === "support") {
       const m = await this.prisma.supportMessage.findFirst({ where: { attachmentIds: { has: f.id } }, include: { ticket: true } });
       if (!m) return false;

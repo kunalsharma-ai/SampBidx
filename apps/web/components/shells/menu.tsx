@@ -53,9 +53,8 @@ export const MENU: SectionDef[] = [
     { key: "menu.messages", icon: MessagesSquare, pages: [
       { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
       { path: "/settings/inbox", label: "menu.inbox", feature: "smtp", superOnly: true },
-      { path: "/chat", label: "menu.chat", feature: "workspace_chat" },
-      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect" },
-      { path: "/support", label: "menu.support", feature: "support_chat" },
+      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
+      { path: "/support", label: "menu.support" },
     ] },
   ] },
   { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [

@@ -47,6 +47,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const turn = useRef(0);
+  const wanted = useRef<ConnectTarget>({});
   const count = useRef(0);
   const isOpen = useRef(false);
 
@@ -55,6 +56,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
   /** Asks for a one-use address and shows it. The address is kept only for the frame. */
   const signIn = useCallback(async (target: ConnectTarget = {}) => {
     const n = ++turn.current;
+    wanted.current = target;
     setAsking(true); setError(null); setSlow(false);
     try {
       const r = await post<{ url: string; origin: string }>("/sampconnect/chat/launch", { view: "embed", ...target });
@@ -68,7 +70,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
 
   const show = useCallback((target?: ConnectTarget) => {
     setOpen(true); setCards([]); setTabError(null);
-    if (target?.withUserId) { setWide(true); void signIn(target); }
+    if (target?.withUserId || target?.support) { setWide(true); void signIn(target); }
   }, [signIn]);
   const close = useCallback(() => {
     if (panel.current?.contains(document.activeElement)) launcher.current?.focus({ preventScroll: true });
@@ -156,7 +158,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
           <div className="sc-strip" data-tone="warn" role="status">
             <p>SampConnect has not opened here. Your SampConnect may not allow this SampBidX address yet (SampConnect Console, SampBidx link), or it needs updating.</p>
             <Button size="sm" variant="outline" onClick={() => void full()}>Open full SampConnect</Button>
-            <Button size="sm" variant="ghost" loading={asking} onClick={() => void signIn()}>Try again</Button>
+            <Button size="sm" variant="ghost" loading={asking} onClick={() => void signIn(wanted.current)}>Try again</Button>
           </div>
         )}
         <div className="relative min-h-0 flex-1">
@@ -165,7 +167,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
           {error && (
             <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 p-6 text-center" role="alert">
               <p className="max-w-xs text-sm">{error}</p>
-              <Button loading={asking} onClick={() => void signIn()}>Try again</Button>
+              <Button loading={asking} onClick={() => void signIn(wanted.current)}>Try again</Button>
             </div>
           )}
         </div>

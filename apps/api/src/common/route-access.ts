@@ -79,8 +79,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /design/emails": "design_studio.create", "POST /design/emails/:id/favorite": "design_studio.view", "POST /design/emails/:id/duplicate": "design_studio.create", "POST /design/emails/:id/test": "design_studio.view",
   "GET /design/look": "own",
   // ---------------------------------------------------------------- chat, support, notifications
-  "PUT /chat/policy": "workspace_chat.configure", "POST /chat/conversations": "workspace_chat.create", "POST /chat/context": "workspace_chat.view", "POST /chat/conversations/:id/messages": "workspace_chat.create", "POST /chat/messages/:id/forward": "workspace_chat.create", "POST /chat/messages/:id/delete": "workspace_chat.delete", "POST /chat/conversations/:id/read": "workspace_chat.view", "POST /chat/conversations/:id/typing": "workspace_chat.view", "POST /chat/conversations/:id/members": "workspace_chat.manage",
-  "POST /support/tickets": "support_chat.create", "POST /support/tickets/:id/messages": "support_chat.create",
+  "GET /chat/policy": "own", "PUT /chat/policy": "own", "GET /chat/archive/count": "own", "GET /chat/archive": "own",
+  "GET /support/chat": "own", "GET /support/chat/candidates": "own", "POST /support/chat/people": "own", "DELETE /support/chat/people/:id": "own", "GET /support/archive": "own",
   "GET /notifications": "own", "GET /notifications/unread-count": "own", "POST /notifications/:id/read": "own", "POST /notifications/read": "own",
   // ---------------------------------------------------------------- integrations and onboarding
   "GET /integrations": "own", "GET /integrations/:provider": "$provider.view", "PUT /integrations/:provider": "$provider.configure", "POST /integrations/:provider/webhook-secret": "$provider.configure", "PUT /integrations/:provider/webhook-secret": "$provider.configure", "POST /integrations/:provider/test": "$provider.configure", "POST /integrations/:provider/disconnect": "$provider.configure", "GET /integrations/:provider/logs": "$provider.view",

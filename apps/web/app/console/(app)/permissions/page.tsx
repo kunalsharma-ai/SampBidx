@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Ban, CheckCircle2, Megaphone, Palette, PlugZap, ScrollText, ShieldCheck } from "lucide-react";
 import { LANGUAGES, PALETTES, type AppearancePolicy } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
@@ -17,6 +17,8 @@ type Tab = "features" | "sampconnect" | "health" | "logs" | "appearance" | "anno
 /** Console: Feature & Integration Permissions. */
 export default function PermissionsPage() {
   const [tab, setTab] = useState<Tab>("features");
+  // Links from other pages: ?tab=sampconnect
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "sampconnect") setTab("sampconnect"); }, []);
   return (
     <div className="space-y-5">
       <PageHeader title="Feature & Integration Permissions" subtitle="Switch features on or off for the whole platform or per client. A client can only use and hand out what is allowed here." />

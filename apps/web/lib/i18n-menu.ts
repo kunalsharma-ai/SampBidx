@@ -1,7 +1,7 @@
 /** Words of the application menu: the sections, their entries and the pages behind an entry. English first; every language has every key. */
 const KEYS = [
   "menu.overview", "menu.dashboards", "menu.bidding", "menu.vendors", "menu.analytics", "menu.admin",
-  "menu.home", "menu.activities", "menu.tasks", "menu.recent", "menu.notifications", "menu.messages", "menu.email", "menu.inbox", "menu.chat", "menu.chatDirectory", "menu.support",
+  "menu.home", "menu.activities", "menu.tasks", "menu.recent", "menu.notifications", "menu.messages", "menu.email", "menu.inbox", "menu.chatDirectory", "menu.support",
   "menu.bidDashboard", "menu.vendorDashboard", "menu.pmDashboard", "menu.projectStatus", "menu.wonBids",
   "menu.allBids", "menu.myBids", "menu.newBid", "menu.rfqs", "menu.assignment", "menu.workload", "menu.team", "menu.costing", "menu.approvals", "menu.rateCards", "menu.templates", "menu.terms",
   "menu.submission", "menu.submissions", "menu.scheduled", "menu.clientFollowUps", "menu.followUpMails", "menu.clients", "menu.clientSources", "menu.clientOnboarding", "menu.contracts",
@@ -17,7 +17,7 @@ const KEYS = [
 const WORDS: Record<string, string[]> = {
   en: [
     "Overview", "Dashboards", "Bidding Management", "Vendor Management", "Analytics & Business Intelligence", "Administration & Integrations",
-    "Main dashboard", "Activities", "My tasks", "Recent activity", "Notifications", "Messages", "Email", "Inbox replies", "Team chat", "Chat directory", "Help and support",
+    "Main dashboard", "Activities", "My tasks", "Recent activity", "Notifications", "Messages", "Email", "Inbox replies", "Chat directory", "Help and support",
     "Bid Dashboard", "Vendor Dashboard", "PM Dashboard", "Project status", "Won bids in SAMPTREK",
     "All bids", "My bids", "Add new bid", "RFQ management", "Bid assignment", "Workload", "Team", "Costing & quotation", "Approvals", "Rate cards", "Templates", "Terms",
     "Submission & tracking", "Submissions", "Scheduled sends", "Client follow-ups", "Follow-up emails", "Clients", "Client sources", "Client onboarding", "Contracts",
@@ -31,7 +31,7 @@ const WORDS: Record<string, string[]> = {
   ],
   hi: [
     "अवलोकन", "डैशबोर्ड", "बिड प्रबंधन", "वेंडर प्रबंधन", "एनालिटिक्स और बिज़नेस इंटेलिजेंस", "प्रशासन और इंटीग्रेशन",
-    "मुख्य डैशबोर्ड", "गतिविधियाँ", "मेरे कार्य", "हाल की गतिविधि", "सूचनाएँ", "संदेश", "ईमेल", "इनबॉक्स जवाब", "टीम चैट", "चैट निर्देशिका", "सहायता और समर्थन",
+    "मुख्य डैशबोर्ड", "गतिविधियाँ", "मेरे कार्य", "हाल की गतिविधि", "सूचनाएँ", "संदेश", "ईमेल", "इनबॉक्स जवाब", "चैट निर्देशिका", "सहायता और समर्थन",
     "बिड डैशबोर्ड", "वेंडर डैशबोर्ड", "PM डैशबोर्ड", "प्रोजेक्ट स्थिति", "SAMPTREK में जीती हुई बिड",
     "सभी बिड", "मेरी बिड", "नई बिड जोड़ें", "RFQ प्रबंधन", "बिड आवंटन", "कार्यभार", "टीम", "लागत और कोटेशन", "स्वीकृतियाँ", "रेट कार्ड", "टेम्पलेट", "नियम और शर्तें",
     "जमा करना और ट्रैकिंग", "जमा की गई बिड", "निर्धारित भेजना", "क्लाइंट फ़ॉलो-अप", "फ़ॉलो-अप ईमेल", "क्लाइंट", "क्लाइंट स्रोत", "क्लाइंट ऑनबोर्डिंग", "अनुबंध",
@@ -45,7 +45,7 @@ const WORDS: Record<string, string[]> = {
   ],
   fr: [
     "Vue d'ensemble", "Tableaux de bord", "Gestion des offres", "Gestion des fournisseurs", "Analyses et informatique décisionnelle", "Administration et intégrations",
-    "Tableau principal", "Activités", "Mes tâches", "Activité récente", "Notifications", "Messages", "E-mail", "Réponses reçues", "Messagerie d'équipe", "Annuaire de discussion", "Aide et support",
+    "Tableau principal", "Activités", "Mes tâches", "Activité récente", "Notifications", "Messages", "E-mail", "Réponses reçues", "Annuaire de discussion", "Aide et support",
     "Tableau des offres", "Tableau des fournisseurs", "Tableau PM", "État des projets", "Offres gagnées dans SAMPTREK",
     "Toutes les offres", "Mes offres", "Ajouter une offre", "Gestion des RFQ", "Attribution des offres", "Charge de travail", "Équipe", "Coûts et devis", "Approbations", "Grilles tarifaires", "Modèles", "Conditions",
     "Soumission et suivi", "Soumissions", "Envois programmés", "Relances clients", "E-mails de relance", "Clients", "Sources de clients", "Intégration des clients", "Contrats",
@@ -59,7 +59,7 @@ const WORDS: Record<string, string[]> = {
   ],
   es: [
     "Resumen", "Paneles", "Gestión de ofertas", "Gestión de proveedores", "Analítica e inteligencia de negocio", "Administración e integraciones",
-    "Panel principal", "Actividades", "Mis tareas", "Actividad reciente", "Notificaciones", "Mensajes", "Correo", "Respuestas recibidas", "Chat del equipo", "Directorio de chat", "Ayuda y soporte",
+    "Panel principal", "Actividades", "Mis tareas", "Actividad reciente", "Notificaciones", "Mensajes", "Correo", "Respuestas recibidas", "Directorio de chat", "Ayuda y soporte",
     "Panel de ofertas", "Panel de proveedores", "Panel PM", "Estado de proyectos", "Ofertas ganadas en SAMPTREK",
     "Todas las ofertas", "Mis ofertas", "Añadir oferta", "Gestión de RFQ", "Asignación de ofertas", "Carga de trabajo", "Equipo", "Costes y cotización", "Aprobaciones", "Tarifas", "Plantillas", "Condiciones",
     "Envío y seguimiento", "Envíos", "Envíos programados", "Seguimiento de clientes", "Correos de seguimiento", "Clientes", "Fuentes de clientes", "Alta de clientes", "Contratos",
@@ -73,7 +73,7 @@ const WORDS: Record<string, string[]> = {
   ],
   ar: [
     "نظرة عامة", "لوحات المعلومات", "إدارة العروض", "إدارة الموردين", "التحليلات وذكاء الأعمال", "الإدارة والتكاملات",
-    "اللوحة الرئيسية", "الأنشطة", "مهامي", "النشاط الأخير", "الإشعارات", "الرسائل", "البريد", "ردود البريد الوارد", "دردشة الفريق", "دليل الدردشة", "المساعدة والدعم",
+    "اللوحة الرئيسية", "الأنشطة", "مهامي", "النشاط الأخير", "الإشعارات", "الرسائل", "البريد", "ردود البريد الوارد", "دليل الدردشة", "المساعدة والدعم",
     "لوحة العروض", "لوحة الموردين", "لوحة PM", "حالة المشاريع", "العروض الرابحة في SAMPTREK",
     "كل العروض", "عروضي", "إضافة عرض جديد", "إدارة طلبات RFQ", "إسناد العروض", "عبء العمل", "الفريق", "التكلفة والتسعير", "الموافقات", "بطاقات الأسعار", "القوالب", "الشروط",
     "التقديم والمتابعة", "التقديمات", "الإرسال المجدول", "متابعة العملاء", "رسائل المتابعة", "العملاء", "مصادر العملاء", "تسجيل العملاء", "العقود",
@@ -87,7 +87,7 @@ const WORDS: Record<string, string[]> = {
   ],
   de: [
     "Überblick", "Dashboards", "Angebotsverwaltung", "Lieferantenverwaltung", "Analysen & Business Intelligence", "Verwaltung & Integrationen",
-    "Hauptübersicht", "Aktivitäten", "Meine Aufgaben", "Letzte Aktivitäten", "Benachrichtigungen", "Nachrichten", "E-Mail", "Eingegangene Antworten", "Team-Chat", "Chat-Verzeichnis", "Hilfe und Support",
+    "Hauptübersicht", "Aktivitäten", "Meine Aufgaben", "Letzte Aktivitäten", "Benachrichtigungen", "Nachrichten", "E-Mail", "Eingegangene Antworten", "Chat-Verzeichnis", "Hilfe und Support",
     "Angebots-Dashboard", "Lieferanten-Dashboard", "PM-Dashboard", "Projektstatus", "Gewonnene Angebote in SAMPTREK",
     "Alle Angebote", "Meine Angebote", "Neues Angebot", "RFQ-Verwaltung", "Angebotszuweisung", "Auslastung", "Team", "Kosten & Angebotspreis", "Freigaben", "Preislisten", "Vorlagen", "Bedingungen",
     "Einreichung & Verfolgung", "Einreichungen", "Geplanter Versand", "Kunden-Nachfassen", "Nachfass-E-Mails", "Kunden", "Kundenquellen", "Kunden-Onboarding", "Verträge",

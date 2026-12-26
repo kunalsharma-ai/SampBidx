@@ -299,6 +299,7 @@ export class Removal {
     // Lists of people in rules, reports and templates.
     for (const id of ids) {
       await tx.$executeRaw`UPDATE "ReportSchedule" SET "recipientIds" = array_remove("recipientIds", ${id}) WHERE "tenantId" = ${tenantId} AND ${id} = ANY ("recipientIds")`;
+      await tx.$executeRaw`UPDATE "SampConnectState" SET "supportMemberIds" = array_remove("supportMemberIds", ${id}), "supportSentIds" = array_remove("supportSentIds", ${id}) WHERE "tenantId" = ${tenantId}`;
       await tx.$executeRaw`UPDATE "EscalationRule" SET "userIds" = array_remove("userIds", ${id}) WHERE "tenantId" = ${tenantId} AND ${id} = ANY ("userIds")`;
       await tx.$executeRaw`UPDATE "MailTemplate" SET "editorIds" = array_remove("editorIds", ${id}), "favoriteBy" = array_remove("favoriteBy", ${id}) WHERE "tenantId" = ${tenantId} AND (${id} = ANY ("editorIds") OR ${id} = ANY ("favoriteBy"))`;
       await tx.$executeRaw`UPDATE "EmailPolicy" SET "userOverrides" = "userOverrides" - ${id} WHERE "tenantId" = ${tenantId}`;

@@ -3309,6 +3309,15 @@ model SampConnectState {
   busyUntil         DateTime?
   lastError         String?
   lastErrorAt       DateTime?
+  /// The chat of this client with the SampBidx team. It lives in SampConnect; only its number is kept here.
+  supportConversationId String?
+  /// People a Super Admin added to it, besides the Super Admins themselves
+  supportMemberIds  String[]  @default([])
+  /// Everyone who was put into it once. Nobody is put back after being removed in SampConnect.
+  supportSentIds    String[]  @default([])
+  /// Unread messages per Console Admin: { id: number }. Counts only, never a text.
+  supportUnread     Json      @default("{}")
+  supportCheckedAt  DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

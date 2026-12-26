@@ -1,8 +1,9 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Building2, Crown, MessageCircle, Search, ShieldCheck, Users } from "lucide-react";
-import { Badge, Button, Empty, PageHeader, Skeleton } from "@/components/ui";
+import { Building2, Crown, Download, MessageCircle, Search, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { Badge, Button, Empty, Modal, PageHeader, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
+import { put } from "@/lib/api";
 import { cx } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -40,7 +41,10 @@ export function ChatDirectory() {
   const found = useMemo(() => (data?.people ?? []).filter((p) => !q || `${p.name} ${p.title ?? ""} ${p.team ?? ""}`.toLowerCase().includes(q)), [data, q]);
   const open = (key: string, body: object) => void go(key, `${PATH}/open`, body, () => void mutate());
   const isSuper = me?.level === "super";
-  const header = <PageHeader title={t("nav.chatDirectory")} subtitle={panel ? "Message the people of your organisation in SampConnect, without leaving the page." : "Message the people of your organisation in SAMPCONNECT. Chats open in a new tab, already signed in."} />;
+  const [rules, setRules] = useState(false);
+  const { data: old } = useApi<{ messages: number }>("/chat/archive/count", { revalidateOnFocus: false });
+  const header = <PageHeader title={t("nav.chatDirectory")} subtitle={panel ? "Message the people of your organisation in SampConnect, without leaving the page." : "Message the people of your organisation in SAMPCONNECT. Chats open in a new tab, already signed in."}
+    actions={isSuper ? <Button variant="soft" icon={<SlidersHorizontal className="size-4" />} onClick={() => setRules(true)}>Chat rules</Button> : undefined} />;
 
   if (error) return <div>{header}<div className="card"><Empty icon={<MessageCircle className="size-7" />} title="The chat directory is not available" text="Try again in a moment." /></div></div>;
   if (!data) return <div>{header}<div className="space-y-3"><Skeleton className="h-28" /><Skeleton className="h-64" /></div></div>;
@@ -102,7 +106,39 @@ export function ChatDirectory() {
           </section>
         ))}
       </div>
+      {!!old?.messages && (
+        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-4 text-sm">
+          <span className="min-w-52 flex-1"><b className="font-semibold">Your messages from the old Team Chat</b><span className="block muted">All chat is in SampConnect now. Your earlier conversations are kept and can be downloaded as a file.</span></span>
+          <a href="/api/chat/archive" className="inline-flex min-h-10 items-center gap-2 font-semibold text-(--accent)"><Download className="size-4" />Download</a>
+        </div>
+      )}
+      {rules && <ChatRules onClose={() => setRules(false)} onSaved={() => void mutate()} />}
     </div>
+  );
+}
+
+interface Policy { memberCanMessageSuper: boolean; crossTeamMembers: boolean }
+const RULES: [keyof Policy, string, string][] = [
+  ["memberCanMessageSuper", "Members can message Super Admins", "Otherwise Members reach their own team and its Admins only."],
+  ["crossTeamMembers", "Members can message other teams", "Otherwise only people of their own team."],
+];
+
+/** Super Admins decide whom Members find in this directory. */
+function ChatRules({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const { data } = useApi<Policy>("/chat/policy", { dedupingInterval: 0 });
+  const [p, setP] = useState<Policy | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (data) setP(data); }, [data]);
+  const save = async () => {
+    setBusy(true);
+    try { await put("/chat/policy", p); toast({ tone: "ok", text: "Chat rules saved" }); onSaved(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title="Chat rules" footer={<Button disabled={!p} loading={busy} onClick={save}>Save rules</Button>}>
+      <p className="mb-3 text-sm muted">Who appears in the Chat directory. Super Admins reach everyone, Admins reach the teams they look after, Members always reach their own team and its Admins.</p>
+      {!p ? <Skeleton className="h-28" /> : <div className="divide-y">{RULES.map(([k, label, hint]) => <div key={k} className="flex items-center justify-between gap-4 py-3"><div><div className="text-sm font-semibold">{label}</div><div className="text-xs muted">{hint}</div></div><Toggle checked={p[k]} onChange={(v) => setP({ ...p, [k]: v })} label={label} /></div>)}</div>}
+    </Modal>
   );
 }
 

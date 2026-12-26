@@ -6,7 +6,7 @@ export interface AccessTemplateDef { key: string; name: string; description: str
 
 type Short = AccessLevel | AccessAction[];
 const make = (m: Record<string, Short>): Grants => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, cleanGrant(k, typeof v === "string" ? { level: v, visibility: "visible" } : { level: "full", visibility: "visible", actions: v })]));
-const BASICS: Record<string, Short> = { dashboard: "view", appearance: "full", languages: "full", notifications: ["view"], workspace_chat: ["view", "create"] };
+const BASICS: Record<string, Short> = { dashboard: "view", appearance: "full", languages: "full", notifications: ["view"] };
 
 export const ACCESS_TEMPLATES: AccessTemplateDef[] = [
   { key: "full_admin", name: "Full Access Administrator", description: "Everything an Admin can have, including people and access. Permanent Delete is given separately.", icon: "shield", tone: "#6366f1", role: "admin", access: {} },
@@ -21,7 +21,7 @@ export const ACCESS_TEMPLATES: AccessTemplateDef[] = [
   { key: "finance_user", name: "Finance User", description: "Sees prices, costs, margins and revenue, and downloads reports. Changes no bids.", icon: "calculator", tone: "#14b8a6", role: "member",
     access: make({ ...BASICS, rfqs: "view", bids: ["view", "export"], clients: "view", vendors: "view", view_selling: "view", view_costs: "view", view_margins: "view", costing: "view", procurement: "view", contracts: "view", rate_cards: "view", bi: "view", bi_costing: "view", bi_revenue: "view", reports: ["view", "export"], dashboard_export: "view" }) },
   { key: "project_viewer", name: "Project Viewer", description: "Follows projects and won bids. Reads only.", icon: "folder", tone: "#8b5cf6", role: "member",
-    access: make({ ...BASICS, workspace_chat: "view", pm_dashboard: "view", samptrek: "view", rfqs: "view", bids: ["view"], bi: "view", bi_projects: "view" }) },
+    access: make({ ...BASICS, pm_dashboard: "view", samptrek: "view", rfqs: "view", bids: ["view"], bi: "view", bi_projects: "view" }) },
   { key: "custom_member", name: "Custom Member", description: "Starts with the basics only. Add the modules this person needs.", icon: "user-plus", tone: "#64748b", role: "member", access: make(BASICS) },
 ];
 

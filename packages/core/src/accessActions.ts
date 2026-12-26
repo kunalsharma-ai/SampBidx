@@ -58,8 +58,6 @@ const TABLE: Record<string, Need> = {
   follow_up_tasks: need({ create: "edit", edit: "edit" }),
   workflows: need({ create: "edit", edit: "edit", delete: "full" }),
   design_studio: need({ create: "edit", edit: "edit", delete: "edit", export: "view", configure: "full" }),
-  support_chat: need({ create: "edit", edit: "edit" }),
-  workspace_chat: need({ create: "edit", delete: "edit", manage: "edit", configure: "full" }),
   smtp: need({ create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),
   sampforce: need({ import: "edit", manage: "edit", configure: "full" }),
   samptrek: need({ manage: "edit", configure: "full" }),

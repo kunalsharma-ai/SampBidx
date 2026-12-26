@@ -1,7 +1,7 @@
 "use client";
 import { useApi, useMe } from "./hooks";
 
-export interface ConnectStatus { state: "OFF" | "PENDING" | "READY" | "FAILED" | "MANUAL"; account: "NONE" | "PENDING" | "READY" | "FAILED"; message: string | null; teamChatOpen: boolean }
+export interface ConnectStatus { state: "OFF" | "PENDING" | "READY" | "FAILED" | "MANUAL"; account: "NONE" | "PENDING" | "READY" | "FAILED"; message: string | null; /** The organisation has it, even when this person is switched off */ given: boolean }
 
 /** SampConnect for the person who is signed in. `on` while it can be opened. */
 export function useConnect() {
@@ -13,9 +13,9 @@ export function useConnect() {
 }
 
 const EVENT = "sbx:connect";
-export interface ConnectTarget { withUserId?: string }
+export interface ConnectTarget { withUserId?: string; /** The chat of the organisation with the SampBidx team */ support?: boolean }
 
-/** Opens the SampConnect panel from anywhere in the application, on the chat with one person when given. */
+/** Opens the SampConnect panel from anywhere in the application, on the chat with one person or with the SampBidx team when given. */
 export const openConnect = (target: ConnectTarget = {}) => window.dispatchEvent(new CustomEvent<ConnectTarget>(EVENT, { detail: target }));
 export function onOpenConnect(f: (t: ConnectTarget) => void) {
   const h = (e: Event) => f((e as CustomEvent<ConnectTarget>).detail ?? {});

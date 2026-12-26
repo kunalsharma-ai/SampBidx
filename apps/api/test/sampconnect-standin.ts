@@ -5,7 +5,7 @@ import type { AddressInfo } from "net";
  * A stand-in SampConnect for tests: the partner API, the launch route and a small page that behaves like the embedded app.
  * Paths, bodies and errors follow SampConnect's own code (packages/contracts/src/partner.ts).
  */
-export interface Org { tenantId: string; name: string; status: string; owner: string; key: string; plan?: Record<string, unknown>; people: Map<string, Record<string, any>> }
+export interface Org { tenantId: string; name: string; status: string; owner: string; key: string; plan?: Record<string, unknown>; people: Map<string, Record<string, any>>; support?: { id: string; title: string; owner: string; members: Set<string>; messages: Record<string, any>[]; unread: Record<string, number> } }
 
 export async function startStandIn(port = 0) {
   const s = {
@@ -62,6 +62,18 @@ export async function startStandIn(port = 0) {
             return { externalUserId: x.externalUserId, userId: `sc-${x.externalUserId}`, outcome: x.status !== "active" ? "deactivated" : had ? "updated" : "created", error: null };
           }) });
         }
+        if (method === "PUT" && rest === "/support-conversations/support") {
+          const named = [body.ownerExternalUserId, ...body.memberExternalUserIds] as string[];
+          if (body.title.length > 80 || named.length > 51) return fail(400, "VALIDATION_FAILED", "Request validation failed");
+          const known = named.filter((x) => org.people.get(x)?.status === "active"), created = !org.support;
+          if (created && !known.includes(body.ownerExternalUserId)) return fail(400, "VALIDATION_FAILED", "The person who asked has no SampConnect account yet");
+          org.support ??= { id: `support-${++n}`, title: body.title, owner: body.ownerExternalUserId, members: new Set(), messages: [], unread: {} };
+          for (const x of known) org.support.members.add(x);
+          return send(200, { conversationId: org.support.id, created, added: known.length, missing: named.filter((x) => !known.includes(x)) });
+        }
+        if (method === "POST" && rest === "/support-conversations/support/messages") { org.support!.messages.push(body); return send(200, { messageId: "m", duplicate: false }); }
+        const activity = /^\/people\/([^/]+)\/workplace-activity$/.exec(rest);
+        if (activity) { const c = org.support?.unread[decodeURIComponent(activity[1])]; return send(200, { unread: c ?? 0, chats: c ? [{ conversationId: org.support!.id, unread: c }] : [] }); }
         const out = /^\/people\/([^/]+)\/sign-out$/.exec(rest);
         if (out) { s.signedOut.push(decodeURIComponent(out[1])); return send(200, { externalUserId: out[1], ended: 1 }); }
         return nest();
@@ -72,7 +84,8 @@ export async function startStandIn(port = 0) {
       if (p === "/v1/integration/launch") {
         if (body.mode && !s.knowsMode) return fail(400, "VALIDATION_FAILED", "Unrecognized key: mode");
         if (org.people.get(body.user.externalUserId)?.status !== "active") return fail(404, "NOT_FOUND", "Connect user for this person not found");
-        const who = body.withUser ? `&with=${encodeURIComponent(org.people.get(body.withUser.externalUserId)?.name ?? "")}` : "";
+        if (body.conversationId && !(org.support?.id === body.conversationId && org.support?.members.has(body.user.externalUserId))) return fail(404, "NOT_FOUND", "Conversation not found");
+        const who = body.conversationId ? `&with=${encodeURIComponent(org.support!.title)}` : body.withUser ? `&with=${encodeURIComponent(org.people.get(body.withUser.externalUserId)?.name ?? "")}` : "";
         return send(201, { code: `c${++n}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), userId: "u", url: `${s.webUrl ?? s.url}/launch#code=c${n}&u=u${who}${body.view === "embed" ? "&embed=1" : ""}` });
       }
       return nest();

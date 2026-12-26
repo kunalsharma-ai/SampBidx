@@ -32,8 +32,8 @@ export class SampConnectController {
   @Post("sampconnect/chat/launch")
   launch(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     rateLimit(`sampconnect:${u.id}`, 30, 60_000, "SampConnect was opened too often. Please wait a minute and try again.");
-    const b = parse(z.object({ view: z.enum(["embed", "tab"]).default("embed"), conversationId: z.string().min(1).max(100).optional(), withUserId: z.string().min(1).max(100).optional() }), body ?? {});
-    if (b.conversationId && b.withUserId) throw new BadRequestException("Choose a conversation or a person, not both");
+    const b = parse(z.object({ view: z.enum(["embed", "tab"]).default("embed"), conversationId: z.string().min(1).max(100).optional(), withUserId: z.string().min(1).max(100).optional(), support: z.boolean().optional() }), body ?? {});
+    if ([b.conversationId, b.withUserId, b.support].filter(Boolean).length > 1) throw new BadRequestException("Choose one chat");
     return this.sc.launch(u, b);
   }
 
