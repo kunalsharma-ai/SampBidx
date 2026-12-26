@@ -117,7 +117,7 @@ Details in [BID-WORKSPACES.md](BID-WORKSPACES.md).
 | RFQ lifecycle with configurable stages | Built | System > Bidding rules |
 | Vendor coordination, cost sheet, quotation versions, submissions, follow-ups | Built | |
 | Approval and review center with limits and escalation | Built | |
-| Analytics, lost bid analysis, client history, vendor rate history | Built | Vendor rates need "See purchase costs" |
+| Analytics, lost bid analysis, client history, vendor rate history | Built, now part of [ANALYTICS.md](ANALYTICS.md) | Vendor rates need "See purchase costs" |
 | Translations of the new screens | Partly built | Labels and messages; longer help texts are English |
 
 ## V3 spec, section by section (updated 16 December 2026, round 5)
@@ -188,3 +188,13 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | Console email section: tested connection, delivery log, retry | Built | Tested against local mail servers, not a live mailbox |
 | One design for every email | Built | 27 editable templates plus notifications, reports, follow-ups, quotations, vendor and test emails |
 | Longer help texts in five languages | Partly | Some feature descriptions and page introductions are still English |
+
+## Analytics & Business Intelligence (26 December 2026)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| One section with eleven pages, own look per page, light and dark, phone | Built | [ANALYTICS.md](ANALYTICS.md) |
+| Records behind every figure and chart, win and loss reasons recorded and changed there | Built | |
+| PDF, Excel, CSV, chart pictures, saved, shared and scheduled pages | Built | Delivery by e-mail needs a connected mailbox |
+| Invoiced revenue | Not connected | No invoicing system exists; the page says so |
+| Projects, collected and outstanding money | Built | Read from SAMPTREK; tested against a simulated server only |

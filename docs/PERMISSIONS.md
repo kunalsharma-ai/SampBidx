@@ -65,3 +65,7 @@ Members see only submissions assigned to them. **Onboarding forms and connection
 ## Dashboards and TAT
 
 See the table in [DASHBOARDS.md](DASHBOARDS.md#rights). Members start with View on the three dashboards and the TAT, without export and import. A Super Admin changes this per role or per person.
+
+## Analytics & Business Intelligence
+
+The section (`bi`) and each of its pages are separate rights. Money, purchase costs, margins and exports follow the rights above on every page, list and file. See [ANALYTICS.md](ANALYTICS.md).
