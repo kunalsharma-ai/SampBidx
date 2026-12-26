@@ -17,7 +17,7 @@ export async function resetDb() {
 
 export async function makeApp(): Promise<{ app: INestApplication; setupCode: string | null }> {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = mod.createNestApplication({ logger: false, rawBody: true });
+  const app = mod.createNestApplication({ logger: process.env.LOG ? ["error"] : false, rawBody: true });
   const setupCode = await configureApp(app, { quiet: true });
   await app.init();
   return { app, setupCode };

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CheckCircle2, Copy, FileSignature, Link2, Plus, RefreshCw, Send, ShieldOff, XCircle, FileText, CalendarDays, Paperclip } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles, FormSection } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { isPassed } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
@@ -99,7 +99,7 @@ export function ChangeOrdersPanel({ bidId, bidStatus, currency }: { bidId: strin
   const [creating, setCreating] = useState(false);
   const [pricing, setPricing] = useState<CO | null>(null);
   const toast = useToast();
-  const edit = canUse(me, "change_orders", "edit");
+  const edit = canDo(me, "change_orders", "edit");
   const awarded = ["won", "partially_won", "converted_to_project"].includes(bidStatus);
   const step = async (c: CO, s: string, body: object = {}) => { try { await post(`/change-orders/${c.id}/${s}`, body); mutate(); toast({ tone: "ok", text: "Updated" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   if (error) return <Empty title="Change orders are not available" text={errorText(error)} />;
@@ -190,7 +190,7 @@ export function ContractsCenter() {
   const { data, mutate } = useApi<{ rows: Ctr[]; types: Record<string, string> }>(`/contracts${type ? `?type=${type}` : ""}`);
   const [open, setOpen] = useState<Ctr | "new" | null>(null);
   const toast = useToast();
-  const edit = canUse(me, "contracts", "edit"), full = canUse(me, "contracts", "full");
+  const edit = canDo(me, "contracts", "edit"), full = canUse(me, "contracts", "full");
   const step = async (c: Ctr, s: string) => { try { const r = await post<{ url?: string }>(`/contracts/${c.id}/${s}`, {}); if (r.url) await copy(r.url, toast); else toast({ tone: "ok", text: "Updated" }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const rows = data?.rows ?? [];
   const counts = { active: rows.filter((r) => r.state === "ACTIVE").length, expiring: rows.filter((r) => r.state === "EXPIRING").length, pending: rows.filter((r) => ["DRAFT", "PENDING_APPROVAL"].includes(r.status)).length };

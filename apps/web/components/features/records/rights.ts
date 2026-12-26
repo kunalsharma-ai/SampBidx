@@ -1,9 +1,10 @@
-import { RECORD_KINDS, type RecordKind } from "@sampbidx/core";
+import { blockedAction, RECORD_KINDS, type RecordKind } from "@sampbidx/core";
 import { canUse } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
 
 /** Who sees the button. The server decides again for every single record. */
 export function mayRemove(me: Me | undefined, kind: RecordKind): boolean {
+  if (!me || blockedAction(me.access, kind)) return false;
   switch (kind) {
     case "client": return canUse(me, "clients", "full");
     case "vendor": return canUse(me, "vendors", "full");

@@ -260,7 +260,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
   /** Compares people with what was sent last and sends only the differences. `only` limits it to these ids and tries failed ones again at once. */
   async syncPeople(tenantId: string, r: Ready, only?: string[]) {
     const [users, operators, links] = await Promise.all([
-      this.prisma.user.findMany({ where: { tenantId, ...(only ? { id: { in: only } } : {}) }, include: { workspace: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
+      this.prisma.user.findMany({ where: { tenantId, deletedAt: null, ...(only ? { id: { in: only } } : {}) }, include: { workspace: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
       this.prisma.user.findMany({ where: { isPlatform: true, ...(only ? { id: { in: only.filter((x) => x.startsWith(OPERATOR)).map((x) => x.slice(OPERATOR.length)) } } : {}) } }),
       this.prisma.sampConnectLink.findMany({ where: { tenantId, ...(only ? { userId: { in: only } } : {}) } }),
     ]);

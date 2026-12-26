@@ -7,7 +7,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, Download, GripVertic
 import { BLOCK_TYPES, type Block, type BlockType, type SignatureData, type Theme } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 import { RecordActions, WithArchive } from "./records";
 
@@ -37,7 +37,7 @@ export function TemplateGallery({ base }: { base: string }) {
   const { data: lib } = useLibrary();
   const [tab, setTab] = useState<"EMAIL" | "SIGNATURE" | "library">("EMAIL");
   const { data: rows, mutate } = useApi<Tpl[]>(tab === "library" ? null : `/templates?kind=${tab}`);
-  const canEdit = canUse(me, "templates", "edit");
+  const canEdit = canDo(me, "templates", "edit");
   const [newSig, setNewSig] = useState(false);
   const use = async (style: string, name: string) => { try { const t = await post<{ id: string }>("/templates/duplicate", { fromStyle: style, name }); router.push(`${base}/templates/${t.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (

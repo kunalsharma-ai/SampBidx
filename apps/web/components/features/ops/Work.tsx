@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BellRing, CheckCircle2, Plus, Search, Send } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { patch, post } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { FOLLOWUP_TASK_TYPES } from "@sampbidx/core";
@@ -73,7 +73,7 @@ export function FollowUpTasks({ base, rfqId, bidId, embedded }: { base: string; 
   const qs = new URLSearchParams({ ...(embedded ? local : nav.q), ...(rfqId ? { rfqId } : {}), ...(bidId ? { bidId } : {}) }).toString();
   const { data: d, mutate, error } = useApi<Page<Follow>>(`/ops/follow-ups?${qs}`);
   const [form, setForm] = useState<Partial<Follow> | null>(null); const [done, setDone] = useState<Follow | null>(null); const [move, setMove] = useState<Follow | null>(null); const [stop, setStop] = useState<Follow | null>(null); const { act, busy } = useAct();
-  const edit = canUse(me, "follow_up_tasks", "edit");
+  const edit = canDo(me, "follow_up_tasks", "edit");
   const add = edit && <Button icon={<Plus className="size-4" />} size={embedded ? "sm" : "md"} onClick={() => setForm({})}>Plan follow-up</Button>;
   return (
     <div data-nolock>

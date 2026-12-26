@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpException, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { RecordKind } from "@sampbidx/core";
+import { blockedAction, type RecordKind } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { can, type AuthUser } from "../common/context";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
@@ -9,7 +9,7 @@ import { DesignService } from "../design/design.service";
 import { HubService } from "../onboarding/hub.service";
 import { OwnershipService } from "../ops/ownership.guard";
 import { PeopleService } from "../organisation/people.service";
-import { ActivationService } from "../auth/activation.service";
+import { AccessService } from "../access/access.service";
 import type { Removal } from "./removal";
 
 type Tx = Prisma.TransactionClient;
@@ -44,6 +44,8 @@ interface Kind<R> {
   set(tx: Tx, u: AuthUser, t: Target<R>, on: boolean): Promise<void>;
   canArchiveHere?: boolean;
   after?(u: AuthUser, t: Target<R>, on: boolean): Promise<void>;
+  /** In place of all of the above, for a kind that has one place of its own where everything about it changes. */
+  change?(u: AuthUser, t: Target<R>, on: boolean, reason?: string): Promise<void>;
   /** After a permanent deletion */
   gone?(u: AuthUser, ids: string[]): Promise<void> | void;
   remove(r: Removal, tx: Tx, u: AuthUser, all: Target<R>[], o: DeleteOptions): Promise<void>;
@@ -69,7 +71,7 @@ type CompanyRow = Prisma.CompanyGetPayload<{ include: { _count: { select: { bids
 
 @Injectable()
 export class RecordKinds {
-  constructor(private prisma: PrismaService, private companies: CompaniesService, private people: PeopleService, private activation: ActivationService, private own: OwnershipService, private hub: HubService, private design: DesignService) {}
+  constructor(private prisma: PrismaService, private companies: CompaniesService, private people: PeopleService, private access: AccessService, private own: OwnershipService, private hub: HubService, private design: DesignService) {}
 
   // ------------------------------------------------------------------ reading
 
@@ -105,6 +107,12 @@ export class RecordKinds {
     return can(u, f[kind]) || (kind === "bid" && can(u, "bids"));
   }
 
+  /** Why this person may not archive, restore or delete the record, or null. The single actions of their access come first, then the rules of the kind. */
+  async problem(u: AuthUser, kind: RecordKind, t: Target, forDelete: boolean): Promise<string | null> {
+    if (blockedAction(u.access, kind)) return "Your access does not let you archive or delete here. Ask your administrator, or request it under My access.";
+    return this.of(kind).problem(u, t, forDelete);
+  }
+
   // ------------------------------------------------------------------ the kinds
 
   private company(side: "clients" | "vendors"): Kind<CompanyRow> {
@@ -125,10 +133,10 @@ export class RecordKinds {
         const loose = await tx.bid.findMany({ where: { tenantId, clientId, rfqId: null }, select: { id: true } }); const n = units.length + loose.length;
         if (n && !o.withBids) throw new ForbiddenException(`${n === 1 ? "There is 1 bid" : `There are ${n} bids`} of ${all.length === 1 ? all[0].name : "these clients"}. Confirm that they are deleted too, or keep the client in the archive.`);
         if (n) {
-          const bids = this.of("bid"), reach = await this.load(u, "bid", units.map((x) => x.id), tx);
+          const reach = await this.load(u, "bid", units.map((x) => x.id), tx);
           if (loose.length && u.level !== "super") throw new ForbiddenException("Some bids of this client can only be deleted by a Super Admin.");
           if (reach.length !== units.length) throw new ForbiddenException("Some bids belong to teams you do not look after. Ask a Super Admin to delete this client.");
-          for (const t of reach) { const p = await bids.problem(u, t, true); if (p) throw new ForbiddenException(p); }
+          for (const t of reach) { const p = await this.problem(u, "bid", t, true); if (p) throw new ForbiddenException(p); }
           r.also("bids", n);
         }
         await r.bids(units.map((x) => x.id), [...units.flatMap((x) => x.bids.map((b) => b.id)), ...loose.map((b) => b.id)]);
@@ -165,10 +173,11 @@ export class RecordKinds {
     where: (u) => this.people.visible(u), search: (q) => ({ OR: [{ name: has(q) }, { email: has(q) }] }),
     target: (p) => ({ id: p.id, name: p.name, ref: p.email, detail: `${this.people.roleLabel(p.role)}${p.workspace ? `, ${p.workspace.name}` : ""}`, archivedAt: p.status === "ARCHIVED" ? p.archivedAt ?? p.updatedAt : null, row: p }),
     problem: (u, t) => (can(u, "users", "edit") ? why(() => this.people.manageable(u, t.id)) : "You can view people but not manage them."),
-    set: (tx, u, t, on) => this.people.setStatus(tx, t.id, u.tenantId as string, on ? "ARCHIVED" : "ACTIVE", on ? u.id : null),
-    after: async (u, t, on) => { this.people.refresh([t.id]); await this.activation.follow(u, t.row, !on); },
+    set: async () => { throw new Error("People change through AccessService"); },
+    // Roles, access and accounts change in one place: it moves the people below one step up, counts seats, ends sessions and writes the history.
+    change: async (u, t, on, reason) => { await this.access.apply(u, [t.id], { kind: "status", status: on ? "ARCHIVED" : "ACTIVE" }, reason); },
     gone: (_u, ids) => this.people.refresh(ids),
-    remove: async (r, tx, u, all, o) => { await this.handOver(r, tx, u, all.map((t) => t.id), o.handOverTo ?? null); await r.people(all.map((t) => t.id), u.id); },
+    remove: async (r, tx, u, all, o) => { await this.handOver(r, tx, u, all.map((t) => t.id), o.handOverTo ?? null); await this.access.stepOver(tx, u.tenantId as string, all.map((t) => t.id)); await r.people(all.map((t) => t.id), u.id); },
     log: { entity: "user", archived: "user.archived", restored: "user.restored", deleted: "user.deleted_permanently" },
   };
 

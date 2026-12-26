@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Archive, ArrowDown, ArrowUp, Download, Eye, GitBranch, History, Lock, Pause, Play, Plus, RotateCcw, Search, ShieldCheck, Trash2, Undo2, Workflow as WfIcon, X } from "lucide-react";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 import { fmtSize } from "@/lib/upload";
 import { ActivityPanel } from "./Activity";
@@ -314,7 +314,7 @@ export function WorkflowsCenter() {
   const { data, mutate } = useApi<WfList>("/workflows");
   const [open, setOpen] = useState<Wf | "new" | null>(null);
   const toast = useToast();
-  const edit = canUse(me, "workflows", "edit"), full = canUse(me, "workflows", "full");
+  const edit = canDo(me, "workflows", "edit"), full = canUse(me, "workflows", "full");
   const act = async (w: Wf, action: string, version?: number) => { try { await patch(`/workflows/${w.id}`, { action, version }); toast({ tone: "ok", text: action === "activate" ? "Workflow is live" : action === "pause" ? "Paused" : "Rolled back" }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
     <div>

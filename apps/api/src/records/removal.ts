@@ -288,6 +288,7 @@ export class Removal {
     await tx.reportExport.deleteMany({ where: own });
     await tx.integrationUserLink.deleteMany({ where: own });
     await tx.workLock.deleteMany({ where: own });
+    await tx.accessRequest.deleteMany({ where: own });
     await tx.activationLink.deleteMany({ where: { userId: { in: ids } } });
     await tx.registration.deleteMany({ where: { userId: { in: ids } } });
     await tx.invitation.updateMany({ where: { tenantId, createdById: { in: ids }, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
@@ -304,7 +305,7 @@ export class Removal {
       // An address that nobody can own, so that the real one can be invited again.
       await tx.user.update({ where: { id }, data: {
         email: `deleted-${id}@deleted.invalid`, username: null, passwordHash: "deleted", mustChangePassword: true, tempPasswordExpiresAt: null, status: "ARCHIVED", failedLogins: 0, lockedUntil: null,
-        mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null, preferences: {}, access: {}, manageScope: "TEAMS", managedTeamIds: [], mayManageAdmins: false, mayManageSuperAdmins: false, workspaceId: null,
+        mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null, preferences: {}, access: {}, manageScope: "TEAMS", managedTeamIds: [], mayManageAdmins: false, mayManageSuperAdmins: false, managedById: null, accessTemplate: null, suspendedAt: null, statusReason: null, workspaceId: null,
         title: null, phone: null, profile: {}, employeeCode: null, department: null, projectCategories: [], responsibilities: null, capacity: null, lastLoginAt: null, deletedAt: new Date(), archivedById: byId,
       } });
     }

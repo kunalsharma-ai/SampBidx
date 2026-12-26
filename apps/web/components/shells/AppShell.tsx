@@ -11,7 +11,7 @@ import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { inkFor } from "@sampbidx/core";
-import { canUse, useMe } from "@/lib/hooks";
+import { canDo, useMe } from "@/lib/hooks";
 import { rememberOrganisation } from "@/lib/look";
 import { useRealtime } from "@/lib/realtime";
 import { useT } from "@/lib/i18n";
@@ -72,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <MenuButton onClick={() => setOpen(true)} />
               <Crumbs place={place} pathname={pathname} />
               <div className="ms-auto flex shrink-0 items-center gap-2 md:gap-3">
-                {!!me && canUse(me, "bids", "edit") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
+                {!!me && canDo(me, "bids", "create") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
                 <CommandPalette items={sections.flatMap((s) => s.entries.flatMap((e) => e.pages.map((p) => ({ href: p.href, label: p.text, hint: p.text === e.text ? s.text : `${s.text} › ${e.text}` }))))} />
                 {me && <HeaderTools level={level} />}
                 {me && <UserChip me={me} level={level} accountHref={`${APP}/account`} />}

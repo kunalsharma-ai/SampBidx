@@ -57,8 +57,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Document & Business Templates | `/app/studio/documents`, Terms `/app/terms` |
 | | Template & Theme Scheduler | `/app/studio/schedule`, Automatic emails `/app/studio/automatic-emails` |
 | | Design History & Version Management | `/app/studio/history` |
-| Administration & Integrations | Users & members | People, Teams, Sign-up codes |
-| | Roles & permissions | `/app/access` |
+| Administration & Integrations | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
+| | Roles & permissions | Roles & templates `/app/access`, Module allocation, Restrictions & revocation, Access requests, Sign-in & activity, Permission history (`/app/access/...`) |
 | | TAT configuration | `/app/dashboards/tat` |
 | | SAMPTREK & integrations | `/app/integrations` |
 | | Master Data | Lists `/app/master-data`, Import `/app/import`, Import history `/app/import/history` |
@@ -102,3 +102,5 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
 
 Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.
+
+**My access** (`/app/access/mine`) is a page of Overview > Activities for everybody. The Console has its own entry, **Users & access** (`/console/users`).

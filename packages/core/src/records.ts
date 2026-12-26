@@ -53,3 +53,14 @@ export const mergeImpact = (all: RecordImpact[]): RecordImpact => {
   const sum = (k: "removed" | "kept") => { const m = new Map<string, number>(); for (const i of all) for (const l of i[k]) m.set(l.what, (m.get(l.what) ?? 0) + l.count); return [...m].map(([what, count]) => ({ what, count })); };
   return { removed: sum("removed"), kept: sum("kept"), notes: [...new Set(all.flatMap((i) => i.notes))] };
 };
+
+/** The single actions of User & Access Management that archiving, restoring and deleting a kind needs. */
+export const RECORD_ACTIONS: Record<RecordKind, string[]> = {
+  client: ["clients.delete"], vendor: ["vendors.delete"], bid: ["rfqs.delete", "bids.delete"], user: ["users.delete"], team: ["users.configure"], rate_card: ["rate_cards.delete"], template: ["templates.delete"], terms: ["terms.delete"],
+  contract: ["contracts.delete"], vendor_request: ["procurement.delete"], purchase_order: ["procurement.delete"], client_onboarding: ["client_onboarding.delete"], vendor_onboarding: ["vendor_onboarding.delete"], workflow: ["workflows.delete"], report: ["reports.delete"],
+  email_template: ["design_studio.delete"], design_document: ["design_studio.delete"], theme: ["design_studio.delete"], component: ["design_studio.delete"], master: ["master_data.delete"],
+};
+/** The first of these actions that was taken away from somebody who has the feature. A plain level leaves the decision to the level itself. */
+export function blockedAction(access: Record<string, { level: string; actions?: string[] } | undefined>, kind: RecordKind): string | null {
+  return RECORD_ACTIONS[kind].find((x) => { const [f, a] = x.split("."); const e = access[f]; return !!e?.actions && !e.actions.includes(a); }) ?? null;
+}

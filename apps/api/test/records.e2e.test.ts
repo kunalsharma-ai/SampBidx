@@ -271,3 +271,45 @@ describe("what comes from other applications", () => {
     expect(await pull()).toMatchObject({ added: 0, duplicates: 1 }); expect(await prisma.onboardingSubmission.count({ where: { tenantId, formRef: "F-77" } })).toBe(0);
   });
 });
+
+describe("together with User & Access Management", () => {
+  const person = async (name: string, role: string, a = sup, extra: object = {}) => { ok(await a.post("/org/users").send({ name, email: `${name.toLowerCase()}@one.example`, role, ...(role === "SUPER_ADMIN" ? {} : { workspaceId: teamId }), ...extra }), 201); return (await prisma.user.findFirstOrThrow({ where: { tenantId, name } })).id; };
+  it("refuses everybody whose single actions leave out Delete, whatever the kind and the level", async () => {
+    const id = await person("Vera", "ADMIN", sup, { manageScope: "ORG" }); const vera = await signIn(app, "vera@one.example", null); const c = await client("Guarded"), v = await client("Guarded Vendor", "VENDOR"), b = await bid(c.id, "Guarded");
+    const grant = (over: object) => prisma.user.update({ where: { id }, data: { access: { ...Object.fromEntries(["clients", "vendors", "bids", "rfqs"].map((k) => [k, { level: "full", visibility: "visible" }])), permanent_delete: { level: "view", visibility: "visible" }, ...over } as object } });
+    await grant({}); const free = await preview("client", [c.id], vera, "archive"); expect(free.allowed).toBe(1);
+    const limited = { level: "full", visibility: "visible", actions: ["view", "create", "edit", "approve", "configure", "manage"] };
+    await grant({ clients: { ...limited, actions: ["view", "create", "edit"] }, vendors: limited, bids: limited });
+    for (const [kind, x] of [["client", c.id], ["vendor", v.id], ["bid", b.rfqId]] as const) {
+      expect((await preview(kind, [x], vera, "archive")).allowed, kind).toBe(0);
+      const r = await vera.post("/records/archive").send({ kind, ids: [x] }); expect(r.body.done ?? 0, kind).toBe(0);
+    }
+    expect((await vera.post(`/companies/${c.id}/archive`).send({ archived: true })).status).toBe(403);
+    expect((await prisma.company.findUniqueOrThrow({ where: { id: c.id } })).archivedAt).toBeNull();
+    // The same for the right to delete for good
+    await archive("client", [c.id]); await grant({ clients: { ...limited, actions: ["view", "edit"] } });
+    expect((await del("client", [c.id], { confirm: "Guarded", withBids: true }, vera)).status).toBe(403);
+  });
+  it("moves the people below one step up without giving them more, both when an administrator is archived and when they are deleted", async () => {
+    const boss = await person("Bea", "ADMIN"), low = await person("Lou", "MEMBER");
+    await prisma.user.update({ where: { id: low }, data: { managedById: boss } }); await prisma.user.update({ where: { id: boss }, data: { access: { clients: { level: "none", visibility: "hidden" } } } });
+    const lou = await signIn(app, "lou@one.example", null); expect((await lou.get("/clients")).status).toBe(403);
+    await archive("user", [boss]);
+    expect(await prisma.recordArchive.findFirst({ where: { kind: "user", entityId: boss } })).toMatchObject({ reason: "Test data", archivedById: uid.sue });
+    expect(await prisma.accessChange.count({ where: { userId: boss, kind: "STATUS" } })).toBe(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: low } })).managedById).not.toBe(boss); expect((await lou.get("/clients")).status).toBe(403);
+    // Somebody who hangs below an archived account all the same
+    await prisma.user.update({ where: { id: low }, data: { managedById: boss, access: {} } }); const before = (await lou.get("/auth/me")).body.access;
+    const p = await preview("user", [boss]); ok(await del("user", [boss], { confirm: p.phrase }));
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: low } })).managedById).toBeNull(); const after = (await lou.get("/auth/me")).body.access;
+    for (const k of Object.keys(after)) if (after[k].level !== "none") expect(["view", "edit", "full"].indexOf(after[k].level), k).toBeLessThanOrEqual(["view", "edit", "full"].indexOf(before[k]?.level));
+    expect((await lou.get("/clients")).status).toBe(403);
+  });
+  it("keeps deleted people out of the directory, the archive tab and every count", async () => {
+    const id = await person("Gil", "MEMBER"); await archive("user", [id]);
+    const tab = async () => ok<{ total: number; counts: { archived: number }; items: { id: string }[] }>(await sup.get("/org/users?view=archived")); expect((await tab()).items.map((x) => x.id)).toContain(id);
+    const was = await tab(); const p = await preview("user", [id]); ok(await del("user", [id], { confirm: p.phrase }));
+    const now = await tab(); expect(now.items.map((x) => x.id)).not.toContain(id); expect(now.counts.archived).toBe(was.counts.archived - 1);
+    expect((await sup.get(`/org/users/${id}`)).status).toBe(404); expect((await sup.post("/org/access/apply").send({ userIds: [id], op: { kind: "status", status: "ACTIVE" } })).status).toBe(404);
+  });
+});

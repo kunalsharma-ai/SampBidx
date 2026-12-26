@@ -43,7 +43,7 @@ export class RecordsService {
     return {
       total, page, size, mayDelete: purge,
       items: await Promise.all(items.map(async (t) => {
-        const n = notes.get(t.id), problem = await k.problem(u, t, false), del = purge ? await k.problem(u, t, true) : null;
+        const n = notes.get(t.id), problem = await this.kinds.problem(u, kind, t, false), del = purge ? await this.kinds.problem(u, kind, t, true) : null;
         return { id: t.id, name: t.name, ref: t.ref, detail: t.detail ?? null, archivedAt: t.archivedAt, archivedBy: n?.archivedById ? by.get(n.archivedById) ?? null : null, reason: n?.reason ?? null, canRestore: !problem, canDelete: purge && !del, why: del ?? problem };
       })),
     };
@@ -71,9 +71,10 @@ export class RecordsService {
   async one(u: AuthUser, kind: RecordKind, id: string, on: boolean, reason?: string) { await this.set(u, kind, (await this.load(u, kind, [id]))[0], on, reason); }
 
   private async set(u: AuthUser, kind: RecordKind, t: Target, on: boolean, reason?: string) {
-    const k = this.kinds.of(kind), problem = await k.problem(u, t, false);
+    const k = this.kinds.of(kind), problem = await this.kinds.problem(u, kind, t, false);
     if (problem) throw new ForbiddenException(problem);
     if (!!t.archivedAt === on) return;
+    if (k.change) return k.change(u, t, on, reason);
     await this.prisma.$transaction(async (tx) => {
       await k.set(tx, u, t, on);
       const at = { kind_entityId: { kind, entityId: t.id } }, data = { name: t.name, reason: reason || null, archivedById: u.id, archivedAt: new Date() };
@@ -92,7 +93,7 @@ export class RecordsService {
     const rows = await this.load(u, kind, ids), k = this.kinds.of(kind);
     const items = await Promise.all(rows.map(async (t) => ({
       id: t.id, name: t.name, ref: t.ref, detail: t.detail ?? null,
-      problem: (await k.problem(u, t, action === "delete")) ?? (action === "archive" ? (t.archivedAt ? "Already in the archive" : k.canArchiveHere === false ? "Archive this on its own page" : null) : !can(u, "permanent_delete") ? "Only people with the right \"Permanent Delete\" can do this" : t.archivedAt ? null : "Archive it first"),
+      problem: (await this.kinds.problem(u, kind, t, action === "delete")) ?? (action === "archive" ? (t.archivedAt ? "Already in the archive" : k.canArchiveHere === false ? "Archive this on its own page" : null) : !can(u, "permanent_delete") ? "Only people with the right \"Permanent Delete\" can do this" : t.archivedAt ? null : "Archive it first"),
     })));
     const ok = rows.filter((t) => !items.find((i) => i.id === t.id)?.problem);
     const missing = new Set(ids).size - rows.length;
@@ -128,7 +129,7 @@ export class RecordsService {
     if (rows.length !== new Set(b.ids).size) throw new ConflictException("The list has changed. Close this window and open it again.");
     if (kind === "bid" && rows.length > 1 && !can(u, "bulk_operations", "edit")) throw new ForbiddenException("You may not change many bids at once");
     for (const t of rows) {
-      const problem = await k.problem(u, t, true);
+      const problem = await this.kinds.problem(u, kind, t, true);
       if (problem) throw await refuse(new ForbiddenException(problem), "not allowed");
       if (!t.archivedAt) throw new ConflictException(`${t.name} is not in the archive. Archive it first, then it can be deleted for good.`);
     }

@@ -21,13 +21,17 @@ The archive of a page is under **Archived** on that same page. There is no new m
 | Contracts, workflows, onboarding forms | Their pages | Full |
 | Vendor requests, purchase orders | Vendor RFQs, Purchase orders | Edit on Procurement, for orders also purchase costs |
 | E-mail templates, business documents, themes, shared parts | Templates & Design Studio | As before in the studio |
-| Entries of Master Data | Master Data, "Show removed" | Admins and Super Admins |
+| Entries of Master Data | Master Data, "Show removed" | Full on Master Data |
 
-**Permanent deletion** needs the right **Permanent Delete** on top. Super Admins always have it. A Super Admin can give it to an Admin under **Roles and access** or for one person. Members cannot get it.
+**Permanent deletion** needs the right **Permanent Delete** on top. Super Admins always have it. A Super Admin can give it to an Admin under **Roles and access** or for one person. Members cannot get it, and no ready-made role contains it.
+
+Somebody whose single actions leave out **Delete** for a part of the application can neither archive nor delete there, whatever their level. The table is `RECORD_ACTIONS` in `packages/core/src/records.ts`.
 
 ## People
 
 Nobody can archive or delete their own account, the primary Super Admin, or somebody they may not manage. When a person is deleted, the window asks who takes over the open bids, follow-ups and tasks. Without a choice, requests go back to "not assigned" and the rest moves to whoever deletes. Past work keeps the name of the person; everything else about the account is erased and the e-mail address can be used again.
+
+People whose access came from an archived or deleted administrator move one step up and keep exactly the access they had.
 
 ## What goes and what stays
 

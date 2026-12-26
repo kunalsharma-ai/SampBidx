@@ -108,3 +108,10 @@ Not tested, because it needs systems outside this repository:
 - `menuArrange.test.ts` (3) and three new cases in `navigation.e2e.test.ts`: own order saved per person, wrong input refused, other settings kept. All 553 API tests and 272 core tests passed.
 - In Chromium: every menu link as Super Admin, Admin and Member; dragging sections and entries with the mouse, moving them with the keyboard, the same order on a phone, reset, another person's menu unchanged; light, glass, dark and festival themes; six languages with Arabic from right to left; phone, tablet and low screens; reduced motion; Console menu unchanged.
 - Not tested: Safari, Firefox, a real phone.
+
+## User & Access Management (26 December 2026)
+
+- `access-management.e2e.test.ts` (29) and `accessManagement.test.ts` (10). One case walks every address of the API and checks that it needs the right feature and action. Others cover the chain of administrators, changes reaching people below, single actions, temporary access, templates, requests, suspend, terminate, restore, forced sign-out, limits of the Console, change of owner, a history that cannot be edited, and refused attempts.
+- All 582 API tests passed, together with the open menu. The migration was rolled back and applied again on data with a second Super Admin.
+- In Chromium with a sample organisation: menu clicks, changing one person's modules with the check before saving (the open session of that person got a 403 at once), restoring from the history, selecting several people, the Console's pages, phone (390) and tablet (820) widths.
+- Not tested: Safari, Firefox, a real phone, organisations with thousands of people.
