@@ -73,6 +73,7 @@ const T: Record<string, string> = {
   "subscription.notice": "{title}",
   "subscription.asked": "{name} asks you to renew the subscription",
   "procurement.vendor_update": "{ref}: {what}",
+  "ratecard.requested": "{name} needs a rate card for {ref}: {missing}",
   "ratecard.expiring": "Rate card {name} expires on {date}",
   "report.ready": "Report {name} ({format}) is ready to download",
   "followup.review": "A follow-up is waiting for your approval: {subject}",

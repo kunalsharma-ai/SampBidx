@@ -188,7 +188,7 @@ Not tested, because it needs systems outside this repository:
 ## Industries, services and the Console catalogue (26 December 2026)
 
 - `catalogue.e2e.test.ts` (20) and `catalogue.test.ts` in core: a bid of each main industry, all seven SaaS products, several services, new industry, service and field without code, card matching with product, unit, country and quantity, no price without a card, access taken away during an open session, direct API calls, old bids unchanged, own column headings.
-- After joining PR 24 to 47: all 987 API tests in three parallel parts and all 601 core tests passed, type checks and the web build pass.
+- After joining PR 24 to 48: all 1002 API tests in three parallel parts and all 616 core tests passed, type checks and the web build pass.
 - In Chromium with invented data: market research, digital marketing, IT, finance and SaaS bids from the industry card to the price step, the digital marketing and SaaS bids to the PDF; every Console page; a client with market research only; keyboard; desktop, tablet and phone size.
 - Not tested: Safari, Firefox, a real phone.
 

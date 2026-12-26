@@ -17,13 +17,13 @@ import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, 
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
-import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, fmtMoney, fmtRate, timeAgo } from "@/lib/format";
 import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, canTransition, countryByCode, formatLineLabel, formatOf, formatPeople, formatQuantity, isPassed, priceKey, specParts, type BidStatus, type QuoteResult, RESEARCH, type BidScope } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { FeasibilityPanel } from "./Feasibility";
 import { useMaster } from "./MasterPick";
 import { BidDrafts, Restored, useKept } from "./bids/Drafts";
-import { PricingPanel } from "./bids/Pricing";
+import { PriceStep } from "./bids/costing/PriceStep";
 import { NextStep, type Bar } from "./bids/Steps";
 import { Banner, Bid360View, use360, type Can } from "./bids/overview";
 import { TargetGroups, useGroups } from "./bids/TargetGroups";
@@ -47,8 +47,8 @@ import { CompanyMark, CompanyName } from "@/components/features/logos/Mark";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; industryKey?: string; bidIndustry?: string | null; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 export type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
-export type Line = { id?: string; label: string; component?: string; country?: string; group?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean; ownPrice?: string; cardFeasibility?: string };
-export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
+export type Line = { id?: string; label: string; component?: string; country?: string; group?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean; ownPrice?: string; cardFeasibility?: string; /** Comes from the costing of the bid: its price is changed there */ fromCosting?: boolean };
+export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[]; costing?: { number: number; method: "MANUAL" | "VENDOR" } | null };
 export type Result = QuoteResult & { hidden?: boolean; message?: string };
 export type ChargeDefaults = { country: string | null; countryName: string | null; taxes: { label: string; rate: string }[]; pmf: { amount: string; per: "project" | "country" } | null; setupFee: { label: string; amount: string; taxable?: boolean } | null; advance: { type: string; value: string } | null; missingRates: string[] };
 export type Bid = BidRow & { archivedAt: string | null;
@@ -192,7 +192,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {tab === "feasibility" && <FeasibilityPanel bidId={id} />}
       {tab === "portal" && <BidPortalPanel bidId={id} canEdit={canUse(me, "client_portal", "edit")} />}
       {tab === "changes" && <ChangeOrdersPanel bidId={id} bidStatus={bid.status} currency={bid.currency} />}
-      {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
+      {tab === "pricing" && <PriceStep bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={() => void mutate()} />}
       {tab === "costing" && <CostingPanel bidId={id} currency={bid.currency} blocked={blocked} onSaved={() => void mutate()} />}
       {tab === "submission" && <SubmissionPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} />}
       {tab === "followups" && <FollowUpTasks base={base} bidId={id} rfqId={bid.rfqId ?? undefined} embedded />}
@@ -304,7 +304,7 @@ function QuotationPanel({ id }: { id: string }) {
     <div className="card mx-auto max-w-3xl p-8">
       <div className="flex items-start justify-between"><div><div className="text-xs uppercase tracking-widest muted">Quotation</div><div className="text-2xl font-extrabold">{data.title}</div><div className="text-sm muted">{data.ref} · for {data.client.name} · valid until {fmtDate(data.validUntil)}</div></div>{data.approved ? <Badge tone="ok">Approved {fmtDate(data.approvedAt)}</Badge> : <Badge tone="warn">Draft, not approved</Badge>}</div>
       <table className="tbl mt-6 text-sm"><thead><tr><th>Item</th><th className="text-right">Qty</th><th className="text-right">Unit price</th><th className="text-right">Amount</th></tr></thead>
-        <tbody>{q.lines.map((l, i) => <tr key={i}><td>{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="text-right tabular-nums">{l.quantity}</td><td className="text-right tabular-nums">{fmtMoney(l.unitPrice, q.currency)}</td><td className="text-right tabular-nums">{fmtMoney(l.lineTotal, q.currency)}</td></tr>)}</tbody></table>
+        <tbody>{q.lines.map((l, i) => <tr key={i}><td>{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="text-right tabular-nums">{l.quantity}</td><td className="text-right tabular-nums">{fmtRate(l.unitPrice, q.currency)}</td><td className="text-right tabular-nums">{fmtMoney(l.lineTotal, q.currency)}</td></tr>)}</tbody></table>
       <QuoteTotals q={q} className="ms-auto mt-4 w-80 max-w-full" />
       <p className="mt-6 text-xs muted">This is exactly what the client sees: no costs or margins. {data.hash ? `Approval fingerprint ${data.hash.slice(0, 12)}.` : ""}</p>
     </div>
