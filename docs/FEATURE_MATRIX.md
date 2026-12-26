@@ -103,7 +103,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Email and password, username and password, email code sign-in, Remember me, forgot password | Built | Codes need a mail server (`SYSTEM_SMTP_*` or the organisation's own) |
 | Full sign-up with configurable fields (required, optional, hidden) | Built | Console sets platform defaults; each Super Admin sets its invitation form |
 | Super Admin requests with Console approval; invitations for Admins and Executives | Built | |
-| Welcome greeting after every sign-in in all four workspaces | Built | Time of day, first name, date, time zone, workspace; configurable text and duration |
+| Animated welcome after signing in, in all four workspaces | Built | Logo, story of a bid by rights, personal greeting; Console page with draft, preview and publish; own choice. See WELCOME.md |
 | SampGuard OIDC single sign-on | Built, waiting | Tested against a local standards-compliant OIDC provider; needs SampGuard's issuer, client ID and secret to go live |
 | Sampledge enquiries and registrations through SampGuard; SampGuard Console section | Built, waiting | Signed events, duplicates ignored, records, logs, CSV export; needs SampGuard to start sending |
 | Integration documents | Done | `docs/integrations/SampGuard-SampBidX-OIDC-Integration-Specification.docx`, `docs/integrations/Sampledge-SampGuard-Website-Integration-Specification.docx` |

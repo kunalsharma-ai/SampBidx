@@ -81,7 +81,7 @@ export const DEFAULT_WELCOME: WelcomeSettings = {
   },
   messages: [
     m("opportunities", "Ready to turn opportunities into successful bids?", "any", "any", "bids"),
-    m("next", "Your next opportunity starts here."), m("count", "Your workspace is ready. Let's make every bid count.", "any", "any", "bids"), m("strategy", "Every opportunity deserves the right strategy."),
+    m("next", "Your next opportunity starts here.", "any", "any", "bids"), m("count", "Your workspace is ready. Let's make every bid count.", "any", "any", "bids"), m("strategy", "Every opportunity deserves the right strategy.", "any", "any", "bids"),
     m("fresh", "A clear start makes a strong day.", "any", "morning"), m("halfway", "Half the day is still yours.", "any", "afternoon"), m("close", "A good hour to close what is still open.", "any", "evening"), m("late", "Working late? Everything is where you left it.", "any", "night"),
     m("s_control", "Your organisation, your people and your bids, all in view.", "super"), m("s_direction", "Set the direction. Your teams will follow it.", "super"), m("s_numbers", "Clear numbers make confident decisions.", "super", "any", "analytics"),
     m("a_team", "Your team is ready. Give every bid the right owner.", "admin", "any", "bids"), m("a_review", "A careful review wins trust before the price does.", "admin", "any", "approval"), m("a_deadline", "Keep every deadline in sight.", "admin"),
@@ -157,7 +157,7 @@ export const dayPart = (hour: number): DayPart => (hour >= 5 && hour < 12 ? "mor
 export function nameParts(text: string, name: string | null): { before: string; name: string; after: string } {
   const i = text.indexOf("{name}"); if (i < 0) return { before: text, name: "", after: "" };
   const before = text.slice(0, i), after = text.slice(i + 6).replaceAll("{name}", name ?? "");
-  return name ? { before, name, after } : { before: before.replace(/[\s,]+$/, "") + (/^[\s]*[\p{L}\p{N}]/u.test(after) && before.trim() ? " " : "") + (before.trim() ? after : after.replace(/^[\s,]+/, "")), name: "", after: "" };
+  return name ? { before, name, after } : { before: before.replace(/[\s,]+$/, "") + (before.trim() ? after : after.replace(/^[\s,]+/, "")), name: "", after: "" };
 }
 
 /**
@@ -177,6 +177,9 @@ export function pickWelcome(p: Pick<WelcomePlan, "headlines" | "messages" | "ord
   const headline = list[Math.min(list.length - 1, Math.floor(random() ** 1.6 * list.length))] ?? "Welcome back, {name}!";
   return { headline, message: chosen?.text ?? "", recent: [...(chosen ? [chosen.id] : []), `h:${headline}`, ...recent].slice(0, 14) };
 }
+
+/** A step that stands for less than this many seconds shows its title only: a second line could not be read. */
+export const WELCOME_READ = 0.75;
 
 /** Seconds of each act. The short one has no story and never lasts longer than four seconds. */
 export function welcomeTiming(p: Pick<WelcomePlan, "seconds" | "mode">, steps: number, short = p.mode === "short"): { logo: number; step: number; greet: number; total: number } {

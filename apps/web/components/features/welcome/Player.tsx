@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowRight, CalendarDays, Clock, SkipForward } from "lucide-react";
-import { nameParts, pickWelcome, welcomeTiming, type WelcomePlan } from "@sampbidx/core";
+import { nameParts, pickWelcome, WELCOME_READ, welcomeTiming, type WelcomePlan } from "@sampbidx/core";
 import { RoleScene } from "@/components/roles";
 import { FestivalArtwork } from "@/components/studio/Art";
 import { Avatar } from "@/components/ui/Avatar";
@@ -15,10 +15,14 @@ const media = (id: string) => `/api/auth/welcome/media/${id}`;
 const LEAVE = 720;
 
 /** The official animated logo. The number in the address starts its own animation from the beginning each time. */
-function WelcomeLogo({ dark, plan, still, run }: { dark: boolean; plan?: WelcomePlan; still: boolean; run: number }) {
+function WelcomeLogo({ dark, plan, moving, run }: { dark: boolean; plan?: WelcomePlan; moving: boolean; run: number }) {
   const own = plan ? (dark ? plan.media.logoDark : plan.media.logoLight) : null;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={own ? media(own) : `/brand/sampbidx-logo-${dark ? "dark" : "light"}${still ? "" : "-animated"}.svg${still ? "" : `?welcome=${run}`}`} alt="SampBidx" draggable={false} />;
+  if (own) return <img src={media(own)} alt="SampBidx" draggable={false} />;
+  // The animated logo repeats itself. Once it has moved to the top, the still one takes its place.
+  // eslint-disable-next-line @next/next/no-img-element
+  const file = (moving: boolean) => <img src={`/brand/sampbidx-logo-${dark ? "dark" : "light"}${moving ? `-animated.svg?welcome=${run}` : ".svg"}`} alt={moving ? "" : "SampBidx"} data-moving={moving || undefined} draggable={false} />;
+  return <>{file(false)}{moving && file(true)}</>;
 }
 
 /**
@@ -46,13 +50,13 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
     const t = setTimeout(() => (at < n ? setAct(at + 1) : leave()), wait); return () => clearTimeout(t);
   }, [plan, at, n, time, calm, leaving, leave]);
 
-  const skip = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null; skip.current?.focus({ preventScroll: true });
+    const before = document.activeElement as HTMLElement | null; box.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.stopPropagation(); leave(); return; }
       // The keyboard stays inside while the welcome covers the page
-      if (e.key === "Tab" && box.current) { const f = [...box.current.querySelectorAll<HTMLElement>("button")]; if (!f.length) return; e.preventDefault(); const i = f.indexOf(document.activeElement as HTMLElement); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
+      if (e.key === "Tab" && box.current) { const f = [...box.current.querySelectorAll<HTMLElement>("button")]; if (!f.length) return; e.preventDefault(); const i = f.indexOf(document.activeElement as HTMLElement); f[i < 0 ? (e.shiftKey ? f.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
     };
     document.addEventListener("keydown", key, true);
     return () => { document.removeEventListener("keydown", key, true); if (before?.isConnected) before.focus({ preventScroll: true }); };
@@ -62,12 +66,12 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
   const scene = !plan || at < 0 ? "logo" : at < n ? "story" : "greet", ink = dark || !!event;
   const lang = typeof document === "undefined" ? "en" : document.documentElement.lang || "en", d = now.current;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replace("Calcutta", "Kolkata").replace("Saigon", "Ho_Chi_Minh").replace("Katmandu", "Kathmandu").split("/").pop()?.replace(/_/g, " ");
-  const head = words ? nameParts(words.headline, guest?.first ?? null) : null, lead = head ? /^(.*?)([\s,]*)$/.exec(head.before)! : null;
+  const head = words ? nameParts(words.headline, guest?.first ?? null) : null, lead = head ? /^(.*?)(\s*)$/.exec(head.before)! : null;
   const sparks = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ left: `${(i * 37 + 11) % 100}%`, top: `${(i * 53 + 17) % 100}%`, ["--dx" as string]: `${((i % 7) - 3) * 14}px`, ["--sz" as string]: `${2 + (i % 4)}px`, animationDelay: `${-(i % 9) * 0.7}s`, animationDuration: `${6 + (i % 5)}s` }) as CSSProperties), []);
   const step = Math.min(Math.max(at, 0), Math.max(n - 1, 0));
 
   return (
-    <div ref={box} role="dialog" aria-modal="true" aria-label="Welcome to SampBidx" className={`greet-root wx${event ? " wx-fest" : ""}`} data-scene={scene} data-leaving={leaving || undefined} data-way={plan?.transition ?? "cinematic"} data-calm={calm || undefined}
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Welcome to SampBidx" className={`greet-root wx${event ? " wx-fest" : ""}`} data-scene={scene} data-leaving={leaving || undefined} data-way={plan?.transition ?? "cinematic"} data-calm={calm || undefined}
       data-flat={!on("depth") || undefined} data-ink={ink ? "light" : "dark"} data-rail={(n > 0 && on("rail")) || undefined} data-tint={level}
       style={{ ["--total" as string]: `${calm ? 4 : time.total}s`, ["--logo" as string]: `${time.logo}s` }}>
       <div className="wx-sky" aria-hidden>
@@ -79,7 +83,7 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
       </div>
 
       {on("reveal") && !calm && <div className="wx-rings" aria-hidden><i /><i /><i /><b /></div>}
-      <div className="wx-logo"><WelcomeLogo dark={ink} plan={plan} still={calm} run={run} /></div>
+      <div className="wx-logo"><WelcomeLogo dark={ink} plan={plan} moving={!calm} run={run} /></div>
       {plan?.tagline && !calm && <p className="wx-tagline" aria-hidden={scene !== "logo"}>{plan.tagline}</p>}
 
       {n > 0 && scene !== "greet" && (
@@ -88,7 +92,7 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
           <div className="wx-corridor" aria-hidden>
             {scene === "story" && stages.map((s, i) => { const far = Math.max(-3, Math.min(3, i - at)); return Math.abs(i - at) > 3 ? null : <div key={s.key} className="wx-panel" data-far={Math.abs(far)} style={{ ["--d" as string]: far, ["--a" as string]: Math.abs(far), zIndex: 10 - Math.abs(far) }}><Panel step={s.key} state={far > 0 ? "next" : far === 0 ? "on" : "done"} objects={on("objects")} /></div>; })}
           </div>
-          <div className="wx-caption">{scene === "story" && <div key={at}><h2>{stages[step].title}</h2><p>{stages[step].text}</p></div>}</div>
+          <div className="wx-caption">{scene === "story" && <div key={at}><h2>{stages[step].title}</h2>{time.step >= WELCOME_READ && <p>{stages[step].text}</p>}</div>}</div>
         </div>
       )}
 
@@ -113,7 +117,7 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
 
       {n > 0 && on("rail") && <ol className="wx-rail" aria-hidden style={{ ["--n" as string]: n, ["--p" as string]: n > 1 ? (scene === "greet" ? 1 : step / (n - 1)) : 1 }}>{stages.map((s, i) => { const I = SCENES[s.key].icon; return <li key={s.key} data-s={scene === "greet" || i < at ? "done" : i === at ? "on" : "next"}><span><I /></span><em>{s.title}</em></li>; })}</ol>}
 
-      <button ref={skip} type="button" onClick={leave} className="wx-skip"><svg viewBox="0 0 36 36" aria-hidden><circle cx="18" cy="18" r="16" /><circle className="wx-count" pathLength={1} cx="18" cy="18" r="16" /></svg><SkipForward aria-hidden className="wx-skip-ic rtl:rotate-180" /><span>Skip</span></button>
+      <button type="button" onClick={leave} className="wx-skip"><svg viewBox="0 0 36 36" aria-hidden><circle cx="18" cy="18" r="16" /><circle className="wx-count" pathLength={1} cx="18" cy="18" r="16" /></svg><SkipForward aria-hidden className="wx-skip-ic rtl:rotate-180" /><span>Skip</span></button>
       <p className="sr-only" aria-live="polite">{scene === "greet" && words ? `${head!.before}${head!.name}${head!.after} ${words.message}` : ""}</p>
     </div>
   );

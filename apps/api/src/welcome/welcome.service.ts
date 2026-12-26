@@ -34,6 +34,8 @@ export class WelcomeService {
   }
 
   async choose(u: AuthUser, mode: WelcomeMode | null) {
+    // The guard leaves a feature that somebody does not have to the handler
+    if (!u.isPlatform && !(u.access.welcome_experience?.state === "active" && mayDo(u, "welcome_experience", "configure"))) throw new ForbiddenException("You do not have access to this feature");
     const st = await this.state();
     if (!this.live(st.settings).allowOwn) throw new ForbiddenException("The Console Admin has set the welcome for everybody");
     const { welcome: _, ...rest } = ((await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences ?? {}) as Record<string, unknown>;

@@ -67,6 +67,7 @@ export function WelcomeSettingsPage() {
       </div>
 
       <FormSection title="Introduction" text="The line below the logo and the steps of the story." icon={ListOrdered} tone="company" cols={1}>
+        <p className="text-xs muted">The second line of a step is shown only when the step stands long enough to be read. A longer animation or fewer steps give it that time.</p>
         <Field label="Tagline"><Input maxLength={WELCOME_LIMITS.tagline} value={s.tagline} onChange={(e) => set({ tagline: e.target.value })} /></Field>
         <div className="grid gap-3 lg:grid-cols-2">
           {WELCOME_STAGES.map((st) => { const v = s.stages[st.key], I = SCENES[st.key].icon, edit = (p: Partial<typeof v>) => set({ stages: { ...s.stages, [st.key]: { ...v, ...p } } }); return (
@@ -155,7 +156,7 @@ function Row({ m, first, last, change, remove, move }: { m: WelcomeMessage; firs
     <Reorder.Item value={m} dragListener={false} dragControls={drag} className={cx("rounded-2xl border bg-(--surface-solid) p-2.5", !m.on && "opacity-60")}>
       <div className="flex flex-wrap items-center gap-2">
         <span onPointerDown={(e) => drag.start(e)} aria-hidden className="hidden size-9 shrink-0 cursor-grab touch-none place-items-center rounded-lg muted sm:grid"><GripVertical className="size-4" /></span>
-        <div className="min-w-[min(100%,16rem)] flex-1"><Input aria-label="Message" placeholder="Write a short message" maxLength={WELCOME_LIMITS.message} value={m.text} invalid={!m.text.trim()} onChange={(e) => change({ text: e.target.value })} /></div>
+        <div className="min-w-[min(100%,26rem)] flex-1"><Input aria-label="Message" placeholder="Write a short message" maxLength={WELCOME_LIMITS.message} value={m.text} invalid={!m.text.trim()} onChange={(e) => change({ text: e.target.value })} /></div>
         <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-3 sm:[&>*]:w-40">
           <Select aria-label="For which workspace" value={m.level} onChange={(e) => change({ level: e.target.value as WelcomeMessage["level"], about: null })}><option value="any">All workspaces</option>{WELCOME_LEVELS.map((l) => <option key={l} value={l}>{ROLE_NAME[l]}</option>)}</Select>
           <Select aria-label="At what time" value={m.part} onChange={(e) => change({ part: e.target.value as WelcomeMessage["part"] })}><option value="any">Any time</option>{DAY_PARTS.map((p) => <option key={p} value={p}>{PART[p]}</option>)}</Select>
