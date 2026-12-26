@@ -5,6 +5,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoun
 import type { Response } from "express";
 import Decimal from "decimal.js";
 import { formatOf, formatQuantity, formatSummary, specParts, compareQuotes, DEFAULT_WEIGHTS, PO_TRANSITIONS, sanitizeForVendors, type PoStatus, type QuoteForCompare, type Weights } from "@sampbidx/core";
+import { MailAutomationService } from "../design/automations";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature } from "../common/decorators";
@@ -22,6 +23,8 @@ const quoteSchema = z.object({
   currency: z.string().length(3).transform((s) => s.toUpperCase()), lines: z.array(quoteLine).min(1).max(200),
   timelineDays: z.number().int().min(0).max(3650).nullable().optional(), paymentTerms: z.string().max(300).nullable().optional(),
   validUntil: z.coerce.date().nullable().optional(), notes: z.string().max(5000).nullable().optional(), attachmentIds: z.array(z.string()).max(20).default([]),
+  totalCost: money.nullable().optional(), additionalCharges: money.nullable().optional(), taxes: money.nullable().optional(), sampleAvailable: z.number().int().min(0).max(10_000_000).nullable().optional(), feasibilityNote: z.string().trim().max(2000).nullable().optional(),
+  /** When a quotation that came by e-mail or phone was received. Only staff can say this. */ receivedAt: z.coerce.date().optional(),
 });
 const requirement = z.object({ country: z.string().length(2), sampleSize: z.number().int().min(0).max(10_000_000).default(0), loi: z.number().min(0).max(600).nullable().optional(), ir: z.number().min(0).max(100).nullable().optional(), audience: z.string().max(500).optional(), notes: z.string().max(2000).optional() });
 
@@ -31,7 +34,7 @@ type Line = { country: string; feasible?: number | null; cpi?: string | null; se
 @RequireFeature("procurement", "view")
 @Controller("procurement")
 export class ProcurementController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService, private automations: MailAutomationService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   private edit(u: AuthUser) { if (!can(u, "procurement", "edit")) throw new ForbiddenException("Your workspace can only view procurement"); }
@@ -89,9 +92,9 @@ export class ProcurementController {
   // ------------------------------------------------------------ vendor RFQs
   @Get("rfqs")
   async list(@CurrentUser() u: AuthUser, @Query("bidId") bidId?: string, @Query("status") status?: string) {
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, bidId ? { id: bidId } : {}), select: { id: true, ref: true, title: true } });
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null, ...(bidId ? { id: bidId } : {}) }), select: { id: true, ref: true, title: true } });
     const bm = new Map(bids.map((b) => [b.id, b]));
-    const rows = await this.prisma.vendorRfq.findMany({ where: { tenantId: this.tid(u), bidId: { in: [...bm.keys()] }, ...(status ? { status } : {}) }, include: { invites: { select: { status: true } } }, orderBy: { createdAt: "desc" }, take: 300 });
+    const rows = await this.prisma.vendorRfq.findMany({ where: { tenantId: this.tid(u), archivedAt: null, bidId: { in: [...bm.keys()] }, ...(status ? { status } : {}) }, include: { invites: { select: { status: true } } }, orderBy: { createdAt: "desc" }, take: 300 });
     return rows.map(({ invites, brief: _b, ...r }) => ({ ...r, bid: bm.get(r.bidId), invited: invites.length, quoted: invites.filter((i) => ["QUOTED", "SELECTED", "NOT_SELECTED"].includes(i.status)).length, declined: invites.filter((i) => i.status === "DECLINED").length }));
   }
 
@@ -124,7 +127,7 @@ export class ProcurementController {
   @Post("rfqs")
   async create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.edit(u);
-    const b = parse(z.object({ bidId: z.string(), title: z.string().trim().min(3).max(200), brief: z.string().max(20000).default(""), requirements: z.array(requirement).min(1, "Add at least one country").max(200), deadline: z.coerce.date(), attachmentIds: z.array(z.string()).max(20).default([]), rankFeedback: z.boolean().default(false) }), body);
+    const b = parse(z.object({ bidId: z.string(), title: z.string().trim().min(3).max(200), brief: z.string().max(20000).default(""), requirements: z.array(requirement).min(1, "Add at least one country").max(200), deadline: z.coerce.date(), attachmentIds: z.array(z.string()).max(20).default([]), rankFeedback: z.boolean().default(false), requestedCosting: z.string().trim().max(1000).nullable().optional(), methodology: z.string().trim().max(500).nullable().optional() }), body);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: b.bidId }), include: { client: { include: { contacts: true } } } });
     if (!bid) throw new NotFoundException("Bid not found");
     await this.own.assertBid(u, bid.id);
@@ -134,7 +137,7 @@ export class ProcurementController {
     const t2 = sanitizeForVendors(b.title, this.confidential(bid));
     const rfq = await this.prisma.$transaction(async (tx) => {
       const ref = await nextRef(tx, this.tid(u), "vendor_rfq", "VRQ");
-      return tx.vendorRfq.create({ data: { tenantId: this.tid(u), ref, bidId: bid.id, title: t2.text, brief: s.text, requirements: b.requirements as object, deadline: b.deadline, attachmentIds: b.attachmentIds, rankFeedback: b.rankFeedback, createdById: u.id } });
+      return tx.vendorRfq.create({ data: { tenantId: this.tid(u), ref, bidId: bid.id, title: t2.text, brief: s.text, requirements: b.requirements as object, deadline: b.deadline, attachmentIds: b.attachmentIds, rankFeedback: b.rankFeedback, requestedCosting: b.requestedCosting ? sanitizeForVendors(b.requestedCosting, this.confidential(bid)).text : null, methodology: b.methodology ?? null, createdById: u.id } });
     });
     if (["draft", "under_analysis"].includes(bid.status)) {
       await this.prisma.$transaction(async (tx) => {
@@ -169,11 +172,11 @@ export class ProcurementController {
       invites: invites.map((i) => ({
         id: i.id, vendorId: i.vendorId, vendor: vm.get(i.vendorId), email: i.email, contactName: i.contactName, countries: i.countries, status: i.status,
         sentAt: i.sentAt, emailedAt: i.emailedAt, viewedAt: i.viewedAt, respondedAt: i.respondedAt, lastReminderAt: i.lastReminderAt, declineReason: i.declineReason,
-        quotes: i.quotes.map((qt) => ({ ...qt, lines: this.redactLines(u, qt.lines as Line[]) })),
+        quotes: i.quotes.map((qt) => ({ ...qt, ...(costs ? {} : { totalCost: null, additionalCharges: null, taxes: null }), lines: this.redactLines(u, qt.lines as Line[]) })),
       })),
       negotiations: negotiations.map((n) => ({ ...n, amount: costs ? n.amount : null })),
       purchaseOrders: pos.map((p) => ({ ...p, total: costs ? p.total : null, lines: costs ? p.lines : null, invoices: p.invoices.map((iv) => ({ ...iv, amount: costs ? iv.amount : null })) })),
-      comparison, weights, canSeeCosts: costs, canEdit: can(u, "procurement", "edit"),
+      comparison, weights, canSeeCosts: costs, canEdit: !r.archivedAt && can(u, "procurement", "edit"),
     };
   }
 
@@ -202,22 +205,25 @@ export class ProcurementController {
     this.edit(u);
     const { r } = await this.rfq(u, id, true);
     if (["AWARDED", "CANCELLED", "CLOSED"].includes(r.status)) throw new BadRequestException("This request is closed");
-    const b = parse(z.object({ vendors: z.array(z.object({ vendorId: z.string(), email: z.string().email().optional(), countries: z.array(z.string().length(2)).default([]) })).min(1).max(200) }), body);
+    const b = parse(z.object({ vendors: z.array(z.object({ vendorId: z.string(), email: z.string().email().optional(), countries: z.array(z.string().length(2)).default([]) })).min(1).max(2000), channel: z.enum(["EMAIL", "PHONE", "WHATSAPP", "PORTAL", "OTHER"]).default("EMAIL"), assignedToId: z.string().uuid().nullable().optional(), dueAt: z.coerce.date().nullable().optional() }), body);
+    if (b.dueAt && (b.dueAt <= new Date() || b.dueAt > r.deadline)) throw new BadRequestException("A vendor's own deadline lies between now and the deadline of the request");
+    if (b.assignedToId && !(await this.prisma.user.findFirst({ where: { id: b.assignedToId, tenantId: this.tid(u), status: "ACTIVE" }, select: { id: true } }))) throw new BadRequestException("The employee was not found");
     const vendors = await this.prisma.company.findMany({ where: { tenantId: this.tid(u), id: { in: b.vendors.map((v) => v.vendorId) }, type: { in: ["VENDOR", "BOTH"] }, archivedAt: null }, include: { contacts: true } });
     const created: string[] = [];
     const skipped: string[] = [];
     for (const v of b.vendors) {
       const co = vendors.find((x) => x.id === v.vendorId);
       if (!co) { skipped.push(v.vendorId); continue; }
+      if (co.vendorStatus !== "ACTIVE") { skipped.push(`${co.name} (inactive)`); continue; }
       const contact = co.contacts.find((c) => c.isPrimary && c.email) ?? co.contacts.find((c) => c.email);
       const email = (v.email ?? contact?.email ?? "").toLowerCase();
       if (!email) { skipped.push(co.name); continue; }
       const exists = await this.prisma.vendorInvite.findUnique({ where: { vendorRfqId_vendorId: { vendorRfqId: r.id, vendorId: co.id } } });
       if (exists) { skipped.push(co.name); continue; }
       const tok = this.svc.mintToken();
-      const inv = await this.prisma.vendorInvite.create({ data: { tenantId: this.tid(u), vendorRfqId: r.id, vendorId: co.id, email, contactName: contact?.name ?? null, tokenHash: tok.tokenHash, tokenEnc: tok.tokenEnc, countries: v.countries.map((c) => c.toUpperCase()) } });
+      const inv = await this.prisma.vendorInvite.create({ data: { tenantId: this.tid(u), vendorRfqId: r.id, vendorId: co.id, email, contactName: contact?.name ?? null, tokenHash: tok.tokenHash, tokenEnc: tok.tokenEnc, countries: v.countries.map((c) => c.toUpperCase()), channel: b.channel, assignedToId: b.assignedToId ?? null, dueAt: b.dueAt ?? null } });
       created.push(inv.id);
-      if (r.status === "SENT") await this.svc.email(this.tid(u), u.id, inv.id, "invite");
+      if (r.status === "SENT" && b.channel === "EMAIL") await this.svc.email(this.tid(u), u.id, inv.id, "invite");
     }
     await this.audit.log(u, "procurement.vendors_invited", { entityType: "VendorRfq", entityId: id, details: { invited: created.length, skipped } });
     return { invited: created.length, skipped };
@@ -234,7 +240,9 @@ export class ProcurementController {
     await this.prisma.vendorRfq.update({ where: { id }, data: { status: "SENT", sentAt: new Date() } });
     await this.prisma.vendorInvite.updateMany({ where: { vendorRfqId: id }, data: { sentAt: new Date() } });
     let emailed = 0;
-    for (const i of invites) if (await this.svc.email(this.tid(u), u.id, i.id, "invite")) emailed++;
+    // Many e-mails go through the outbox, so nobody waits for a mail server.
+    const queue = invites.length > 10;
+    for (const i of invites) if (i.channel === "EMAIL" && await this.svc.email(this.tid(u), u.id, i.id, "invite", queue)) emailed++;
     await this.audit.log(u, "procurement.rfq_sent", { entityType: "VendorRfq", entityId: id, details: { vendors: invites.length, emailed } });
     return { vendors: invites.length, emailed, smtp: emailed > 0 || (await this.svc.smtpReady(this.tid(u))) };
   }
@@ -296,6 +304,7 @@ export class ProcurementController {
     const b = parse(quoteSchema, body);
     const q = await this.saveQuote(inv, b, "MANUAL", u.id);
     await this.audit.log(u, "procurement.quote_entered", { entityType: "VendorInvite", entityId: id, details: { version: q.version } });
+    await this.automations.on(inv.tenantId, "vendor.costing_received", { inviteId: inv.id, bidId: (await this.prisma.vendorRfq.findUniqueOrThrow({ where: { id: inv.vendorRfqId }, select: { bidId: true } })).bidId });
     return q;
   }
 
@@ -304,8 +313,12 @@ export class ProcurementController {
     const lines = b.lines.filter((l) => !allowed || allowed.has(l.country));
     if (!lines.length) throw new BadRequestException("Quote at least one of the requested countries");
     const last = await this.prisma.vendorQuote.findFirst({ where: { inviteId: inv.id }, orderBy: { version: "desc" } });
-    const q = await this.prisma.vendorQuote.create({ data: { tenantId: inv.tenantId, inviteId: inv.id, version: (last?.version ?? 0) + 1, currency: b.currency, lines: lines as object, timelineDays: b.timelineDays ?? null, paymentTerms: b.paymentTerms ?? null, validUntil: b.validUntil ?? null, notes: b.notes ?? null, attachmentIds: b.attachmentIds, source, enteredById: userId } });
-    await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { status: ["SELECTED", "NOT_SELECTED"].includes(inv.status) ? inv.status : "QUOTED", respondedAt: new Date() } });
+    const at = source === "MANUAL" ? b.receivedAt : undefined;
+    if (at && at > new Date(Date.now() + 60_000)) throw new BadRequestException("The time of receipt cannot be in the future");
+    const q = await this.prisma.vendorQuote.create({ data: { tenantId: inv.tenantId, inviteId: inv.id, version: (last?.version ?? 0) + 1, currency: b.currency, lines: lines as object, timelineDays: b.timelineDays ?? null, paymentTerms: b.paymentTerms ?? null, validUntil: b.validUntil ?? null, notes: b.notes ?? null, attachmentIds: b.attachmentIds, source, enteredById: userId, totalCost: b.totalCost ?? null, additionalCharges: b.additionalCharges ?? null, taxes: b.taxes ?? null, sampleAvailable: b.sampleAvailable ?? null, feasibilityNote: b.feasibilityNote ?? null, ...(at ? { createdAt: at } : {}) } });
+    // The first answer decides the vendor's response time; later versions do not make it slower.
+    const first = last ? (await this.prisma.vendorInvite.findUniqueOrThrow({ where: { id: inv.id }, select: { respondedAt: true } })).respondedAt : null;
+    await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { status: ["SELECTED", "NOT_SELECTED"].includes(inv.status) ? inv.status : "QUOTED", respondedAt: first ?? at ?? new Date(), phase: null, phaseAt: null } });
     const total = lines.reduce((a, l) => a.plus(new Decimal(l.cpi ?? 0)), new Decimal(0));
     await this.prisma.negotiationEntry.create({ data: { tenantId: inv.tenantId, scope: "VENDOR", inviteId: inv.id, kind: last ? "REVISED" : "ORIGINAL", amount: total.toFixed(4), currency: b.currency, note: last ? `Revised quotation v${q.version}` : "Original quotation", byUserId: userId, byVendor: source === "PORTAL", visibleToVendor: true } });
     return q;
@@ -346,6 +359,7 @@ export class ProcurementController {
       ...invites.map((i) => this.prisma.vendorInvite.update({ where: { id: i.id }, data: { status: chosen.has(i.id) ? "SELECTED" : i.status === "DECLINED" ? "DECLINED" : "NOT_SELECTED" } })),
       this.prisma.vendorRfq.update({ where: { id }, data: { status: b.close ? "AWARDED" : r.status, closedAt: b.close ? new Date() : r.closedAt, requirements: (r.requirements as object[]).map((x) => ({ ...(x as object), allocation: costs.filter((c) => c.country === (x as { country: string }).country).map((c) => ({ inviteId: c.inviteId, backupInviteId: c.backupInviteId, quantity: c.quantity })) })) as object } }),
     ]);
+    for (const i of chosen) await this.automations.on(this.tid(u), "vendor.selected", { inviteId: i, bidId: r.bidId });
     await this.audit.log(u, "procurement.vendors_selected", { entityType: "VendorRfq", entityId: id, details: { allocations: costs.map((c) => ({ country: c.country, vendor: c.source })) } });
     return { bidId: bid.id, bidCurrency: bid.currency, costs };
   }
@@ -353,7 +367,7 @@ export class ProcurementController {
   // ------------------------------------------------------------ purchase orders
   @Get("purchase-orders")
   async pos(@CurrentUser() u: AuthUser, @Query("status") status?: string, @Query("vendorId") vendorId?: string) {
-    const rows = await this.prisma.purchaseOrder.findMany({ where: { tenantId: this.tid(u), ...(status ? { status } : {}), ...(vendorId ? { vendorId } : {}) }, include: { invoices: true }, orderBy: { createdAt: "desc" }, take: 300 });
+    const rows = await this.prisma.purchaseOrder.findMany({ where: { tenantId: this.tid(u), archivedAt: null, ...(status ? { status } : {}), ...(vendorId ? { vendorId } : {}) }, include: { invoices: true }, orderBy: { createdAt: "desc" }, take: 300 });
     const allowedBids = new Set((await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { id: { in: rows.map((r) => r.bidId).filter(Boolean) as string[] } }), select: { id: true } })).map((b) => b.id));
     const vendors = new Map((await this.prisma.company.findMany({ where: { id: { in: rows.map((r) => r.vendorId) } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
     const costs = can(u, "view_costs");
@@ -445,9 +459,10 @@ export class VendorPortalController {
 
   private async inv(token: string) {
     const inv = await this.prisma.vendorInvite.findUnique({ where: { tokenHash: hashToken(String(token)) }, include: { vendorRfq: true } });
+    const rests = inv && (inv.vendorRfq.archivedAt || (await this.prisma.bid.count({ where: { id: inv.vendorRfq.bidId, archivedAt: { not: null } } })));
     const expired = inv && inv.vendorRfq.deadline.getTime() + 180 * 86400_000 < Date.now();
-    if (!inv || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
-    await assertOrganisationOpen(this.prisma, inv.tenantId);
+    if (!inv || rests || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
+    await assertOrganisationOpen(this.prisma, inv.tenantId, "procurement");
     return inv;
   }
 
@@ -479,7 +494,8 @@ export class VendorPortalController {
     }
     return {
       organisation: br.displayName || t.name, logoUrl: br.logoUrl ?? null, vendor: vendor.name,
-      rfq: { ref: inv.vendorRfq.ref, title: inv.vendorRfq.title, brief: inv.vendorRfq.brief, deadline: inv.vendorRfq.deadline, status: inv.vendorRfq.status, requirements: reqs, attachments: await this.files.meta(inv.vendorRfq.attachmentIds) },
+      acknowledged: ["ACKNOWLEDGED", "UNDER_REVIEW"].includes(inv.phase ?? ""), ownDeadline: inv.dueAt,
+      rfq: { requestedCosting: inv.vendorRfq.requestedCosting, methodology: inv.vendorRfq.methodology, ref: inv.vendorRfq.ref, title: inv.vendorRfq.title, brief: inv.vendorRfq.brief, deadline: inv.vendorRfq.deadline, status: inv.vendorRfq.status, requirements: reqs, attachments: await this.files.meta(inv.vendorRfq.attachmentIds) },
       invite: { status: inv.status, declineReason: inv.declineReason }, open: inv.vendorRfq.status === "SENT" && inv.vendorRfq.deadline > new Date() && !["SELECTED", "NOT_SELECTED"].includes(inv.status),
       quotes: await Promise.all(quotes.map(async (q) => ({ ...q, attachments: await this.files.meta(q.attachmentIds) }))), negotiation, rank,
       purchaseOrders: pos.map((p) => ({ id: p.id, ref: p.ref, status: p.status, currency: p.currency, lines: p.lines, total: p.total, terms: p.terms, dueDate: p.dueDate, issuedAt: p.issuedAt, deliveries: p.deliveries, invoices: p.invoices.map((i) => ({ id: i.id, number: i.number, amount: i.amount, currency: i.currency, status: i.status, note: i.note, submittedAt: i.submittedAt, paidAt: i.paidAt, paymentRef: i.paymentRef })) })),
@@ -500,6 +516,20 @@ export class VendorPortalController {
     const q = await this.procurement.saveQuote(inv, b, "PORTAL", null);
     await this.tell(inv, q.version > 1 ? `revised quotation v${q.version}` : "quotation received");
     return { version: q.version };
+  }
+
+  /** "We have it and are working on it." Tells the buyer without a price. */
+  @Public()
+  @Post(":token/acknowledge")
+  async acknowledge(@Param("token") token: string) {
+    const inv = await this.inv(token);
+    if (inv.vendorRfq.status !== "SENT" || !["INVITED", "VIEWED"].includes(inv.status)) throw new BadRequestException("This request no longer waits for an answer");
+    if (inv.phase !== "ACKNOWLEDGED") {
+      await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { phase: "ACKNOWLEDGED", phaseAt: new Date() } });
+      await this.prisma.vendorActivity.create({ data: { tenantId: inv.tenantId, vendorId: inv.vendorId, kind: "PHASE", text: "ACKNOWLEDGED", details: { byVendor: true, ref: inv.vendorRfq.ref }, bidId: inv.vendorRfq.bidId, inviteId: inv.id } });
+      await this.tell(inv, "vendor acknowledged the request");
+    }
+    return { ok: true };
   }
 
   @Public()

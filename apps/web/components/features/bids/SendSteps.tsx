@@ -1,10 +1,11 @@
 "use client";
+import { ScopeCard } from "../catalogue/ScopeCard";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download, ExternalLink, FileText, Plus } from "lucide-react";
 import { BID_STATUS_LABELS, type BidStatus } from "@sampbidx/core";
-import { Button, Field, Select, Skeleton, StatusBadge, Textarea, errorText } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { Button, Field, Select, Skeleton, StatusBadge, Textarea, errorText, CardTitle } from "@/components/ui";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { CountriesPanel, type Bid } from "../Bids";
@@ -13,10 +14,11 @@ import { useLibrary } from "../Templates";
 import { DesignGallery } from "../quote/DesignGallery";
 import { LockBanner, useAct, useLock, useQuery } from "../ops/bits";
 import { RequestDetails, type RequestRow, type RequestSpace } from "../ops/RfqDetail";
-import { TermsChoice, type QuoteTerms } from "../ops/Commercial";
+import { BidTermsCard } from "../terms/BidTerms";
 import { PricingPanel } from "./Pricing";
 import { PdfView } from "./PdfView";
 import { STEPS, StepBar, Steps, openStep, stepIndex, type Bar, type StepKey } from "./Steps";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 type Sent = { items: { id: string; submittedAt: string; recipient: string | null }[] };
 const OPEN = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "revised"];
@@ -27,7 +29,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
   const { data: bid, error, mutate } = useApi<Bid>(`/bids/${id}`, { refreshInterval: 20_000 });
   const rfq = bid?.rfqId && canUse(me, "rfqs") ? bid.rfqId : null;
   const { data: r, mutate: againR } = useApi<RequestRow>(rfq ? `/rfqs/${rfq}` : null); const { data: w, mutate: againW } = useApi<RequestSpace>(rfq ? `/ops/rfqs/${rfq}/workspace` : null);
-  const mayWrite = !!bid?.canChange && canUse(me, "bids", "edit"); const lock = useLock("bids", id, mayWrite);
+  const mayWrite = !!bid?.canChange && canDo(me, "bids", "edit"); const lock = useLock("bids", id, mayWrite);
   if (error && !bid) return <div className="card p-6 text-sm">{errorText(error)}</div>;
   if (!bid || !me) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const reach: StepKey = openStep(bid) ?? "email"; const asked = STEPS.some(([k]) => k === q.step) ? (q.step as StepKey) : reach;
@@ -46,11 +48,12 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm"><Link href={`${base}/bids`} className="inline-flex items-center gap-1.5 muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Bids</Link>
         <Link href={`${base}/bids/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)">Open the full bid<ExternalLink className="size-3.5" /></Link></div>
       <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} /></h1>
-      <p className="mb-5 mt-1 text-sm muted" data-no-translate><span className="font-mono">{bid.ref}</span> · {bid.client.name}</p>
+      <p className="mb-5 mt-1 flex flex-wrap items-center gap-2 text-sm muted" data-no-translate><span className="font-mono">{bid.ref}</span><CompanyName id={bid.client.id} name={bid.client.name} /></p>
       <Steps at={at} reach={reach} onGo={go} />
-      {OPEN.includes(bid.status) && lock.other && <LockBanner lock={lock} canEdit={mayWrite} canOverride={canUse(me, "rfq_override", "full")} />}
-      {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 4.</p>}
-      {at === "details" && (rfq ? r && w ? <RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && edit} reload={reload} bar={bar("countries")} /> : <Skeleton className="h-96" /> : <StepBar label="Next" onNext={() => go("countries")} />)}
+      {OPEN.includes(bid.status) && lock.other && <LockBanner lock={lock} canEdit={mayWrite} canOverride={canDo(me, "rfq_override", "manage")} />}
+      {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 5.</p>}
+      {at === "scope" && <>{bid.scope ? <ScopeCard bid={bid} editable={edit} onChange={reload} /> : <div className="card p-6 text-sm muted">This bid is from before services were chosen by industry. Its services are in the step “Countries and quantities”.</div>}<StepBar label="Next" onNext={() => go("details")} /></>}
+      {at === "details" && (rfq ? r && w ? <RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && edit} reload={reload} bar={bar("countries", "scope")} /> : <Skeleton className="h-96" /> : <StepBar back={() => go("scope")} label="Next" onNext={() => go("countries")} />)}
       {at === "countries" && <CountriesPanel key={bid.countries.length} bid={bid} editable={edit} onChange={mutate} bar={bar("pricing", "details")} />}
       {at === "pricing" && (sell ? <PricingPanel key={JSON.stringify(bid.countries.map((c) => c.values))} bid={bid} editable={edit} onSaved={() => void mutate()} bar={bar("pdf", "countries", !bid.pricingInput || ["draft", "under_analysis", "procurement_pending"].includes(bid.status))} /> : <NoPrices />)}
       {at === "pdf" && (sell ? <PdfStep bid={bid} edit={edit} theme={theme} setTheme={setTheme} reload={reload} go={go} /> : <NoPrices />)}
@@ -63,12 +66,12 @@ const NoPrices = () => <div className="card p-6 text-sm">You do not have access 
 /** The quotation exactly as the client gets it. "Next" confirms it: that is the approval, or the request for one. */
 function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: boolean; theme: string | null; setTheme: (v: string) => void; reload: () => Promise<void>; go: (k: StepKey) => void }) {
   const { data: me } = useMe(); const { data: lib } = useLibrary(); const { act, busy } = useAct(); const [ack, setAck] = useState(false);
-  const { data: d, mutate } = useApi<{ details: Record<string, string>; editable: boolean; terms: QuoteTerms }>(`/ops/bids/${bid.id}/quotation`); const [notes, setNotes] = useState<string | null>(null);
+  const { data: d, mutate } = useApi<{ details: Record<string, string>; editable: boolean}>(`/ops/bids/${bid.id}/quotation`); const [notes, setNotes] = useState<string | null>(null);
   const saved = d?.details.notes ?? ""; const text = notes ?? saved;
   const design = theme ?? lib?.defaultPdfTheme ?? "";
   const pending = bid.approvals.find((a) => a.status === "PENDING"); const waiting = bid.status === "approval_pending"; const approved = bid.status === "approved";
   // Whoever may approve their own quotation confirms it here. Everybody else asks for the approval of a second person.
-  const decides = canUse(me, "approvals", "full") && (waiting ? (pending?.level !== "SUPER" || me?.level === "super") && (pending?.requestedById !== me?.id || bid.approvesOwn) : bid.approvesOwn);
+  const decides = canDo(me, "approvals", "approve") && (waiting ? (pending?.level !== "SUPER" || me?.level === "super") && (pending?.requestedById !== me?.id || bid.approvesOwn) : bid.approvesOwn);
   const exceptions = bid.pricingResult?.warnings?.filter((x) => x.requiresApproval) ?? [];
   const rewrite = edit && !!d?.editable && (!(approved || waiting) || bid.approvesOwn);
   const url = `/api/bids/${bid.id}/documents/preview?theme=${design}&v=${encodeURIComponent(`${bid.updatedAt ?? ""}${saved.length}`)}`;
@@ -82,7 +85,6 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
     if (status === "approval_pending" && decides) status = (await post<{ status: string }>(`/bids/${bid.id}/approve`, { acknowledgeWarnings: ack })).status;
     await reload(); if (status === "approved") go("email");
   });
-  const chooseTerms = (termIds: string[] | null) => act("terms", async () => { await put(`/ops/bids/${bid.id}/quotation`, { termIds, confirmCancelApproval: true }); await mutate(); await reload(); });
   const download = (format: "pdf" | "docx") => act(format, async () => {
     if (rewrite) await store();
     const res = await fetch(`/api/bids/${bid.id}/documents/download?format=${format}&theme=${design}`, { credentials: "same-origin" }); if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? "The file could not be made");
@@ -95,11 +97,11 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
         <div className="order-2 lg:order-1">{lib ? canUse(me, "pdf_documents") ? <PdfView url={url} title={bid.title} /> : <p className="card p-5 text-sm">You do not have access to PDF documents.</p> : <Skeleton className="h-96" />}</div>
         <aside className="order-1 h-fit space-y-4 lg:order-2">
           {stuck && <div role="status" className="card flex gap-3 border-(--accent)! p-5 text-sm"><Clock className="size-5 shrink-0 text-(--accent)" /><div><b>Waiting for approval</b><p className="mt-1 muted">{pending?.level === "SUPER" ? "A Super Admin has to approve this quotation. You can send it as soon as that is done." : "Another person has to approve this quotation. You can send it as soon as that is done."}</p></div></div>}
-          <section className="card space-y-4 p-5"><div><h2 className="font-bold">This is what the client gets</h2><p className="text-xs muted">Scroll through the pages. Go back to change countries or prices.</p></div>
+          <section className="card space-y-4 p-5"><div><CardTitle>This is what the client gets</CardTitle><p className="text-xs muted">Scroll through the pages. Go back to change countries or prices.</p></div>
             {lib && canUse(me, "pdf_documents") && <div><div className="mb-1.5 text-[0.8rem] font-semibold">Download</div><div className="grid grid-cols-2 gap-2"><Button variant="outline" icon={<Download className="size-4" />} loading={busy === "pdf"} onClick={() => download("pdf")}>PDF</Button><Button variant="outline" icon={<FileText className="size-4" />} loading={busy === "docx"} onClick={() => download("docx")}>Word</Button></div><p className="mt-1.5 text-xs muted">{approved ? "Word has the same layout and can be edited." : "Word has the same layout and can be edited. Until the approval both files are marked as a preview."}</p></div>}
             <details><summary className="cursor-pointer select-none text-sm font-semibold">Change the design</summary><div className="mt-3"><DesignGallery small value={design} onChange={setTheme} /></div></details>
-            <Field label="Remarks for the client" hint="Optional. Printed in the PDF."><Textarea rows={3} disabled={!rewrite} value={text} onChange={(e) => setNotes(e.target.value)} onBlur={() => void act("notes", store)} /></Field>
-            {d && <details><summary className="cursor-pointer select-none text-sm font-semibold">Choose the terms and conditions</summary><div className="mt-3"><TermsChoice terms={d.terms} value={undefined} onChange={chooseTerms} edit={rewrite && busy !== "terms"} /></div></details>}</section>
+            <Field label="Remarks for the client" hint="Optional. Printed in the PDF."><Textarea rows={3} disabled={!rewrite} value={text} onChange={(e) => setNotes(e.target.value)} onBlur={() => void act("notes", store)} /></Field></section>
+          <BidTermsCard bidId={bid.id} blocked={!edit} onSaved={reload} />
           {!approved && exceptions.length > 0 && <section className="card space-y-3 p-5 text-sm">{exceptions.map((x, i) => <p key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--warn)" />{x.message}</p>)}{decides && <label className="flex items-start gap-2 font-semibold"><input type="checkbox" className="mt-1" checked={ack} onChange={(e) => setAck(e.target.checked)} />I have seen this and want to go on</label>}</section>}
         </aside>
       </div>
