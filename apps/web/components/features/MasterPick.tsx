@@ -24,7 +24,7 @@ export function useMaster(on = true) {
 /** Set around a form that people open without signing in: the address its choices come from. A new value then stays in that form. */
 export const OpenFormLists = createContext<string | null>(null);
 
-type P = { list: string; label: string; disabled?: boolean; placeholder?: string; small?: boolean; className?: string;
+type P = { clearable?: boolean; list: string; label: string; disabled?: boolean; placeholder?: string; small?: boolean; className?: string;
   /** A second list whose entries are offered too */
   also?: string;
   /** Entries that belong to this department or industry come first */

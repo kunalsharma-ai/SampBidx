@@ -125,6 +125,11 @@ describe("Rate cards", () => {
     const csv = Buffer.from("Country,Sub-service,Unit,Quantity from,Quantity to,Price per unit,Note\nDE,,Month,1,5,1200,\n,Content planning,per Month,,,300,all\nFR,,,,,100,\n").toString("base64"); const r = await orgs.alpha.s.post("/rate-cards/service/read").send({ kind: "CLIENT", service: "cat:seo", name: "seo.csv", dataBase64: csv });
     expect(r.body.lines).toMatchObject([{ country: "DE", unit: "Month", minQty: 1, maxQty: 5, rate: "1200" }, { methodology: "Content planning", unit: "Month", rate: "300" }]); expect(r.body.errors[0].message).toContain("Unit"); expect((await orgs.alpha.s.get("/rate-cards/template.xlsx?service=cat:seo&name=SEO")).status).toBe(200);
   });
+  it("reads a file with headings of its own once a person says which column is which", async () => {
+    const dataBase64 = Buffer.from("Nation,Per,Fee we charge\nDE,Month,1200\nFR,Month,900\n").toString("base64"); const body = { kind: "CLIENT", service: "cat:seo", name: "own.csv", dataBase64 }; const first = await orgs.alpha.s.post("/rate-cards/service/read").send(body);
+    expect(Object.keys(first.body.columns)).toEqual(["Nation", "Per", "Fee we charge"]);
+    const r = await orgs.alpha.s.post("/rate-cards/service/read").send({ ...body, columns: { Nation: "country", Per: "unit", "Fee we charge": "rate" } }); expect(r.body.errors).toEqual([]); expect(r.body.lines).toMatchObject([{ country: "DE", unit: "Month", rate: "1200" }, { country: "FR", unit: "Month", rate: "900" }]);
+  });
 });
 
 describe("The Console decides", () => {

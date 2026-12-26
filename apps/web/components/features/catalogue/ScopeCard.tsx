@@ -3,7 +3,7 @@ import { useState } from "react";
 import { PencilLine } from "lucide-react";
 import type { BidChoice, BidScope } from "@sampbidx/core";
 import { Button, Modal } from "@/components/ui";
-import { api, put } from "@/lib/api";
+import { patch, put } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { useAct } from "../ops/bits";
 import type { Spec } from "../bids/SpecTable";
@@ -20,7 +20,7 @@ export function ScopeCard({ bid, editable, onChange }: { bid: { id: string; indu
   // What stayed on the bid although it left the catalogue is no reason to stop somebody.
   const problem = edit && industry ? choiceProblem(edit, [...all, ...s.services.filter((x) => !all.some((e) => e.key === x.key)).map((x) => ({ key: x.key, kind: "SERVICE" as const, name: x.name, industryKeys: [s.industry.key], serviceKeys: [], productKeys: [], data: {}, sort: 0, active: true, locked: false, own: false, clientOff: false }))] as typeof all, me?.level) : null;
   const save = () => act("scope", async () => {
-    const choice = tidyChoice(edit!, all, s); await api(`/bids/${bid.id}`, { method: "PATCH", body: JSON.stringify({ choice }) });
+    const choice = tidyChoice(edit!, all, s); await patch(`/bids/${bid.id}`, { choice });
     if (isServiceBid(bid)) { const rows = bid.countries.map(({ country, values, overridden, locked }) => ({ country, values, overridden, locked })); if (rows.length) await put(`/bids/${bid.id}/countries`, { countries: syncLines(rows, namesOf(choice, all, s), all) }); }
     setEdit(null); await onChange();
   }, "Services saved");
