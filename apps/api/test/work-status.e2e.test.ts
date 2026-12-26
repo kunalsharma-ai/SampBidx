@@ -101,6 +101,8 @@ describe("Live status and time", () => {
   it("lets people enter their own leave and managers that of their team, and stops there", async () => {
     const today = (await live(sup)).today; const a = ok(await ex2.post("/work/absences").send({ kind: "LEAVE", fromDay: today, note: "Family" }), 201); expect((await row(sup, "ex2")).status).toBe("LEAVE"); expect((await row(sup, "ex2")).absence).toMatchObject({ kind: "LEAVE" });
     expect((await ex2.post("/work/absences").send({ kind: "LEAVE", fromDay: today })).status).toBe(400); expect((await ex1.post("/work/absences").send({ kind: "LEAVE", userId: ids.ex2, fromDay: today })).status).toBe(403); expect((await mgrB.post("/work/absences").send({ kind: "LEAVE", userId: ids.ex1, fromDay: today })).status).toBe(404); expect((await ex1.delete(`/work/absences/${a.id}`)).status).toBe(403);
+    // Times without a zone are read on the clock of the organisation, here India.
+    const visit = ok(await ex2.post("/work/absences").send({ kind: "MEETING", fromAt: `${today}T23:00`, toAt: `${today}T23:30` }), 201); expect((await prisma.absence.findUniqueOrThrow({ where: { id: visit.id } })).fromAt.toISOString()).toBe(`${today}T17:30:00.000Z`); expect((await ex2.post("/work/absences").send({ kind: "MEETING", fromAt: "soon", toAt: "later" })).status).toBe(400); await prisma.absence.delete({ where: { id: visit.id } });
     ok(await mgr.delete(`/work/absences/${a.id}`)); expect((await row(sup, "ex2")).status).not.toBe("LEAVE"); const m = ok(await mgr.post("/work/absences").send({ kind: "OFFSITE", userId: ids.ex2, fromAt: new Date(Date.now() - 60_000).toISOString(), toAt: soon(0.1) }), 201); expect((await row(sup, "ex2")).status).toBe("BUSY"); ok(await mgr.delete(`/work/absences/${m.id}`));
   });
 });

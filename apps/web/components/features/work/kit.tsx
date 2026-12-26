@@ -7,7 +7,7 @@ import { ExternalLink, Eye, Info, ListTree, WifiOff } from "lucide-react";
 import { figureOf, RATE_DEFS, targetLabel, TARGET_PERIODS, WORK_FIGURES, WORK_STATUS, WORK_STATUS_INFO, WORK_TRACKED, type AbsenceKind, type DueCounts, type TargetState, type WorkCounts, type WorkGroup, type WorkKey, type WorkRates, type WorkStatus } from "@sampbidx/core";
 import { AnimatedNumber, Badge, Button, Empty, Modal, Select, Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, dateLocale, fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
 import { useConnection, useRealtime } from "@/lib/realtime";
 import { APP } from "@/lib/routing";
@@ -27,11 +27,13 @@ export interface Board {
 export const ROLE: Record<Employee["role"], string> = { SUPER_ADMIN: "Super Admin", ADMIN: "Bid Manager", MEMBER: "Bid Executive" };
 export const COLOR = { bids: "var(--wk-bid)", costings: "var(--wk-cost)", followups: "var(--wk-fu)" };
 export const personLink = (id: string) => `${APP}/work/people/${id}`;
-export const clock = (d: string | null | undefined, tz: string) => (d ? new Date(d).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: tz }) : "–");
+export const clock = (d: string | null | undefined, tz: string) => (d ? new Date(d).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit", timeZone: tz }) : "–");
 /** Leave ends with its last day, everything else at a moment. Both in the time zone of the organisation. */
-export const until = (a: { kind: AbsenceKind; until: string }, tz: string) => { const d = new Date(+new Date(a.until) - 60_000); return a.kind === "LEAVE" ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: tz }) : new Date(a.until).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz }); };
+export const until = (a: { kind: AbsenceKind; until: string }, tz: string) => { const d = new Date(+new Date(a.until) - 60_000); return a.kind === "LEAVE" ? d.toLocaleDateString(dateLocale(), { day: "numeric", month: "short", timeZone: tz }) : new Date(a.until).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz }); };
+/** A moment in the time zone of the organisation, the same for everybody who looks at it. */
+export const when = (d: string, tz: string) => new Date(d).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
 /** Days inside a label of the server, such as "2026-12-21 to 2026-12-27", written the way the reader writes dates. */
-export const dates = (s: string) => s.replace(/\d{4}-\d{2}-\d{2}/g, (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }));
+export const dates = (s: string) => s.replace(/\d{4}-\d{2}-\d{2}/g, (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }));
 export const mins = (n: number | null | undefined) => (n === null || n === undefined ? "–" : n < 60 ? `${Math.round(n)}m` : `${Math.floor(n / 60)}h ${Math.round(n % 60)}m`);
 
 /** Figures that follow the work: they change as soon as somebody finishes something, and at the latest after 45 seconds. */
@@ -107,11 +109,11 @@ export function Fig({ k, c, onOpen, loud, big }: { k: WorkKey; c: WorkCounts; on
   return <button type="button" disabled={!v} onClick={() => onOpen(k)} title={f.def} className="group min-w-0 rounded-xl px-2.5 py-2 text-start transition enabled:hover:bg-(--surface-2)"><AnimatedNumber value={v} className={cx("block font-extrabold leading-none tabular-nums", big ? "text-3xl" : "text-xl", loud && v > 0 && "text-(--bad)")} /><span className="mt-1 block text-xs font-medium leading-tight muted group-enabled:group-hover:text-(--text)">{f.label}</span></button>;
 }
 
-interface Records { figure: WorkKey; label: string; def: string; now: boolean; range: string | null; limit: number; rows: { key: string; person: { id: string; name: string }; what: string; at: string | null; ref: string | null; title: string | null; link: string | null }[] }
+interface Records { figure: WorkKey; timezone: string; label: string; def: string; now: boolean; range: string | null; limit: number; rows: { key: string; person: { id: string; name: string }; what: string; at: string | null; ref: string | null; title: string | null; link: string | null }[] }
 export function RecordsModal({ figure, query, onClose }: { figure: WorkKey; query: string; onClose: () => void }) {
   const { data: d, error } = useApi<Records>(`/work/records?figure=${figure}&${query}`);
   return <Modal open wide onClose={onClose} icon={ListTree} title={figureOf(figure).label} text={figureOf(figure).def}>{error ? <Failed e={error} /> : !d ? <Skeleton className="h-60" /> : !d.rows.length ? <Empty icon={<ListTree className="size-6" />} title="No records" text="There is nothing behind this figure for the chosen dates and people." /> : <div className="space-y-3"><div className="flex flex-wrap gap-2 text-xs"><Badge tone="accent">{d.rows.length}</Badge><span className="muted">{d.now ? "The state now" : d.range}</span>{d.rows.length >= d.limit && <span className="muted">Only the newest are listed</span>}</div>
-    <div className="overflow-hidden rounded-2xl border bg-(--surface-solid)"><div className="scroll-thin max-h-[60vh] overflow-auto"><table className="tbl text-sm"><thead><tr><th>Bid</th><th>What</th><th>Employee</th><th>{d.now ? "Due" : "When"}</th></tr></thead><tbody>{d.rows.map((r) => <tr key={r.key}><td className="min-w-48">{r.link ? <Link className="inline-flex items-center gap-1 font-mono text-xs font-bold text-(--accent) hover:underline" href={`${APP}${r.link}`} data-no-translate>{r.ref}<ExternalLink className="size-3" /></Link> : <span className="muted">Not visible to you</span>}{r.title && <div className="max-w-72 truncate" data-no-translate>{r.title}</div>}</td><td>{r.what}</td><td data-no-translate>{r.person.name}</td><td className="whitespace-nowrap">{r.at ? fmtDateTime(r.at) : "–"}</td></tr>)}</tbody></table></div></div></div>}</Modal>;
+    <div className="overflow-hidden rounded-2xl border bg-(--surface-solid)"><div className="scroll-thin max-h-[60vh] overflow-auto"><table className="tbl text-sm"><thead><tr><th>Bid</th><th>What</th><th>Employee</th><th>{d.now ? "Due" : "When"}</th></tr></thead><tbody>{d.rows.map((r) => <tr key={r.key}><td className="min-w-48">{r.link ? <Link className="inline-flex items-center gap-1 font-mono text-xs font-bold text-(--accent) hover:underline" href={`${APP}${r.link}`} data-no-translate>{r.ref}<ExternalLink className="size-3" /></Link> : <span className="muted">Not visible to you</span>}{r.title && <div className="max-w-72 truncate" data-no-translate>{r.title}</div>}</td><td>{r.what}</td><td data-no-translate>{r.person.name}</td><td className="whitespace-nowrap">{r.at ? when(r.at, d.timezone) : "–"}</td></tr>)}</tbody></table></div></div></div>}</Modal>;
 }
 
 export const Task = ({ t, label, empty }: { t: TaskRef | null; label: string; empty: string }) => <div className="min-w-0"><div className="text-[0.7rem] font-bold uppercase tracking-wide muted">{label}</div>{t ? <div className="mt-0.5 text-sm leading-snug"><span>{t.text}</span>{t.ref && <> {t.link ? <Link href={`${APP}${t.link}`} className="font-mono text-xs font-bold text-(--accent) hover:underline" data-no-translate>{t.ref}</Link> : <span className="font-mono text-xs" data-no-translate>{t.ref}</span>}</>}<span className="ms-1 text-xs muted">{timeAgo(t.at)}</span></div> : <div className="mt-0.5 text-sm muted">{empty}</div>}</div>;

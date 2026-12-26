@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import {
-  ABSENCE_KINDS, actionsOf, ALERT_KINDS, DONE_ACTIONS, figureOf, localDay, PERIODS, sanitizeWork, TARGET_METRICS, TARGET_PERIODS, TARGET_SCOPES, targetLabel, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS, WORK_CATEGORIES, WORK_KEYS, WORK_LIMITS, WORK_STATUS, WORK_STATUS_ORDER,
+  ABSENCE_KINDS, zonedTime, actionsOf, ALERT_KINDS, DONE_ACTIONS, figureOf, localDay, PERIODS, sanitizeWork, TARGET_METRICS, TARGET_PERIODS, TARGET_SCOPES, targetLabel, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS, WORK_CATEGORIES, WORK_KEYS, WORK_LIMITS, WORK_STATUS, WORK_STATUS_ORDER,
   workRates, type AbsenceKind, type AlertKind, type DueCounts, type Period, type TargetMetric, type TargetScope, type WorkCategory, type WorkKey, type WorkSettings,
 } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
@@ -17,6 +17,9 @@ import { workReport } from "./work.report";
 import { daysOf, isWorkday, WorkService, type Employee, type Rules } from "./work.service";
 import { workEventList, workNowList } from "./work.sql";
 
+/** A moment, or a time on the clock of the organisation ("2026-12-26T14:30"), which is what the form sends. */
+const moment = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?Z?)?$/, "Choose a day and a time");
+const inZone = (s: string, tz: string) => (s.length === 16 ? zonedTime(s.slice(0, 10), +s.slice(11, 13), +s.slice(14, 16), tz) : new Date(s));
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const id = z.string().uuid();
 const WHO = { teamId: id.optional(), userId: id.optional(), role: z.enum(["SUPER_ADMIN", "ADMIN", "MEMBER"]).optional() };
@@ -79,7 +82,7 @@ export class WorkController {
     type Row = { uid: string; kind: string; item: string; bid: string | null; at: Date | null };
     const rows = await this.prisma.$queryRaw<Row[]>(span ? workEventList(t, span, COMPOSED[q.figure] ?? [q.figure], ids, LIMIT) : workNowList(t, r.now, this.svc.dayRange(tomorrow, tomorrow, r.tz), q.figure, ids, LIMIT));
     const refs = await this.svc.refs(u, rows.flatMap((x) => (x.bid ? [x.bid] : [])));
-    return { figure: q.figure, label: figureOf(q.figure).label, def: figureOf(q.figure).def, now: !span, range: span?.label ?? null, limit: LIMIT, rows: rows.map((x) => { const f = x.bid ? refs.get(x.bid) : undefined; return { key: `${x.uid}:${x.kind}:${x.item}`, person: { id: x.uid, name: names.get(x.uid) ?? "" }, what: KIND_TEXT[x.kind] ?? figureOf(x.kind as WorkKey).label, at: x.at, ref: f?.ref ?? null, title: f?.title ?? null, link: f?.link ?? null }; }) };
+    return { figure: q.figure, timezone: r.tz, label: figureOf(q.figure).label, def: figureOf(q.figure).def, now: !span, range: span?.label ?? null, limit: LIMIT, rows: rows.map((x) => { const f = x.bid ? refs.get(x.bid) : undefined; return { key: `${x.uid}:${x.kind}:${x.item}`, person: { id: x.uid, name: names.get(x.uid) ?? "" }, what: KIND_TEXT[x.kind] ?? figureOf(x.kind as WorkKey).label, at: x.at, ref: f?.ref ?? null, title: f?.title ?? null, link: f?.link ?? null }; }) };
   }
 
   // ---------------------------------------------------------------- Timeline
@@ -177,15 +180,15 @@ export class WorkController {
   async absences(@CurrentUser() u: AuthUser) {
     const t = this.tid(u), people = await this.svc.employees(u), names = new Map(people.map((p) => [p.id, p])); const now = new Date();
     const rows = await this.svc.absences(t, { from: new Date(+now - 14 * 86400_000), to: new Date(+now + 400 * 86400_000) }, [...names.keys()]); const manage = u.level !== "member" && can(u, "work_status", "edit");
-    return { canManage: manage, people: (manage ? people : people.filter((p) => p.id === u.id)).map((p) => ({ id: p.id, name: p.name })), rows: rows.map((a) => ({ id: a.id, person: { id: a.userId, name: names.get(a.userId)!.name, photo: names.get(a.userId)!.photo }, kind: a.kind, label: ABSENCE_KINDS[a.kind as AbsenceKind], fromAt: a.fromAt, toAt: a.toAt, note: a.userId === u.id || manage ? a.note : null, running: a.fromAt <= now && a.toAt > now, canChange: manage || a.userId === u.id })) };
+    return { canManage: manage, timezone: (await this.svc.rules(t)).tz, people: (manage ? people : people.filter((p) => p.id === u.id)).map((p) => ({ id: p.id, name: p.name })), rows: rows.map((a) => ({ id: a.id, person: { id: a.userId, name: names.get(a.userId)!.name, photo: names.get(a.userId)!.photo }, kind: a.kind, label: ABSENCE_KINDS[a.kind as AbsenceKind], fromAt: a.fromAt, toAt: a.toAt, note: a.userId === u.id || manage ? a.note : null, running: a.fromAt <= now && a.toAt > now, canChange: manage || a.userId === u.id })) };
   }
   /** Everyone enters their own; whoever may manage the team also enters it for others. */
   @Post("absences")
   async addAbsence(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ userId: id.optional(), kind: z.enum(Object.keys(ABSENCE_KINDS) as [AbsenceKind]), fromDay: day.optional(), toDay: day.optional(), fromAt: z.coerce.date().optional(), toAt: z.coerce.date().optional(), note: z.string().trim().max(200).nullish() }), body), t = this.tid(u), r = await this.svc.rules(t); const who = b.userId ?? u.id;
+    const b = parse(z.object({ userId: id.optional(), kind: z.enum(Object.keys(ABSENCE_KINDS) as [AbsenceKind]), fromDay: day.optional(), toDay: day.optional(), fromAt: moment.optional(), toAt: moment.optional(), note: z.string().trim().max(200).nullish() }), body), t = this.tid(u), r = await this.svc.rules(t); const who = b.userId ?? u.id;
     if (who !== u.id) { this.svc.mayManage(u); await this.svc.one(u, who); }
     // Leave is entered in whole days of the organisation, everything else from one moment to another.
-    const span = b.fromDay ? this.svc.dayRange(b.fromDay, b.toDay ?? b.fromDay, r.tz) : b.fromAt && b.toAt ? { from: b.fromAt, to: b.toAt } : null; if (!span) throw new BadRequestException("Choose from when until when");
+    const span = b.fromDay ? this.svc.dayRange(b.fromDay, b.toDay ?? b.fromDay, r.tz) : b.fromAt && b.toAt ? { from: inZone(b.fromAt, r.tz), to: inZone(b.toAt, r.tz) } : null; if (!span) throw new BadRequestException("Choose from when until when");
     if (span.to <= span.from) throw new BadRequestException({ message: "The end is before the start", fields: [{ path: "toDay", message: "Before the start" }] }); if (+span.to - +span.from > 370 * 86400_000) throw new BadRequestException("Choose at most one year"); if (+span.from < +r.now - 60 * 86400_000) throw new BadRequestException("At most 60 days back");
     if ((await this.svc.absences(t, span, [who])).some((a) => a.kind === b.kind)) throw new BadRequestException("There is already an entry of this kind for this time");
     const a = await this.prisma.absence.create({ data: { tenantId: t, userId: who, kind: b.kind, fromAt: span.from, toAt: span.to, note: b.note || null, createdById: u.id } }); await this.audit.log(u, "work.absence_added", { entityType: "user", entityId: who, after: { kind: b.kind, fromAt: span.from, toAt: span.to } }); return { id: a.id };
