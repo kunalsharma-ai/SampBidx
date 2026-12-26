@@ -80,7 +80,7 @@ export class HubController {
       this.prisma.onboardingSubmission.groupBy({ by: ["status"], where: scope, _count: true }),
       this.prisma.onboardingSubmission.count({ where: { AND: [scope, { unread: true }] } }),
       this.prisma.onboardingSubmission.count({ where: { AND: [scope, pendingDocs] } }),
-      this.prisma.onboardingSubmission.count({ where: { AND: [scope, { followUpAt: { lte: endOf(now.toISOString().slice(0, 10)) }, status: { notIn: ["ADDED", "REJECTED"] } }] } }),
+      this.prisma.onboardingSubmission.count({ where: { AND: [scope, { followUpAt: { lte: endOf(now.toISOString().slice(0, 10)) }, status: { notIn: ["ADDED", "REJECTED", "DUPLICATE"] } }] } }),
       this.prisma.onboardingSubmission.findMany({ where: { AND: [scope, { OR: [{ receivedAt: { gte: start } }, { approvedAt: { gte: start } }, { addedAt: { gte: start } }] }] }, select: { receivedAt: true, approvedAt: true, addedAt: true } }),
       this.prisma.onboardingSubmission.findMany({ where: scope, select: { country: true, services: true } }),
       this.prisma.onboardingSubmission.findMany({ where: scope, select: card, orderBy: { receivedAt: "desc" }, take: 6 }),

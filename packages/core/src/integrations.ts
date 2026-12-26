@@ -18,7 +18,7 @@ export interface ProviderDef {
 
 export const PROVIDERS: ProviderDef[] = [
   {
-    key: "sampforce", name: "SAMPFORCE", feature: "sampforce",
+    key: "sampforce", name: "SampForce", feature: "sampforce",
     tagline: "CRM: requests, clients and company profiles flow in; clients, profiles, bids and documents flow back.",
     receives: ["Requests", "Clients", "Company profiles"],
     sends: ["Clients", "Company profiles", "Bid information", "Quotation documents"],
@@ -31,6 +31,8 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "pushProfile", method: "POST", path: "/api/v1/sampbidx/company-profiles", label: "Create or update a company profile" },
       { key: "pushBid", method: "POST", path: "/api/v1/sampbidx/bids", label: "Send bid information" },
       { key: "pushDocument", method: "POST", path: "/api/v1/sampbidx/documents", label: "Send a quotation document" },
+      // Asked for in the SampForce specification. Until SampForce offers it, the status goes out with the bid.
+      { key: "pushRfqStatus", method: "POST", path: "/api/v1/sampbidx/rfqs/{id}/status", label: "Tell the status of a request (asked for, not published yet)" },
     ],
     webhookEvents: [
       { event: "rfq.created", label: "New request" }, { event: "rfq.updated", label: "Request changed" },
@@ -38,12 +40,15 @@ export const PROVIDERS: ProviderDef[] = [
       { event: "sampforce.ping", label: "Test message from SampForce (answered, nothing stored)" },
     ],
     options: [
+      { key: "autoRfqs", label: "Turn requests into bids automatically", type: "boolean", default: true, help: "Off: new requests wait under Incoming requests until somebody transfers them." },
+      { key: "clientSync", label: "Synchronize clients", type: "boolean", default: true, help: "Off: clients and company profiles from SampForce are not read." },
+      { key: "sendBidStatus", label: "Tell SampForce the bid status", type: "boolean", default: true, help: "Received, under review, in progress, submitted, approved, won or lost. Never a price." },
       { key: "autoSync", label: "Automatic sync", type: "boolean", default: false, help: "Pull changes on a schedule in addition to real-time webhooks." },
       { key: "syncEveryMinutes", label: "Sync every (minutes)", type: "number", default: 30, help: "15 to 1440 minutes." },
     ],
   },
   {
-    key: "samptrek", name: "SAMPTREK", feature: "samptrek",
+    key: "samptrek", name: "SampTrek", feature: "samptrek",
     tagline: "Project execution: won bids become SAMPTREK projects; status, progress, payment and closure come back for visibility.",
     sends: ["Won bid and project data"],
     receives: ["Projects and their status", "Progress", "Payment status", "Closure"],
@@ -62,13 +67,14 @@ export const PROVIDERS: ProviderDef[] = [
       { event: "project.payment_updated", label: "Payment status updated" }, { event: "project.closed", label: "Project closed" },
     ],
     options: [
-      { key: "autoPushWonBids", label: "Send won bids automatically", type: "boolean", default: true, help: "When a bid is marked Won or Partially won it is sent to SAMPTREK." },
+      { key: "autoPushWonBids", label: "Send won bids automatically", type: "boolean", default: true, help: "When a bid is marked Won or Partially won it is sent to SampTrek." },
+      { key: "needsRelease", label: "Ask for a release before each transfer", type: "boolean", default: false, help: "On: a won bid waits until a Super Admin or an Admin releases it for SampTrek." },
       { key: "autoSync", label: "Automatic sync", type: "boolean", default: true, help: "Read changed projects on a schedule for the PM Dashboard, in addition to real-time webhooks." },
       { key: "syncEveryMinutes", label: "Sync every (minutes)", type: "number", default: 15, help: "5 to 1440 minutes." },
     ],
   },
   {
-    key: "sampconnect", name: "SAMPCONNECT", feature: "sampconnect",
+    key: "sampconnect", name: "SampConnect", feature: "sampconnect",
     tagline: "Communication: chat with the people of your organisation and about each bid and client, opened already signed in.",
     sends: ["Names and emails of your people", "Bid and client titles with a link back", "Team names and who is in them"],
     receives: ["Chat of the record", "New message notices, without the text"],

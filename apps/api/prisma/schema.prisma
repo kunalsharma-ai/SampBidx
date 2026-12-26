@@ -102,17 +102,17 @@ model Tenant {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  users          User[]
-  workspaces     Workspace[]
-  companies      Company[]
-  rfqs           Rfq[]
-  bids           Bid[]
-  bidDrafts      BidDraft[]
-  clientImports  ClientImport[]
+  users              User[]
+  workspaces         Workspace[]
+  companies          Company[]
+  rfqs               Rfq[]
+  bids               Bid[]
+  bidDrafts          BidDraft[]
+  clientImports      ClientImport[]
   /// When the Master Data lists were first filled
-  masterSeededAt DateTime?
+  masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int @default(0)
+  masterListsVersion Int            @default(0)
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -1022,6 +1022,15 @@ model IntegrationConnection {
   lastError        String?
   lastTestedAt     DateTime?
   lastSyncAt       DateTime?
+  /// Set while a synchronisation runs, so two never run at once and the screen can say so
+  syncingSince     DateTime?
+  lastFailureAt    DateTime?
+  /// HTTP status of the last failure. 401 means the credentials no longer work.
+  lastFailureCode  Int?
+  /// Set when a person ended the connection. Records that came through it stay.
+  disconnectedAt   DateTime?
+  /// { rfqMap, rfqRules, clientMap, clientRules, eventsOff }: how this organisation reads what the application sends
+  mapping          Json      @default("{}")
   updatedById      String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -1048,6 +1057,71 @@ model IntegrationLog {
   createdAt  DateTime  @default(now())
 
   @@index([tenantId, provider, createdAt])
+}
+
+/// A request from another application, before and after it becomes a bid. One row per request of the source, so nothing is created twice.
+model IncomingRfq {
+  id            String    @id @default(uuid())
+  tenantId      String
+  /// SAMPFORCE, or API:<key id>
+  source        String
+  externalId    String
+  /// The number people know there
+  externalRef   String?
+  title         String
+  clientName    String?
+  dueAt         DateTime?
+  /// The request as it was last received
+  payload       Json
+  /// WAITING (somebody decides), TRANSFERRED, FAILED, SKIPPED
+  state         String    @default("WAITING")
+  error         String?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  rfqId         String?
+  /// Bid fields as last received: what a person changed since is recognised by it
+  taken         Json      @default("{}")
+  /// [{ name, url, state: SAVED | WAITING | FAILED, attachmentId, error }]
+  files         Json      @default("[]")
+  filesAttempts Int       @default(0)
+  filesNextAt   DateTime?
+  /// The status there, for reference only
+  sourceStatus  String?
+  /// Last bid status told to the source
+  sentStatus    String?
+  sentAt        DateTime?
+  sendError     String?
+  sendAttempts  Int       @default(0)
+  sendNextAt    DateTime?
+  receivedAt    DateTime  @default(now())
+  transferredAt DateTime?
+  transferredBy String?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, source, externalId])
+  @@index([tenantId, state, receivedAt])
+  @@index([rfqId])
+}
+
+/// A key another application uses to send records here. Only its hash is stored.
+model IntegrationApiKey {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String
+  keyHash     String    @unique
+  /// First characters, to recognise the key
+  prefix      String
+  /// clients, vendors, rfqs
+  scopes      String[]
+  enabled     Boolean   @default(true)
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  callCount   Int       @default(0)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@index([tenantId])
 }
 
 /// Whether a SampBidX user has an account in a connected application (SAMPCONNECT). Filled by the user sync and by opening a chat.
@@ -1083,8 +1157,15 @@ model ProjectTracking {
   bidId              String?
   externalId         String?
   name               String
-  /// PENDING_PUSH, PUSHED, PUSH_FAILED
+  /// PENDING_PUSH, PUSHING, PUSHED, PUSH_FAILED
   pushStatus         String    @default("PENDING_PUSH")
+  pushingSince       DateTime?
+  pushAttempts       Int       @default(0)
+  pushNextAt         DateTime?
+  pushError          String?
+  /// Who released the project for SampTrek. Null with releasedAt set: released by the organisation's automatic rule.
+  releasedById       String?
+  releasedAt         DateTime?
   /// What SampBidX sent (start date, expected completion, location, description, owner)
   sentData           Json      @default("{}")
   pushedAt           DateTime?
@@ -1243,8 +1324,14 @@ model OnboardingIntegration {
   autoMap         Boolean   @default(true)
   /// [{ path, label, count, lastSeenAt }]
   seenPaths       Json      @default("[]")
+  /// { profileField: { required, default, dates, phoneCountry, values } }
+  fieldRules      Json      @default("{}")
   /// { uploadField: category }
   docMap          Json      @default("{}")
+  /// Address part for forms that send straight from the visitor's browser. Null when that is off.
+  browserToken    String?   @unique
+  /// Websites the form may be sent from
+  browserOrigins  String[]  @default([])
   seenFileFields  String[]
   lastSuccessAt   DateTime?
   lastFailureAt   DateTime?

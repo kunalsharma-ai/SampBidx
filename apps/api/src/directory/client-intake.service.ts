@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { Company, Prisma } from "@prisma/client";
-import { countryOf, identityKeys, MATCH_REASON, mergeFromSource, sameContact, type CompanyIdentity, type ContactInput, type MatchReason } from "@sampbidx/core";
+import { countryOf, identityKeys, MATCH_REASON, mergeFromSource, sameContact, type CompanyIdentity, type ContactInput, type Answer, type MatchReason } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { lockCompanies, nextCompanyCode } from "./companies.service";
 
@@ -47,7 +47,7 @@ function sampforceContacts(i: Item): ContactInput[] {
   const list = Array.isArray(i.contacts) ? (i.contacts as Item[]).filter((c) => c && typeof c === "object").slice(0, 100).flatMap(one) : [];
   return [...list, ...one({ name: i.contact_person, email: i.email, phone: i.phone, designation: i.designation, department: i.department })].filter((c, n, all) => all.findIndex((x) => sameContact(x, c)) === n);
 }
-interface FromSampforce { values?: Record<string, unknown>; people?: string[]; archived?: boolean; owner?: { name: string | null; email: string | null } | null }
+interface FromSampforce { values?: Record<string, unknown>; people?: string[]; archived?: boolean; owner?: { name: string | null; email: string | null } | null; /** Fields without a place on a client, as sent */ extra?: Answer[] }
 const LABELS: Record<string, string> = { name: "Company name", website: "Website", industry: "Industry", country: "Country", state: "State or province", city: "City", timeZone: "Time zone", clientCategory: "Business category", entityType: "Company type", companySize: "Company size", registeredAddress: "Registered address", billingAddress: "Billing address", registrationNo: "Registration number", taxId: "Tax ID", currency: "Currency", paymentTerms: "Payment terms" };
 /** What SampForce holds about this company where it differs from SampBidX, for the client page. */
 export function sampforceView(c: object, sourceData: unknown) {
@@ -55,7 +55,7 @@ export function sampforceView(c: object, sourceData: unknown) {
   if (!s) return null;
   const now = c as Record<string, unknown>;
   const differs = Object.entries(s.values ?? {}).filter(([k, v]) => LABELS[k] && v && String(now[k] ?? "").trim().toLowerCase() !== String(v).trim().toLowerCase());
-  return { archived: !!s.archived, owner: s.owner ?? null, differences: differs.map(([field, value]) => ({ field, label: LABELS[field], value: String(value) })) };
+  return { archived: !!s.archived, owner: s.owner ?? null, extra: (s.extra ?? []).map((a) => ({ label: a.label, value: Array.isArray(a.value) ? a.value.join(", ") : a.value })), differences: differs.map(([field, value]) => ({ field, label: LABELS[field], value: String(value) })) };
 }
 
 export type SampforceResult = "created" | "updated" | "unchanged" | "duplicates" | "conflicts";
@@ -81,7 +81,7 @@ export class ClientIntakeService {
    * One client or company profile from SampForce. Found by its SampForce id, then by website, tax ID, registration number or name.
    * Empty fields are filled, values SampForce sent earlier are updated, values people wrote here stay. Nothing is ever emptied.
    */
-  async fromSampforce(tenantId: string, actorId: string | null, item: Item, isProfile: boolean, index?: CompanyIndex): Promise<{ result: SampforceResult; companyId: string }> {
+  async fromSampforce(tenantId: string, actorId: string | null, item: Item, isProfile: boolean, index?: CompanyIndex, extra?: Answer[]): Promise<{ result: SampforceResult; companyId: string }> {
     const externalId = text(item.id), values = sampforceValues(item), name = values.name;
     if (!externalId || !name) throw new Error("Record needs id and name");
     const idx = index ?? (await this.index(tenantId));
@@ -111,7 +111,7 @@ export class ClientIntakeService {
       const personKey = (c: ContactInput) => (c.email ?? c.name).toLowerCase();
       if (!old) {
         const code = await nextCompanyCode(tx, tenantId, "CLIENT"), given = Object.fromEntries(Object.entries(values).filter(([, v]) => v));
-        const sampforce: FromSampforce = { values: given, people: people.map(personKey), archived: item.archived === true, ...(owner ? { owner } : {}) };
+        const sampforce: FromSampforce = { values: given, people: people.map(personKey), archived: item.archived === true, ...(owner ? { owner } : {}), ...(extra?.length ? { extra } : {}) };
         const made = await tx.company.create({ data: { ...given, name, tenantId, code, type: "CLIENT", profile: profile as object, customFields: { gstin: null, pan: null, ...custom }, sources: ["SAMPFORCE"], sourceData: { sampforce } as object, externalSource: "SAMPFORCE", externalId, createdById: actorId, contacts: { create: people.map((c, n) => ({ ...c, tenantId, isPrimary: !n, defaultTo: !n })) } } });
         idx.put(made);
         return { result: "created", companyId: made.id };
@@ -121,7 +121,7 @@ export class ClientIntakeService {
       const known = await tx.contact.findMany({ where: { companyId: old.id }, select: { name: true, email: true } });
       // Somebody SampForce sent before and a person removed here stays removed.
       const fresh = people.filter((c) => !(last.people ?? []).includes(personKey(c)) && !known.some((k) => sameContact(k, c)));
-      const sampforce: FromSampforce = { ...last, values: m.values, people: [...new Set([...(last.people ?? []), ...people.map(personKey)])], ...(item.archived !== undefined ? { archived: item.archived === true } : {}), ...(owner ? { owner } : {}) };
+      const sampforce: FromSampforce = { ...last, values: m.values, people: [...new Set([...(last.people ?? []), ...people.map(personKey)])], ...(item.archived !== undefined ? { archived: item.archived === true } : {}), ...(owner ? { owner } : {}), ...(extra && (extra.length || last.extra) ? { extra } : {}) };
       const oldCustom = old.customFields as Item, oldProfile = old.profile as Item;
       const next = {
         ...m.set, ...(old.type === "VENDOR" ? { type: "BOTH" as const } : {}), ...(old.externalId === externalId ? {} : { externalSource: "SAMPFORCE", externalId }), ...(old.sources.includes("SAMPFORCE") ? {} : { sources: [...old.sources, "SAMPFORCE"] }),
