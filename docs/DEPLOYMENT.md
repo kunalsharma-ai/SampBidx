@@ -73,6 +73,22 @@ Records stay. Lost are access for single people and role changes made since the 
 
 The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
 
+## Upgrading to the dashboards
+
+`pnpm db:migrate`, then start the new API and web together. The migration `20261226120000_dashboards_tat` adds columns, tables and indexes, lets a project exist without a bid, and keeps every record. To return to the previous version, read and run `apps/api/prisma/rollback/20261226120000_dashboards_tat.sql` after a backup. Existing bids get no turnaround time by themselves. See [DASHBOARDS.md](DASHBOARDS.md).
+
+## Upgrading to the Revenue & Performance Hub
+
+`pnpm db:migrate`, then start the new API and web together. The migration `20261227200000_performance_hub` adds tables, columns and rights and keeps every record. To return to the previous version, read and run `apps/api/prisma/rollback/20261227200000_performance_hub.sql` after a backup; it removes the directory, revenue entries, statements, targets and rankings.
+
+Afterwards:
+
+1. Fill the Relationship Owner Directory: **Revenue & Performance Hub > Relationship Owner Directory > Add several**. Or set `RELATIONSHIP_OWNERS="organisation-address=First Person;Second Person"` before the start: the names are added once, only while the directory is empty.
+2. Link each name with the person's account, so that they see their own figures.
+3. Give existing bids an owner under **Business ownership > Bids without an owner**. Nothing is guessed.
+
+See [PERFORMANCE-HUB.md](PERFORMANCE-HUB.md).
+
 ## Sign-in addresses
 
 - Super Admins, Admins and Members share `/login` and one application (`/app`). The menu shows what each person may use.

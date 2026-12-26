@@ -1,12 +1,15 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Communication } from "./mail/Chain";
+import { Who } from "@/components/ui/Avatar";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, ChevronDown, FileStack, Lock, Mail, MessagesSquare, Plus, Search, Send, Trash2, UserCheck, Users } from "lucide-react";
-import { useOpenContextChat } from "@/components/features/Chat";
+import { openConnect, useConnect } from "@/lib/connect";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, canTransition, countryByCode, formatLineLabel, formatOf, formatPeople, formatQuantity, isPassed, priceKey, specParts, type BidStatus, type QuoteResult } from "@sampbidx/core";
@@ -18,6 +21,8 @@ import { PricingPanel } from "./bids/Pricing";
 import { NextStep, type Bar } from "./bids/Steps";
 import { TargetGroups, useGroups } from "./bids/TargetGroups";
 import { useCardPrices, type OwnPrices, type Spec } from "./bids/SpecTable";
+import { TatPanel } from "./desk/TatPanel";
+import { BidSource } from "./integrations/Requests";
 import { AssignDialog, Discussion, RequestDetails, RequestReview, Reviews, Team, Trail, type RequestRow, type RequestSpace } from "./ops/RfqDetail";
 import { BidPortalPanel, ChangeOrdersPanel } from "./Portal";
 import { ClientNegotiation, NewRequestModal } from "./Procurement";
@@ -26,9 +31,12 @@ import { DocumentsPanel, SmartMailer } from "./Mailer";
 import { BidRemarks } from "./FollowUps";
 import { InsightsPanel, OutcomeCard, OutcomeModal } from "./Outcome";
 import type { AwardLine } from "@sampbidx/core";
-import { Countdown, LockBanner, One, PriorityBadge, ReasonModal, useAct, useLock, usePopover, useQuery } from "./ops/bits";
+import { Countdown, LockBanner, PriorityBadge, ReasonModal, useAct, useLock, usePopover, useQuery } from "./ops/bits";
 import { CostingPanel, QuoteDetailsPanel, SubmissionPanel, VendorPanel } from "./ops/Commercial";
 import { FollowUpTasks } from "./ops/Work";
+import { ArchivedBanner, RecordActions } from "./records";
+import { ClassBadge } from "./partners/look";
+import { CompanyMark, CompanyName } from "@/components/features/logos/Mark";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 export type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -36,10 +44,10 @@ export type Line = { id?: string; label: string; component?: string; country?: s
 export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
 export type Result = QuoteResult & { hidden?: boolean; message?: string };
 export type ChargeDefaults = { country: string | null; countryName: string | null; taxes: { label: string; rate: string }[]; pmf: { amount: string; per: "project" | "country" } | null; setupFee: { label: string; amount: string; taxable?: boolean } | null; advance: { type: string; value: string } | null; missingRates: string[] };
-export type Bid = BidRow & {
+export type Bid = BidRow & { archivedAt: string | null;
   /** This person may confirm their own quotation without a second one. */
   approvesOwn: boolean;
-  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
+  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; ownerId?: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
   approvals: { id: string; status: string; level: string; reason: string | null; requestedById: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
@@ -54,18 +62,18 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
   const { data, isLoading } = useApi<BidRow[]>(`/bids?${new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}), ...(mine ? { mine: "true" } : {}) })}`);
   return (
     <div>
-      <PageHeader title={title} subtitle="Every bid in your scope with its stage, value and deadline." actions={canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>} />
-      {canUse(me, "bids", "edit") && <BidDrafts base={base} />}
+      <PageHeader title={title} subtitle="Every bid in your scope with its stage, value and deadline." actions={canDo(me, "bids", "create") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>} />
+      {canDo(me, "bids", "create") && <BidDrafts base={base} />}
       <div className="mb-4 flex flex-wrap items-center gap-3"><Tabs value={view} onChange={setView} tabs={[{ key: "open", label: "In progress" }, { key: "sent", label: "With client" }, { key: "closed", label: "Closed" }, { key: "all", label: "All" }]} />
         <div className="card ml-auto flex min-w-60 items-center gap-2 px-3 py-1.5"><Search className="size-4 muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bids" className="flex-1 bg-transparent text-sm outline-none" aria-label="Search bids" /></div></div>
-      {isLoading && !data ? <Skeleton className="h-72" /> : !data?.length ? <div className="card"><Empty icon={<FileStack className="size-7" />} title="No bids here" text="Start a new bid, or paste a client's e-mail to fill it in." action={canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button>New bid</Button></Link>} /></div> : (
+      {isLoading && !data ? <Skeleton className="h-72" /> : !data?.length ? <div className="card"><Empty icon={<FileStack className="size-7" />} title="No bids here" text="Start a new bid, or paste a client's e-mail to fill it in." action={canDo(me, "bids", "create") && <Link href={`${base}/bids/new`}><Button>New bid</Button></Link>} /></div> : (
         <div className="card overflow-x-auto">
           <table className="tbl text-sm"><thead><tr><th>Bid</th><th>Client</th><th>Category</th><th>Countries</th><th>Value</th><th>Owner</th><th>Stage</th></tr></thead>
             <tbody>{data.map((b) => (
               <tr key={b.id} className="cursor-pointer" onClick={() => (window.location.href = `${base}/bids/${b.id}`)}>
                 <td><Link href={`${base}/bids/${b.id}`} className="font-semibold hover:text-(--accent)">{b.title}</Link><div className="text-xs muted"><span className="font-mono">{b.ref}</span>{b.revision > 0 ? ` · rev ${b.revision}` : ""} · updated {timeAgo(b.updatedAt)}</div></td>
-                <td>{b.client.name}</td><td className="text-xs">{BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES]?.split(" ")[0]}</td><td>{b.countryCount}</td>
-                <td className="font-semibold tabular-nums">{b.quotedValue ? fmtMoney(b.quotedValue, b.currency) : <span className="muted">—</span>}</td><td className="text-xs">{b.owner}</td><td><StatusBadge status={b.status} label={BID_STATUS_LABELS[b.status as BidStatus]} /></td>
+                <td><CompanyName id={b.client.id} name={b.client.name} /><span className="mt-1 block empty:hidden"><ClassBadge side="clients" id={b.client.id} size="sm" quiet /></span></td><td className="text-xs">{BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES]?.split(" ")[0]}</td><td>{b.countryCount}</td>
+                <td className="font-semibold tabular-nums">{b.quotedValue ? fmtMoney(b.quotedValue, b.currency) : <span className="muted">—</span>}</td><td className="text-xs"><Who name={b.owner} size={22} /></td><td><StatusBadge status={b.status} label={BID_STATUS_LABELS[b.status as BidStatus]} /></td>
               </tr>
             ))}</tbody>
           </table>
@@ -75,7 +83,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
   );
 }
 
-type BidTab = "details" | "review" | "discussion" | "reviews" | "team" | "countries" | "feasibility" | "pricing" | "quotation" | "costing" | "submission" | "followups" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights";
+type BidTab = "details" | "review" | "discussion" | "reviews" | "team" | "countries" | "feasibility" | "pricing" | "quotation" | "costing" | "submission" | "followups" | "emails" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights";
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate } = useApi<Bid>(`/bids/${id}`);
@@ -84,42 +92,42 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const rfq = bid?.rfqId && canUse(me, "rfqs") ? bid.rfqId : null;
   const { data: r, mutate: againR } = useApi<RequestRow>(rfq ? `/rfqs/${rfq}` : null, { refreshInterval: 60_000 });
   const { data: w, mutate: againW } = useApi<RequestSpace>(rfq ? `/ops/rfqs/${rfq}/workspace` : null, { refreshInterval: 60_000 });
-  const { act, busy } = useAct(); const [assign, setAssign] = useState(false);
+  const router = useRouter(); const { act, busy } = useAct(); const [assign, setAssign] = useState(false);
   const tab = (q.tab === "overview" ? "details" : q.tab ?? (bid && !rfq ? "countries" : "details")) as BidTab;
   const setTab = (t: BidTab) => set({ tab: t }, true);
   const [escalate, setEscalate] = useState(false);
-  const own = !!bid?.canChange && canUse(me, "bids", "edit");
+  const own = !!bid?.canChange && !bid.archivedAt && canDo(me, "bids", "edit");
   const lock = useLock("bids", id, own);
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const toast = useToast();
-  const openChat = useOpenContextChat(base);
+  const { on: chatOn } = useConnect();
   if (!bid) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const blocked = lock.other;
   const canEdit = own && !blocked;
   const pending = bid.approvals.find((a) => a.status === "PENDING");
   const decides = pending && (pending.level !== "SUPER" || me?.level === "super");
-  const next = BID_STATUSES.filter((s) => canTransition(bid.status as BidStatus, s) && !["approved", "approval_pending"].includes(s));
+  const next = bid.archivedAt ? [] : BID_STATUSES.filter((s) => canTransition(bid.status as BidStatus, s) && !["approved", "approval_pending"].includes(s));
   const seeSelling = canUse(me, "view_selling");
   const reload = async () => { await Promise.all([mutate(), againR(), againW()]); };
-  const running = !["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status);
+  const running = !bid.archivedAt && !["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status);
   const questions = w?.notes.filter((n) => n.kind === "CLARIFICATION" && !n.resolvedAt).length ?? 0;
   const main: { key: BidTab; label: React.ReactNode }[] = [...(rfq ? [{ key: "details" as const, label: "Details" }] : []), { key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Quotation" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(rfq ? [{ key: "discussion" as const, label: <>Discussion{questions > 0 && <Badge tone="warn" className="ms-1.5">{questions}</Badge>}</> }] : [])];
   const more: { key: BidTab; label: string }[] = [
     ...(rfq ? [{ key: "review" as const, label: "Requirement review" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(canUse(me, "costing") ? [{ key: "costing" as const, label: "Costing" }] : []),
     ...(w?.rights.vendors || canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendors" }] : []), ...(canUse(me, "follow_up_tasks") ? [{ key: "followups" as const, label: "Follow-ups" }] : []), ...(rfq ? [{ key: "reviews" as const, label: "Internal reviews" }, { key: "team" as const, label: "Team" }] : []),
     ...(seeSelling ? [{ key: "negotiation" as const, label: "Client negotiation" }] : []), ...(seeSelling && canUse(me, "client_portal") ? [{ key: "portal" as const, label: "Client portal" }] : []), ...(seeSelling && canUse(me, "change_orders") && ["won", "partially_won", "converted_to_project"].includes(bid.status) ? [{ key: "changes" as const, label: "Change orders" }] : []),
-    { key: "remarks", label: "Remarks and e-mail follow-ups" }, { key: "insights", label: "Estimates" }, { key: "history", label: "History and approvals" },
+    { key: "emails", label: "E-mails" }, { key: "remarks", label: "Remarks and e-mail follow-ups" }, { key: "insights", label: "Estimates" }, { key: "history", label: "History and approvals" },
   ];
   const industry = (bid.masterSpec as { industryConfig?: { values?: Record<string, unknown> } }).industryConfig?.values;
   return (
     <div onInputCapture={lock.onInputCapture}>
       <Link href={`${base}/bids`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Bids</Link>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} />{r && r.priority !== "NORMAL" && <PriorityBadge p={r.priority} />}</span>}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-2"><CompanyMark id={bid.client.id} name={bid.client.name} className="size-10 text-sm" /><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} />{r && r.priority !== "NORMAL" && <PriorityBadge p={r.priority} />}<ClassBadge side="clients" id={bid.client.id} size="sm" quiet /></span>}
         subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>
-          {canUse(me, "workspace_chat", "edit") && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} onClick={() => openChat("BID", id)}>Discuss</Button>}
+          {chatOn && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
           <SampConnectButton type="bid" id={id} />
           {w?.rights.claim && running && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${rfq}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
           {w?.rights.assign && running && r?.assigneeId && r.assigneeId !== me?.id && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${rfq}`), "Reminder sent")}>Remind</Button>}
@@ -129,10 +137,12 @@ export function BidView({ base, id }: { base: string; id: string }) {
           {bid.status === "approval_pending" && decides && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
           {pending && pending.level !== "SUPER" && me?.level === "admin" && canUse(me, "approvals", "edit") && <Button variant="ghost" onClick={() => setEscalate(true)}>Escalate</Button>}
           {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
+          {bid.rfqId && !bid.archivedAt && bid.canChange && <RecordActions kind="bid" id={bid.rfqId} archived={false} onDone={() => router.push(`${base}/bids`)} />}
         </>} />
+      {bid.archivedAt && bid.rfqId && <ArchivedBanner kind="bid" id={bid.rfqId} onDone={reload} onGone={() => router.push(`${base}/bids`)} />}
       <EmailQuoteModal open={emailing} onClose={() => setEmailing(false)} bid={bid} onSent={mutate} />
-      {!["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status) && <LockBanner lock={lock} canEdit={own} canOverride={canUse(me, "rfq_override", "full")} />}
-      {!bid.canChange && canUse(me, "bids", "edit") && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">You can read this bid. Only its owner, people added to it and Admins can change it.</div>}
+      {!["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status) && <LockBanner lock={lock} canEdit={own} canOverride={canDo(me, "rfq_override", "manage")} />}
+      {!bid.canChange && !bid.archivedAt && canDo(me, "bids", "edit") && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">You can read this bid. Only its owner, people added to it and Admins can change it.</div>}
       {pending?.level === "SUPER" && me?.level !== "super" && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">This quotation waits for a Super Admin. {pending.reason}</div>}
       {w?.duplicateOf && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-(--warn) px-4 py-2.5 text-sm"><AlertTriangle className="size-4 text-(--warn)" /><span>This may be a duplicate of</span> <Link href={`${base}/rfqs/${w.duplicateOf.id}`} className="font-semibold text-(--accent)">{w.duplicateOf.ref} <span data-no-translate>{w.duplicateOf.title}</span></Link></div>}
       {r?.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}
@@ -145,11 +155,12 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
+      {rfq && !bid.archivedAt && canUse(me, "tat") && <TatPanel id={rfq} base={base} />}
       <div className="mb-4 flex flex-wrap items-center gap-2"><Tabs value={tab} onChange={setTab} tabs={main} /><MoreTabs items={more} value={tab} onChange={setTab} /></div>
       <OutcomeCard status={bid.status} currency={bid.currency} outcome={bid.outcome} reason={bid.outcomeReason} lines={bid.awardLines} />
       {tab === "insights" && <InsightsPanel bidId={id} currency={bid.currency} />}
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
-      {tab === "details" && (r && w ? <><RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && !blocked && running} reload={reload} />
+      {tab === "details" && (r && w ? <><div className="mb-4 empty:hidden"><BidSource rfqId={r.id} /></div><RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && !blocked && running} reload={reload} />
         {industry && Object.keys(industry).length > 0 && <div className="card mt-5 p-5"><h3 className="mb-2 font-bold">Industry fields</h3><p className="mb-3 text-xs muted">Saved earlier on this bid. They stay readable here.</p><dl className="grid gap-2 text-sm sm:grid-cols-3">{Object.entries(industry).map(([k, v]) => <div key={k}><dt className="text-xs muted" data-no-translate>{k.replace(/_/g, " ")}</dt><dd className="font-semibold" data-no-translate>{String(v)}</dd></div>)}</dl></div>}</> : <Skeleton className="h-96" />)}
       {tab === "review" && r && w && <RequestReview r={r} edit={w.rights.edit && !blocked && running} reload={reload} />}
       {tab === "discussion" && r && w && <Discussion id={r.id} w={w} reload={reload} assigneeId={r.assigneeId} />}
@@ -162,9 +173,10 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {tab === "costing" && <CostingPanel bidId={id} currency={bid.currency} blocked={blocked} onSaved={() => void mutate()} />}
       {tab === "submission" && <SubmissionPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} />}
       {tab === "followups" && <FollowUpTasks base={base} bidId={id} rfqId={bid.rfqId ?? undefined} embedded />}
+      {tab === "emails" && <Communication bidId={id} />}
       {tab === "quotation" && <><QuotationPanel id={id} /><div className="mt-5"><QuoteDetailsPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} /></div>{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} client={bid.client} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
       {tab === "vendors" && w?.rights.vendors && rfq && <div className="mb-5"><VendorPanel rfqId={rfq} canEdit={w.rights.editVendors && !blocked} onChange={() => void reload()} /></div>}
-      {tab === "vendors" && canUse(me, "procurement") && <BidVendorRequests base={base} bidId={id} canCreate={canUse(me, "procurement", "edit")} />}
+      {tab === "vendors" && canUse(me, "procurement") && <BidVendorRequests base={base} bidId={id} canCreate={canDo(me, "procurement", "edit")} />}
       {tab === "negotiation" && <ClientNegotiation bidId={id} editable={canEdit} />}
       {tab === "remarks" && <BidRemarks bidId={id} bidStatus={bid.status} canEdit={canEdit} base={base} />}
       {tab === "history" && (
@@ -178,7 +190,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {statusTo && ["won", "partially_won", "lost"].includes(statusTo) && <OutcomeModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
       {statusTo && !["won", "partially_won", "lost"].includes(statusTo) && <StatusModal bid={bid} to={statusTo} onClose={() => setStatusTo(null)} onDone={() => { setStatusTo(null); mutate(); }} />}
       {escalate && <ReasonModal title={`Escalate ${bid.ref} to a Super Admin`} confirm="Escalate" onClose={() => setEscalate(false)} onSave={async (comment) => { await post(`/ops/bids/${id}/escalate`, { comment }); setEscalate(false); await mutate(); }} />}
-      {approve && <ApproveModal bid={bid} canApprove={canUse(me, "approvals", "full")} onClose={() => setApprove(false)} onDone={() => { setApprove(false); mutate(); }} />}
+      {approve && <ApproveModal bid={bid} canApprove={canDo(me, "approvals", "approve")} onClose={() => setApprove(false)} onDone={() => { setApprove(false); mutate(); }} />}
     </div>
   );
 }
@@ -225,7 +237,7 @@ function ApproveModal({ bid, canApprove, onClose, onDone }: { bid: Bid; canAppro
         {warnings.length > 0 && <div className="space-y-1.5">{warnings.map((w, i) => <div key={i} className={cx("flex items-start gap-2 rounded-lg px-3 py-2", w.requiresApproval ? "bg-[color-mix(in_oklab,var(--bad)_10%,transparent)]" : "bg-(--surface-2)")}><AlertTriangle className={cx("mt-0.5 size-4 shrink-0", w.requiresApproval ? "text-(--bad)" : "text-(--warn)")} />{w.message}</div>)}</div>}
         {exceptions.length > 0 && canApprove && <label className="flex items-center gap-2"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />I have reviewed these exceptions and approve them</label>}
         {!canApprove && <p className="muted">You can return or reject this quotation. Approving needs full approval access.</p>}
-        <Field label="Comment" hint="Required to return or reject"><Textarea className="min-h-16" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+        <Field required label="Comment" hint="Required to return or reject"><Textarea className="min-h-16" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
       </div>
     </Modal>
   );

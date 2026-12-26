@@ -1,0 +1,28 @@
+/* Employee Work Status: royal blue to navy with electric blue, violet and cyan. Bidding, costing, follow-ups and productivity each have their own form. */
+.wk { --d1: #1d4ed8; --d2: #7c3aed; --wk-bid: #1d4ed8; --wk-cost: #7c3aed; --wk-fu: #0891b2; --wk-done: #0f766e; }
+.mode-dark .wk { --d1: #7ea6ff; --d2: #b79bff; --wk-bid: #7ea6ff; --wk-cost: #b79bff; --wk-fu: #45d3ec; --wk-done: #3ddba4; }
+.wk-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: radial-gradient(52% 130% at 96% 0%, rgba(124, 58, 237, 0.75), transparent 64%), radial-gradient(46% 120% at 58% 118%, rgba(6, 182, 212, 0.55), transparent 66%), linear-gradient(112deg, #071a4d 0%, #10349c 48%, #1d4ed8 100%); }
+.wk-hero.slim { border-radius: 24px; }
+.wk-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px); background-size: 34px 34px; mask-image: linear-gradient(100deg, transparent 35%, #000); -webkit-mask-image: linear-gradient(100deg, transparent 35%, #000); }
+.wk-glass { background: rgba(6, 20, 66, 0.42); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 18px; }
+button.wk-glass { transition: background 0.2s, border-color 0.2s, transform 0.2s; }
+button.wk-glass:hover { background: rgba(6, 20, 66, 0.62); border-color: rgba(125, 211, 252, 0.8); transform: translateY(-2px); }
+button.wk-glass[aria-pressed="true"] { background: #fff; color: #0b2a80; border-color: #fff; }
+@keyframes wk-ping { 0% { transform: scale(1); opacity: 0.6; } 70%, 100% { transform: scale(2.3); opacity: 0; } }
+.wk-ping { animation: wk-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.wk-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 22px; background: var(--surface-solid); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.25s; }
+.wk-card:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--tone) 50%, var(--border)); box-shadow: 0 24px 44px -28px color-mix(in oklab, var(--tone) 80%, transparent); }
+.wk-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 84px; background: linear-gradient(120deg, color-mix(in oklab, var(--tone) 20%, transparent), color-mix(in oklab, var(--d2) 10%, transparent) 60%, transparent); mask-image: linear-gradient(#000, transparent); -webkit-mask-image: linear-gradient(#000, transparent); pointer-events: none; }
+/* Bidding: a road the bids travel along */
+.wk-road { background: linear-gradient(135deg, color-mix(in oklab, var(--wk-bid) 9%, var(--surface-solid)), var(--surface-solid) 55%); }
+/* Costing: a sheet with ruled lines */
+.wk-sheet { background-color: var(--surface-solid); }
+.wk-sheet .wk-rule + .wk-rule { border-top: 1px solid color-mix(in oklab, var(--wk-cost) 15%, transparent); }
+/* Follow-ups: messages */
+.wk-mail { background: linear-gradient(200deg, color-mix(in oklab, var(--wk-fu) 11%, var(--surface-solid)), var(--surface-solid) 60%); }
+.wk-line::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 19px; width: 2px; background: linear-gradient(var(--d1), var(--d2), var(--wk-fu)); opacity: 0.3; }
+.wk-tbl th:first-child, .wk-tbl td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface-solid); }
+.wk-tbl td { white-space: nowrap; }
+.wk-tbl th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+@media (prefers-reduced-motion: reduce) { .wk-ping { animation: none; } .wk-card, button.wk-glass { transition: none; } .wk-card:hover, button.wk-glass:hover { transform: none; } }
+@media print { .wk-hero { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

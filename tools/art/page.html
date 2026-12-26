@@ -1,0 +1,2 @@
+<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">import{shoot}from"./kit.js";import{heroes,props}from"./scenes.js";window.draw=(kind,name,over)=>{const[b,o]=(kind==="hero"?heroes:props)[name];return shoot(b,{...o,...over})};window.names={hero:Object.keys(heroes),prop:Object.keys(props)};</script>

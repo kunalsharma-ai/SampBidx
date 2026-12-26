@@ -1,28 +1,26 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
-import { Download, FileUp, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Download, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { bandLabel, countryByCode, listColumns, marketOf, parseBand, priceSegment, SCOPE_LABEL, segmentFeasibility, segmentId, type Band, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast, DropZone } from "@/components/ui";
 import { post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtMoney, timeAgo } from "@/lib/format";
+import { canDo, useApi, useMe } from "@/lib/hooks";
+import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
 import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
-import { CURRENCIES } from "../bids/ClientPick";
 
 type Kind = "CLIENT" | "VENDOR";
 export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string };
 type CardLike = { id: string; kind: Kind; currency: string; status: string; segments: RateSegment[]; markets: RateMarket[]; canEdit: boolean };
-const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString("en-US")}` : `${f[0].toLocaleString("en-US")} to ${f[1].toLocaleString("en-US")}`);
+const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString(numLocale())}` : `${f[0].toLocaleString(numLocale())} to ${f[1].toLocaleString(numLocale())}`);
 const readFile = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 
 export function FileReaderBox({ kind, target, service, onRead }: { kind: Kind; service?: string; target?: { panel: string; name: string }; onRead: (p: Parsed) => void }) {
-  const ref = useRef<HTMLInputElement>(null); const { act, busy } = useAct(); const [name, setName] = useState("");
+  const { act, busy } = useAct(); const [name, setName] = useState("");
   return (
-    <div className="rounded-xl border border-dashed p-5 text-center"><input ref={ref} hidden type="file" accept=".html,.htm,.docx,.xlsx,.csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void act("read", async () => { onRead(await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), name: f.name, dataBase64: await readFile(f), ...(target ? { target } : {}) })); setName(f.name); }); }} />
-      <Button variant="soft" loading={!!busy} icon={<FileUp className="size-4" />} onClick={() => ref.current?.click()}>{name ? "Choose another file" : "Choose a file"}</Button>
-      <p className="mt-2 text-xs muted">{name ? <span data-no-translate>{name}</span> : "HTML, Word (.docx), Excel (.xlsx) or CSV"}</p></div>
+    <DropZone small label="Rate card file" accept=".html,.htm,.docx,.xlsx,.csv" busy={!!busy} title={name ? "Choose another file" : "Drop the rate card here, or click to choose"} text={name || "HTML, Word (.docx), Excel (.xlsx) or CSV"} onFiles={([f]) => act("read", async () => { onRead(await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), name: f.name, dataBase64: await readFile(f), ...(target ? { target } : {}) })); setName(f.name); })} />
   );
 }
 export function Summary({ p }: { p: Parsed }) {
@@ -37,7 +35,7 @@ export function Summary({ p }: { p: Parsed }) {
 
 /** A whole segment-wise card from one file, as a new draft. */
 export function UploadCardModal({ kind, base, service: first = null, onClose }: { kind: Kind; base: string; service?: Service | null; onClose: () => void }) {
-  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canUse(me, "rate_cards", "full");
+  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canDo(me, "rate_cards", "approve");
   const services = useServiceList(); const [key, setKey] = useState(first?.key ?? ""); const service = services.find((x) => x.key === key) ?? (first?.key === key ? first : null);
   const [f, setF] = useState({ name: "", scope: kind === "CLIENT" ? "MASTER" : "INDIVIDUAL", companyId: "", currency: "USD", validFrom: "", validTo: "" });
   const { data: companies } = useApi<{ id: string; name: string; code: string }[]>(`/companies?kind=${kind === "VENDOR" ? "vendors" : "clients"}`); const one = f.scope === "INDIVIDUAL";
@@ -61,7 +59,7 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
         {p && <><Summary p={p} />{!!p.lines?.length && <ListPreview service={key} lines={p.lines} />}<div className="grid gap-4 sm:grid-cols-2"><Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           {kind === "CLIENT" ? <Field label="Who gets these prices"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["MASTER", "INDIVIDUAL", "SHARED", "GROUP"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field> : null}
           {one && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><One label={kind === "VENDOR" ? "Vendor" : "Client"} options={(companies ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.code }))} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
-          <Field label="Currency"><One label="Currency" clearable={false} options={opts(CURRENCIES)} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div></>}
+          <Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div></>}
       </div>
     </Modal>
   );

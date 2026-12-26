@@ -8,12 +8,18 @@ import {
 import { Button, Empty, Field, Input, Modal, Select, Toggle, errorText, useToast } from "@/components/ui";
 import { api, del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, fromField, toField, dayOf, zoneHint } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ConnectionStatus, QuotaBar, newKey, splitList, type Message, type Overview } from "./common";
 import { APP } from "@/lib/routing";
+import { MailFrame } from "@/components/studio/shared";
+import { MAIL_PURPOSES, type MailPurpose } from "@sampbidx/core";
+import { ChainChoice, type ChainKind, type ComposeInfo } from "./Chain";
+import { FollowUpPanel, NO_FOLLOW_UP, type FollowUpPick } from "./FollowUpPanel";
+import { One } from "@/components/features/ops/bits";
 
-interface Template { id: string; key?: string | null; name: string; category: string; subject: string; html: string; active: boolean; builtIn: boolean }
+
+interface Template { designed?: boolean; id: string; key?: string | null; name: string; category: string; stage?: string | null; subject: string; html: string; active: boolean; builtIn: boolean }
 interface TemplatesResp { templates: Template[]; placeholders: { key: string; label: string; sample: string }[]; canCreate: boolean }
 
 const ALLOWED = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "jpg", "jpeg", "png", "gif", "webp", "zip"];
@@ -113,7 +119,7 @@ function AddressField({ label, value, onChange, error, extra }: { label: string;
   const bad = list.filter((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
   return (
     <div className="flex items-start gap-3 border-b py-2">
-      <span className="w-12 shrink-0 pt-2 text-xs font-bold uppercase tracking-wide muted">{label}</span>
+      <span className="w-16 shrink-0 pt-2 text-xs font-bold uppercase tracking-wide muted">{label}</span>
       <div className="min-w-0 flex-1">
         <input data-no-translate value={value} onChange={(e) => onChange(e.target.value)} placeholder="name@company.com, another@company.com" className="w-full bg-transparent py-1.5 text-sm outline-none" aria-label={label} />
         {(bad.length > 0 || error) && <p className="text-xs text-(--bad)">{error ?? `Check: ${bad.join(", ")}`}</p>}
@@ -130,8 +136,15 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const draftId = params.get("draft");
-  const { data: tpl } = useApi<TemplatesResp>(ov.policy.features.templates || ov.level === "super" ? "/mail/templates" : null);
-  const [f, setF] = useState({ to: "", cc: "", bcc: "", subject: "", html: "", replyTo: ov.settings.replyTo ?? "", includeSignature: true, source: (ov.settings.source ?? "ORG") as "ORG" | "PERSONAL", configId: "", templateId: "" });
+  const wanted = params.get("template");
+  const { data: tpl } = useApi<TemplatesResp>("/mail/templates");
+  const [f, setF] = useState({ to: "", cc: "", bcc: "", subject: "", html: "", replyTo: ov.settings.replyTo ?? "", includeSignature: true, source: (ov.settings.source ?? "ORG") as "ORG" | "PERSONAL", configId: "", templateId: "", bidId: params.get("bid") ?? "", purpose: (params.get("purpose") && (params.get("purpose") as string) in MAIL_PURPOSES ? params.get("purpose") : "INITIAL_BID") as MailPurpose, chain: "continue" as ChainKind, conversationId: null as string | null });
+  const [follow, setFollow] = useState<FollowUpPick>(NO_FOLLOW_UP);
+  const { data: bids } = useApi<{ id: string; ref?: string | null; title: string; client?: { name: string } }[]>("/bids");
+  const { data: info, mutate: reloadInfo } = useApi<ComposeInfo>(f.bidId ? `/bids/${f.bidId}/compose?purpose=${f.purpose}` : null);
+  /** The addresses filled in last; only those are replaced when the chain changes, never what somebody typed. */
+  const filled = useRef({ to: "", cc: "" });
+  const [live, setLive] = useState<{ html: string; missing: string[]; known: Record<string, string> } | null>(null);
   const [vars, setVars] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [showCc, setShowCc] = useState(false);
@@ -155,11 +168,22 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
     if (!draftId || loadedDraft === draftId) return;
     setLoadedDraft(draftId);
     api<Message>(`/mail/messages/${draftId}`).then((m) => {
-      setF((x) => ({ ...x, to: m.to.join(", "), cc: m.cc.join(", "), bcc: m.bcc.join(", "), subject: m.subject, html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), replyTo: m.replyTo ?? x.replyTo, source: (m.source as "ORG" | "PERSONAL") ?? x.source, configId: m.configId ?? "" }));
+      setF((x) => ({ ...x, to: m.to.join(", "), cc: m.cc.join(", "), bcc: m.bcc.join(", "), subject: m.subject, html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), replyTo: m.replyTo ?? x.replyTo, source: (m.source as "ORG" | "PERSONAL") ?? x.source, configId: m.configId ?? "", bidId: m.bidId ?? "", purpose: m.purpose ?? x.purpose, chain: m.followUp?.chain ?? "continue", conversationId: m.conversationId ?? null }));
+      setFollow({ ...NO_FOLLOW_UP, ...(m.followUp ? { on: m.followUp.on ?? null, at: m.followUp.at ?? null, template: m.followUp.template ?? null, assigneeId: m.followUp.assigneeId ?? null } : {}) });
       setShowCc(!!(m.cc.length || m.bcc.length));
       setFiles(m.attachments ?? []);
     }).catch((e) => toast({ tone: "bad", text: errorText(e) }));
   }, [draftId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Recipients come from the conversation, or from the client's contacts when a new one starts.
+  useEffect(() => {
+    if (!info || info.bid.id !== f.bidId || (draftId && loadedDraft !== draftId)) return;
+    const from = f.chain === "continue" && info.recipients.chain ? info.recipients.chain : info.recipients.fresh; const to = from.to.join(", "), cc = from.cc.join(", ");
+    setF((x) => { const free = (now: string, last: string) => !now.trim() || now === last; const next = { ...x, to: free(x.to, filled.current.to) ? to : x.to, cc: free(x.cc, filled.current.cc) ? cc : x.cc }; if (next.cc) setShowCc(true); filled.current = { to: next.to === to ? to : filled.current.to, cc: next.cc === cc ? cc : filled.current.cc }; return next; });
+  }, [info, f.chain, f.bidId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const conversation = info ? info.conversations.find((c) => c.id === f.conversationId) ?? info.conversation : null;
+  const lockedSubject = f.bidId && f.chain === "continue" && conversation ? (conversation.id === info?.conversation?.id ? info.conversation.replySubject : /^re\s*:/i.test(conversation.subject) ? conversation.subject : `Re: ${conversation.subject}`) : null;
+  const subject = lockedSubject ?? f.subject;
 
   const needed = useMemo(() => placeholderKeys(f.subject, f.html).filter((k) => !AUTO_VARS.has(k)), [f.subject, f.html]);
   const known = useMemo(() => new Map((tpl?.placeholders ?? []).map((x) => [x.key, x])), [tpl]);
@@ -186,16 +210,27 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
     const t = tpl?.templates.find((x) => x.id === id);
     setF((x) => ({ ...x, templateId: id, ...(t ? { subject: t.subject, html: t.html } : {}) }));
   };
+  // A template chosen in the design studio opens here ready to send.
+  useEffect(() => { if (wanted && tpl) useTemplate(wanted); }, [wanted, !!tpl]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/rules-of-hooks
+  /** A designed e-mail keeps its layout; people fill in its values and see the finished message. */
+  const byServer = !!f.bidId; // with a bid chosen the server fills its values and knows what is still missing
+  const designed = !!tpl?.templates.find((t) => t.id === f.templateId)?.designed || /<!doctype|<html/i.test(f.html.slice(0, 200));
+  useEffect(() => {
+    if (!designed && !byServer) return;
+    const t = setTimeout(() => { post<{ html: string; missing: string[]; known: Record<string, string> }>("/mail/preview", { subject: f.subject, html: f.html, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())), includeSignature: f.includeSignature, templateId: f.templateId || null, bidId: f.bidId || null, to: splitList(f.to).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) }).then(setLive).catch(() => setLive(null)); }, 400);
+    return () => clearTimeout(t);
+  }, [designed, byServer, f.subject, f.html, f.includeSignature, f.templateId, f.bidId, f.to, vars]);
 
   const body = (action?: string) => ({
-    to: splitList(f.to), cc: splitList(f.cc), bcc: splitList(f.bcc), subject: f.subject, html: f.html, attachmentIds: files.map((x) => x.id),
-    source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
+    to: splitList(f.to), cc: splitList(f.cc), bcc: splitList(f.bcc), subject, html: f.html, attachmentIds: files.map((x) => x.id),
+    source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
     replyTo: f.replyTo || null, includeSignature: f.includeSignature, idempotencyKey: key.current,
-    ...(action ? { action } : {}), ...(action === "schedule" && when ? { scheduledAt: new Date(when).toISOString() } : {}),
+    ...(f.bidId ? { purpose: f.purpose, chain: f.chain, conversationId: f.chain === "continue" ? f.conversationId : null, followUp: follow } : {}),
+    ...(action ? { action } : {}), ...(action === "schedule" && when ? { scheduledAt: fromField(when).toISOString() } : {}),
   });
 
   const reset = () => {
-    setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "" })); setVars({}); setFiles([]); setWhen(""); setErrors({});
+    setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "", bidId: "", chain: "continue", conversationId: null })); setFollow(NO_FOLLOW_UP); filled.current = { to: "", cc: "" }; setVars({}); setFiles([]); setWhen(""); setErrors({});
     key.current = newKey();
     if (draftId) router.replace(`${APP}/email/compose`);
   };
@@ -228,17 +263,19 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
 
   const showPreview = async () => {
     setBusy("preview");
-    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null })); }
+    try { setPreview(await post("/mail/preview", { subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null })); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
+  // Of a designed e-mail only the server knows which values its conditions really need.
+  const asked = designed || byServer ? [...new Set([...(live?.missing ?? []), ...Object.keys(vars)])].filter((k) => known.has(k)) : needed;
   if (!p.features.compose) return <Empty icon={<Send className="size-6" />} title="Composing is switched off for you" text="A Super Admin has not allowed sending email from SampBidX. You can still see your history if it is shared with you." />;
 
   const ready = !!sending && sending.status === "CONNECTED" && sending.active;
-  const canSend = !!f.to.trim() && !!f.subject.trim() && !!f.html.replace(/<[^>]+>/g, "").trim() && !p.suspended;
+  const canSend = !!f.to.trim() && !!subject.trim() && !!f.html.replace(/<[^>]+>/g, "").trim() && !p.suspended;
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
       <motion.div
         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
         className={cx("card relative p-5 sm:p-6", drag && "ring-2 ring-(--accent)")}
@@ -256,24 +293,35 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           </div>
         )}
         {draftId && <div className="mb-3 text-xs font-semibold text-(--accent)">Editing a draft</div>}
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <Field label="About this bid" hint={f.bidId ? undefined : "Choose a bid to use its e-mail chain and follow-ups"}><One label="Bid" placeholder="No bid: a separate e-mail" options={(bids ?? []).map((b) => ({ value: b.id, label: [b.ref, b.title].filter(Boolean).join(" · "), hint: b.client?.name }))} value={f.bidId} onChange={(bidId) => { setF((x) => ({ ...x, bidId, conversationId: null })); setFollow(NO_FOLLOW_UP); }} /></Field>
+          {f.bidId && <Field label="What is this e-mail?"><Select value={f.purpose} onChange={(e) => { setF((x) => ({ ...x, purpose: e.target.value as MailPurpose })); setFollow(NO_FOLLOW_UP); }}>{Object.entries(MAIL_PURPOSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
+        </div>
+        {f.bidId && (info ? <div className="mb-5"><ChainChoice info={info} value={f.chain} onChange={(chain) => setF((x) => ({ ...x, chain }))} reload={() => reloadInfo()} chosen={f.conversationId} onChoose={(conversationId) => setF((x) => ({ ...x, conversationId }))} /></div> : <div className="mb-5 h-32 animate-pulse rounded-(--radius-sm) bg-(--surface-2)" />)}
         <div className="rounded-(--radius-sm) border px-4">
           <AddressField label="To" value={f.to} onChange={(v) => setF({ ...f, to: v })} error={errors.to} extra={!showCc ? <button className="mt-2 shrink-0 text-xs font-bold text-(--accent)" onClick={() => setShowCc(true)}>CC / BCC</button> : undefined} />
           {showCc && <><AddressField label="CC" value={f.cc} onChange={(v) => setF({ ...f, cc: v })} /><AddressField label="BCC" value={f.bcc} onChange={(v) => setF({ ...f, bcc: v })} /></>}
           <div className="flex items-center gap-3 py-2">
-            <span className="w-12 shrink-0 text-xs font-bold uppercase tracking-wide muted">Subject</span>
-            <input data-no-translate value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} className="w-full bg-transparent py-1.5 text-sm font-semibold outline-none" aria-label="Subject" placeholder="What is this email about?" />
+            <span className="w-16 shrink-0 text-xs font-bold uppercase tracking-wide muted">Subject</span>
+            <input data-no-translate value={subject} readOnly={!!lockedSubject} title={lockedSubject ? "Kept, so that the e-mail stays in the conversation" : undefined} onChange={(e) => setF({ ...f, subject: e.target.value })} className={cx("w-full bg-transparent py-1.5 text-sm font-semibold outline-none", lockedSubject && "muted")} aria-label="Subject" placeholder="What is this email about?" />
           </div>
         </div>
+        {info && info.contacts.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span className="muted">Client contacts:</span>{info.contacts.slice(0, 12).map((c) => { const on = [f.to, f.cc, f.bcc].some((l) => splitList(l.toLowerCase()).includes(c.email)); return <button key={c.id} type="button" disabled={on} title={c.email} onClick={() => { setF((x) => { const k = x.to.trim() ? "cc" as const : "to" as const; return { ...x, [k]: [...splitList(x[k]), c.email].join(", ") }; }); setShowCc(true); }} className={cx("rounded-full border px-2.5 py-1 font-semibold transition", on ? "border-transparent bg-(--accent)/12 text-(--accent)" : "hover:border-(--accent)")}><span data-no-translate>{on ? "" : "+ "}{c.name}</span></button>; })}</div>}
         {errors.subject && <p className="mt-1 text-xs text-(--bad)">{errors.subject}</p>}
-        <div className="mt-4"><RichEditor html={f.html} onChange={(h) => setF((x) => ({ ...x, html: h }))} onImage={uploadImage} /></div>
+        {designed ? (
+          <div className="mt-4 space-y-3" data-designed-mail>
+            <div className="flex flex-wrap items-center gap-3"><span className="flex-1 text-xs muted">Values of the chosen bid are filled in when you send. The design is changed in the design studio.</span></div>
+            {live ? <MailFrame html={live.html} className="h-[62vh]" /> : <div className="h-[62vh] animate-pulse rounded-(--radius-sm) bg-(--surface-2)" />}
+          </div>
+        ) : <div className="mt-4"><RichEditor html={f.html} onChange={(h) => setF((x) => ({ ...x, html: h }))} onImage={uploadImage} /></div>}
         {errors.html && <p className="mt-1 text-xs text-(--bad)">{errors.html}</p>}
 
-        {needed.length > 0 && (
+        {asked.length > 0 && (
           <div className="mt-4 rounded-(--radius-sm) border border-dashed p-4">
             <div className="mb-2 text-sm font-bold">Placeholders</div>
             <p className="mb-3 text-xs muted">Fill these in before sending. Your name, organisation, workspace and login link are filled in for you.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {needed.map((k) => (
+              {asked.map((k) => (
                 <Field key={k} label={`{{${k}}}`} hint={known.get(k)?.label ?? "Unknown placeholder: remove it or use one from the list"} error={errors[`vars.${k}`]}>
                   <Input value={vars[k] ?? ""} onChange={(e) => setVars({ ...vars, [k]: e.target.value })} placeholder={known.get(k)?.sample} disabled={!known.has(k)} />
                 </Field>
@@ -311,6 +359,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
       </motion.div>
 
       <aside className="space-y-4">
+        {f.bidId && info && <FollowUpPanel info={info} purpose={f.purpose} value={follow} onChange={setFollow} templates={(tpl?.templates ?? []).filter((t) => t.category === "FOLLOW_UP" && t.active)} />}
         <div className="card p-5">
           <div className="mb-3 text-sm font-bold">Sending from</div>
           {sending ? (
@@ -343,7 +392,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
             <Select value={f.templateId} onChange={(e) => useTemplate(e.target.value)}>
               <option value="">Start from a template…</option>
               {Object.entries(tpl.templates.filter((t) => t.active && t.category !== "ACCOUNT").reduce<Record<string, Template[]>>((a, t) => { (a[t.category] ??= []).push(t); return a; }, {})).map(([cat, ts]) => (
-                <optgroup key={cat} label={cat[0] + cat.slice(1).toLowerCase()}>{ts.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+                <optgroup key={cat} label={cat[0] + cat.slice(1).toLowerCase().replace("_", " ")}>{ts.map((t) => <option key={t.id} value={t.id}>{t.name}{t.designed ? " (design)" : ""}</option>)}</optgroup>
               ))}
             </Select>
             <p className="mt-2 text-xs muted">Placeholders such as {"{{rfq_title}}"} become fields to fill in.</p>
@@ -360,13 +409,13 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
       </aside>
 
       <Modal open={scheduleOpen} onClose={() => setScheduleOpen(false)} title="Schedule this email" footer={<Button loading={busy === "schedule"} disabled={!when} onClick={() => ask("schedule")}>Schedule</Button>}>
-        <Field label="Send at" hint="Your local time" error={errors.scheduledAt}><Input type="datetime-local" value={when} min={new Date(Date.now() + 120_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setWhen(e.target.value)} /></Field>
+        <Field required label="Send at" hint={zoneHint()} error={errors.scheduledAt}><Input type="datetime-local" value={when} min={toField(new Date(Date.now() + 120_000))} onChange={(e) => setWhen(e.target.value)} /></Field>
         <div className="mt-3 flex flex-wrap gap-2">
           {[{ l: "In 1 hour", h: 1 }, { l: "Tomorrow 9:00", h: -1 }, { l: "Monday 9:00", h: -2 }].map((o) => (
             <button key={o.l} className="rounded-full border px-3 py-1 text-xs font-semibold hover:border-(--accent)" onClick={() => {
-              const d = new Date();
-              if (o.h > 0) d.setHours(d.getHours() + o.h); else { d.setDate(d.getDate() + (o.h === -1 ? 1 : ((8 - d.getDay()) % 7 || 7))); d.setHours(9, 0, 0, 0); }
-              setWhen(new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+              if (o.h > 0) return setWhen(toField(new Date(Date.now() + o.h * 3600_000)));
+              const d = new Date(`${dayOf(new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (o.h === -1 ? 1 : (8 - d.getUTCDay()) % 7 || 7));
+              setWhen(`${d.toISOString().slice(0, 10)}T09:00`);
             }}>{o.l}</button>
           ))}
         </div>
@@ -377,7 +426,10 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <div className="flex gap-3"><dt className="w-20 muted">To</dt><dd className="min-w-0 flex-1 break-words" data-no-translate>{splitList(f.to).join(", ")}</dd></div>
           {f.cc && <div className="flex gap-3"><dt className="w-20 muted">CC</dt><dd className="min-w-0 flex-1 break-words" data-no-translate>{splitList(f.cc).join(", ")}</dd></div>}
           {f.bcc && <div className="flex gap-3"><dt className="w-20 muted">BCC</dt><dd className="min-w-0 flex-1 break-words" data-no-translate>{splitList(f.bcc).join(", ")}</dd></div>}
-          <div className="flex gap-3"><dt className="w-20 muted">Subject</dt><dd className="flex-1 font-semibold" data-no-translate>{f.subject}</dd></div>
+          <div className="flex gap-3"><dt className="w-20 muted">Subject</dt><dd className="flex-1 font-semibold" data-no-translate>{subject}</dd></div>
+          {info && <><div className="flex gap-3"><dt className="w-20 shrink-0 muted">Bid</dt><dd className="flex-1" data-no-translate>{info.bid.ref} · {info.client.name}</dd></div>
+            <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Chain</dt><dd className="flex-1 font-semibold">{f.chain === "continue" && conversation ? "Continues the existing conversation" : "Starts a new conversation"}</dd></div>
+            <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Follow-up</dt><dd className="flex-1">{info.bid.closed || !(follow.on ?? (info.followUp.on || !!info.followUp.open)) ? "None" : follow.at || info.followUp.next ? <><b data-no-translate>{fmtDateTime(follow.at ?? info.followUp.next)}</b> · <span>{info.followUp.modeLabel}</span></> : "By the company policy"}</dd></div></>}
           <div className="flex gap-3"><dt className="w-20 muted">Files</dt><dd className="flex-1">{files.length ? `${files.length} (${fmtSize(totalSize)})` : "None"}</dd></div>
           {confirm === "schedule" && <div className="flex gap-3"><dt className="w-20 muted">When</dt><dd className="flex-1">{fmtDateTime(when)}</dd></div>}
           <div className="flex gap-3"><dt className="w-20 muted">From</dt><dd className="flex-1" data-no-translate>{sending ? sending.fromEmail : "—"}</dd></div>

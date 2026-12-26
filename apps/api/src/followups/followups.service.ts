@@ -14,7 +14,11 @@ import { NotifyService } from "../notifications/notify.service";
 import { artForScreen, brandOf, DESIGNED, frameMail } from "../smtp/frame";
 import { SmtpService } from "../smtp/smtp.service";
 import { DocumentsService } from "../documents/documents.service";
+import { ConversationsService } from "./conversations";
+import { PlansService, type PlanStep } from "./plans.service";
+import { FollowUpMailService } from "./followup-mail.service";
 
+export interface MailDraft { subject: string; body: string; step?: number; html?: string | null; templateKey?: string | null; templateId?: string | null; missing?: string[] }
 export interface SequenceInput {
   target: FollowUpTarget; bidId?: string | null; targetId?: string | null; mode: "AUTO" | "SEMI" | "MANUAL" | "REMINDER"; steps: FollowUpStep[];
   continuous?: boolean; maxAttempts?: number; reviewAfter?: number; recipients?: string[]; replace?: boolean;
@@ -24,7 +28,7 @@ export interface SequenceInput {
 export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("FollowUps");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService, private plans: PlansService, private chains: ConversationsService, private mails: FollowUpMailService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -38,7 +42,8 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Why a bid cannot be followed up, or null when it can. */
-  async ineligible(bid: { id: string; tenantId: string; status: string; clientId: string; validUntil: Date | null }) {
+  async ineligible(bid: { id: string; tenantId: string; status: string; clientId: string; validUntil: Date | null; archivedAt?: Date | null }) {
+    if (bid.archivedAt) return "The bid is in the archive";
     if (FOLLOWUP_EXCLUDED_REASON[bid.status]) return FOLLOWUP_EXCLUDED_REASON[bid.status];
     if (!FOLLOWUP_ELIGIBLE_STATUSES.includes(bid.status)) return "The quotation has not been sent yet";
     if (bid.validUntil && bid.validUntil < new Date()) return "Quotation expired: use reactivation instead";
@@ -94,17 +99,20 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     }
     const dup = await this.prisma.followUpSequence.findFirst({ where: { tenantId: tid, target: b.target, ...(b.target === "CLIENT" ? { bidId } : { targetId }), status: { in: ["ACTIVE", "AWAITING_APPROVAL", "PAUSED"] } } });
     if (dup) {
-      if (!b.replace) throw new ConflictException("A follow-up sequence already exists for this record");
-      if (!can(u, "follow_ups", "full")) throw new ForbiddenException("Replacing an existing sequence needs full follow-up access");
+      // The plan the policy made gives way to one a person sets up on purpose.
+      const own = b.target === "CLIENT" && dup.origin === "POLICY";
+      if (!b.replace && !own) throw new ConflictException("A follow-up sequence already exists for this record");
+      if (!own && !can(u, "follow_ups", "full")) throw new ForbiddenException("Replacing an existing sequence needs full follow-up access");
       await this.stop(dup.id, "Replaced by a new sequence", u.id);
     }
     const rules = await this.rules(tid);
     let nextAt = addInterval(from, b.steps[0].after, b.steps[0].unit, rules);
     if (nextAt < new Date()) nextAt = addInterval(new Date(), 0, "hours", rules);
     const s = await this.prisma.followUpSequence.create({
-      data: { tenantId: tid, target: b.target, bidId, targetId, mode: b.mode, steps: b.steps as object[], continuous: !!b.continuous, maxAttempts: Math.min(20, Math.max(1, b.maxAttempts ?? b.steps.length)), reviewAfter: Math.max(0, b.reviewAfter ?? 0), recipients, nextAt, createdById: u.id },
+      data: { tenantId: tid, target: b.target, bidId, targetId, mode: b.mode, ownerId: u.id, steps: b.steps as object[], continuous: !!b.continuous, maxAttempts: Math.min(20, Math.max(1, b.maxAttempts ?? b.steps.length)), reviewAfter: Math.max(0, b.reviewAfter ?? 0), recipients, nextAt, createdById: u.id },
     });
     await this.event(s.id, tid, "STARTED", { byId: u.id, note: `${b.mode} sequence with ${b.steps.length} step(s)` });
+    await this.plans.sync(this.prisma, s.id);
     await this.audit.log(u, "followup.create", { entityType: "followup", entityId: s.id, details: { target: b.target, bidId, mode: b.mode } });
     return s;
   }
@@ -116,17 +124,20 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   async stop(id: string, reason: string, byId?: string, status = "STOPPED") {
     const s = await this.prisma.followUpSequence.update({ where: { id }, data: { status, stopReason: reason, nextAt: null, pendingDraft: Prisma.DbNull } });
     await this.event(id, s.tenantId, status === "COMPLETED" ? "COMPLETED" : "STOPPED", { note: reason, byId });
+    await this.plans.sync(this.prisma, id);
     return s;
   }
 
   /** Revalidates that the thing being chased is still outstanding. Returns a reason to finish, or null. */
-  async stillPending(s: { tenantId: string; target: string; bidId: string | null; targetId: string | null; lastSentAt: Date | null; createdAt: Date }) {
+  async stillPending(s: { tenantId: string; target: string; bidId: string | null; targetId: string | null; lastSentAt: Date | null; createdAt: Date; origin?: string; replySeenAt?: Date | null }) {
     if (s.target === "CLIENT") {
       const bid = await this.prisma.bid.findUnique({ where: { id: s.bidId ?? "" } });
       if (!bid) return "The bid no longer exists";
-      const why = await this.ineligible(bid);
+      // A plan of the company policy started with a mail that was sent, whatever the bid's status says; only closed bids end it.
+      const why = s.origin === "POLICY" ? (bid.archivedAt ? "The bid is in the archive" : FOLLOWUP_EXCLUDED_REASON[bid.status] ?? null) : await this.ineligible(bid);
       if (why) return why;
-      const reply = await this.prisma.bidRemark.findFirst({ where: { tenantId: s.tenantId, bidId: bid.id, kind: "CLIENT_FEEDBACK", createdAt: { gte: s.createdAt } } });
+      // An automatic "out of office" is no answer, and a reply somebody has seen and gone on after does not count again.
+      const reply = await this.prisma.bidRemark.findFirst({ where: { tenantId: s.tenantId, bidId: bid.id, kind: "CLIENT_FEEDBACK", OR: [{ classification: null }, { classification: { notIn: ["out_of_office", "no_response"] } }], createdAt: { gt: s.replySeenAt && s.replySeenAt > s.createdAt ? s.replySeenAt : s.createdAt } } });
       if (reply) return "The client replied";
       return null;
     }
@@ -136,7 +147,8 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     return null;
   }
 
-  async draft(s: { tenantId: string; target: string; bidId: string | null; targetId: string | null; steps: unknown; attempts: number; createdById: string }) {
+  async draft(s: { tenantId: string; target: string; bidId: string | null; targetId: string | null; steps: unknown; attempts: number; createdById: string; ownerId?: string | null; origin?: string }): Promise<MailDraft> {
+    if (s.origin === "POLICY" && s.bidId) return this.mails.draft(s.tenantId, s.bidId, s.ownerId ?? s.createdById, this.plans.stepOf(s as never) as PlanStep, s.attempts);
     const steps = s.steps as unknown as FollowUpStep[];
     const step = steps[Math.min(s.attempts, steps.length - 1)];
     const bid = s.bidId ? await this.prisma.bid.findUnique({ where: { id: s.bidId }, include: { client: { include: { contacts: true } }, history: { where: { to: "quotation_sent" }, orderBy: { at: "desc" }, take: 1 } } }) : null;
@@ -175,25 +187,38 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     return { subject: d.subject, prices: !!letter, html: letter?.html ?? artForScreen(frameMail({ kind: "FOLLOW_UP", templateKey: null, subject: d.subject }, { html: null, text: d.body }, brandOf(t)) ?? "") };
   }
 
+  /** The chain a client follow-up continues, and the people in copy there. */
+  private async chain(s: { target: string; bidId: string | null; recipients: string[] }) {
+    if (s.target !== "CLIENT" || !s.bidId) return null;
+    const bid = await this.prisma.bid.findUnique({ where: { id: s.bidId } }); const c = bid && (await this.chains.active(bid)); if (!c) return null;
+    const people = await this.chains.people(c); const cc = people.cc.filter((x) => !s.recipients.includes(x));
+    return { id: c.id, subject: this.chains.subject(c), cc };
+  }
+
   /** Sends (or reminds) for one sequence now. Used by the scheduler and by "send now"/"approve". */
-  async fire(id: string, opts: { force?: boolean; byId?: string; draft?: { subject: string; body: string } } = {}) {
+  async fire(id: string, opts: { force?: boolean; byId?: string; draft?: MailDraft } = {}) {
     const s = await this.prisma.followUpSequence.findUnique({ where: { id } });
     if (!s) throw new NotFoundException("Sequence not found");
     const done = await this.stillPending(s);
     if (done) return this.stop(id, done, opts.byId, "COMPLETED");
-    const owner = await this.docs.actingUser(s.createdById);
+    const senderId = s.ownerId ?? s.createdById;
+    const owner = await this.docs.actingUser(senderId);
     const featureOk = owner && (s.target === "CLIENT" ? can(owner, "follow_ups", "edit") : s.target === "APPROVAL" ? can(owner, "bids", "edit") : can(owner, "procurement", "edit"));
     if (!featureOk) return this.stop(id, "The owner no longer has permission", opts.byId, "PAUSED");
     const d = opts.draft ?? (await this.draft(s));
+    // A value the mail needs is not known: it never goes out with a gap, a person completes it.
+    const gaps = d.missing?.length ? `Fill in before sending: ${d.missing.join(", ")}` : null;
+    if (gaps && opts.force) throw new BadRequestException({ message: gaps, missing: d.missing });
     // Mandatory review: semi-automatic sequences and sequences past the review threshold wait for a person.
-    if (!opts.force && (s.mode === "SEMI" || (s.mode === "AUTO" && s.reviewAfter > 0 && s.attempts >= s.reviewAfter))) {
-      await this.prisma.followUpSequence.update({ where: { id }, data: { status: "AWAITING_APPROVAL", pendingDraft: d, nextAt: null } });
-      await this.event(id, s.tenantId, "REVIEW", { step: s.attempts, note: "Waiting for approval before sending" });
-      await this.notify.send([s.createdById], { category: "deadline", type: "followup.review", params: { subject: d.subject }, link: "/follow-ups", tenantId: s.tenantId });
+    if (!opts.force && ((gaps && s.mode === "AUTO") || s.mode === "SEMI" || (s.mode === "AUTO" && s.reviewAfter > 0 && s.attempts >= s.reviewAfter))) {
+      await this.prisma.followUpSequence.update({ where: { id }, data: { status: "AWAITING_APPROVAL", pendingDraft: d as object, nextAt: null } });
+      await this.event(id, s.tenantId, "REVIEW", { step: s.attempts, note: gaps ?? "Waiting for approval before sending" });
+      await this.plans.sync(this.prisma, id);
+      await this.notify.send([senderId], { category: "deadline", type: "followup.review", params: { subject: d.subject }, link: "/follow-ups", tenantId: s.tenantId });
       return this.prisma.followUpSequence.findUniqueOrThrow({ where: { id } });
     }
-    if (s.mode === "MANUAL" || s.mode === "REMINDER" || s.target === "APPROVAL") {
-      let who = [s.createdById];
+    if ((s.mode === "MANUAL" && !opts.force) || s.mode === "REMINDER" || s.target === "APPROVAL") {
+      let who = [senderId];
       if (s.target === "APPROVAL") {
         const approvers = await this.prisma.user.findMany({ where: { tenantId: s.tenantId, status: "ACTIVE", role: { in: ["SUPER_ADMIN", "ADMIN"] } }, select: { id: true } });
         who = approvers.map((a) => a.id);
@@ -207,13 +232,20 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       const all = s.steps as unknown as FollowUpStep[]; const now = all[Math.min(s.attempts, all.length - 1)];
       const letter = s.target === "CLIENT" && s.bidId && now ? await this.designed(owner, s.bidId, now, d.body) : null;
       const pdf = letter && now.attachPdf && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : null;
-      const r = await this.smtp.send(s.tenantId, s.createdById, { to, subject: d.subject, text: letter?.text ?? d.body, html: letter?.html, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", bidId: s.bidId ?? undefined, ...(letter ? { templateKey: DESIGNED } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
+      const chain = await this.chain(s);
+      const blocked = new Set((await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: chain?.cc ?? [] } }, select: { email: true } })).map((x) => x.email));
+      const cc = (chain?.cc ?? []).filter((x) => !blocked.has(x));
+      const r = await this.smtp.send(s.tenantId, senderId, { to, ...(cc.length ? { cc } : {}), subject: chain?.subject ?? d.subject, text: letter?.text ?? (d.html ? undefined : d.body), html: letter?.html ?? d.html ?? undefined, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", automatic: !opts.byId, bidId: s.bidId ?? undefined, sequenceId: s.id, ...(s.target === "CLIENT" ? { purpose: "FOLLOW_UP", conversationId: chain?.id ?? null, signatureHtml: d.html ? await this.mails.signature(s.tenantId, senderId) : null, followUp: opts.byId ? { byId: opts.byId } : null } : {}), ...(letter ? { templateKey: DESIGNED } : d.templateKey ? { templateKey: d.templateKey, templateId: d.templateId } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
       if (!r.ok) {
+        // This plan decides when to try again. Left in the queue, the same follow-up could reach the client twice.
+        if (r.queued) await this.smtp.withdraw(r.log.id);
         const fails = await this.prisma.followUpEvent.count({ where: { sequenceId: id, kind: "FAILED", at: { gte: s.lastSentAt ?? s.createdAt } } });
         await this.event(id, s.tenantId, "FAILED", { step: s.attempts, note: r.error, emailLogId: r.log.id });
         if (fails >= 2) return this.stop(id, `Sending failed: ${r.error}`, opts.byId, "PAUSED");
         return this.prisma.followUpSequence.update({ where: { id }, data: { nextAt: new Date(Date.now() + 3600_000), status: "ACTIVE", pendingDraft: Prisma.DbNull } });
       }
+      // Client plans move on in PlansService.mailSent, the same way for every mail, whoever sent it.
+      if (s.target === "CLIENT") return this.prisma.followUpSequence.findUniqueOrThrow({ where: { id } });
       await this.event(id, s.tenantId, "SENT", { step: s.attempts, note: d.subject, emailLogId: r.log.id, byId: opts.byId });
     }
     const attempts = s.attempts + 1;
@@ -223,12 +255,14 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     const next = more ? steps[Math.min(attempts, steps.length - 1)] : null;
     const upd = await this.prisma.followUpSequence.update({ where: { id }, data: { attempts, lastSentAt: new Date(), status: more ? "ACTIVE" : "COMPLETED", stopReason: more ? null : "All follow-ups sent", nextAt: next ? addInterval(new Date(), next.after, next.unit, rules) : null, pendingDraft: Prisma.DbNull } });
     if (!more) await this.event(id, s.tenantId, "COMPLETED", { note: "All follow-ups sent" });
+    await this.plans.sync(this.prisma, id);
     return upd;
   }
 
   async runDue(now = new Date()) {
-    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextAt: { lte: now } }, take: 50, orderBy: { nextAt: "asc" } });
+    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextAt: { lte: now }, NOT: { origin: "POLICY", mode: "MANUAL" } }, take: 50, orderBy: { nextAt: "asc" } });
     for (const s of due) { try { await this.fire(s.id); } catch (e) { this.log.warn(`${s.id}: ${String(e)}`); } }
+    await this.plans.tick(now);
     return due.length;
   }
 
@@ -253,9 +287,11 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     for (const s of active) {
       await this.event(s.id, s.tenantId, "REPLY", { note: `Client replied: ${REPLY_LABEL[label]}`, byId: u.id });
       if (sug.followUp === "stop" || label === "opt_out") await this.stop(s.id, `Client replied (${REPLY_LABEL[label]})`, u.id);
-      else if (sug.followUp === "snooze") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { nextAt: addInterval(new Date(), 7, "days", await this.rules(s.tenantId)), status: "ACTIVE" } });
-      else if (sug.followUp === "pause") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: "PAUSED", stopReason: "Client replied", nextAt: null } });
+      else if (sug.followUp === "snooze" && label === "out_of_office") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { nextAt: addInterval(new Date(), 7, "days", await this.rules(s.tenantId)), status: "ACTIVE" } });
+      else if (sug.followUp === "pause" || sug.followUp === "snooze") await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: "PAUSED", stopReason: "Client replied", nextAt: null } });
+      await this.plans.sync(this.prisma, s.id);
     }
+    if (label !== "out_of_office" && label !== "no_response") await this.plans.responded(this.prisma, bidId);
     if (label === "opt_out" && b.fromEmail) await this.prisma.suppression.upsert({ where: { tenantId_email: { tenantId: bid.tenantId, email: b.fromEmail.toLowerCase() } }, create: { tenantId: bid.tenantId, email: b.fromEmail.toLowerCase(), reason: "Opted out in a reply" }, update: {} });
     await this.audit.log(who.actor, "bid.client_reply", { tenantId: bid.tenantId, entityType: "bid", entityId: bidId, details: { classification: label, confidence: manual ? "manual" : auto.confidence, source: b.source ?? "MANUAL", from: b.fromEmail ?? undefined } });
     if (bid.ownerId !== u.id || !who.actor) await this.notify.send([bid.ownerId], { category: "bid_status", type: "followup.reply", params: { ref: bid.ref, label: REPLY_LABEL[label] }, link: `/bids/${bid.id}`, tenantId: bid.tenantId });

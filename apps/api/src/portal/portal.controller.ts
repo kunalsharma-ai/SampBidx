@@ -1,3 +1,4 @@
+import { PlansService } from "../followups/plans.service";
 import { closedTenantIds, isClosed } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { backgroundJobs } from "../common/jobs";
@@ -42,6 +43,11 @@ export class PortalService {
     if (l.expiresAt < new Date()) throw new NotFoundException("This link has expired. Ask your contact for a new one.");
     const t = await this.prisma.tenant.findUnique({ where: { id: l.tenantId } });
     if (!t || isClosed(t.status)) throw new NotFoundException("This link is not valid");
+    // While a bid, contract or client is in the archive its link rests.
+    const rests = await Promise.all([
+      this.prisma.company.count({ where: { id: l.clientId, archivedAt: { not: null } } }), l.bidId ? this.prisma.bid.count({ where: { id: l.bidId, archivedAt: { not: null } } }) : 0, l.contractId ? this.prisma.contract.count({ where: { id: l.contractId, archivedAt: { not: null } } }) : 0,
+    ]);
+    if (rests.some(Boolean)) throw new NotFoundException("This link is not available at the moment. Ask your contact for a new one.");
     await this.prisma.portalLink.update({ where: { id: l.id }, data: { lastUsedAt: new Date() } });
     return { link: l, tenant: t };
   }
@@ -98,7 +104,7 @@ export class PortalController {
 @Controller("public/portal")
 export class PublicPortalController {
   private log = new Logger("Portal");
-  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService) {}
+  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService, private plans: PlansService) {}
 
   @Public()
   @Get(":token")
@@ -144,7 +150,7 @@ export class PublicPortalController {
   }
 
   private async contactCheck(tenantId: string, companyId: string, email: string) {
-    const c = await this.prisma.contact.findFirst({ where: { tenantId, companyId, email: { equals: email.trim(), mode: "insensitive" } } });
+    const c = await this.prisma.contact.findFirst({ where: { tenantId, companyId, status: "ACTIVE", email: { equals: email.trim(), mode: "insensitive" } } });
     if (!c) throw new ForbiddenException("Use the e-mail address your account team has on file for you");
     return c;
   }
@@ -201,7 +207,9 @@ export class PublicPortalController {
     for (const s of seqs) {
       await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: decisive || b.kind === "REVISION" ? "STOPPED" : "PAUSED", stopReason: "Client responded in the portal", nextAt: null } });
       await this.prisma.followUpEvent.create({ data: { tenantId: s.tenantId, sequenceId: s.id, kind: "REPLY", note: `Client portal: ${b.kind}` } });
+      await this.plans.sync(this.prisma, s.id);
     }
+    await this.plans.responded(this.prisma, bid.id);
     if (to) {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: to!, awardedValue: awarded ?? undefined, outcomeReason: b.kind === "REJECT" ? (b.note || "Rejected by the client in the portal").slice(0, 300) : bid.outcomeReason } });
@@ -369,7 +377,7 @@ export class ContractsController {
   @RequireFeature("contracts", "view")
   @Get()
   async list(@CurrentUser() u: AuthUser, @Query("type") type?: string) {
-    const rows = await this.prisma.contract.findMany({ where: { tenantId: this.tid(u), ...this.visible(u), ...(type ? { type } : {}) }, orderBy: [{ endDate: "asc" }, { createdAt: "desc" }] });
+    const rows = await this.prisma.contract.findMany({ where: { tenantId: this.tid(u), archivedAt: null, ...this.visible(u), ...(type ? { type } : {}) }, orderBy: [{ endDate: "asc" }, { createdAt: "desc" }] });
     const cos = new Map((await this.prisma.company.findMany({ where: { id: { in: rows.map((r) => r.companyId).filter(Boolean) as string[] } }, select: { id: true, name: true, type: true } })).map((c) => [c.id, c]));
     const files = await this.files.meta(rows.flatMap((r) => r.attachmentIds));
     return { rows: rows.map((r) => ({ ...this.show(u, r), company: r.companyId ? cos.get(r.companyId) ?? null : null, files: files.filter((f) => r.attachmentIds.includes(f.id)) })), types: CONTRACT_TYPES };
@@ -390,7 +398,7 @@ export class ContractsController {
   @Put(":id")
   async update(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(contractBody, body);
-    const c = await this.prisma.contract.findFirst({ where: { id, tenantId: this.tid(u), ...this.visible(u) } });
+    const c = await this.prisma.contract.findFirst({ where: { id, tenantId: this.tid(u), archivedAt: null, ...this.visible(u) } });
     if (!c) throw new NotFoundException("Contract not found");
     if (c.ownerId !== u.id && !can(u, "contracts", "full")) throw new ForbiddenException("Only the owner can edit this contract");
     const ids = [...new Set([...c.attachmentIds.filter((x) => b.attachmentIds.includes(x)), ...(await this.files.ownIds(u, "contract", b.attachmentIds.filter((x) => !c.attachmentIds.includes(x))))])];
@@ -405,7 +413,7 @@ export class ContractsController {
   @RequireFeature("contracts", "edit")
   @Post(":id/:step")
   async step(@CurrentUser() u: AuthUser, @Param("id") id: string, @Param("step") step: string, @Body() body: unknown) {
-    const c = await this.prisma.contract.findFirst({ where: { id, tenantId: this.tid(u), ...this.visible(u) } });
+    const c = await this.prisma.contract.findFirst({ where: { id, tenantId: this.tid(u), archivedAt: null, ...this.visible(u) } });
     if (!c) throw new NotFoundException("Contract not found");
     if (step === "submit") { if (c.status !== "DRAFT") throw new ConflictException("Only drafts can be submitted"); return this.show(u, await this.prisma.contract.update({ where: { id }, data: { status: "PENDING_APPROVAL" } })); }
     if (step === "approve") {
@@ -440,7 +448,7 @@ export class ContractJobs implements OnModuleInit, OnModuleDestroy {
   onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.run().catch(() => undefined), 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   async run(now = new Date()) {
-    const due = await this.prisma.contract.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });
+    const due = await this.prisma.contract.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", archivedAt: null, endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });
     for (const c of due) {
       if (c.endDate! < now) {
         if (c.autoRenew && c.startDate) {

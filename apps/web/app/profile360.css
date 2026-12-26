@@ -1,0 +1,54 @@
+/* Client 360 and Vendor 360: royal blue, deep navy, electric blue, violet and a little cyan. Vendors lean to cyan, so the two are never mixed up. */
+.p360 { --d1: #1d4ed8; --d2: #7c3aed; --p-navy: #0b1f5c; --p-electric: #0a6cff; --p-violet: #7c3aed; --p-cyan: #06b6d4; }
+.p360-vendor { --d1: #0369a1; --d2: #4f46e5; --p-navy: #062a4f; --p-electric: #0284c7; --p-violet: #4f46e5; --p-cyan: #14b8a6; }
+.mode-dark .p360 { --d1: #7ea6ff; --d2: #b79bff; }
+.mode-dark .p360-vendor { --d1: #5cc3f2; --d2: #a5b0ff; }
+
+/* The cover: a room with a floor, light and slowly turning solids. Everything is drawn with CSS, nothing is loaded. */
+.p360-cover { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: linear-gradient(118deg, var(--c1), var(--c2) 58%, color-mix(in oklab, var(--c2) 45%, var(--c3))); box-shadow: 0 34px 70px -42px color-mix(in oklab, var(--c1) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+.p360-cover > .p360-photo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.p360-cover[data-photo]::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, rgba(4, 10, 32, 0.86), rgba(4, 10, 32, 0.62) 55%, rgba(4, 10, 32, 0.42)); }
+.p360-scene { position: absolute; inset: 0; z-index: -1; perspective: 720px; overflow: hidden; pointer-events: none; }
+[dir="rtl"] .p360-scene { transform: scaleX(-1); }
+.p360-floor { position: absolute; inset-inline: -40%; bottom: -62%; height: 120%; transform: rotateX(68deg); background-image: linear-gradient(rgba(255, 255, 255, 0.17) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.17) 1px, transparent 1px); background-size: 52px 52px; mask-image: linear-gradient(transparent, #000 45%, transparent 96%); animation: p360-floor 9s linear infinite; }
+@keyframes p360-floor { to { background-position: 0 52px, 0 0; } }
+.p360-glow { position: absolute; border-radius: 50%; filter: blur(46px); opacity: 0.5; animation: p360-drift 16s ease-in-out infinite; }
+@keyframes p360-drift { 50% { transform: translate3d(34px, -18px, 0) scale(1.14); } }
+.p360-cube { position: absolute; width: var(--s); height: var(--s); transform-style: preserve-3d; animation: p360-turn var(--t, 22s) linear infinite; }
+.p360-cube i { position: absolute; inset: 0; border: 1px solid rgba(255, 255, 255, 0.42); background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.04)); border-radius: 6px; }
+.p360-cube i:nth-child(1) { transform: translateZ(calc(var(--s) / 2)); } .p360-cube i:nth-child(2) { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); } .p360-cube i:nth-child(3) { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)); }
+.p360-cube i:nth-child(4) { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); } .p360-cube i:nth-child(5) { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); } .p360-cube i:nth-child(6) { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); }
+@keyframes p360-turn { from { transform: rotateX(-22deg) rotateY(0); } to { transform: rotateX(-22deg) rotateY(360deg); } }
+.p360-ring { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: rgba(255, 255, 255, 0.85); animation: p360-orbit var(--t, 26s) linear infinite; }
+@keyframes p360-orbit { from { transform: rotateX(66deg) rotateZ(0); } to { transform: rotateX(66deg) rotateZ(360deg); } }
+.p360-logo { background: #fff; border-radius: 24px; padding: 8px; box-shadow: 0 26px 44px -20px rgba(2, 6, 30, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.6), inset 0 -8px 16px -12px rgba(11, 31, 92, 0.35); }
+.p360-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 11px; font-size: 0.75rem; font-weight: 700; background: rgba(255, 255, 255, 0.15); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); max-width: 100%; }
+.p360-glass { background: rgba(255, 255, 255, 0.11); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); border-radius: 16px; }
+.p360-act { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 12px; font-size: 0.82rem; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); transition: background 0.2s, transform 0.2s; white-space: nowrap; }
+.p360-act:hover { background: rgba(255, 255, 255, 0.26); transform: translateY(-1px); }
+.p360-act[data-main] { background: #fff; color: #0b1f5c; box-shadow: 0 12px 24px -14px rgba(2, 6, 30, 0.8); }
+.p360-act[data-main]:hover { background: #eaf1ff; }
+
+/* The bar with logo, name and tabs stays in view */
+.p360-bar { position: sticky; top: 0; z-index: 25; background: color-mix(in oklab, var(--surface-solid) 90%, transparent); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 18px 34px -30px rgba(11, 31, 92, 0.7); }
+.p360-tab { position: relative; display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; padding: 9px 12px; border-radius: 12px; font-size: 0.82rem; font-weight: 700; color: var(--muted); transition: color 0.15s, background 0.15s; }
+.p360-tab:hover { color: var(--text); background: var(--surface-2); }
+.p360-tab[aria-selected="true"] { color: #fff; }
+.p360-tab > .p360-pill { position: absolute; inset: 0; z-index: -1; border-radius: 12px; background: linear-gradient(110deg, var(--p-navy), var(--p-electric) 65%, var(--p-violet)); box-shadow: 0 12px 20px -12px var(--p-electric); }
+
+/* Figures lift and turn a little towards the pointer */
+.p360-kpi { position: relative; display: flex; flex-direction: column; min-width: 0; text-align: start; overflow: hidden; border-radius: 20px; padding: 16px; background: linear-gradient(160deg, var(--surface-solid) 55%, color-mix(in oklab, var(--tone) 9%, var(--surface-solid))); border: 1px solid var(--border); box-shadow: 0 1px 2px rgba(11, 31, 92, 0.05), 0 20px 30px -28px color-mix(in oklab, var(--tone) 90%, #000); transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s; transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--up, 0)); }
+button.p360-kpi:hover, button.p360-kpi:focus-visible { --up: -4px; box-shadow: 0 1px 2px rgba(11, 31, 92, 0.05), 0 30px 36px -26px color-mix(in oklab, var(--tone) 95%, #000); border-color: color-mix(in oklab, var(--tone) 45%, var(--border)); }
+.p360-kpi::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--tone), transparent); }
+.p360-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px; color: #fff; background: linear-gradient(145deg, color-mix(in oklab, var(--tone) 78%, #fff), var(--tone) 55%, color-mix(in oklab, var(--tone) 72%, #000)); box-shadow: 0 12px 18px -10px var(--tone), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+
+/* Funnel plates */
+.p360-plate { position: relative; height: 46px; border-radius: 12px; background: linear-gradient(180deg, color-mix(in oklab, var(--tone) 82%, #fff), var(--tone) 60%, color-mix(in oklab, var(--tone) 78%, #000)); box-shadow: 0 10px 16px -12px var(--tone), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+
+/* Milestones along one line */
+.p360-rail { position: relative; display: flex; gap: 14px; overflow-x: auto; padding: 6px 4px 14px; scroll-snap-type: x proximity; }
+.p360-rail::before { content: ""; position: absolute; top: 25px; left: 0; width: max(100%, var(--w, 100%)); height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--p-electric), var(--p-violet), var(--p-cyan)); opacity: 0.35; }
+.p360-stop { position: relative; width: 156px; flex-shrink: 0; scroll-snap-align: start; text-align: start; }
+@media print { .p360-scene, .p360-bar { display: none; } }
+@media (prefers-reduced-motion: reduce) { .p360-floor, .p360-glow, .p360-cube, .p360-ring { animation: none; } .p360-kpi, .p360-act { transition: none; transform: none; } }
+@media (max-width: 640px) { .p360-cube:nth-of-type(n + 3), .p360-ring { display: none; } .p360-cover { border-radius: 22px; } }

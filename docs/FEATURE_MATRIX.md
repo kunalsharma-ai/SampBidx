@@ -35,13 +35,15 @@ This file reflects the code in this repository. **Built** means the feature work
 | Lifecycle: 19 stages with enforced transitions, reasons for lost, no-bid and cancelled, awarded value for won | Built | |
 | Client-facing quotation view (no costs or margins) with approval fingerprint | Built | Quotation PDF built in round 3, with a public verification page by reference |
 | Clients and vendors directory with contacts and duplicate checks | Built | |
+| One client list fed by SampForce, Excel or CSV import and the client form, with source labels and duplicate prevention | Built; SampForce awaits a key to test against | See docs/CLIENTS.md |
+| Import of clients, vendors, bids and Master Data from Excel or CSV: column matching, checks row by row, duplicates, corrections, history, reports and separate rights | Built | See docs/IMPORTS.md |
 | Dashboards for Super, Manager and Executive levels | Built | Every figure is calculated from records in the person's scope |
 | Reports and exports | Built | See round 3 |
 | Rate card intelligence | Built | See round 3 |
 | Vendor procurement (sanitised RFQs to vendors, quote comparison) | Built | See round 3 |
 | Quotation email through the client's SMTP server | Built | Follow-up sequences built in round 3 |
 | Integration centre (SAMPFORCE, SAMPTREK, SAMPCONNECT) | Built; SAMPFORCE awaits a key, SAMPTREK awaits its API | Shows Connected only after a real authenticated test |
-| File and document storage | Built | Chat, support, onboarding, email, procurement, portal and contract files; 8 MB per file, stored in the database |
+| File and document storage | Built | Onboarding, email, procurement, portal and contract files; 8 MB per file, stored in the database |
 
 ## Round 2 (December 2026)
 
@@ -50,12 +52,13 @@ This file reflects the code in this repository. **Built** means the feature work
 | Header theme: light, dark, system; 10 palettes plus custom colours; preview, reset, contrast check | Built | Console controls which palettes and languages are offered and whether users may customise |
 | Languages: English, Hindi, French, Spanish, Arabic (right to left), German | Built | App frame from lib/i18n; page text from static phrase lists in apps/web/public/i18n/<lang>.json (1,765 phrases each), applied by components/PageTranslator.tsx. Dates follow the language. Public pages (client portal, vendor portal, onboarding forms, sign-in) have their own language picker. Names, numbers, prices and anything people typed (chat, remarks, terms) are never translated. New English text added later stays English until its phrase is added to the lists. |
 | Notification bell: unread count, history, mark read, 14 categories, preferences, sound, real-time | Built | Server-sent events; instant and digest email once SMTP is connected |
-| SAMPBIDX Help & Support (Console and Super Admin only) | Built | Ticket IDs, priority, status, assignment, attachments, read receipts, resolve and reopen |
-| SAMPBIDX Team Chat (Super Admin, Admin, Member) | Built | Direct, group, bid and project chats; replies, forwarding, files, receipts, typing, presence, search; Super Admin sets the chat rules |
+| Help & Support: one SampConnect chat per client with the SampBidx team | Built | All Super Admins and Console Admins are in it; a Super Admin adds Admins or others; open after the plan has ended; Console list with unread counts. The old ticket desk is removed, its tickets can be downloaded |
+| Team Chat | Removed (December 26, 2026) | All chat is in SampConnect. Old messages stay stored; each person can download their own in the Chat directory. Super Admins set the chat rules there |
 | Universal SMTP and email (round 9): organisation, team, personal and platform connections; default and backup order with automatic fallback; Super Admin policy (organisation only / own SMTP / choose, edit and delete rights, features per level, per-person and per-workspace overrides, pauses); quotas and provider limits; queue with retries and duplicate-send protection; rich composer with attachments, inline images, templates with checked placeholders, signatures, drafts and scheduling; history and delivery logs with retry, resend, duplicate, cancel; template library; analytics; Console module, plan entitlements, platform rules and platform connection; single-use reset links | Built | See docs/EMAIL.md. Passwords AES-256-GCM, never returned. "Accepted" = SMTP accepted; delivered, bounced and opened only from provider webhooks or bounce messages. Gmail and Microsoft 365 can use OAuth with the organisation's own app |
 | SAMPFORCE: pull RFQs, clients, profiles; push clients, profiles, bids, quotation documents; signed webhooks | Built to the published SampForce SampBidX API (health, cursor sync, idempotent sends, kept values, ping, rate limits); awaiting a key to test against | See docs/integrations/SAMPFORCE-SETUP.md |
 | SAMPTREK: send won bids; receive status, progress, payment, closure; Projects tracking dashboard | Built, awaiting SAMPTREK API | |
-| SAMPCONNECT: one chat per bid, RFQ and client opened already signed in; user links by email; signed notices of new messages without the text | Built on the API SAMPCONNECT has; run against its real code locally, not yet against a live installation | Call links, account creation and chats without a record are not possible without changes in SAMPCONNECT. See docs/integrations/SAMPCONNECT-SETUP.md |
+| SampConnect as the chat of SampBidX: launcher and panel on every page, automatic organisations and accounts, cards and unread count, direct chats, plan dates, Console settings | Built; run against its real code locally, not yet against a live installation | Needs the `sampbidx` partner product in SampConnect and one key in the Console. See docs/integrations/SAMPCONNECT-SETUP.md |
+| SAMPCONNECT: one chat per bid, RFQ and client opened already signed in; user links by email; signed notices of new messages without the text | Built on the API SAMPCONNECT has; run against its real code locally, not yet against a live installation | Call links are not possible without changes in SAMPCONNECT. See docs/integrations/SAMPCONNECT-SETUP.md |
 | Onboarding Hub for clients and vendors: dashboard, new submissions, lists, profile, documents with versions, status board, duplicates, merge, history, Excel and CSV export | Built | Tax and bank details encrypted and masked; revealing them needs full access and is audited. Files are checked by content; there is no virus scanner |
 | Add to Clients or Vendors from an approved record | Built | Through the same service as the Clients page; links an existing company instead of adding it twice. Creates no workspace and no user |
 | Onboarding intake: connected forms with a signature or token, delivery log with retries, field and document mapping, scheduled pull, JSON import, add by hand, SampBidX's own form and share link | Built, live portal not connected | Tested with signed samples. The portal still needs its second-copy change; see docs/ONBOARDING-INTEGRATION.md |
@@ -66,12 +69,15 @@ This file reflects the code in this repository. **Built** means the feature work
 | Area | Status | Notes |
 |---|---|---|
 | Vendor procurement: vendor RFQs from a bid, invitations, vendor portal, quotes with versions, decline | Built | Vendor links are single-purpose tokens, stored hashed and encrypted |
+| Bid, Vendor and PM Dashboard and TAT management at the top of the menu | Built | [DASHBOARDS.md](DASHBOARDS.md). Procurement and Vendor rate history are tabs of the Vendor Dashboard |
+| PM Dashboard reading projects from SAMPTREK | Built, not connected | Tested against a simulated SAMPTREK only; SAMPTREK must build its side, see [the interface](integrations/SAMPTREK-PM-DASHBOARD-API.md) |
 | Vendor comparison with transparent weighted scoring, primary and backup selection, apply costs to the bid | Built | Rule-based scoring with visible weights; no external AI |
 | Negotiation (internal notes and vendor-visible counters), price rank feedback without other vendors' names or prices | Built | |
 | Purchase orders, vendor acceptance, delivery, invoices, approval and payment status | Built | Invoices above the PO value are refused |
 | Client and vendor rate cards: slabs by country and LOI, conflict checks, approval, versions, CSV/XLSX import | Built | |
 | Template and signature studio, terms library, quotation PDF, Smart Mailer, scheduled quotation sends | Built | Scheduled sends are blocked if the approved quotation changes |
 | Report library (40 reports), custom report builder with formulas, exports (CSV, XLSX, PDF), schedules with approval | Built | Cost and margin columns are removed server-side for people without cost access |
+| Follow-Up Center, company follow-up policy, e-mail chains, Email Center | Built | SMTP sending only; client replies are recorded by a person. See FOLLOW-UPS.md |
 | Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand, through the portal, or read from the mailbox over IMAP (TLS only) and matched to the bid by message thread or bid reference; unmatched replies wait for review |
 | Industries | Replaced by Master Data | See [ONE-BID.md](ONE-BID.md) |
 | Products and services with SKU and price | Built in Master Data | Tiers and stock are no longer shown |
@@ -115,7 +121,7 @@ Details in [BID-WORKSPACES.md](BID-WORKSPACES.md).
 | RFQ lifecycle with configurable stages | Built | System > Bidding rules |
 | Vendor coordination, cost sheet, quotation versions, submissions, follow-ups | Built | |
 | Approval and review center with limits and escalation | Built | |
-| Analytics, lost bid analysis, client history, vendor rate history | Built | Vendor rates need "See purchase costs" |
+| Analytics, lost bid analysis, client history, vendor rate history | Built, now part of [ANALYTICS.md](ANALYTICS.md) | Vendor rates need "See purchase costs" |
 | Translations of the new screens | Partly built | Labels and messages; longer help texts are English |
 
 ## V3 spec, section by section (updated 16 December 2026, round 5)
@@ -186,3 +192,24 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | Console email section: tested connection, delivery log, retry | Built | Tested against local mail servers, not a live mailbox |
 | One design for every email | Built | 27 editable templates plus notifications, reports, follow-ups, quotations, vendor and test emails |
 | Longer help texts in five languages | Partly | Some feature descriptions and page introductions are still English |
+
+## Analytics & Business Intelligence (26 December 2026)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| One section with eleven pages, own look per page, light and dark, phone | Built | [ANALYTICS.md](ANALYTICS.md) |
+| Records behind every figure and chart, win and loss reasons recorded and changed there | Built | |
+| PDF, Excel, CSV, chart pictures, saved, shared and scheduled pages | Built | Delivery by e-mail needs a connected mailbox |
+| Invoiced revenue | Not connected | No invoicing system exists; the page says so |
+| Projects, collected and outstanding money | Built | Read from SAMPTREK; tested against a simulated server only |
+
+## Client and vendor intelligence
+
+| Feature | State | Note |
+|---|---|---|
+| Classes of clients and vendors from recorded business, with reasons and history | Built | Rules can be changed on a page |
+| Vendor score out of 100 with own weights | Built | Shows Insufficient data without enough records |
+| Evaluations with approval, adjustments and classes by hand with a reason | Built | |
+| Dashboards, ranking, comparison, profiles with charts and timeline | Built | |
+| Export as Excel, CSV and PDF with chosen columns and filters | Built | |
+| Invoiced value | Not connected | No invoicing system exists; the page leaves it empty |
