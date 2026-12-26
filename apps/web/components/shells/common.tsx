@@ -1,12 +1,17 @@
 "use client";
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
-import { Command, Lock, LogOut, Search, UserCircle2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useSWRConfig } from "swr";
+import { AnimatePresence, motion, type TargetAndTransition, type Transition } from "motion/react";
+import { Command, KeyRound, Lock, LogOut, Search, Smile, UserCircle2 } from "lucide-react";
 import { useMe } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
+import { useHeartbeat, useMyPresence, usePresenceSync } from "@/lib/presence";
+import { Avatar } from "@/components/ui/Avatar";
+import { MoodLine, StatusChoices, StatusDialog, StatusPill, useSetStatus } from "@/components/features/people/Status";
 import { homeFor, loginFor } from "@/lib/routing";
 import type { Level, Me } from "@/lib/types";
 import { BrandLoader } from "@/components/brand/Logo";
@@ -20,7 +25,9 @@ export function useGuard(expected: Level | Level[]) {
   const router = useRouter();
   const { data: me, error, isLoading, mutate } = useMe();
   // Role, team or access changed: the menu and the buttons follow without a new sign-in.
-  useRealtime("access", () => { mutate(); });
+  // Figures of the dashboards are dropped and asked for again, so nothing the person may no longer see stays on the screen.
+  const { mutate: all } = useSWRConfig();
+  useRealtime("access", () => { mutate(); void all((k) => typeof k === "string" && /^\/(dashboard|ops\/(dashboard|tasks|approval-center|rfqs))/.test(k), undefined, { revalidate: true }); });
   const allowed = Array.isArray(expected) ? expected : [expected];
   useEffect(() => {
     if (isLoading) return;
@@ -37,6 +44,9 @@ export function useGuard(expected: Level | Level[]) {
     else if (me && !allowed.includes(me.level)) router.replace(homeFor(me.level));
   }, [me, error, isLoading, router, allowed]);
   const ready = !!me && me.stage === "FULL" && allowed.includes(me.level);
+  // Every open page of the application is a sign of life, and hears about the others.
+  useHeartbeat(me);
+  usePresenceSync(ready);
   return { me, ready };
 }
 
@@ -78,12 +88,19 @@ export function isActive(pathname: string, href: string, root: string) {
   return href === root ? pathname === root : pathname === href || pathname.startsWith(href + "/");
 }
 
-/** Fades the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
-export function PageTransition({ children, still }: { children: ReactNode; still?: boolean }) {
-  const pathname = usePathname();
+/** How a page arrives, one way per role: the Console zooms in, a Super Admin's page rises, an Admin's slides along, a Member's springs up. */
+const ARRIVE: Record<Level, { from: TargetAndTransition; move: Transition }> = {
+  console: { from: { opacity: 0, scale: 0.988 }, move: { duration: 0.26, ease: [0.2, 0.8, 0.2, 1] } },
+  super: { from: { opacity: 0, y: 14 }, move: { duration: 0.34, ease: [0.2, 0.8, 0.2, 1] } },
+  admin: { from: { opacity: 0, x: 20 }, move: { duration: 0.22, ease: "easeOut" } },
+  member: { from: { opacity: 0, y: 18, scale: 0.99 }, move: { type: "spring", stiffness: 240, damping: 24 } },
+};
+/** Brings the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
+export function PageTransition({ children, still, role = "super" }: { children: ReactNode; still?: boolean; role?: Level }) {
+  const pathname = usePathname(); const a = ARRIVE[role];
   return (
     // Entry animation only: waiting for an exit animation could leave the next page invisible when it loads its own data.
-    <motion.div key={pathname} initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+    <motion.div key={pathname} initial={still ? false : a.from} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} transition={a.move}>
       {children}
     </motion.div>
   );
@@ -134,26 +151,42 @@ export function CommandPalette({ items }: { items: { href: string; label: string
   );
 }
 
-export function UserChip({ me, level, accountHref }: { me: Me; level: Level; accountHref: string }) {
+export function UserChip({ me, level, accountHref, profileHref }: { me: Me; level: Level; accountHref: string; profileHref: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState(false);
   const signOut = useSignOut();
-  const initials = me.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  const { data: live } = useMyPresence();
+  const setStatus = useSetStatus();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", out); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const entry = "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-(--surface-2)";
   return (
-    <div className="relative" data-tour="user">
-      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border bg-(--surface) py-1 ps-1 pe-3 text-sm" aria-haspopup="menu" aria-expanded={open}>
-        <span className="grid size-7 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-[0.7rem] font-bold text-(--accent-ink)">{initials}</span>
-        <span className="hidden max-w-32 truncate font-semibold sm:inline">{me.name}</span>
+    <div className="relative" data-tour="user" ref={box}>
+      <button onClick={() => setOpen((o) => !o)} aria-label={me.name} className="flex items-center gap-2 rounded-full border bg-(--surface) p-1 text-sm sm:pe-3" aria-haspopup="dialog" aria-expanded={open}>
+        <Avatar name={me.name} photo={me.photo ?? null} status={live?.status} hideStatus={!live} size={28} />
+        <span className="hidden max-w-32 truncate font-semibold sm:inline" data-no-translate>{me.name}</span>
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div role="menu" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="card absolute end-0 top-11 z-50 w-60 bg-(--surface-solid)! p-2" onMouseLeave={() => setOpen(false)}>
-            <div className="px-3 py-2"><div className="truncate font-bold">{me.name}</div><div className="truncate text-xs muted">{me.email}</div></div>
-            <Link href={accountHref} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-(--surface-2)" onClick={() => setOpen(false)}><UserCircle2 className="size-4" />{t("hdr.account")}</Link>
-            <button onClick={() => signOut(level)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-(--bad) hover:bg-(--surface-2)"><LogOut className="size-4" />{t("hdr.signOut")}</button>
+          <motion.div role="dialog" aria-label={t("hdr.myProfile")} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="card scroll-thin absolute end-0 top-11 z-50 max-h-[calc(100dvh-5rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto bg-(--surface-solid)! p-2 text-(--text)">
+            <div className="flex items-center gap-3 px-2 py-2"><Avatar name={me.name} photo={me.photo ?? null} size={44} hideStatus /><div className="min-w-0"><div className="truncate font-bold" data-no-translate>{me.name}</div><div className="truncate text-xs muted" data-no-translate>{me.email}</div>{live && <StatusPill status={live.status} className="mt-1" />}</div></div>
+            {live && (live.mood || live.message) && <div className="mx-2 mb-2 rounded-xl bg-(--surface-2) px-3 py-2 text-xs"><MoodLine mood={live.mood} message={live.message} /></div>}
+            {live && <div className="border-y px-1 py-2"><StatusChoices small value={live.manual} onPick={(status) => void setStatus({ status, minutes: null })} /><button className={cx(entry, "mt-1")} onClick={() => { setDialog(true); setOpen(false); }}><Smile className="size-4" /><span>Mood, message and time limit</span></button></div>}
+            <Link href={profileHref} className={cx(entry, "mt-1")} onClick={() => setOpen(false)}><UserCircle2 className="size-4" /><span className="flex-1">{t("hdr.myProfile")}</span>{(me.profileCompletion ?? 0) < 100 && <span className="text-xs tabular-nums muted">{me.profileCompletion ?? 0}%</span>}</Link>
+            <Link href={accountHref} className={entry} onClick={() => setOpen(false)}><KeyRound className="size-4" />{t("hdr.account")}</Link>
+            <button onClick={() => signOut(level)} className={cx(entry, "text-(--bad)")}><LogOut className="size-4" />{t("hdr.signOut")}</button>
           </motion.div>
         )}
       </AnimatePresence>
+      {/* The blurred header would otherwise become the frame of the dialog. */}
+      {dialog && createPortal(<StatusDialog open onClose={() => setDialog(false)} />, box.current?.closest(".ws") ?? document.body)}
     </div>
   );
 }

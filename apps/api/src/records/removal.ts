@@ -291,6 +291,9 @@ export class Removal {
     for (const x of await tx.reportExport.findMany({ where: own, select: { attachmentId: true } })) this.file(x.attachmentId);
     await tx.reportExport.deleteMany({ where: own });
     await tx.integrationUserLink.deleteMany({ where: own });
+    for (const x of await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids }, scope: { startsWith: "profile_" } }, select: { id: true } })) this.file(x.id);
+    this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
+    await tx.presence.deleteMany({ where: { userId: { in: ids } } });
     await tx.workLock.deleteMany({ where: own });
     await tx.accessRequest.deleteMany({ where: own });
     await tx.activationLink.deleteMany({ where: { userId: { in: ids } } });
@@ -306,6 +309,7 @@ export class Removal {
       await tx.$executeRaw`UPDATE "SampConnectState" SET "supportMemberIds" = array_remove("supportMemberIds", ${id}), "supportSentIds" = array_remove("supportSentIds", ${id}) WHERE "tenantId" = ${tenantId}`;
       await tx.$executeRaw`UPDATE "EscalationRule" SET "userIds" = array_remove("userIds", ${id}) WHERE "tenantId" = ${tenantId} AND ${id} = ANY ("userIds")`;
       await tx.$executeRaw`UPDATE "MailTemplate" SET "editorIds" = array_remove("editorIds", ${id}), "favoriteBy" = array_remove("favoriteBy", ${id}) WHERE "tenantId" = ${tenantId} AND (${id} = ANY ("editorIds") OR ${id} = ANY ("favoriteBy"))`;
+      await tx.$executeRaw`UPDATE "Presence" SET "audienceIds" = array_remove("audienceIds", ${id}) WHERE "tenantId" = ${tenantId} AND ${id} = ANY ("audienceIds")`;
       await tx.$executeRaw`UPDATE "EmailPolicy" SET "userOverrides" = "userOverrides" - ${id} WHERE "tenantId" = ${tenantId}`;
       // An address that nobody can own, so that the real one can be invited again.
       await tx.user.update({ where: { id }, data: {

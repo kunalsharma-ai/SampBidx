@@ -18,9 +18,9 @@ export function LogoIntro({ dark = true }: { dark?: boolean }) {
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (sessionStorage.getItem("sbx-intro") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    sessionStorage.setItem("sbx-intro", "1");
     setShow(true);
-    const t = setTimeout(() => setShow(false), 1500);
+    // Remembered only once it has ended, so an effect that starts twice can never leave it standing over the page.
+    const t = setTimeout(() => { sessionStorage.setItem("sbx-intro", "1"); setShow(false); }, 1500);
     return () => clearTimeout(t);
   }, []);
   return (

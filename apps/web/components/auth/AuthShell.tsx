@@ -112,7 +112,7 @@ export function AuthShell({ variant, children, aside, wide, chips, slug }: { /**
     </motion.div>
   );
   return (
-    <div className={cx("ws auth-root", variant === "console" ? "ws-console" : "ws-app", `mode-${mode}`)} style={vars} {...(look?.attrs ?? {})}>
+    <div data-role={variant === "console" ? "console" : "super"} className={cx("ws auth-root", variant === "console" ? "ws-console" : "ws-app", `mode-${mode}`)} style={vars} {...(look?.attrs ?? {})}>
       <LogoIntro dark={darkLogo} />
       {event ? <div className="auth-fest" aria-hidden><div className="fest-pattern" /></div> : look?.themed ? <div className="look-back" style={{ zIndex: -1 }} aria-hidden><div className={`pt pt-${look.attrs["data-pattern"]}`} /></div> : <Scene variant={variant} />}
       {look && <EffectsLayer effects={look.effects} fixed={false} />}

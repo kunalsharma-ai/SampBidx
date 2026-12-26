@@ -66,7 +66,7 @@ function Matrix() {
                     <td key={f.key} className="p-2 text-center">
                       <button type="button" disabled={busy === k} title={`${a.allowed ? "Allowed" : "Blocked"} (${a.source === "plan" ? "from plan" : a.source === "added" ? "added for this client" : a.source === "removed" ? "removed for this client" : "not in plan"})${f.enabled ? "" : ". Disabled platform-wide"}`}
                         onClick={() => run(k, () => put(`/console/permissions/${t.id}`, { feature: f.key, allowed: !a.allowed }), `${f.name} ${a.allowed ? "blocked" : "allowed"} for ${t.name}`)}
-                        className={cx("mx-auto grid size-8 place-items-center rounded-lg border transition", a.allowed && f.enabled ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500" : a.allowed ? "border-amber-500/40 bg-amber-500/10 text-amber-500" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)]")}>
+                        className={cx("mx-auto grid size-8 place-items-center rounded-lg border transition", a.allowed && f.enabled ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500" : a.allowed ? "border-(--accent-3)/50 bg-(--accent-3)/10 text-(--accent-3)" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)]")}>
                         {a.allowed ? <CheckCircle2 className="size-4" /> : <Ban className="size-4" />}
                       </button>
                       {a.source === "added" || a.source === "removed" ? <div className="mt-0.5 text-[10px] text-[var(--muted)]">{a.source}</div> : null}

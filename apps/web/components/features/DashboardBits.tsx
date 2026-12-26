@@ -28,8 +28,8 @@ export function Kpi({ label, value, icon, sub, tone = "var(--accent)", decimals 
   const inner = (
     <motion.div whileHover={{ y: -3 }} className={cx("card relative h-full overflow-hidden p-5", className)}>
       <div className="absolute -right-8 -top-8 size-28 rounded-full opacity-15 blur-2xl" style={{ background: tone }} />
-      <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-wider muted">{label}</span>{icon && <span className="grid size-9 place-items-center rounded-xl" style={{ background: `color-mix(in oklab, ${tone} 14%, transparent)`, color: tone }}>{icon}</span>}</div>
-      <div className="mt-2 text-3xl font-extrabold tracking-tight">{value === null ? "–" : <AnimatedNumber value={value} decimals={decimals} prefix={prefix} suffix={suffix} />}</div>
+      <div className="flex items-center justify-between"><span className="text-sm font-semibold leading-tight muted">{label}</span>{icon && <span className="grid size-9 place-items-center rounded-xl" style={{ background: `color-mix(in oklab, ${tone} 14%, transparent)`, color: tone }}>{icon}</span>}</div>
+      <div className="mt-2 text-2xl font-extrabold tracking-tight 2xl:text-3xl">{value === null ? "–" : <AnimatedNumber value={value} decimals={decimals} prefix={prefix} suffix={suffix} />}</div>
       {sub && <div className="mt-1 text-xs muted">{sub}</div>}
     </motion.div>
   );
@@ -58,5 +58,5 @@ export function Feed({ items, base }: { items: Dash["recentActivity"]; base: str
 }
 
 export function Panel({ title, children, className, action }: { title: ReactNode; children: ReactNode; className?: string; action?: ReactNode }) {
-  return <Item className={className}><div className="card h-full p-5"><div className="mb-4 flex items-center justify-between gap-2"><h3 className="font-bold">{title}</h3>{action}</div>{children}</div></Item>;
+  return <Item className={cx("h-full", className)}><div className="card @container h-full p-5"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="panel-title">{title}</h3>{action && <div className="shrink-0">{action}</div>}</div>{children}</div></Item>;
 }

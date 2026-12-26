@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/ui/Avatar";
 import { MasterOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -44,7 +45,7 @@ export function NotificationsPage() {
             <span className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", n.readAt ? "bg-(--border)" : "bg-(--accent) pulse-dot")} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><Badge tone="accent">{t(`cat.${n.category}`)}</Badge><span className="text-xs muted">{fmtDateTime(n.createdAt)}</span></div>
-              <div className={cx("mt-1", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</div>
+              <div className={cx("mt-1 flex items-center gap-2", !n.readAt && "font-semibold")}>{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={26} />}<span>{t(`n.${n.type}`, n.params)}</span></div>
               {(n.type === "announcement" || n.type === "subscription.notice") && typeof n.params.body === "string" && <p className="mt-1 text-sm muted">{n.params.body}</p>}
             </div>
             {n.link && <span className="text-xs font-bold text-(--accent)">{t("ntf.open")} →</span>}

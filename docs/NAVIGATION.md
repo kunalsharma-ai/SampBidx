@@ -27,6 +27,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 |---|---|---|
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
+| | Team Status | `/app/team-status`, a colleague's profile `/app/profile/:id` |
+| | My Profile | `/app/profile` |
 | | Notifications | `/app/notifications` |
 | | Messages | Email, Inbox replies, Chat directory, Help & support |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` |

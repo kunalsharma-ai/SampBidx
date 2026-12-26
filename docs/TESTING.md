@@ -17,6 +17,7 @@ The API tests cover:
 - **Imports** (`imports.e2e.test.ts`, 15 tests): the four kinds, columns, duplicates, corrections, rights, history, reports, the same file twice and saving all or nothing.
 - **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
+- **Role dashboards** (`role-dashboards.e2e.test.ts`): tiles and figures disappear with their right, stay inside the organisation, and a saved layout opens nothing.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
 ## Manual run
@@ -121,8 +122,21 @@ Not tested, because it needs systems outside this repository:
 - PR 24 to 30 in one branch: all 661 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
 - In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
+
 ## Integrations hub (26 December 2026)
 
-- `integration-hub.e2e.test.ts` (23): SampForce requests to bids, chosen and automatic, a document that failed first, the status told back; won bid to SampTrek once, with approval, release and retry; both onboarding forms from submission to the client and vendor lists; keys for other systems; mapping; logs without secrets; health; disconnecting keeps every record. All 573 API tests and 284 core tests passed.
+- `integration-hub.e2e.test.ts` (24): SampForce requests to bids, chosen and automatic, a document that failed first, the status told back; won bid to SampTrek once, with approval, release and retry; both onboarding forms from submission to the client and vendor lists; keys for other systems; mapping; logs without secrets; health; disconnecting keeps every record. All 573 API tests and 284 core tests passed.
 - In Chromium: the two real form files were connected through the hub, filled in, signed, sent, approved and added to the lists. All ten pages at desktop, tablet and phone size, in German and Arabic, as Super Admin and Member.
+- After joining PR 24 to 30, 32 and 33: all 719 API tests in four parallel parts and all 313 core tests passed. New cases: a request whose bid was deleted for good is deleted with it and does not come back, and two applications may use the same request number.
 - SampForce and SampTrek were simulated servers that follow the published SampForce API and the SampTrek document. Not tested: real SampForce, SampTrek or SampConnect servers, the forms on a public website, Safari, Firefox, Docker on a server.
+
+## Team Status and My Profile (26 December 2026)
+
+- `team-status-profile.e2e.test.ts` (23) and `profile.test.ts`: online, away and offline from real sessions, several sessions, status by hand with an end time, numbers per role, limits per team, other organisations refused, pictures and certificates checked by content, private lines never sent, e-mail change by code, phone change by password, two editors at once. The whole API suite passed (575); the one test added afterwards passes with its file. All 282 core tests passed.
+- The migration was rolled back and applied again.
+- In Chromium with 24 invented people: two browsers side by side (one signs in, turns busy, writes a message, changes the name, leaves), a second tab, search and filters, cropping pictures, the whole editor with preview and publishing, a colleague who sees no private line, the page while the server is stopped and after it is back, dark mode, Arabic from right to left, German, phone width 390.
+- Not tested: Safari, Firefox, a real phone, a live mailbox for the e-mail code.
+
+### Team Status and My Profile joined with the combined version (26 December 2026)
+
+- After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.

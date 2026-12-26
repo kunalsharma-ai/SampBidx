@@ -55,6 +55,8 @@ describe("quiet hours", () => {
     const p = sanitizePreferences({ notifications: { quiet: { enabled: true, start: "25:00", timeZone: "Nowhere/City" } }, dashboard: { super: { order: ["kpis", "bad id!"], hidden: ["trend"] } } } as never);
     expect(p.notifications.quiet).toMatchObject({ enabled: true, start: "21:00", timeZone: "UTC" });
     expect(p.dashboard?.super).toEqual({ order: ["kpis"], hidden: ["trend"] });
+    const q = sanitizePreferences({ dashboard: { member: { order: [], hidden: [], arrangement: "focus", spans: { my_tasks: "full", "bad id!": "half", my_win: "huge" } }, admin: { order: [], hidden: [], arrangement: "sideways" }, owner: { order: [], hidden: [] } } } as never);
+    expect(q.dashboard).toEqual({ member: { order: [], hidden: [], arrangement: "focus", spans: { my_tasks: "full" } }, admin: { order: [], hidden: [] } });
     expect(notificationPriority("escalation.approval")).toBe("high");
   });
 });
