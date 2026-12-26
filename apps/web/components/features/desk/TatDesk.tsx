@@ -12,7 +12,7 @@ import { Failed } from "../ops/Work";
 import { Bars, ChartCard, Columns, Gauge, Legend, Lines, NoData } from "./charts";
 import { DeskTabs, ExportMenu, Figure, FigureGrid, Filters, Section, listQuery, monthLabel } from "./kit";
 import { Units } from "./TatPanel";
-import { TatChip } from "./time";
+import { TatChip, type Clock } from "./time";
 
 type Group = { key: string; label: string; bids: number; finished: number; met: number; missed: number; overdue: number; compliance: number | null; avgMinutes: number | null };
 type Item = { id: string; ref: string; title: string; client: string | null; owner: string | null; startedAt: string; deadline: string; endedAt: string | null; result: string | null; rule: string | null; minutes: number | null; late: number | null; extended: boolean };
@@ -30,7 +30,7 @@ export function TatDesk({ base }: { base: string }) {
 
 function ReportView({ base }: { base: string }) {
   const { data: me } = useMe(); const { q, set } = useQuery(); const query = listQuery(q); const { data: r, error } = useApi<Report>(`/tat/report?${query}`, { refreshInterval: 60_000 }); const { data: s } = useApi<Settings>("/tat/settings"); const { data: l } = useLookups(); const [by, setBy] = useState<"people" | "methodologies" | "rules">("people");
-  const t = r?.totals; const groups = r?.[by] ?? []; const time = (m: number | null) => (m === null ? "–" : formatMinutes(m)); const bids = (m: string) => `${base}/dashboards/bids?metric=${m}`;
+  const t = r?.totals; const groups = r?.[by] ?? []; const time = (m: number | null) => (m === null ? "–" : formatMinutes(m));
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center gap-2"><PeriodPicker q={q} set={set} /><Filters q={q} set={set} items={[{ k: "clientId", label: "Client", options: (l?.clients ?? []).map((c) => ({ value: c.id, label: c.name })) }, ...(me?.level === "member" ? [] : [{ k: "executiveId", label: "Bid Executive", options: (l?.people ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.workspace })) }]), { k: "category", label: "Study type", options: [["quantitative", "Quantitative"], ["qualitative", "Qualitative"], ["mixed", "Mixed"], ["other", "Other"]].map(([value, label]) => ({ value, label })) }]} /><span className="ms-auto"><ExportMenu path="/tat/report/export" query={query} disabled={!r} /></span></div>
     {error && !r ? <Failed e={error} /> : !r || !t ? <Skeleton className="h-96" /> : <>
@@ -38,7 +38,7 @@ function ReportView({ base }: { base: string }) {
         <Figure label="Running now" value={t.running} icon={<Hourglass className="size-4" />} tone="var(--tat-go)" /><Figure label="Approaching TAT" value={t.approaching} icon={<Timer className="size-4" />} tone="var(--tat-warn)" loud note={`More than ${TAT_BANDS.approaching}% used`} /><Figure label="Running past the TAT" value={t.overdue} icon={<TriangleAlert className="size-4" />} tone="var(--tat-bad)" loud />
         <Figure label="Closed within TAT" value={t.met} icon={<CheckCheck className="size-4" />} tone="var(--tat-ok)" /><Figure label="TAT missed" value={t.missed} icon={<AlarmClock className="size-4" />} tone="var(--tat-bad)" note={t.extended ? `${t.extended} extended` : undefined} />
       </FigureGrid>
-      <div className="flex flex-wrap gap-2 text-sm"><Link className="font-semibold text-(--accent) hover:underline" href={bids("tat_approaching")}>See approaching bids</Link><span className="muted">·</span><Link className="font-semibold text-(--accent) hover:underline" href={bids("tat_overdue")}>See overdue bids</Link></div>
+      <Running base={base} query={query} calendar={s} />
       <div className="grid gap-4 lg:grid-cols-3">
         <ChartCard title="TAT compliance"><Gauge value={t.compliance} label="Completed before the deadline" color="var(--tat-ok)" note={`${t.met} of ${t.finished} finished bids`} /></ChartCard>
         <ChartCard title="Average closure time" note="From received to submitted or closed"><Big v={time(t.avgClosureMinutes)} icon={<CalendarClock className="size-5" />} n={`${t.finished} finished bids`} /></ChartCard>
@@ -54,6 +54,13 @@ function ReportView({ base }: { base: string }) {
       {r.missed.length > 0 && <Section title="Closed after the TAT" note="The latest first"><BidRows rows={r.missed} base={base} calendar={s} /></Section>}
     </>}
   </div>;
+}
+/** All running bids of one state. The report below lists only the most pressing ones. */
+function Running({ base, query, calendar }: { base: string; query: string; calendar: Settings | undefined }) {
+  const [m, setM] = useState<"" | "tat_approaching" | "tat_overdue">(""); const p = new URLSearchParams(query); p.set("metric", m); p.set("sort", "tat"); p.set("dir", "asc"); p.set("pageSize", "200");
+  const { data } = useApi<{ total: number; items: { id: string; ref: string; title: string; client: string | null; executive: string | null; stageLabel: string; clock: Clock | null }[] }>(m ? `/desk/bids?${p}` : null);
+  return <div><div className="flex flex-wrap gap-2 text-sm">{([["tat_approaching", "See approaching bids"], ["tat_overdue", "See overdue bids"]] as const).map(([k, l]) => <button key={k} type="button" aria-expanded={m === k} className={cx("rounded-full border px-3 py-1 font-semibold hover:border-(--d1)", m === k && "bg-(--surface-2) border-(--d1)")} onClick={() => setM(m === k ? "" : k)}>{l}</button>)}</div>
+    {m && (!data ? <Skeleton className="mt-3 h-40" /> : !data.items.length ? <p className="mt-3 text-sm muted">No bids at the moment.</p> : <div className="desk-panel scroll-thin mt-3 overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Bid</th><th>Client</th><th>Status</th><th>Bid Executive</th><th>TAT</th></tr></thead><tbody>{data.items.map((r) => <tr key={r.id}><td><Link href={`${base}/rfqs/${r.id}`} className="font-semibold hover:underline" data-no-translate>{r.title}</Link><div className="font-mono text-xs muted">{r.ref}</div></td><td data-no-translate>{r.client ?? "–"}</td><td>{r.stageLabel}</td><td data-no-translate>{r.executive ?? "–"}</td><td>{calendar && <TatChip clock={r.clock} calendar={calendar} />}</td></tr>)}</tbody></table></div>)}</div>;
 }
 const Big = ({ v, n, icon }: { v: string; n: string; icon: React.ReactNode }) => <div className="grid h-full place-items-center py-4 text-center"><div><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-(--surface-2) text-(--d1)">{icon}</span><div className="mt-3 text-3xl font-extrabold tabular-nums">{v}</div><div className="mt-1 text-xs muted">{n}</div></div></div>;
 

@@ -64,7 +64,7 @@ const f = (key: string, module: string, name: string, description: string, icon:
 /** Built-in features. Their keys are referenced by the API; the Console can rename and re-describe them. */
 export const SYSTEM_FEATURES: FeatureDef[] = [
   f("dashboard", "overview", "Dashboard", "Live status of bids, deadlines and performance.", "gauge", ALL, "view"),
-  f("bid_dashboard", "overview", "Bid Dashboard", "Every bid from receipt to result, with live TAT countdowns and performance charts.", "gauge", ALL, "view", ["rfqs"]),
+  f("bid_dashboard", "overview", "Bid Dashboard", "Every bid from receipt to result, with values, charts, important bids and recent activity.", "gauge", ALL, "view", ["rfqs"]),
   f("vendor_dashboard", "overview", "Vendor Dashboard", "Vendors, priorities, requests, costings, orders and performance in one place. What a person can do there follows Vendors, Vendor Procurement and See purchase costs.", "truck", ALL, "view", ["vendors"]),
   f("pm_dashboard", "overview", "PM Dashboard", "Status of projects from SAMPTREK, read-only. View: projects of the bids a person can open. Full: every project of the organisation.", "folder", ALL, "full"),
   f("tat", "overview", "Turnaround Time (TAT)", "View: timers and TAT report. Edit: set and extend the time of a bid, with a reason. Full: rules, working hours and reminders.", "alarm-clock", ALL, "full", ["rfqs"]),
