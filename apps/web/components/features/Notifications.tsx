@@ -1,4 +1,8 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
+import { noteApp } from "@/lib/apps";
+import { Avatar } from "@/components/ui/Avatar";
+import { MasterOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
@@ -43,7 +47,7 @@ export function NotificationsPage() {
             <span className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", n.readAt ? "bg-(--border)" : "bg-(--accent) pulse-dot")} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><Badge tone="accent">{t(`cat.${n.category}`)}</Badge><span className="text-xs muted">{fmtDateTime(n.createdAt)}</span></div>
-              <div className={cx("mt-1", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</div>
+              <div className={cx("mt-1 flex items-center gap-2", !n.readAt && "font-semibold")}>{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={26} />}{noteApp(n) && <AppMark app={noteApp(n)!} size={28} still />}<span>{t(`n.${n.type}`, n.params)}</span></div>
               {(n.type === "announcement" || n.type === "subscription.notice") && typeof n.params.body === "string" && <p className="mt-1 text-sm muted">{n.params.body}</p>}
             </div>
             {n.link && <span className="text-xs font-bold text-(--accent)">{t("ntf.open")} →</span>}
@@ -88,7 +92,7 @@ export function NotificationPrefs() {
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
             <Field label="From"><Input type="time" value={p.quiet.start} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, start: e.target.value } })} /></Field>
             <Field label="Until"><Input type="time" value={p.quiet.end} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, end: e.target.value } })} /></Field>
-            <Field label="Time zone"><Input value={p.quiet.timeZone} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, timeZone: e.target.value } })} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} /></Field>
+            <Field label="Time zone"><MasterOne list="timeZones" label="Time zone" value={p.quiet.timeZone} onChange={(v) => setP({ ...p, quiet: { ...p.quiet, timeZone: v } })} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} /></Field>
             <div className="sm:col-span-3">{row("Let urgent alerts through", p.quiet.allowUrgent, (v) => setP({ ...p, quiet: { ...p.quiet, allowUrgent: v } }), "Security, integration and backup failures, and urgent escalations.")}</div>
           </div>
         )}

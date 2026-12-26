@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { HooksService } from "./onboarding/hooks.controller";
 import { MAX_BODY_BYTES } from "./onboarding/hub.service";
 import { ConsoleSetupService } from "./auth/console-setup.service";
+import { FreeSignupService } from "./auth/free-signup.service";
 import { CatalogService } from "./common/catalog.service";
 import { SETUP_CODE_TTL_HOURS } from "./common/constants";
 
@@ -22,12 +23,14 @@ export async function configureApp(app: INestApplication, opts: { quiet?: boolea
   // Room for base64 file uploads (8 MB files)
   (app as unknown as { useBodyParser: (t: string, o: object) => void }).useBodyParser("json", { limit: "12mb" });
   app.setGlobalPrefix("api");
-  app.enableCors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:3000", credentials: true });
+  // The form addresses name their own allowed websites; the general rule would replace them with ours
+  app.enableCors((req: Request, done: (e: Error | null, o: object) => void) => done(null, req.path.startsWith("/api/v1/hooks/onboarding/") ? { origin: false } : { origin: process.env.WEB_ORIGIN ?? "http://localhost:3000", credentials: true }));
   const http = app.getHttpAdapter().getInstance();
   http.set("trust proxy", 1);
   http.disable("x-powered-by");
 
   await app.get(CatalogService).seed();
+  await app.get(FreeSignupService).ensurePlan();
   const setup = app.get(ConsoleSetupService);
   const reset = await setup.resetFromEnvIfRequested();
   if (reset && !opts.quiet) new Logger("Setup").warn(`CONSOLE_RESET_TOKEN: removed ${reset.removed.length} Console Admin account(s) and reopened /console/setup. You can remove CONSOLE_RESET_TOKEN now; this value will not reset again.`);

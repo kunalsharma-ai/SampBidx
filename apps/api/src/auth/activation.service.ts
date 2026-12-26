@@ -94,7 +94,7 @@ export class ActivationService implements OnModuleInit, OnModuleDestroy {
 
   private async mail(key: string, u: Account, link: ActivationLink, token: string) {
     // An older message that still waits in the queue carries a link that no longer works.
-    await this.prisma.emailLog.updateMany({ where: { userId: u.id, kind: "ACCOUNT", status: { in: ["QUEUED", "RETRYING"] }, OR: [{ templateKey: { startsWith: "INVITE_" } }, { templateKey: { in: ["INVITATION_RESENT", "ACCOUNT_ACTIVATION", "PASSWORD_SETUP"] } }] }, data: { status: "CANCELLED", bodyEnc: null, error: "Replaced by a newer link", nextAttemptAt: null } });
+    await this.prisma.emailLog.updateMany({ where: { userId: u.id, kind: "ACCOUNT", status: { in: ["QUEUED", "RETRYING"] }, OR: [{ templateKey: { startsWith: "INVITE_" } }, { templateKey: { in: ["INVITATION_RESENT", "ACCOUNT_ACTIVATION", "PASSWORD_SETUP", "WELCOME_FREE"] } }] }, data: { status: "CANCELLED", bodyEnc: null, error: "Replaced by a newer link", nextAttemptAt: null } });
     const s = await this.support(u, link.createdById);
     const r = await this.mailer.sendTemplate(key, u.email, {
       ...this.facts(u), inviter_name: s.inviter, support_contact: s.contact, expires_on: when(link.expiresAt), activation_url: `${webOrigin()}/activate?token=${encodeURIComponent(token)}`,
@@ -178,6 +178,7 @@ export class ActivationService implements OnModuleInit, OnModuleDestroy {
         return { ok: s.delivery !== "failed", error: s.error ?? undefined, queued: s.delivery === "pending" };
       }
     }
+    if (key === "WELCOME_FREE" && m.status === "FAILED") throw new BadRequestException("Send the welcome e-mail again under New organisations. It gets a new link there.");
     if (!m.bodyEnc) throw new BadRequestException("This e-mail held a code that has expired since. The person can ask for a new one on the sign-in page.");
     await this.prisma.emailLog.updateMany({ where: { id: m.id, status: m.status }, data: { status: "QUEUED", nextAttemptAt: new Date(), ...(m.status === "FAILED" ? { attempts: 0 } : {}) } });
     const r = await this.smtp.deliver(m.id);
@@ -231,6 +232,12 @@ export class ActivationService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ------------------------------------------------------------------ telling people
+
+  /** What a person hears when their account is switched on or off. Someone who never activated it gets a new invitation, or theirs stops working. */
+  async follow(actor: Actor, target: { id: string; activatedAt: Date | null }, active: boolean) {
+    if (target.activatedAt) return this.tellStatus(target.id, active, "account");
+    if (active) await this.invite(target.id, actor); else await this.withdraw(target.id, actor);
+  }
 
   /** Tells someone that their account, or their whole organisation, was suspended or is active again. */
   async tellStatus(userId: string, active: boolean, what: "account" | "organisation") {

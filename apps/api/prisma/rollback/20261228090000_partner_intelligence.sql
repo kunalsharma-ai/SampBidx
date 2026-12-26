@@ -1,0 +1,10 @@
+-- Removes classes, their history and evaluations. Clients, vendors, requests, bids and orders are not touched.
+DROP TABLE IF EXISTS "VendorEvaluation"; DROP TABLE IF EXISTS "PartnerEvent"; DROP TABLE IF EXISTS "PartnerStanding";
+ALTER TABLE "Company" DROP COLUMN IF EXISTS "verifiedAt", DROP COLUMN IF EXISTS "verifiedById";
+UPDATE "Plan" SET "features" = ARRAY(SELECT x FROM unnest("features") AS x WHERE x <> ALL (ARRAY['client_export', 'vendor_export', 'client_intelligence', 'client_value', 'client_ownership', 'vendor_performance', 'vendor_ratings', 'partner_classes', 'partner_rules']));
+UPDATE "Tenant" SET "extraFeatures" = ARRAY(SELECT x FROM unnest("extraFeatures") AS x WHERE x <> ALL (ARRAY['client_export', 'vendor_export', 'client_intelligence', 'client_value', 'client_ownership', 'vendor_performance', 'vendor_ratings', 'partner_classes', 'partner_rules'])), "removedFeatures" = ARRAY(SELECT x FROM unnest("removedFeatures") AS x WHERE x <> ALL (ARRAY['client_export', 'vendor_export', 'client_intelligence', 'client_value', 'client_ownership', 'vendor_performance', 'vendor_ratings', 'partner_classes', 'partner_rules'])), "settings" = "settings" - 'partnerRules';
+UPDATE "User" SET "access" = "access" - ARRAY['client_export', 'vendor_export', 'client_intelligence', 'client_value', 'client_ownership', 'vendor_performance', 'vendor_ratings', 'partner_classes', 'partner_rules'];
+UPDATE "Tenant" t SET "roleAccess" = (SELECT jsonb_object_agg(l.key, l.value - ARRAY['client_export', 'vendor_export', 'client_intelligence', 'client_value', 'client_ownership', 'vendor_performance', 'vendor_ratings', 'partner_classes', 'partner_rules']) FROM jsonb_each(t."roleAccess") AS l(key, value))
+  WHERE jsonb_typeof("roleAccess") = 'object' AND "roleAccess" <> '{}'::jsonb;
+DELETE FROM "Feature" WHERE "key" IN ('client_export', 'vendor_export', 'client_intelligence', 'client_value', 'client_ownership', 'vendor_performance', 'vendor_ratings', 'partner_classes', 'partner_rules');
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261228090000_partner_intelligence';

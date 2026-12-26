@@ -1,8 +1,10 @@
+import { FollowUpCenterController } from "../followups/center.controller";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
 import { countryByCode, formatWording, STANDARD_TERM, calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { recordCosting } from "../work/record";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { FilesService } from "../files/files.service";
@@ -12,7 +14,7 @@ import { WorkflowService } from "../workflows/workflows";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { notBackdated, parse, z } from "../common/zod";
-import { bidWhere, rfqWhere } from "../common/scope";
+import { archivedBids, bidWhere, rfqWhere } from "../common/scope";
 import { approvalEvent, recordBidStatus, saveQuoteVersion, setRfqStage, snapshotHash } from "./flow";
 import { OwnershipService, WriteRule } from "./ownership.guard";
 import { OpsQuery, parseFilters } from "./query";
@@ -26,7 +28,7 @@ const OPEN_FOR_COMMERCIAL = ["draft", "under_analysis", "procurement_pending", "
 
 @Controller("ops")
 export class CommercialController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private fx: FxService, private workflows: WorkflowService, private own: OwnershipService, private q: OpsQuery, private rfqs: RfqService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private fx: FxService, private workflows: WorkflowService, private own: OwnershipService, private q: OpsQuery, private rfqs: RfqService, private followUpCenter: FollowUpCenterController) {}
 
   private async bid(u: AuthUser, id: string) {
     const b = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true } }, rfq: { select: { id: true, ref: true, stage: true } }, countries: { select: { country: true, values: true }, orderBy: { country: "asc" } } } });
@@ -157,6 +159,7 @@ export class CommercialController {
       if (!n.count) throw new ConflictException("Someone else saved this cost sheet in the meantime. Reload it, then make your change again.");
     } else await this.prisma.costSheet.create({ data: { ...data, bidId: id, tenantId: bid.tenantId } });
     if (bid.rfqId && ["REQUIREMENT_ANALYSIS", "VENDOR_COORDINATION", "AWAITING_VENDOR"].includes(bid.rfq!.stage)) await this.prisma.$transaction((tx) => setRfqStage(tx, bid.rfqId as string, bid.rfq!.stage, "COSTING", u.id, "Cost sheet started"));
+    await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "costing.saved", { entityType: "bid", entityId: id, rfqId: bid.rfqId, before: prev ? { totalCost: prev.totalCost, items: (prev.items as unknown[]).length } : null, after: { totalCost: calc.totalCost, items: b.items.length, missingRates: calc.missingRates } });
     return this.costing(u, id);
   }
@@ -282,10 +285,12 @@ export class CommercialController {
 
   // ---------------------------------------------------------------- Reviews and approval centre
   private async reviewScope(u: AuthUser): Promise<Prisma.ReviewRequestWhereInput> {
-    if (u.level === "super") return { tenantId: u.tenantId as string };
-    if (u.level === "member") return { tenantId: u.tenantId as string, requestedById: u.id };
+    const old = await archivedBids(this.prisma, u.tenantId as string);
+    const open: Prisma.ReviewRequestWhereInput = { tenantId: u.tenantId as string, AND: [{ OR: [{ rfqId: null }, { rfqId: { notIn: old.rfqs } }] }, { OR: [{ bidId: null }, { bidId: { notIn: old.bids } }] }] };
+    if (u.level === "super") return open;
+    if (u.level === "member") return { ...open, requestedById: u.id };
     const [r, b] = await Promise.all([this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u), select: { id: true } }), this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })]);
-    return { tenantId: u.tenantId as string, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
+    return { ...open, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
   }
   @RequireFeature("rfqs", "edit")
   @Post("reviews")
@@ -391,7 +396,7 @@ export class CommercialController {
   // ---------------------------------------------------------------- Follow-ups
   private fuSchema = z.object({
     rfqId: z.string().uuid().nullable().optional(), bidId: z.string().uuid().nullable().optional(), type: z.enum(Object.keys(FOLLOWUP_TASK_TYPES) as [keyof typeof FOLLOWUP_TASK_TYPES]), contactName: t(120), contactEmail: z.string().trim().toLowerCase().email("Enter a valid e-mail").nullable().optional().or(z.literal("").transform(() => null)),
-    dueAt: z.coerce.date(), previous: t(5000), nextAction: z.string().trim().min(2, "Say what to do next").max(1000), remarks: t(5000), assigneeId: z.string().uuid().optional(),
+    alongside: z.boolean().default(false), dueAt: z.coerce.date(), previous: t(5000), nextAction: z.string().trim().min(2, "Say what to do next").max(1000), remarks: t(5000), assigneeId: z.string().uuid().optional(),
   });
   @RequireFeature("follow_up_tasks", "view")
   @Get("follow-ups")
@@ -416,7 +421,11 @@ export class CommercialController {
     await this.own.assert(u, { rfqId, bidId: bid?.id ?? null, ownerId: bid?.ownerId ?? rfq?.assigneeId ?? null }, "team");
     const assigneeId = b.assigneeId ?? rfq?.assigneeId ?? bid?.ownerId ?? u.id;
     await this.fuAssignee(u, assigneeId, rfqId, bid?.ownerId ?? rfq?.assigneeId ?? null);
-    const r = await this.prisma.followUpTask.create({ data: { ...b, rfqId, bidId: bid?.id ?? null, assigneeId, tenantId: u.tenantId as string, createdById: u.id } });
+    const { alongside, ...task } = b;
+    const running = !alongside ? await this.prisma.followUpTask.findFirst({ where: { tenantId: u.tenantId as string, ...(bid ? { bidId: bid.id } : { rfqId }), sequenceId: { not: null }, clientId: { not: null }, status: { in: ["PENDING", "RESCHEDULED", "PAUSED"] } } }) : null;
+    // Two reminders for the same client and bid would mean two e-mails: the planned one can move instead.
+    if (running) throw new ConflictException({ message: `A follow-up for this bid is already planned for ${running.dueAt.toISOString().slice(0, 10)}. Change its date, or plan this one in addition.`, planned: { id: running.id, dueAt: running.dueAt } });
+    const r = await this.prisma.followUpTask.create({ data: { ...task, clientId: bid?.client.id ?? rfq?.clientId ?? null, rfqId, bidId: bid?.id ?? null, assigneeId, tenantId: u.tenantId as string, createdById: u.id } });
     await this.audit.log(u, "followup.task_created", { entityType: "FollowUpTask", entityId: r.id, rfqId, after: { type: b.type, dueAt: b.dueAt, nextAction: b.nextAction, assigneeId } });
     if (assigneeId !== u.id) await this.notify.send([assigneeId], { category: "deadline", type: "followup.assigned", params: { ref: rfq?.ref ?? bid?.ref, action: b.nextAction, from: u.name }, link: "/follow-up-tasks", tenantId: u.tenantId });
     return r;
@@ -436,6 +445,13 @@ export class CommercialController {
     const r = await this.prisma.followUpTask.findFirst({ where: { AND: [{ id }, await this.q.followUps(u, parseFilters({}))] } });
     if (!r) throw new NotFoundException("Follow-up not found");
     if (u.level === "member" && r.assigneeId !== u.id && r.createdById !== u.id) throw new ForbiddenException("This follow-up belongs to someone else");
+    // Follow-ups of an automatic plan change in one place, together with their plan.
+    if (r.sequenceId && b.action !== "edit") {
+      if (b.action === "reopen") throw new ConflictException("An automatic follow-up cannot be opened again. Plan a new one.");
+      if (b.assigneeId && b.assigneeId !== r.assigneeId) throw new BadRequestException("Hand this follow-up over in the Follow-Up Center");
+      await this.followUpCenter.act(u, id, { action: b.action, dueAt: b.dueAt, note: b.outcome ?? b.remarks ?? undefined });
+      return this.prisma.followUpTask.findUniqueOrThrow({ where: { id } });
+    }
     const open = ["PENDING", "RESCHEDULED"].includes(r.status);
     if (b.action === "reopen" ? open : !open) throw new ConflictException(open ? "This follow-up is still open" : `This follow-up is already ${r.status.toLowerCase()}`);
     if (b.action === "reschedule" && (!b.dueAt || b.dueAt < new Date())) throw new BadRequestException({ message: "Choose a new time in the future", fields: [{ path: "dueAt", message: "In the future" }] });

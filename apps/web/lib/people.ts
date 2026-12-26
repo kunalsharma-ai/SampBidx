@@ -7,11 +7,11 @@ export const ROLE_TONE: Record<Role, "accent" | "info" | "neutral"> = { SUPER_AD
 export const TEAM_KIND: Record<string, string> = { TEAM: "Team", DEPARTMENT: "Department", WORKSPACE: "Workspace" };
 
 /** Roles this person may hand out. The server applies the same rule. */
-export function rolesToGive(me: Pick<Me, "level" | "mayManageAdmins" | "mayManageSuperAdmins"> | undefined): Role[] {
+export function rolesToGive(me: Pick<Me, "level" | "primary" | "mayManageAdmins" | "mayManageSuperAdmins"> | undefined): Role[] {
   if (!me) return [];
-  if (me.level === "super") return ["SUPER_ADMIN", "ADMIN", "MEMBER"];
+  if (me.level === "super") return [...(me.primary || me.mayManageSuperAdmins ? ["SUPER_ADMIN" as const] : []), "ADMIN", "MEMBER"];
   if (me.level !== ("admin" satisfies Level)) return [];
-  return [...(me.mayManageSuperAdmins ? ["SUPER_ADMIN" as const] : []), ...(me.mayManageAdmins ? ["ADMIN" as const] : []), "MEMBER"];
+  return [...(me.mayManageAdmins ? ["ADMIN" as const] : []), "MEMBER"];
 }
 
 export interface TeamRow {

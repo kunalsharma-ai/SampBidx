@@ -4,6 +4,7 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import { Button, errorText, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
 import { cx } from "@/lib/format";
+import { LogoStatus } from "../logos/LogoStatus";
 
 const MAX_W = 480, MAX_H = 160;
 /** Makes any picture (also SVG and WebP) a small PNG, so that quotations stay light. */
@@ -20,7 +21,7 @@ export async function smallLogo(file: File): Promise<string> {
 }
 
 /** Shows a logo and lets people upload, change or remove it. `path` is the API address that stores it. */
-export function LogoUpload({ label, name, value, path, canEdit, onSaved, row }: { /** Picture, name and buttons side by side */ row?: boolean; label: string; name: string; value?: string | null; path: string; canEdit: boolean; onSaved: (url: string) => void }) {
+export function LogoUpload({ label, name, value, path, canEdit, onSaved, row, company }: { /** Id of a client or vendor: shows where the logo comes from and offers to fetch it again */ company?: string; /** Picture, name and buttons side by side */ row?: boolean; label: string; name: string; value?: string | null; path: string; canEdit: boolean; onSaved: (url: string) => void }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +42,7 @@ export function LogoUpload({ label, name, value, path, canEdit, onSaved, row }: 
         {value && <Button size="sm" variant="ghost" disabled={busy} aria-label="Remove logo" icon={<Trash2 className="size-3.5" />} onClick={() => save(async () => null)} />}
         <input ref={input} type="file" aria-label={label} accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void save(() => smallLogo(f)); }} />
       </div>}
+      {company && <div className={cx(row && "order-4 w-full")}><LogoStatus id={company} shown={value} canEdit={canEdit} onChange={onSaved} /></div>}
     </div>
   );
 }

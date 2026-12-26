@@ -1,5 +1,8 @@
+import { PlansService } from "../followups/plans.service";
 import { Prisma } from "@prisma/client";
 import { createHash } from "crypto";
+import { applyTat, endTat } from "../dashboards/clock";
+import { openCredit } from "../performance/credit";
 import { normText, stageFromBids, statusForStage, STAGE_FOR_STATUS, TERMINAL_STAGES, type RfqStage } from "@sampbidx/core";
 
 /**
@@ -19,6 +22,7 @@ export async function recordBidStatus(tx: Tx, h: { bidId: string; from?: string 
   if (changed && SUBMITTED.includes(h.to)) await tx.bid.updateMany({ where: { id: h.bidId, submittedAt: null }, data: { submittedAt: now } });
   if (changed && DECIDED.includes(h.to)) await tx.bid.update({ where: { id: h.bidId }, data: { decidedAt: now } });
   else if (changed && h.to !== "converted_to_project") await tx.bid.updateMany({ where: { id: h.bidId, decidedAt: { not: null } }, data: { decidedAt: null } });
+  if (changed) await PlansService.bidStatus(tx, h.bidId, h.to, h.byId);
   const bid = await tx.bid.findUnique({ where: { id: h.bidId }, select: { rfqId: true } });
   if (bid?.rfqId) await syncRfqStage(tx, bid.rfqId, h.byId, h.note ?? undefined);
 }
@@ -31,20 +35,26 @@ export async function syncRfqStage(tx: Tx, rfqId: string, byId: string | null, n
   const first = r.bids.map((b) => b.submittedAt).filter(Boolean).sort((a, b) => +a! - +b!)[0] ?? null;
   if (first && !r.submittedAt) await tx.rfq.update({ where: { id: rfqId }, data: { submittedAt: first } });
   if (to && to !== r.stage) await setRfqStage(tx, rfqId, r.stage, to, byId, note);
+  else if (first && !r.submittedAt) await endTat(tx, rfqId);
 }
 
 export async function setRfqStage(tx: Tx, rfqId: string, from: string | null, to: RfqStage, byId: string | null, note?: string | null) {
   const now = new Date();
   await tx.rfq.update({ where: { id: rfqId }, data: { stage: to, status: statusForStage(to), stageChangedAt: now, closedAt: TERMINAL_STAGES.includes(to) ? now : null } });
   await tx.rfqStageHistory.create({ data: { rfqId, from, to, byId, note: note?.slice(0, 1000) ?? null } });
+  await endTat(tx, rfqId);
 }
 
 /** First history rows and owner row for a new RFQ, wherever it came from. */
 export async function openRfq(tx: Tx, r: { id: string; tenantId: string; stage: string; assigneeId: string | null; priority: string }, byId: string | null, note: string) {
-  await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: null, to: "RECEIVED", byId, note } });
-  await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "RECEIVED", to: "REGISTERED", byId } });
-  if (r.stage !== "REGISTERED") await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "REGISTERED", to: r.stage, byId } });
+  // One millisecond apart, so the history always lists them in this order.
+  const t = Date.now();
+  await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: null, to: "RECEIVED", byId, note, at: new Date(t) } });
+  await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "RECEIVED", to: "REGISTERED", byId, at: new Date(t + 1) } });
+  if (r.stage !== "REGISTERED") await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "REGISTERED", to: r.stage, byId, at: new Date(t + 2) } });
   if (r.assigneeId) await tx.rfqAssignment.create({ data: { tenantId: r.tenantId, rfqId: r.id, userId: r.assigneeId, role: "OWNER", assignedById: byId, priority: r.priority } });
+  await openCredit(tx, r.id, byId);
+  await applyTat(tx, r.id, byId);
 }
 
 export const stageForStatus = (s: string) => STAGE_FOR_STATUS[s];

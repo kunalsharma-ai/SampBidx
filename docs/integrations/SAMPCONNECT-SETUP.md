@@ -1,8 +1,44 @@
-# Connecting SAMPCONNECT
+# SampConnect in SampBidX
 
-People message each other in SAMPCONNECT from the Chat directory, and each bid, RFQ and client gets one chat there. People open them from SampBidX and are already signed in there. SAMPCONNECT itself needs no change: SampBidX uses the module API it already has.
+SampConnect is the chat of SampBidX. A launcher at the bottom right of every page opens it in a panel, already signed in. The Console Admin connects it once for all clients; organisations and accounts are then made automatically.
 
-## Set it up
+## Set it up (once, by the Console Admin)
+
+SampConnect must know the `sampbidx` partner product (sampledge-connect PR 419) and one chat per company across the Samp apps (PR 420). SampBidX has no chat of its own any more, so do these steps right after the update: until then there is no chat and no support chat.
+
+1. **SampConnect Console**, partner links: add **SampBidx**. Enter the public SampBidX address, for example `https://bidx.example.com`, as an address that may show SampConnect. Copy the partner key (`pk_sampbidx_...`); it is shown once.
+2. **SampBidX Console > Feature & Integration Permissions > SampConnect**: enter the SampConnect address and the key, then **Save and test**. A warning appears when SampConnect does not list this SampBidX address yet.
+3. Wait about a minute. Each client shows **Ready**, and the launcher appears for its people. **Same company?** means that another Samp app already has a company that looks the same: confirm it once in the SampConnect Console, partner links, and the client becomes Ready within two minutes.
+
+No new environment variable is needed. `WEB_ORIGIN` (API) must be the public SampBidX address, and `API_URL` (web) must reach the API, as before. Run the migrations `20261226200000_sampconnect_partner` and `20261227110000_support_chat`; their rollbacks are in `apps/api/prisma/rollback`. The web server adds the SampConnect address to its security headers itself, within five minutes of a change.
+
+## How it behaves
+
+- **Accounts:** every active person gets one, also before they activate their SampBidX account. Super Admins become SampConnect admins; Admins and Members become members. New, changed, deactivated and archived people follow on their own. Failed ones are tried again and listed in the Console.
+- **Switching off:** the Console can switch SampConnect off for everybody or one client. A Super Admin can switch it off per person or team under **People > SampConnect access**. Nothing is deleted.
+- **Opening:** SampBidX asks for a one-time code on the server. The partner key never reaches the browser. SampBidX accepts messages only from its own SampConnect frame and address.
+- **Notices:** a new message shows a card and a count on the launcher. Nothing is written to the SampBidX bell. The message text is never sent to or stored by the SampBidX server.
+- **Chat with a person:** buttons in People, on a person's page and in the Chat directory open a direct chat.
+- **Plan dates:** plan name, end date and end of grace go to SampConnect. The launcher stays while a workspace is locked, so people can reach support.
+- **Console chat:** the Console Admin joins a client's SampConnect as a guest and sees only their own conversations. The Console page shows counts and errors, never messages.
+- **Help and support:** each client has one chat with the SampBidx team, made the first time somebody opens it. In it are all Super Admins, all Console Admins, people with the Help and Support feature, and anybody a Super Admin adds under **Messages > Help and support**. The primary Super Admin owns it. It stays open when the plan has ended. The Console opens it under **Help & Support**, with unread counts and one notification per client until it is read.
+- **Removing somebody from the support chat:** remove them in Help and support, so that they can no longer open it from SampBidX, and in the member list of the chat in SampConnect.
+- **What was there before:** Team Chat and the ticket desk are gone. Their messages stay in the database (`Conversation`, `ConversationMember`, `ChatMessage`, `SupportTicket`, `SupportMessage`, `Attachment`). Each person can download their own old conversations in the Chat directory; Super Admins can download the old tickets of their organisation, and the Console all tickets, in Help and support. Client messages in the client portal and remarks on records are not chat and stay.
+- **Signing out** of SampBidX also ends the SampConnect sessions that were opened from it.
+
+## When something is wrong
+
+| What you see | What to do |
+|---|---|
+| "SampConnect has not opened here" after 20 seconds | Add the SampBidX address to the SampBidx link in the SampConnect Console, or update SampConnect |
+| The Console says that the key was refused | Paste the current partner key and save |
+| A client or account is **Failed** | Read the reason in the list and press **Retry** |
+| No launcher | Check the switches: for all clients, for the client, and for the person |
+| "Your browser blocked the new tab" | Allow pop-ups for SampBidX |
+
+## Record and group chats
+
+These chats (one per bid, RFQ and client, plus team groups) use SampConnect's module API and a key of the organisation. With the partner link that key arrives automatically: only the Private setting in step 1 and its confirmation in step 4 are left to do. A connection a Super Admin made by hand earlier is kept as it is; for those, all steps apply.
 
 In SAMPCONNECT, as an administrator, under **Integrations > Sampledge modules > SampBidX**:
 
@@ -18,7 +54,7 @@ In SampBidX, as a Super Admin, under **Integrations > SAMPCONNECT > Configuratio
 
 For notices of new messages (optional): in SAMPCONNECT, under **Webhooks**, add the webhook URL shown in SampBidX with the event `message.created` and the module SampBidX. Paste its signing secret into SampBidX.
 
-## How it behaves
+### How record chats behave
 
 - SampBidX checks that the person may see the record before it calls SAMPCONNECT. The owner and the active RFQ team are added to the chat; others join when they open it themselves.
 - The sign-in address works once and for one minute. It is never logged.
@@ -32,7 +68,7 @@ For notices of new messages (optional): in SAMPCONNECT, under **Webhooks**, add 
 
 | Chat | Who can open it | Who is in it |
 |---|---|---|
-| One-to-one | Follows the rules under Team Chat > Chat rules | The two people. It is SAMPCONNECT's own direct message |
+| One-to-one | Follows the rules under Chat directory > Chat rules | The two people. It is SAMPCONNECT's own direct message |
 | Everyone in the organisation | Everybody, after a Super Admin opened it once | Everybody with the SAMPCONNECT feature (Edit) and an activated account |
 | Super Admins and Admins | Super Admins and Admins | The same |
 | Team | Its Members, the Admins who look after it, Super Admins | The team and its Admins; a Super Admin joins when opening it |
@@ -45,11 +81,9 @@ For notices of new messages (optional): in SAMPCONNECT, under **Webhooks**, add 
 ## Limits
 
 - SampBidX can add people to a group chat but not remove them. Remove somebody who left, changed team or is no longer an Admin in SAMPCONNECT. Until then they can still read the group there.
-- Everybody needs a SAMPCONNECT account with the same email. SampBidX cannot create it.
-- Unread counts and messages are not shown inside SampBidX.
-
+- With an organisation key only (no partner link), everybody needs a SAMPCONNECT account with the same email.
 - Someone who loses access to a record in SampBidX stays in its SAMPCONNECT chat until they are removed there.
-- Not possible with SAMPCONNECT as it is: call links, and creating or deactivating its accounts. Calls can be started inside the chat.
+- Call links are not possible. Calls can be started inside the chat.
 - A sync checks up to about 360 people per run and says how many are left.
 - `WEB_ORIGIN` must be the public SampBidX address, or the link back in the chat does not work.
 

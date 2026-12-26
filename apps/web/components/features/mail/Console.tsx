@@ -5,7 +5,7 @@ import { Activity, Boxes, Building2, CheckCircle2, Globe2, Lock, MailCheck, Mail
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Toggle, errorText, useToast } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, numLocale } from "@/lib/format";
 import type { SmtpProviderPreset } from "@sampbidx/core";
 import { ConnectionForm, type ConnectionBody } from "./ConnectionForm";
 import { CheckResult, ConnectionStatus, MessageStatus, Stat, type Check, type Connection } from "./common";
@@ -76,11 +76,11 @@ export function ConsoleEmail() {
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="Accepted (7 days)" value={data.totals.accepted.toLocaleString()} sub="All clients" icon={<MailCheck className="size-3.5" />} tone="#22d3ee" />
-        <Stat label="Failed (7 days)" value={data.totals.failed.toLocaleString()} icon={<MailX className="size-3.5" />} tone="#f43f5e" />
-        <Stat label="Bounced (7 days)" value={data.totals.bounced.toLocaleString()} sub="From provider events" icon={<Undo2 className="size-3.5" />} tone="#f97316" />
-        <Stat label="Waiting" value={data.totals.pending.toLocaleString()} sub="Queued, retrying, scheduled" icon={<Activity className="size-3.5" />} tone="#facc15" />
-        <Stat label="Platform account emails" value={data.totals.platformAccount.toLocaleString()} sub="Console and sign-up mail" icon={<Globe2 className="size-3.5" />} tone="#a78bfa" />
+        <Stat label="Accepted (7 days)" value={data.totals.accepted.toLocaleString(numLocale())} sub="All clients" icon={<MailCheck className="size-3.5" />} tone="#22d3ee" />
+        <Stat label="Failed (7 days)" value={data.totals.failed.toLocaleString(numLocale())} icon={<MailX className="size-3.5" />} tone="#f43f5e" />
+        <Stat label="Bounced (7 days)" value={data.totals.bounced.toLocaleString(numLocale())} sub="From provider events" icon={<Undo2 className="size-3.5" />} tone="#f97316" />
+        <Stat label="Waiting" value={data.totals.pending.toLocaleString(numLocale())} sub="Queued, retrying, scheduled" icon={<Activity className="size-3.5" />} tone="#facc15" />
+        <Stat label="Platform account emails" value={data.totals.platformAccount.toLocaleString(numLocale())} sub="Console and sign-up mail" icon={<Globe2 className="size-3.5" />} tone="#a78bfa" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
@@ -164,7 +164,7 @@ export function ConsoleEmail() {
       {form && <ConnectionForm open compact onClose={() => setForm(false)} providers={data.providers} initial={pc ?? (sm ? { ...sm, id: "", name: "Platform mail", provider: "CUSTOM", replyTo: null, hasPassword: false } as Connection : null)} title={pc ? "Edit platform connection" : "Connect the platform's mail server"} onSave={async (b: ConnectionBody) => { const r = await put<{ check?: Check }>("/console/email/platform-smtp", b); mutate(); return r.check; }} />}
       <Modal open={!!check} onClose={() => setCheck(null)} title={check?.ok ? "The connection works" : "The connection does not work"} footer={<Button onClick={() => setCheck(null)}>Close</Button>}>{check && <CheckResult r={check} />}</Modal>
       <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test email" footer={<Button loading={busy === "mail"} disabled={!testTo} onClick={() => run("mail", async () => { const r = await post<{ ok: boolean; error?: string }>("/console/email/platform-smtp/test-email", { to: testTo }); setTestOpen(false); toast(r.ok ? { tone: "ok", text: `The server accepted a test email to ${testTo}. Check that inbox.` } : { tone: "bad", text: r.error ?? "Sending failed" }); })}>Send test</Button>}>
-        <Field label="Send to"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} autoFocus /></Field>
+        <Field required label="Send to"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} autoFocus /></Field>
       </Modal>
     </div>
   );

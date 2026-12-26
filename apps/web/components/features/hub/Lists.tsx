@@ -13,6 +13,7 @@ import { fmtSize } from "@/lib/upload";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 import { STATUS_COLOR } from "./Dashboard";
 import { HubStatusBadge, Pager, PriorityBadge, PrioritySelect, RecordLink, fileHref, kindOf, overdue, place, sideUrl, useAction, type Options, type PageProps, type Paged, type Row } from "./shared";
+import { WithArchive } from "../records";
 
 function useDebounced<T>(v: T, ms = 300) {
   const [out, setOut] = useState(v);
@@ -86,10 +87,10 @@ export function AllRecords(p: PageProps) {
   const [more, setMore] = useState(() => ["country", "service", "docs", "from", "to", "followUpBy", "merged"].some((k) => f[k]));
   const [q, setQ] = useState(f.q ?? "");
   const typed = useDebounced(q);
-  const { data, error } = useApi<Paged<Row>>(`/onboarding/${p.side}/submissions${query ? `?${query}` : ""}`);
+  const { data, error, mutate } = useApi<Paged<Row>>(`/onboarding/${p.side}/submissions${query ? `?${query}` : ""}`);
   const { data: o } = useApi<Options>(`/onboarding/${p.side}/options`);
   const set = (change: Record<string, string>) => {
-    const n = { ...f, page: "", ...change };
+    const n: Record<string, string> = { ...f, page: "", ...change, tab: params.get("tab") ?? "" };
     window.history.replaceState(null, "", `?${new URLSearchParams(Object.entries(n).filter(([, v]) => v))}`);
   };
   useEffect(() => { if (typed !== (f.q ?? "")) set({ q: typed }); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,6 +98,7 @@ export function AllRecords(p: PageProps) {
   const file = (format: string) => `/api/onboarding/${p.side}/export?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== "page")), format })}`;
   const kind = kindOf(p.side);
   return (
+    <WithArchive kind={p.side === "clients" ? "client_onboarding" : "vendor_onboarding"} onChanged={() => mutate()} href={(r) => sideUrl(p, r.id)}>
     <div className="space-y-4">
       <div className="card space-y-3 p-4">
         <div className="flex flex-wrap gap-3">
@@ -123,6 +125,7 @@ export function AllRecords(p: PageProps) {
       {error ? <Empty title="The list could not be loaded" text={errorText(error)} /> : !data ? <Skeleton className="h-64" /> : !data.items.length ? <div className="card"><Empty icon={<Search className="size-6" />} title="Nothing found" text={query ? "Change or clear the filters." : "Nothing received yet."} /></div>
         : <div className="card overflow-hidden"><Table p={p} rows={data.items} sort={sort} dir={dir} onSort={(k) => set({ sort: k, dir: k === sort && dir === "desc" ? "asc" : k === sort ? "desc" : k === "name" || k === "followUp" ? "asc" : "desc" })} /><Pager {...data} onPage={(n) => set({ page: String(n) })} /></div>}
     </div>
+    </WithArchive>
   );
 }
 
