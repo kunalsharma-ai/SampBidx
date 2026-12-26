@@ -388,7 +388,6 @@ model Company {
   vendorPriority     Int?
   /// Set by hand and protected from the automatic ranking
   priorityLocked     Boolean  @default(false)
-  city               String?
   /// B2B, B2C, HCP
   audiences          String[] @default([])
   specializations    String[] @default([])

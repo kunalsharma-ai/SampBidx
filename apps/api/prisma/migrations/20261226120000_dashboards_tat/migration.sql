@@ -1,7 +1,6 @@
 -- AlterTable
 ALTER TABLE "Company" ADD COLUMN     "audiences" TEXT[] DEFAULT ARRAY[]::TEXT[],
 ADD COLUMN     "availability" TEXT NOT NULL DEFAULT 'AVAILABLE',
-ADD COLUMN     "city" TEXT,
 ADD COLUMN     "panelSize" INTEGER,
 ADD COLUMN     "preferredChannel" TEXT,
 ADD COLUMN     "priorityLocked" BOOLEAN NOT NULL DEFAULT false,

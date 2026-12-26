@@ -49,7 +49,6 @@ export const companySchema = z.object({
   qualityScore: z.number().int().min(0).max(100).optional().nullable(),
   deliveryScore: z.number().int().min(0).max(100).optional().nullable(),
   riskLevel: z.enum(["LOW", "MEDIUM", "HIGH"]).optional().nullable(),
-  city: z.string().trim().max(120).optional().nullable(),
   audiences: z.array(z.enum(["B2B", "B2C", "HCP"])).optional(),
   specializations: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
   panelSize: z.number().int().min(0).max(1_000_000_000).optional().nullable(),
