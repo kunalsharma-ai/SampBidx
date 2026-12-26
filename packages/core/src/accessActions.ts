@@ -69,6 +69,15 @@ const TABLE: Record<string, Need> = {
   tat: need({ manage: "edit", configure: "full", export: "view" }),
   notifications: need({ configure: "full" }),
   pm_dashboard: need({ export: "view", manage: "full" }),
+  rp_owners: need({ create: "edit", edit: "edit", manage: "full" }),
+  rp_ownership: need({ manage: "edit" }),
+  rp_revenue: need({ create: "edit", delete: "full" }),
+  rp_targets: need({ create: "edit", edit: "edit", delete: "edit" }),
+  rp_commissions: need({ manage: "edit", configure: "full", approve: "full" }),
+  rp_incentives: need({ create: "edit", edit: "edit", approve: "full" }),
+  rp_ranking: need({ manage: "edit", configure: "full" }),
+  rp_export: need({ export: "view" }),
+  rp_export_money: need({ export: "view" }),
 };
 const LOOK: Need = { view: "view" };
 

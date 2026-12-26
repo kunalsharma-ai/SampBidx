@@ -1,4 +1,5 @@
 import { isClosed } from "../common/organisation";
+import { syncPayments } from "../performance/credit";
 import { openRfq, textHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -432,6 +433,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (externalId && !t.externalKey && !(await this.prisma.projectTracking.findFirst({ where: { tenantId, externalKey: externalId }, select: { id: true } }))) data.externalKey = externalId;
     data.lastSyncAt = new Date();
     const updated = await this.prisma.projectTracking.update({ where: { id: t.id }, data });
+    if (event === "project.payment_updated") await this.prisma.$transaction((tx) => syncPayments(tx, tenantId, t.id));
     const bid = t.bidId ? await this.prisma.bid.findUnique({ where: { id: t.bidId }, select: { ownerId: true, workspaceId: true } }) : null;
     if (!bid) return updated;
     const audience = [...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(tenantId, bid.workspaceId))])];

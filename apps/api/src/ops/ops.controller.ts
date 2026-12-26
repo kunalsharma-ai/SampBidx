@@ -3,7 +3,7 @@ import type { Response } from "express";
 import { Prisma } from "@prisma/client";
 import { readTable, sendTable } from "../common/table";
 import {
-  canMoveStage, countryByCode, DUPLICATE_AT, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage,
+  canMoveStage, countryByCode, DUPLICATE_AT, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage, ownerKey,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -19,6 +19,7 @@ import { assignOwner } from "./flow";
 import { opsSettings } from "./settings";
 import { MasterService } from "../master/master";
 import { OwnershipService, WriteRule } from "./ownership.guard";
+import { hubSettingsOf } from "../performance/news";
 import { READ_TEXT, RFQ_FIELDS, RfqService, type RfqInput } from "./rfq.service";
 
 export { safeCell, sendTable } from "../common/table";
@@ -32,6 +33,7 @@ const IMPORT_COLUMNS: Record<string, string[]> = {
   title: ["title", "rfq title", "project title", "project"], client: ["client", "client name", "client company", "company"], contactName: ["contact", "contact name", "contact person"], contactEmail: ["email", "client email", "contact email", "e-mail"],
   contactPhone: ["phone", "contact number", "phone number"], countries: ["country", "countries"], industry: ["industry"], projectCategory: ["category", "project category", "type"], priority: ["priority"], receivedAt: ["received", "received date"], dueAt: ["deadline", "submission deadline", "due", "due date"],
   description: ["description", "details", "project description"], budget: ["budget", "estimated budget"], currency: ["currency"], sampleSize: ["sample", "sample size"],
+  relationshipOwner: ["business relationship owner", "relationship owner", "poc", "business owner"], estimatedValue: ["estimated value", "estimated project value", "project value"], expectedRevenue: ["expected revenue", "expected billing", "billing amount"],
 };
 const PRIORITY_IN: Record<string, "LOW" | "NORMAL" | "HIGH" | "URGENT"> = { critical: "URGENT", urgent: "URGENT", high: "HIGH", medium: "NORMAL", normal: "NORMAL", low: "LOW" };
 
@@ -181,14 +183,14 @@ export class OpsController {
   @RequireFeature("rfqs", "edit")
   @Post("rfqs/from-inbox/:messageId")
   async fromInbox(@CurrentUser() u: AuthUser, @Param("messageId") messageId: string, @Body() body: unknown) {
-    const b = parse(z.object({ confirmDuplicate: z.boolean().default(false) }), body ?? {});
+    const b = parse(z.object({ confirmDuplicate: z.boolean().default(false), relationshipOwnerId: z.string().uuid().optional() }), body ?? {});
     const m = await this.prisma.inboundEmail.findFirst({ where: { id: messageId, tenantId: u.tenantId as string } });
     if (!m) throw new NotFoundException("Message not found");
     if (m.status === "MATCHED") throw new BadRequestException("This message is already on a bid");
     if (/^(Bid|Bid) /.test(m.note ?? "")) throw new ConflictException(`This message already became ${m.note}`);
     const contact = await this.prisma.contact.findFirst({ where: { tenantId: m.tenantId, email: { equals: m.fromEmail, mode: "insensitive" }, company: { type: { not: "VENDOR" } } }, select: { companyId: true, phone: true } });
     const title = m.subject.replace(/^((re|fw|fwd)\s*:\s*)+/i, "").trim();
-    const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt } as RfqInput, b);
+    const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt, relationshipOwnerId: b.relationshipOwnerId } as RfqInput, b);
     await this.prisma.inboundEmail.update({ where: { id: m.id }, data: { status: "IGNORED", note: `Bid ${r.ref}` } });
     return r;
   }
@@ -210,6 +212,8 @@ export class OpsController {
     const tenantId = u.tenantId as string;
     const clients = new Map((await this.prisma.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true } })).map((c) => [c.name.trim().toLowerCase(), c.id]));
     const s = await opsSettings(this.prisma, tenantId);
+    const people = await this.prisma.relationshipOwner.findMany({ where: { tenantId, active: true }, select: { id: true, nameKey: true } }); const owners = new Map(people.map((p) => [p.nameKey, p.id]));
+    const settled = new Set((await this.prisma.company.findMany({ where: { tenantId, relationshipOwnerId: { in: people.map((p) => p.id) } }, select: { id: true } })).map((c) => c.id)); const mustOwn = people.length > 0 && (await hubSettingsOf(this.prisma, tenantId)).requireOwner;
     const cats = new Map(s.projectCategories.map((c) => [c.toLowerCase(), c]));
     const regions = new Intl.DisplayNames(["en"], { type: "region" });
     const byName = new Map<string, string>();
@@ -229,7 +233,10 @@ export class OpsController {
       if (budget && !/^\d+(\.\d{1,2})?$/.test(budget)) errors.push(`Budget "${cell("budget")}" is not a number`);
       if (sample && !/^\d+$/.test(sample)) errors.push(`Sample size "${cell("sampleSize")}" is not a whole number`);
       const client = cell("client");
-      const raw = { title: cell("title"), clientId: clients.get(client.toLowerCase()) ?? null, clientCompany: client || null, contactName: cell("contactName"), contactEmail: cell("contactEmail"), contactPhone: cell("contactPhone"), countries, industry: cell("industry"), projectCategory: cats.get(cat.toLowerCase()) ?? null, priority: PRIORITY_IN[pr] ?? "NORMAL", receivedAt: date("receivedAt", "Received date"), dueAt: date("dueAt", "Submission deadline"), description: cell("description"), budget: /^\d+(\.\d{1,2})?$/.test(budget) ? budget : null, currency: cell("currency") || null, source: "UPLOAD", spec: /^\d+$/.test(sample) ? { sampleSize: Number(sample) } : undefined };
+      const owner = cell("relationshipOwner"); if (owner && !owners.has(ownerKey(owner))) errors.push(`"${owner}" is not an active person in the Relationship Owner Directory`);
+      if (!owner && mustOwn && !settled.has(clients.get(client.toLowerCase()) ?? "")) errors.push(`Business Relationship Owner is missing`);
+      const money = (k: string, label: string) => { const v = cell(k).replace(/[, ]/g, ""); if (v && !/^\d+(\.\d{1,2})?$/.test(v)) { errors.push(`${label} "${cell(k)}" is not a number`); return null; } return v || null; };
+      const raw = { title: cell("title"), clientId: clients.get(client.toLowerCase()) ?? null, clientCompany: client || null, contactName: cell("contactName"), contactEmail: cell("contactEmail"), contactPhone: cell("contactPhone"), countries, industry: cell("industry"), projectCategory: cats.get(cat.toLowerCase()) ?? null, priority: PRIORITY_IN[pr] ?? "NORMAL", receivedAt: date("receivedAt", "Received date"), dueAt: date("dueAt", "Submission deadline"), description: cell("description"), budget: /^\d+(\.\d{1,2})?$/.test(budget) ? budget : null, currency: cell("currency") || null, relationshipOwnerId: owners.get(ownerKey(owner)) ?? null, estimatedValue: money("estimatedValue", "Estimated value"), expectedRevenue: money("expectedRevenue", "Expected revenue"), source: "UPLOAD", spec: /^\d+$/.test(sample) ? { sampleSize: Number(sample) } : undefined };
       const p = RFQ_FIELDS.safeParse(raw);
       if (!p.success) errors.push(...p.error.issues.map((x) => x.message));
       const base = { row: i + 1, title: raw.title, client };

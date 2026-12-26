@@ -437,6 +437,8 @@ model Company {
   creditTerms       String?
   salesOwnerId      String?
   biddingOwnerId    String?
+  /// Business Relationship Owner of the client, used for its new bids
+  relationshipOwnerId String?
   notes             String?
   // Vendor capabilities
   countriesCovered  String[]
@@ -586,6 +588,13 @@ model Rfq {
   submittedAt      DateTime?
   closedAt         DateTime?
 
+  /// Business Relationship Owner today. The history with dates and shares is in OwnershipChange.
+  relationshipOwnerId String?
+  /// What the project may be worth, as long as there is no quotation. Potential business, never revenue.
+  estimatedValue      Decimal? @db.Decimal(18, 2)
+  /// What the company expects to bill for it
+  expectedRevenue     Decimal? @db.Decimal(18, 2)
+
   assignments  RfqAssignment[]
   stageHistory RfqStageHistory[]
   notes        RfqNote[]
@@ -621,6 +630,7 @@ model Rfq {
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
   @@index([tenantId, tatResult, tatDeadline])
+  @@index([tenantId, relationshipOwnerId])
 }
 
 /// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
@@ -678,6 +688,9 @@ model Bid {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   archivedAt       DateTime?
+
+  /// Only for very old bids without a request record; otherwise the owner is on the Rfq
+  relationshipOwnerId String?
 
   countries   BidCountry[]
   history     BidStatusHistory[]
@@ -3205,4 +3218,316 @@ model SyncRun {
   finishedAt  DateTime?
 
   @@index([tenantId, provider, startedAt])
+}
+
+// ------------------------------------------------------------------ Revenue & Performance Hub
+
+/// People who bring business. The only source for the field "Business Relationship Owner".
+model RelationshipOwner {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  /// Name in lower case without extra spaces: the database refuses the same person twice
+  nameKey     String
+  /// The user account of this person, so that they see their own figures
+  userId      String?
+  email       String?
+  phone       String?
+  designation String?
+  photoUrl    String?
+  /// Workspaces (teams) this person works for. Empty: all
+  teamIds     String[] @default([])
+  active      Boolean  @default(true)
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, nameKey])
+  @@unique([tenantId, userId])
+}
+
+/// Who had the credit from when on. Rows are only added, never changed.
+model OwnershipChange {
+  id         String    @id @default(uuid())
+  tenantId   String
+  /// DEAL (a request, or a very old bid without one) or CLIENT
+  entityType String
+  entityId   String
+  /// [{ ownerId, share }], at most 100 together
+  shares     Json
+  /// First day of the new credit. Null: from the beginning (first entry or a correction)
+  from       DateTime? @db.Date
+  /// FIRST, CORRECTION, HANDOVER or SHARE
+  kind       String
+  reason     String?
+  byId       String?
+  byName     String?
+  at         DateTime  @default(now())
+
+  @@index([tenantId, entityType, entityId, at])
+}
+
+/// Money that was confirmed, invoiced or collected. A wrong entry is voided with a reason and entered again.
+model RevenueEntry {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// Id of the request, or of a very old bid without one
+  dealId      String
+  /// CONFIRMED, INVOICED or COLLECTED
+  kind        String
+  day         DateTime  @db.Date
+  amount      Decimal   @db.Decimal(18, 2)
+  tax         Decimal   @default(0) @db.Decimal(18, 2)
+  currency    String
+  reference   String?
+  note        String?
+  /// MANUAL or SAMPTREK
+  source      String    @default("MANUAL")
+  createdById String?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  voidedAt    DateTime?
+  voidedBy    String?
+  voidReason  String?
+
+  @@index([tenantId, kind, day])
+  @@index([tenantId, dealId])
+}
+
+/// A change makes a new version with its own first day. Earlier versions keep applying to earlier business.
+model CommissionRule {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// Shared by all versions of one rule
+  series      String
+  version     Int       @default(1)
+  name        String
+  /// Everything else about the rule (packages/core CommissionRuleDef)
+  definition  Json
+  from        DateTime  @db.Date
+  to          DateTime? @db.Date
+  createdById String?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([tenantId, series, version])
+}
+
+/// What one person earned in one period under one rule, frozen at the moment it was put up for approval.
+model CommissionStatement {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String
+  ruleId      String
+  ruleName    String
+  periodKind  String
+  periodKey   String
+  from        DateTime  @db.Date
+  to          DateTime  @db.Date
+  /// 1 for the first statement; later ones hold only the difference
+  seq         Int       @default(1)
+  currency    String
+  eligible    Decimal   @db.Decimal(18, 2)
+  calculated  Decimal   @db.Decimal(18, 2)
+  adjustment  Decimal   @default(0) @db.Decimal(18, 2)
+  paid        Decimal   @default(0) @db.Decimal(18, 2)
+  /// PENDING, APPROVED, REJECTED or PAID
+  status      String    @default("PENDING")
+  /// The calculation with every line, as it was
+  breakdown   Json
+  createdById String?
+  createdAt   DateTime  @default(now())
+  decidedById String?
+  decidedAt   DateTime?
+  paidAt      DateTime? @db.Date
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([tenantId, ownerId, ruleId, periodKey, seq])
+  @@index([tenantId, status])
+}
+
+model IncentiveProgram {
+  id            String    @id @default(uuid())
+  tenantId      String
+  name          String
+  description   String?
+  /// packages/core IncentiveRule
+  rule          Json
+  currency      String
+  /// MONTH, QUARTER, YEAR or CUSTOM (from and to are the period)
+  period        String
+  from          DateTime  @db.Date
+  to            DateTime? @db.Date
+  /// Empty: everybody
+  ownerIds      String[]  @default([])
+  conditions    String?
+  needsApproval Boolean   @default(true)
+  active        Boolean   @default(true)
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, active])
+}
+
+model IncentiveAward {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String
+  programId   String?
+  title       String
+  periodKey   String?
+  from        DateTime? @db.Date
+  to          DateTime? @db.Date
+  /// Figure the reward was worked out from
+  achieved    Decimal?  @db.Decimal(18, 2)
+  currency    String
+  amount      Decimal   @db.Decimal(18, 2)
+  adjustment  Decimal   @default(0) @db.Decimal(18, 2)
+  /// PENDING, APPROVED, REJECTED, REVOKED or PAID
+  status      String    @default("PENDING")
+  /// AUTO or MANUAL
+  source      String    @default("AUTO")
+  reason      String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  decidedById String?
+  decidedAt   DateTime?
+  paidAt      DateTime? @db.Date
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([tenantId, programId, ownerId, periodKey])
+  @@index([tenantId, status])
+}
+
+/// One goal for one period. A goal of a finished period can no longer be changed.
+model PerformanceTarget {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String?
+  /// Set for a person; a team goal has teamId instead; neither: the whole organisation
+  ownerId     String?
+  teamId      String?
+  metric      String
+  goal        Decimal   @db.Decimal(18, 2)
+  /// Money goals: always in the reporting currency
+  currency    String?
+  periodKind  String
+  periodKey   String
+  from        DateTime  @db.Date
+  to          DateTime  @db.Date
+  /// Final figure, stored when the period is over
+  result      Decimal?  @db.Decimal(18, 2)
+  notified    String[]  @default([])
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  archivedAt  DateTime?
+
+  @@index([tenantId, from, to])
+}
+
+/// Weights and rules of the rankings, by version
+model RankingFormula {
+  id        String   @id @default(uuid())
+  tenantId  String
+  version   Int
+  formula   Json
+  from      DateTime @db.Date
+  byId      String?
+  byName    String?
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, version])
+}
+
+/// A finished period with its final ranking. A correction adds a version; earlier ones stay readable.
+model RankingPeriod {
+  id             String   @id @default(uuid())
+  tenantId       String
+  kind           String
+  key            String
+  label          String
+  from           DateTime @db.Date
+  to             DateTime @db.Date
+  version        Int      @default(1)
+  current        Boolean  @default(true)
+  formulaVersion Int
+  currency       String
+  /// { standings, champions }
+  snapshot       Json
+  reason         String?
+  byId           String?
+  byName         String?
+  at             DateTime @default(now())
+
+  @@unique([tenantId, kind, key, version])
+  @@index([tenantId, kind, from])
+}
+
+/// Badges an organisation made itself. The built-in ones are in packages/core.
+model BadgeDefinition {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String
+  icon        String
+  color       String
+  period      String
+  rule        Json
+  active      Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, name])
+}
+
+/// Champions, badges and special recognition
+model RecognitionAward {
+  id           String    @id @default(uuid())
+  tenantId     String
+  /// CHAMPION, BADGE or SPECIAL
+  type         String
+  /// Kind of champion, key or id of the badge
+  key          String
+  title        String
+  icon         String
+  color        String
+  ownerId      String
+  ownerName    String
+  periodId     String?
+  periodKind   String?
+  periodKey    String?
+  label        String?
+  value        Decimal?  @db.Decimal(18, 2)
+  reason       String?
+  byId         String?
+  byName       String?
+  at           DateTime  @default(now())
+  seenAt       DateTime?
+  revokedAt    DateTime?
+  revokedBy    String?
+  revokeReason String?
+
+  @@index([tenantId, ownerId, at])
+  @@index([tenantId, type, periodKey])
+}
+
+/// History of commissions, incentives, targets and settings of the hub: who, when, why, before and after
+model PerformanceEvent {
+  id         String   @id @default(uuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  action     String
+  amount     Decimal? @db.Decimal(18, 2)
+  reason     String?
+  data       Json     @default("{}")
+  byId       String?
+  byName     String?
+  at         DateTime @default(now())
+
+  @@index([tenantId, entityType, entityId, at])
 }

@@ -89,6 +89,14 @@ import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
 import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
+import { PerformanceController } from "./performance/performance.controller";
+import { HubFacts } from "./performance/hub.facts";
+import { HubPages } from "./performance/hub.pages";
+import { MoneyService } from "./performance/money.service";
+import { OwnersService } from "./performance/owners.service";
+import { RankingService } from "./performance/ranking.service";
+import { PerformanceNews } from "./performance/news";
+import { PerformanceJobs } from "./performance/jobs";
 import { TatController } from "./dashboards/tat.controller";
 import { TatService } from "./dashboards/tat.service";
 import { BidDeskController } from "./dashboards/bid-desk.controller";
@@ -122,7 +130,7 @@ import { AccessViews } from "./access/access.views";
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
   providers: [
@@ -131,6 +139,7 @@ import { AccessViews } from "./access/access.views";
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
+    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs,
     DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
