@@ -3,9 +3,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, LockKeyhole } from "lucide-react";
 import { Button, Empty } from "@/components/ui";
+import { AppMark } from "@/components/brand/AppBrand";
+import { sampApp } from "@/lib/apps";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
+import type { Me } from "@/lib/types";
 import type { Place } from "./menu";
 
 /** Section, entry and page, in the header. Smaller screens show the last part only, phones just the title of the page. */
@@ -32,20 +35,28 @@ export function RelatedPages({ place }: { place: Place | null }) {
   return (
     <nav aria-label={t("menu.related")} className="scroll-none -mx-4 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
       <div className="inline-flex gap-1 rounded-2xl border bg-(--surface) p-1 md:flex md:w-fit md:max-w-full md:flex-wrap">
-        {place.entry.pages.map((p) => { const active = p.href === now; return <Link key={p.href} ref={active ? on : undefined} href={p.href} aria-current={active ? "page" : undefined} className={cx("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors", active ? "bg-(--surface-solid) shadow-sm" : "muted hover:text-(--text)")} style={active ? { boxShadow: `inset 0 -2px 0 ${place.section.tone[1]}, 0 1px 3px rgba(15,23,42,.12)` } : undefined}>{p.text}</Link>; })}
+        {place.entry.pages.map((p) => { const active = p.href === now, app = sampApp(p.text); return <Link key={p.href} ref={active ? on : undefined} href={p.href} aria-current={active ? "page" : undefined} className={cx("inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors", active ? "bg-(--surface-solid) shadow-sm" : "muted hover:text-(--text)")} style={active ? { boxShadow: `inset 0 -2px 0 ${place.section.tone[1]}, 0 1px 3px rgba(15,23,42,.12)` } : undefined}>{app && <AppMark app={app} size={20} />}{p.text}</Link>; })}
       </div>
     </nav>
   );
 }
 
+/** Rules for pages that are not in the menu, such as a single record: "/clients/:id". */
+function ruleFor(pathname: string, me: Me | undefined) {
+  const parts = pathname.slice(APP.length).split("/");
+  for (const [path, e] of Object.entries(me?.controls?.pages ?? {})) { const p = path.split("/"); if (e.state && p.length === parts.length && p.every((x, i) => x === parts[i] || (x.startsWith(":") && !!parts[i]))) return e.state; }
+  return null;
+}
 /** An address somebody may not open shows this instead of the page. The server refuses the data as well. */
-export function AccessGate({ place, home, children }: { place: Place | null; home: string; children: ReactNode }) {
+export function AccessGate({ place, home, pathname, me, children }: { place: Place | null; home: string; pathname: string; me: Me | undefined; children: ReactNode }) {
   // The first Analytics address leads people without the overview to the first page they may open.
-  const onward = place?.page.href === `${APP}/analytics` && place.section.entries.some((e) => e.pages.some((p) => p.state === "active"));
-  if (!place || place.page.state === "active" || onward) return <>{children}</>;
+  const onward = place?.page.href === `${APP}/analytics` && !place.page.platform && place.section.entries.some((e) => e.pages.some((p) => p.state === "active"));
+  const own = place?.page.href === pathname ? null : ruleFor(pathname, me); const shut = own === "off" || own === "locked"; const platform = shut || !!place?.page.platform;
+  if (!shut && (!place || place.page.state === "active" || onward)) return <>{(own === "readonly" || place?.page.readOnly) && <p role="note" className="mb-4 flex items-center gap-2 rounded-xl border bg-(--surface) px-4 py-2.5 text-sm font-semibold"><LockKeyhole aria-hidden className="size-4 shrink-0 text-(--warn)" />This page is read only, set by the platform.</p>}{children}</>;
+  const page = place?.page;
   return (
     <div className="card mx-auto max-w-2xl py-6">
-      <Empty icon={<LockKeyhole className="size-7" />} title="You do not have access to this page" text={place.page.state === "locked" && place.page.reason ? `${place.page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<div className="flex flex-wrap justify-center gap-2">{!place.page.superOnly && place.page.feature && <Link href={`${APP}/access/mine?ask=${Array.isArray(place.page.feature) ? place.page.feature[0] : place.page.feature}`}><Button>Ask for access</Button></Link>}<Link href={home}><Button variant="soft">Go to your first page</Button></Link></div>} />
+      <Empty icon={<LockKeyhole className="size-7" />} title={platform ? "This page is not available at the moment" : "You do not have access to this page"} text={platform ? "The platform switched it off. Your records are kept." : page?.state === "locked" && page.reason ? `${page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<div className="flex flex-wrap justify-center gap-2">{!platform && page && !page.superOnly && page.feature && <Link href={`${APP}/access/mine?ask=${Array.isArray(page.feature) ? page.feature[0] : page.feature}`}><Button>Ask for access</Button></Link>}<Link href={home}><Button variant="soft">Go to your first page</Button></Link></div>} />
     </div>
   );
 }

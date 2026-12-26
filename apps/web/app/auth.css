@@ -1,5 +1,5 @@
 /* -----------------------------------------------------------------
-   Small parts shared by the sign-in pages, and the welcome greeting.
+   Small parts shared by the sign-in pages. The welcome is in welcome.css.
    The two sign-in portals themselves are in portals.css.
 ------------------------------------------------------------------ */
 @keyframes sx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -18,12 +18,6 @@
 .step-dot[data-state="current"] { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 5px var(--ring); }
 .strength > i { flex: 1; height: 5px; border-radius: 9px; background: var(--border); transition: background .3s; }
 
-/* ---------- Welcome greeting ---------- */
+/* Words that rise one after the other, used by the picture of the welcome in the effects studio */
 .greet-word { display: inline-block; animation: sx-rise .7s cubic-bezier(.2,.8,.2,1) both; }
 .greet-glow { background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3), var(--accent)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sx-shimmer 6s linear infinite; }
-.confetti { position: absolute; top: -10px; width: 8px; height: 14px; border-radius: 2px; animation: sx-confetti linear forwards; }
-@keyframes sx-confetti { to { transform: translate3d(var(--dx, 0), 110vh, 0) rotate(720deg); opacity: .2; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .greet-root * { animation: none !important; transition: none !important; }
-}

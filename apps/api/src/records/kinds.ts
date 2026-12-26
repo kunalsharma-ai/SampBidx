@@ -162,7 +162,8 @@ export class RecordKinds {
       if (!on) return;
       // Nothing goes out to a client or vendor for an archived bid. After a restore a person starts these again.
       await tx.scheduledSend.updateMany({ where: { bidId: { in: ids }, status: "SCHEDULED" }, data: { status: "PAUSED", lastError: "The bid was archived" } });
-      await tx.followUpSequence.updateMany({ where: { bidId: { in: ids }, status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } }, data: { status: "PAUSED", stopReason: "The bid was archived" } });
+      await tx.followUpSequence.updateMany({ where: { bidId: { in: ids }, status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } }, data: { status: "PAUSED", stopReason: "The bid was archived", nextAt: null } });
+      await tx.followUpTask.updateMany({ where: { bidId: { in: ids }, sequenceId: { not: null }, status: { in: ["PENDING", "RESCHEDULED"] } }, data: { status: "PAUSED" } });
     },
     remove: async (r, _tx, _u, all) => r.bids(all.map((t) => t.id), all.flatMap((t) => t.row.bids.map((b) => b.id))),
     log: { entity: "rfq", archived: "bid.archived", restored: "bid.restored", deleted: "bid.deleted_permanently" },
@@ -199,7 +200,8 @@ export class RecordKinds {
       }
     }
     const bids = await tx.bid.updateMany({ where: { tenantId, ownerId: gone, status: { notIn: CLOSED_BID } }, data: { ownerId: heir } });
-    const tasks = await tx.followUpTask.updateMany({ where: { tenantId, assigneeId: gone, status: { in: ["PENDING", "RESCHEDULED"] } }, data: { assigneeId: heir } });
+    const tasks = await tx.followUpTask.updateMany({ where: { tenantId, assigneeId: gone, status: { in: ["PENDING", "RESCHEDULED", "PAUSED"] } }, data: { assigneeId: heir } });
+    await tx.followUpSequence.updateMany({ where: { tenantId, OR: [{ ownerId: gone }, { ownerId: null, createdById: gone }], status: { in: ["ACTIVE", "AWAITING_APPROVAL", "PAUSED"] } }, data: { ownerId: heir } });
     for (const f of ["salesOwnerId", "biddingOwnerId"] as const) await tx.company.updateMany({ where: { tenantId, [f]: gone }, data: { [f]: next?.id ?? null } });
     await tx.onboardingSubmission.updateMany({ where: { tenantId, assigneeId: gone }, data: { assigneeId: next?.id ?? null } });
     await tx.vendorInvite.updateMany({ where: { tenantId, assignedToId: gone }, data: { assignedToId: next?.id ?? null } });
@@ -244,10 +246,20 @@ export class RecordKinds {
 
   private terms: Kind<Prisma.TermsDocGetPayload<object>> = {
     table: "termsDoc", omit: { versions: true }, archived: IN_ARCHIVE, where: (u) => ({ tenantId: u.tenantId }), search: (q) => ({ OR: [{ title: has(q) }, { category: has(q) }] }),
-    target: (t) => ({ id: t.id, name: t.title, ref: null, detail: t.mandatory ? "mandatory" : null, archivedAt: t.archivedAt, row: t }),
+    target: (t) => ({ id: t.id, name: t.title, ref: t.ref, detail: t.mandatory ? "mandatory" : null, archivedAt: t.archivedAt, row: t }),
     problem: (u, t) => need(can(u, "terms", t.row.mandatory ? "full" : "edit"), t.row.mandatory ? "Mandatory clauses can only be removed with full access" : "You cannot edit terms"),
-    set: async (tx, _u, t, on) => { await tx.termsDoc.update({ where: { id: t.id }, data: when(on) }); },
-    remove: async (r, tx, u, all) => { r.note("Quotations already made keep their text."); await tx.termsDoc.deleteMany({ where: { tenantId: u.tenantId as string, id: { in: all.map((t) => t.id) } } }); },
+    set: async (tx, u, t, on) => {
+      await tx.termsDoc.update({ where: { id: t.id }, data: when(on) });
+      await tx.termsChange.create({ data: { tenantId: u.tenantId as string, kind: "CLAUSE", itemId: t.id, ref: t.row.ref, name: t.row.title, version: t.row.version, action: on ? "ARCHIVED" : "RESTORED", byId: u.id } });
+    },
+    remove: async (r, tx, u, all) => { r.note("Quotations already made keep their text."); 
+      const gone = all.map((t) => t.id), tenantId = u.tenantId as string;
+      // Templates and rules must not keep pointing at a clause that is no longer there.
+      for (const t of await tx.termsTemplate.findMany({ where: { tenantId }, select: { id: true, clauses: true } })) { const l = t.clauses as { id: string }[], left = l.filter((c) => !gone.includes(c.id)); if (left.length < l.length) await tx.termsTemplate.update({ where: { id: t.id }, data: { clauses: left } }); }
+      for (const r of await tx.termsRule.findMany({ where: { tenantId, OR: [{ include: { hasSome: gone } }, { exclude: { hasSome: gone } }] } })) await tx.termsRule.update({ where: { id: r.id }, data: { include: r.include.filter((x) => !gone.includes(x)), exclude: r.exclude.filter((x) => !gone.includes(x)) } });
+      for (const c of await tx.termsDoc.findMany({ where: { tenantId, replaces: { hasSome: gone } }, select: { id: true, replaces: true } })) await tx.termsDoc.update({ where: { id: c.id }, data: { replaces: c.replaces.filter((x) => !gone.includes(x)) } });
+      await tx.termsDoc.deleteMany({ where: { tenantId, id: { in: gone } } });
+    },
     log: { entity: "TermsDoc", archived: "terms.archived", restored: "terms.restored", deleted: "terms.deleted_permanently" },
   };
 

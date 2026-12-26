@@ -1,12 +1,13 @@
 import { changeCredit } from "../performance/credit";
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { identityKeys, MATCH_REASON, type ClientSource } from "@sampbidx/core";
+import { CONTACT_CATEGORY_KEYS, contactCategory, contactMarks, contactWithMail, identityKeys, MATCH_REASON, type ClientSource } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { can, type AuthUser } from "../common/context";
+import { can, mayDo, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { logoAddress } from "../documents/logo";
+import { LogosService } from "../logos/logos.service";
 import { nextRef } from "../common/counters";
 
 export const contactSchema = z.object({
@@ -16,6 +17,12 @@ export const contactSchema = z.object({
   department: z.string().trim().max(200).optional().nullable(),
   email: z.string().trim().toLowerCase().email().optional().nullable().or(z.literal("")),
   phone: z.string().trim().max(40).optional().nullable(),
+  altEmail: z.string().trim().toLowerCase().email().optional().nullable().or(z.literal("")),
+  altPhone: z.string().trim().max(40).optional().nullable(),
+  whatsapp: z.string().trim().max(40).optional().nullable(),
+  location: z.string().trim().max(200).optional().nullable(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+  category: z.enum(CONTACT_CATEGORY_KEYS).optional(),
   kind: z.enum(["GENERAL", "SALES", "OPERATIONS", "FINANCE"]).default("GENERAL"),
   isPrimary: z.boolean().default(false),
   defaultTo: z.boolean().default(false),
@@ -65,6 +72,15 @@ export const isVendorType = (t: string) => t === "VENDOR" || t === "BOTH";
 export const isClientType = (t: string) => t !== "VENDOR";
 type Db = PrismaService | Prisma.TransactionClient;
 
+/** The people a new client starts with: every address once, and one default primary contact. Vendors keep what was entered. */
+function firstContacts(type: string, list: z.infer<typeof contactSchema>[]) {
+  const people = list.map(({ id: _id, ...c }) => ({ ...c, email: c.email || null, altEmail: c.altEmail || null }));
+  if (!isClientType(type)) return people;
+  people.forEach((c, n) => { const twin = contactWithMail(people.slice(0, n), [c.email, c.altEmail]); if (twin) throw new BadRequestException(`${c.name} and ${twin.name} have the same e-mail address. Every address can be used once per client.`); });
+  const marked = people.findIndex((c) => c.isPrimary), main = marked >= 0 ? marked : Math.max(0, people.findIndex((c) => c.category === "PRIMARY"));
+  return people.map((c, n) => ({ ...c, ...contactMarks(contactCategory({ ...c, isPrimary: false }), n === main) }));
+}
+
 /** Everything that adds companies waits for the others of the same organisation, so two sources never create the same one at the same moment. */
 export const lockCompanies = (tx: Prisma.TransactionClient, tenantId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`companies:${tenantId}`}))`;
 /** The next free company number. Vendors added through onboarding used their own counter earlier, so numbers that are taken are skipped. */
@@ -78,7 +94,7 @@ export async function nextCompanyCode(tx: Prisma.TransactionClient, tenantId: st
 /** Creates clients and vendors. Used by the Clients and Vendors pages and by the Onboarding Hub, so both follow the same rules. */
 @Injectable()
 export class CompaniesService {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private logos: LogosService) {}
 
   assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     const need = action === "view" ? "view" : action === "archive" ? "full" : "edit";
@@ -99,6 +115,8 @@ export class CompaniesService {
     if (!o.fromBid) this.assertAccess(u, b.type, "create");
     if (b.contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");
     const { contacts, confirmDuplicate: _confirm, relationshipOwnerId, ...data } = b;
+    if (contacts.length && isClientType(b.type) && !isVendorType(b.type) && !mayDo(u, "client_contacts", "create")) throw new ForbiddenException("You do not have permission to add client contacts");
+    const people = firstContacts(b.type, contacts);
     let dups: { id: string }[] = [];
     const make = async (t: Prisma.TransactionClient) => {
       await lockCompanies(t, u.tenantId as string);
@@ -106,7 +124,7 @@ export class CompaniesService {
       if (dups.length && !b.confirmDuplicate) throw new BadRequestException({ message: "This company may already exist", duplicates: dups });
       const code = await nextCompanyCode(t, u.tenantId as string, b.type);
       const made = await t.company.create({
-        data: { ...data, logoUrl: data.logoUrl || null, tenantId: u.tenantId as string, code, sources: [o.source ?? (o.fromBid ? "BID" : "MANUAL")], createdById: u.id, contacts: { create: contacts.map(({ id: _id, ...ct }) => ({ ...ct, email: ct.email || null, tenantId: u.tenantId as string })) } },
+        data: { ...data, logoUrl: data.logoUrl || null, tenantId: u.tenantId as string, code, sources: [o.source ?? (o.fromBid ? "BID" : "MANUAL")], createdById: u.id, contacts: { create: people.map((ct) => ({ ...ct, tenantId: u.tenantId as string, createdById: u.id })) } },
         include: { contacts: true },
       });
       if (relationshipOwnerId && b.type !== "VENDOR") await changeCredit(t, { tenantId: made.tenantId, type: "CLIENT", id: made.id, shares: [{ ownerId: relationshipOwnerId, share: 100 }], way: "CORRECTION", by: { id: u.id, name: u.name } });
@@ -115,6 +133,8 @@ export class CompaniesService {
     const c = tx ? await make(tx) : await this.prisma.$transaction(make);
     if (isVendorType(c.type)) await (tx ?? this.prisma).vendorActivity.create({ data: { tenantId: c.tenantId, vendorId: c.id, kind: "REGISTERED", text: o.fromBid ? "Added from a bid" : null, byId: u.id } });
     await this.audit.log(u, "company.created", { entityType: "company", entityId: c.id, details: { name: c.name, type: c.type, duplicateConfirmed: dups.length > 0 } });
+    // Inside a larger transaction the company is not there yet for others; the background job finds it a moment later.
+    if (!tx && !c.logoUrl) await this.logos.ask(c.id);
     return c;
   }
 }

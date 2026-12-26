@@ -2,7 +2,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, CalendarClock, Crown, FilePlus2, FileDown, FileUp, Eye, Lock, Pencil, Settings2, ShieldCheck, Stamp, Trash2, Workflow, type LucideIcon } from "lucide-react";
-import { ACTION_INFO, actionsAt, type AccessAction } from "@sampbidx/core";
+import { actionInfo, actionsAt, type AccessAction } from "@sampbidx/core";
 import { Badge } from "@/components/ui";
 import { cx, fmtDateTime } from "@/lib/format";
 import { StatusDot } from "@/components/ui/Avatar";
@@ -88,7 +88,7 @@ export function StatusPill({ p }: { p: Pick<PersonRow, "status" | "suspended" | 
 export function AccessPill({ feature, s, className }: { feature: string; s?: State; className?: string }) {
   if (s?.locked) return <span className={cx("inline-flex items-center gap-1 text-xs font-bold text-(--warn)", className)}><Lock className="size-3" />Locked</span>;
   const l = s?.level ?? "none"; const plain = !s || l === "none" || actionsAt(feature, l).length === s.actions.length; const c = l === "none" ? "var(--muted)" : l === "view" ? "var(--accent-3)" : l === "edit" ? "var(--accent)" : "var(--ok)";
-  return <span title={s?.actions.map((a) => ACTION_INFO[a].name).join(", ")} className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.7rem] font-bold", className)} style={{ background: mix(c, 14), color: `color-mix(in oklab, ${c} 65%, var(--text))` }}>{plain ? LEVEL_NAME[l] : <><span>Limited</span><span className="tabular-nums">{s!.actions.length}</span></>}{s?.until && <CalendarClock className="size-3" />}</span>;
+  return <span title={s?.actions.map((a) => actionInfo(feature, a).name).join(", ")} className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.7rem] font-bold", className)} style={{ background: mix(c, 14), color: `color-mix(in oklab, ${c} 65%, var(--text))` }}>{plain ? LEVEL_NAME[l] : <><span>Limited</span><span className="tabular-nums">{s!.actions.length}</span></>}{s?.until && <CalendarClock className="size-3" />}</span>;
 }
 
 /** A ring that fills up with the share of features somebody has. */

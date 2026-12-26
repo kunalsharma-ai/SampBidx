@@ -2,10 +2,10 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CalendarClock, ChevronDown, Lock, RotateCcw, Search, TriangleAlert } from "lucide-react";
-import { ACTION_INFO, actionsAt, tidyActions, type AccessAction } from "@sampbidx/core";
+import { actionInfo, actionsAt, tidyActions, type AccessAction } from "@sampbidx/core";
 import { Badge, Button, Skeleton, Toggle } from "@/components/ui";
 import { FeatureIcon } from "@/lib/icons";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, toField, fromField } from "@/lib/format";
 import { ACTION_ICON, AccessPill, Ring, mix, useCapabilities, type Capabilities, type Feature, type Grant, type Grants, type Level, type RoleLevel, type State } from "./kit";
 
 const OFF: State = { level: "none", actions: [] };
@@ -106,7 +106,7 @@ function FeatureRow({ f, p, now, missing }: { f: Feature; p: EditorProps; now: S
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <Toggle label={f.name} disabled={!edit || !can.length} checked={now.actions.length > 0} onChange={(v) => set(toGrant(f, v ? (start.length ? start : can.includes("view") ? ["view"] : can) : []))} />
         <div className="min-w-44 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><FeatureIcon name={f.icon} className="size-4 text-(--accent)" /><span className="text-sm font-bold">{f.name}</span>{idle ? <span className="text-xs muted">Stays as it is</span> : <AccessPill feature={f.key} s={now} />}{own && p.base && <Badge tone="accent">Individual</Badge>}{f.state === "locked" && <Badge tone="bad">Locked by the platform</Badge>}{!f.implemented && <Badge tone="warn">Not live yet</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><FeatureIcon name={f.icon} feature={f.key} className="size-4 text-(--accent)" /><span className="text-sm font-bold">{f.name}</span>{idle ? <span className="text-xs muted">Stays as it is</span> : <AccessPill feature={f.key} s={now} />}{own && p.base && <Badge tone="accent">Individual</Badge>}{f.state === "locked" && <Badge tone="bad">Locked by the platform</Badge>}{!f.implemented && <Badge tone="warn">Not live yet</Badge>}</div>
           <div className="mt-0.5 text-[0.74rem] muted">{f.description}</div>
           {now.actions.length > 0 && missing.length > 0 && <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-(--warn)"><TriangleAlert className="size-3.5" /><span>Works only together with</span> <span>{missing.join(", ")}</span></div>}
           {beyond.length > 0 && <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-(--warn)"><TriangleAlert className="size-3.5" /><span>Has no effect yet, because the administrator above does not have it</span>{p.aboveName && <span data-no-translate>({p.aboveName})</span>}</div>}
@@ -119,7 +119,7 @@ function FeatureRow({ f, p, now, missing }: { f: Feature; p: EditorProps; now: S
         </div>}
       </div>
       {!now.locked && f.actions.length > 1 && <div className="mt-2.5 flex flex-wrap gap-1.5 sm:ps-14">{f.actions.map((a) => { const I = ACTION_ICON[a]; const on = now.actions.includes(a); const off = !edit || (!can.includes(a) && !on); return (
-        <motion.button key={a} type="button" whileTap={off ? undefined : { scale: 0.92 }} aria-pressed={on} disabled={off} title={!can.includes(a) ? "You do not have this yourself" : ACTION_INFO[a].text} onClick={() => toggle(a)} className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors disabled:cursor-default", on ? "border-transparent text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))]" : "muted hover:border-(--accent)", off && !on && "opacity-45")}><I className="size-3.5" />{ACTION_INFO[a].name}</motion.button>); })}</div>}
+        <motion.button key={a} type="button" whileTap={off ? undefined : { scale: 0.92 }} aria-pressed={on} disabled={off} title={!can.includes(a) ? "You do not have this yourself" : actionInfo(f.key, a).text} onClick={() => toggle(a)} className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors disabled:cursor-default", on ? "border-transparent text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))]" : "muted hover:border-(--accent)", off && !on && "opacity-45")}><I className="size-3.5" />{actionInfo(f.key, a).name}</motion.button>); })}</div>}
       {(now.until || timing) && edit && <Until value={now.until} onChange={(until) => { set(toGrant(f, now.actions, until ? { until } : {})); setTiming(false); }} />}
     </div>
   );
@@ -127,13 +127,12 @@ function FeatureRow({ f, p, now, missing }: { f: Feature; p: EditorProps; now: S
 const Icon = ({ label, on, onClick, children }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode }) => <button type="button" aria-label={label} title={label} aria-pressed={on} onClick={onClick} className={cx("grid size-8 place-items-center rounded-lg border transition hover:border-(--accent) hover:text-(--accent)", on ? "border-(--accent) text-(--accent)" : "muted")}>{children}</button>;
 
 const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(23, 59, 0, 0); return d.toISOString(); };
-const local = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return new Date(+d - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 /** When temporary access ends. Afterwards the earlier access applies again by itself. */
 export function Until({ value, onChange }: { value?: string; onChange: (iso: string | undefined) => void }) {
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl p-2.5 text-xs sm:ms-14" style={{ background: mix("var(--warn)", 10) }}>
       <CalendarClock className="size-4 text-(--warn)" /><b>Ends on</b>
-      <input type="datetime-local" aria-label="Ends on" min={local(new Date().toISOString())} value={local(value)} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : undefined)} className="rounded-lg border bg-(--surface-solid) px-2 py-1" />
+      <input type="datetime-local" aria-label="Ends on" min={toField(new Date())} value={toField(value)} onChange={(e) => onChange(e.target.value ? fromField(e.target.value).toISOString() : undefined)} className="rounded-lg border bg-(--surface-solid) px-2 py-1" />
       {([[1, "1 day"], [7, "1 week"], [30, "30 days"]] as [number, string][]).map(([n, l]) => <Button key={n} size="sm" variant="ghost" onClick={() => onChange(day(n))}>{l}</Button>)}
       <span className="muted">Then the earlier access applies again by itself.</span>
     </div>

@@ -132,6 +132,17 @@ describe("Bid Dashboard", () => {
     const month = (await sup.get("/desk/bids/summary?period=last_30_days")).body; expect(month.compare).toMatchObject({ days: null, values: { received: { now: n - 1, before: 1 } } }); expect(month.figures.received).toBe(n - 1);
     await prisma.rfq.update({ where: { id: r.id }, data: { receivedAt: r.receivedAt } });
   });
+  it("compares calendar days of the organisation, not of UTC", async () => {
+    // A place where it is another date than in UTC, whatever the hour of this test.
+    const { settings } = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } }); const old = settings as { scheduling?: object };
+    const timezone = new Date().getUTCHours() >= 11 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago"; await prisma.tenant.update({ where: { id: tenantId }, data: { settings: { ...old, scheduling: { ...old.scheduling, timezone } } } });
+    const n = await prisma.rfq.count({ where: { tenantId } }); const r = await prisma.rfq.findFirstOrThrow({ where: { tenantId }, orderBy: { createdAt: "asc" } });
+    for (const [days, period, now, before] of [[0, "", n, 0], [30, "", n - 1, 1], [30, "?period=last_30_days", n - 1, 1], [59, "?period=last_30_days", n - 1, 1], [60, "?period=last_30_days", n - 1, 0]] as const) {
+      await prisma.rfq.update({ where: { id: r.id }, data: { receivedAt: new Date(Date.now() - days * 86400_000) } });
+      expect((await sup.get(`/desk/bids/summary${period}`)).body.compare.values.received, `${days} days ${period}`).toEqual({ now, before });
+    }
+    await prisma.rfq.update({ where: { id: r.id }, data: { receivedAt: r.receivedAt } }); await prisma.tenant.update({ where: { id: tenantId }, data: { settings: settings as object } });
+  });
   it("shows the bids that matter and what happened, within the reach of each person", async () => {
     const g = (await sup.get("/desk/bids/spotlight")).body as { key: string; metric: string | null; total: number; items: { id: string; reason: string | null }[] }[]; expect(g.map((x) => x.key)).toEqual(["attention", "priority", "recent", "waiting", "submitted"]);
     for (const x of g.filter((y) => y.metric)) expect((await sup.get(`/desk/bids?metric=${x.metric}`)).body.total, x.key).toBe(x.total); expect(g[0].items.every((x) => x.reason)).toBe(true);

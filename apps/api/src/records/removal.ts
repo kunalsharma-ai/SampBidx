@@ -51,6 +51,7 @@ export class Removal {
       await tx.rfq.findMany({ where: { id: { in: rfqIds }, tenantId }, ...pick }), await tx.rfqVendor.findMany({ where: ofRfq, ...pick }),
       await tx.bidSubmission.findMany({ where: ofBid, ...pick }), await tx.bidRemark.findMany({ where: ofBid, ...pick }),
     );
+    for (const d of await tx.termsDocument.findMany({ where: ofBid, select: { attachmentId: true } })) this.file(d.attachmentId);
     for (const d of await tx.quoteDocument.findMany({ where: ofBid, select: { attachmentId: true } })) this.file(d.attachmentId);
 
     await this.vendorRequests((await tx.vendorRfq.findMany({ where: ofBid, select: { id: true } })).map((x) => x.id));
@@ -67,11 +68,14 @@ export class Removal {
     this.took("projects not sent to SampTrek yet", await tx.projectTracking.deleteMany({ where: ofBid }));
 
     this.took("quotation PDFs and documents", await tx.quoteDocument.deleteMany({ where: ofBid }));
+    this.took("terms PDFs", await tx.termsDocument.deleteMany({ where: ofBid })); await tx.termsException.deleteMany({ where: ofBid });
     this.took("planned e-mails", await tx.scheduledSend.count({ where: { ...ofBid, status: { in: ["SCHEDULED", "PAUSED"] } } }));
     await tx.scheduledSend.deleteMany({ where: ofBid });
     const approvals = (await tx.approval.findMany({ where: ofBid, select: { id: true } })).map((x) => x.id);
     await this.followUps({ OR: [{ bidId: { in: bidIds } }, { targetId: { in: approvals } }] });
     this.took("follow-up tasks", await tx.followUpTask.deleteMany({ where: either }));
+    await tx.emailLog.updateMany({ where: ofBid, data: { conversationId: null, sequenceId: null } });
+    this.took("stored client e-mails", await tx.mailConversation.deleteMany({ where: either }));
     this.took("remarks and replies", await tx.bidRemark.deleteMany({ where: ofBid }));
     this.took("notes", await tx.rfqNote.deleteMany({ where: ofRfq }));
     await tx.feasibilityCheck.deleteMany({ where: ofBid });
@@ -94,6 +98,8 @@ export class Removal {
     const deals = { tenantId, OR: [{ dealId: { in: rfqIds } }, { dealId: { in: bidIds } }] };
     this.took("revenue entries", await tx.revenueEntry.deleteMany({ where: deals }));
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "DEAL", entityId: { in: [...rfqIds, ...bidIds] } } });
+    const part = { tenantId, dealId: { in: [...rfqIds, ...bidIds] } };
+    await tx.bidDuty.deleteMany({ where: part }); await tx.delayReason.deleteMany({ where: part }); await tx.performanceAlert.deleteMany({ where: part });
     await tx.tatEvent.deleteMany({ where: ofRfq });
     await tx.tatNotice.deleteMany({ where: { tenantId, targetId: { in: [...rfqIds, ...bidIds] } } });
     await tx.workLock.deleteMany({ where: { key: { in: [...rfqIds.map((x) => `rfq:${x}`), ...bidIds.map((x) => `bid:${x}`)] } } });
@@ -113,6 +119,7 @@ export class Removal {
 
   /** Messages that would lead nowhere, and escalations of it. */
   private async traces(ids: string[]) {
+    await this.tx.customValue.deleteMany({ where: { tenantId: this.tenantId, recordId: { in: ids } } });
     if (!ids.length) return;
     const like = ids.map((id) => `%${id}%`);
     await this.tx.$executeRaw`DELETE FROM "Notification" WHERE "tenantId" = ${this.tenantId} AND link LIKE ANY (${like}::text[])`;
@@ -189,16 +196,20 @@ export class Removal {
     const papers = await tx.clientDocument.findMany({ where: theirs, select: { attachmentId: true } });
     for (const p of papers) this.file(p.attachmentId);
     this.took("documents", papers.length);
+    this.took("versions of commercial terms", await tx.companyTerms.deleteMany({ where: theirs }));
+    await tx.partnerAlert.deleteMany({ where: theirs });
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "CLIENT", entityId: { in: ids } } });
     await tx.senderActivity.deleteMany({ where: { tenantId, companyId: { in: ids } } });
-    this.took("contacts", await tx.contact.count({ where: theirs }));
+    const people = await tx.contact.findMany({ where: theirs, select: { id: true } }); await tx.customValue.deleteMany({ where: { tenantId, recordId: { in: people.map((p) => p.id) } } });
+    this.took("contacts", people.length);
     // The form can be added again as a new client or vendor.
     await tx.onboardingSubmission.updateMany({ where: { ...theirs, status: "ADDED" }, data: { status: "APPROVED", addedAt: null } });
     this.left("onboarding forms", await tx.onboardingSubmission.updateMany({ where: theirs, data: { companyId: null, contactId: null } }));
     await tx.onboardingSubmission.updateMany({ where: { tenantId, duplicateOfCompanyId: { in: ids } }, data: { duplicateOfCompanyId: null } });
     this.took("turnaround rules for this client", await cleanTatRules(tx, tenantId, ids));
-    for (const c of await tx.company.findMany({ where: { id: { in: ids }, tenantId }, select: { id: true, type: true, name: true, code: true, logoUrl: true, externalSource: true, externalId: true } })) {
+    for (const c of await tx.company.findMany({ where: { id: { in: ids }, tenantId }, select: { id: true, type: true, name: true, code: true, logoUrl: true, cover: true, externalSource: true, externalId: true } })) {
       this.file(c.logoUrl?.match(/[0-9a-f]{8}-[0-9a-f-]{27}/)?.[0]);
+      this.file(c.cover?.match(/[0-9a-f]{8}-[0-9a-f-]{27}/)?.[0]);
       this.tombstones.push({ kind: c.type === "VENDOR" ? "vendor" : "client", entityId: c.id, name: c.name, ref: c.code, externalSource: c.externalSource, externalId: c.externalId });
     }
     await this.traces(ids);
@@ -214,9 +225,9 @@ export class Removal {
 
   async rateCards(where: Prisma.RateCardWhereInput, itself = false) {
     const { tx, tenantId } = this;
-    const cards = await tx.rateCard.findMany({ where: { AND: [{ tenantId }, where] }, select: { id: true, sourceFileId: true } }); const ids = cards.map((c) => c.id);
+    const cards = await tx.rateCard.findMany({ where: { AND: [{ tenantId }, where] }, select: { id: true, sourceFileId: true, versions: true } }); const ids = cards.map((c) => c.id);
     if (!ids.length) return;
-    for (const c of cards) this.file(c.sourceFileId);
+    for (const c of cards) { this.file(c.sourceFileId); for (const v of c.versions as { sourceFileId?: string | null }[]) this.file(v.sourceFileId); }
     await tx.contract.updateMany({ where: { tenantId, rateCardId: { in: ids } }, data: { rateCardId: null } });
     await tx.rateCard.updateMany({ where: { tenantId, parentId: { in: ids } }, data: { parentId: null } });
     const r = await tx.rateCard.deleteMany({ where: { id: { in: ids } } }); if (!itself) this.took("rate cards", r);
@@ -301,7 +312,15 @@ export class Removal {
     await tx.integrationUserLink.deleteMany({ where: own });
     for (const x of await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids }, scope: { startsWith: "profile_" } }, select: { id: true } })) this.file(x.id);
     this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
+    await tx.controlRule.deleteMany({ where: { tenantId, scope: "USER", target: { in: ids } } });
     await tx.presence.deleteMany({ where: { userId: { in: ids } } });
+    await tx.workDay.deleteMany({ where: own });
+    await tx.absence.deleteMany({ where: own });
+    await tx.workAlert.deleteMany({ where: own });
+    this.took("appraisals", await tx.appraisal.deleteMany({ where: own }));
+    this.took("kept performance results", await tx.performanceRecord.deleteMany({ where: own }));
+    await tx.performanceNote.deleteMany({ where: own }); await tx.performanceAlert.deleteMany({ where: own }); await tx.delayReason.deleteMany({ where: own });
+    await tx.workTarget.deleteMany({ where: { tenantId, scope: "USER", scopeId: { in: ids } } });
     await tx.workLock.deleteMany({ where: own });
     await tx.accessRequest.deleteMany({ where: own });
     await tx.activationLink.deleteMany({ where: { userId: { in: ids } } });
@@ -343,6 +362,7 @@ export class Removal {
       await tx.invitation.updateMany({ where: { ...of.where, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.invitation.updateMany({ ...of, data: { workspaceId: null } });
       await tx.$executeRaw`UPDATE "User" SET "managedTeamIds" = array_remove("managedTeamIds", ${id}) WHERE "tenantId" = ${tenantId} AND ${id} = ANY ("managedTeamIds")`;
+      await tx.workTarget.deleteMany({ where: { tenantId, scope: { in: ["TEAM", "TEAM_TOTAL"] }, scopeId: id } });
       await tx.$executeRaw`UPDATE "EmailPolicy" SET "workspaceOverrides" = "workspaceOverrides" - ${id} WHERE "tenantId" = ${tenantId}`;
       await tx.$executeRaw`UPDATE "DesignSettings" SET data = data #- ARRAY['theme', 'teams', ${id}] WHERE "tenantId" = ${tenantId}`;
       await tx.workspace.delete({ where: { id } });

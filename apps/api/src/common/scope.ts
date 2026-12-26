@@ -32,20 +32,23 @@ export async function archivedBids(prisma: PrismaService, tenantId: string): Pro
 
 const onTeam = (userId: string): Prisma.RfqWhereInput => ({ assignments: { some: { userId, endedAt: null } } });
 
+/** An "OR" of the caller narrows the result further; spread in as it is, it would replace the rule about who may see the record. */
+const within = <T extends { OR?: T[]; AND?: T | T[] }>(extra: T): T => { const { OR, ...rest } = extra; return OR ? { ...rest, AND: [{ OR }, ...[extra.AND ?? []].flat()] } as unknown as T : extra; };
+
 export async function bidWhere(prisma: PrismaService, u: AuthUser, extra: Prisma.BidWhereInput = {}): Promise<Prisma.BidWhereInput> {
   const tenantId = u.tenantId as string;
-  if (u.level === "member" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ ownerId: u.id }, { rfq: onTeam(u.id) }], ...extra };
+  if (u.level === "member" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ ownerId: u.id }, { rfq: onTeam(u.id) }], ...within(extra) };
   const ws = await workspaceScope(prisma, u);
   if (ws === null) return { tenantId, ...extra };
-  return { tenantId, OR: [{ workspaceId: { in: ws } }, { ownerId: u.id }, { rfq: onTeam(u.id) }], ...extra };
+  return { tenantId, OR: [{ workspaceId: { in: ws } }, { ownerId: u.id }, { rfq: onTeam(u.id) }], ...within(extra) };
 }
 
 export async function rfqWhere(prisma: PrismaService, u: AuthUser, extra: Prisma.RfqWhereInput = {}): Promise<Prisma.RfqWhereInput> {
   const tenantId = u.tenantId as string;
-  if (u.level === "member" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ assigneeId: u.id }, onTeam(u.id), { assigneeId: null, workspaceId: u.workspaceId ?? "-" }, { assigneeId: null, createdById: u.id }], ...extra };
+  if (u.level === "member" && !(await sharesRecords(prisma, u))) return { tenantId, OR: [{ assigneeId: u.id }, onTeam(u.id), { assigneeId: null, workspaceId: u.workspaceId ?? "-" }, { assigneeId: null, createdById: u.id }], ...within(extra) };
   const ws = await workspaceScope(prisma, u);
   if (ws === null) return { tenantId, ...extra };
   // RFQs that arrived from outside (portal, integrations) have no team until someone takes them on; Admins who assign RFQs see them.
   const intake: Prisma.RfqWhereInput[] = u.level === "admin" && can(u, "rfq_assignment", "edit") ? [{ workspaceId: null, assigneeId: null }] : [];
-  return { tenantId, OR: [{ workspaceId: { in: ws } }, { assigneeId: u.id }, onTeam(u.id), { createdById: u.id }, ...intake], ...extra };
+  return { tenantId, OR: [{ workspaceId: { in: ws } }, { assigneeId: u.id }, onTeam(u.id), { createdById: u.id }, ...intake], ...within(extra) };
 }

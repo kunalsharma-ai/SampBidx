@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ["@sampbidx/core"],
+  // Every form field gets its name in the feature registry, so that the Console Admin can hide, lock and rename it (docs/FEATURE-CONTROL.md)
+  turbopack: { rules: { "*.tsx": { condition: { not: "foreign" }, loaders: [join(process.cwd(), "..", "..", "packages", "core", "registry", "field-loader.cjs")] } } },
   // Docker builds set NEXT_STANDALONE=1 to get a self-contained server (see Dockerfile).
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const, outputFileTracingRoot: join(process.cwd(), "..", "..") } : {}),
   async rewrites() {
@@ -23,6 +25,7 @@ const nextConfig: NextConfig = {
     return [
       // Only the shared onboarding form may stand inside another website (its embed code). It has no signed-in session to abuse.
       { source: "/((?!f/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      { source: "/site/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       { source: "/art/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] },
       {
       source: "/:path*",

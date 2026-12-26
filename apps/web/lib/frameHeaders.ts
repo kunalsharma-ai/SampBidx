@@ -10,6 +10,10 @@ const KEEP_MS = 60_000;
 /** Pages without a signed-in person of an organisation: public links, forms and the Console. */
 const OUTSIDE = /^\/(console|f|d|p|v|w|api)(\/|$)/;
 
+/** The public website may play the product videos of its two video services. No other page may. */
+const WEBSITE = /^\/($|(features|solutions|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|pages|privacy-policy|terms)(\/|$))/;
+const VIDEO = " https://www.youtube-nocookie.com https://player.vimeo.com";
+
 let known: { at: number; origin: Promise<string | null> } | null = null;
 
 async function ask(): Promise<string | null> {
@@ -29,6 +33,6 @@ export async function frameHeaders(req: NextRequest): Promise<[string, string][]
   const allow = origin ? `(self "${origin}")` : "()";
   return [
     ["Permissions-Policy", `camera=${allow}, microphone=${allow}, display-capture=${allow}, geolocation=()`],
-    ...(page ? [["Content-Security-Policy", `frame-src 'self' blob: data:${origin ? ` ${origin}` : ""}`] as [string, string]] : []),
+    ...(page ? [["Content-Security-Policy", `frame-src 'self' blob: data:${origin ? ` ${origin}` : ""}${WEBSITE.test(req.nextUrl.pathname) ? VIDEO : ""}`] as [string, string]] : []),
   ];
 }

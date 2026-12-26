@@ -40,7 +40,7 @@ export class ClientsController {
     const sorted = order && figure ? await this.prisma.company.findMany({ where, select: { id: true } }).then((l) => { const at = new Map(order.map((id, i) => [id, i])); return l.map((x) => x.id).sort((a, b) => at.get(a)! - at.get(b)!).slice((f.page - 1) * f.pageSize, f.page * f.pageSize); }) : null;
     const [total, found, people] = await Promise.all([
       this.prisma.company.count({ where }),
-      this.prisma.company.findMany({ where: sorted ? { AND: [where, { id: { in: sorted } }] } : where, orderBy, ...(sorted ? {} : { skip: (f.page - 1) * f.pageSize, take: f.pageSize }), include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: true, bids: true } } } }),
+      this.prisma.company.findMany({ where: sorted ? { AND: [where, { id: { in: sorted } }] } : where, orderBy, ...(sorted ? {} : { skip: (f.page - 1) * f.pageSize, take: f.pageSize }), include: { contacts: { where: { status: "ACTIVE" }, orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: { where: { status: "ACTIVE" } }, bids: true } } } }),
       this.prisma.relationshipOwner.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true } }),
     ]);
     const rows = sorted ? found.sort((a, b) => sorted.indexOf(a.id) - sorted.indexOf(b.id)) : found; const names = new Map(people.map((p) => [p.id, p.name])); const facts = (id: string) => { const x = snap?.CLIENT.get(id); return x ? { requests: x.figures.requests, won: x.figures.won, awardedValue: money ? x.figures.awardedValue : null, lastAt: this.partners.lastAt(x, snap!.now) } : null; };

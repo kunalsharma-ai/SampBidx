@@ -1,3 +1,4 @@
+import { PlansService } from "../followups/plans.service";
 import { Prisma } from "@prisma/client";
 import { createHash } from "crypto";
 import { applyTat, endTat } from "../dashboards/clock";
@@ -21,6 +22,7 @@ export async function recordBidStatus(tx: Tx, h: { bidId: string; from?: string 
   if (changed && SUBMITTED.includes(h.to)) await tx.bid.updateMany({ where: { id: h.bidId, submittedAt: null }, data: { submittedAt: now } });
   if (changed && DECIDED.includes(h.to)) await tx.bid.update({ where: { id: h.bidId }, data: { decidedAt: now } });
   else if (changed && h.to !== "converted_to_project") await tx.bid.updateMany({ where: { id: h.bidId, decidedAt: { not: null } }, data: { decidedAt: null } });
+  if (changed) await PlansService.bidStatus(tx, h.bidId, h.to, h.byId);
   const bid = await tx.bid.findUnique({ where: { id: h.bidId }, select: { rfqId: true } });
   if (bid?.rfqId) await syncRfqStage(tx, bid.rfqId, h.byId, h.note ?? undefined);
 }
@@ -81,11 +83,11 @@ export async function approvalEvent(tx: Tx, e: { tenantId: string; rfqId?: strin
 }
 
 /** Keeps the quotation as it stands now: prices, details and hash. */
-export async function saveQuoteVersion(tx: Tx, bidId: string, event: string, byId: string | null, hash: string) {
+export async function saveQuoteVersion(tx: Tx, bidId: string, event: string, byId: string | null, hash: string, terms?: object | null) {
   const b = await tx.bid.findUniqueOrThrow({ where: { id: bidId } });
   if (!b.pricingResult) return;
   const last = await tx.quoteVersion.findFirst({ where: { bidId }, orderBy: { number: "desc" }, select: { number: true } });
-  await tx.quoteVersion.create({ data: { tenantId: b.tenantId, bidId, number: (last?.number ?? 0) + 1, revision: b.revision, event, currency: b.currency, grandTotal: b.quotedValue, details: b.quoteDetails as object, result: b.pricingResult as object, hash, createdById: byId } });
+  await tx.quoteVersion.create({ data: { tenantId: b.tenantId, bidId, number: (last?.number ?? 0) + 1, revision: b.revision, event, currency: b.currency, grandTotal: b.quotedValue, details: b.quoteDetails as object, result: b.pricingResult as object, terms: terms ?? undefined, hash, createdById: byId } });
 }
 
 export const textHash = (t: string | null | undefined) => (t && normText(t).length > 20 ? createHash("sha256").update(normText(t)).digest("hex") : null);

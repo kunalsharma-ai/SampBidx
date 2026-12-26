@@ -9,9 +9,10 @@ import { DEFAULT_WEIGHTS, PO_TRANSITIONS, countryByCode, type CountryComparison,
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo, fromField, toField } from "@/lib/format";
 import { fileUrl, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ArchivedBanner, RecordActions } from "./records";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 type Req = { country: string; sampleSize: number; loi?: number | null; ir?: number | null; audience?: string; notes?: string };
 type QLine = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
@@ -107,7 +108,7 @@ export function PoList({ base }: { base: string }) {
       {!!data?.length && (
         <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>PO</th><th>Vendor</th><th>Total</th><th>Issued</th><th>Due</th><th>Invoices</th><th>Status</th><th /></tr></thead>
           <tbody>{data.map((p) => (
-            <tr key={p.id}><td className="font-mono"><Link className="text-(--accent) hover:underline" href={`${base}/procurement/${p.vendorRfqId}?tab=pos`}>{p.ref}</Link></td><td>{p.vendor}</td><td>{p.total == null ? <span className="muted">Hidden</span> : fmtMoney(p.total, p.currency)}</td><td>{fmtDate(p.issuedAt)}</td><td>{fmtDate(p.dueDate)}</td><td>{p.invoices.length}</td><td><Badge tone={PO_TONE[p.status]}>{human(p.status)}</Badge></td><td className="text-end"><RecordActions compact size="sm" kind="purchase_order" id={p.id} archived={false} onDone={() => mutate()} /></td></tr>
+            <tr key={p.id}><td className="font-mono"><Link className="text-(--accent) hover:underline" href={`${base}/procurement/${p.vendorRfqId}?tab=pos`}>{p.ref}</Link></td><td>{p.vendor && <CompanyName name={p.vendor} />}</td><td>{p.total == null ? <span className="muted">Hidden</span> : fmtMoney(p.total, p.currency)}</td><td>{fmtDate(p.issuedAt)}</td><td>{fmtDate(p.dueDate)}</td><td>{p.invoices.length}</td><td><Badge tone={PO_TONE[p.status]}>{human(p.status)}</Badge></td><td className="text-end"><RecordActions compact size="sm" kind="purchase_order" id={p.id} archived={false} onDone={() => mutate()} /></td></tr>
           ))}</tbody></table></div>
       )}
     </div>
@@ -121,7 +122,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
   const { data: bids } = useApi<{ id: string; ref: string; title: string; status: string }[]>(fixedBid ? null : "/bids");
   const [bidId, setBidId] = useState(fixedBid ?? "");
   const [draft, setDraft] = useState<{ title: string; brief: string; removed: { kind: string; value: string }[]; requirements: Req[]; original: string } | null>(null);
-  const [deadline, setDeadline] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
+  const [deadline, setDeadline] = useState(() => toField(new Date(Date.now() + 3 * 86400000)));
   const [rank, setRank] = useState(false);
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -132,7 +133,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
     if (!draft) return;
     setBusy(true);
     try {
-      const r = await post<{ id: string; removed: unknown[] }>("/procurement/rfqs", { bidId, title: draft.title, brief: draft.brief, requirements: draft.requirements.map((r) => ({ ...r, loi: r.loi ?? null, ir: r.ir ?? null })), deadline: new Date(deadline).toISOString(), rankFeedback: rank, attachmentIds: files.map((f) => f.id) });
+      const r = await post<{ id: string; removed: unknown[] }>("/procurement/rfqs", { bidId, title: draft.title, brief: draft.brief, requirements: draft.requirements.map((r) => ({ ...r, loi: r.loi ?? null, ir: r.ir ?? null })), deadline: fromField(deadline).toISOString(), rankFeedback: rank, attachmentIds: files.map((f) => f.id) });
       toast({ tone: "ok", text: r.removed.length ? `Saved. ${r.removed.length} more client details were removed.` : "Vendor request saved as a draft" });
       router.push(`${base}/procurement/${r.id}`);
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
@@ -278,7 +279,7 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
   const submit = async () => {
     setBusy(true);
     try {
-      await onSubmit({ totalCost: more.totalCost || null, additionalCharges: more.additionalCharges || null, taxes: more.taxes || null, sampleAvailable: more.sampleAvailable ? Math.round(Number(more.sampleAvailable)) : null, feasibilityNote: more.feasibilityNote || null, ...(!inline && more.receivedAt ? { receivedAt: new Date(more.receivedAt).toISOString() } : {}), currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
+      await onSubmit({ totalCost: more.totalCost || null, additionalCharges: more.additionalCharges || null, taxes: more.taxes || null, sampleAvailable: more.sampleAvailable ? Math.round(Number(more.sampleAvailable)) : null, feasibilityNote: more.feasibilityNote || null, ...(!inline && more.receivedAt ? { receivedAt: fromField(more.receivedAt).toISOString() } : {}), currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
       toast({ tone: "ok", text: "Quotation saved" });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
@@ -350,7 +351,7 @@ function ComparePanel({ r, weights, setWeights, onChange, base }: { r: Rfq; weig
               <div className="overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Vendor</th><th>Price</th><th>Feasible</th><th>Total</th><th>Score</th><th>Why</th>{r.canEdit && r.status !== "AWARDED" && <th>Use</th>}</tr></thead>
                 <tbody>{c.cells.map((x) => (
                   <tr key={x.inviteId} className={cx(x.inviteId === c.recommended && "bg-emerald-500/5")}>
-                    <td className="font-semibold">{x.vendorName} {x.inviteId === c.recommended && <Badge tone="ok">Recommended</Badge>} {x.inviteId === c.backup && <Badge tone="info">Backup</Badge>}</td>
+                    <td className="font-semibold"><CompanyName name={x.vendorName} /> {x.inviteId === c.recommended && <Badge tone="ok">Recommended</Badge>} {x.inviteId === c.backup && <Badge tone="info">Backup</Badge>}</td>
                     <td>{fmtMoney(x.cpi, x.currency)}</td><td>{x.feasible ?? "—"} <span className="text-xs muted">({Math.round(x.coverage * 100)}%)</span></td><td>{fmtMoney(x.total, x.currency)}</td>
                     <td><div className="flex items-center gap-2"><div className="h-1.5 w-16 overflow-hidden rounded-full bg-(--surface-2)"><div className="h-full bg-(--accent)" style={{ width: `${x.score}%` }} /></div>{x.score}</div></td>
                     <td className="max-w-72 text-xs muted">{x.reasons.join(" · ")}</td>

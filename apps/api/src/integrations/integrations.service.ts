@@ -1,3 +1,4 @@
+import { reasonOf } from "../company/limits";
 import { isClosed } from "../common/organisation";
 import { syncPayments } from "../performance/credit";
 import { backgroundJobs } from "../common/jobs";
@@ -73,9 +74,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 
   async allocated(tenantId: string, provider: ProviderKey) {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
-    const feats = await this.catalog.features();
-    const f = feats.find((x) => x.key === provider);
-    return !isClosed(t.status) && !!f && f.enabled && this.catalog.allocation(t).includes(provider);
+    return !isClosed(t.status) && (await this.catalog.available(t, provider));
   }
 
   conn(tenantId: string, provider: ProviderKey) {
@@ -262,7 +261,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
             if (kind === "rfqs" && r === "failed") await this.writeLog(c, { direction: "INBOUND", action: "pull_rfqs", status: "FAILED", externalId: String(item.id ?? ""), message: "The request could not become a bid. It waits under Incoming requests with the reason." });
           } catch (e) {
             summary.failed++;
-            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: (e as Error).message, payload: item as Prisma.InputJsonValue, retryable: false });
+            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: reasonOf(e), payload: item as Prisma.InputJsonValue, retryable: false });
           }
         }
         const page = !Array.isArray(data) && data ? data : null;
@@ -313,7 +312,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const idem = (body: Record<string, unknown>) => { const { external_id: _x, ...rest } = body; return `sbx-${kind}-${id}-${createHash("sha256").update(JSON.stringify(rest)).digest("hex").slice(0, 24)}`; };
     const meta: CallMeta = {};
     if (kind === "client" || kind === "profile") {
-      const co = await this.prisma.company.findFirst({ where: { id, tenantId }, include: { contacts: true } });
+      const co = await this.prisma.company.findFirst({ where: { id, tenantId }, include: { contacts: { where: { status: "ACTIVE" } } } });
       if (!co) throw new BadRequestException("Company not found");
       const cf = (co.customFields ?? {}) as Record<string, unknown>;
       const body = {

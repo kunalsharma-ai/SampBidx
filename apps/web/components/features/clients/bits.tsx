@@ -3,18 +3,25 @@ import type { ReactNode } from "react";
 import { motion } from "motion/react";
 import { ClipboardSignature, Cloud, FileSpreadsheet, FileStack, Handshake, PenLine, Repeat2, Sparkles, UserCheck, type LucideIcon } from "lucide-react";
 import { CLIENT_SOURCES, clientSourceLabel, type ClientSource } from "@sampbidx/core";
+import { AppMark } from "@/components/brand/AppBrand";
 import { cx } from "@/lib/format";
+import { useWide } from "../logos/Mark";
 
 /** Icon and colour of every way a client can arrive. Used on tiles, badges and filters alike. */
 export const SOURCE_LOOK: Record<ClientSource, { Icon: LucideIcon; tone: string }> = {
-  SAMPFORCE: { Icon: Cloud, tone: "#6d4aff" }, IMPORT: { Icon: FileSpreadsheet, tone: "#15803d" }, FORM: { Icon: ClipboardSignature, tone: "#ea580c" }, MANUAL: { Icon: PenLine, tone: "#0284c7" }, BID: { Icon: FileStack, tone: "#db2777" },
+  SAMPFORCE: { Icon: Cloud, tone: "#e02424" }, IMPORT: { Icon: FileSpreadsheet, tone: "#15803d" }, FORM: { Icon: ClipboardSignature, tone: "#ea580c" }, MANUAL: { Icon: PenLine, tone: "#0284c7" }, BID: { Icon: FileStack, tone: "#db2777" },
 };
+/** The sign of a source: the official logo for SampForce, an icon for the others. */
+export function SourceIcon({ source, className, size = 14, still }: { source: ClientSource; className?: string; size?: number; still?: boolean }) {
+  if (source === "SAMPFORCE") return <AppMark app="sampforce" size={size} still={still} />;
+  const { Icon } = SOURCE_LOOK[source]; return <Icon className={className} style={{ width: size, height: size }} />;
+}
 export const tint = (tone: string) => ({ "--pick": tone }) as React.CSSProperties;
 
 export function SourceBadge({ source, small }: { source: string; small?: boolean }) {
   const l = SOURCE_LOOK[source as ClientSource]; if (!l) return null;
   const hint = CLIENT_SOURCES.find((s) => s.key === source)?.hint;
-  return <span title={small ? clientSourceLabel(source) : hint} aria-label={small ? clientSourceLabel(source) : undefined} style={tint(l.tone)} className={cx("pick-tile inline-flex items-center gap-1 whitespace-nowrap rounded-full font-semibold", small ? "size-6 justify-center" : "px-2.5 py-0.5 text-[0.72rem]")}><l.Icon className="size-3.5 shrink-0" />{!small && <span>{clientSourceLabel(source)}</span>}</span>;
+  return <span title={small ? clientSourceLabel(source) : hint} aria-label={small ? clientSourceLabel(source) : undefined} style={tint(l.tone)} className={cx("pick-tile inline-flex items-center gap-1 whitespace-nowrap rounded-full font-semibold", small ? "size-6 justify-center" : "px-2.5 py-0.5 text-[0.72rem]")}><SourceIcon source={source as ClientSource} className="shrink-0" size={small && source === "SAMPFORCE" ? 18 : 14} still={small} />{!small && <span>{clientSourceLabel(source)}</span>}</span>;
 }
 
 export const RELATIONS: { key: "CLIENT" | "PROSPECT" | "PARTNER" | "BOTH"; label: string; text: string; Icon: LucideIcon; tone: string }[] = [
@@ -31,9 +38,9 @@ export const toneOf = (name: string) => TONES[[...name.trim().toLowerCase()].red
 export const initials = (name: string) => { const w = name.trim().split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? "") + (w[1]?.[0] ?? "")).toUpperCase() || "?"; };
 
 export function Avatar({ name, logo, className }: { name: string; logo?: string | null; className?: string }) {
-  const [a, b] = toneOf(name);
+  const [a, b] = toneOf(name); const wide = useWide();
   /* eslint-disable-next-line @next/next/no-img-element */
-  if (logo) return <span className={cx("grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-black/10", className ?? "size-11")}><img src={logo} alt="" className="max-h-full max-w-full object-contain" /></span>;
+  if (logo) return <span className={cx("grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-black/10", className ?? "size-11")} style={wide.style}><img ref={wide.ref} onLoad={wide.onLoad} src={logo} alt="" className="max-h-full max-w-full object-contain" /></span>;
   return <span aria-hidden data-no-translate className={cx("grid shrink-0 place-items-center rounded-xl font-extrabold text-white", className ?? "size-11 text-sm")} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>{initials(name)}</span>;
 }
 

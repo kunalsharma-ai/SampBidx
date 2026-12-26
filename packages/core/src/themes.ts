@@ -1,3 +1,4 @@
+import { WELCOME_MODES, type WelcomeMode } from "./welcome";
 import { sanitizeMenuArrangement, type MenuArrangement } from "./menuArrange";
 /**
  * Appearance system: colour mode + palette + optional custom colours.
@@ -52,7 +53,7 @@ export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
 export const NOTIFICATION_CATEGORIES = [
   "rfq_received", "rfq_assigned", "deadline", "bid_status", "approval", "chat_message", "support_message",
-  "client_onboarding", "vendor_onboarding", "integration_failure", "smtp_failure", "project_update", "payment_update", "performance", "partner_class", "announcement",
+  "client_onboarding", "vendor_onboarding", "integration_failure", "smtp_failure", "project_update", "payment_update", "performance", "partner_class", "company", "announcement",
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
@@ -79,6 +80,8 @@ export interface UserPreferences {
   highContrast: boolean;
   experience: "beginner" | "guided" | "quick" | "advanced";
   fontScale: number;
+  /** Own choice for the welcome after signing in; missing means the one of the Console */
+  welcome?: WelcomeMode;
   /** Own order of the menu; missing means the usual one */
   menu?: MenuArrangement;
 }
@@ -161,6 +164,7 @@ export function sanitizePreferences(input: Partial<UserPreferences>): UserPrefer
   if (input.animation && ["full", "subtle", "off"].includes(input.animation)) p.animation = input.animation;
   if (typeof input.highContrast === "boolean") p.highContrast = input.highContrast;
   if (input.experience && ["beginner", "guided", "quick", "advanced"].includes(input.experience)) p.experience = input.experience;
+  if (input.welcome && (WELCOME_MODES as readonly string[]).includes(input.welcome)) p.welcome = input.welcome;
   const menu = sanitizeMenuArrangement((input as { menu?: unknown }).menu); if (menu) p.menu = menu;
   if (typeof input.fontScale === "number" && input.fontScale >= 0.85 && input.fontScale <= 1.3) p.fontScale = input.fontScale;
   return p;

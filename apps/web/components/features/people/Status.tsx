@@ -8,7 +8,7 @@ import { StatusDot } from "@/components/ui/Avatar";
 import { Picker } from "@/components/features/ops/bits";
 import { put } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
-import { cx } from "@/lib/format";
+import { cx, dayOf, fmtTime, fromField } from "@/lib/format";
 import { BOARD, CONSOLE_BOARD, FACES, MINE, useFaces, useMyPresence, type MyPresence } from "@/lib/presence";
 
 /** Text in the colour of a status, readable on light and dark. */
@@ -38,7 +38,7 @@ export function StatusChoices({ value, onPick, small }: { value: PresenceStatus 
 
 const DURATIONS: [string, string][] = [["", "Until I change it"], ["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["240", "4 hours"], ["day", "Until the end of today"]];
 export const AUDIENCE_LABEL: Record<StatusAudience, string> = { ORG: "Everyone in the organisation", TEAM: "My team", PEOPLE: "Selected people", ME: "Only me" };
-export const clock = (d: string | Date) => new Date(d).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+export const clock = fmtTime;
 
 /** Status, mood and message with a time limit and an audience. */
 export function StatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -48,7 +48,7 @@ export function StatusDialog({ open, onClose }: { open: boolean; onClose: () => 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && data) setF({ status: data.manual, mood: data.mood, message: data.message ?? "", audience: data.audience, audienceIds: data.audienceIds, time: data.until ? "keep" : "" }); }, [open, !!data]);
   const save = async () => {
-    const minutes = f.time === "day" ? Math.max(1, Math.ceil((new Date().setHours(23, 59, 59, 0) - Date.now()) / 60_000)) : f.time ? Number(f.time) : null;
+    const minutes = f.time === "day" ? Math.max(1, Math.ceil((fromField(`${dayOf(new Date())}T23:59`).getTime() - Date.now()) / 60_000)) : f.time ? Number(f.time) : null;
     setBusy(true); const ok = await set({ status: f.status, mood: f.mood, message: f.message.trim() || null, audience: f.audience, audienceIds: f.audienceIds, ...(f.time === "keep" ? {} : { minutes }) }); setBusy(false); if (ok) onClose();
   };
   const limited = f.status !== null || !!f.message.trim();

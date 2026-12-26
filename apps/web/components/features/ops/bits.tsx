@@ -7,7 +7,7 @@ import { Badge, Button, Field, Input, Modal, Select, Textarea, errorText, usePop
 import { AnimatedNumber } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { del, post } from "@/lib/api";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, toField, fromField, numLocale } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles } from "@/lib/upload";
 import { COUNTRIES, countryByCode, PRIORITY_LABELS } from "@sampbidx/core";
 import { masterLook } from "../MasterLook";
@@ -32,14 +32,14 @@ const COUNTRY_LOOK: PickLook = { icon: <COUNTRY_MARK.Icon className="size-4" />,
 export const PRIORITY_OPTIONS: Option[] = ["URGENT", "HIGH", "NORMAL", "LOW"].map((p) => ({ value: p, label: PRIORITY_LABELS[p] }));
 export const countryNames = (codes: string[]) => codes.map((c) => countryByCode(c)?.name ?? c).join(", ");
 export const opts = (v: string[]): Option[] => v.map((x) => ({ value: x, label: x }));
-export const toLocal = (d?: string | null) => { if (!d) return ""; const x = new Date(d); return new Date(+x - x.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+export const toLocal = (d?: string | null) => toField(d);
 /** The moment now, the first and the last minute of today, as date fields write them. */
 export const nowLocal = () => toLocal(new Date().toISOString());
 export const dayStart = () => `${nowLocal().slice(0, 10)}T00:00`;
 export const dayEnd = () => `${nowLocal().slice(0, 10)}T23:59`;
 /** A day before today. Bids are never dated back. */
 export const isPastDay = (v: string) => !!v && v < dayStart();
-export const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
+export const fromLocal = (v: string) => (v ? fromField(v).toISOString() : null);
 export const hours = (h: number | null | undefined) => (h === null || h === undefined ? "No data yet" : h < 48 ? `${h} h` : `${(h / 24).toFixed(1)} days`);
 export const pct = (v: number | null | undefined) => (v === null || v === undefined ? "No decisions yet" : `${v}%`);
 
@@ -97,7 +97,7 @@ export function Picker({ options, value, onChange, placeholder = "Choose", multi
   const total = remote ? remote.total : options.length;
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v);
   return (
-    <div ref={anchor} className={cx("relative", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
+    <div ref={anchor} className={cx("relative", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } }}>
       <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} title={small && names.length ? names.join(", ") : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setAsk(false); setOpen(!open); }} className={cx("inp flex items-center gap-2 text-start disabled:opacity-60", small && "gap-1! px-2! py-1! text-sm!", look && !small && "pick-btn")}>
         {look && !small && <span aria-hidden className="pick-in pick-tile grid size-6 shrink-0 place-items-center rounded-lg" style={{ "--pick": look.tone } as React.CSSProperties}>{look.icon}</span>}
         {multiple && !small && names.length > 0 ? <span className="flex min-w-0 flex-1 flex-wrap gap-1">{names.slice(0, 6).map((n, i) => <span key={value[i]} className="pick-chip inline-flex max-w-full items-center gap-1 rounded-lg py-0.5 pe-1 ps-2 text-xs font-semibold"><span className="min-w-0 truncate">{n}</span>{!disabled && <span role="button" tabIndex={-1} aria-label={`Remove ${n}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange(value.filter((_, j) => j !== i)); }} className="rounded p-0.5 hover:bg-black/10"><X className="size-3" /></span>}</span>)}{names.length > 6 && <span className="self-center text-xs font-bold muted">+{names.length - 6}</span>}</span> : <span className={cx("min-w-0 flex-1 truncate", !names.length && "muted")}>{names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ") || placeholder}</span>}
@@ -105,10 +105,10 @@ export function Picker({ options, value, onChange, placeholder = "Choose", multi
         <ChevronDown className={cx("size-4 shrink-0 muted transition-transform duration-200", open && "rotate-180")} />
       </button>
       {show(<div style={look ? { "--pick": look.tone } as React.CSSProperties : undefined}>
-        {look && <div className="pick-head flex items-center gap-2 px-3 py-2"><span aria-hidden className="grid size-4 shrink-0 place-items-center">{look.icon}</span><b className="min-w-0 flex-1 truncate text-sm">{look.title}</b><span className="shrink-0 text-xs font-semibold tabular-nums">{total.toLocaleString("en-US")}</span></div>}
+        {look && <div className="pick-head flex items-center gap-2 px-3 py-2"><span aria-hidden className="grid size-4 shrink-0 place-items-center">{look.icon}</span><b className="min-w-0 flex-1 truncate text-sm">{look.title}</b><span className="shrink-0 text-xs font-semibold tabular-nums">{total.toLocaleString(numLocale())}</span></div>}
         {/* The search text, the entries and "Add new" start on one line: 0.75rem from the edge, icons and boxes in a column of their own. */}
         <div className="flex items-center gap-2 border-b px-3"><Search className="size-4 shrink-0 muted" /><input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); setAsk(false); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); step(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); step(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (remote?.busy) return; if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={ask ? "Type the new name" : onAdd ? "Search or type new" : "Type to search"} className="bare min-w-0 flex-1 bg-transparent py-2.5 text-sm" /></div>
-        <ul id={id} ref={list} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto py-1">
+        <ul id={id} ref={list} onMouseDown={(e) => e.preventDefault()} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto py-1">
           {shown.map((o, i) => <Fragment key={o.value}>{o.group && o.group !== shown[i - 1]?.group && <li role="presentation" className="px-3 pb-1 pt-2 text-[0.7rem] font-bold uppercase tracking-wide muted">{o.group}</li>}<li data-i={i} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("opt flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm leading-5", i === at && "opt-at", value.includes(o.value) && "font-semibold text-(--accent)")}><span className="grid size-4 shrink-0 translate-y-0.5 place-items-center">{multiple ? <input type="checkbox" readOnly tabIndex={-1} className="size-3.5" checked={value.includes(o.value)} /> : value.includes(o.value) && <Check className="size-4" />}</span><span className="min-w-0 flex-1 break-words">{o.label}</span>{o.hint && <span className="max-w-[45%] shrink-0 truncate text-xs leading-5 muted">{o.hint}</span>}</li></Fragment>)}
           {!shown.length && <li className="py-1.5 pe-3 ps-9 text-sm muted">{remote?.busy ? "Searching…" : "Nothing found"}</li>}
           {remote && total > shown.length && shown.length > 0 && <li className="py-1.5 pe-3 ps-9 text-xs muted">Type to find more</li>}
@@ -184,7 +184,7 @@ export function Pager({ page, pageSize, total, onPage, onSize }: { page: number;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs">
       <span className="muted">{Math.min(total, (page - 1) * pageSize + 1)} to {Math.min(total, page * pageSize)} of {total}</span>
-      <div className="flex items-center gap-2">{onSize && <Select aria-label="Rows per page" className="h-8! w-28! py-0! text-xs" value={pageSize} onChange={(e) => onSize(Number(e.target.value))}>{[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}</Select>}
+      <div className="flex items-center gap-2">{onSize && <Select aria-label="Rows per page" className="h-8! w-36! py-0! text-xs" value={pageSize} onChange={(e) => onSize(Number(e.target.value))}>{[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}</Select>}
         <Button size="sm" variant="ghost" aria-label="Previous page" disabled={page <= 1} icon={<ChevronLeft className="size-4" />} onClick={() => onPage(page - 1)} /><span className="font-semibold">{page} / {last}</span><Button size="sm" variant="ghost" aria-label="Next page" disabled={page >= last} icon={<ChevronRight className="size-4" />} onClick={() => onPage(page + 1)} /></div>
     </div>
   );

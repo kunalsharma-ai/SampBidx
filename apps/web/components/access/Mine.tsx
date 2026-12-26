@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CirclePlus, KeyRound } from "lucide-react";
-import { ACTION_INFO, type AccessAction } from "@sampbidx/core";
+import { actionInfo, type AccessAction } from "@sampbidx/core";
 import { Badge, Button, Field, Modal, PageHeader, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { post } from "@/lib/api";
 import { FeatureIcon } from "@/lib/icons";
@@ -38,7 +38,7 @@ function Ask({ f, onClose, onDone }: { f: Mine["features"][number]; onClose: () 
   return (
     <Modal open onClose={onClose} title="Ask for access" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button icon={<KeyRound className="size-4" />} loading={busy} disabled={!want.length || reason.trim().length < 3 || (timed && !until)} onClick={send}>Send request</Button></>}>
       <p className="text-sm font-bold">{f.name}</p><p className="mb-4 text-sm muted">{f.description}</p>
-      <div className="mb-4 flex flex-wrap gap-1.5">{missing.map((a) => { const I = ACTION_ICON[a]; const on = want.includes(a); return <button key={a} type="button" aria-pressed={on} title={ACTION_INFO[a].text} onClick={() => setWant(on ? want.filter((x) => x !== a) : [...want, a])} className={cx("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold", on ? "border-transparent bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "muted")}><I className="size-3.5" />{ACTION_INFO[a].name}</button>; })}</div>
+      <div className="mb-4 flex flex-wrap gap-1.5">{missing.map((a) => { const I = ACTION_ICON[a]; const on = want.includes(a); return <button key={a} type="button" aria-pressed={on} title={actionInfo(f.key, a).text} onClick={() => setWant(on ? want.filter((x) => x !== a) : [...want, a])} className={cx("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold", on ? "border-transparent bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "muted")}><I className="size-3.5" />{actionInfo(f.key, a).name}</button>; })}</div>
       <Field label="What do you need it for?"><Textarea className="min-h-20" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <label className="mt-4 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-(--accent)" checked={timed} onChange={(e) => setTimed(e.target.checked)} />Only for a limited time</label>{timed && <Until value={until} onChange={setUntil} />}
     </Modal>

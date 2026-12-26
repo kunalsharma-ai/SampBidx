@@ -1,4 +1,5 @@
-import { closedTenantIds, isClosed } from "../common/organisation";
+import { PlansService } from "../followups/plans.service";
+import { assertOrganisationOpen, closedTenantIds, isClosed } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
@@ -42,6 +43,7 @@ export class PortalService {
     if (l.expiresAt < new Date()) throw new NotFoundException("This link has expired. Ask your contact for a new one.");
     const t = await this.prisma.tenant.findUnique({ where: { id: l.tenantId } });
     if (!t || isClosed(t.status)) throw new NotFoundException("This link is not valid");
+    await assertOrganisationOpen(this.prisma, t.id, "client_portal"); if (l.contractId) await assertOrganisationOpen(this.prisma, t.id, "contracts");
     // While a bid, contract or client is in the archive its link rests.
     const rests = await Promise.all([
       this.prisma.company.count({ where: { id: l.clientId, archivedAt: { not: null } } }), l.bidId ? this.prisma.bid.count({ where: { id: l.bidId, archivedAt: { not: null } } }) : 0, l.contractId ? this.prisma.contract.count({ where: { id: l.contractId, archivedAt: { not: null } } }) : 0,
@@ -103,7 +105,7 @@ export class PortalController {
 @Controller("public/portal")
 export class PublicPortalController {
   private log = new Logger("Portal");
-  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService) {}
+  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService, private plans: PlansService) {}
 
   @Public()
   @Get(":token")
@@ -149,7 +151,7 @@ export class PublicPortalController {
   }
 
   private async contactCheck(tenantId: string, companyId: string, email: string) {
-    const c = await this.prisma.contact.findFirst({ where: { tenantId, companyId, email: { equals: email.trim(), mode: "insensitive" } } });
+    const c = await this.prisma.contact.findFirst({ where: { tenantId, companyId, status: "ACTIVE", email: { equals: email.trim(), mode: "insensitive" } } });
     if (!c) throw new ForbiddenException("Use the e-mail address your account team has on file for you");
     return c;
   }
@@ -206,7 +208,9 @@ export class PublicPortalController {
     for (const s of seqs) {
       await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: decisive || b.kind === "REVISION" ? "STOPPED" : "PAUSED", stopReason: "Client responded in the portal", nextAt: null } });
       await this.prisma.followUpEvent.create({ data: { tenantId: s.tenantId, sequenceId: s.id, kind: "REPLY", note: `Client portal: ${b.kind}` } });
+      await this.plans.sync(this.prisma, s.id);
     }
+    await this.plans.responded(this.prisma, bid.id);
     if (to) {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: to!, awardedValue: awarded ?? undefined, outcomeReason: b.kind === "REJECT" ? (b.note || "Rejected by the client in the portal").slice(0, 300) : bid.outcomeReason } });
@@ -445,7 +449,7 @@ export class ContractJobs implements OnModuleInit, OnModuleDestroy {
   onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.run().catch(() => undefined), 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   async run(now = new Date()) {
-    const due = await this.prisma.contract.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", archivedAt: null, endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });
+    const due = await this.prisma.contract.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "contracts") }, status: "ACTIVE", archivedAt: null, endDate: { not: null, lte: new Date(now.getTime() + 30 * 86400_000) } } });
     for (const c of due) {
       if (c.endDate! < now) {
         if (c.autoRenew && c.startDate) {

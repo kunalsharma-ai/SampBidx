@@ -1,4 +1,4 @@
-import { isClosed } from "../common/organisation";
+import { closedTenantIds, isClosed } from "../common/organisation";
 import { HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { isIP } from "net";
@@ -28,6 +28,8 @@ export interface SendMeta {
   /** ORG or PERSONAL, when the policy lets the person choose */
   source?: "ORG" | "PERSONAL" | null;
   templateId?: string | null; replyTo?: string | null; signatureHtml?: string | null;
+  /** Sent by a plan or a timer, not by a person */
+  automatic?: boolean;
   /** Account e-mails: body stored encrypted until delivered and never shown */
   secret?: boolean;
   /** The account an automatic e-mail is about, and which e-mail it is */
@@ -35,6 +37,8 @@ export interface SendMeta {
   /** Platform account e-mail (no organisation): send through the platform connection */
   platform?: boolean;
   idempotencyKey?: string | null; workspaceId?: string | null; copiedFromId?: string | null;
+  /** What a mail to a client is about, its follow-up choices, the plan it belongs to and the chain it continues. Without a chain a new one starts. */
+  purpose?: string | null; followUp?: object | null; sequenceId?: string | null; conversationId?: string | null;
 }
 export type SendResult = { ok: true; log: EmailLog; queued?: false } | { ok: false; error: string; log: EmailLog; queued: boolean };
 
@@ -42,6 +46,8 @@ export type SendResult = { ok: true; log: EmailLog; queued?: false } | { ok: fal
 const EXEMPT_KINDS = new Set(["ACCOUNT", "TEST"]);
 /** Waiting states the worker picks up */
 const DUE_STATES = ["QUEUED", "RETRYING", "SCHEDULED"];
+/** Mails about a bid that go to the client: they belong to an e-mail chain. */
+export const CLIENT_KINDS = ["COMPOSED", "QUOTATION", "SCHEDULED_QUOTATION", "FOLLOW_UP"];
 const COUNTED = ["SENT", "DELIVERED", "BOUNCED", "SENDING"];
 const ENV_CONFIG_ID = "env";
 
@@ -92,6 +98,12 @@ export interface ConnectionCheck { ok: boolean; error?: string; failure?: SmtpFa
 /** Account e-mails whose body holds a code or link. It is deleted as soon as the message is delivered or given up. */
 const SECRET_BODIES = (key: string | null) => !key || ["OTP_LOGIN", "FORGOT_PASSWORD", "EMAIL_VERIFICATION", "INVITATION", "PASSWORD_SETUP", "INVITATION_RESENT", "ACCOUNT_ACTIVATION"].includes(key) || key.startsWith("INVITE_");
 
+/** Amazon SES gives every message a new Message-ID and says so only in its answer. The client's reply and our next mail refer to that one. */
+export function realMessageId(own: string, host: string, response: string): string {
+  const m = /^email-smtp\.([a-z0-9-]+)\.amazonaws\.com$/i.exec(host.trim()); const id = /^250\s+(?:2\.0\.0\s+)?(?:ok\s+)?([0-9a-f]{12,}-[0-9a-f-]+)\s*$/i.exec(response.trim())?.[1];
+  return m && id ? `<${id}@${m[1].toLowerCase() === "us-east-1" ? "email" : m[1].toLowerCase()}.amazonses.com>` : own;
+}
+
 const dayStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 
@@ -114,6 +126,51 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     this.timer = setInterval(() => { void this.processDue().catch((e) => this.log.warn(String(e))); }, 15_000);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  // ------------------------------------------------------------------ after sending, and e-mail chains
+
+  private listeners: ((log: EmailLog) => Promise<void>)[] = [];
+  /** Called once for every message a mail server really accepted, also when it was scheduled or needed several attempts. */
+  onSent(fn: (log: EmailLog) => Promise<void>) { this.listeners.push(fn); }
+
+  /** Takes a message that could not be sent yet out of the queue, so that the caller can send it again without the client getting it twice. */
+  async withdraw(id: string) {
+    return (await this.prisma.emailLog.updateMany({ where: { id, status: { in: ["RETRYING", "QUEUED"] } }, data: { status: "FAILED", nextAttemptAt: null } })).count > 0;
+  }
+
+  /** The headers that make a message an answer: to the last one sent in the chain, otherwise to the client's own mail. */
+  private async chainHeaders(row: EmailLog): Promise<{ inReplyTo: string; references: string[] } | null> {
+    if (!row.conversationId) return null;
+    const last = await this.prisma.emailLog.findFirst({ where: { conversationId: row.conversationId, tenantId: row.tenantId, id: { not: row.id }, status: { in: ["SENT", "DELIVERED"] }, messageId: { not: null } }, orderBy: { sentAt: "desc" }, select: { messageId: true, references: true } });
+    const c = last ? null : await this.prisma.mailConversation.findFirst({ where: { id: row.conversationId, tenantId: row.tenantId as string } });
+    const before = last ?? c; if (!before?.messageId) return null;
+    const refs = [...before.references.filter((x) => x !== before.messageId), before.messageId];
+    // The first message names the chain and the newest ones place it: very long lists are cut in the middle.
+    return { inReplyTo: before.messageId, references: refs.length > 20 ? [refs[0], ...refs.slice(-19)] : refs };
+  }
+
+  /** The chain a sent client mail started or continued becomes the one the bid goes on with. */
+  private async keepChain(log: EmailLog, late = false): Promise<EmailLog> {
+    const { tenantId, bidId } = log;
+    if (!tenantId || !bidId || !log.purpose || !CLIENT_KINDS.includes(log.kind)) return log;
+    let id = log.conversationId;
+    if (!id) {
+      const bid = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, select: { rfqId: true, clientId: true } }); if (!bid) return log;
+      id = (await this.prisma.mailConversation.create({ data: { tenantId, bidId, rfqId: bid.rfqId, clientId: bid.clientId, source: "SENT", subject: log.subject, createdById: log.sentById } })).id;
+      log = await this.prisma.emailLog.update({ where: { id: log.id }, data: { conversationId: id } });
+    }
+    await this.prisma.bid.updateMany({ where: { id: bidId, tenantId, ...(late ? { conversationId: null } : {}) }, data: { conversationId: id } });
+    return log;
+  }
+
+  /** A person connected a sent mail to a bid afterwards: it joins the bid's chain and, when wanted, starts its follow-ups. */
+  async connected(log: EmailLog) { return this.afterSent(log, true); }
+
+  private async afterSent(log: EmailLog, late = false) {
+    try { log = await this.keepChain(log, late); } catch (e) { this.log.warn(`chain of ${log.id}: ${String(e)}`); }
+    for (const fn of this.listeners) await fn(log).catch((e) => this.log.warn(`after sending ${log.id}: ${String(e)}`));
+    return log;
+  }
 
   // ------------------------------------------------------------------ connections
 
@@ -394,7 +451,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
           attachmentIds: [...(meta.attachmentIds ?? []), ...extraIds], status, scheduledAt: status === "SCHEDULED" ? o.scheduledAt : null,
           html: secret ? null : html, text: secret ? null : text, bodyEnc: secret ? encryptSecret(JSON.stringify({ html, text })) : null,
           configId: meta.configId ?? null, source: meta.platform ? "PLATFORM" : meta.source ?? null, templateId: meta.templateId ?? null, replyTo: meta.replyTo ?? null,
-          userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
+          automatic: !!meta.automatic, userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null,
+          purpose: meta.purpose ?? null, followUp: (meta.followUp as Prisma.InputJsonValue | null) ?? undefined, sequenceId: meta.sequenceId ?? null, conversationId: meta.conversationId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
         },
       });
     } catch (e) {
@@ -437,6 +495,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     const chain = await this.withPlatformFallback(row, r.chain);
     const fail = (error: string, retryAt: Date | null, extra: Prisma.EmailLogUpdateInput = {}) => this.finish(row, error, retryAt, extra);
 
+    // E-mail switched off for the organisation: the message waits. Sign-in codes and links always go out.
+    if (row.tenantId && row.kind !== "ACCOUNT" && !row.source?.startsWith("PLATFORM") && (await closedTenantIds(this.prisma, "smtp")).includes(row.tenantId)) return fail("E-mail is switched off for your organisation", new Date(Date.now() + 30 * 60_000), { attempts: { decrement: 1 } });
     if (row.tenantId && !row.source?.startsWith("PLATFORM")) {
       const q = await this.quotaProblem(row.tenantId, r.actor, row.to.length + row.cc.length + row.bcc.length, row.kind);
       if (q) {
@@ -461,30 +521,39 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
       ...inline.files, ...artAttachments(inline.html),
     ];
 
+    const chainOf = await this.chainHeaders(row);
+    const copy = row.sentById && row.tenantId && CLIENT_KINDS.includes(row.kind) && r.actor && (await this.prisma.mailUserSettings.findUnique({ where: { userId: row.sentById } }))?.copyToMe ? row.replyTo ?? r.actor.email : null;
+    const bcc = copy && ![...row.to, ...row.cc, ...row.bcc].includes(copy.toLowerCase()) ? [...row.bcc, copy] : row.bcc;
+
     let lastError = "";
     let lastFailure: SmtpFailure = "transient";
     let limitedUntil = null as Date | null;
     let lastCfg = null as SmtpConfig | null;
     let reply = null as string | null;
+    let sent = null as EmailLog | null;
     for (const cfg of chain) {
       const limited = await this.providerLimitHit(cfg);
       if (limited) { limitedUntil = !limitedUntil || limited < limitedUntil ? limited : limitedUntil; lastError = `${cfg.name}: the provider's sending limit is reached`; continue; }
       try {
+        // The same id on every attempt: should a server have taken the message in spite of an error, mail programs show it once.
+        const ownId = `<${row.id}@${cfg.fromEmail.split("@")[1]}>`;
         const info = await (await this.transport(cfg)).sendMail({
+          messageId: ownId, ...(chainOf ? { inReplyTo: chainOf.inReplyTo, references: chainOf.references } : {}),
           from: { name: cfg.fromName, address: cfg.fromEmail }, replyTo: row.replyTo || cfg.replyTo || undefined,
-          to: row.to, cc: row.cc.length ? row.cc : undefined, bcc: row.bcc.length ? row.bcc : undefined, subject: row.subject,
+          to: row.to, cc: row.cc.length ? row.cc : undefined, bcc: bcc.length ? bcc : undefined, subject: row.subject,
           text: body.text ?? undefined, html: inline.html ?? undefined, attachments,
           headers: { "X-SampBidX-Message": row.id },
         });
         if (cfg.id === ENV_CONFIG_ID) this.noteServer("CONNECTED", null);
         else if (cfg.status !== "CONNECTED") await this.prisma.smtpConfig.update({ where: { id: cfg.id }, data: { status: "CONNECTED", lastError: null } });
         const log = await this.prisma.emailLog.update({ where: { id: row.id }, data: {
-          status: "SENT", sentAt: new Date(), messageId: info.messageId, smtpResponse: String(info.response ?? "").slice(0, 300), error: null, lockedUntil: null, nextAttemptAt: null,
+          status: "SENT", sentAt: new Date(), messageId: realMessageId(info.messageId, cfg.host, String(info.response ?? "")), inReplyTo: chainOf?.inReplyTo ?? null, references: chainOf?.references ?? [], smtpResponse: String(info.response ?? "").slice(0, 300), error: null, lockedUntil: null, nextAttemptAt: null,
           configId: cfg.id === ENV_CONFIG_ID ? null : cfg.id, configScope: cfg.id === ENV_CONFIG_ID ? "ENV" : cfg.scope, provider: cfg.provider, fromName: cfg.fromName, fromEmail: cfg.fromEmail,
           bodyEnc: null,
           events: [...((row.events as unknown[]) ?? []), { type: "accepted", at: new Date().toISOString(), detail: String(info.response ?? "").slice(0, 200), source: "smtp" }] as object,
         } });
-        return { ok: true, log };
+        sent = log;
+        break;
       } catch (e) {
         lastError = friendly(e);
         lastFailure = classifySmtpError(e as never);
@@ -501,6 +570,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
         if (lastFailure === "permanent") break;
       }
     }
+    if (sent) return { ok: true, log: await this.afterSent(sent) };
     // Record which connection refused it, so history and analytics can show it.
     const via: Prisma.EmailLogUpdateInput = lastCfg ? { ...(lastCfg.id === ENV_CONFIG_ID ? { configScope: "ENV" } : { configId: lastCfg.id, configScope: lastCfg.scope }), provider: lastCfg.provider, fromName: lastCfg.fromName, fromEmail: lastCfg.fromEmail, smtpResponse: reply } : {};
     if (lastFailure === "permanent") return fail(lastError, null, via);

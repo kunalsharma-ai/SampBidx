@@ -1,0 +1,25 @@
+-- Removes Employee Work Status again. Bids, follow-ups, e-mails and the activity log are not touched.
+DROP TABLE IF EXISTS "WorkAlert";
+DROP TABLE IF EXISTS "WorkTarget";
+DROP TABLE IF EXISTS "Absence";
+DROP TABLE IF EXISTS "WorkDay";
+DROP TABLE IF EXISTS "CostingWork";
+ALTER TABLE "EmailLog" DROP COLUMN IF EXISTS "automatic";
+ALTER TABLE "RfqAssignment" DROP COLUMN IF EXISTS "openedAt";
+DROP INDEX IF EXISTS "AuditLog_tenantId_actorId_at_idx";
+DROP INDEX IF EXISTS "Rfq_tenantId_createdAt_idx";
+DROP INDEX IF EXISTS "Rfq_tenantId_closedAt_idx";
+DROP INDEX IF EXISTS "Rfq_tenantId_submittedAt_idx";
+DROP INDEX IF EXISTS "Approval_bidId_createdAt_idx";
+DROP INDEX IF EXISTS "Approval_tenantId_decidedAt_idx";
+DROP INDEX IF EXISTS "Approval_tenantId_createdAt_idx";
+DROP INDEX IF EXISTS "EmailLog_tenantId_sentAt_idx";
+DROP INDEX IF EXISTS "FollowUpEvent_emailLogId_idx";
+DROP INDEX IF EXISTS "BidRemark_tenantId_createdAt_idx";
+DROP INDEX IF EXISTS "RfqAssignment_tenantId_assignedAt_idx";
+DROP INDEX IF EXISTS "FollowUpTask_tenantId_completedAt_idx";
+DROP INDEX IF EXISTS "VendorActivity_tenantId_at_idx";
+UPDATE "Plan" SET "features" = array_remove("features", 'work_status');
+UPDATE "Tenant" SET "extraFeatures" = array_remove("extraFeatures", 'work_status'), "removedFeatures" = array_remove("removedFeatures", 'work_status');
+UPDATE "Tenant" SET "settings" = "settings" - 'work';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261228090000_employee_work_status';

@@ -1,4 +1,5 @@
 "use client";
+import { ExtraSection, useExtraFields } from "../ExtraFields";
 import { useState } from "react";
 import { Banknote, Globe2, Microscope, Store, UserRound } from "lucide-react";
 import { VENDOR_AUDIENCES, VENDOR_AVAILABILITY, VENDOR_CHANNELS } from "@sampbidx/core";
@@ -16,14 +17,14 @@ const digits = (v: string) => v.replace(/\D/g, ""); const parts = (x: string) =>
 
 /** One vendor, new or known. */
 export function VendorForm({ vendor: v, onClose, onSaved }: { vendor?: VendorProfileData; onClose: () => void; onSaved: (id: string) => unknown }) {
-  const toast = useToast(); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
+  const extra = useExtraFields("vendor", v?.id); const toast = useToast(); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
   const [f, setF] = useState({ name: v?.name ?? "", website: v?.website ?? "", country: v?.country ?? "", state: v?.state ?? "", city: v?.city ?? "", services: v?.services ?? [], registeredAddress: v?.registeredAddress ?? "", taxId: v?.taxId ?? "", registrationNo: v?.registrationNo ?? "", countriesCovered: v?.countriesCovered ?? [], methodologies: v?.methodologies ?? [], specializations: v?.specializations ?? [], audiences: v?.audiences ?? [], panelSize: v?.panelSize ? String(v.panelSize) : "", sampleCapabilities: v?.sampleCapabilities ?? "", preferredChannel: v?.preferredChannel ?? "", paymentTerms: v?.paymentTerms ?? "", currency: v?.currency ?? "USD", availability: v?.availability ?? "AVAILABLE", notes: v?.notes ?? "", qualityScore: v?.qualityScore != null ? String(v.qualityScore) : "", deliveryScore: v?.deliveryScore != null ? String(v.deliveryScore) : "", riskLevel: v?.riskLevel ?? "", contact: "", email: "", phone: "", priority: "3", status: "ACTIVE" });
   const put = <K extends keyof typeof f>(k: K) => (x: (typeof f)[K]) => { if (k === "name" || k === "email" || k === "website") setDups(null); setF((p) => ({ ...p, [k]: x })); }; const t = (k: "name" | "website" | "registeredAddress" | "taxId" | "registrationNo" | "sampleCapabilities" | "paymentTerms" | "notes" | "contact" | "email") => ({ value: f[k], onChange: (e: { target: { value: string } }) => put(k)(e.target.value) });
   const ok = f.name.trim().length >= 2 && (v || (f.contact.trim() && MAIL.test(f.email.trim())));
   const place = (x: PlaceFields) => setF((p) => ({ ...p, ...(x.country !== undefined ? { country: x.country } : {}), ...(x.state !== undefined ? { state: x.state } : {}), ...(x.city !== undefined ? { city: x.city } : {}) }));;
   const save = async (confirmDuplicate = false) => {
     setBusy(true);
-    const body = { name: f.name.trim(), website: f.website || null, country: f.country || null, state: f.state || null, city: f.city || null, services: f.services, registeredAddress: f.registeredAddress || null, taxId: f.taxId || null, registrationNo: f.registrationNo || null, countriesCovered: f.countriesCovered, methodologies: f.methodologies, specializations: f.specializations, audiences: f.audiences, panelSize: f.panelSize ? Number(f.panelSize) : null, sampleCapabilities: f.sampleCapabilities || null, preferredChannel: f.preferredChannel || null, paymentTerms: f.paymentTerms || null, currency: f.currency, availability: f.availability, notes: f.notes || null, qualityScore: f.qualityScore ? Number(f.qualityScore) : null, deliveryScore: f.deliveryScore ? Number(f.deliveryScore) : null, riskLevel: f.riskLevel || null };
+    const body = { ...extra.body, name: f.name.trim(), website: f.website || null, country: f.country || null, state: f.state || null, city: f.city || null, services: f.services, registeredAddress: f.registeredAddress || null, taxId: f.taxId || null, registrationNo: f.registrationNo || null, countriesCovered: f.countriesCovered, methodologies: f.methodologies, specializations: f.specializations, audiences: f.audiences, panelSize: f.panelSize ? Number(f.panelSize) : null, sampleCapabilities: f.sampleCapabilities || null, preferredChannel: f.preferredChannel || null, paymentTerms: f.paymentTerms || null, currency: f.currency, availability: f.availability, notes: f.notes || null, qualityScore: f.qualityScore ? Number(f.qualityScore) : null, deliveryScore: f.deliveryScore ? Number(f.deliveryScore) : null, riskLevel: f.riskLevel || null };
     try {
       const id = v ? (await patch(`/companies/${v.id}`, body), v.id) : (await post<{ id: string }>("/desk/vendors", { ...body, confirmDuplicate, priority: Number(f.priority), status: f.status, contact: { name: f.contact, email: f.email, phone: f.phone || null } })).id;
       toast({ tone: "ok", text: v ? "Changes saved" : `${f.name} added` }); await onSaved(id);
@@ -53,6 +54,7 @@ export function VendorForm({ vendor: v, onClose, onSaved }: { vendor?: VendorPro
         {v && <><Field label="Quality score" hint="0 to 100"><Input inputMode="numeric" value={f.qualityScore} onChange={(e) => put("qualityScore")(digits(e.target.value).slice(0, 3))} /></Field><Field label="Delivery score" hint="0 to 100"><Input inputMode="numeric" value={f.deliveryScore} onChange={(e) => put("deliveryScore")(digits(e.target.value).slice(0, 3))} /></Field><Field label="Risk"><Select value={f.riskLevel} onChange={(e) => put("riskLevel")(e.target.value)}><option value="">Not set</option><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></Select></Field></>}
         <Field label="Internal remarks" hint="Only for your team." className="sm:col-span-full"><Textarea className="min-h-16" {...t("notes")} /></Field>
       </FormSection>
+      <ExtraSection x={extra} />
     </div></Modal>;
 }
 

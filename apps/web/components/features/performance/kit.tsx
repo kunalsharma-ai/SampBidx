@@ -7,7 +7,7 @@ import { BI_STATES, biFormat, type BiKpi, type Drill, type TargetState } from "@
 import { AnimatedNumber, Button, Field, Input, Modal, Skeleton, Textarea } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
-import { cx, fmtDay } from "@/lib/format";
+import { dayOf, cx, fmtDay, numLocale } from "@/lib/format";
 import { useQuery, type Option } from "../ops/bits";
 import { Chips, ExportMenu, Filters, SavedViews, type Q, type SetQ } from "../desk/kit";
 import { PeriodButton } from "../bi/BiView";
@@ -77,7 +77,7 @@ export function Move({ m, light }: { m: RankMove | null; light?: boolean }) {
   if (!m) return null; const I = { up: ArrowUp, down: ArrowDown, same: Minus, new: Sparkles }[m.tone];
   return <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold", light ? "bg-white/15 text-white" : m.tone === "down" ? "bg-(--loss)/12 text-(--loss)" : m.tone === "same" ? "bg-(--surface-2) muted" : "bg-(--win)/14 text-(--win)")}><I className="size-3.5" />{m.text}</span>;
 }
-export const money = (v: number | string | null | undefined, c: string) => (v === null || v === undefined ? "–" : biFormat(Number(v), "money", c)); export const exact = (v: number | string | null | undefined, c = "") => (v === null || v === undefined ? "–" : `${c ? `${c} ` : ""}${Number(v).toLocaleString("en-US", { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`);
+export const money = (v: number | string | null | undefined, c: string) => (v === null || v === undefined ? "–" : biFormat(Number(v), "money", c)); export const exact = (v: number | string | null | undefined, c = "") => (v === null || v === undefined ? "–" : `${c ? `${c} ` : ""}${Number(v).toLocaleString(numLocale(), { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`);
 export const figure = (v: number | null | undefined, unit: string, c: string) => (v === null || v === undefined ? "–" : biFormat(v, unit as never, unit === "money" ? c : ""));
 
 /** Money at the top of a page. Whole amounts, counted up once. */
@@ -105,4 +105,4 @@ export function AskModal({ title, text, confirm, danger, need = true, amount, da
   return <Modal open onClose={onClose} title={title} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={danger ? "danger" : "primary"} disabled={!ok} loading={busy} onClick={async () => { setBusy(true); await onSave({ reason: reason.trim(), amount: a, day: d }); setBusy(false); }}>{confirm}</Button></>}><div className="space-y-4">{text && <p className="text-sm">{text}</p>}{amount && <Field label={amount.label} hint={amount.hint}><Input inputMode="decimal" value={a} onChange={(e) => setA(e.target.value.replace(amount.signed ? /[^\d.-]/g : /[^\d.]/g, ""))} /></Field>}{day && <Field label={day.label}><Input type="date" value={d} onChange={(e) => setD(e.target.value)} /></Field>}<Field label={need ? "Reason" : "Note (optional)"} hint={need ? "Kept in the history together with your name." : undefined}><Textarea value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></Field></div></Modal>;
 }
 export const can = canUse;
-export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const today = () => dayOf(new Date());

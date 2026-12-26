@@ -1,4 +1,5 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -31,6 +32,8 @@ export const biQuery = (q: Q) => new URLSearchParams(Object.entries({ period: "t
 const perRow = (n: number) => (n <= 6 ? n : Math.ceil(n / Math.ceil(n / 5)));
 
 /** Dates for every page. They stay while moving from one page to the next. */
+/** Periods that have a first day, for figures that need one. */
+export const DATED_PERIODS = BI_PERIODS.filter(([k]) => k !== "all");
 export function PeriodButton({ q, set, periods = BI_PERIODS, usual = "this_year" }: { q: Q; set: SetQ; periods?: [string, string][]; usual?: string }) {
   const p = q.period ?? usual; const [open, setOpen] = useState(false); const [from, setFrom] = useState(q.from ?? ""); const [to, setTo] = useState(q.to ?? ""); const { anchor, show } = usePopover(open, () => setOpen(false), 330); const pick = (v: Record<string, string | undefined>) => { setOpen(false); set(v); }; const label = p === "custom" ? `${q.from ? fmtDate(q.from) : "Start"} to ${q.to ? fmtDate(q.to) : "today"}` : periods.find(([k]) => k === p)?.[1] ?? "This year";
   return <div ref={anchor}><button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex h-11 items-center gap-2 rounded-xl bg-(--d1) px-4 text-sm font-bold text-(--surface-solid) shadow-sm transition hover:brightness-110"><CalendarRange className="size-4" />{label}<ChevronDown className="size-4" /></button>
@@ -70,7 +73,7 @@ export function BiView({ page }: { page: string }) {
   const chips = [...items, { k: "bidRef", label: "Bid ID", options: [] as Option[] }, { k: "currency", label: "Only bids in", options: [] as Option[] }].filter((i) => q[i.k]).map((i) => ({ key: i.k, text: `${i.label}: ${q[i.k].split(",").map((v) => i.options.find((x) => x.value === v)?.label ?? v).join(", ")}`, off: () => set({ [i.k]: undefined }) }));
   const foot = p ? `${p.name} · ${p.range.label}` : ""; const reports = canUse(me, "bi") && canUse(me, "reports", "edit"); const nothing = !!p && !p.top.some((k) => k.value);
   return <div className={cx("bi space-y-6", `bi-${page}`)}>
-    <header className="bi-hero px-5 py-6 sm:px-8 sm:py-8"><Motif page={page} /><h1 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight text-balance md:text-[2.6rem]">{s.name}</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 md:text-base">{s.text}</p>{p && <p className="mt-3 text-sm font-semibold text-white/90">{p.range.label}{p.range.first && <span className="font-normal text-white/70"> · {fmtDay(p.range.first)} to {fmtDay(p.range.last)}</span>}{p.top.some((k) => k.unit === "money") && <span className="font-normal text-white/70"> · Amounts in {p.currency}</span>}</p>}
+    <header className="bi-hero px-5 py-6 sm:px-8 sm:py-8"><Motif page={page} /><h1 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight text-balance md:text-[2.6rem]">{s.name}</h1>{page === "projects" && <AppMark app="samptrek" size={52} tile label="SampTrek" className="mt-3" />}<p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 md:text-base">{s.text}</p>{p && <p className="mt-3 text-sm font-semibold text-white/90">{p.range.label}{p.range.first && <span className="font-normal text-white/70"> · {fmtDay(p.range.first)} to {fmtDay(p.range.last)}</span>}{p.top.some((k) => k.unit === "money") && <span className="font-normal text-white/70"> · Amounts in {p.currency}</span>}</p>}
       <div className={cx("mt-6 grid grid-cols-2 gap-3 md:grid-cols-3", (p?.top.length ?? 5) > 3 && "xl:grid-cols-5")}>{p ? p.top.map((k, i) => <motion.div key={k.key} className={cx("min-w-0", i === p.top.length - 1 && p.top.length % 2 === 1 && "max-md:col-span-2")} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.4 }}><HeroKpi k={k} currency={p.currency} open={setDrill} /></motion.div>) : !error && Array.from({ length: 5 }, (_, i) => <div key={i} className="bi-tile h-36 animate-pulse" />)}</div></header>
     <div className="no-print flex flex-wrap items-center gap-2"><PeriodButton key={`${q.period}${q.from}${q.to}`} q={q} set={set} />
       <Select aria-label="Show trends by" title="Show trends by" className="h-11! w-40!" value={q.grain ?? ""} onChange={(e) => set({ grain: e.target.value })}>{GRAIN.map(([k, l]) => <option key={k} value={k}>{k ? l : `Auto${p ? ` (${GRAIN.find(([g]) => g === p.grain)?.[1].toLowerCase()})` : ""}`}</option>)}</Select>

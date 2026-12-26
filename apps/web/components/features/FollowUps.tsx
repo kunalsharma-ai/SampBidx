@@ -8,7 +8,7 @@ import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, 
 import { FOLLOW_UP_TEXTS, VISUAL_STYLES, addToLetter } from "@sampbidx/core";
 import { patch, post, put } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, fromField } from "@/lib/format";
 import { ReadyTexts } from "./quote/ReadyTexts";
 import { EmailPreview } from "./Templates";
 
@@ -62,7 +62,7 @@ export function StepsEditor({ steps, onChange, bidId }: { steps: Step[]; onChang
           <div className="mt-2 space-y-2">
             <ReadyTexts use="followup" onAdd={(t) => set(i, { body: addToLetter(s.body ?? "", t) })} />
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <ToggleRow checked={!!s.prices} onChange={(v) => set(i, { prices: v, ...(v ? {} : { attachPdf: false }) })} label="Show the price table in the e-mail" />
+              <ToggleRow checked={!!s.prices} onChange={(v) => set(i, { prices: v, attachPdf: v })} label="Show the price table in the e-mail" />
               {s.prices && <ToggleRow checked={!!s.attachPdf} onChange={(v) => set(i, { attachPdf: v })} label="Attach quotation PDF" />}
               {s.prices && <Select aria-label="Design" className="w-48" value={s.visual ?? "modern_corporate"} onChange={(e) => set(i, { visual: e.target.value })}>{VISUAL_STYLES.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}</Select>}
               {bidId && <Button size="sm" variant="ghost" className="ms-auto" icon={<Eye className="size-4" />} onClick={() => setShow(s)}>Preview</Button>}
@@ -172,7 +172,7 @@ function SequenceModal({ s, base, canEdit, onClose, act }: { s: Seq; base: strin
               {s.status === "PAUSED" && <Button icon={<Play className="size-4" />} onClick={() => act(s, "resume")}>Resume</Button>}
               <Button variant="ghost" icon={<SkipForward className="size-4" />} onClick={() => act(s, "skip")}>Skip step</Button>
               <Button variant="danger" icon={<Square className="size-4" />} onClick={() => act(s, "stop")}>Stop</Button>
-              <div className="flex items-center gap-1"><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /><Button size="sm" disabled={!at} onClick={() => act(s, "reschedule", { at: new Date(at).toISOString() })}>Reschedule</Button></div>
+              <div className="flex items-center gap-1"><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /><Button size="sm" disabled={!at} onClick={() => act(s, "reschedule", { at: fromField(at).toISOString() })}>Reschedule</Button></div>
             </div>
           )}
           <div>
@@ -349,7 +349,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
   );
 }
 
-function ReplyModal({ bidId, labels, onClose, onDone }: { bidId: string; labels: Record<string, string>; onClose: () => void; onDone: () => void }) {
+export function ReplyModal({ bidId, labels, onClose, onDone }: { bidId: string; labels: Record<string, string>; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [text, setText] = useState("");
   const [from, setFrom] = useState("");

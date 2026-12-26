@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Award, BadgeCheck, Check, CircleHelp, Clock, Crown,
 import { NO_CLASS, PARTNER_TONES, metricDef, type MetricUnit, type PartnerIcon, type PartnerSide, type PartnerTone, type VendorScore } from "@sampbidx/core";
 import { useApi } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
-import { cx, fmtDate, fmtMoney } from "@/lib/format";
+import { cx, fmtDate, fmtMoney, numLocale } from "@/lib/format";
 import { Ring } from "../clients/bits";
 
 export type Side = "clients" | "vendors";
@@ -37,11 +37,11 @@ export function useClasses(side: Side) { const { data } = useBadges(); const l =
 export function figure(v: number | null | undefined, unit: MetricUnit, currency = "USD"): string {
   if (v === null || v === undefined) return "–";
   switch (unit) {
-    case "money": return fmtMoney(v < 100 && v > -100 ? v : Math.round(v), currency).replace(/[.,]00(?=\D*$)/, ""); case "percent": return `${Math.round(v * 10) / 10}%`; case "days": return `${Math.round(v).toLocaleString()} ${Math.round(v) === 1 ? "day" : "days"}`; case "score": return String(Math.round(v));
-    case "hours": return v < 48 ? `${Math.round(v * 10) / 10} h` : `${(v / 24).toFixed(1)} days`; case "flag": return v ? "Yes" : "No"; case "perQuarter": return String(Math.round(v * 10) / 10); default: return Math.round(v).toLocaleString();
+    case "money": return fmtMoney(v < 100 && v > -100 ? v : Math.round(v), currency).replace(/[.,]00(?=\D*$)/, ""); case "percent": return `${Math.round(v * 10) / 10}%`; case "days": return `${Math.round(v).toLocaleString(numLocale())} ${Math.round(v) === 1 ? "day" : "days"}`; case "score": return String(Math.round(v));
+    case "hours": return v < 48 ? `${Math.round(v * 10) / 10} h` : `${(v / 24).toFixed(1)} days`; case "flag": return v ? "Yes" : "No"; case "perQuarter": return String(Math.round(v * 10) / 10); default: return Math.round(v).toLocaleString(numLocale());
   }
 }
-export const shortMoney = (v: number, currency = "USD") => { try { return new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(v); } catch { return `${currency} ${Math.round(v).toLocaleString()}`; } };
+export const shortMoney = (v: number, currency = "USD") => { try { return new Intl.NumberFormat(numLocale(), { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(v); } catch { return `${currency} ${Math.round(v).toLocaleString(numLocale())}`; } };
 
 /** Why a class applies, condition by condition, with the recorded figure next to it. */
 export function Reasons({ list, side, currency, tight }: { list: ReasonLine[]; side: Side; currency?: string; tight?: boolean }) {

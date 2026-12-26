@@ -28,11 +28,14 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
 | | Team Status | `/app/team-status`, a colleague's profile `/app/profile/:id` |
+| | Employee Work Status ("My work" for Bid Executives) | `/app/work`, with `/employees`, `/details`, `/timeline`, `/compare`, `/reports`, `/targets`, `/leave`, `/alerts`, one person `/app/work/people/:id` |
+| | Productivity & Performance ("My performance" for Members) | `/app/productivity`, with `/compare`, `/reports`, `/alerts`, `/delays`, `/appraisals`, `/history`, one person `/app/productivity/people/:id`, one bid `/app/productivity/bids/:id` |
 | | My Profile | `/app/profile` |
 | | Notifications | `/app/notifications` |
 | | Messages | Email, Inbox replies, Chat directory, Help & support |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` |
-| | Vendor Dashboard | `/app/dashboards/vendors` |
+| | Client Dashboard | `/app/dashboards/clients`, Import clients, Client onboarding, Client intelligence, Classification rules, Contracts; one client `/app/clients/:id` |
+| | Vendor Dashboard | `/app/dashboards/vendors`; one vendor `/app/dashboards/vendors/:id` |
 | | PM Dashboard | Project status `/app/dashboards/projects`, Won bids in SAMPTREK `/app/projects` |
 | Bidding Management | All bids | `/app/bids` |
 | | Add new bid | `/app/bids/new` |
@@ -40,8 +43,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Bid assignment | Workload, Team |
 | | Costing & quotation | Approvals |
 | | Rate cards | `/app/rate-cards` |
-| | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
-| | Clients | Clients (with new client), Client sources, Client onboarding, Contracts |
+| | Submission & tracking | Submissions, Scheduled sends |
+| | Follow-Up Center | `/app/follow-up-center` (calendar, performance, templates, policy), Client follow-ups, Follow-up emails |
 | Vendor Management | Vendor directory | `/app/vendors` |
 | | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
 | | Vendor RFQs | Requests `/app/vendors/requests`, Orders `/app/vendors/orders` |
@@ -73,7 +76,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Document & Business Templates | `/app/studio/documents`, Terms `/app/terms` |
 | | Template & Theme Scheduler | `/app/studio/schedule`, Automatic emails `/app/studio/automatic-emails` |
 | | Design History & Version Management | `/app/studio/history` |
-| Administration & Integrations | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
+| Administration & Integrations | Company Setup | Overview `/app/company`, Guided setup, Company profile, Plan and payments, Features and limits, Usage, People and hierarchy, Regional settings, Preferences, Notices, History (`/app/company/...`) |
+| | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
 | | Roles & permissions | Roles & templates `/app/access`, Module allocation, Restrictions & revocation, Access requests, Sign-in & activity, Permission history (`/app/access/...`) |
 | | TAT configuration | `/app/dashboards/tat` |
 | | Integrations & Connected Applications | `/app/integrations`, with ten pages: Overview, Connected Applications `/apps`, SampForce, SampTrek, SampConnect, `/client-form`, `/vendor-form`, `/data`, `/api`, `/logs` |
@@ -96,33 +100,45 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Bids | `/app/bids` | Bidding Management > All bids |
 | Approvals | `/app/approvals` | Bidding Management > Costing & quotation |
 | Submissions | `/app/submissions` | Bidding Management > Submission & tracking |
-| Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Submission & tracking |
+| Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Follow-Up Center |
 | Lost bids | `/app/lost-bids` | Analytics > Won & lost |
 | Rate cards | `/app/rate-cards` | Bidding Management > Rate cards |
 | Master Data | `/app/master-data` | Administration > Master Data |
-| Contracts | `/app/contracts` | Bidding Management > Clients |
-| Clients | `/app/clients` | Bidding Management > Clients |
+| Contracts | `/app/contracts` | Dashboards > Client Dashboard |
+| Clients | `/app/dashboards/clients?tab=clients` | Dashboards > Client Dashboard |
 | Won bids in SAMPTREK | `/app/projects` | Dashboards > PM Dashboard |
-| Onboarding Hub | `/app/onboarding` | Clients > Client onboarding, and Add or import vendors > Vendor onboarding |
+| Onboarding Hub | `/app/onboarding` | Client Dashboard > Client onboarding, and Add or import vendors > Vendor onboarding |
 | People, Teams, Sign-up codes | `/app/people`, `/app/teams`, `/app/invitations` | Administration > Users & members |
 | Access | `/app/access` | Administration > Roles & permissions |
 | Team, Workload | `/app/team`, `/app/workload` | Bidding Management > Bid assignment |
 | Chat directory, Support | `/app/chat-directory`, `/app/support` (the old `/app/chat` leads to the Chat directory) | Overview > Messages |
 | Email, Inbox | `/app/email`, `/app/settings/inbox` | Overview > Messages |
 | Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
-| Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
+| Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking, Follow-Up Center |
 | Escalations, Workflows | `/app/settings/escalations`, `/app/workflows` | Administration > System configuration |
 | Integrations | `/app/integrations` | Administration > Integrations & Connected Applications |
 | Currency, Bidding rules, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/system/storage` | Administration > System configuration |
 | Branding | `/app/branding` | Templates & Design Studio > Organization Branding Studio |
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
 
-Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.
+Addresses that only forward: `/app/clients`, `/app/clients/sources`, `/app/clients/:id/contacts`, `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.
 
 **My access** (`/app/access/mine`) is a page of Overview > Activities for everybody. The Console has its own entry, **Users & access** (`/console/users`).
 
 ## Client and vendor intelligence
 
-- Bidding Management > **Client intelligence**: `/app/clients/intelligence`, Classification rules `/app/clients/rules`. Import clients is a page of Clients: `/app/clients/import`.
+- Dashboards > Client Dashboard > **Client intelligence**: `/app/clients/intelligence`, Classification rules `/app/clients/rules`. Import clients is a page of Clients: `/app/clients/import`.
 - Vendor Management > **Vendor intelligence**: `/app/vendors/intelligence`, Evaluations `/app/vendors/evaluations`, Classes and score rules `/app/vendors/rules`. Import vendors is a page of the Vendor directory: `/app/vendors/import`.
 - The client dashboard is here and not in Dashboards, because that section holds only the Bid, Vendor and PM Dashboards.
+
+## Industries and services
+
+- Bids > New bid: step 1 is *Industry and services*. The six steps after saving are at `/app/bids/:id/send?step=scope`.
+- Master Data has a tab *Industries and services* (`/app/master-data?view=services`).
+- Console: *Industries and services* (`/console/master-data`) and the tab *Industries and services* of a client (`/console/clients/:id?tab=catalogue`).
+
+- Everything about clients is in the Client Dashboard and everything about vendors in the Vendor Dashboard, see [PROFILE-360.md](PROFILE-360.md).
+
+## Public website
+
+`/` and the pages listed in [WEBSITE.md](WEBSITE.md) are open to everybody and have a menu of their own, managed under Console > Public website. The application menu does not change.

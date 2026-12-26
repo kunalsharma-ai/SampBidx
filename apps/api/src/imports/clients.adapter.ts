@@ -1,13 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import type { Company, Contact, Prisma } from "@prisma/client";
-import { companyDomain, identityKeys, MATCH_REASON, readClientRow, sameContact, type ClientRow, type CompanyIdentity, type ContactInput } from "@sampbidx/core";
+import { companyDomain, contactCategory, contactMarks, identityKeys, MATCH_REASON, readClientRow, sameContact, type ClientRow, type CompanyIdentity, type ContactInput } from "@sampbidx/core";
 import { ClientIntakeService, type CompanyIndex } from "../directory/client-intake.service";
 import { lockCompanies } from "../directory/companies.service";
 import { portions, type ImportAdapter, type Plan, type PlanInput, type RowResult } from "./kinds";
 
-type Target = { id: string; row?: number; now: Record<string, unknown>; contacts: { name: string; email: string | null }[]; add: ContactInput[]; set: Record<string, unknown>; type?: "BOTH"; sources: string[] };
-const target = (c: Company & { contacts: Contact[] }): Target => ({ id: c.id, now: { ...c }, contacts: c.contacts.map((x) => ({ name: x.name, email: x.email })), add: [], set: {}, sources: c.sources });
+type Target = { id: string; row?: number; now: Record<string, unknown>; contacts: { name: string; email: string | null; altEmail?: string | null }[]; add: ContactInput[]; set: Record<string, unknown>; type?: "BOTH"; sources: string[] };
+const target = (c: Company & { contacts: Contact[] }): Target => ({ id: c.id, now: { ...c }, contacts: c.contacts.map((x) => ({ name: x.name, email: x.email, altEmail: x.altEmail })), add: [], set: {}, sources: c.sources });
 const LISTS: Record<string, string> = { industry: "industries", clientCategory: "businessCategories", entityType: "companyTypes", companySize: "companySizes", paymentTerms: "paymentTerms" };
 
 /** The match rules a person left on for this file. */
@@ -88,7 +88,7 @@ export class ClientsAdapter implements ImportAdapter {
           n += part.length; await step(n);
         }
         for (const t of filled) { await db.company.update({ where: { id: t.id }, data: { ...t.set, ...(t.type ? { type: t.type } : {}), sources: [...new Set([...t.sources, "IMPORT"])] } }); if (++n % 100 === 0) await step(n); }
-        const contacts = [...fresh, ...filled].flatMap((t) => { const had = t.contacts.length - t.add.length; return t.add.map((c, x) => ({ ...c, tenantId, companyId: t.id, isPrimary: !had && !x, defaultTo: !had && !x })); });
+        const contacts = [...fresh, ...filled].flatMap((t) => { const had = t.contacts.length - t.add.length; const lead = had ? -1 : Math.max(0, t.add.findIndex((c) => c.category === "PRIMARY")); return t.add.map((c, x) => ({ ...c, ...contactMarks(contactCategory(c), x === lead), tenantId, companyId: t.id, createdById: u.id })); });
         for (const part of portions(contacts, 1000)) await db.contact.createMany({ data: part });
       },
     };

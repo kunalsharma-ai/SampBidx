@@ -6,12 +6,15 @@ import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, parseChanges, z } from "../common/zod";
 import { logoBody, storeLogo } from "../documents/logo";
+import { LogosService } from "../logos/logos.service";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
+import { ContactsService } from "./contacts.service";
 import { sampforceView } from "./client-intake.service";
+import { editsTerms, TERMS_KEYS, withoutTerms } from "./commercial";
 
 @Controller("companies")
 export class CompaniesController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService, private contacts: ContactsService, private logos: LogosService) {}
 
   private assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     this.companies.assertAccess(u, type, action);
@@ -52,8 +55,8 @@ export class CompaniesController {
     if (!c) throw new NotFoundException("Not found");
     this.assertAccess(u, c.type, "view");
     const history = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, entityType: "company", entityId: id }, orderBy: { at: "desc" }, take: 50 });
-    const { sensitiveEnc: _secret, sourceData, ...open } = c;
-    return { ...open, fromSampforce: sampforceView(open, sourceData), bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
+    const { sensitiveEnc: _secret, sourceData, ...all } = c; const open = withoutTerms(u, all);
+    return { ...open, contacts: this.contacts.mayRead(u, c.type) ? c.contacts.map((x) => this.contacts.view(x)) : [], fromSampforce: sampforceView(open, sourceData), bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
   }
 
   @Post("check-duplicates")
@@ -77,6 +80,7 @@ export class CompaniesController {
     const { dataBase64 } = parse(logoBody, body);
     const logoUrl = dataBase64 ? await storeLogo(this.prisma, c.tenantId, u.id, dataBase64) : null;
     await this.prisma.company.update({ where: { id }, data: { logoUrl } });
+    await this.logos.byHand(c, logoUrl);
     await this.audit.log(u, logoUrl ? "company.logo_uploaded" : "company.logo_removed", { entityType: "company", entityId: id });
     return { logoUrl };
   }
@@ -89,19 +93,16 @@ export class CompaniesController {
     const b = parseChanges(companySchema.partial().extend({ contacts: z.array(contactSchema).max(100).optional(), /** Contacts to delete. Without it every contact that is not in the list is deleted */ removedContactIds: z.array(z.string().uuid()).max(100).optional() }), body);
     if (b.type) this.assertAccess(u, b.type, "edit");
     const { contacts, confirmDuplicate, removedContactIds, ...data } = b;
+    // A form that never showed these fields sends them empty. Without the right to change them they stay as they are.
+    if (!editsTerms(u, existing.type)) for (const k of TERMS_KEYS) delete data[k];
     await this.prisma.$transaction(async (tx) => {
       await tx.company.update({ where: { id }, data: { ...data, logoUrl: data.logoUrl === "" ? null : data.logoUrl } });
       if (contacts) {
-        if (contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");
-        const keep = contacts.filter((c) => c.id).map((c) => c.id as string);
-        await tx.contact.deleteMany({ where: { companyId: id, id: removedContactIds ? { in: removedContactIds, notIn: keep } : { notIn: keep } } });
-        for (const { id: cid, ...ct } of contacts) {
-          const d = { ...ct, email: ct.email || null };
-          if (cid) await tx.contact.updateMany({ where: { id: cid, companyId: id }, data: d });
-          else await tx.contact.create({ data: { ...d, companyId: id, tenantId: u.tenantId as string } });
-        }
+        await this.contacts.sync(tx, u, { id, tenantId: existing.tenantId, type: b.type ?? existing.type, name: b.name ?? existing.name }, contacts, removedContactIds);
       }
     });
+    if (data.logoUrl !== undefined && (data.logoUrl || null) !== existing.logoUrl) await this.logos.byHand(existing, data.logoUrl || null);
+    else if (contacts || (data.website !== undefined && data.website !== existing.website) || (data.name !== undefined && data.name !== existing.name)) await this.logos.changed(id);
     if (["VENDOR", "BOTH"].includes(b.type ?? existing.type)) {
       const plain = (v: unknown) => JSON.stringify(v ?? null); const changed = Object.keys(data).filter((k) => plain((existing as Record<string, unknown>)[k]) !== plain((data as Record<string, unknown>)[k] || null) && plain((existing as Record<string, unknown>)[k]) !== plain((data as Record<string, unknown>)[k]));
       if (changed.length || contacts) await this.prisma.vendorActivity.create({ data: { tenantId: existing.tenantId, vendorId: id, kind: "UPDATED", details: { fields: [...changed, ...(contacts ? ["contacts"] : [])] }, byId: u.id } });

@@ -18,7 +18,7 @@ export class PerformanceJobs implements OnModuleInit, OnModuleDestroy {
   async tick() {
     if (this.busy) return; this.busy = true;
     try {
-      const closed = await closedTenantIds(this.prisma);
+      const closed = await closedTenantIds(this.prisma, "rp");
       for (const t of await this.prisma.tenant.findMany({ where: { id: { notIn: closed }, archivedAt: null }, select: { id: true } })) { try { await this.senders.backfill(t.id); } catch (e) { this.log.warn(`${t.id}: ${(e as Error).message}`); } if (!(await this.prisma.relationshipOwner.findFirst({ where: { tenantId: t.id }, select: { id: true } }))) continue; try { await this.run(t.id); } catch (e) { this.log.warn(`${t.id}: ${(e as Error).message}`); } }
     } finally { this.busy = false; }
   }

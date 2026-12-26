@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { CheckCircle2, Database, Download, FileUp, ShieldAlert } from "lucide-react";
 import { AnimatedNumber, Button, Empty, Skeleton, errorText } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, numLocale } from "@/lib/format";
 import { Confetti, Ring } from "../clients/bits";
 import { KIND_LOOK, count, grad, homeOf, type ImportRun } from "./bits";
 
@@ -20,7 +20,7 @@ export function RunView({ id, onDone, onAgain, home }: { id: string; onDone?: ()
     <div role="status" className="card relative overflow-hidden px-6 py-12 text-center"><div className="mx-auto w-fit" style={{ color: look.tone }}><Ring percent={p} size={148} stroke={12} tone={look.tone}><span className="text-3xl text-(--text)">{p}%</span></Ring></div>
       <h2 className="mt-6 text-2xl font-extrabold">Importing your file</h2><p className="mt-1 text-sm muted" data-no-translate>{r.fileName}</p>
       <div className="relative mx-auto mt-6 h-3 max-w-xl overflow-hidden rounded-full bg-(--surface-2)"><motion.div className="relative h-full overflow-hidden rounded-full" style={grad(r.kind)} animate={{ width: `${Math.max(4, p)}%` }} transition={{ duration: 0.6 }}><span aria-hidden className="desk-gleam" /></motion.div></div>
-      <p className="mt-3 text-sm tabular-nums"><b>{r.progress.toLocaleString("en-US")}</b> <span className="muted">of</span> <b>{r.rows.toLocaleString("en-US")}</b> <span className="muted">rows</span></p><p className="mt-4 text-sm muted">You can leave this page. The import goes on, and the result stays in the import history.</p></div>); }
+      <p className="mt-3 text-sm tabular-nums"><b>{r.progress.toLocaleString(numLocale())}</b> <span className="muted">of</span> <b>{r.rows.toLocaleString(numLocale())}</b> <span className="muted">rows</span></p><p className="mt-4 text-sm muted">You can leave this page. The import goes on, and the result stays in the import history.</p></div>); }
   const ok = r.status === "DONE", work = r.added + r.updated, tiles = [["Added", r.added, "var(--ok)"], ["Changed", r.updated, "var(--accent)"], ...(r.contacts ? [["Contacts added", r.contacts, "#0284c7"]] : []), ["Left out", r.skipped, "var(--warn)"], ["Failed", r.failed, "var(--bad)"]] as [string, number, string][];
   return (
     <div className="card relative overflow-hidden px-5 py-10 text-center sm:px-8">{ok && work > 0 && watched.current && <Confetti />}

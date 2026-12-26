@@ -36,7 +36,7 @@ export class MailAutomationService {
   /** Never throws into the work that caused the event. */
   async on(tenantId: string, trigger: string, ctx: Ctx) {
     try {
-      const rules = await this.prisma.mailAutomation.findMany({ where: { tenantId, trigger, active: true } }); if (!rules.length) return;
+      const rules = await this.prisma.mailAutomation.findMany({ where: { tenantId, trigger, active: true } }); if (!rules.length || (await closedTenantIds(this.prisma, "design_studio")).includes(tenantId)) return;
       for (const r of rules) {
         const subject = `${trigger}:${ctx.inviteId ?? ctx.bidId ?? "-"}${trigger === "bid.status_changed" ? `:${String(ctx.to ?? ctx.status ?? "")}` : ""}`;
         if (r.once && (await this.prisma.mailAutomationRun.count({ where: { automationId: r.id, subject, status: { in: ["WAITING", "SENT", "QUEUED"] } } }))) continue;
@@ -48,7 +48,7 @@ export class MailAutomationService {
   /** Messages whose waiting time is over. */
   async due() {
     if (this.busy) return; this.busy = true;
-    try { for (const run of await this.prisma.mailAutomationRun.findMany({ where: { status: "WAITING", runAt: { lte: new Date() }, tenantId: { notIn: await closedTenantIds(this.prisma) } }, orderBy: { runAt: "asc" }, take: 100 })) { const r = await this.prisma.mailAutomation.findUnique({ where: { id: run.automationId } }); if (r) await this.run(run, r).catch((e) => this.end(run.id, "FAILED", String(e).slice(0, 300))); } } finally { this.busy = false; }
+    try { for (const run of await this.prisma.mailAutomationRun.findMany({ where: { status: "WAITING", runAt: { lte: new Date() }, tenantId: { notIn: await closedTenantIds(this.prisma, "design_studio") } }, orderBy: { runAt: "asc" }, take: 100 })) { const r = await this.prisma.mailAutomation.findUnique({ where: { id: run.automationId } }); if (r) await this.run(run, r).catch((e) => this.end(run.id, "FAILED", String(e).slice(0, 300))); } } finally { this.busy = false; }
   }
   private end(id: string, status: string, detail: string | null, more: { recipient?: string; emailLogId?: string } = {}) { return this.prisma.mailAutomationRun.update({ where: { id }, data: { status, detail, ...more } }); }
 
@@ -56,7 +56,7 @@ export class MailAutomationService {
     const claimed = await this.prisma.mailAutomationRun.updateMany({ where: { id: run.id, status: "WAITING" }, data: { status: "SKIPPED", detail: "Being worked on" } }); if (!claimed.count) return;
     if (!r.active) return this.end(run.id, "SKIPPED", "The rule was switched off");
     const c = run.context as Ctx; const t = await this.prisma.mailTemplate.findFirst({ where: { id: r.templateId, tenantId: r.tenantId, scope: "ORG", status: "PUBLISHED", active: true } }); if (!t) return this.end(run.id, "SKIPPED", "The template is not published");
-    const bid = c.bidId ? await this.prisma.bid.findFirst({ where: { id: c.bidId, tenantId: r.tenantId }, include: { client: { include: { contacts: true } }, _count: { select: { countries: true } } } }) : null; if (c.bidId && !bid) return this.end(run.id, "SKIPPED", "The bid no longer exists");
+    const bid = c.bidId ? await this.prisma.bid.findFirst({ where: { id: c.bidId, tenantId: r.tenantId }, include: { client: { include: { contacts: { where: { status: "ACTIVE" } } } }, _count: { select: { countries: true } } } }) : null; if (c.bidId && !bid) return this.end(run.id, "SKIPPED", "The bid no longer exists");
     const facts = bid ? { status: bid.status, category: bid.category, client: bid.client.name, industry: bid.industry, currency: bid.currency, quotedValue: bid.quotedValue?.toString() ?? null, countryCount: bid._count.countries } : {};
     for (const x of r.conditions as { field: string; op: string; value: string }[]) if (!checkCondition(facts, x)) return this.end(run.id, "SKIPPED", `Condition not met: ${AUTOMATION_FIELDS[x.field as keyof typeof AUTOMATION_FIELDS] ?? x.field}`);
     const people = await this.people(r, bid, c.inviteId); if (!people.length) return this.end(run.id, "SKIPPED", "No recipient with an e-mail address");

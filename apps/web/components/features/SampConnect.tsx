@@ -1,4 +1,5 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
 import { useState } from "react";
 import { ExternalLink, MessagesSquare, RefreshCw, Users } from "lucide-react";
 import { Badge, Button, Empty, Field, Select, Skeleton, errorText, useToast } from "@/components/ui";
@@ -44,7 +45,7 @@ export function SampConnectButton({ type, id }: { type: ChatRecord; id: string }
   const { data: i } = useApi<{ chatReady?: boolean }>(canUse(me, "sampconnect", "edit") ? "/integrations/sampconnect" : null, { shouldRetryOnError: false });
   const { open, busy } = useOpenChat();
   if (!i?.chatReady) return null;
-  return <Button variant="ghost" icon={<ExternalLink className="size-4" />} loading={busy} onClick={() => void open(type, id)}>SAMPCONNECT chat</Button>;
+  return <Button variant="ghost" icon={<AppMark app="sampconnect" size={20} />} loading={busy} onClick={() => void open(type, id)}>SampConnect chat</Button>;
 }
 
 type Person = { id: string; name: string; email: string; workspace: string | null; status: "LINKED" | "NO_ACCOUNT" | "NOT_CHECKED"; checkedAt: string | null };

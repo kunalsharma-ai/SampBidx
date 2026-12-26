@@ -16,6 +16,7 @@ The API tests cover:
 - **Bid work:** RFQ extraction and assignment; multi-country apply, lock and undo; cost redaction; approvals, cancelling an approval and self-approval.
 - **Imports** (`imports.e2e.test.ts`, 15 tests): the four kinds, columns, duplicates, corrections, rights, history, reports, the same file twice and saving all or nothing.
 - **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
+- **Follow-Up Center** (`follow-up-center.e2e.test.ts`, 25 tests, with a small mail server): automatic planning, threading headers, both chain options, no duplicates, replies, closed bids, policy versions, rights, calendar days, templates.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
 - **Role dashboards** (`role-dashboards.e2e.test.ts`): tiles and figures disappear with their right, stay inside the organisation, and a saved layout opens nothing.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
@@ -145,6 +146,16 @@ Not tested, because it needs systems outside this repository:
 
 - After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.
 
+## Employee Work Status (26 December 2026)
+
+- `work-status.e2e.test.ts` (19) and `work.test.ts` (12): each figure from real records, one bid with several quotations counted once, a bid of two people counted once in a total, refused and automatic e-mails, time zone of the organisation, targets with leave, alerts once a day and never during leave, filters, exports, the four roles and other organisations refused.
+- All 705 API tests in three parallel parts and all 310 core tests passed; type checks and the web build pass. The migration was rolled back and applied again.
+- Leave, meetings and lists of records are shown and entered in the time zone of the organisation.
+- With 1,050 invented employees, 39,000 bids and 480,000 log entries in one organisation: live page about 1.2 seconds when nothing is shared yet and 0.2 to 0.4 seconds after that, comparison and person about 1 to 2 seconds, monthly report about 2.5 seconds, timeline under 0.1 seconds. Twenty requests for the whole organisation at the same moment took 5 seconds together.
+- In Chromium with 13 invented people: every page for the roles, phone (390), tablet (820), dark mode, German, Arabic and Hindi.
+- Not tested: Safari, Firefox, a real phone, a live mailbox. The long definitions of the figures are still English in the other languages.
+- After joining PR 24 to 38: all 825 API tests in three parallel parts and all 526 core tests passed, type checks and the web build pass, and the migrations equal the schema. In Chromium the pages of the roles, the Console and a phone width were looked at again.
+
 ## New sign-in portals with all of the above (26 December 2026)
 
 - PR 24 to 30, 32, 33 and 34 in one branch: all 712 API tests and 304 core tests passed.
@@ -157,3 +168,55 @@ Not tested, because it needs systems outside this repository:
 - In Chromium with a sample organisation of 12 clients and 9 vendors: every new page on desktop and phone size, dark mode and Arabic; tooltip, filters, clickable figures, comparison, preview of changed rules, Excel and PDF downloads, and the same pages as a Member.
 - Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, organisations with thousands of clients in the browser.
 - After joining PR 24 to 35 (integrations, role designs, team status, sign-in portals, QuickCalc): all 757 API tests in four parallel parts and all 479 core tests passed, type checks and the web build pass, and the two older migrations were applied to a database that already had the newest one.
+
+## Company Setup (26 December 2026)
+
+- `company-setup.e2e.test.ts` (24) and `companySetup.test.ts`: rights of the four roles, separation of companies, every limit kept by the database, own limits of one company, warnings, invoices and receipts, requests and answers, time zone in pages and files, setup steps, history.
+- All 685 API tests and 300 core tests passed on top of PR 24 to 30. The migration was rolled back and applied again.
+- In Chromium with invented data: the eight steps from start to finish with logo, banner, office and time zone, the first page after signing in, a new invoice, payment, limits, answering a request, editing a plan and the warning levels in the Console. Desktop, tablet (820) and phone (390), light and dark, Arabic from right to left.
+- Not tested: Safari, Firefox, a real phone, Docker on a server.
+- After joining PR 24 to 36: all 781 API tests in three parallel parts and all 491 core tests passed, type checks and the web build pass. Signing in on the new portal opens the chosen first page, and the home pages of the roles and Team Status use the time zone and number format of the company.
+- After joining PR 37 (Revenue & Performance Hub): all 806 API tests in three parallel parts and all 514 core tests passed, type checks and the web build pass. In Chromium: the overview, revenue and targets of the hub in the date format of the company, the home page, Company Setup and the Console.
+
+## Client Dashboard, Client 360 and Vendor 360 (26 December 2026)
+
+- `profile360.e2e.test.ts` and `profile360.test.ts`: figures against known records, money kinds kept apart, currencies, periods, versions of terms and documents, alerts, exports, rights of the roles, separation of companies, bank details and their log.
+- All 908 API tests in four parallel parts and all 553 core tests passed on top of PR 24 to 42; type checks and the web build pass. The migration was rolled back and applied again.
+- In Chromium with invented data: every tab of both profiles and both dashboards, records behind a figure and their Excel, CSV and PDF export, reports, logo crop, covers, terms, new document and new version, bank details, quick actions, old addresses, the Member view, phone (390), dark mode and Arabic.
+- Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, clients with thousands of bids. Longer explanations are still English in the other languages.
+
+## Industries, services and the Console catalogue (26 December 2026)
+
+- `catalogue.e2e.test.ts` (20) and `catalogue.test.ts` in core: a bid of each main industry, all seven SaaS products, several services, new industry, service and field without code, card matching with product, unit, country and quantity, no price without a card, access taken away during an open session, direct API calls, old bids unchanged, own column headings.
+- After joining PR 24 to 48: all 1002 API tests in three parallel parts and all 616 core tests passed, type checks and the web build pass.
+- In Chromium with invented data: market research, digital marketing, IT, finance and SaaS bids from the industry card to the price step, the digital marketing and SaaS bids to the PDF; every Console page; a client with market research only; keyboard; desktop, tablet and phone size.
+- Not tested: Safari, Firefox, a real phone.
+
+## 360° dashboard of a bid (26 December 2026)
+
+- `bid-360.e2e.test.ts` with a small mail server that takes or refuses messages: a refused e-mail is never shown as sent, a returned one is; each step of a quotation is credited to the person who did it; 13 steps; activity filters, also after the log archive moved old entries; documents and who has them; prices, costs and margins hidden by the API; every part switched off by itself; other organisations and other Members get "not found"; summary as PDF, Excel and CSV. `bid360.test.ts` covers the steps and the e-mail states.
+- All 921 API tests in four parallel parts and all 562 core tests on top of PR 24 to 44; type checks and the web build pass.
+- In Chromium with invented data: note, client response, follow-up, upload, status, reassign, send dialog and summary from the quick actions, preview, filters, a new, an overdue, a revised and a won bid, as Super Admin, Admin and Member, at 390, 820, 1100, 1280, 1440 and 1920 pixels, dark mode, German, right to left. A script compared the borders of all cards and texts: no overlap, nothing cut off, nothing outside the page.
+- Not tested: Safari, Firefox, a real phone, a real mail provider with delivery reports, bids with thousands of activities. Longer explanations in the Console are English only.
+
+## Control Center (26 December 2026)
+
+- `feature-control.e2e.test.ts` (29): the registry matches the program and every running address, features for everyone, a plan, a role, a company, a workspace and a person, dependencies and confirmation, times, background jobs, API keys, pages, menu, fields, forms, own fields, lists and entries, history that cannot be altered, taking back, and the preview. `controls.test.ts` (15): which rule counts, field checks, dependencies, and that the registry is up to date.
+- On top of PR 24 to 46: all 968 API tests in four parallel parts and all 588 core tests passed, type checks and the web build pass. The migration was rolled back and applied again, and equals the schema.
+- In Chromium with three invented companies: a field hidden, one renamed and a form closed while the page was open; a menu section hidden, renamed and moved; an entry locked; a closed page opened by its address; a read-only page that refuses saving; the other company unchanged each time; every tab of the Control Center, also at 390 pixels.
+- Not tested: Safari, Firefox, a real phone, several servers behind one another, hundreds of companies.
+
+## Employee Productivity & Performance (26 December 2026)
+
+- `employee-performance.e2e.test.ts` (15) and `productivity.test.ts` (15): the three owners kept apart, reassignment history, finished only with a recorded sending, late because of others, leave and holidays, one count per bid in a team, weights, too few cases, kept results, appraisal steps, confidential comments, alerts, rights of the roles and the limits of the Console.
+- On top of PR 24 to 47: all 983 API tests in three parallel parts and all 603 core tests passed, type checks and the web build pass. The migration was rolled back and applied again, and equals the schema.
+- In Chromium with five invented employees and 420 bids: every page as Super Admin, Admin, Member and Console Admin, dark mode and 390 pixels wide; filters, comparison, reports, giving a responsibility, explaining and declining a delay, an appraisal from self-evaluation to the answer of the employee, weights that do not add up to 100. PDF files were looked at; Excel files were only opened by a program.
+- With 1,000 invented people and 40,000 bids, before the last changes: overview about 4 to 8 seconds without the cache, alerts check about 1 second. Not measured again afterwards, and the yearly report was not repeated at that size.
+- Not tested: Safari, Firefox, a real phone, a real mail server.
+
+## Welcome experience (26 December 2026)
+
+- `welcome.e2e.test.ts` (12) and `welcome.test.ts` (10): steps and messages by rights, feature and look switched off, locked subscription, draft and publish, one workspace off, own choice and its limits, uploaded pictures, words, timing.
+- On top of PR 24 to 51: all 1,063 API tests in three parallel parts and all 653 core tests passed, type checks and the web build pass. The migration was rolled back and applied again.
+- In Chromium with invented data: the four roles, light and dark, 1440, 1280, 1024, 820, 390 and 844 x 390 pixels, a long name, festival look, Arabic, German and Hindi, reduced motion, skip with Escape and button, refresh, other page, second tab, return after a break, own choice, Console page with preview, draft and publish. `scripts/check-sign-in.mjs` passes all 16 checks.
+- Not tested: Safari, Firefox, a real phone or tablet, slow devices.

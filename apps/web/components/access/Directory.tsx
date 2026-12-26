@@ -1,4 +1,5 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -54,7 +55,7 @@ export function Directory({ group = "all", embedded }: { group?: View; embedded?
   const [title, subtitle] = HEAD[group] ?? HEAD.all!; const inside = INSIDE[group];
   const exportUrl = (format: string) => `/api${desk.at(`export?format=${format}${picked.size ? `&ids=${[...picked.keys()].join(",")}` : ""}`)}`;
   const actions = <>
-    {!desk.client && me?.level === "super" && chat?.given && <Button variant="soft" icon={<MessagesSquare className="size-4" />} onClick={() => setConnect(true)}>SampConnect access</Button>}
+    {!desk.client && me?.level === "super" && chat?.given && <Button variant="soft" icon={<AppMark app="sampconnect" size={20} />} onClick={() => setConnect(true)}>SampConnect access</Button>}
     {desk.may("export") && <div className="relative"><Button variant="soft" icon={<Download className="size-4" />} aria-expanded={files} onClick={() => setFiles(!files)}>Export</Button>{files && <div className="card absolute end-0 top-12 z-20 w-44 bg-(--surface-solid)! p-1.5 text-sm">{[["xlsx", "Excel"], ["csv", "CSV"], ["pdf", "PDF"]].map(([f, l]) => <a key={f} href={exportUrl(f)} onClick={() => setFiles(false)} className="block rounded-lg px-3 py-2 hover:bg-(--surface-2)">{l}</a>)}</div>}</div>}
     {desk.may("create") && group !== "closed" && <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add person</Button>}
   </>;

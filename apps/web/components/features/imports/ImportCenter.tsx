@@ -6,7 +6,7 @@ import { ArrowLeft, Download, FileUp, History, Lock } from "lucide-react";
 import { IMPORTS, isImportKind, masterList, type ImportKind } from "@sampbidx/core";
 import { Badge, Button, Empty, PageHeader, Select, Skeleton, errorText } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, numLocale } from "@/lib/format";
 import { Bar, Pager, useQuery } from "../ops/bits";
 import { ImportWizard } from "./ImportWizard";
 import { RunView } from "./RunView";
@@ -56,7 +56,7 @@ export function Runs({ title, size, kind, status, page = 1, onPage }: { title?: 
     <section className={cx("card overflow-hidden", title && "mt-6")}>{title && <h2 className="flex items-center gap-2 border-b px-5 py-4 font-extrabold"><History className="size-4 text-(--accent)" />{title}</h2>}
       <ul className="divide-y">{d.items.map((r) => { const l = KIND_LOOK[r.kind]; return <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-sm sm:px-5"><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl text-white" style={grad(r.kind)}><l.Icon className="size-5" /></span>
         <Link href={`${importHref(r.kind)}?run=${r.id}`} className="min-w-0 flex-1 basis-56 hover:text-(--accent)"><b className="block break-words" data-no-translate>{r.fileName}</b><span className="text-xs muted"><span>{r.list ? masterList(r.list)?.label ?? IMPORTS[r.kind].label : IMPORTS[r.kind].label}</span> · <span data-no-translate>{fmtDateTime(r.createdAt)}{r.by ? ` · ${r.by}` : ""}</span></span></Link>
-        <span className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>{r.status === "RUNNING" ? <span className="w-28"><Bar percent={(r.progress / Math.max(1, r.rows)) * 100} /></span> : <><Badge><b>{r.rows.toLocaleString("en-US")}</b><span>rows</span></Badge><Badge tone="ok"><b>{r.added.toLocaleString("en-US")}</b><span>added</span></Badge>{r.updated > 0 && <Badge tone="accent"><b>{r.updated.toLocaleString("en-US")}</b><span>changed</span></Badge>}{r.skipped > 0 && <Badge tone="warn"><b>{r.skipped.toLocaleString("en-US")}</b><span>left out</span></Badge>}{r.failed > 0 && <Badge tone="bad"><b>{r.failed.toLocaleString("en-US")}</b><span>failed</span></Badge>}</>}</span>
+        <span className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>{r.status === "RUNNING" ? <span className="w-28"><Bar percent={(r.progress / Math.max(1, r.rows)) * 100} /></span> : <><Badge><b>{r.rows.toLocaleString(numLocale())}</b><span>rows</span></Badge><Badge tone="ok"><b>{r.added.toLocaleString(numLocale())}</b><span>added</span></Badge>{r.updated > 0 && <Badge tone="accent"><b>{r.updated.toLocaleString(numLocale())}</b><span>changed</span></Badge>}{r.skipped > 0 && <Badge tone="warn"><b>{r.skipped.toLocaleString(numLocale())}</b><span>left out</span></Badge>}{r.failed > 0 && <Badge tone="bad"><b>{r.failed.toLocaleString(numLocale())}</b><span>failed</span></Badge>}</>}</span>
         {r.status !== "RUNNING" && r.skipped + r.failed > 0 && <a href={`/api/imports/runs/${r.id}/report?format=xlsx`} download title="Download the report" aria-label={`Download the report of ${r.fileName}`} className="rounded-xl border p-2 transition hover:border-(--accent) hover:text-(--accent)"><Download className="size-4" /></a>}</li>; })}</ul>
       {onPage && <Pager page={d.page} pageSize={d.pageSize} total={d.total} onPage={onPage} />}</section>
   );

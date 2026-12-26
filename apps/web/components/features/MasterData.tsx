@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Database, Pencil, Plus, RotateCcw, Search, Trash2, FileUp, Link2 } from "lucide-react";
 import { PLACE_LISTS, countryByCode } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, errorText } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, Tabs, errorText } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { patch } from "@/lib/api";
-import { cx, fmtMoney } from "@/lib/format";
+import { cx, fmtMoney, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Pager, useAct, useQuery } from "./ops/bits";
+import { OurCatalogue } from "./catalogue/OurCatalogue";
 import { MASTER_GROUPS, masterLook } from "./MasterLook";
 import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList, CurrencyOne } from "./MasterPick";
 import { DeleteDialog, mayPurge } from "./records";
@@ -15,6 +16,10 @@ import { DeleteDialog, mayPurge } from "./records";
 type Found = { total: number; page: number; size: number; items: MasterEntry[] };
 /** All closed lists in one place. What is added in a form shows here, and what is added here shows in every form. */
 export function MasterData() {
+  const { q, set } = useQuery(); const services = q.view === "services";
+  return <>{services && <PageHeader title="Master Data" subtitle="Industries, products, services and questions of your bids." />}<div className={services ? "mb-5" : "mb-4"}><Tabs value={services ? "services" : "lists"} onChange={(v) => set({ view: v === "services" ? "services" : null })} tabs={[{ key: "lists", label: "Lists" }, { key: "services", label: "Industries and services" }]} /></div>{services ? <OurCatalogue /> : <Lists />}</>;
+}
+function Lists() {
   const { data: me } = useMe(); const m = useMaster(); const { q, set } = useQuery(); const { act, busy } = useAct();
   const [find, setFind] = useState(""); const [text, setText] = useState(""); const [removed, setRemoved] = useState(false); const [edit, setEdit] = useState<MasterEntry | null>(null); const [off, setOff] = useState<MasterEntry | null>(null); const [drop, setDrop] = useState<string | null>(null);
   const [dep, setDep] = useState(""); const [country, setCountry] = useState(""); const [state, setState] = useState(""); const [page, setPage] = useState(1); const [asked, setAsked] = useState("");
@@ -23,7 +28,7 @@ export function MasterData() {
   const far = useApi<Found>(big ? `/master/${cur.key}/items?${new URLSearchParams({ page: String(page), ...(asked ? { q: asked } : {}), ...(dep ? { department: dep, only: "1" } : {}), ...(country && PLACE_LISTS.includes(cur.key) ? { country } : {}), ...(state && cur.key === "cities" ? { state, only: "1" } : {}), ...(removed ? { removed: "1" } : {}) })}` : null);
   if (m.error && !m.data) return <div className="card p-6 text-sm">{errorText(m.error)}</div>;
   if (!m.data || !cur) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const manage = m.data.canManage; const mayAdd = m.data.canAdd;
+  const manage = m.data.canManage && !cur.readonly; const mayAdd = m.data.canAdd && !cur.readonly;
   const place = PLACE_LISTS.includes(cur.key); const rows = big ? far.data?.items ?? [] : cur.items.filter((x) => x.active !== removed && `${x.value} ${x.note ?? ""} ${x.data.sku ?? ""} ${x.data.utc ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
   const again = async () => { await Promise.all([m.mutate(), big ? far.mutate() : null]); };
   const add = () => act("add", async () => { if (await m.add(cur.key, text.trim(), place ? { data: { country, ...(cur.key === "cities" && state ? { state } : {}) } } : big && dep ? { data: { departments: [dep] } } : {})) { setText(""); await again(); } });
@@ -34,18 +39,18 @@ export function MasterData() {
   return (
     <div>
       <PageHeader title="Master Data" subtitle="The lists behind every dropdown. Anything you add here shows in the bid form at once, and the other way round."
-        actions={<div className="card flex items-center gap-3 px-4 py-2.5"><Database className="size-5 text-(--accent)" /><span className="text-sm"><b className="tabular-nums">{all.toLocaleString("en-US")}</b> <span className="muted">entries ready to choose</span></span></div>} />
+        actions={<div className="card flex items-center gap-3 px-4 py-2.5"><Database className="size-5 text-(--accent)" /><span className="text-sm"><b className="tabular-nums">{all.toLocaleString(numLocale())}</b> <span className="muted">entries ready to choose</span></span></div>} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
         <nav aria-label="Lists" className="card scroll-thin flex gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-visible">{groups.map((g) => (
           <div key={g.title} className="contents lg:block lg:space-y-0.5 lg:pb-2">
             <div className="hidden items-center gap-2 px-3 pb-1 pt-2 text-[0.7rem] font-bold uppercase tracking-wide muted lg:flex"><g.icon className="size-3.5 shrink-0" /><span>{g.title}</span></div>
             {g.lists.map((l) => { const { Icon, tone } = masterLook(l.key); const on = l.key === cur.key; return (
               <button key={l.key} aria-current={on} onClick={() => open(l.key)} style={{ "--pick": tone } as React.CSSProperties} className={cx("flex shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-start text-sm font-semibold transition lg:w-full", on ? "pick-add" : "hover:bg-(--surface-2)")}>
-                <span aria-hidden className={cx("grid size-7 shrink-0 place-items-center rounded-lg", on ? "pick-solid" : "pick-tile")}><Icon className="size-4" /></span><span className="whitespace-nowrap lg:min-w-0 lg:flex-1 lg:whitespace-normal lg:leading-tight">{l.label}</span><span className="shrink-0 text-xs tabular-nums muted">{l.total.toLocaleString("en-US")}</span>
+                <span aria-hidden className={cx("grid size-7 shrink-0 place-items-center rounded-lg", on ? "pick-solid" : "pick-tile")}><Icon className="size-4" /></span><span className="whitespace-nowrap lg:min-w-0 lg:flex-1 lg:whitespace-normal lg:leading-tight">{l.label}</span><span className="shrink-0 text-xs tabular-nums muted">{l.total.toLocaleString(numLocale())}</span>
               </button>); })}
           </div>))}</nav>
         <div className="card overflow-hidden" style={{ "--pick": look.tone } as React.CSSProperties}>
-          <div className="pick-head flex items-center gap-4 border-b p-5"><span aria-hidden className="pick-solid grid size-12 shrink-0 place-items-center rounded-2xl shadow-lg"><look.Icon className="size-6" /></span><div className="min-w-0 flex-1"><h2 className="text-xl font-extrabold">{cur.label}</h2><p className="text-sm text-(--text) opacity-80">{cur.hint}</p></div><div className="shrink-0 text-end"><div className="text-2xl font-extrabold tabular-nums">{cur.total.toLocaleString("en-US")}</div><div className="text-xs font-semibold">entries</div></div></div>
+          <div className="pick-head flex items-center gap-4 border-b p-5"><span aria-hidden className="pick-solid grid size-12 shrink-0 place-items-center rounded-2xl shadow-lg"><look.Icon className="size-6" /></span><div className="min-w-0 flex-1"><h2 className="text-xl font-extrabold">{cur.label}</h2><p className="text-sm text-(--text) opacity-80">{cur.hint}</p></div><div className="shrink-0 text-end"><div className="text-2xl font-extrabold tabular-nums">{cur.total.toLocaleString(numLocale())}</div><div className="text-xs font-semibold">entries</div></div></div>
           <div className="space-y-3 border-b p-5">
             {mayAdd && !cur.fixed && <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(); }}><Input className="min-w-48 flex-1" aria-label="New entry" placeholder="Type a new entry" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} /><Button type="submit" icon={<Plus className="size-4" />} disabled={!text.trim() || (place && !country)} loading={busy === "add"}>Add new</Button>{canUse(me, "master_import", "edit") && mayAdd && <Link href={`/app/master-data/import?list=${cur.key}`}><Button type="button" variant="outline" icon={<FileUp className="size-4" />}>Import a list</Button></Link>}{place && !country && text.trim() && <p className="w-full text-xs text-(--warn)">Choose the country below first</p>}</form>}
             <div className="flex flex-wrap items-center gap-2">
@@ -67,7 +72,8 @@ export function MasterData() {
             </li>)}</ul>)}
           {big && far.data && far.data.total > 0 && <Pager page={page} pageSize={far.data.size} total={far.data.total} onPage={setPage} />}
           {cur.fixed && <p className="border-t px-5 py-3 text-xs muted">All countries are here already, so nothing has to be added.</p>}
-          {!manage && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">{mayAdd ? "You can add entries. Renaming and removing them needs full access to Master Data." : "You can read these lists. Adding entries needs edit access to Master Data."}</p>}
+          {cur.readonly && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">The platform decides about the entries of this list, so it can only be read here.</p>}
+          {!manage && !cur.fixed && !cur.readonly && <p className="border-t px-5 py-3 text-xs muted">{mayAdd ? "You can add entries. Renaming and removing them needs full access to Master Data." : "You can read these lists. Adding entries needs edit access to Master Data."}</p>}
         </div>
       </div>
       {drop && <DeleteDialog kind="master" ids={[drop]} onClose={() => setDrop(null)} onDone={() => void again()} />}
@@ -82,7 +88,7 @@ type Usage = { companies: number; bids: number; known: boolean };
 function UsedBy({ u }: { u?: Usage }) {
   if (!u) return <Skeleton className="h-11" />;
   const n = u.companies + u.bids; if (!u.known && !n) return null;
-  return <p role="status" className={cx("flex items-start gap-2.5 rounded-xl border p-3 text-sm", n > 0 && "border-(--warn)!")}><Link2 className={cx("mt-0.5 size-4 shrink-0", n ? "text-(--warn)" : "text-(--ok)")} />{n ? <span><b className="tabular-nums">{n.toLocaleString("en-US")}</b> <span>records use this entry now.</span> <span className="muted tabular-nums">{[u.companies && `Clients and vendors: ${u.companies}`, u.bids && `Bids: ${u.bids}`].filter(Boolean).join(", ")}</span></span> : <span>No record uses this entry.</span>}</p>;
+  return <p role="status" className={cx("flex items-start gap-2.5 rounded-xl border p-3 text-sm", n > 0 && "border-(--warn)!")}><Link2 className={cx("mt-0.5 size-4 shrink-0", n ? "text-(--warn)" : "text-(--ok)")} />{n ? <span><b className="tabular-nums">{n.toLocaleString(numLocale())}</b> <span>records use this entry now.</span> <span className="muted tabular-nums">{[u.companies && `Clients and vendors: ${u.companies}`, u.bids && `Bids: ${u.bids}`].filter(Boolean).join(", ")}</span></span> : <span>No record uses this entry.</span>}</p>;
 }
 function RemoveEntry({ x, onClose, onRemove, busy }: { x: MasterEntry; onClose: () => void; onRemove: () => void; busy: boolean }) {
   const u = useApi<Usage>(`/master/usage/${encodeURIComponent(x.id)}`);

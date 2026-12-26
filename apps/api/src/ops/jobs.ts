@@ -41,14 +41,14 @@ export class OpsJobs implements OnModuleInit, OnModuleDestroy {
       if (sla && +now - +r.stageChangedAt > sla * H) await this.once(await this.rfqs.managers(r.tenantId, r.workspaceId), { category: "deadline", type: "deadline.stage", params: { ref: r.ref, stage: stageLabel(r.stage, s.stages), hours: sla }, link, tenantId: r.tenantId }, now);
     }
     const day = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
-    const fu = await this.prisma.followUpTask.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: { in: ["PENDING", "RESCHEDULED"] }, dueAt: { lt: new Date(+day + 24 * H) }, OR: [{ rfqId: null }, { rfq: { archivedAt: null } }] }, include: { rfq: { select: { ref: true, workspaceId: true } } }, take: 20_000 });
+    const fu = await this.prisma.followUpTask.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "follow_up_tasks") }, status: { in: ["PENDING", "RESCHEDULED"] }, dueAt: { lt: new Date(+day + 24 * H) }, OR: [{ rfqId: null }, { rfq: { archivedAt: null } }] }, include: { rfq: { select: { ref: true, workspaceId: true } } }, take: 20_000 });
     for (const x of fu) {
       const late = x.dueAt < now;
-      await this.once([x.assigneeId], { category: "deadline", type: late ? "followup.overdue" : "followup.due", params: { id: x.id, action: x.nextAction, ref: x.rfq?.ref ?? "" }, link: "/follow-up-tasks", tenantId: x.tenantId }, now);
-      // Admins hear about it only when a follow-up is more than a day late.
-      if (+now - +x.dueAt > 24 * H) await this.once((await this.rfqs.managers(x.tenantId, x.rfq?.workspaceId)).filter((m) => m !== x.assigneeId), { category: "deadline", type: "followup.overdue", params: { id: x.id, action: x.nextAction, ref: x.rfq?.ref ?? "" }, link: "/follow-up-tasks", tenantId: x.tenantId }, now);
+      if (late || !x.sequenceId) await this.once([x.assigneeId], { category: "deadline", type: late ? "followup.overdue" : "followup.due", params: { id: x.id, action: x.nextAction, ref: x.rfq?.ref ?? "" }, link: "/follow-up-tasks", tenantId: x.tenantId }, now);
+      // Admins hear about it only when a follow-up is more than a day late. Follow-ups of a plan have their own escalation.
+      if (!x.sequenceId && +now - +x.dueAt > 24 * H) await this.once((await this.rfqs.managers(x.tenantId, x.rfq?.workspaceId)).filter((m) => m !== x.assigneeId), { category: "deadline", type: "followup.overdue", params: { id: x.id, action: x.nextAction, ref: x.rfq?.ref ?? "" }, link: "/follow-up-tasks", tenantId: x.tenantId }, now);
     }
-    const waiting = await this.prisma.approval.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "PENDING", bid: { status: "approval_pending", archivedAt: null } }, include: { bid: { select: { id: true, ref: true, workspaceId: true } } }, take: 5000 });
+    const waiting = await this.prisma.approval.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "approvals") }, status: "PENDING", bid: { status: "approval_pending", archivedAt: null } }, include: { bid: { select: { id: true, ref: true, workspaceId: true } } }, take: 5000 });
     for (const a of waiting) {
       const hours = Math.floor((+now - +a.createdAt) / H);
       if (hours < (await conf(a.tenantId)).approvalReminderHours) continue;

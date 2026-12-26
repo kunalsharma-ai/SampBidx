@@ -5,7 +5,7 @@ import { AlertTriangle, Archive, CheckCircle2, Trash2 } from "lucide-react";
 import { phraseMatches, type ImpactLine, type RecordImpact, type RecordKind } from "@sampbidx/core";
 import { Button, Field, Input, Modal, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { post } from "@/lib/api";
-import { cx } from "@/lib/format";
+import { cx, numLocale } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
 import { useRefresh } from "./refresh";
 import { ARCHIVE_TEXT, many, mayPurge, one } from "./rights";
@@ -121,5 +121,5 @@ function Problems({ title, items }: { title: string; items: { id: string; name: 
   return <div role="alert" className="rounded-2xl border border-(--warn)! p-4 text-sm"><b>{title}</b><ul className="scroll-thin mt-1.5 max-h-36 space-y-1.5 overflow-y-auto">{items.map((i) => <li key={i.id}><span className="font-semibold" data-no-translate>{i.name}</span><span className="block muted">{i.problem}</span></li>)}</ul></div>;
 }
 function Lines({ title, tone, lines, empty }: { title: string; tone: string; lines: ImpactLine[]; empty: string }) {
-  return <section className="rounded-2xl border p-4"><h3 className="mb-2 flex items-center gap-2 text-sm font-bold"><span aria-hidden className="size-2.5 rounded-full" style={{ background: tone }} /><span>{title}</span></h3>{!lines.length ? <p className="text-sm muted">{empty}</p> : <ul className="space-y-1 text-sm">{lines.map((l) => <li key={l.what} className="flex justify-between gap-3"><span>{l.what}</span><b className="tabular-nums">{l.count.toLocaleString("en-US")}</b></li>)}</ul>}</section>;
+  return <section className="rounded-2xl border p-4"><h3 className="mb-2 flex items-center gap-2 text-sm font-bold"><span aria-hidden className="size-2.5 rounded-full" style={{ background: tone }} /><span>{title}</span></h3>{!lines.length ? <p className="text-sm muted">{empty}</p> : <ul className="space-y-1 text-sm">{lines.map((l) => <li key={l.what} className="flex justify-between gap-3"><span>{l.what}</span><b className="tabular-nums">{l.count.toLocaleString(numLocale())}</b></li>)}</ul>}</section>;
 }

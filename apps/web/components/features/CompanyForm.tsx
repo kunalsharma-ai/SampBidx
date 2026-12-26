@@ -1,4 +1,5 @@
 "use client";
+import { ExtraSection, useExtraFields } from "./ExtraFields";
 import { PhoneInput } from "./PhoneInput";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -9,15 +10,18 @@ import { cx } from "@/lib/format";
 import { MasterOne, PlaceOne, newCountry, CurrencyOne } from "./MasterPick";
 import { COUNTRY_OPTIONS, One, Picker } from "./ops/bits";
 
-export type CompanyContact = { id?: string; name: string; designation?: string | null; department?: string | null; email?: string | null; phone?: string | null; kind: string; isPrimary: boolean; defaultTo: boolean; defaultCc: boolean };
+export type CompanyContact = { id?: string; name: string; designation?: string | null; department?: string | null; email?: string | null; phone?: string | null; altEmail?: string | null; altPhone?: string | null; whatsapp?: string | null; location?: string | null; notes?: string | null; category?: string; status?: string; kind: string; isPrimary: boolean; defaultTo: boolean; defaultCc: boolean };
 export type EditableCompany = { id: string; type: string; name: string; website: string | null; industry: string | null; entityType: string | null; companySize: string | null; state: string | null; city: string | null; timeZone: string | null; clientCategory: string | null; country: string | null; currency: string; clientGroup: string | null; countriesCovered: string[]; registeredAddress: string | null; billingAddress: string | null; taxId: string | null; paymentTerms: string | null; notes: string | null; contacts: CompanyContact[] };
+
+/** People who left are kept in the Contact Directory and never shown in a form. */
+export const activePeople = (c?: { contacts: CompanyContact[] }) => (c?.contacts ?? []).filter((x) => x.status !== "INACTIVE");
 
 /** Adds a client or vendor, or changes one with its contacts when `company` is given. `contact` is the person to start with: an id, or "new". */
 export function CompanyForm({ kind, company, contact, onClose, onSaved }: { kind: "clients" | "vendors"; company?: EditableCompany; contact?: string; onClose: () => void; onSaved: () => unknown }) {
-  const toast = useToast();
+  const toast = useToast(); const extra = useExtraFields(kind === "clients" ? "client" : "vendor", company?.id);
   const c0 = company; const blank = (first: boolean): CompanyContact => ({ name: "", email: "", designation: "", department: "", phone: "", kind: "GENERAL", isPrimary: first, defaultTo: first, defaultCc: false });
   const [f, setF] = useState({ type: c0?.type ?? (kind === "clients" ? "CLIENT" : "VENDOR"), name: c0?.name ?? "", website: c0?.website ?? "", industry: c0?.industry ?? "", entityType: c0?.entityType ?? "", companySize: c0?.companySize ?? "", clientCategory: c0?.clientCategory ?? "", state: c0?.state ?? "", city: c0?.city ?? "", timeZone: c0?.timeZone ?? "", country: c0?.country ?? "", currency: c0?.currency ?? "USD", taxId: c0?.taxId ?? "", paymentTerms: c0?.paymentTerms ?? "", registeredAddress: c0?.registeredAddress ?? "", billingAddress: c0?.billingAddress ?? "", notes: c0?.notes ?? "", clientGroup: c0?.clientGroup ?? "", countriesCovered: (c0?.countriesCovered ?? []).join(",") });
-  const [contacts, setContacts] = useState<CompanyContact[]>(() => (c0 ? [...c0.contacts, ...(contact === "new" || !c0.contacts.length ? [blank(!c0.contacts.length)] : [])] : [blank(true)]));
+  const [contacts, setContacts] = useState<CompanyContact[]>(() => (c0 ? [...activePeople(c0), ...(contact === "new" || !activePeople(c0).length ? [blank(!activePeople(c0).length)] : [])] : [blank(true)]));
   const start = contact === "new" ? contacts.length - 1 : contacts.findIndex((x) => x.id === contact); const [first] = useState(start);
   const set = (i: number, p: Partial<CompanyContact>) => setContacts(contacts.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
@@ -30,10 +34,10 @@ export function CompanyForm({ kind, company, contact, onClose, onSaved }: { kind
       if (people.length && !people.some((c) => c.isPrimary)) people[0].isPrimary = true;
       const body = {
         ...f, country: f.country || null, website: f.website || null, industry: f.industry || null, entityType: f.entityType || null, companySize: f.companySize || null, clientCategory: f.clientCategory || null, state: f.state || null, city: f.city || null, timeZone: f.timeZone || null, taxId: f.taxId || null, paymentTerms: f.paymentTerms || null, registeredAddress: f.registeredAddress || null, billingAddress: f.billingAddress || null, notes: f.notes || null, clientGroup: f.clientGroup || null,
-        countriesCovered: f.countriesCovered.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase()), contacts: people, confirmDuplicate,
+        countriesCovered: f.countriesCovered.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase()), contacts: people, confirmDuplicate, ...extra.body,
       };
       // Only people taken off here are removed, so that somebody a colleague added in the meantime stays.
-      if (c0) await patch(`/companies/${c0.id}`, { ...body, removedContactIds: c0.contacts.filter((x) => !people.some((y) => y.id === x.id)).map((x) => x.id) }); else await post("/companies", body);
+      if (c0) await patch(`/companies/${c0.id}`, { ...body, removedContactIds: activePeople(c0).filter((x) => !people.some((y) => y.id === x.id)).map((x) => x.id) }); else await post("/companies", body);
       toast({ tone: "ok", text: c0 ? "Changes saved" : `${f.name} added` }); await onSaved();
     } catch (e) {
       const body = (e as { body?: { duplicates?: { code: string; name: string }[] } }).body;
@@ -70,6 +74,7 @@ export function CompanyForm({ kind, company, contact, onClose, onSaved }: { kind
         <Field label="Tax ID"><Input value={f.taxId} onChange={s("taxId")} /></Field>
         <Field label="Notes" hint="Only for your team." className="sm:col-span-full"><Textarea className="min-h-16" value={f.notes} onChange={s("notes")} /></Field>
       </FormSection>
+      <ExtraSection x={extra} />
       <FormSection title="Contacts" text="The primary contact receives quotations first" icon={Users} tone="people" cols={1} aside={<Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setContacts([...contacts, blank(!contacts.length)])}>Add contact</Button>}>
         <AnimatePresence initial={false}>{contacts.map((c, i) => (
           <motion.div layout="position" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.18 }} key={c.id ?? `new-${i}`} ref={i === first ? (el) => { if (el && !shown.current) { shown.current = true; setTimeout(() => { el.scrollIntoView({ block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); }, 60); } } : undefined} className={cx("rounded-2xl border bg-(--surface-2) p-3 sm:p-4", i === first && "border-(--accent)")}>

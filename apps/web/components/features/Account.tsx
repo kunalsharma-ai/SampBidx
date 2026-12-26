@@ -1,4 +1,5 @@
 "use client";
+import { OwnWelcome } from "@/components/features/welcome/OwnChoice";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Laptop, ShieldCheck, Smartphone } from "lucide-react";
@@ -63,6 +64,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
             <p className="mt-4 text-xs muted">Light, dark or system mode, colour palettes, custom colours and language are in the header menus at the top of every page.</p>
           </section>
         )}
+        <OwnWelcome />
         <div className="lg:col-span-2"><NotificationPrefs /></div>
         <section className="card p-6 lg:col-span-2">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Signed-in devices <InfoTip id="auth.sessions" /></h2>

@@ -1,8 +1,8 @@
 "use client";
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, forwardRef, isValidElement, useEffect, useState, createContext, useContext, useCallback } from "react";
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Download, Info, Loader2, Plus, RotateCcw, Send, Trash2, X, type LucideIcon } from "lucide-react";
-import { cx } from "@/lib/format";
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Download, Info, Loader2, Lock, Plus, RotateCcw, Send, Trash2, X, type LucideIcon } from "lucide-react";
+import { cx, numLocale } from "@/lib/format";
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { helpForPath } from "@sampbidx/core";
@@ -10,8 +10,10 @@ import { InfoTip } from "./InfoTip";
 import { Prop, tone } from "@/components/roles";
 import { sectionFor } from "@/lib/sections";
 import { fieldLook } from "./fieldLook";
+import { useControls, useFieldControl, type Registered } from "@/lib/controls";
 
-export { Select } from "./select";
+import { Select } from "./select";
+export { Select };
 export { usePopover } from "./popover";
 export { DropZone, FormSection, PickedFiles, SECTION_TONES, type SectionTone } from "./form";
 
@@ -45,24 +47,36 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
  * Label, help and message around one control. The icon and its colour come from the label (fieldLook.ts), or from the part of
  * the form it stands in. "Name *" and "Note (optional)" become markers; `required` and `optional` do the same.
  */
-export function Field({ label, hint, error, children, info, className, required, optional, icon }: { label: string; hint?: ReactNode; error?: string; children: ReactNode; info?: ReactNode; className?: string; required?: boolean; optional?: boolean; /** Another icon than the one found from the label, or none */ icon?: LucideIcon | null }) {
+export function Field({ label: given, hint: help, error, children, info, className, required, optional, icon, reg, regIn }: Registered & { label: string; hint?: ReactNode; error?: string; children: ReactNode; info?: ReactNode; className?: string; required?: boolean; optional?: boolean; /** Another icon than the one found from the label, or none */ icon?: LucideIcon | null }) {
+  // The Console Admin may hide, lock or rename every field, see lib/controls.tsx
+  const rule = useFieldControl({ reg, regIn }, given); useUsual(rule, children);
+  if (rule.hidden) return null;
+  const label = rule.label ? `${rule.label}${/\s*(\*|\(optional\))$/i.exec(given)?.[0] ?? ""}` : given; const hint = rule.hint ?? (rule.patternText && !help ? rule.patternText : help);
   const star = /\s*\*$/.test(label), opt = /\s*\(optional\)$/i.test(label), text = label.replace(/\s*(\*|\(optional\))$/i, ""), look = fieldLook(text), Icon = icon === null ? null : icon ?? look.Icon;
-  const must = required || star || (isValidElement(children) && !!(children.props as { required?: boolean }).required);
+  const must = rule.required || required || star || (isValidElement(children) && !!(children.props as { required?: boolean }).required);
   return (
     <label className={cx("fld block min-w-0", error && "fld-bad", className)} style={{ "--pick": look.tone } as React.CSSProperties}>
-      <span className="mb-1.5 flex min-h-5 items-center gap-1.5 text-[0.8rem] font-semibold leading-tight">{Icon && <span aria-hidden className="fld-ic"><Icon className="size-3" /></span>}<span className="min-w-0 break-words">{text}</span>{must && <span className="fld-must" title="Required">*<span className="sr-only">Required</span></span>}{(optional || opt) && !must && <span className="fld-opt">Optional</span>}{info}</span>
-      {children}
+      <span className="mb-1.5 flex min-h-5 items-center gap-1.5 text-[0.8rem] font-semibold leading-tight">{Icon && <span aria-hidden className="fld-ic"><Icon className="size-3" /></span>}<span className="min-w-0 break-words" {...(rule.label ? { "data-no-translate": "" } : {})}>{text}</span>{rule.closed && <Lock className="size-3 shrink-0 muted" role="img" aria-label="Locked by the platform" />}{must && <span className="fld-must" title="Required">*<span className="sr-only">Required</span></span>}{(optional || opt) && !must && <span className="fld-opt">Optional</span>}{info}</span>
+      {rule.closed ? <fieldset disabled className="min-w-0 opacity-70">{children}</fieldset> : children}
       <AnimatePresence initial={false} mode="wait">{error ? <motion.span key="bad" role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-1.5 flex items-start gap-1 text-xs font-medium text-(--bad)"><AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" /><span className="min-w-0 break-words">{error}</span></motion.span> : hint ? <span key="hint" className="mt-1.5 block text-xs leading-snug muted">{hint}</span> : null}</AnimatePresence>
     </label>
   );
 }
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function Input({ invalid, className, ...p }, ref) {
+/** A hidden field the program needs is filled with the Console's usual value, so that the form can be sent. */
+function useUsual(rule: { hidden: boolean; default?: string }, children: ReactNode) {
+  const el = isValidElement(children) ? (children.props as { value?: unknown; onChange?: (v: unknown) => void }) : null; const need = rule.hidden && !!rule.default && el?.value === "" && !!el.onChange;
+  useEffect(() => { if (!need || !el || !isValidElement(children)) return; const target = { value: rule.default }; el.onChange!([Input, Textarea, Select].includes(children.type as never) ? { target, currentTarget: target, preventDefault() {}, stopPropagation() {} } : rule.default); }, [need]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & Registered & { invalid?: boolean }>(function Input({ invalid, className, reg, regIn, ...p }, ref) {
+  const rule = useFieldControl({ reg, regIn }, p["aria-label"]); if (rule.hidden) return null; if (rule.closed) p.disabled = true; if (rule.label) p["aria-label"] = rule.label;
   return <input ref={ref} aria-invalid={invalid || undefined} className={cx("inp", className)} {...p} />;
 });
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...p }, ref) {
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & Registered>(function Textarea({ className, reg, regIn, ...p }, ref) {
+  const rule = useFieldControl({ reg, regIn }, p["aria-label"]); if (rule.hidden) return null; if (rule.closed) p.disabled = true; if (rule.label) p["aria-label"] = rule.label;
   return <textarea ref={ref} className={cx("inp min-h-28 resize-y", className)} {...p} />;
 });
-export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+export function Toggle({ checked, onChange, label: given, disabled: off, reg, regIn }: Registered & { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+  const rule = useFieldControl({ reg, regIn }, given); if (rule.hidden) return null; const label = rule.label ?? given, disabled = off || rule.closed;
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
       className={cx("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40", checked ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))]" : "bg-(--surface-2) border border-(--border)")}>
@@ -72,7 +86,8 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 }
 
 /** A switch with its text beside it; the text can be clicked too. */
-export function ToggleRow({ label, ...t }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+export function ToggleRow({ label: given, reg, regIn, ...props }: Registered & { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  const rule = useFieldControl({ reg, regIn }, given); if (rule.hidden) return null; const label = rule.label ?? given, t = { ...props, disabled: props.disabled || rule.closed };
   return <div className="flex items-center gap-2.5 text-sm"><Toggle {...t} label={label} /><span className={t.disabled ? "opacity-60" : "cursor-pointer"} onClick={() => !t.disabled && t.onChange(!t.checked)}>{label}</span></div>;
 }
 
@@ -105,7 +120,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 export function AnimatedNumber({ value, decimals = 0, prefix = "", suffix = "", className }: { value: number; decimals?: number; prefix?: string; suffix?: string; className?: string }) {
   const mv = useMotionValue(0);
   const spring = useSpring(mv, { stiffness: 90, damping: 22 });
-  const text = useTransform(spring, (v) => `${prefix}${v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${suffix}`);
+  const text = useTransform(spring, (v) => `${prefix}${v.toLocaleString(numLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${suffix}`);
   useEffect(() => { mv.set(value); }, [value, mv]);
   return <motion.span className={cx("tabular-nums", className)}>{text}</motion.span>;
 }
@@ -123,7 +138,7 @@ export function Modal({ open, onClose, title, text, icon, tone: own, children, w
   const auto = titleLook(title), Icon = icon ?? auto?.Icon, tone = own ?? auto?.tone;
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [open, onClose]);
@@ -228,13 +243,15 @@ function PageInfo() {
 
 /** The head of a page: the 3D picture and the two colours of its section beside the title. */
 export function PageHeader({ title, subtitle, actions, info }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; info?: ReactNode }) {
-  const sec = sectionFor(usePathname() ?? "");
+  const path = usePathname() ?? ""; const sec = sectionFor(path);
+  // A page the Console Admin renamed carries that name here as well
+  const own = useControls()?.pages[path.replace(/^\/app(?=\/|$)/, "") || "/"]?.label;
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4" style={tone(sec.c1, sec.c2)}>
       <div className="flex min-w-0 max-w-full items-start gap-3.5 sm:gap-4">
         <motion.span className="page-pic" aria-hidden initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}><Prop name={sec.prop} size={58} /></motion.span>
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight [overflow-wrap:anywhere] md:text-[1.75rem]">{title}{info === undefined ? <PageInfo /> : info}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight [overflow-wrap:anywhere] md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : title}{info === undefined ? <PageInfo /> : info}</h1>
           {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
           <div className="page-rule" aria-hidden />
         </div>

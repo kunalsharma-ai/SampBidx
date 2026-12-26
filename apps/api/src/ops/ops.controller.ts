@@ -1,3 +1,4 @@
+import { momentText } from "../company/clock";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
@@ -5,6 +6,7 @@ import { sendTable } from "../common/table";
 import {
   canMoveStage, countryByCode, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, type RfqStage,
 } from "@sampbidx/core";
+import { DEFAULT_CARD_ORDER, type CardCriterion } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
@@ -43,7 +45,7 @@ export class OpsController {
     const [people, clients, ind] = await Promise.all([
       this.prisma.user.findMany({ where: { tenantId, role: { not: "SUPER_ADMIN" }, status: "ACTIVE", ...(scope ? { workspaceId: { in: scope } } : {}) }, select: { id: true, name: true, title: true, department: true, workspaceId: true, projectCategories: true, role: true, workspace: { select: { name: true } } }, orderBy: { name: "asc" } }),
       can(u, "clients") ? this.prisma.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 2000 }) : [],
-      this.master.rows(tenantId, { list: "industries", active: true }),
+      this.master.rows(tenantId, { list: "industries", active: true }, u),
     ]);
     return {
       projectCategories: s.projectCategories, departments: [...new Set([...s.departments, ...people.map((p) => p.department).filter((d): d is string => !!d)])].sort(), industries: ind.map((x) => x.value),
@@ -78,6 +80,7 @@ export class OpsController {
         taxes: z.array(z.object({ country: z.string().length(2).toUpperCase().refine((c) => !!countryByCode(c), "Choose a country"), label: z.string().trim().min(1, "Give the tax a name, such as GST or VAT").max(60), rate: percent })).max(500),
         pmf: fee.extend({ per: z.enum(["project", "country"]) }).nullable(), setupFee: fee.nullable(), advancePercent: percent.nullable(),
       }).optional(),
+      costing: z.object({ maxRateChange: percent.nullable(), approveChanges: z.boolean(), cardOrder: z.array(z.enum(DEFAULT_CARD_ORDER as [CardCriterion, ...CardCriterion[]])).max(12).transform((v) => [...new Set(v)]) }).optional(),
       sharing: z.array(z.object({ id: z.string().uuid(), shareRecords: z.boolean() })).max(500).optional(),
     }), body);
     for (const [k, v] of Object.entries(b.stages ?? {})) if (v?.enabled === false && !OPTIONAL_STAGES.includes(k as RfqStage)) throw new BadRequestException(`"${stageLabel(k)}" is always part of the lifecycle and cannot be switched off`);
@@ -148,7 +151,7 @@ export class OpsController {
     const where = await this.q.rfqs(u, f, f.metric);
     const rows = await this.prisma.rfq.findMany({ where: ids ? { AND: [where, { id: { in: ids.split(",").slice(0, 5000) } }] } : where, include: this.include, orderBy: { receivedAt: "desc" }, take: 10_000 });
     const items = await this.present(u, rows);
-    const d = (x: Date | null) => x?.toISOString().slice(0, 16).replace("T", " ") ?? "";
+    const d = (x: Date | null) => (x ? momentText(x) : "");
     await this.audit.log(u, "rfq.exported", { entityType: "rfq", details: { rows: items.length, format, filters: rest } });
     return sendTable(res, format, `Bids ${new Date().toISOString().slice(0, 10)}`, ["Bid", "Title", "Client", "Contact", "Contact e-mail", "Countries", "Industry", "Project category", "Priority", "Stage", "Assigned to", "Received", "Submission deadline", "Internal deadline", "Budget", "Currency", "Bid", ...(can(u, "view_selling") ? ["Quoted value"] : [])],
       items.map((r) => [r.ref, r.title, r.client, r.contactName, r.contactEmail, r.countries.join(", "), r.industry, r.projectCategory, PRIORITY_LABELS[r.priority], r.stageLabel, r.assignee, d(r.receivedAt), d(r.dueAt), d(r.internalDeadline), r.budget ? Number(r.budget) : "", r.currency, r.bid?.ref, ...(can(u, "view_selling") ? [r.bid?.value ? Number(r.bid.value) : ""] : [])]));

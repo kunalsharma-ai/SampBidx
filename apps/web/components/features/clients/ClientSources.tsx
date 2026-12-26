@@ -5,9 +5,10 @@ import { Badge, Button, Input, Item, PageHeader, Skeleton, Stagger, ToggleRow, u
 import { put } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, numLocale } from "@/lib/format";
 import { useAct } from "../ops/bits";
 import { sampforceState, useOverview, useSampforceSync } from "./ClientsHub";
+import { AppMark } from "@/components/brand/AppBrand";
 import { SOURCE_LOOK, tint } from "./bits";
 
 type FormCfg = { kind: string; enabled: boolean; url: string; embed: string; mapping: Record<string, string> };
@@ -21,7 +22,7 @@ export function ClientSources() {
   const s = o.sampforce, on = s?.status === "CONNECTED", [label, tone] = sampforceState(s?.status ?? "");
   return (
     <div>
-      <PageHeader title="Client sources" subtitle="Choose how clients reach your list. Every way ends in the same place, and nobody is added twice." actions={<Link href={`${APP}/clients`}><Button variant="ghost" icon={<ArrowLeft className="size-4 rtl:rotate-180" />}>Back to clients</Button></Link>} />
+      <PageHeader title="Client sources" subtitle="Choose how clients reach your list. Every way ends in the same place, and nobody is added twice." actions={<Link href={`${APP}/dashboards/clients?tab=clients`}><Button variant="ghost" icon={<ArrowLeft className="size-4 rtl:rotate-180" />}>Back to clients</Button></Link>} />
       <Stagger className="grid gap-5 xl:grid-cols-2">
         {s && <Panel k="SAMPFORCE" Icon={Cloud} title="SampForce" text="Clients your sales team wins in SampForce arrive here, with contacts and later changes." state={<Badge tone={tone}>{on && <CheckCircle2 className="size-3.5" />}{label}</Badge>} n={o.bySource.SAMPFORCE}>
           {on ? <>
@@ -56,7 +57,7 @@ function Panel({ k, Icon, title, text, state, n, children }: { k: keyof typeof S
   return (
     <Item className="h-full"><section style={tint(SOURCE_LOOK[k].tone)} className="card relative flex h-full flex-col gap-4 overflow-hidden p-6">
       <span aria-hidden className="absolute -end-10 -top-14 size-44 rounded-full bg-(--pick) opacity-[0.08]" />
-      <header className="relative flex items-start gap-4"><span className="pick-solid grid size-13 shrink-0 place-items-center rounded-2xl shadow-lg"><Icon className="size-6" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-extrabold">{title}</h2>{state}</div><p className="mt-0.5 text-sm muted">{text}</p></div><div className="text-end"><b className="block text-2xl font-extrabold tabular-nums">{n.toLocaleString("en-US")}</b><span className="text-xs muted">clients</span></div></header>
+      <header className="relative flex items-start gap-4">{k === "SAMPFORCE" ? <AppMark app="sampforce" size={60} tile /> : <span className="pick-solid grid size-13 shrink-0 place-items-center rounded-2xl shadow-lg"><Icon className="size-6" /></span>}<div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-extrabold">{title}</h2>{state}</div><p className="mt-0.5 text-sm muted">{text}</p></div><div className="text-end"><b className="block text-2xl font-extrabold tabular-nums">{n.toLocaleString(numLocale())}</b><span className="text-xs muted">clients</span></div></header>
       <div className="relative flex flex-1 flex-col justify-end gap-4">{children}</div>
     </section></Item>
   );

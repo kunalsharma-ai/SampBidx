@@ -1,3 +1,4 @@
+import { reasonOf } from "../company/limits";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, UnprocessableEntityException } from "@nestjs/common";
 import type { OnboardingDelivery, OnboardingIntegration, OnboardingSubmission, Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "crypto";
@@ -434,8 +435,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   /** Sides switched off by the Console, or organisations that are not active, are left alone. */
   private async sideActive(tenantId: string, kind: string) {
     const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } });
-    const f = await this.prisma.feature.findUnique({ where: { key: featureFor(kind as OnboardingKind) } });
-    return !!t && ["ACTIVE", "TRIAL"].includes(t.status) && !(t.validUntil && t.validUntil < new Date() && (await this.subscription.locked(t))) && !!f && f.enabled && !f.locked && !f.deletedAt && [...(t.plan?.features ?? []), ...t.extraFeatures].includes(f.key) && !t.removedFeatures.includes(f.key);
+    return !!t && ["ACTIVE", "TRIAL"].includes(t.status) && !(t.validUntil && t.validUntil < new Date() && (await this.subscription.locked(t))) && (await this.catalog.available(t, featureFor(kind as OnboardingKind)));
   }
   approved(i: { tenantId: string; kind: string }) { return this.sideActive(i.tenantId, i.kind); }
 
@@ -484,5 +484,5 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
 
 export function message(e: unknown): string {
   if (e instanceof HttpException) { const r = e.getResponse() as { message?: unknown } | string; return String(typeof r === "string" ? r : r.message ?? e.message).slice(0, 500); }
-  return (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 500);
+  return reasonOf(e).replace(/\s+/g, " ").slice(0, 500);
 }

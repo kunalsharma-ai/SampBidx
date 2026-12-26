@@ -13,7 +13,6 @@ import { workspaceScope } from "../common/scope";
 import { seats } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
 import { AccountService } from "./account.service";
-import { sanitizeGreeting } from "./auth.controller";
 import { SystemMailer } from "./mailer";
 import { SampGuardService } from "../sampguard/sampguard.service";
 
@@ -26,13 +25,12 @@ export class ConsoleRegistrationsController {
   @Get("auth-settings")
   async getSettings() {
     const s = await this.account.settings();
-    const st = await this.prisma.systemState.findUnique({ where: { id: 1 } });
-    return { ...s, rules: resolveFieldRules(s.fieldRules, true), fields: REGISTRATION_FIELDS, mailServer: await this.mailer.platformConfigured(), greeting: sanitizeGreeting((st?.settings as { greeting?: unknown } | null)?.greeting), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
+    return { ...s, rules: resolveFieldRules(s.fieldRules, true), fields: REGISTRATION_FIELDS, mailServer: await this.mailer.platformConfigured(), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
   }
 
   @Put("auth-settings")
   async putSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), invitationDays: z.number().int().min(1).max(30).optional(), autoApprove: z.boolean().optional(), trialEnabled: z.boolean().optional(), trialDays: z.number().int("Use whole days").min(1, "At least 1 day. Switch the trial off for accounts without an end date.").max(TRIAL_DAYS_MAX, `At most ${TRIAL_DAYS_MAX} days`).optional(), freePlanId: z.string().uuid().optional(), blockDisposable: z.boolean().optional(), fieldRules: z.record(z.string(), z.string()).optional(), greeting: z.object({ enabled: z.boolean(), durationSeconds: z.number(), messages: z.record(z.string(), z.string().max(240)) }).partial().optional() }), body);
+    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), invitationDays: z.number().int().min(1).max(30).optional(), autoApprove: z.boolean().optional(), trialEnabled: z.boolean().optional(), trialDays: z.number().int("Use whole days").min(1, "At least 1 day. Switch the trial off for accounts without an end date.").max(TRIAL_DAYS_MAX, `At most ${TRIAL_DAYS_MAX} days`).optional(), freePlanId: z.string().uuid().optional(), blockDisposable: z.boolean().optional(), fieldRules: z.record(z.string(), z.string()).optional() }), body);
     if (b.freePlanId) {
       const p = await this.prisma.plan.findUnique({ where: { id: b.freePlanId } });
       if (!p || p.status !== "ACTIVE" || p.forTenantId) throw new BadRequestException({ message: "Choose an active plan that is not made for one client", fields: [{ path: "freePlanId", message: "Choose an active plan" }] });
@@ -40,10 +38,8 @@ export class ConsoleRegistrationsController {
     const st = await this.prisma.systemState.findUniqueOrThrow({ where: { id: 1 } });
     const settings = (st.settings ?? {}) as Record<string, unknown>;
     const cur = await this.account.settings();
-    const { greeting, ...authPart } = b;
-    const next = { ...cur, ...authPart, fieldRules: b.fieldRules ? sanitizeFieldRules(b.fieldRules, true) : cur.fieldRules };
-    const g = greeting ? sanitizeGreeting({ ...sanitizeGreeting(settings.greeting), ...greeting, messages: { ...sanitizeGreeting(settings.greeting).messages, ...(greeting.messages ?? {}) } }) : settings.greeting;
-    await this.prisma.systemState.update({ where: { id: 1 }, data: { settings: { ...settings, auth: next, ...(g ? { greeting: g } : {}) } as object } });
+    const next = { ...cur, ...b, fieldRules: b.fieldRules ? sanitizeFieldRules(b.fieldRules, true) : cur.fieldRules };
+    await this.prisma.systemState.update({ where: { id: 1 }, data: { settings: { ...settings, auth: next } as object } });
     await this.audit.log(u, "platform.auth_settings_changed", { tenantId: null, details: next, before: cur, after: next });
     return this.getSettings();
   }

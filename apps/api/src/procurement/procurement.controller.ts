@@ -19,13 +19,17 @@ import { hashToken, ProcurementService } from "./procurement.service";
 
 const money = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform((v) => String(v));
 const quoteLine = z.object({ country: z.string().length(2).transform((s) => s.toUpperCase()), feasible: z.number().int().min(0).max(10_000_000).nullable().optional(), cpi: money.nullable().optional(), setupFee: money.nullable().optional(), note: z.string().max(500).optional() });
-const quoteSchema = z.object({
+export const quoteSchema = z.object({
   currency: z.string().length(3).transform((s) => s.toUpperCase()), lines: z.array(quoteLine).min(1).max(200),
   timelineDays: z.number().int().min(0).max(3650).nullable().optional(), paymentTerms: z.string().max(300).nullable().optional(),
   validUntil: z.coerce.date().nullable().optional(), notes: z.string().max(5000).nullable().optional(), attachmentIds: z.array(z.string()).max(20).default([]),
   totalCost: money.nullable().optional(), additionalCharges: money.nullable().optional(), taxes: money.nullable().optional(), sampleAvailable: z.number().int().min(0).max(10_000_000).nullable().optional(), feasibilityNote: z.string().trim().max(2000).nullable().optional(),
   /** When a quotation that came by e-mail or phone was received. Only staff can say this. */ receivedAt: z.coerce.date().optional(),
-});
+  /** The vendor's own number, service by service prices, and how the price treats tax */
+  reference: z.string().trim().max(120).nullable().optional(), deliveryTimeline: z.string().trim().max(300).nullable().optional(), channel: z.enum(["EMAIL", "PHONE", "WHATSAPP", "PORTAL", "OTHER"]).nullable().optional(),
+  items: z.array(z.object({ id: z.string().min(1).max(40), service: z.string().trim().min(1, "Name the service").max(160), description: z.string().trim().max(500).optional(), country: z.string().length(2).toUpperCase().nullable().optional(), quantity: money, unitRate: money })).max(300).default([]),
+  taxPercent: money.refine((v) => Number(v) <= 100, "At most 100%").nullable().optional(), taxIncluded: z.boolean().default(false),
+}).refine((q) => !q.taxIncluded || Number(q.taxPercent) > 0, { path: ["taxPercent"], message: "Enter the tax rate that is included in the price" });
 const requirement = z.object({ country: z.string().length(2), sampleSize: z.number().int().min(0).max(10_000_000).default(0), loi: z.number().min(0).max(600).nullable().optional(), ir: z.number().min(0).max(100).nullable().optional(), audience: z.string().max(500).optional(), notes: z.string().max(2000).optional() });
 
 type Line = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
@@ -119,7 +123,7 @@ export class ProcurementController {
     return { title: `${bid.category === "qualitative" ? "Qualitative" : bid.category === "mixed" ? "Mixed-method" : bid.category === "other" ? "Services" : "Quantitative"} study: ${requirements.map((r) => r.country).join(", ") || "countries to confirm"}`, brief: s.text.slice(0, 20000), removed: s.removed, requirements, original: original.slice(0, 20000) };
   }
 
-  private confidential(bid: { client: { name: string; website: string | null; contacts: { name: string; email: string | null }[] } }) {
+  confidential(bid: { client: { name: string; website: string | null; contacts: { name: string; email: string | null }[] } }) {
     const words = [bid.client.name, ...bid.client.name.split(/\s+/).filter((w) => w.length >= 5), ...bid.client.contacts.map((c) => c.name), bid.client.website?.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] ?? ""];
     return words.filter(Boolean) as string[];
   }
@@ -201,7 +205,7 @@ export class ProcurementController {
 
   /** Adds vendors. Each gets a personal portal link; e-mails go out when the request is sent and SMTP is connected. */
   @Post("rfqs/:id/invite")
-  async invite(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+  async invite(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown, quiet = false) {
     this.edit(u);
     const { r } = await this.rfq(u, id, true);
     if (["AWARDED", "CANCELLED", "CLOSED"].includes(r.status)) throw new BadRequestException("This request is closed");
@@ -223,7 +227,7 @@ export class ProcurementController {
       const tok = this.svc.mintToken();
       const inv = await this.prisma.vendorInvite.create({ data: { tenantId: this.tid(u), vendorRfqId: r.id, vendorId: co.id, email, contactName: contact?.name ?? null, tokenHash: tok.tokenHash, tokenEnc: tok.tokenEnc, countries: v.countries.map((c) => c.toUpperCase()), channel: b.channel, assignedToId: b.assignedToId ?? null, dueAt: b.dueAt ?? null } });
       created.push(inv.id);
-      if (r.status === "SENT" && b.channel === "EMAIL") await this.svc.email(this.tid(u), u.id, inv.id, "invite");
+      if (!quiet && r.status === "SENT" && b.channel === "EMAIL") await this.svc.email(this.tid(u), u.id, inv.id, "invite");
     }
     await this.audit.log(u, "procurement.vendors_invited", { entityType: "VendorRfq", entityId: id, details: { invited: created.length, skipped } });
     return { invited: created.length, skipped };
@@ -312,14 +316,17 @@ export class ProcurementController {
     const allowed = inv.countries.length ? new Set(inv.countries) : null;
     const lines = b.lines.filter((l) => !allowed || allowed.has(l.country));
     if (!lines.length) throw new BadRequestException("Quote at least one of the requested countries");
+    if (new Set(b.items.map((x) => x.id)).size !== b.items.length) throw new BadRequestException("A line of the quotation is listed twice");
+    // Lists and reports that only know one sum read it from here.
+    const sum = b.items.length ? b.items.reduce((a, x) => a.plus(new Decimal(x.quantity).mul(x.unitRate)), new Decimal(0)).toFixed(2) : b.totalCost ?? null; const plus = b.additionalCharges ?? 0; const tax = b.taxIncluded || !Number(b.taxPercent) ? (b.taxIncluded ? null : b.taxes ?? null) : b.taxes ?? (sum ? new Decimal(sum).plus(plus).mul(b.taxPercent as string).div(100).toFixed(2) : null);
     const last = await this.prisma.vendorQuote.findFirst({ where: { inviteId: inv.id }, orderBy: { version: "desc" } });
     const at = source === "MANUAL" ? b.receivedAt : undefined;
     if (at && at > new Date(Date.now() + 60_000)) throw new BadRequestException("The time of receipt cannot be in the future");
-    const q = await this.prisma.vendorQuote.create({ data: { tenantId: inv.tenantId, inviteId: inv.id, version: (last?.version ?? 0) + 1, currency: b.currency, lines: lines as object, timelineDays: b.timelineDays ?? null, paymentTerms: b.paymentTerms ?? null, validUntil: b.validUntil ?? null, notes: b.notes ?? null, attachmentIds: b.attachmentIds, source, enteredById: userId, totalCost: b.totalCost ?? null, additionalCharges: b.additionalCharges ?? null, taxes: b.taxes ?? null, sampleAvailable: b.sampleAvailable ?? null, feasibilityNote: b.feasibilityNote ?? null, ...(at ? { createdAt: at } : {}) } });
+    const q = await this.prisma.vendorQuote.create({ data: { tenantId: inv.tenantId, inviteId: inv.id, version: (last?.version ?? 0) + 1, currency: b.currency, lines: lines as object, timelineDays: b.timelineDays ?? null, paymentTerms: b.paymentTerms ?? null, validUntil: b.validUntil ?? null, notes: b.notes ?? null, attachmentIds: b.attachmentIds, source, enteredById: userId, totalCost: sum, additionalCharges: b.additionalCharges ?? null, taxes: tax, reference: b.reference ?? null, items: b.items as object, taxPercent: b.taxPercent ?? null, taxIncluded: b.taxIncluded, deliveryTimeline: b.deliveryTimeline ?? null, channel: source === "PORTAL" ? "PORTAL" : b.channel ?? null, sampleAvailable: b.sampleAvailable ?? null, feasibilityNote: b.feasibilityNote ?? null, ...(at ? { createdAt: at } : {}) } });
     // The first answer decides the vendor's response time; later versions do not make it slower.
     const first = last ? (await this.prisma.vendorInvite.findUniqueOrThrow({ where: { id: inv.id }, select: { respondedAt: true } })).respondedAt : null;
     await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { status: ["SELECTED", "NOT_SELECTED"].includes(inv.status) ? inv.status : "QUOTED", respondedAt: first ?? at ?? new Date(), phase: null, phaseAt: null } });
-    const total = lines.reduce((a, l) => a.plus(new Decimal(l.cpi ?? 0)), new Decimal(0));
+    const total = sum ? new Decimal(sum) : lines.reduce((a, l) => a.plus(new Decimal(l.cpi ?? 0)), new Decimal(0));
     await this.prisma.negotiationEntry.create({ data: { tenantId: inv.tenantId, scope: "VENDOR", inviteId: inv.id, kind: last ? "REVISED" : "ORIGINAL", amount: total.toFixed(4), currency: b.currency, note: last ? `Revised quotation v${q.version}` : "Original quotation", byUserId: userId, byVendor: source === "PORTAL", visibleToVendor: true } });
     return q;
   }
@@ -462,7 +469,7 @@ export class VendorPortalController {
     const rests = inv && (inv.vendorRfq.archivedAt || (await this.prisma.bid.count({ where: { id: inv.vendorRfq.bidId, archivedAt: { not: null } } })));
     const expired = inv && inv.vendorRfq.deadline.getTime() + 180 * 86400_000 < Date.now();
     if (!inv || rests || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
-    await assertOrganisationOpen(this.prisma, inv.tenantId);
+    await assertOrganisationOpen(this.prisma, inv.tenantId, "procurement");
     return inv;
   }
 

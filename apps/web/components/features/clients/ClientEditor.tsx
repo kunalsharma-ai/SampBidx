@@ -1,16 +1,17 @@
 "use client";
+import { ExtraInputs, useExtraFields } from "../ExtraFields";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, ArrowLeft, ArrowRight, Building2, CheckCircle2, Clock, Factory, Globe2, Handshake, Lock, Mail, MapPin, Phone, Plus, Star, Trash2, Users, Wallet } from "lucide-react";
-import { countryByCode } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, PageHeader, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
+import { CONTACT_CATEGORIES, countryByCode } from "@sampbidx/core";
+import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { patch, post } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
-import { type CompanyContact, type EditableCompany } from "../CompanyForm";
+import { activePeople, type CompanyContact, type EditableCompany } from "../CompanyForm";
 import { MasterOne, PlaceOne, newCountry, CurrencyOne } from "../MasterPick";
 import { OwnerPick } from "../performance/OwnerPick";
 import { Flag, PhoneInput } from "../PhoneInput";
@@ -37,9 +38,11 @@ export function ClientEditor() {
 }
 
 function Editor({ company: c0, contact }: { company?: Full; contact: string | null }) {
+  const { data: me } = useMe(); const mayPeople = canDo(me, "client_contacts", "create") || canDo(me, "client_contacts", "edit"), mayKind = canDo(me, "client_contacts", "manage");
+  const extra = useExtraFields("client", c0?.id);
   const router = useRouter(); const toast = useToast(); const calm = useReducedMotion(); const top = useRef<HTMLDivElement>(null);
   const start = (): Values => ({ ...(Object.fromEntries(TEXT.map((k) => [k, c0?.[k] ?? ""])) as Record<(typeof TEXT)[number], string>), type: c0?.type ?? "CLIENT", currency: c0?.currency ?? "" });
-  const [f, setF] = useState<Values>(start); const [people, setPeople] = useState<Person[]>(() => { const had = (c0?.contacts ?? []).map((x) => ({ ...x, uid: x.id ?? uid() })); return !c0 || !had.length || contact === "new" ? [...had, blank(!had.length)] : had; });
+  const [f, setF] = useState<Values>(start); const [people, setPeople] = useState<Person[]>(() => { const had = activePeople(c0).map((x) => ({ ...x, uid: x.id ?? uid() })); return !c0 || !had.length || contact === "new" ? [...had, blank(!had.length)] : had; });
   const [at, setAt] = useState(contact ? 3 : 0); const [dir, setDir] = useState(1); const [busy, setBusy] = useState(false); const [saved, setSaved] = useState<{ id: string; code: string; name: string } | null>(null);
   const [dups, setDups] = useState<Dup[]>([]); const [sure, setSure] = useState(false); const [owner, setOwner] = useState(""); const [touched, setTouched] = useState(false); const changed = useRef(false);
   const put = (p: Partial<Values>) => { changed.current = true; setF((x) => ({ ...x, ...p })); };
@@ -69,14 +72,15 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
   async function save() {
     setTouched(true);
     if (name.trim().length < 2) { go(0); toast({ tone: "bad", text: "Enter the company name" }); return; }
+    if (extra.missing) { go(2); toast({ tone: "bad", text: extra.missing }); return; }
     if (nameless) { go(3); toast({ tone: "bad", text: "Enter a name for every contact, or remove the empty one." }); return; }
     if (!c0 && dups.length && !sure) { go(0); toast({ tone: "info", text: "This client may already be in your list" }); return; }
     setBusy(true);
     try {
       const contacts = real.map(({ uid: _u, ...p }) => ({ ...p, email: p.email || null, phone: p.phone || null, designation: p.designation || null, department: p.department || null }));
       if (contacts.length && !contacts.some((p) => p.isPrimary)) contacts[0].isPrimary = true;
-      const body = { ...Object.fromEntries(TEXT.map((k) => [k, f[k].trim() || null])), type: f.type, currency: f.currency || "USD", ...(!c0 && owner ? { relationshipOwnerId: owner } : {}), contacts, confirmDuplicate: sure || !!c0 };
-      const r = c0 ? await patch<Full>(`/companies/${c0.id}`, { ...body, removedContactIds: c0.contacts.filter((x) => !contacts.some((y) => y.id === x.id)).map((x) => x.id) }) : await post<Full>("/companies", body);
+      const body = { ...Object.fromEntries(TEXT.map((k) => [k, f[k].trim() || null])), type: f.type, currency: f.currency || "USD", ...(!c0 && owner ? { relationshipOwnerId: owner } : {}), ...(mayPeople ? { contacts } : {}), confirmDuplicate: sure || !!c0, ...extra.body };
+      const r = c0 ? await patch<Full>(`/companies/${c0.id}`, { ...body, ...(mayPeople ? { removedContactIds: activePeople(c0).filter((x) => !contacts.some((y) => y.id === x.id)).map((x) => x.id) } : {}) }) : await post<Full>("/companies", body);
       changed.current = false;
       if (c0) { toast({ tone: "ok", text: "Changes saved" }); router.push(`${APP}/clients?open=${c0.id}`); return; }
       setSaved({ id: r.id, code: r.code, name: f.name.trim() });
@@ -143,11 +147,13 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
                     <Field label="Tax ID"><Input value={f.taxId} maxLength={80} onChange={set("taxId")} /></Field>
                     <Field label="Registration number"><Input value={f.registrationNo} maxLength={80} onChange={set("registrationNo")} /></Field>
                     <Field label="Notes" hint="Only for your team." className="sm:col-span-2"><Textarea className="min-h-24" value={f.notes} onChange={set("notes")} /></Field>
+                    <ExtraInputs x={extra} />
                   </Grid>
                 </>}
                 {at === 3 && <>
                   <Head Icon={Users} tone="#db2777" title="Who do you talk to?" text="The person with the star receives quotations first." />
-                  <div className="space-y-4"><AnimatePresence initial={false}>{people.map((p) => (
+                  {!mayPeople && <p className="rounded-xl bg-(--surface-2) px-4 py-3 text-sm muted">You may not add or change contacts. Ask your Super Admin for the right.</p>}
+                  <div inert={!mayPeople} className={cx("space-y-4", !mayPeople && "opacity-60")}><AnimatePresence initial={false}>{people.map((p) => (
                     <motion.div key={p.uid} layout={!calm} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} className={cx("rounded-2xl border-2 p-4", p.id && p.id === contact ? "border-(--accent)!" : "")}>
                       <div className="mb-4 flex items-center gap-3"><Avatar name={p.name || "?"} className="size-11 rounded-full! text-sm" /><div className="min-w-0 flex-1"><b className="block truncate">{p.name ? <span data-no-translate>{p.name}</span> : "New contact"}</b><span className="block truncate text-xs muted" data-no-translate>{[p.designation, p.department].filter(Boolean).join(" · ")}</span></div>
                         <button type="button" aria-pressed={p.isPrimary} aria-label="Primary contact" title="Primary contact" onClick={() => { changed.current = true; setPeople(people.map((x) => ({ ...x, isPrimary: x.uid === p.uid }))); }} className={cx("grid size-9 place-items-center rounded-full transition hover:bg-(--surface-2)", p.isPrimary ? "text-amber-500" : "muted")}><Star className={cx("size-5", p.isPrimary && "fill-current")} /></button>
@@ -158,6 +164,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
                         <Field label="Phone"><PhoneInput country={f.country} value={p.phone ?? ""} onChange={(phone) => setP(p.uid, { phone })} /></Field>
                         <Field label="Department"><MasterOne list="departments" label="Department" industry={f.industry} value={p.department ?? ""} onChange={(v) => setP(p.uid, { department: v })} /></Field>
                         <Field label="Designation"><MasterOne list="designations" label="Designation" department={p.department ?? ""} value={p.designation ?? ""} onChange={(v) => setP(p.uid, { designation: v })} /></Field>
+                        {!p.isPrimary && mayKind && <Field label="Contact type"><Select value={p.category ?? "CONTACT"} onChange={(e) => setP(p.uid, { category: e.target.value })}>{CONTACT_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select></Field>}
                       </div>
                     </motion.div>))}</AnimatePresence>
                     <button type="button" onClick={() => setPeople([...people, blank(!people.length)])} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed py-4 text-sm font-bold text-(--accent) transition hover:border-(--accent)! hover:bg-(--surface-2)"><Plus className="size-4" />Add contact</button>

@@ -144,7 +144,7 @@ describe("File import", () => {
   });
   it("reads its own template, other separators, Windows letters and a heading below a title", async () => {
     const res = await sup.get("/imports/clients/template").buffer(true).parse((r, cb) => { const c: Buffer[] = []; r.on("data", (d: Buffer) => c.push(d)); r.on("end", () => cb(null, Buffer.concat(c))); });
-    const t = await imp(b64(res.body as Buffer), {}, "SampBidX-client-import.xlsx"); expect(t.results[0]).toMatchObject({ state: "new", notes: [] }); expect(Object.keys(t.mapping)).toHaveLength(24);
+    const t = await imp(b64(res.body as Buffer), {}, "SampBidX-client-import.xlsx"); expect(t.results[0]).toMatchObject({ state: "new", notes: [] }); expect(Object.keys(t.mapping)).toHaveLength(30);
     const semi = await save(Buffer.from('Kundenliste;;\nCompany;City;Notes\nMüller GmbH;Köln;"a;b, c"\n', "latin1").toString("base64")); expect(semi.added).toBe(1);
     expect(await byName("Müller GmbH")).toMatchObject({ city: "Köln", notes: "a;b, c" });
     const wb = new ExcelJS.Workbook(); wb.addWorksheet("Read me"); const ws = wb.addWorksheet("Data"); ws.addRow(["Clients 2026"]); ws.addRow([]); ws.addRow(["Company", "Website"]); ws.addRow(["Linked Ltd", { text: "linked.example", hyperlink: "https://linked.example" }]);

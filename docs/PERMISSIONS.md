@@ -34,7 +34,7 @@ Every address names the feature and the single action it needs (`apps/api/src/co
 | Inactive, archived | No |
 | A sign-up code nobody has used | No |
 
-There is one number for the whole organisation. When it is reached, adding, reactivating and restoring people is refused until someone is deactivated or the plan grows. A smaller plan never signs anyone out.
+There is one number for the whole organisation. When it is reached, adding, reactivating and restoring people is refused until someone is deactivated or the plan grows. A smaller plan never signs anyone out. The Console can also set a maximum for Super Admins and Admins inside that number; both are empty unless somebody sets them ([COMPANY-SETUP.md](COMPANY-SETUP.md)).
 
 ## Archive
 
@@ -88,3 +88,7 @@ Feature `design_studio`: Admins edit, Members view by default. Eight rights for 
 
 `client_intelligence`, `client_value`, `client_export`, `client_ownership`, `vendor_performance`, `vendor_ratings`, `vendor_export`, `partner_classes` and `partner_rules` are separate rights, see [CLIENT-VENDOR-INTELLIGENCE.md](CLIENT-VENDOR-INTELLIGENCE.md#rights).
 By default Members see classes and may write evaluations; they see no amounts, rules or exports. Admins may do everything except change the rules.
+
+## Company Setup
+
+`company_setup`: View opens the pages, Edit changes the profile, Full changes regional settings and preferences and shows prices and invoices. Super Admins have Full, Admins View, Members nothing.

@@ -1,3 +1,6 @@
+import { ControlService } from "../controls/control.service";
+import { CompanyService } from "../company/company.service";
+import { optionalLimits } from "../company/console-company.controller";
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { Prisma, type Plan, type Tenant } from "@prisma/client";
 import Decimal from "decimal.js";
@@ -21,12 +24,17 @@ const limitsSchema = z.object({
   users: z.number().int().min(1).max(1000000),
   storageGb: z.number().min(0).max(1000000),
 });
+/** A plan can carry the optional limits of Company Setup as well. For one client they have their own form (console/companies/:id/limits). */
+const planLimits = limitsSchema.extend(optionalLimits.shape);
 const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
+
+/** Features that were added (true) or taken away (false). */
+const changed = (before: string[], after: string[]): [string, boolean][] => [...after.filter((k) => !before.includes(k)).map((k) => [k, true] as [string, boolean]), ...before.filter((k) => !after.includes(k)).map((k) => [k, false] as [string, boolean])];
 
 @Platform()
 @Controller("console")
 export class ConsoleController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService, private company: CompanyService, private control: ControlService) {}
 
   // ================= Global dashboard =================
   @Get("overview")
@@ -192,6 +200,7 @@ export class ConsoleController {
     const f = await this.prisma.feature.create({ data: { ...b, levels: [...ROLE_LEVELS], implemented: false, isSystem: false } });
     this.catalog.invalidate();
     await this.audit.log(u, "platform.feature_created", { tenantId: null, entityType: "feature", entityId: f.key, details: b });
+    await this.control.noted(u, [{ feature: f.key, name: f.name, scope: "GLOBAL", after: { created: f.name, enabled: f.enabled } }], { sync: true });
     return f;
   }
 
@@ -212,6 +221,8 @@ export class ConsoleController {
     this.catalog.invalidate();
     const action = b.enabled === false ? "platform.feature_disabled" : b.enabled === true && !before.enabled ? "platform.feature_enabled" : b.locked === true ? "platform.feature_locked" : b.locked === false && before.locked ? "platform.feature_unlocked" : "platform.feature_updated";
     await this.audit.log(u, action, { tenantId: null, entityType: "feature", entityId: key, details: { before: { name: before.name, enabled: before.enabled, locked: before.locked, maxLevel: before.maxLevel, version: before.version }, changes: b } });
+    const part = (x: typeof f) => ({ name: x.name, module: x.module, enabled: x.enabled, locked: x.locked, maxLevel: x.maxLevel, dependsOn: x.dependsOn });
+    await this.control.noted(u, [{ feature: key, name: f.name, scope: "GLOBAL", before: part(before), after: part(f) }], { sync: before.name !== f.name || before.module !== f.module || before.description !== f.description });
     return f;
   }
 
@@ -236,6 +247,7 @@ export class ConsoleController {
     await this.prisma.feature.update({ where: { key }, data: { deletedAt: new Date(), enabled: false, version: { increment: 1 } } });
     this.catalog.invalidate();
     await this.audit.log(u, "platform.feature_deleted", { tenantId: null, entityType: "feature", entityId: key, details: { name: f.name, system: f.isSystem } });
+    await this.control.noted(u, [{ feature: key, name: f.name, scope: "GLOBAL", before: { removed: false }, after: { removed: true } }], { sync: true });
     return { ok: true };
   }
 
@@ -246,6 +258,7 @@ export class ConsoleController {
     await this.prisma.feature.update({ where: { key }, data: { deletedAt: null, version: { increment: 1 } } });
     this.catalog.invalidate();
     await this.audit.log(u, "platform.feature_restored", { tenantId: null, entityType: "feature", entityId: key });
+    await this.control.noted(u, [{ feature: key, name: f.name, scope: "GLOBAL", before: { removed: true }, after: { removed: false, enabled: false } }], { sync: true });
     return { ok: true };
   }
 
@@ -260,7 +273,10 @@ export class ConsoleController {
     trialDays: z.number().int().min(0).max(365).default(0),
     discountPercent: z.number().min(0).max(100).default(0),
     features: z.array(z.string()).default([]),
-    limits: limitsSchema.default(DEFAULT_LIMITS),
+    category: z.string().trim().max(60).default(""),
+    /** Shown to clients in Company Setup as a plan they can ask for */
+    listed: z.boolean().default(false),
+    limits: planLimits.default(DEFAULT_LIMITS),
     forTenantId: z.string().uuid().nullable().optional(),
   });
 
@@ -293,6 +309,8 @@ export class ConsoleController {
     if (b.features) await this.checkPlanFeatures(b.features);
     const p = await this.prisma.plan.update({ where: { id }, data: { ...b, features: b.features ? [...new Set(b.features)] : undefined, version: { increment: 1 } } });
     await this.audit.log(u, "platform.plan_updated", { tenantId: null, entityType: "plan", entityId: id, details: { before: { ...before, price: before.price.toString(), discountPercent: before.discountPercent.toString() }, changes: b } });
+    if (b.features) await this.control.noted(u, changed(before.features, p.features).map(([feature, on]) => ({ feature, scope: "PLAN" as const, target: p.id, targetName: p.name, before: { included: !on }, after: { included: on } })));
+    for (const x of await this.prisma.tenant.findMany({ where: { planId: id, status: { in: ["ACTIVE", "TRIAL"] } }, select: { id: true } })) await this.company.announce(x.id);
     return { ...p, price: p.price.toString() };
   }
 
@@ -413,6 +431,8 @@ export class ConsoleController {
     }
     await this.checkPlanFeatures([...(b.extraFeatures ?? []), ...(b.removedFeatures ?? [])]);
     const { reason, ...data } = b;
+    // This form knows the total number of users and the storage. The optional limits stay as they were.
+    if (data.limitOverrides) { const { users: _u, storageGb: _s, ...optional } = before.limitOverrides as Partial<Record<string, number | null>>; data.limitOverrides = { ...optional, ...data.limitOverrides } as typeof data.limitOverrides; }
     const t = await this.prisma.tenant.update({ where: { id }, data: { ...data, contactEmail: data.contactEmail === "" ? null : data.contactEmail }, include: { plan: true } });
     // Lowering the capacity never deactivates anyone. New active users are refused until the client is under it again.
     if ((b.status === "SUSPENDED" || b.status === "INACTIVE") && before.status !== b.status) {
@@ -422,8 +442,11 @@ export class ConsoleController {
     if (closedBefore !== closedNow && t.primaryAdminId) await this.activation.tellStatus(t.primaryAdminId, !closedNow, "organisation");
     const action = b.status && b.status !== before.status ? `platform.client_${b.status.toLowerCase()}` : b.planId && b.planId !== before.planId ? "platform.client_plan_changed" : b.validUntil ? "platform.client_extended" : "platform.client_updated";
     await this.audit.log(u, action, { tenantId: id, entityType: "tenant", entityId: id, details: { reason, changes: data, before: { status: before.status, plan: before.plan?.name, validUntil: before.validUntil, limits: this.catalog.limits(before), features: this.catalog.allocation(before) } } });
+    const had = this.catalog.booked(before), has = this.catalog.booked(t);
+    await this.control.noted(u, changed(had, has).map(([feature, on]) => ({ feature, scope: "TENANT" as const, tenantId: id, tenantName: t.name, before: { included: !on }, after: { included: on }, reason: reason ?? null })));
     // A new date or status opens or locks the workspaces, and tells the client, straight away.
     if (b.validUntil !== undefined || b.trialEndsAt !== undefined || b.status) await this.subscriptions.process(id);
+    await this.company.refresh(id);
     return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t) };
   }
 
