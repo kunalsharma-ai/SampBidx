@@ -12,12 +12,13 @@ const KEYS = [
   "menu.studio", "menu.stEmails", "menu.stText", "menu.stEditor", "menu.stThemes", "menu.stCustomizer", "menu.stFestivals", "menu.stBranding", "menu.stParts", "menu.stRules", "menu.stEffects", "menu.stDocuments", "menu.stSchedule", "menu.stAutomatic", "menu.stHistory",
   "menu.import", "menu.importHistory",
   "menu.usOverview", "menu.usAll", "menu.usSupers", "menu.usAdmins", "menu.usMembers", "menu.usSuspended", "menu.roTemplates", "menu.roModules", "menu.roRestrict", "menu.roRequests", "menu.roSignIns", "menu.roHistory", "menu.myAccess",
+  "menu.followUpCenter",
 ] as const;
 
 const WORDS: Record<string, string[]> = {
   en: [
     "Overview", "Dashboards", "Bidding Management", "Vendor Management", "Analytics & Business Intelligence", "Administration & Integrations",
-    "Main dashboard", "Activities", "My tasks", "Recent activity", "Team Status", "My Profile", "Notifications", "Messages", "Email", "Inbox replies", "Chat directory", "Help and support",
+    "Main dashboard", "Activities", "My tasks", "Recent activity", "Team Status", "My Profile", "Notifications", "Messages", "Email Center", "Inbox replies", "Chat directory", "Help and support",
     "Bid Dashboard", "Vendor Dashboard", "PM Dashboard", "Project status", "Won bids in SAMPTREK",
     "All bids", "My bids", "Add new bid", "RFQ management", "Bid assignment", "Workload", "Team", "Costing & quotation", "Approvals", "Rate cards", "Templates", "Terms",
     "Submission & tracking", "Submissions", "Scheduled sends", "Client follow-ups", "Follow-up emails", "Clients", "Client sources", "Client onboarding", "Contracts",
@@ -28,10 +29,11 @@ const WORDS: Record<string, string[]> = {
     "Templates & Design Studio", "Email Template Library", "Text templates", "Email Design Studio", "Application Theme Gallery", "Application Theme Customizer", "Festival & Special Event Themes", "Organization Branding Studio", "Signatures & shared parts", "Who may do what", "Animation & Visual Effects Studio", "Document & Business Templates", "Template & Theme Scheduler", "Automatic emails", "Design History & Version Management",
     "Import", "Import history",
     "Overview", "All users", "Super Admins", "Admins", "Members", "Suspended & deactivated", "Roles & templates", "Module allocation", "Restrictions & revocation", "Access requests", "Sign-in & activity", "Permission history", "My access",
+    "Follow-Up Center",
   ],
   hi: [
     "अवलोकन", "डैशबोर्ड", "बिड प्रबंधन", "वेंडर प्रबंधन", "एनालिटिक्स और बिज़नेस इंटेलिजेंस", "प्रशासन और इंटीग्रेशन",
-    "मुख्य डैशबोर्ड", "गतिविधियाँ", "मेरे कार्य", "हाल की गतिविधि", "टीम स्थिति", "मेरी प्रोफ़ाइल", "सूचनाएँ", "संदेश", "ईमेल", "इनबॉक्स जवाब", "चैट निर्देशिका", "सहायता और समर्थन",
+    "मुख्य डैशबोर्ड", "गतिविधियाँ", "मेरे कार्य", "हाल की गतिविधि", "टीम स्थिति", "मेरी प्रोफ़ाइल", "सूचनाएँ", "संदेश", "ईमेल सेंटर", "इनबॉक्स जवाब", "चैट निर्देशिका", "सहायता और समर्थन",
     "बिड डैशबोर्ड", "वेंडर डैशबोर्ड", "PM डैशबोर्ड", "प्रोजेक्ट स्थिति", "SAMPTREK में जीती हुई बिड",
     "सभी बिड", "मेरी बिड", "नई बिड जोड़ें", "RFQ प्रबंधन", "बिड आवंटन", "कार्यभार", "टीम", "लागत और कोटेशन", "स्वीकृतियाँ", "रेट कार्ड", "टेम्पलेट", "नियम और शर्तें",
     "जमा करना और ट्रैकिंग", "जमा की गई बिड", "निर्धारित भेजना", "क्लाइंट फ़ॉलो-अप", "फ़ॉलो-अप ईमेल", "क्लाइंट", "क्लाइंट स्रोत", "क्लाइंट ऑनबोर्डिंग", "अनुबंध",
@@ -42,10 +44,11 @@ const WORDS: Record<string, string[]> = {
     "टेम्पलेट और डिज़ाइन स्टूडियो", "ईमेल टेम्पलेट लाइब्रेरी", "टेक्स्ट टेम्पलेट", "ईमेल डिज़ाइन स्टूडियो", "ऐप थीम गैलरी", "ऐप थीम कस्टमाइज़र", "त्योहार और विशेष अवसर थीम", "संगठन ब्रांडिंग स्टूडियो", "हस्ताक्षर और साझा भाग", "कौन क्या कर सकता है", "एनिमेशन और विज़ुअल इफ़ेक्ट स्टूडियो", "दस्तावेज़ और व्यवसाय टेम्पलेट", "टेम्पलेट और थीम शेड्यूलर", "स्वचालित ईमेल", "डिज़ाइन इतिहास और संस्करण",
     "आयात", "आयात इतिहास",
     "अवलोकन", "सभी उपयोगकर्ता", "सुपर एडमिन", "एडमिन", "सदस्य", "निलंबित और निष्क्रिय", "भूमिकाएँ और टेम्पलेट", "मॉड्यूल आवंटन", "प्रतिबंध और वापसी", "एक्सेस अनुरोध", "साइन-इन और गतिविधि", "अनुमति इतिहास", "मेरा एक्सेस",
+    "फ़ॉलो-अप सेंटर",
   ],
   fr: [
     "Vue d'ensemble", "Tableaux de bord", "Gestion des offres", "Gestion des fournisseurs", "Analyses et informatique décisionnelle", "Administration et intégrations",
-    "Tableau principal", "Activités", "Mes tâches", "Activité récente", "Statut de l'équipe", "Mon profil", "Notifications", "Messages", "E-mail", "Réponses reçues", "Annuaire de discussion", "Aide et support",
+    "Tableau principal", "Activités", "Mes tâches", "Activité récente", "Statut de l'équipe", "Mon profil", "Notifications", "Messages", "Centre e-mail", "Réponses reçues", "Annuaire de discussion", "Aide et support",
     "Tableau des offres", "Tableau des fournisseurs", "Tableau PM", "État des projets", "Offres gagnées dans SAMPTREK",
     "Toutes les offres", "Mes offres", "Ajouter une offre", "Gestion des RFQ", "Attribution des offres", "Charge de travail", "Équipe", "Coûts et devis", "Approbations", "Grilles tarifaires", "Modèles", "Conditions",
     "Soumission et suivi", "Soumissions", "Envois programmés", "Relances clients", "E-mails de relance", "Clients", "Sources de clients", "Intégration des clients", "Contrats",
@@ -56,10 +59,11 @@ const WORDS: Record<string, string[]> = {
     "Modèles et studio de design", "Bibliothèque de modèles d’e-mail", "Modèles de texte", "Studio de design d’e-mails", "Galerie de thèmes", "Personnalisation du thème", "Thèmes de fêtes et d’événements", "Studio de marque", "Signatures et éléments partagés", "Qui peut faire quoi", "Animations et effets visuels", "Modèles de documents", "Planification des modèles et thèmes", "E-mails automatiques", "Historique et versions",
     "Importer", "Historique des imports",
     "Vue d'ensemble", "Tous les utilisateurs", "Super Admins", "Admins", "Membres", "Suspendus et désactivés", "Rôles et modèles", "Attribution des modules", "Restrictions et retraits", "Demandes d'accès", "Connexions et activité", "Historique des autorisations", "Mes accès",
+    "Centre de relance",
   ],
   es: [
     "Resumen", "Paneles", "Gestión de ofertas", "Gestión de proveedores", "Analítica e inteligencia de negocio", "Administración e integraciones",
-    "Panel principal", "Actividades", "Mis tareas", "Actividad reciente", "Estado del equipo", "Mi perfil", "Notificaciones", "Mensajes", "Correo", "Respuestas recibidas", "Directorio de chat", "Ayuda y soporte",
+    "Panel principal", "Actividades", "Mis tareas", "Actividad reciente", "Estado del equipo", "Mi perfil", "Notificaciones", "Mensajes", "Centro de correo", "Respuestas recibidas", "Directorio de chat", "Ayuda y soporte",
     "Panel de ofertas", "Panel de proveedores", "Panel PM", "Estado de proyectos", "Ofertas ganadas en SAMPTREK",
     "Todas las ofertas", "Mis ofertas", "Añadir oferta", "Gestión de RFQ", "Asignación de ofertas", "Carga de trabajo", "Equipo", "Costes y cotización", "Aprobaciones", "Tarifas", "Plantillas", "Condiciones",
     "Envío y seguimiento", "Envíos", "Envíos programados", "Seguimiento de clientes", "Correos de seguimiento", "Clientes", "Fuentes de clientes", "Alta de clientes", "Contratos",
@@ -70,10 +74,11 @@ const WORDS: Record<string, string[]> = {
     "Plantillas y estudio de diseño", "Biblioteca de plantillas de correo", "Plantillas de texto", "Estudio de diseño de correos", "Galería de temas", "Personalizar el tema", "Temas de fiestas y eventos", "Estudio de marca", "Firmas y partes compartidas", "Quién puede hacer qué", "Animaciones y efectos visuales", "Plantillas de documentos", "Programación de plantillas y temas", "Correos automáticos", "Historial y versiones",
     "Importar", "Historial de importaciones",
     "Resumen", "Todos los usuarios", "Super Admins", "Admins", "Miembros", "Suspendidos y desactivados", "Roles y plantillas", "Asignación de módulos", "Restricciones y retiradas", "Solicitudes de acceso", "Accesos y actividad", "Historial de permisos", "Mi acceso",
+    "Centro de seguimiento",
   ],
   ar: [
     "نظرة عامة", "لوحات المعلومات", "إدارة العروض", "إدارة الموردين", "التحليلات وذكاء الأعمال", "الإدارة والتكاملات",
-    "اللوحة الرئيسية", "الأنشطة", "مهامي", "النشاط الأخير", "حالة الفريق", "ملفي الشخصي", "الإشعارات", "الرسائل", "البريد", "ردود البريد الوارد", "دليل الدردشة", "المساعدة والدعم",
+    "اللوحة الرئيسية", "الأنشطة", "مهامي", "النشاط الأخير", "حالة الفريق", "ملفي الشخصي", "الإشعارات", "الرسائل", "مركز البريد", "ردود البريد الوارد", "دليل الدردشة", "المساعدة والدعم",
     "لوحة العروض", "لوحة الموردين", "لوحة PM", "حالة المشاريع", "العروض الرابحة في SAMPTREK",
     "كل العروض", "عروضي", "إضافة عرض جديد", "إدارة طلبات RFQ", "إسناد العروض", "عبء العمل", "الفريق", "التكلفة والتسعير", "الموافقات", "بطاقات الأسعار", "القوالب", "الشروط",
     "التقديم والمتابعة", "التقديمات", "الإرسال المجدول", "متابعة العملاء", "رسائل المتابعة", "العملاء", "مصادر العملاء", "تسجيل العملاء", "العقود",
@@ -84,10 +89,11 @@ const WORDS: Record<string, string[]> = {
     "القوالب واستوديو التصميم", "مكتبة قوالب البريد", "قوالب نصية", "استوديو تصميم البريد", "معرض سمات التطبيق", "تخصيص سمة التطبيق", "سمات الأعياد والمناسبات", "استوديو هوية المؤسسة", "التوقيعات والأجزاء المشتركة", "من يمكنه فعل ماذا", "استوديو الحركة والمؤثرات", "قوالب المستندات والأعمال", "جدولة القوالب والسمات", "رسائل تلقائية", "سجل التصميم والإصدارات",
     "استيراد", "سجل الاستيراد",
     "نظرة عامة", "جميع المستخدمين", "المشرفون العامون", "المشرفون", "الأعضاء", "الموقوفون والمعطلون", "الأدوار والقوالب", "توزيع الوحدات", "القيود والسحب", "طلبات الوصول", "تسجيل الدخول والنشاط", "سجل الصلاحيات", "صلاحياتي",
+    "مركز المتابعة",
   ],
   de: [
     "Überblick", "Dashboards", "Angebotsverwaltung", "Lieferantenverwaltung", "Analysen & Business Intelligence", "Verwaltung & Integrationen",
-    "Hauptübersicht", "Aktivitäten", "Meine Aufgaben", "Letzte Aktivitäten", "Teamstatus", "Mein Profil", "Benachrichtigungen", "Nachrichten", "E-Mail", "Eingegangene Antworten", "Chat-Verzeichnis", "Hilfe und Support",
+    "Hauptübersicht", "Aktivitäten", "Meine Aufgaben", "Letzte Aktivitäten", "Teamstatus", "Mein Profil", "Benachrichtigungen", "Nachrichten", "E-Mail-Center", "Eingegangene Antworten", "Chat-Verzeichnis", "Hilfe und Support",
     "Angebots-Dashboard", "Lieferanten-Dashboard", "PM-Dashboard", "Projektstatus", "Gewonnene Angebote in SAMPTREK",
     "Alle Angebote", "Meine Angebote", "Neues Angebot", "RFQ-Verwaltung", "Angebotszuweisung", "Auslastung", "Team", "Kosten & Angebotspreis", "Freigaben", "Preislisten", "Vorlagen", "Bedingungen",
     "Einreichung & Verfolgung", "Einreichungen", "Geplanter Versand", "Kunden-Nachfassen", "Nachfass-E-Mails", "Kunden", "Kundenquellen", "Kunden-Onboarding", "Verträge",
@@ -98,6 +104,7 @@ const WORDS: Record<string, string[]> = {
     "Vorlagen & Design-Studio", "E-Mail-Vorlagen", "Textvorlagen", "E-Mail-Design-Studio", "Design-Galerie", "Design anpassen", "Fest- und Anlass-Designs", "Marken-Studio", "Signaturen & gemeinsame Teile", "Wer darf was", "Animationen & Effekte", "Dokument- und Geschäftsvorlagen", "Planer für Vorlagen & Designs", "Automatische E-Mails", "Design-Verlauf & Versionen",
     "Import", "Importverlauf",
     "Übersicht", "Alle Benutzer", "Super Admins", "Admins", "Mitglieder", "Gesperrt und deaktiviert", "Rollen und Vorlagen", "Modulzuteilung", "Einschränkungen und Entzug", "Zugriffsanfragen", "Anmeldungen und Aktivität", "Berechtigungsverlauf", "Meine Zugriffe",
+    "Follow-up-Center",
   ],
 };
 

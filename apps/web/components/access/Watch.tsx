@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Inbox, LogOut, MonitorSmartphone, Search, ShieldCheck, Undo2, X } from "lucide-react";
-import { ACTION_INFO, type AccessAction } from "@sampbidx/core";
+import { actionInfo, type AccessAction } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { post } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
@@ -50,7 +50,7 @@ export function Requests() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{data.map((r, i) => (
           <motion.article key={r.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }} className="card flex flex-col p-4">
             <div className="flex items-center gap-3"><Avatar id={r.userId} name={r.person.name} role={r.person.role} size={40} /><button type="button" onClick={() => setOpen(r.userId)} className="min-w-0 flex-1 text-start"><b className="block truncate hover:text-(--accent)" data-no-translate>{r.person.name}</b><span className="text-xs muted">{timeAgo(r.createdAt)}</span></button><Badge tone={REQUEST_STATE[r.status][1]}>{REQUEST_STATE[r.status][0]}</Badge></div>
-            <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: mix("var(--accent)", 7) }}><b>{r.featureName}</b><div className="mt-1 text-xs muted">{r.actions.map((a) => ACTION_INFO[a].name).join(", ")}</div>{r.until && <div className="mt-1 text-xs"><span className="muted">Until</span> <b>{fmtDateTime(r.until)}</b></div>}</div>
+            <div className="mt-3 rounded-xl p-3 text-sm" style={{ background: mix("var(--accent)", 7) }}><b>{r.featureName}</b><div className="mt-1 text-xs muted">{r.actions.map((a) => actionInfo(r.feature, a).name).join(", ")}</div>{r.until && <div className="mt-1 text-xs"><span className="muted">Until</span> <b>{fmtDateTime(r.until)}</b></div>}</div>
             <p className="mt-3 flex-1 text-sm" data-no-translate>{r.reason}</p>
             {r.decidedBy && <p className="mt-2 text-xs muted"><span data-no-translate>{r.decidedBy}</span> · {fmtDateTime(r.decidedAt)}{r.decisionNote && <> · <span data-no-translate>{r.decisionNote}</span></>}</p>}
             {r.canDecide && <div className="mt-4 flex gap-2">{desk.may("manage") && <><Button size="sm" icon={<Check className="size-3.5" />} disabled={!r.mine} title={r.mine ? undefined : "You do not have this yourself"} onClick={() => setOn({ r, approve: true })}>Approve</Button><Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={() => setOn({ r, approve: false })}>Decline</Button></>}</div>}
@@ -66,7 +66,7 @@ function Decide({ r, approve, onClose, onDone }: { r: Request; approve: boolean;
   const go = async () => { setBusy(true); try { await post(desk.at(`requests/${r.id}/decide`), { approve, note: note || undefined, ...(approve ? { until: timed ? until : null } : {}) }); toast({ tone: "ok", text: approve ? "Approved. It applies at once." : "Declined. The person is told." }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); } };
   return (
     <Modal open onClose={onClose} title={approve ? "Give this access?" : "Decline this request?"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={approve ? "primary" : "danger"} loading={busy} disabled={approve && timed && !until} onClick={go}>{approve ? "Approve" : "Decline"}</Button></>}>
-      <p className="mb-4 text-sm"><b data-no-translate>{r.person.name}</b> · <b>{r.featureName}</b> · <span className="muted">{r.actions.map((a) => ACTION_INFO[a].name).join(", ")}</span></p>
+      <p className="mb-4 text-sm"><b data-no-translate>{r.person.name}</b> · <b>{r.featureName}</b> · <span className="muted">{r.actions.map((a) => actionInfo(r.feature, a).name).join(", ")}</span></p>
       {approve && <><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-(--accent)" checked={timed} onChange={(e) => setTimed(e.target.checked)} />Only for a limited time</label>{timed && <Until value={until} onChange={setUntil} />}</>}
       <div className="mt-4"><Field label="Note for the person"><Textarea className="min-h-20" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field></div>
     </Modal>

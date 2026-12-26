@@ -1087,6 +1087,7 @@ model EmailLog {
   @@index([messageId])
   @@index([userId, createdAt])
   @@index([kind, createdAt])
+  @@index([starredBy], type: Gin, map: "EmailLog_starred_idx")
 }
 
 /// The organisation's e-mail rules for its Admins and Members.

@@ -13,7 +13,7 @@ import { FollowUpsService } from "../src/followups/followups.service";
  */
 type A = ReturnType<typeof agent>;
 const prisma = new PrismaClient();
-let app: INestApplication; let sup: A, mgr: A, ex: A, ex2: A; let supId = "", mgrId = "", exId = "", ex2Id = "";
+let app: INestApplication; let sup: A, mgr: A, ex: A, ex2: A, far: A; let supId = "", mgrId = "", exId = "", ex2Id = "";
 let tenantId = "", clientId = "", desk = ""; let smtp: Server, port = 0; let refuse: "" | "temporary" | "permanent" = "";
 const raw: { mail: string; rcpt: string[] }[] = [];
 
@@ -23,7 +23,8 @@ function startSmtp() {
     s.on("data", (chunk) => {
       buf += chunk.toString("utf8");
       for (;;) {
-        if (data) { const end = buf.indexOf("\r\n.\r\n"); if (end < 0) return; const mail = buf.slice(0, end); buf = buf.slice(end + 5); data = false; if (refuse === "temporary") s.write("451 4.3.0 Try later\r\n"); else { raw.push({ mail, rcpt }); s.write("250 OK queued\r\n"); } rcpt = []; continue; }
+        if (data) { const end = buf.indexOf("\r\n.\r\n"); if (end < 0) return; const mail = buf.slice(0, end); buf = buf.slice(end + 5); data = false; if (refuse === "temporary") s.write("451 4.3.0 Try later\r\n"); else { if (rcpt.some((r) => r.endsWith("@orbit.example"))) raw.push({ mail, rcpt }); // only mail to the client; notifications to colleagues go out here too
+             s.write("250 OK queued\r\n"); } rcpt = []; continue; }
         const i = buf.indexOf("\r\n"); if (i < 0) return; const line = buf.slice(0, i); buf = buf.slice(i + 2); const cmd = line.slice(0, 4).toUpperCase();
         if (cmd === "EHLO" || cmd === "HELO") s.write("250-test\r\n250 OK\r\n");
         else if (cmd === "RCPT") { if (refuse === "permanent") s.write("550 5.1.1 No such user\r\n"); else { rcpt.push(/<([^>]+)>/.exec(line)![1]); s.write("250 OK\r\n"); } }
@@ -52,6 +53,7 @@ beforeAll(async () => {
   const ops = (await sup.post("/org/teams").send({ name: "Ops" })).body; desk = (await sup.post("/org/teams").send({ name: "Desk", parentId: ops.id })).body.id;
   const mk = async (name: string, email: string, ws: string, role: string) => { const u = (await sup.post("/org/users").send({ name, email, workspaceId: ws, role })).body; return [await signIn(app, u.username, null), u.id] as const; };
   [mgr, mgrId] = await mk("Mona Manager", "mona@follow.example", ops.id, "ADMIN"); [ex, exId] = await mk("Eddie Exec", "eddie@follow.example", desk, "MEMBER"); [ex2, ex2Id] = await mk("Erin Exec", "erin@follow.example", desk, "MEMBER");
+  const away = (await sup.post("/org/teams").send({ name: "Elsewhere" })).body.id; [far] = await mk("Fay Far", "fay@follow.example", away, "MEMBER");
   supId = (await prisma.user.findFirstOrThrow({ where: { tenantId, role: "SUPER_ADMIN" } })).id;
   clientId = (await mgr.post("/companies").send({ type: "CLIENT", name: "Orbit Foods", currency: "USD", contacts: [{ name: "Asha Verma", email: "asha@orbit.example", isPrimary: true }] })).body.id;
   await mgr.post("/companies").send({ type: "VENDOR", name: "Meridian Fieldwork", contacts: [{ name: "Vic", email: "vic@meridian.example", isPrimary: true }] });
@@ -92,7 +94,7 @@ describe("A bid mail plans its follow-ups", () => {
   it("starts again after a revised quotation and ends with the bid", async () => {
     await send(ex, b.id, { purpose: "REVISED_QUOTATION" }); const open = await openTasks(b.id); expect(open).toHaveLength(1); expect(open[0]).toMatchObject({ number: 1, category: "QUOTATION" });
     expect(await prisma.followUpSequence.count({ where: { bidId: b.id, status: { in: ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"] } } })).toBe(1);
-    const st = await mgr.post(`/bids/${b.id}/status`).send({ status: "cancelled", note: "No budget", reason: "No budget" }); expect(st.status, JSON.stringify(st.body)).toBeLessThan(300);
+    const st = await mgr.post(`/bids/${b.id}/status`).send({ to: "cancelled", note: "No budget", reason: "No budget" }); expect(st.status, JSON.stringify(st.body)).toBeLessThan(300);
     expect(await openTasks(b.id)).toHaveLength(0); expect((await items(ex, `bidId=${b.id}`)).counts.cancelled).toBeGreaterThan(0);
     await send(ex, b.id, { purpose: "FOLLOW_UP" }); expect(await openTasks(b.id)).toHaveLength(0);
   });
@@ -128,7 +130,7 @@ describe("The chain with the client", () => {
   let b = { id: "", ref: "" };
   it("answers the client's own request when a bid is made from its .eml file", async () => {
     const read = (await ex.post("/bid-form/read").send({ emlBase64: eml("rfq-1", "RFQ: brand study India") })).body; expect(read.chain).toMatchObject({ messageId: "<rfq-1@orbit.example>", subject: "RFQ: brand study India" });
-    b = await bid("Brand study India", ex, { chain: read.chain }); const info = (await ex.get(`/bids/${b.id}/compose`)).body;
+    b = await bid("Brand study India", ex, { request: { source: "EMAIL", chain: read.chain } }); const info = (await ex.get(`/bids/${b.id}/compose`)).body;
     expect(info.conversation).toMatchObject({ replySubject: "Re: RFQ: brand study India", source: "EML" }); expect(info.recipients.chain).toEqual({ to: ["asha@orbit.example"], cc: ["lena@orbit.example"] });
     await send(ex, b.id, { subject: "ignored", cc: ["lena@orbit.example"] }); const m = await last(); expect(m.subject).toBe("Re: RFQ: brand study India"); expect(m.inReplyTo).toBe("<rfq-1@orbit.example>"); expect(refs(m)).toEqual(["<older@orbit.example>", "<rfq-1@orbit.example>"]);
     const t = (await openTasks(b.id))[0]; await ex.patch(`/follow-up-center/items/${t.id}`).send({ action: "send" }); const f = await last(); expect(f.inReplyTo).toBe(m.messageId); expect(f.rcpt.sort()).toEqual(["asha@orbit.example", "lena@orbit.example"]);
@@ -145,7 +147,7 @@ describe("The chain with the client", () => {
     await send(ex, other.id, { bcc: ["boss@orbit.example"] }); const info = (await ex.get(`/bids/${b.id}/compose`)).body; const view = (await ex.get(`/conversations/${info.conversation.id}`)).body;
     expect(view.items[0]).toMatchObject({ direction: "in", original: true, text: expect.stringContaining("500 completes") }); expect(view.items.map((i: { subject: string }) => i.subject)).not.toContain("Re: RFQ: second"); expect(view.items.length).toBeGreaterThan(3);
     const h = (await mgr.get(`/communication?clientId=${clientId}`)).body; expect(h.conversations.length).toBeGreaterThanOrEqual(3); expect((await mgr.get(`/communication?bidId=${other.id}`)).body.items).toHaveLength(1);
-    expect((await ex.get(`/communication?bidId=${other.id}`)).body.items[0].bcc).toEqual(["boss@orbit.example"]); expect((await ex2.get(`/conversations/${added.body.id}`)).status).toBe(404); expect((await ex2.get(`/communication?bidId=${other.id}`)).body.items).toHaveLength(0);
+    expect((await ex.get(`/communication?bidId=${other.id}`)).body.items[0].bcc).toEqual(["boss@orbit.example"]); expect((await far.get(`/conversations/${added.body.id}`)).status).toBe(404); expect((await far.get(`/communication?bidId=${other.id}`)).body.items).toHaveLength(0);
   });
   it("never puts a vendor into it", async () => {
     const n = raw.length; expect((await ex.post("/mail/messages").send(mail(b.id, { cc: ["vic@meridian.example"] }))).status).toBe(403); expect(raw.length).toBe(n);

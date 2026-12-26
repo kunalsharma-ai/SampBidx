@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -82,6 +82,9 @@ export const MENU: SectionDef[] = [
     { key: "menu.submission", icon: Send, pages: [
       { path: "/submissions", label: "menu.submissions", feature: "submissions" },
       { path: "/schedule", label: "menu.scheduled", feature: "scheduling" },
+    ] },
+    { key: "menu.followUpCenter", icon: BellRing, quick: true, pages: [
+      { path: "/follow-up-center", label: "menu.followUpCenter", feature: "follow_ups", deep: true },
       { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
       { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
     ] },

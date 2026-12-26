@@ -420,7 +420,7 @@ export class CommercialController {
     const assigneeId = b.assigneeId ?? rfq?.assigneeId ?? bid?.ownerId ?? u.id;
     await this.fuAssignee(u, assigneeId, rfqId, bid?.ownerId ?? rfq?.assigneeId ?? null);
     const { alongside, ...task } = b;
-    const running = bid && !alongside ? await this.prisma.followUpTask.findFirst({ where: { bidId: bid.id, sequenceId: { not: null }, clientId: { not: null }, status: { in: ["PENDING", "RESCHEDULED", "PAUSED"] } } }) : null;
+    const running = !alongside ? await this.prisma.followUpTask.findFirst({ where: { tenantId: u.tenantId as string, ...(bid ? { bidId: bid.id } : { rfqId }), sequenceId: { not: null }, clientId: { not: null }, status: { in: ["PENDING", "RESCHEDULED", "PAUSED"] } } }) : null;
     // Two reminders for the same client and bid would mean two e-mails: the planned one can move instead.
     if (running) throw new ConflictException({ message: `A follow-up for this bid is already planned for ${running.dueAt.toISOString().slice(0, 10)}. Change its date, or plan this one in addition.`, planned: { id: running.id, dueAt: running.dueAt } });
     const r = await this.prisma.followUpTask.create({ data: { ...task, clientId: bid?.client.id ?? rfq?.clientId ?? null, rfqId, bidId: bid?.id ?? null, assigneeId, tenantId: u.tenantId as string, createdById: u.id } });

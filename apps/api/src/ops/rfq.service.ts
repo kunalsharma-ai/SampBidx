@@ -195,6 +195,8 @@ export class RfqService {
     const before = Object.fromEntries(Object.keys(clean).filter((k) => k !== "textHash").map((k) => [k, k === "sourceText" ? "(earlier text)" : (r as Record<string, unknown>)[k]]));
     const done = await this.prisma.rfq.updateMany({ where: { id, ...(version ? { version } : {}) }, data: { ...clean, ...(fields.extracted ? { extracted: fields.extracted as object } : {}), version: { increment: 1 } } });
     if (!done.count) throw new ConflictException("Someone else saved this bid in the meantime. Reload it, then make your change again.");
+    // The client's mail was read in later: from now on we answer it, unless a chain exists already.
+    if (fields.chain && !(await this.prisma.mailConversation.count({ where: { rfqId: id } }))) await this.prisma.$transaction((tx) => this.chains.add(tx, { tenantId: r.tenantId, rfqId: id, clientId: newClient ?? r.clientId, createdById: u.id }, fields.chain!));
     if (bid) {
       await this.prisma.bid.update({ where: { id: bid.id }, data: { title: fields.title, clientId: newClient ?? undefined, industry: fields.industry, dueAt: fields.dueAt } });
       if (newClient) await this.cardPrices.refresh(r.tenantId, bid.id);

@@ -1,5 +1,6 @@
 "use client";
 import { CurrencyOne } from "@/components/features/MasterPick";
+import { Communication } from "../mail/Chain";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, BarChart3, Download, History, ThumbsDown, TrendingDown, TrendingUp, Truck } from "lucide-react";
@@ -19,7 +20,7 @@ const Missing = ({ codes }: { codes: string[] }) => (codes.length ? <p className
 type Client = { client: { id: string; name: string; industry: string | null; country: string | null; currency: string; contacts: { name: string; email: string | null; designation: string | null }[] }; base: string; limited: boolean; totals: { rfqs: number; bids: number; won: number; lost: number; winRate: number | null; quotedValue: string | null; wonValue: string | null };
   rfqs: { id: string; ref: string; title: string; stage: string; stageLabel: string; receivedAt: string; projectCategory: string | null; countries: string[] }[]; bids: { id: string; ref: string; title: string; status: string; currency: string; quotedValue: string | null; awardedValue: string | null; submittedAt: string | null; outcomeReason: string | null; createdAt: string; countries: string[] }[]; rates: { bidId: string; ref: string; label: string; country: string | null; quantity: string; unitPrice: string; currency: string; status: string; at: string }[]; discussions: { id: string; kind: string; text: string; at: string; by: string | null; ref: string; bidId: string | null; rfqId: string | null }[] };
 export function ClientHistory({ base, id }: { base: string; id: string }) {
-  const { data: d, error } = useApi<Client>(`/ops/clients/${id}/history`); const [tab, setTab] = useState<"rfqs" | "bids" | "rates" | "talk">("rfqs");
+  const { data: me } = useMe(); const { data: d, error } = useApi<Client>(`/ops/clients/${id}/history`); const [tab, setTab] = useState<"rfqs" | "bids" | "rates" | "talk">("rfqs");
   if (error && !d) return <Failed e={error} />;
   if (!d) return <Skeleton className="h-96" />;
   const c = d.client, t = d.totals; const st = (s: string) => <StatusBadge status={s} label={BID_STATUS_LABELS[s as BidStatus]} />;
@@ -36,6 +37,7 @@ export function ClientHistory({ base, id }: { base: string; id: string }) {
         {tab === "rates" && <table className="tbl text-sm"><thead><tr><th>Bid</th><th>Item</th><th>Country</th><th>Quantity</th><th>Unit price</th><th>Result</th><th>Date</th></tr></thead><tbody>{d.rates.map((r, i) => <tr key={i}><td><Link href={`${base}/bids/${r.bidId}`} className="whitespace-nowrap font-mono text-xs font-semibold text-(--accent)">{r.ref}</Link></td><td data-no-translate>{r.label}</td><td>{r.country ? countryNames([r.country]) : "–"}</td><td className="tabular-nums">{r.quantity}</td><td className="tabular-nums font-semibold">{fmtMoney(r.unitPrice, r.currency)}</td><td>{st(r.status)}</td><td className="whitespace-nowrap">{fmtDate(r.at)}</td></tr>)}</tbody></table>}
         {tab === "talk" && (!d.discussions.length ? <Empty icon={<History className="size-7" />} title="Nothing recorded yet" text="Client remarks on bids and follow-ups appear here." /> : <ul className="divide-y">{d.discussions.map((x) => <li key={x.id} className="p-4 text-sm"><div className="flex flex-wrap items-center gap-2"><Badge tone="info">{x.kind}</Badge>{x.ref && <Link href={x.rfqId ? `${base}/rfqs/${x.rfqId}` : `${base}/bids/${x.bidId}`} className="whitespace-nowrap font-mono text-xs font-semibold text-(--accent)">{x.ref}</Link>}<span className="ms-auto text-xs muted"><span data-no-translate>{x.by}</span>, {timeAgo(x.at)}</span></div><p className="mt-1.5 whitespace-pre-wrap" data-no-translate>{x.text}</p></li>)}</ul>)}
       </div>
+      {canUse(me, "bids") && <div className="mt-6"><h2 className="mb-3 text-lg font-extrabold">E-mail history</h2><Communication clientId={id} /></div>}
       {c.contacts.length > 0 && <Panel title="Contacts" className="mt-5"><ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3" data-no-translate>{c.contacts.map((x, i) => <li key={i} className="rounded-xl border p-3"><b>{x.name}</b><div className="text-xs muted">{[x.designation, x.email].filter(Boolean).join(" · ")}</div></li>)}</ul></Panel>}
     </div>
   );

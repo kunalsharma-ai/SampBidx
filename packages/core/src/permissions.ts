@@ -106,7 +106,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("terms", "commercial", "Terms and Conditions Library", "Category terms with mandatory locked clauses, versions and client overrides.", "file-text", ALL, "full"),
   f("pdf_documents", "bidding", "Quotation PDFs", "Branded quotation and proposal PDFs from the approved snapshot.", "file-text", ALL, "full", ["bids"]),
   f("scheduling", "automation", "Bid Scheduling Center", "Schedule quotation e-mails with working hours, holidays and time zones.", "calendar", ALL, "full", ["mailer"]),
-  f("follow_ups", "automation", "Follow-Up Center", "Client, vendor and internal follow-ups that pause when the client replies.", "repeat", ALL, "full", ["mailer"]),
+  f("follow_ups", "automation", "Follow-Up Center", "Client, vendor and internal follow-ups that pause when the client replies.", "repeat", ALL, "full", ["smtp"]),
   f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
   f("languages", "personalisation", "Multi-language", "Switch the interface language, including right-to-left Arabic.", "globe", ALL, "full"),
   f("notifications", "personalisation", "Notifications", "Notification bell, sound alerts, history and preferences.", "bell", ALL, "full"),
