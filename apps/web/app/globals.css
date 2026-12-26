@@ -84,6 +84,8 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
   :is(td, th) .grid:not(.grid-flow-col) { grid-template-columns: none; }
   /* An address or a long name breaks when its box is full. The width a table or a row asks for stays the same. */
   .ws { overflow-wrap: break-word; }
+  /* Languages with long words split them at a syllable. English does so on small tiles only (hyphens-auto). */
+  html:not([lang|="en"], [lang="ar"], [lang="hi"]) .ws { hyphens: auto; hyphenate-limit-chars: 9 4 4; }
   /* A shortened text can only become shorter when the parts of the row around it can too. */
   .flex > :is(.truncate, :has(> .truncate, > * > .truncate)) { min-width: 0; }
 }

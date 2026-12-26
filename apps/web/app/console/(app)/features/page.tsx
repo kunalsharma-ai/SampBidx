@@ -49,9 +49,9 @@ export default function FeaturesPage() {
         <div className="space-y-6">
           {ordered.map(({ m, items }, gi) => (
             <motion.section key={m.key} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: gi * 0.04 }} className="card overflow-hidden">
-              <div className="flex items-center gap-3 border-b bg-white/[0.02] px-5 py-3">
+              <div className="flex flex-wrap items-center gap-3 border-b bg-white/[0.02] px-5 py-3">
                 <span className="grid size-9 place-items-center rounded-xl bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)"><FeatureIcon name={m.icon} /></span>
-                <div className="flex-1"><div className="font-bold">{m.name}</div><div className="text-xs muted">{items.length} feature{items.length === 1 ? "" : "s"}</div></div>
+                <div className="min-w-0 flex-1"><div className="font-bold">{m.name}</div><div className="text-xs muted">{items.length} feature{items.length === 1 ? "" : "s"}</div></div>
                 <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setMod(m)}>Edit module</Button>
               </div>
               <div className="divide-y divide-white/5">

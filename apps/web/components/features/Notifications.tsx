@@ -75,7 +75,7 @@ export function NotificationPrefs() {
   );
   return (
     <div className="card p-6">
-      <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Bell className="size-5 text-(--accent)" />{t("ntf.prefs")}</h2>
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-bold wrap-anywhere"><Bell className="size-5 text-(--accent)" />{t("ntf.prefs")}</h2>
       <div className="divide-y">
         {row(t("ntf.inApp"), p.inApp, (v) => setP({ ...p, inApp: v }))}
         {row(t("ntf.sound"), p.sound, (v) => setP({ ...p, sound: v }))}

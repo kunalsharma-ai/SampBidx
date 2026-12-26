@@ -87,7 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" style={{ background: "color-mix(in srgb, var(--surface-solid) 95%, transparent)" }} aria-label="Quick menu">
-        {quick.map((e) => { const Icon = e.icon; const on = place?.entry.key === e.key; return <Link key={e.key} href={e.href} aria-current={on ? "page" : undefined} className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold", on ? "text-(--accent)" : "muted")}><Icon className="size-[18px]" /><span className="line-clamp-2 text-center leading-tight">{e.text}</span></Link>; })}
+        {quick.map((e) => { const Icon = e.icon; const on = place?.entry.key === e.key; return <Link key={e.key} href={e.href} aria-current={on ? "page" : undefined} className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold", on ? "text-(--accent)" : "muted")}><Icon className="size-[18px]" /><span className="line-clamp-2 w-full text-center leading-tight">{e.text}</span></Link>; })}
         <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold muted"><Menu className="size-[18px]" />{t("menu.more")}</button>
       </nav>
       <ConnectDock key={me?.id} />

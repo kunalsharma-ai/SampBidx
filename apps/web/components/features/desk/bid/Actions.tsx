@@ -12,7 +12,7 @@ import type { Row } from "./types";
 import { CompanyMark } from "@/components/features/logos/Mark";
 
 const tile = "group flex w-full min-w-0 items-center gap-3 rounded-2xl max-[429px]:flex-col max-[429px]:items-start max-[429px]:gap-2 border border-white/15! bg-white/10 p-3 text-start text-white backdrop-blur-md transition duration-200 hover:-translate-y-0.5 hover:bg-white/20 focus-visible:outline-white! sm:flex-col sm:items-start sm:gap-2.5 sm:p-3.5";
-const Face = ({ icon, label }: { icon: ReactNode; label: string }) => <><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/20 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">{icon}</span><span className="min-w-0 text-[0.82rem] font-bold leading-tight">{label}</span></>;
+const Face = ({ icon, label }: { icon: ReactNode; label: string }) => <><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/20 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">{icon}</span><span className="min-w-0 max-w-full text-[0.82rem] font-bold leading-tight">{label}</span></>;
 
 function MenuTile({ icon, label, items }: { icon: ReactNode; label: string; items: { icon: ReactNode; t: string; href?: string; file?: boolean; go?: () => void }[] }) {
   const [open, setOpen] = useState(false); const { anchor, show } = usePopover(open, () => setOpen(false), 230); const row = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-start text-sm font-semibold hover:bg-(--surface-2)"; const close = () => setOpen(false);

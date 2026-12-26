@@ -228,7 +228,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
       {tabs.map((t) => (
         <button key={t.key} role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)} className={cx("relative rounded-[calc(var(--radius-sm)-4px)] px-3.5 py-1.5 text-sm font-semibold transition-colors", value === t.key ? "text-(--text)" : "muted hover:text-(--text)")}>
           {value === t.key && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-[calc(var(--radius-sm)-4px)] bg-(--surface-solid) shadow-sm" transition={{ type: "spring", stiffness: 500, damping: 35 }} />}
-          <span className="relative">{t.label}</span>
+          <span className="relative min-w-0">{t.label}</span>
         </button>
       ))}
     </div>
@@ -253,7 +253,7 @@ export function PageHeader({ title, subtitle, actions, info }: { title: ReactNod
       <div className="flex min-w-0 max-w-full items-start gap-3.5 sm:gap-4">
         <motion.span className="page-pic" aria-hidden initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}><Prop name={sec.prop} size={58} /></motion.span>
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight min-[360px]:text-2xl md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : title}{info === undefined ? <PageInfo /> : info}</h1>
+          <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight wrap-anywhere min-[360px]:text-2xl md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : title}{info === undefined ? <PageInfo /> : info}</h1>
           {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
           <div className="page-rule" aria-hidden />
         </div>

@@ -22,7 +22,7 @@ const st = (k: string) => STATUS[k] ?? { tone: "neutral" as const, text: k };
 function Stat({ icon, label, value, tone, i }: { icon: React.ReactNode; label: string; value: React.ReactNode; tone?: string; i: number }) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} className="card p-4">
-      <div className="flex items-center gap-2 text-xs muted"><span style={{ color: tone ?? "var(--accent)" }}>{icon}</span>{label}</div>
+      <div className="flex items-center gap-2 text-xs muted wrap-anywhere"><span style={{ color: tone ?? "var(--accent)" }}>{icon}</span>{label}</div>
       <div className="mt-1 text-2xl font-extrabold tabular-nums">{value}</div>
     </motion.div>
   );
