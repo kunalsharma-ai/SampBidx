@@ -45,6 +45,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /procurement/rfqs/draft": "procurement.view", "POST /procurement/rfqs": "procurement.create", "POST /procurement/purchase-orders": "procurement.create",
   "POST /procurement/rfqs/:id/invite": "procurement.manage", "POST /procurement/rfqs/:id/send": "procurement.manage", "POST /procurement/rfqs/:id/close": "procurement.manage", "GET /procurement/invites/:id/link": "procurement.manage", "POST /procurement/invites/:id/rotate-link": "procurement.manage", "POST /procurement/invites/:id/remind": "procurement.manage",
   "POST /procurement/invites/:id/quote": "procurement.edit", "POST /procurement/invites/:id/negotiate": "procurement.edit", "POST /procurement/rfqs/:id/select": "procurement.approve", "POST /procurement/purchase-orders/:id/status": "procurement.manage", "POST /procurement/invoices/:id/decision": "procurement.approve",
+  // pricing inside the bid: from a rate card or from vendor quotations
+  "GET /bids/:id/costing": "bids.view", "POST /bids/:id/costing/calculate": "bids.view", "PUT /bids/:id/costing": "bids.edit", "POST /bids/:id/costing/apply": "bids.edit", "POST /bids/:id/costing/release": "bids.edit", "GET /bids/:id/costing/versions/:number": "bids.view", "POST /bids/:id/costing/request-card": "rate_card_pricing.view",
+  "GET /bids/:id/vendor-pricing": "vendor_pricing.view", "GET /bids/:id/vendor-pricing/vendors": "vendor_pricing.view", "GET /bids/:id/vendor-pricing/vendors/:vendorId": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/vendors": "vendor_pricing.view vendors.create", "GET /bids/:id/vendor-pricing/draft": "vendor_pricing.create", "POST /bids/:id/vendor-pricing/requests": "vendor_pricing.create",
+  "GET /bids/:id/vendor-pricing/mail": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/mail/preview": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/mail": "vendor_pricing.manage", "POST /bids/:id/vendor-pricing/read-mail": "vendor_pricing.edit",
+  "POST /bids/:id/vendor-pricing/invites/:inviteId/status": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/invites/:inviteId/quote": "vendor_pricing.edit", "POST /bids/:id/vendor-pricing/invites/:inviteId/deadline": "vendor_pricing.create", "GET /bids/:id/vendor-pricing/invites/:inviteId/link": "vendor_pricing.manage",
+  "POST /rate-cards/:id/active": "rate_cards.approve", "GET /rate-cards/:id/compare": "rate_cards.view",
   "GET /procurement/negotiations/bid/:bidId": "bids.view", "POST /procurement/negotiations/bid/:bidId": "bids.edit",
   // ---------------------------------------------------------------- clients, vendors and their papers
   "GET /companies": "own", "GET /companies/:id": "$company.view", "POST /companies/check-duplicates": "own", "POST /companies": "$company.create", "PUT /companies/:id/logo": "$company.edit", "PATCH /companies/:id": "$company.edit", "POST /companies/:id/archive": "$company.delete",
@@ -149,7 +155,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
 };
 
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
-export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export",
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", /* the pricing methods of a bid, see costing/ */ "rate_card_pricing.edit", "vendor_pricing.import", "vendor_compare.approve", "bid_markup.edit", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export",
   // Follow-Up Center: which right a change needs depends on what is changed
   "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure"])];
 

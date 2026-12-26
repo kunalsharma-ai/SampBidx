@@ -18,7 +18,7 @@ export class FilesController {
   async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ scope: z.enum(["onboarding", "email", "procurement", "remark", "contract", "rfq", "vendor_quote", "submission"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
     const feat = SCOPE_FEATURE[b.scope];
-    const ok = !u.isPlatform && (feat ? can(u, feat, "edit") : can(u, "client_onboarding", "edit") || can(u, "vendor_onboarding", "edit"));
+    const ok = !u.isPlatform && (b.scope === "procurement" && can(u, "vendor_pricing", "edit") ? true : feat ? can(u, feat, "edit") : can(u, "client_onboarding", "edit") || can(u, "vendor_onboarding", "edit"));
     if (!ok) throw new ForbiddenException("You cannot upload files here");
     return this.files.store(u, b.scope, b);
   }
@@ -74,7 +74,13 @@ export class FilesController {
       }
       return false;
     }
-    if (f.scope === "procurement") return can(u, "procurement", "view");
+    if (f.scope === "procurement") {
+      if (can(u, "procurement", "view")) return true; if (!can(u, "vendor_pricing")) return false;
+      // Files of vendor requests and quotations, for the bids this person may open.
+      const has = { has: f.id }; const tenantId = u.tenantId as string; const [r, q, n] = await Promise.all([this.prisma.vendorRfq.findFirst({ where: { tenantId, attachmentIds: has }, select: { bidId: true } }), this.prisma.vendorQuote.findFirst({ where: { tenantId, attachmentIds: has }, select: { invite: { select: { vendorRfq: { select: { bidId: true } } } } } }), this.prisma.negotiationEntry.findFirst({ where: { tenantId, attachmentIds: has, inviteId: { not: null } }, select: { inviteId: true } })]);
+      const bidId = r?.bidId ?? q?.invite.vendorRfq.bidId ?? (n ? (await this.prisma.vendorInvite.findUnique({ where: { id: n.inviteId as string }, select: { vendorRfq: { select: { bidId: true } } } }))?.vendorRfq.bidId : null);
+      return !!bidId && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } }));
+    }
     if (f.scope === "documents") {
       if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;
       const d = await this.prisma.quoteDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string } });

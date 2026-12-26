@@ -148,7 +148,7 @@ export class MailController {
       const c = await this.prisma.contact.findFirst({ where: { tenantId: this.tid(u), email: { equals: to[0], mode: "insensitive" } }, select: { name: true, company: { select: { type: true } } } }); const s = c ? null : await this.prisma.user.findFirst({ where: { tenantId: this.tid(u), email: to[0] }, select: { name: true } });
       out.recipient_email = to[0]; if (c?.name ?? s?.name) out.recipient_name = (c?.name ?? s?.name) as string; else delete out.recipient_name; out.recipient_type = c ? (c.company.type === "VENDOR" ? "vendor" : "client") : s ? "employee" : out.recipient_type ?? "client";
       // A vendor never learns who the client is or what the client pays.
-      if (out.recipient_type === "vendor") for (const k of ["client_name", "quotation_amount", "previous_amount", "payment_terms"]) delete out[k];
+      if (out.recipient_type === "vendor") for (const k of ["client_name", "recipient_company", "client_contact_name", "rfq_id", "quotation_amount", "previous_amount", "payment_terms", "valid_until"]) delete out[k];
     } else if (to.length > 1) { delete out.recipient_name; delete out.recipient_email; }
     return out;
   }
@@ -511,7 +511,7 @@ export class MailController {
   }
 
   private templateSchema = z.object({
-    name: z.string().trim().min(2, "Name the template").max(120), category: z.enum(["ACCOUNT", "RFQ", "BIDDING", "INTERNAL", "GENERAL"]).default("GENERAL"),
+    name: z.string().trim().min(2, "Name the template").max(120), category: z.enum(["ACCOUNT", "RFQ", "BIDDING", "INTERNAL", "GENERAL", "CLIENT", "VENDOR"]).default("GENERAL"),
     subject: z.string().trim().min(1, "Add a subject").max(300), html: z.string().min(1, "Write the template").max(200_000),
     key: z.string().max(60).nullable().optional(), sharedWith: z.array(z.enum(["admin", "member"])).default([]), active: z.boolean().default(true),
   });

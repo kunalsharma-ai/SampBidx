@@ -24,6 +24,10 @@ export const ACTION_INFO: Record<AccessAction, { name: string; text: string }> =
 export const FEATURE_ACTION_INFO: Record<string, Partial<Record<AccessAction, { name: string; text: string }>>> = {
   follow_up_policy: { view: { name: "View settings", text: "See the follow-up policy and its history" }, edit: { name: "Edit settings", text: "Change working days, times, permissions and closing rules" }, configure: { name: "Change intervals", text: "Change when follow-ups are due and how many there are" }, create: { name: "Create rules", text: "Add and change rules for kinds of bids and clients" } },
   follow_up_templates: { view: { name: "Use templates", text: "See and use the follow-up e-mails" }, edit: { name: "Modify templates", text: "Change the company's follow-up e-mails" }, create: { name: "Create templates", text: "Add follow-up e-mails" }, approve: { name: "Activate templates", text: "Switch follow-up e-mails on and off" }, delete: { name: "Delete templates", text: "Remove follow-up e-mails" } },
+  rate_card_pricing: { view: { name: "Use rate cards", text: "Price a bid from the rate cards" }, edit: { name: "Change rates", text: "Change a rate or quantity by hand, with a reason" } },
+  vendor_pricing: { view: { name: "View quotations", text: "See the vendor quotations of a bid" }, create: { name: "Ask vendors", text: "Choose a vendor and prepare a request" }, import: { name: "Ask several vendors", text: "Choose more than one vendor for a bid" }, manage: { name: "Send vendor e-mails", text: "Send requests, reminders and questions" }, edit: { name: "Record quotations", text: "Enter quotations and answers by hand" } },
+  vendor_compare: { view: { name: "Compare quotations", text: "See the quotations side by side" }, approve: { name: "Select preferred", text: "Choose or reject a quotation for the costing" } },
+  bid_markup: { view: { name: "Open", text: "See how the price is built" }, edit: { name: "Apply markup", text: "Set markup, margin and contingency" } },
   follow_up_control: { view: { name: "View team", text: "See the figures of each person" }, manage: { name: "Manage assignments", text: "Give follow-ups to another person" }, edit: { name: "Override dates", text: "Change the date of any follow-up" }, approve: { name: "Pause and resume", text: "Pause and resume automatic follow-ups" }, configure: { name: "Manage escalations", text: "Decide when and to whom late follow-ups are reported" } },
 };
 export const actionInfo = (feature: string, a: AccessAction) => FEATURE_ACTION_INFO[feature]?.[a] ?? ACTION_INFO[a];
@@ -45,6 +49,10 @@ const TABLE: Record<string, Need> = {
   change_orders: need({ create: "edit", edit: "edit", approve: "edit" }),
   vendor_coordination: need({ create: "edit", edit: "edit", delete: "edit" }),
   costing: need({ edit: "edit" }),
+  rate_card_pricing: need({ edit: "edit" }),
+  vendor_pricing: need({ create: "edit", import: "edit", manage: "edit", edit: "edit" }),
+  vendor_compare: need({ approve: "edit" }),
+  bid_markup: need({ edit: "edit" }),
   submissions: need({ create: "edit", edit: "edit" }),
   clients: need({ create: "edit", edit: "edit", delete: "full" }),
   // Edit adds people, as whoever writes bids may do. Full also changes them, chooses primary and CC contacts and deactivates.

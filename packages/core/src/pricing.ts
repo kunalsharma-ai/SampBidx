@@ -54,6 +54,10 @@ export interface LineInput {
   cardFeasibility?: string;
   /** Price a person entered instead of the card price. The line keeps following the card in everything else. */
   ownPrice?: string;
+  /** The line comes from the costing of the bid (bidCosting.ts): its price is changed there, not here. */
+  fromCosting?: boolean;
+  /** Exact amount of a costing line, so that the parts add up to the agreed price although the unit price is rounded. Set by the server only. */
+  total?: string;
 }
 
 /** Copies the feasibility of each country onto its price lines. */
@@ -109,6 +113,9 @@ export interface QuoteInput {
   /** Thresholds used for warnings. */
   minMarginPercent?: string | number;
   maxDiscountPercent?: string | number;
+  /** The costing the lines were made from, and what an approver has to look at in it. Set by the server only. */
+  costing?: { number: number; method: "MANUAL" | "VENDOR"; basis: string } | null;
+  exceptions?: string[];
 }
 
 export interface LineResult {
@@ -145,6 +152,7 @@ export type WarningCode =
   | "ESTIMATED_PRICE"
   | "MINIMUM_CHARGE_APPLIED"
   | "ADVANCE_LIMITED"
+  | "COSTING_EXCEPTION"
   | "INVALID_INPUT";
 
 export interface PricingWarning {
@@ -249,10 +257,10 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
     const value = dec(l.value, `Line ${idx + 1} value`);
     const unitCost = l.unitCost === null || l.unitCost === undefined || l.unitCost === "" ? null : dec(l.unitCost, `Line ${idx + 1} unit cost`);
     if (unitCost && unitCost.isNeg()) throw new PricingError(`Line ${idx + 1} unit cost cannot be negative`);
-    // Unit price is rounded to currency precision so that every document shows unit x qty = total.
+    // Unit price is rounded to currency precision so that every document shows unit x qty = total. Costing lines carry their exact total.
     const unitPrice = round(unitPriceFor(l.method, value, unitCost));
     if (unitPrice.isNeg()) throw new PricingError(`Line ${idx + 1} price cannot be negative`);
-    const lineTotal = round(unitPrice.mul(qty));
+    const lineTotal = round(l.fromCosting && l.total !== undefined ? dec(l.total, `Line ${idx + 1} total`) : unitPrice.mul(qty));
     let lineCost: Decimal | null = null;
     let lineProfit: Decimal | null = null;
     let lineMargin: Decimal | null = null;
@@ -412,6 +420,8 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
     }
   }
 
+  for (const message of input.exceptions ?? []) warnings.push({ code: "COSTING_EXCEPTION", message, requiresApproval: true });
+
   return {
     currency: input.currency.toUpperCase(),
     decimals,
@@ -473,7 +483,7 @@ export function redactQuote(result: QuoteResult, vis: CommercialVisibility): Quo
     });
   }
   if (!vis.viewPurchaseCosts || !vis.viewMargins) {
-    r.warnings = r.warnings.filter((w) => w.code !== "BELOW_COST" && w.code !== "LOW_MARGIN" && w.code !== "MISSING_COST");
+    r.warnings = r.warnings.filter((w) => w.code !== "BELOW_COST" && w.code !== "LOW_MARGIN" && w.code !== "MISSING_COST" && w.code !== "COSTING_EXCEPTION");
   }
   return r;
 }

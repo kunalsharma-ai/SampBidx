@@ -74,6 +74,7 @@ export class VendorDeskController {
   }
   /** Performance scores, for people who may see them. */
   private async scores(u: AuthUser): Promise<Map<string, number | null>> { return seesPartners(u, "VENDOR") ? new Map([...(await this.partners.snapshot(this.tid(u))).VENDOR].map(([id, k]) => [id, k.standing.score])) : new Map(); }
+  scoresFor(u: AuthUser) { return this.scores(u); }
   /** Requests at vendors that belong to bids this person may open. */
   private async inviteScope(u: AuthUser): Promise<Prisma.VendorInviteWhereInput> {
     if (u.level === "super") return { tenantId: this.tid(u), vendorRfq: { archivedAt: null, bidId: { notIn: (await archivedBids(this.prisma, this.tid(u))).bids } } };

@@ -1,19 +1,23 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import Decimal from "decimal.js";
-import { bandLabel, countryByCode, findSegment, fxConvert, htmlTables, parseCsv, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
+import { bandLabel, countryByCode, industryList, matchCard, type BidFacts, findSegment, fxConvert, htmlTables, parseCsv, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
+import { PrismaService } from "../common/prisma.service";
 import { wordTables } from "./word-tables";
 import { RateCardService, type ActiveCard } from "./ratecards.service";
 
-export type RateRow = Partial<Omit<PriceQuery, "country">> & { country: string };
+export type RateRow = Partial<Omit<PriceQuery, "country">> & { country: string; /** What else is known about the bid, for cards that are made for something special */ facts?: Partial<BidFacts> };
+/** A row in the words of a card's conditions. What is not known stays empty, and a card that needs it is not used. */
+export const factsOf = (r: RateRow): BidFacts => ({ industries: [], currency: "", methodology: null, service: r.service ?? null, loi: r.loi ?? null, ir: r.ir ?? null, sample: r.qty ?? null, ...r.facts, country: r.country });
+const allowed = (c: ActiveCard, r: RateRow) => !Object.keys(c.match ?? {}).length || matchCard({ ...c, service: null }, factsOf(r)).fits;
 export interface RateHit { rate: string; currency: string; source: string; estimated: boolean; explanation: string; scope: string; cardRate: string; cardCurrency: string }
 
 type Found = Omit<RateHit, "cardRate" | "cardCurrency"> & { feasibility: [number, number] | null };
 /** Finds the price of each country of a bid on the segment-wise cards, and reads and writes their files. */
 @Injectable()
 export class SegmentRatesService {
-  constructor(private cards: RateCardService, private fx: FxService) {}
+  constructor(private cards: RateCardService, private fx: FxService, private prisma: PrismaService) {}
 
   /**
    * The best rate for one row. Cards of its own service come first; what is sold per complete can also use the general survey card.
@@ -21,7 +25,8 @@ export class SegmentRatesService {
    */
   hit(cards: ActiveCard[], r: RateRow, mode: PricingMode = "hybrid"): Found | null { const x = this.find(cards, r, mode); return x && "rate" in x ? x : null; }
 
-  private find(cards: ActiveCard[], r: RateRow, mode: PricingMode): Found | { missing: string[] } | null {
+  find(all: ActiveCard[], r: RateRow, mode: PricingMode): Found | { missing: string[] } | null {
+    const cards = all.filter((c) => allowed(c, r));
     const own = r.service ? cards.filter((c) => c.service === r.service) : []; let missing: { missing: string[] } | null = null;
     if (own.length) {
       const seg = own.filter((c) => c.segments.length); const found = seg.length ? this.survey(seg, r, mode) : null; if (found) return found;
@@ -49,11 +54,18 @@ export class SegmentRatesService {
     return m ? { rate: m.rate, currency: m.currency, source: m.source, estimated: m.estimated, explanation: m.explanation, scope: m.scope, feasibility: null } : null;
   }
 
+  /** What the client and the bid say about themselves. */
+  async facts(tenantId: string, clientId: string | null, bidId?: string): Promise<Partial<BidFacts>> {
+    const [client, bid] = await Promise.all([clientId ? this.prisma.company.findFirst({ where: { id: clientId, tenantId }, select: { clientCategory: true, industry: true } }) : null, bidId ? this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, select: { industry: true, currency: true, workspaceId: true, rfq: { select: { projectCategory: true } } } }) : null]);
+    const team = bid?.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: bid.workspaceId }, select: { name: true } }) : null;
+    return { industries: industryList(bid?.industry ?? client?.industry), clientCategory: client?.clientCategory ?? null, projectType: bid?.rfq?.projectCategory ?? null, businessUnit: team?.name ?? null, ...(bid ? { currency: bid.currency } : {}) };
+  }
+
   /** Client prices for a bid that is being written, in the bid's currency. */
   async quote(tenantId: string, clientId: string | null, currency: string, rows: RateRow[], bidId?: string) {
     const cards = clientId ? await this.cards.clientCards(tenantId, clientId, bidId) : await this.cards.masterCards(tenantId);
-    const table = await this.fx.table(tenantId);
-    return rows.map((r) => {
+    const [table, known] = await Promise.all([this.fx.table(tenantId), this.facts(tenantId, clientId, bidId)]);
+    return rows.map((x) => { const r = { ...x, facts: { ...known, ...x.facts } };
       const key = r.key ?? r.country;
       // Rate cards are a help, not a condition: without any, people enter the price themselves.
       if (!cards.length) return { key, country: r.country, rate: null, feasibility: null, problem: "by_hand" };

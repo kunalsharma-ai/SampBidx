@@ -24,6 +24,7 @@ import { FilesService } from "../files/files.service";
 import { ownerForNew } from "../performance/credit";
 import { RFQ_FIELDS, RfqService, type RfqInput } from "../ops/rfq.service";
 import { BidPricingService } from "./bid-pricing.service";
+import { basisOf } from "../costing/costing.service";
 
 /** What the client asked for, as entered on the bid form. */
 const REQUEST = RFQ_FIELDS.omit({ title: true, clientId: true, countries: true, industry: true, currency: true, dueAt: true });
@@ -443,9 +444,10 @@ export class BidsController {
       if (l.unitCost !== undefined && l.unitCost !== null && l.unitCost !== "hidden") throw new ForbiddenException("You cannot set purchase costs");
       return { ...l, unitCost: l.id ? prev.get(l.id)?.unitCost ?? null : null };
     });
+    const costing = this.keepCosting(bid.pricingInput as QuoteInput | null, lines);
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
     const ts = tenant.settings as { minMarginPercent?: number; maxDiscountPercent?: number };
-    const input: QuoteInput = { currency: bid.currency, ...b, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
+    const input: QuoteInput = { currency: bid.currency, ...b, lines: withFeasibility(costing.lines, bid.countries), ...costing.marks, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       const status = ["draft", "under_analysis", "procurement_pending"].includes(bid.status) ? "quotation_prepared" : bid.status;
@@ -458,6 +460,15 @@ export class BidsController {
     return this.present(u, result);
   }
 
+  /** Lines that come from the costing of the bid keep the price it gave them. Only their wording can be changed here. */
+  private keepCosting(prev: QuoteInput | null, lines: LineInput[]): { lines: LineInput[]; marks: Pick<QuoteInput, "costing" | "exceptions"> } {
+    const fixed = prev?.costing ? prev.lines.filter((l) => l.fromCosting) : []; if (!prev?.costing || !fixed.length) return { lines, marks: {} };
+    const same = (a: unknown, b: unknown) => Number(a ?? 0) === Number(b ?? 0);
+    const wrong = fixed.find((f) => { const l = lines.find((x) => x.id === f.id); return !l || l.method !== f.method || !same(l.value, f.value) || !same(l.quantity, f.quantity); });
+    if (wrong) throw new ConflictException(`"${wrong.label}" comes from the costing of this bid. Change its price in the costing, then use the new price.`);
+    return { lines: lines.map((l) => { const f = fixed.find((x) => x.id === l.id); return f ? { ...f, label: l.label } : l; }), marks: { costing: prev.costing, exceptions: prev.exceptions ?? [] } };
+  }
+
   /** Applies selected vendor purchase costs to the pricing lines of matching countries (procurement selection). */
   @RequireFeature("bids", "edit")
   @Post(":id/costs")
@@ -466,6 +477,7 @@ export class BidsController {
     const b = parse(z.object({ costs: z.array(z.object({ country: z.string().length(2), unitCost: z.string().regex(/^\d+(\.\d+)?$/), source: z.string().max(200), currency: z.string().length(3) })).min(1).max(200) }), body);
     const bid = await this.load(u, id);
     this.assertEditable(bid);
+    if ((bid.pricingInput as QuoteInput | null)?.costing) throw new ConflictException("This bid is priced through its costing. Choose the vendor quotation there.");
     const wrong = b.costs.find((c) => c.currency !== bid.currency);
     if (wrong) throw new BadRequestException(`The vendor quoted ${wrong.country} in ${wrong.currency} but the bid is in ${bid.currency}. Convert it or ask the vendor to quote in ${bid.currency}.`);
     const prev = (bid.pricingInput as QuoteInput | null) ?? null;
@@ -526,9 +538,11 @@ export class BidsController {
     const bid = await this.load(u, id);
     if (!bid.pricingResult) throw new BadRequestException("Add pricing before submitting for approval");
     if (bid.status !== "quotation_prepared") throw new ConflictException(`A bid in "${bid.status}" cannot be submitted`);
-    const result = bid.pricingResult as unknown as QuoteResult;
+    const result = bid.pricingResult as unknown as QuoteResult; const costing = (bid.pricingInput as QuoteInput | null)?.costing;
+    if (costing && costing.basis !== basisOf(bid)) throw new ConflictException("The countries, the sample or the specifications changed after this price was calculated. Open the costing, check the new price and use it.");
     const settings = await opsSettings(this.prisma, bid.tenantId);
-    if (settings.approval.requireCostSheet && !(await this.prisma.costSheet.findUnique({ where: { bidId: id }, select: { id: true } }))) throw new BadRequestException("Your organisation asks for a cost sheet before a quotation is submitted. Fill in Costing first.");
+    // A costing that was only started is no cost sheet yet.
+    if (settings.approval.requireCostSheet && !costing && !(await this.prisma.costSheet.findFirst({ where: { bidId: id, method: null }, select: { id: true } }))) throw new BadRequestException("Your organisation asks for a cost sheet before a quotation is submitted. Fill in Costing first.");
     const exceptions = result.warnings.some((w) => w.requiresApproval);
     const inBase = toBase(result.grandTotal, bid.currency, await this.fx.table(bid.tenantId));
     const valueBase = inBase === null ? null : Number(inBase);

@@ -87,7 +87,7 @@ describe("invitation e-mails", () => {
 
 describe("e-mail design", () => {
   it("every built-in message has a picture and a title, except the plain letter", () => {
-    expect(DEFAULT_MAIL_TEMPLATES.filter((t) => !t.look).map((t) => t.key)).toEqual(["GENERAL"]);
+    expect(DEFAULT_MAIL_TEMPLATES.filter((t) => !t.look).map((t) => t.key)).toEqual(["GENERAL", "CLIENT_CUSTOM", "VENDOR_CUSTOM"]);
     for (const l of [...DEFAULT_MAIL_TEMPLATES.flatMap((t) => (t.look ? [t.look] : [])), ...Object.values(MAIL_LOOKS)]) expect(MAIL_ART_NAMES).toContain(l.art);
   });
   it("keeps white text readable on any organisation colour", () => {

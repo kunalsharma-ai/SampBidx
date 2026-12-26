@@ -148,6 +148,7 @@ export class CommercialController {
     }), body);
     const bid = await this.bid(u, id);
     if (!OPEN_FOR_COMMERCIAL.includes(bid.status)) throw new ConflictException("Costs are fixed once a quotation is waiting for approval, approved or sent. Return it or create a revision to change them.");
+    if ((bid.pricingInput as { costing?: unknown } | null)?.costing) throw new ConflictException("This bid is costed in its pricing step. Change the costing there, and this sheet follows.");
     const fx = await this.fx.table(bid.tenantId);
     const rates: Record<string, string> = {};
     for (const c of new Set(b.items.map((i) => i.currency))) if (c !== bid.currency) { const r = b.rates[c] ?? this.rate(c, bid.currency, fx); if (r) rates[c] = r; }

@@ -552,7 +552,7 @@ model Company {
   standings     PartnerStanding[]
   partnerEvents PartnerEvent[]
   evaluations   VendorEvaluation[]
-  logo        CompanyLogo?
+  logo          CompanyLogo?
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -875,14 +875,15 @@ model Bid {
   /// Only for very old bids without a request record; otherwise the owner is on the Rfq
   relationshipOwnerId String?
 
-  countries   BidCountry[]
-  history     BidStatusHistory[]
-  costSheet   CostSheet?
-  versions    QuoteVersion[]
-  submissions BidSubmission[]
-  approvals   Approval[]
-  recipients  BidRecipient[]
-  costings    CostingWork[]
+  countries       BidCountry[]
+  history         BidStatusHistory[]
+  costSheet       CostSheet?
+  costingVersions CostingVersion[]
+  versions        QuoteVersion[]
+  submissions     BidSubmission[]
+  approvals       Approval[]
+  recipients      BidRecipient[]
+  costings        CostingWork[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])
@@ -2015,6 +2016,9 @@ model VendorInvite {
   assignedToId   String?
   /// This vendor's own deadline. Null: the deadline of the request. It has nothing to do with the client's TAT.
   dueAt          DateTime?
+  /// The last request or question that was e-mailed (EmailLog)
+  mailId         String?
+  cancelledAt    DateTime?
 
   @@unique([vendorRfqId, vendorId])
   @@index([tenantId, vendorId])
@@ -2043,6 +2047,15 @@ model VendorQuote {
   taxes             Decimal?     @db.Decimal(18, 2)
   sampleAvailable   Int?
   feasibilityNote   String?
+  /// The vendor's own number of the quotation
+  reference         String?
+  /// Service by service: [{id, service, description, country, quantity, unitRate}]
+  items             Json         @default("[]")
+  taxPercent        Decimal?     @db.Decimal(6, 3)
+  taxIncluded       Boolean      @default(false)
+  deliveryTimeline  String?
+  /// How a quotation entered by staff came in: EMAIL, PHONE, WHATSAPP, PORTAL or OTHER
+  channel           String?
 
   @@unique([inviteId, version])
 }
@@ -2063,6 +2076,9 @@ model NegotiationEntry {
   byUserId        String?
   byVendor        Boolean  @default(false)
   createdAt       DateTime @default(now())
+  attachmentIds   String[] @default([])
+  /// Message-ID of the vendor's e-mail this answer belongs to
+  messageId       String?
 
   @@index([tenantId, inviteId])
   @@index([tenantId, bidId])
@@ -2162,6 +2178,16 @@ model RateCard {
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
   assignments   RateCardAssignment[]
+  /// SELLING (what clients pay) or COST (own cost, profit is added on the bid)
+  basis         String               @default("SELLING")
+  /// What the card is meant for (CardMatch). Empty: everything.
+  match         Json                 @default("{}")
+  /// Charges and discounts on top of the rates (CardRule)
+  rules         Json                 @default("[]")
+  /// Decides between cards that fit equally well. The higher one wins.
+  priority      Int                  @default(0)
+  /// Switched off cards stay in the list and in history but price nothing new
+  active        Boolean              @default(true)
 
   @@index([tenantId, kind])
 }
@@ -3379,6 +3405,30 @@ model RfqVendor {
   @@index([tenantId, country])
 }
 
+/// A costing as it was used for the price of a bid. Never changed: a later calculation is a new version.
+model CostingVersion {
+  id          String   @id @default(uuid())
+  tenantId    String
+  bidId       String
+  bid         Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  number      Int
+  method      String
+  /// What was decided (CostPlan) and the whole calculation with every rate, card version and quotation (CostCalc)
+  plan        Json
+  calc        Json
+  currency    String
+  costBase    Decimal? @db.Decimal(18, 4)
+  price       Decimal  @db.Decimal(18, 4)
+  /// Fingerprint of the countries and specifications it was made for
+  basis       String
+  reason      String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([bidId, number])
+  @@index([tenantId, createdAt])
+}
+
 model CostSheet {
   id                 String   @id @default(uuid())
   tenantId           String
@@ -3395,6 +3445,10 @@ model CostSheet {
   updatedById        String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+  /// MANUAL (rate card) or VENDOR: how this bid is priced. Null: prices are entered on the bid itself.
+  method             String?
+  /// What was decided for each way: { MANUAL: CostPlan, VENDOR: CostPlan } (packages/core bidCosting)
+  plans              Json     @default("{}")
 }
 
 /// Quotation as it stood when it was sent for approval, approved, submitted or revised.
