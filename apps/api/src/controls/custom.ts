@@ -64,6 +64,8 @@ export class ControlInterceptor implements NestInterceptor {
 
 /** Names of hidden values in the answers of the same part of the API: a client's tax number in "/companies" and "/companies/:id". */
 function hiddenPaths(view: ControlView, operation: string, saves: (id: string) => string[]): string[] {
+  // A list of parts of the program: "name" and "state" there are not the ones of the company profile
+  if (operation === "GET /company/features") return [];
   const part = (op: string) => op.split(" ")[1].split("/")[1], out = new Set<string>();
   for (const [id, e] of Object.entries(view.fields)) if (e.state === "off") for (const s of saves(id)) { const [m, p, k] = s.split(" "); if (part(`${m} ${p}`) === part(operation) && !k.includes(".")) out.add(k); }
   return [...out];

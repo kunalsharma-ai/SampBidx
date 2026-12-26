@@ -96,7 +96,7 @@ export function Tags({ list }: { list: string[] }) { return <span className="fle
 export function Explain({ app }: { app: AppKey }) {
   const a = ABOUT[app];
   return (
-    <dl className="grid gap-4 text-sm sm:grid-cols-3">
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-4 text-sm">
       <div><dt className="mb-1 font-bold">What it does</dt><dd className="hyphens-auto muted">{a.purpose}</dd></div>
       <div><dt className="mb-1 font-bold">Which data</dt><dd className="hyphens-auto muted">{a.what}</dd></div>
       <div><dt className="mb-1 font-bold">How it works</dt><dd className="hyphens-auto muted">{a.how}</dd></div>

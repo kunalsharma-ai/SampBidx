@@ -15,7 +15,7 @@ export function FormSection({ title, text, icon: Icon, tone = "company", cols = 
   return (
     <section role="group" aria-labelledby={id} style={{ "--pick": SECTION_TONES[tone], "--sec": SECTION_TONES[tone] } as React.CSSProperties} className={cx("form-sec", className)}>
       <div className="form-sec-head flex items-center gap-3 px-4 py-3 sm:px-5">{fold ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-3">{head}<ChevronDown aria-hidden className={cx("size-5 shrink-0 muted transition-transform duration-200", open && "rotate-180")} /></button> : head}{aside}</div>
-      <AnimatePresence initial={false}>{shown && <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden"><div className={cx("grid items-start gap-x-4 gap-y-4 p-4 sm:p-5", { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[cols])}>{children}</div></motion.div>}</AnimatePresence>
+      <AnimatePresence initial={false}>{shown && <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden"><div className={cx("form-sec-body grid items-start gap-x-4 gap-y-4 p-4 sm:p-5", { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[cols])}>{children}</div></motion.div>}</AnimatePresence>
     </section>
   );
 }

@@ -516,3 +516,6 @@ a.side-entry:hover .side-dot { transform: scale(1.1); color: var(--head-ink); ba
 .ctl-inside { border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 .ctl-inside > li + li { border-top: 1px solid var(--border); }
 .ctl-panel { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 40; width: min(560px, 100vw); overflow-y: auto; background: var(--surface-solid); border-inline-start: 1px solid var(--border); box-shadow: 0 0 60px -10px rgb(0 0 0 / 0.5); }
+
+/* The Console switched every field of this part off */
+.form-sec:has(.form-sec-body:empty) { display: none; }
