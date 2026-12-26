@@ -65,7 +65,7 @@ export function Columns({ data, color = "var(--v1)", height = 200, onPick, unit 
 export function Lines({ labels, series, height = 200, unit = "", max: top, onPick, fmt }: { labels: string[]; series: { name: string; color: string; values: (number | null)[] }[]; height?: number; unit?: string; max?: number; onPick?: (i: number) => void; /** How amounts are written, for example as money */ fmt?: (v: number) => string }) {
   const [ref, w] = useWidth(); const id = useId(); const [on, setOn] = useState<number | null>(null); const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null); const max = top ?? nice(Math.max(...all, 0)); const L = fmt ? Math.max(34, fmt(max).length * 6.6 + 10) : unit ? 42 : 34, R = 12, B = 22, T = 10, h = height - B - T;
   if (!all.length || (!top && !all.some(Boolean))) return <NoData />;
-  const x = (i: number) => L + ((w - L - R) * i) / Math.max(1, labels.length - 1), y = (v: number) => T + h - (v / max) * h; const every = Math.max(1, Math.ceil(48 / Math.max(1, (w - L - R) / labels.length)));
+  const x = (i: number) => L + ((w - L - R) * i) / Math.max(1, labels.length - 1), y = (v: number) => T + h - (v / max) * h; const every = Math.max(1, Math.ceil(60 / Math.max(1, (w - L - R) / labels.length)));
   // Months without data interrupt the line instead of pretending a value.
   const path = (v: (number | null)[]) => v.map((p, i) => (p === null ? "" : `${i && v[i - 1] !== null ? "L" : "M"}${x(i)},${y(p)}`)).join(" ");
   return (

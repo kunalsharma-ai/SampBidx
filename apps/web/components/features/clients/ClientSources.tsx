@@ -21,7 +21,7 @@ export function ClientSources() {
   const s = o.sampforce, on = s?.status === "CONNECTED", [label, tone] = sampforceState(s?.status ?? "");
   return (
     <div>
-      <PageHeader title="Client sources" subtitle="Choose how clients reach your list. Every way ends in the same place, and nobody is added twice." actions={<Link href={`${APP}/clients`}><Button variant="ghost" icon={<ArrowLeft className="size-4 rtl:rotate-180" />}>Back to clients</Button></Link>} />
+      <PageHeader title="Client sources" subtitle="Choose how clients reach your list. Every way ends in the same place, and nobody is added twice." actions={<Link href={`${APP}/dashboards/clients?tab=clients`}><Button variant="ghost" icon={<ArrowLeft className="size-4 rtl:rotate-180" />}>Back to clients</Button></Link>} />
       <Stagger className="grid gap-5 xl:grid-cols-2">
         {s && <Panel k="SAMPFORCE" Icon={Cloud} title="SampForce" text="Clients your sales team wins in SampForce arrive here, with contacts and later changes." state={<Badge tone={tone}>{on && <CheckCircle2 className="size-3.5" />}{label}</Badge>} n={o.bySource.SAMPFORCE}>
           {on ? <>

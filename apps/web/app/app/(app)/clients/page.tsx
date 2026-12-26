@@ -1,12 +1,8 @@
-"use client";
-import { Suspense, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ClientsHub } from "@/components/features/clients/ClientsHub";
+import { redirect } from "next/navigation";
 
-/** Vendors have their own section; old links with ?kind=vendors lead there. */
-function Page() {
-  const q = useSearchParams(); const router = useRouter(); const vendors = q.get("kind") === "vendors"; const open = q.get("open");
-  useEffect(() => { if (vendors) router.replace(`/app/vendors${open ? `?open=${encodeURIComponent(open)}` : ""}`); }, [vendors, open, router]);
-  return vendors ? null : <ClientsHub />;
+/** The client list lives in the Client Dashboard. Old links and bookmarks still arrive, with their filters. ?open=<id> opens one client. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const q = new URLSearchParams(Object.entries(await searchParams).filter((x): x is [string, string] => typeof x[1] === "string"));
+  const open = q.get("open"); if (q.get("kind") === "vendors") redirect(`/app/vendors${open ? `?open=${encodeURIComponent(open)}` : ""}`);
+  if (open) redirect(`/app/clients/${encodeURIComponent(open)}`); q.set("tab", "clients"); redirect(`/app/dashboards/clients?${q}`);
 }
-export default function P() { return <Suspense><Page /></Suspense>; }
