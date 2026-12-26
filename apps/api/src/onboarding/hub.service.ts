@@ -312,7 +312,9 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     const up = await this.prisma.onboardingDelivery.update({ where: { id: d.id }, data: { ...data, ...(data.state === "FAILED" ? {} : { payloadEnc: null, nextAttemptAt: null }) }, omit: { payloadEnc: true } });
     if (d.integrationId) {
       const good = ["STORED", "UPDATED", "DUPLICATE"].includes(up.state), bad = ["FAILED", "REJECTED"].includes(up.state);
-      if (good || bad) await this.prisma.onboardingIntegration.update({ where: { id: d.integrationId }, data: good ? { lastSuccessAt: new Date(), receivedCount: { increment: 1 } } : { lastFailureAt: new Date(), lastError: up.error, failedCount: { increment: 1 } } });
+      // Anybody can send something to a form address, so a refusal there does not mean that the connection has a problem
+      if (up.via === "browser" && up.state === "REJECTED") await this.prisma.onboardingIntegration.update({ where: { id: d.integrationId }, data: { lastError: up.error, failedCount: { increment: 1 } } });
+      else if (good || bad) await this.prisma.onboardingIntegration.update({ where: { id: d.integrationId }, data: good ? { lastSuccessAt: new Date(), receivedCount: { increment: 1 } } : { lastFailureAt: new Date(), lastError: up.error, failedCount: { increment: 1 } } });
     }
     return up;
   }

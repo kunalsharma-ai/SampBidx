@@ -186,7 +186,7 @@ export class IntegrationsController {
   async sync(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.provider(u, "sampforce", "edit");
     const b = parse(z.object({ what: z.array(z.enum(["rfqs", "clients", "profiles"])).min(1).default(["clients", "profiles", "rfqs"]) }), body ?? {});
-    const r = await this.svc.sampforcePull(u.tenantId as string, u.id, b.what).catch((e) => { throw new BadRequestException((e as Error).message); });
+    const r = await this.svc.sampforcePull(u.tenantId as string, u.id, b.what).catch((e) => { throw e instanceof HttpException ? e : new BadRequestException((e as Error).message); });
     await this.audit.log(u, "integration.sync", { entityType: "Integration", entityId: "sampforce", details: { ...r, what: b.what } });
     return r;
   }

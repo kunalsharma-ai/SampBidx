@@ -294,7 +294,7 @@ describe("Integrations", () => {
     await sup.put("/integrations/samptrek").send({ baseUrl: mockUrl, authType: "BEARER", credentials: { token: "trek-tok" }, options: { autoPushWonBids: true } });
     expect((await sup.post("/integrations/samptrek/test")).body.status).toBe("CONNECTED");
     const client = await prisma.company.findFirstOrThrow({ where: { tenantId } });
-    const bid = await prisma.bid.create({ data: { tenantId, ref: "BID-T-1", clientId: client.id, title: "Won study", category: "quantitative", currency: "USD", ownerId: ids["max@t1.example"], workspaceId: ids.mgrWs, status: "negotiation" } });
+    const bid = await prisma.bid.create({ data: { tenantId, ref: "BID-T-1", clientId: client.id, title: "Won study", category: "quantitative", currency: "USD", ownerId: ids["max@t1.example"], workspaceId: ids.mgrWs, status: "negotiation", approvedAt: new Date() } });
     const w = await mgr.post(`/bids/${bid.id}/status`).send({ to: "won", awardedValue: "12000" });
     expect(w.status).toBe(201);
     const t = await prisma.projectTracking.findFirst({ where: { bidId: bid.id } });

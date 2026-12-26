@@ -389,14 +389,14 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       quotation_url: `${base}/bids/${bid.id}`,
     };
     try {
-      const r = (await this.call(c, "createProject", { body, idempotencyKey, action: "push_won_bid", entity: { type: "Bid", id: bidId } })) as { id?: string; project_id?: string } | null;
-      const externalId = str(r?.project_id ?? r?.id);
+      const r = (await this.call(c, "createProject", { body, idempotencyKey, action: "push_won_bid", entity: { type: "Bid", id: bidId } })) as { id?: string; project_id?: string; project_code?: string; project_url?: string } | null;
+      const externalId = str(r?.project_id ?? r?.id), link = str(r?.project_url);
       if (!externalId) throw new IntegrationError("SampTrek accepted the bid without naming a project ID", false);
       return await this.prisma.$transaction(async (tx) => {
         // The sync may have read this project a moment earlier, without knowing its bid. Both are one project: keep one row.
         if (externalId) await tx.projectTracking.deleteMany({ where: { tenantId, externalKey: externalId, bidId: null, id: { not: tracking.id } } });
         const taken = externalId ? await tx.projectTracking.findFirst({ where: { tenantId, externalKey: externalId, id: { not: tracking.id } }, select: { id: true } }) : null;
-        return tx.projectTracking.update({ where: { id: tracking.id }, data: { externalKey: taken ? null : externalId, pushStatus: "PUSHED", pushingSince: null, pushNextAt: null, pushError: null, pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId } });
+        return tx.projectTracking.update({ where: { id: tracking.id }, data: { externalKey: taken ? null : externalId, pushStatus: "PUSHED", pushingSince: null, pushNextAt: null, pushError: null, pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId, externalRef: str(r?.project_code)?.slice(0, 100) ?? undefined, externalUrl: link && /^https:\/\//i.test(link) ? link.slice(0, 1000) : undefined } });
       });
     } catch (e) {
       const again = e instanceof IntegrationError ? e.retryable : true;
