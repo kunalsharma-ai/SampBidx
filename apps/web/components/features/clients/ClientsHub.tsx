@@ -17,7 +17,8 @@ import type { Q, SetQ } from "../desk/kit";
 import { ExportButton } from "../partners/ExportDialog";
 import { FilterChips, FilterFields, filterQuery, useChoices } from "../partners/filters";
 import { ClassBadge, shortMoney } from "../partners/look";
-import { Avatar, RELATIONS, SOURCE_LOOK, SourceBadge, relationLabel, tint, toneOf } from "./bits";
+import { AppMark } from "@/components/brand/AppBrand";
+import { Avatar, RELATIONS, SOURCE_LOOK, SourceBadge, SourceIcon, relationLabel, tint, toneOf } from "./bits";
 import { ArchivedList, BulkRemove, mayRemove } from "../records";
 
 type Row = { id: string; code: string; type: string; name: string; website: string | null; logoUrl: string | null; industry: string | null; country: string | null; city: string | null; currency: string; sources: string[]; createdAt: string; archivedAt: string | null; sampforceArchived: boolean; contacts: number; bids: number; contact: { name: string; email: string | null; designation: string | null } | null; facts: { requests: number | null; won: number | null; awardedValue: number | null; lastAt: string | null } | null; owner: { id: string; name: string } | null };
@@ -84,7 +85,7 @@ export function ClientsHub() {
         {!!factsKey && !archived && <div className="mt-3"><FilterChips side="clients" q={facts} set={setFact} c={ch} /></div>}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <Chip on={!source && !missing && !archived} onClick={() => { setSource(""); setMissing(false); setArchived(false); }}>All<Count n={o?.total} /></Chip>
-          {CLIENT_SOURCES.filter((s) => o?.bySource[s.key] || source === s.key).map((s) => { const l = SOURCE_LOOK[s.key]; return <Chip key={s.key} tone={l.tone} on={source === s.key} onClick={() => { setArchived(false); setSource(source === s.key ? "" : s.key); }}><l.Icon className="size-3.5" /><span>{s.label}</span><Count n={o?.bySource[s.key]} /></Chip>; })}
+          {CLIENT_SOURCES.filter((s) => o?.bySource[s.key] || source === s.key).map((s) => { const l = SOURCE_LOOK[s.key]; return <Chip key={s.key} tone={l.tone} on={source === s.key} onClick={() => { setArchived(false); setSource(source === s.key ? "" : s.key); }}><SourceIcon source={s.key} /><span>{s.label}</span><Count n={o?.bySource[s.key]} /></Chip>; })}
           {(!!o?.noContact || missing) && <Chip tone="#d97706" on={missing} onClick={() => setMissing(!missing)}><UserX className="size-3.5" /><span>No contact yet</span><Count n={o?.noContact} /></Chip>}
           {(!!o?.archived || archived || mayDrop) && <Chip tone="#64748b" on={archived} onClick={() => setArchived(!archived)}><Archive className="size-3.5" /><span>Archived</span><Count n={o?.archived} /></Chip>}
           {filtered && <button type="button" onClick={clear} className="ms-auto text-xs font-semibold text-(--accent) hover:underline">Clear filters</button>}
@@ -134,7 +135,7 @@ function Way({ k, Icon, n, on, pick, state, text, action }: { k: ClientSource; I
   return (
     <Item className="h-full"><motion.div whileHover={{ y: -3 }} style={tint(SOURCE_LOOK[k].tone)} className={cx("card relative flex h-full min-h-44 flex-col overflow-hidden p-5", on && "border-(--pick)! ring-2 ring-(--pick)")}>
       <span aria-hidden className="absolute -end-6 -top-8 size-28 rounded-full bg-(--pick) opacity-10" />
-      <div className="relative flex items-start justify-between gap-2"><span className="pick-solid grid size-11 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>{state}</div>
+      <div className="relative flex items-start justify-between gap-2">{k === "SAMPFORCE" ? <AppMark app="sampforce" size={52} tile /> : <span className="pick-solid grid size-11 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>}{state}</div>
       <button type="button" aria-pressed={on} onClick={() => pick(k)} className="relative mt-3 flex items-baseline gap-2 text-start"><AnimatedNumber value={n} className="text-2xl font-extrabold" /><b className="text-sm">{clientSourceLabel(k)}</b></button>
       <p className="relative mb-3 mt-0.5 text-xs leading-relaxed muted">{text}</p><div className="relative mt-auto">{action}</div>
     </motion.div></Item>

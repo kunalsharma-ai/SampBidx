@@ -1,4 +1,5 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
 import { Who } from "@/components/ui/Avatar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -125,7 +126,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       <PageHeader title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} />{r && r.priority !== "NORMAL" && <PriorityBadge p={r.priority} />}<ClassBadge side="clients" id={bid.client.id} size="sm" quiet /></span>}
         subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>
-          {chatOn && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
+          {chatOn && <Button variant="ghost" icon={<AppMark app="sampconnect" size={20} />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
           <SampConnectButton type="bid" id={id} />
           {w?.rights.claim && running && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${rfq}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
           {w?.rights.assign && running && r?.assigneeId && r.assigneeId !== me?.id && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${rfq}`), "Reminder sent")}>Remind</Button>}

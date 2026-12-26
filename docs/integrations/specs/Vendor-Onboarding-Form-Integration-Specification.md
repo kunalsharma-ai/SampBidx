@@ -1,3 +1,5 @@
+<img src="img/logo-sampbidx.png" alt="SampBidx" height="56">
+
 # Vendor Onboarding Form and SampBidx: Integration Specification
 
 Version 1.0 · 26 December 2026

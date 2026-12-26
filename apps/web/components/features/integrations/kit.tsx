@@ -1,12 +1,14 @@
 "use client";
 import "./hub.css";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Braces, Building2, FileInput, FileSpreadsheet, Loader2, Store } from "lucide-react";
 import { CONNECTION_STATES, isLive, type ConnectionState } from "@sampbidx/core";
+import { AppMark, AppWordmark, glowOf } from "@/components/brand/AppBrand";
 import { Badge } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
+import { SAMP_APPS, sampApp, type SampApp } from "@/lib/apps";
 import { cx } from "@/lib/format";
 
 export const HUB = "/app/integrations";
@@ -29,13 +31,13 @@ export const ABOUT: Record<AppKey, { path: string; purpose: string; what: string
 };
 export const hrefOf = (k: AppKey) => `${HUB}/${ABOUT[k].path}`;
 
-export function AppLogo({ app, size = 48, tone, className }: { app: AppKey | "sampbidx" | "import"; size?: number; tone?: string; className?: string }) {
-  const inner = Math.round(size * 0.72), Icon = { client_form: Building2, vendor_form: Store, api: Braces, import: FileSpreadsheet }[app as string] ?? FileInput;
+export function AppLogo({ app, size = 48, tone, still, className }: { app: AppKey | "sampbidx" | "import"; size?: number; tone?: string; /** For long lists */ still?: boolean; className?: string }) {
+  const own = sampApp(app), dot = tone && <span className={cx("ih-dot", tone)} />, Icon = { client_form: Building2, vendor_form: Store, api: Braces, import: FileSpreadsheet }[app as string] ?? FileInput;
+  if (own) return <AppMark app={own} size={size} tile still={still} className={className}>{dot}</AppMark>;
   return (
     <span className={cx("ih-logo", className)} style={{ width: size, height: size, borderRadius: size * 0.28 }}>
-      {/* The applications' own artwork, unchanged */}
-      {/^samp/.test(app) ? <img src={`/apps/${app}.svg`} width={inner} height={inner} alt="" /> : <Icon style={{ width: size * 0.46, height: size * 0.46 }} aria-hidden />}
-      {tone && <span className={cx("ih-dot", tone)} />}
+      <Icon style={{ width: size * 0.46, height: size * 0.46 }} aria-hidden />
+      {dot}
     </span>
   );
 }
@@ -56,7 +58,7 @@ export function FlowBoard({ cards }: { cards: Card[] }) {
   };
   const node = (c: Card) => (
     <Link key={c.key} href={hrefOf(c.key)} className="ih-node" title={c.name}>
-      <AppLogo app={c.key} size={52} tone={toneOf(c.state)} />
+      <AppLogo app={c.key} size={56} tone={toneOf(c.state)} />
       <span className="ih-name"><b className="block text-[0.7rem] leading-tight sm:text-xs">{c.name}</b><span className="hidden text-[0.68rem] leading-tight muted sm:block">{CONNECTION_STATES[c.state].label}</span></span>
     </Link>
   );
@@ -65,11 +67,22 @@ export function FlowBoard({ cards }: { cards: Card[] }) {
       <div className="relative pb-9"><svg className="ih-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{left.map((c, i) => line(c, i, left.length, "l"))}{right.map((c, i) => line(c, i, right.length, "r"))}</svg>
       <div className="relative grid min-h-[20rem] grid-cols-[32%_36%_32%] sm:min-h-[23rem]">
         <div className="grid items-center justify-items-center" style={{ gridTemplateRows: `repeat(${Math.max(1, left.length)}, minmax(0, 1fr))` }}>{left.map(node)}</div>
-        <div className="grid place-items-center"><div className="ih-node"><AppLogo app="sampbidx" size={84} className="ih-core" /><b className="ih-name text-sm">SampBidx</b></div></div>
+        <div className="grid place-items-center"><div className="ih-node"><AppLogo app="sampbidx" size={92} className="ih-core" /><b className="ih-name text-sm">SampBidx</b></div></div>
         <div className="grid items-center justify-items-center" style={{ gridTemplateRows: `repeat(${Math.max(1, right.length)}, minmax(0, 1fr))` }}>{right.map(node)}</div>
       </div></div>
       <div className="relative flex flex-wrap justify-center gap-x-5 gap-y-1 border-t px-4 py-2.5 text-xs muted"><span className="flex items-center gap-1.5"><i className="h-1 w-5 rounded-full bg-(--ok)" /><span>Data arriving</span></span><span className="flex items-center gap-1.5"><i className="h-1 w-5 rounded-full bg-(--accent)" /><span>Data going out</span></span><span className="flex items-center gap-1.5"><i className="w-5 border-t-2 border-dotted" /><span>Not connected</span></span></div>
     </div>
+  );
+}
+
+/** All applications of the family. One that can be connected but was not given to this organisation is left out, like everywhere else. */
+export function AppFamily({ cards }: { cards: Card[] }) {
+  const open = (a: SampApp) => cards.find((c) => c.key === a), shown = SAMP_APPS.filter((a) => !(a in ABOUT) || open(a));
+  return (
+    <section className="card p-5">
+      <Head title="The Sampledge applications" text="One family, made to work together. The ones you can connect to SampBidx open with a click." />
+      <div className="app-family mt-4">{shown.map((a, i) => { const c = open(a), style = { ...glowOf(a), "--wait": `${i * 0.45}s` } as CSSProperties, logo = <AppWordmark app={a} height={58} />; return c ? <Link key={a} href={hrefOf(c.key)} className="app-plate" style={style} data-family={a}>{logo}</Link> : <div key={a} className="app-plate" style={style} data-family={a}>{logo}</div>; })}</div>
+    </section>
   );
 }
 
