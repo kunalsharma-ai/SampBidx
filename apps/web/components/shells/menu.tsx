@@ -82,6 +82,7 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.clients", icon: Building2, badge: "clients", pages: [
       { path: "/clients", label: "menu.clients", feature: "clients" },
+      { path: "/clients/sources", label: "menu.clientSources", feature: "clients" },
       { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
       { path: "/contracts", label: "menu.contracts", feature: "contracts" },
     ] },

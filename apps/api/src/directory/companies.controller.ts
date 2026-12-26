@@ -6,6 +6,7 @@ import { can, type AuthUser } from "../common/context";
 import { parse, parseChanges, z } from "../common/zod";
 import { logoBody, storeLogo } from "../documents/logo";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
+import { sampforceView } from "./client-intake.service";
 
 @Controller("companies")
 export class CompaniesController {
@@ -38,7 +39,7 @@ export class CompaniesController {
       orderBy: { name: "asc" },
       take: 500,
     });
-    return rows.map((c) => ({ id: c.id, code: c.code, type: c.type, name: c.name, website: c.website, logoUrl: c.logoUrl, industry: c.industry, country: c.country, currency: c.currency, clientGroup: c.clientGroup, countriesCovered: c.countriesCovered, qualityScore: c.qualityScore, contactCount: c._count.contacts, bidCount: c._count.bids, archivedAt: c.archivedAt }));
+    return rows.map((c) => ({ id: c.id, code: c.code, type: c.type, name: c.name, website: c.website, logoUrl: c.logoUrl, sources: c.sources, industry: c.industry, country: c.country, currency: c.currency, clientGroup: c.clientGroup, countriesCovered: c.countriesCovered, qualityScore: c.qualityScore, contactCount: c._count.contacts, bidCount: c._count.bids, archivedAt: c.archivedAt }));
   }
 
   @Get(":id")
@@ -50,14 +51,15 @@ export class CompaniesController {
     if (!c) throw new NotFoundException("Not found");
     this.assertAccess(u, c.type, "view");
     const history = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, entityType: "company", entityId: id }, orderBy: { at: "desc" }, take: 50 });
-    return { ...c, bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
+    const { sensitiveEnc: _secret, sourceData, ...open } = c;
+    return { ...open, fromSampforce: sampforceView(open, sourceData), bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
   }
 
   @Post("check-duplicates")
   async checkDuplicates(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ name: z.string().max(200), website: z.string().max(300).optional().nullable(), excludeId: z.string().optional() }), body);
+    const b = parse(z.object({ name: z.string().max(200), website: z.string().max(300).optional().nullable(), taxId: z.string().max(80).optional().nullable(), registrationNo: z.string().max(80).optional().nullable(), excludeId: z.string().optional() }), body);
     this.allowedTypes(u);
-    return this.companies.findDuplicates(u.tenantId as string, b.name, b.website, b.excludeId);
+    return this.companies.findDuplicates(u.tenantId as string, b.name, b.website, b.excludeId, b);
   }
 
   @Post()

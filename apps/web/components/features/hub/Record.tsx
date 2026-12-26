@@ -58,7 +58,7 @@ export function RecordPage(p: Props) {
             {r.can.add && <Button icon={<Building2 className="size-4" />} onClick={() => setDialog("add")}>{p.side === "clients" ? "Add to Clients" : "Add to Vendors"}</Button>}
           </div>
         </div>
-        {r.company && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>{p.side === "clients" ? "In your clients list as" : "In your vendors list as"}</span> <Link className="font-bold underline" href={`${p.base}/clients?open=${r.company.id}`} data-no-translate>{r.company.code} {r.company.name}</Link></p>}
+        {r.company && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>{p.side === "clients" ? "In your clients list as" : "In your vendors list as"}</span> <Link className="font-bold underline" href={`${p.base}/${p.side}?open=${r.company.id}`} data-no-translate>{r.company.code} {r.company.name}</Link></p>}
         {r.mergedInto && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>This record was merged into</span> <RecordLink p={p} r={r.mergedInto} className="font-bold underline" />. <span>It stays here for reference.</span></p>}
         {r.mergedFrom.length > 0 && <p className="mt-3 text-sm muted"><span>Merged into this record:</span> {r.mergedFrom.map((m) => <span key={m.id} className="me-2"><RecordLink p={p} r={m} className="underline" /></span>)}</p>}
       </div>
@@ -261,7 +261,7 @@ function AddDialog({ p, run, busy, onClose }: Ctx & { onClose: () => void }) {
   const { mutate } = useSWRConfig();
   const add = () => run("add", async () => { setDone(await post(`${url(p)}/add`, { addContact: contact, ...(match ? { companyId: match.id } : {}) })); void mutate((k) => typeof k === "string" && k.startsWith("/companies")); });
   return (
-    <Modal open onClose={onClose} title={`Add to ${list}`} footer={done ? <><Button variant="soft" onClick={onClose}>Close</Button><Link href={`${p.base}/clients?open=${done.companyId}`}><Button>Open the company</Button></Link></> : <><Button variant="soft" onClick={onClose}>Cancel</Button><Button disabled={!d?.ready} loading={busy === "add"} onClick={add}>{match ? "Link and finish" : `Add to ${list}`}</Button></>}>
+    <Modal open onClose={onClose} title={`Add to ${list}`} footer={done ? <><Button variant="soft" onClick={onClose}>Close</Button><Link href={`${p.base}/${p.side}?open=${done.companyId}`}><Button>Open the company</Button></Link></> : <><Button variant="soft" onClick={onClose}>Cancel</Button><Button disabled={!d?.ready} loading={busy === "add"} onClick={add}>{match ? "Link and finish" : `Add to ${list}`}</Button></>}>
       {error && <p className="text-sm text-(--bad)">{errorText(error)}</p>}
       {!d && !error && <Skeleton className="h-40" />}
       {done && <p className="text-sm"><span>{done.linked ? "Linked to the existing company" : "Created"}</span> <b data-no-translate>{done.code} {done.name}</b>.</p>}

@@ -82,6 +82,9 @@ import { HubController } from "./onboarding/hub.controller";
 import { HubConnectionsController } from "./onboarding/connections.controller";
 import { HooksService, OnboardingHooksController } from "./onboarding/hooks.controller";
 import { CompaniesService } from "./directory/companies.service";
+import { ClientIntakeService } from "./directory/client-intake.service";
+import { ClientImportService } from "./directory/client-import.service";
+import { ClientsController } from "./directory/clients.controller";
 import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
 import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
@@ -101,7 +104,7 @@ import { ProjectSyncService } from "./dashboards/project-sync.service";
 @Module({
   controllers: [
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
@@ -112,7 +115,7 @@ import { ProjectSyncService } from "./dashboards/project-sync.service";
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientImportService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,

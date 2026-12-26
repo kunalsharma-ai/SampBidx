@@ -43,3 +43,4 @@ export * from "./vendorDesk";
 export * from "./projectDesk";
 export * from "./bi";
 export * from "./biDraw";
+export * from "./clients";

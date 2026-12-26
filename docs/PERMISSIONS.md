@@ -65,3 +65,7 @@ Members see only submissions assigned to them. **Onboarding forms and connection
 ## Dashboards and TAT
 
 See the table in [DASHBOARDS.md](DASHBOARDS.md#rights). Members start with View on the three dashboards and the TAT, without export and import. A Super Admin changes this per role or per person.
+
+## Clients
+
+View on Clients opens the list and the sources. Edit is needed to add, change, import, archive or link a client. Approving a client form also needs Full on Client Onboarding.

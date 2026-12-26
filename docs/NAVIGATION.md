@@ -27,7 +27,7 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | | Bid assignment | Workload, Team |
 | | Costing & quotation | Approvals, Rate cards, Templates, Terms |
 | | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
-| | Clients | Clients, Client onboarding, Contracts |
+| | Clients | Clients (with new client and import), Client sources, Client onboarding, Contracts |
 | Vendor Management | Vendor directory | `/app/vendors` |
 | | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
 | | Vendor RFQs | Requests `/app/vendors/requests`, Orders `/app/vendors/orders` |
@@ -76,4 +76,4 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | Currency, Bidding rules, Branding, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/branding`, `/app/system/storage` | Administration > System configuration |
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
 
-Addresses that only forward: `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.
+Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.

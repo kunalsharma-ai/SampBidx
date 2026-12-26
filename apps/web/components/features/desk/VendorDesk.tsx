@@ -59,7 +59,7 @@ export function VendorPages({ base, view }: { base: string; view: VendorView }) 
   const { me, dash, vendors, proc, edit, sends, bulk } = useRights(); const [form, setForm] = useState(false); const [importing, setImporting] = useState(false); const [send, setSend] = useState<string[] | null>(null); const [stamp, setStamp] = useState(0); const again = () => setStamp((n) => n + 1);
   if (!me) return <Skeleton className="h-96" />;
   // The shared directory needs less than the desk: people without the Vendor Dashboard keep it.
-  if (view === "directory" && !vendors) return <CompaniesPanel base={base} only="vendors" />;
+  if (view === "directory" && !vendors) return <CompaniesPanel base={base} />;
   const [title, subtitle] = VIEWS[view]; const may = view === "requests" || view === "orders" ? proc : view === "compare" ? dash && proc && canUse(me, "view_costs") : view === "rates" ? canUse(me, "vendor_rate_history") : view === "performance" ? vendors && proc : view === "add" ? edit : vendors;
   const add = <Button icon={<Plus className="size-4" />} onClick={() => setForm(true)}>Add a vendor</Button>;
   const ask = sends && <Button variant={view === "requests" ? undefined : "outline"} icon={<Send className="size-4" />} onClick={() => setSend([])}>Send a request</Button>;
