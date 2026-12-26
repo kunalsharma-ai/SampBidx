@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { catalogueNameKey, clientCatalogue, knownFormat, masterKey, RESEARCH, type CatalogueEntry, type EnabledEntry, type EntryAccess } from "@sampbidx/core";
+import { catalogueNameKey, clientCatalogue, knownFormat, RESEARCH, type CatalogueEntry, type EnabledEntry, type EntryAccess } from "@sampbidx/core";
 import type { CatalogueEntry as Row, Prisma } from "@prisma/client";
 import type { PrismaService } from "../common/prisma.service";
 
@@ -56,12 +56,5 @@ export function closedMethodologies(entries: CatalogueEntry[], on: { key: string
   return (name) => by.get(formatOfName(name)) === false;
 }
 
-export interface ListRules { hidden: Set<string>; locked: Set<string>; /** Keys of entries that are taken away, per list */ values: Map<string, Set<string>>; gone: (list: string, valueKey: string, value: string) => boolean }
-/** What the Console decided about the common lists for one client, and for everybody. */
-export async function listRules(prisma: PrismaService, tenantId: string): Promise<ListRules> {
-  const [c, all] = await Promise.all([readCatalogue(prisma, tenantId), prisma.masterGlobal.findMany({ where: { active: false }, select: { list: true, valueKey: true } })]);
-  const values = new Map<string, Set<string>>(); const put = (list: string, k: string) => { const s = values.get(list) ?? new Set(); s.add(k); values.set(list, s); };
-  for (const g of all) put(g.list, g.valueKey); for (const [list, keys] of Object.entries(c.policy.hiddenValues as Record<string, string[]>)) for (const k of keys) put(list, masterKey(k));
-  const closed = closedMethodologies(c.entries, clientCatalogue(c.entries, c.access, tenantId)); const hidden = new Set(c.policy.hiddenLists);
-  return { hidden, locked: new Set(c.policy.lockedLists), values, gone: (list, valueKey, value) => hidden.has(list) || !!values.get(list)?.has(valueKey) || (list === "methodologies" && closed(value)) };
-}
+/** The same check for one client, for the lists of Master Data. */
+export async function closedMethods(prisma: PrismaService, tenantId: string) { const c = await readCatalogue(prisma, tenantId); return closedMethodologies(c.entries, clientCatalogue(c.entries, c.access, tenantId)); }

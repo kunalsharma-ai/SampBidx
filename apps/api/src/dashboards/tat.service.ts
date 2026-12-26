@@ -28,7 +28,7 @@ export class TatService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(now = new Date()) {
-    const closed = await closedTenantIds(this.prisma);
+    const closed = await closedTenantIds(this.prisma, "tat");
     const conf = new Map<string, TatSettings>();
     const settings = async (t: string) => { if (!conf.has(t)) conf.set(t, await tatConfig(this.prisma, t)); return conf.get(t)!; };
     await this.bids(now, closed, settings);

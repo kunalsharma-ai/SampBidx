@@ -1,7 +1,8 @@
 import { companyFormat } from "../company/limits";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy, type LanguageCode } from "@sampbidx/core";
+import { CustomFieldsService, fieldView } from "../controls/custom";
+import { EMPTY_VIEW, sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy, type LanguageCode } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { DesignService } from "../design/design.service";
 import { PresenceService } from "../people/presence.service";
@@ -51,7 +52,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService, private custom: CustomFieldsService) {}
 
 
   @Public()
@@ -134,6 +135,8 @@ export class AuthController {
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding, regional: companyFormat(user.tenant.settings), startPage: (user.tenant.settings as { startPage?: Record<string, string> }).startPage?.[u.level] ?? null } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
+      // What the Console Admin's rules change on the screens, and the fields the Console added to forms
+      controls: { ...EMPTY_VIEW, ...u.controls?.view }, extraFields: u.isPlatform ? [] : this.custom.fields(u.tenantId).map(fieldView),
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
       preferences: this.applyPolicy(sanitizePreferences({ ...(companyLanguage ? { language: companyLanguage } : {}), ...(user.preferences as object) }), pol),
       appearancePolicy: pol,

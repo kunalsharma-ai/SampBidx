@@ -49,9 +49,6 @@ CREATE TABLE "CatalogueAccess" (
 CREATE TABLE "CataloguePolicy" (
     "tenantId" TEXT NOT NULL,
     "mayAddServices" BOOLEAN NOT NULL DEFAULT true,
-    "hiddenLists" TEXT[] DEFAULT ARRAY[]::TEXT[],
-    "lockedLists" TEXT[] DEFAULT ARRAY[]::TEXT[],
-    "hiddenValues" JSONB NOT NULL DEFAULT '{}',
     "updatedById" TEXT,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -67,22 +64,6 @@ CREATE TABLE "CatalogueState" (
     CONSTRAINT "CatalogueState_pkey" PRIMARY KEY ("id")
 );
 
--- CreateTable
-CREATE TABLE "MasterGlobal" (
-    "id" TEXT NOT NULL,
-    "list" TEXT NOT NULL,
-    "value" TEXT NOT NULL,
-    "valueKey" TEXT NOT NULL,
-    "note" TEXT,
-    "data" JSONB NOT NULL DEFAULT '{}',
-    "active" BOOLEAN NOT NULL DEFAULT true,
-    "createdById" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "MasterGlobal_pkey" PRIMARY KEY ("id")
-);
-
 -- CreateIndex
 CREATE UNIQUE INDEX "CatalogueEntry_key_key" ON "CatalogueEntry"("key");
 
@@ -94,9 +75,6 @@ CREATE INDEX "CatalogueEntry_ownerTenantId_idx" ON "CatalogueEntry"("ownerTenant
 
 -- CreateIndex
 CREATE INDEX "CatalogueAccess_entryKey_idx" ON "CatalogueAccess"("entryKey");
-
--- CreateIndex
-CREATE UNIQUE INDEX "MasterGlobal_list_valueKey_key" ON "MasterGlobal"("list", "valueKey");
 
 -- CreateIndex
 CREATE INDEX "Bid_tenantId_industryKey_idx" ON "Bid"("tenantId", "industryKey");

@@ -4618,11 +4618,6 @@ model CatalogueAccess {
 model CataloguePolicy {
   tenantId       String   @id
   mayAddServices Boolean  @default(true)
-  /// Lists of Master Data the client does not get, and lists it may use but not change
-  hiddenLists    String[] @default([])
-  lockedLists    String[] @default([])
-  /// {list: [valueKey]} entries the client does not get
-  hiddenValues   Json     @default("{}")
   updatedById    String?
   updatedAt      DateTime @updatedAt
 }
@@ -4635,18 +4630,124 @@ model CatalogueState {
   defaults Json @default("{}")
 }
 
-/// Entries of the common lists that the Console added for every client, or took away from every client (active = false)
-model MasterGlobal {
-  id          String   @id @default(uuid())
-  list        String
-  value       String
-  valueKey    String
-  note        String?
-  data        Json     @default("{}")
-  active      Boolean  @default(true)
-  createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+/// Everything the Console Admin can control, as found in the program (packages/core/src/registry.generated.ts) and in the lists of the database.
+model ControlNode {
+  /// "feature:bids", "page:/clients", "field:CompanyForm#CompanyForm.tax_id", "operation:POST /bids"
+  key         String    @id
+  kind        String
+  name        String
+  /// The node it lies in
+  parent      String?
+  /// The feature it belongs to
+  feature     String?
+  /// Words it is found by
+  search      String    @default("")
+  data        Json      @default("{}")
+  firstSeenAt DateTime  @default(now())
+  /// No longer part of the program. Its rules and history stay.
+  retiredAt   DateTime?
+  /// When the Console Admin looked at it. Empty: new
+  reviewedAt  DateTime?
+
+  @@index([kind, parent])
+  @@index([feature])
+}
+
+/// One decision of the Console Admin about one node for one scope. See packages/core/src/controls.ts
+model ControlRule {
+  id            String    @id @default(uuid())
+  node          String
+  /// GLOBAL, PLAN, TENANT, WORKSPACE, ROLE or USER
+  scope         String
+  /// The organisation. Null: every one (GLOBAL, PLAN and a role everywhere)
+  tenantId      String?
+  /// Plan, workspace, role or person
+  target        String?
+  effect        Json
+  /// Narrower rules cannot open again what this one closes
+  strict        Boolean   @default(true)
+  startsAt      DateTime?
+  until         DateTime?
+  reason        String?
+  createdById   String?
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([node])
+  @@index([tenantId])
+}
+
+/// History of the control centre. Rows cannot be changed or deleted. The highest number also tells every server that rules changed.
+model ControlChange {
+  id         BigInt   @id @default(autoincrement())
+  node       String
+  nodeName   String
+  /// RULE, REMOVED, ENDED, FEATURE, PLAN, CUSTOM_FIELD, ENTRY or REGISTRY
+  kind       String
+  scope      String
+  tenantId   String?
+  tenantName String?
+  target     String?
+  targetName String?
+  before     Json?
+  after      Json?
+  reason     String?
+  byId       String?
+  byName     String
+  /// Changes made in one step
+  batchId    String?
+  at         DateTime @default(now())
+
+  @@index([node, at])
+  @@index([tenantId, at])
+  @@index([at])
+}
+
+/// A field the Console Admin added to the form of a client, vendor, bid or contact
+model CustomField {
+  id         String    @id @default(uuid())
+  /// client, vendor, bid or contact
+  record     String
+  key        String
+  label      String
+  hint       String?
+  type       String
+  options    String[]
+  required   Boolean   @default(false)
+  order      Int       @default(0)
+  /// Null: every organisation
+  tenantId   String?
+  /// Taken off the forms. Stored values stay.
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([record])
+}
+
+/// What was entered in such a field for one record
+model CustomValue {
+  tenantId  String
+  record    String
+  recordId  String
+  fieldId   String
+  value     String
+  updatedAt DateTime @updatedAt
+  byId      String?
+
+  @@id([record, recordId, fieldId])
+  @@index([tenantId, record])
+}
+
+/// Master Data entries the Console Admin added for every organisation. New organisations get them too.
+model CentralEntry {
+  id         String    @id @default(uuid())
+  list       String
+  value      String
+  valueKey   String
+  note       String?
+  createdAt  DateTime  @default(now())
 
   @@unique([list, valueKey])
 }

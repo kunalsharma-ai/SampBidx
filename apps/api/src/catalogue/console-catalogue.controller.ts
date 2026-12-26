@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put } from "@nestjs/common";
 import { allowedByConsole, catalogueNameKey, clientCatalogue, SHARED_ONE_BY_ONE, type CatalogueKind, type EntryAccess } from "@sampbidx/core";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
@@ -7,7 +7,6 @@ import { CurrentUser, Platform } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { CatalogueService, ENTRY, ENTRY_CHANGE } from "./catalogue.service";
-import { addCommon, commonList, commonLists, NEEDED, renameCommon, setCommon } from "./lists";
 import { ensureCatalogue, entryOf, policyOf, readCatalogue, withServices } from "./rules";
 
 const SHARE = z.object({ mode: z.enum(["none", "industry", "all", "clients"]), clients: z.array(z.string().uuid()).max(5000).default([]) });
@@ -105,16 +104,16 @@ export class ConsoleCatalogueController {
     const t = await this.client(id); const c = await readCatalogue(this.prisma, id); const by = new Map(c.access.map((a) => [a.entryKey, a])); const live = new Set(clientCatalogue(c.entries, c.access, id).map((e) => e.key));
     const log = await this.prisma.auditLog.findMany({ where: { entityType: "catalogue", entityId: id, action: { startsWith: "platform.catalogue_client" } }, orderBy: { at: "desc" }, take: 50, select: { id: true, at: true, action: true, actorName: true, details: true } });
     return {
-      client: t, policy: { mayAddServices: c.policy.mayAddServices, hiddenLists: c.policy.hiddenLists, lockedLists: c.policy.lockedLists, hiddenValues: c.policy.hiddenValues }, lists: await commonLists(this.prisma), history: log.map((x) => ({ ...x, id: x.id.toString() })),
+      client: t, policy: { mayAddServices: c.policy.mayAddServices }, history: log.map((x) => ({ ...x, id: x.id.toString() })),
       entries: c.entries.sort((a, b) => a.sort - b.sort).map((e) => { const a = by.get(e.key); return { key: e.key, kind: e.kind, name: e.name, industryKeys: e.industryKeys, categoryKey: e.categoryKey, parentKey: e.parentKey, serviceKeys: e.serviceKeys, productKeys: e.productKeys, active: e.active, locked: e.locked, own: !!e.ownerTenantId, icon: e.data.icon, accent: e.data.accent, type: e.data.type, options: e.data.options?.map((o) => o.value), required: a?.data.required ?? e.data.required ?? false, optionsOff: a?.data.optionsOff ?? [], allowed: allowedByConsole(e, a, id), clientOff: !!a?.clientOff, live: live.has(e.key) }; }),
     };
   }
-  /** Switches entries on or off, sets fields to mandatory, hides options and lists. It counts from the next request of everybody at that client. */
+  /** Switches entries on or off, sets fields to mandatory and hides options. It counts from the next request of everybody at that client. */
   @Put("clients/:id")
   async setClient(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({
       changes: z.array(z.object({ key: z.string().max(120), on: z.boolean().optional(), required: z.boolean().nullable().optional(), optionsOff: z.array(z.string().max(200)).max(500).optional(), /** For an industry: its services as well */ withServices: z.boolean().optional() })).max(3000).default([]),
-      policy: z.object({ mayAddServices: z.boolean(), hiddenLists: z.array(z.string().max(60)).max(60), lockedLists: z.array(z.string().max(60)).max(60), hiddenValues: z.record(z.string().max(60), z.array(z.string().max(400)).max(2000)) }).partial().optional(),
+      policy: z.object({ mayAddServices: z.boolean() }).partial().optional(),
     }), body);
     const t = await this.client(id); const c = await readCatalogue(this.prisma, id); const by = new Map(c.entries.map((e) => [e.key, e])); const had = new Map(c.access.map((a) => [a.entryKey, a])); const next = new Map<string, { on?: boolean; data?: object }>();
     for (const x of b.changes) {
@@ -122,15 +121,13 @@ export class ConsoleCatalogueController {
       if ((x.required !== undefined || x.optionsOff) && e.kind !== "FIELD") throw new BadRequestException("Only fields have options"); next.set(x.key, { ...next.get(x.key), ...(x.on !== undefined ? { on: x.on } : {}), data });
       if (x.withServices && e.kind === "INDUSTRY") for (const k of withServices(c.entries, [x.key])) next.set(k, { ...next.get(k), on: x.on ?? true });
     }
-    const lists = [...(b.policy?.hiddenLists ?? []), ...(b.policy?.lockedLists ?? []), ...Object.keys(b.policy?.hiddenValues ?? {})]; const known = (await commonLists(this.prisma)).map((l) => l.key); if (lists.some((l) => !known.includes(l))) throw new BadRequestException("Unknown list");
-    if (b.policy?.hiddenLists?.some((l) => NEEDED.includes(l))) throw new BadRequestException("Bids cannot be written without currencies and project categories. Lock the list instead.");
     await this.prisma.$transaction(async (tx) => {
       const fresh = [...next].filter(([k]) => !had.has(k)); await tx.catalogueAccess.createMany({ data: fresh.map(([entryKey, x]) => ({ tenantId: id, entryKey, on: x.on ?? null, data: x.data ?? {}, updatedById: u.id })), skipDuplicates: true });
       for (const [entryKey, x] of next) if (had.has(entryKey) && (x.data || had.get(entryKey)!.on !== x.on)) await tx.catalogueAccess.update({ where: { tenantId_entryKey: { tenantId: id, entryKey } }, data: { ...(x.on !== undefined ? { on: x.on } : {}), ...(x.data ? { data: x.data } : {}), updatedById: u.id } });
       if (b.policy) await tx.cataloguePolicy.update({ where: { tenantId: id }, data: { ...b.policy, updatedById: u.id } });
     }, { timeout: 60_000 });
     const names = (on: boolean) => [...next].filter(([, x]) => x.on === on).map(([k]) => by.get(k)!.name); const [gave, took] = [names(true), names(false)];
-    await this.log(u, "client_changed", id, { before: b.policy ? { mayAddServices: c.policy.mayAddServices, hiddenLists: c.policy.hiddenLists, lockedLists: c.policy.lockedLists, hiddenValues: c.policy.hiddenValues } : undefined, after: b.policy, details: { client: t.name, on: gave.slice(0, 40), onCount: gave.length, off: took.slice(0, 40), offCount: took.length, fields: b.changes.filter((x) => x.required !== undefined || x.optionsOff).map((x) => by.get(x.key)!.name).slice(0, 40), policy: Object.keys(b.policy ?? {}) } });
+    await this.log(u, "client_changed", id, { before: b.policy ? { mayAddServices: c.policy.mayAddServices } : undefined, after: b.policy, details: { client: t.name, on: gave.slice(0, 40), onCount: gave.length, off: took.slice(0, 40), offCount: took.length, fields: b.changes.filter((x) => x.required !== undefined || x.optionsOff).map((x) => by.get(x.key)!.name).slice(0, 40), policy: Object.keys(b.policy ?? {}) } });
     return this.oneClient(id);
   }
   /** Everything at once, or nothing at all. Decisions about single fields and options stay. */
@@ -138,22 +135,5 @@ export class ConsoleCatalogueController {
   async everything(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const { on } = parse(z.object({ on: z.boolean() }), body); const keys = (await this.entries()).filter((r) => !r.ownerTenantId && SHARED_ONE_BY_ONE.includes(r.kind as CatalogueKind)).map((r) => r.key);
     return this.setClient(u, id, { changes: keys.map((key) => ({ key, on })) });
-  }
-
-  // ------------------------------------------------------------------ common lists
-  @Get("lists")
-  lists() { return commonLists(this.prisma); }
-  @Get("lists/:list")
-  list(@Param("list") list: string, @Query() query: unknown) { const q = parse(z.object({ q: z.string().max(200).optional(), page: z.coerce.number().int().min(1).max(10_000).optional(), country: z.string().max(2).optional(), removed: z.literal("1").optional() }), query); return commonList(this.prisma, list, { ...q, removed: !!q.removed }); }
-  @Post("lists/:list")
-  async addToList(@CurrentUser() u: AuthUser, @Param("list") list: string, @Body() body: unknown) {
-    const b = parse(z.object({ value: z.string().trim().min(1, "Enter a name").max(200), note: z.string().trim().max(500).nullish(), country: z.string().length(2).optional(), state: z.string().trim().max(200).optional() }), body); const r = await addCommon(this.prisma, u.id, list, b); await this.log(u, "list_added", `${list}:${r.key}`, { details: { list, value: r.value } }); return r;
-  }
-  @Patch("lists/:list")
-  async changeList(@CurrentUser() u: AuthUser, @Param("list") list: string, @Body() body: unknown) {
-    const b = parse(z.object({ key: z.string().min(1).max(500), active: z.boolean().optional(), value: z.string().trim().min(1).max(200).optional() }), body);
-    if (b.value) { await renameCommon(this.prisma, u.id, list, b.key, b.value); await this.log(u, "list_renamed", `${list}:${b.key}`, { details: { list, from: b.key, to: b.value } }); }
-    else if (b.active !== undefined) { const value = await setCommon(this.prisma, u.id, list, b.key, b.active); await this.log(u, b.active ? "list_restored" : "list_removed", `${list}:${b.key}`, { details: { list, value } }); }
-    return { ok: true };
   }
 }

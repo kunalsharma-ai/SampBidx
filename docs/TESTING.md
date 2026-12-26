@@ -188,7 +188,7 @@ Not tested, because it needs systems outside this repository:
 ## Industries, services and the Console catalogue (26 December 2026)
 
 - `catalogue.e2e.test.ts` (20) and `catalogue.test.ts` in core: a bid of each main industry, all seven SaaS products, several services, new industry, service and field without code, card matching with product, unit, country and quantity, no price without a card, access taken away during an open session, direct API calls, old bids unchanged, own column headings.
-- After joining PR 24 to 46: all @N@ API tests in three parallel parts and all 586 core tests passed, type checks and the web build pass.
+- After joining PR 24 to 47: all 987 API tests in three parallel parts and all 601 core tests passed, type checks and the web build pass.
 - In Chromium with invented data: market research, digital marketing, IT, finance and SaaS bids from the industry card to the price step, the digital marketing and SaaS bids to the PDF; every Console page; a client with market research only; keyboard; desktop, tablet and phone size.
 - Not tested: Safari, Firefox, a real phone.
 
@@ -198,3 +198,10 @@ Not tested, because it needs systems outside this repository:
 - All 921 API tests in four parallel parts and all 562 core tests on top of PR 24 to 44; type checks and the web build pass.
 - In Chromium with invented data: note, client response, follow-up, upload, status, reassign, send dialog and summary from the quick actions, preview, filters, a new, an overdue, a revised and a won bid, as Super Admin, Admin and Member, at 390, 820, 1100, 1280, 1440 and 1920 pixels, dark mode, German, right to left. A script compared the borders of all cards and texts: no overlap, nothing cut off, nothing outside the page.
 - Not tested: Safari, Firefox, a real phone, a real mail provider with delivery reports, bids with thousands of activities. Longer explanations in the Console are English only.
+
+## Control Center (26 December 2026)
+
+- `feature-control.e2e.test.ts` (29): the registry matches the program and every running address, features for everyone, a plan, a role, a company, a workspace and a person, dependencies and confirmation, times, background jobs, API keys, pages, menu, fields, forms, own fields, lists and entries, history that cannot be altered, taking back, and the preview. `controls.test.ts` (15): which rule counts, field checks, dependencies, and that the registry is up to date.
+- On top of PR 24 to 46: all 968 API tests in four parallel parts and all 588 core tests passed, type checks and the web build pass. The migration was rolled back and applied again, and equals the schema.
+- In Chromium with three invented companies: a field hidden, one renamed and a form closed while the page was open; a menu section hidden, renamed and moved; an entry locked; a closed page opened by its address; a read-only page that refuses saving; the other company unchanged each time; every tab of the Control Center, also at 390 pixels.
+- Not tested: Safari, Firefox, a real phone, several servers behind one another, hundreds of companies.

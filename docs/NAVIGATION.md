@@ -133,6 +133,6 @@ Addresses that only forward: `/app/clients`, `/app/clients/sources`, `/app/clien
 
 - Bids > New bid: step 1 is *Industry and services*. The six steps after saving are at `/app/bids/:id/send?step=scope`.
 - Master Data has a tab *Industries and services* (`/app/master-data?view=services`).
-- Console: *Master Data* (`/console/master-data`) and the tab *Industries and services* of a client (`/console/clients/:id?tab=catalogue`).
+- Console: *Industries and services* (`/console/master-data`) and the tab *Industries and services* of a client (`/console/clients/:id?tab=catalogue`).
 
 - Everything about clients is in the Client Dashboard and everything about vendors in the Vendor Dashboard, see [PROFILE-360.md](PROFILE-360.md).
