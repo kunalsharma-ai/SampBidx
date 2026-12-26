@@ -541,11 +541,41 @@ model Company {
   standings   PartnerStanding[]
   partnerEvents PartnerEvent[]
   evaluations VendorEvaluation[]
+  logo        CompanyLogo?
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, name])
   @@index([tenantId, type, vendorStatus, vendorPriority])
+}
+
+/// What is known about the automatic logo of a company. The logo itself is Company.logoUrl, wherever it came from.
+model CompanyLogo {
+  companyId    String    @id
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tenantId     String
+  /// packages/core LOGO_STATES: WAITING, FOUND, SUGGESTED, NOT_FOUND, NO_SITE, FAILED, REMOVED
+  state        String    @default("WAITING")
+  /// What the last look was based on: the website, or the name when there was none. Another value means: look again.
+  basis        String?
+  /// The page that was read, or the one that is proposed
+  site         String?
+  /// WEBSITE, EMAIL or NAME
+  siteFrom     String?
+  /// Address of the picture that was used
+  sourceUrl    String?
+  /// Why there is no logo, in words for people
+  note         String?
+  /// The stored picture that came from the website. A company with any other logo has one that a person added.
+  attachmentId String?
+  attempts     Int       @default(0)
+  nextAt       DateTime?
+  /// Company.updatedAt at the last look
+  seenAt       DateTime?
+  checkedAt    DateTime?
+
+  @@index([tenantId, state])
+  @@index([nextAt])
 }
 
 /// One file that was read in, of any kind. `report` lists the rows that were not simply added.

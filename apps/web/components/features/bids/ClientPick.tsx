@@ -43,7 +43,7 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
         <Field label="E-mail"><Input type="email" disabled={disabled} value={value.contactEmail} onChange={(e) => onChange({ ...value, contactEmail: e.target.value })} placeholder="Filled in from the contact" /></Field>
         <Field label="Phone"><PhoneInput country={c?.country} disabled={disabled} value={value.contactPhone} onChange={(contactPhone) => onChange({ ...value, contactPhone })} placeholder="Filled in from the contact" /></Field>
       </div>
-      {c && value.clientId === c.id && (add || c.logoUrl) && <div className="mt-4"><LogoUpload row label="Client logo, shown on the right of the quotation" name={c.name} value={c.logoUrl} path={`/bid-form/clients/${c.id}/logo`} canEdit={add && (!c.logoUrl || canDo(me, "clients", "edit"))} onSaved={(logoUrl) => void mutate({ ...c, logoUrl: logoUrl || null }, { revalidate: false })} /></div>}
+      {c && value.clientId === c.id && (add || c.logoUrl) && <div className="mt-4"><LogoUpload row label="Client logo, shown on the right of the quotation" name={c.name} value={c.logoUrl} company={c.id} path={`/bid-form/clients/${c.id}/logo`} canEdit={add && (!c.logoUrl || canDo(me, "clients", "edit"))} onSaved={(logoUrl) => void mutate({ ...c, logoUrl: logoUrl || null }, { revalidate: false })} /></div>}
       {edit && <CompanyForm kind="clients" company={edit} onClose={() => setEdit(null)} onSaved={edited} />}
       {dlg === "client" && <AddClient start={start} onClose={() => setDlg(null)} onDone={(x) => { setDlg(null); void again(); take(x); }} />}
       {dlg === "contact" && c && <AddContact client={c} start={start} onClose={() => setDlg(null)} onDone={(x, id) => { setDlg(null); void mutate(x, { revalidate: false }); onChange({ ...value, ...fromContact(x.contacts.find((y) => y.id === id)) }); }} />}
@@ -60,10 +60,10 @@ const useContactFields = (start?: NewClientStart, country?: string | null, indus
 };
 
 function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose: () => void; onDone: (c: Client) => void }) {
-  const toast = useToast(); const [f, setF] = useState({ name: start?.name ?? "", industry: "", clientCategory: "", entityType: "", companySize: "", state: "", city: "", timeZone: "", country: "", currency: "USD" }); const p = useContactFields(start, f.country, f.industry); const [logo, setLogo] = useState(""); const file = useRef<HTMLInputElement>(null); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
+  const toast = useToast(); const [f, setF] = useState({ name: start?.name ?? "", website: "", industry: "", clientCategory: "", entityType: "", companySize: "", state: "", city: "", timeZone: "", country: "", currency: "USD" }); const p = useContactFields(start, f.country, f.industry); const [logo, setLogo] = useState(""); const file = useRef<HTMLInputElement>(null); const [busy, setBusy] = useState(false); const [dups, setDups] = useState<{ code: string; name: string }[] | null>(null);
   const save = async (confirmDuplicate = false) => {
     setBusy(true);
-    try { const made = await post<Client>("/bid-form/clients", { name: f.name, industry: f.industry || null, clientCategory: f.clientCategory || null, entityType: f.entityType || null, companySize: f.companySize || null, state: f.state || null, city: f.city || null, timeZone: f.timeZone || null, country: f.country || null, currency: f.currency, contact: p.f.name.trim() ? p.body() : null, confirmDuplicate });
+    try { const made = await post<Client>("/bid-form/clients", { name: f.name, website: f.website.trim() || null, industry: f.industry || null, clientCategory: f.clientCategory || null, entityType: f.entityType || null, companySize: f.companySize || null, state: f.state || null, city: f.city || null, timeZone: f.timeZone || null, country: f.country || null, currency: f.currency, contact: p.f.name.trim() ? p.body() : null, confirmDuplicate });
       // The client is saved by now, so a logo that fails must not bring the form back.
       if (logo) try { made.logoUrl = (await put<{ logoUrl: string | null }>(`/bid-form/clients/${made.id}/logo`, { dataBase64: logo })).logoUrl; } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
       toast({ tone: "ok", text: "Client added" }); onDone(made); }
@@ -75,6 +75,7 @@ function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose
         {dups && <div role="alert" className="rounded-xl border border-(--warn) p-3 text-sm"><span>This client may already exist:</span> <b data-no-translate>{dups.map((d) => `${d.name} (${d.code})`).join(", ")}</b></div>}
         <FormSection title="Company" icon={Building2} tone="company">
         <Field required label="Company name" className="sm:col-span-2 lg:col-span-1"><Input autoFocus value={f.name} onChange={(e) => { setDups(null); setF({ ...f, name: e.target.value }); }} /></Field>
+          <Field label="Website"><Input value={f.website} inputMode="url" placeholder="example.com" onChange={(e) => setF({ ...f, website: e.target.value })} /></Field>
           <Field label="Industry"><MasterOne list="industries" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} /></Field>
           <Field label="Business category"><MasterOne list="businessCategories" label="Business category" value={f.clientCategory} onChange={(v) => setF({ ...f, clientCategory: v })} /></Field>
           <Field label="Company type"><MasterOne list="companyTypes" label="Company type" value={f.entityType} onChange={(v) => setF({ ...f, entityType: v })} /></Field>
@@ -87,7 +88,7 @@ function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose
           <Field label="Time zone"><MasterOne list="timeZones" label="Time zone" country={f.country} value={f.timeZone} onChange={(v) => setF({ ...f, timeZone: v })} /></Field></FormSection>
         <FormSection title="Contact person" text="Optional. You can add more people later." icon={UserRound} tone="people">{p.view()}</FormSection>
         <div className="flex items-center gap-3 rounded-xl border p-3"><div className="grid h-14 w-32 shrink-0 place-items-center rounded-lg bg-white px-2 ring-1 ring-slate-200">{logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={`data:image/png;base64,${logo}`} alt="" className="max-h-10 max-w-full object-contain" /> : <ImagePlus className="size-5 text-slate-400" />}</div>
-          <div className="min-w-0 flex-1"><div className="text-[0.8rem] font-semibold">Client logo</div><p className="text-xs muted">Optional. Shown on the right of the quotation.</p></div>
+          <div className="min-w-0 flex-1"><div className="text-[0.8rem] font-semibold">Client logo</div><p className="text-xs muted">Taken from the website by itself. Upload one only if you want another.</p></div>
           <Button size="sm" variant="soft" onClick={() => file.current?.click()}>{logo ? "Change logo" : "Upload logo"}</Button>{logo && <Button size="sm" variant="ghost" aria-label="Remove logo" icon={<Trash2 className="size-3.5" />} onClick={() => setLogo("")} />}
           <input ref={file} hidden type="file" aria-label="Client logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={async (e) => { const x = e.target.files?.[0]; e.target.value = ""; if (!x) return; try { setLogo(await smallLogo(x)); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /></div>
       </div>

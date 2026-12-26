@@ -6,6 +6,7 @@ import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { logoAddress } from "../documents/logo";
+import { LogosService } from "../logos/logos.service";
 import { nextRef } from "../common/counters";
 
 export const contactSchema = z.object({
@@ -77,7 +78,7 @@ export async function nextCompanyCode(tx: Prisma.TransactionClient, tenantId: st
 /** Creates clients and vendors. Used by the Clients and Vendors pages and by the Onboarding Hub, so both follow the same rules. */
 @Injectable()
 export class CompaniesService {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private logos: LogosService) {}
 
   assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     const need = action === "view" ? "view" : action === "archive" ? "full" : "edit";
@@ -112,6 +113,8 @@ export class CompaniesService {
     const c = tx ? await make(tx) : await this.prisma.$transaction(make);
     if (isVendorType(c.type)) await (tx ?? this.prisma).vendorActivity.create({ data: { tenantId: c.tenantId, vendorId: c.id, kind: "REGISTERED", text: o.fromBid ? "Added from a bid" : null, byId: u.id } });
     await this.audit.log(u, "company.created", { entityType: "company", entityId: c.id, details: { name: c.name, type: c.type, duplicateConfirmed: dups.length > 0 } });
+    // Inside a larger transaction the company is not there yet for others; the background job finds it a moment later.
+    if (!tx && !c.logoUrl) await this.logos.ask(c.id);
     return c;
   }
 }

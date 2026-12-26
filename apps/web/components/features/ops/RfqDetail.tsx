@@ -20,6 +20,7 @@ import type { Bar as StepsBar } from "../bids/Steps";
 import { Failed, FollowUpTasks } from "./Work";
 import { ArchivedBanner, RecordActions } from "../records";
 import { ClassBadge } from "../partners/look";
+import { CompanyMark } from "@/components/features/logos/Mark";
 
 /** How the request came in. */
 const CAME: Record<string, string> = { MANUAL: "Entered by hand", PASTE: "Pasted text", EMAIL: "E-mail", UPLOAD: "Import", API: "Connected system", SAMPFORCE: "SampForce" };
@@ -55,7 +56,7 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
   return (
     <div onInputCapture={lock.onInputCapture}>
       <Link href={`${base}/bids`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Bids</Link>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{r.title}</span><StageBadge stage={r.stage} label={w.stageLabel} /><PriorityBadge p={r.priority} />{!!r.client && <ClassBadge side="clients" id={r.client.id} size="sm" quiet />}</span>} subtitle={<><span className="whitespace-nowrap font-mono">{r.ref}</span> · <span data-no-translate>{r.client?.name ?? r.clientCompany ?? "No client yet"}</span> · <span>{r.assignee ? <>Assigned to <b data-no-translate>{r.assignee.name}</b></> : "Unassigned"}</span></>}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-2">{!!r.client && <CompanyMark id={r.client.id} name={r.client.name} className="size-10 text-sm" />}<span data-no-translate>{r.title}</span><StageBadge stage={r.stage} label={w.stageLabel} /><PriorityBadge p={r.priority} />{!!r.client && <ClassBadge side="clients" id={r.client.id} size="sm" quiet />}</span>} subtitle={<><span className="whitespace-nowrap font-mono">{r.ref}</span> · <span data-no-translate>{r.client?.name ?? r.clientCompany ?? "No client yet"}</span> · <span>{r.assignee ? <>Assigned to <b data-no-translate>{r.assignee.name}</b></> : "Unassigned"}</span></>}
         actions={<>
           <SampConnectButton type="rfq" id={id} />
           {w.rights.claim && open && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${id}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}

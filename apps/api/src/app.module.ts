@@ -112,6 +112,8 @@ import { BiService } from "./bi/bi.service";
 import { PartnersController } from "./partners/partners.controller";
 import { PartnersService } from "./partners/partners.service";
 import { PartnersJob } from "./partners/partners.job";
+import { LogosController, CompanyLogoController } from "./logos/logos.controller";
+import { LogosService } from "./logos/logos.service";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
@@ -144,7 +146,7 @@ import { AccessViews } from "./access/access.views";
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PartnersController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PartnersController, LogosController, CompanyLogoController,
     RecordsController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
@@ -156,7 +158,7 @@ import { AccessViews } from "./access/access.views";
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

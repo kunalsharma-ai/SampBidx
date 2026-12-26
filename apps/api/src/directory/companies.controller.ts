@@ -6,12 +6,13 @@ import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, parseChanges, z } from "../common/zod";
 import { logoBody, storeLogo } from "../documents/logo";
+import { LogosService } from "../logos/logos.service";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
 import { sampforceView } from "./client-intake.service";
 
 @Controller("companies")
 export class CompaniesController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService, private logos: LogosService) {}
 
   private assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     this.companies.assertAccess(u, type, action);
@@ -77,6 +78,7 @@ export class CompaniesController {
     const { dataBase64 } = parse(logoBody, body);
     const logoUrl = dataBase64 ? await storeLogo(this.prisma, c.tenantId, u.id, dataBase64) : null;
     await this.prisma.company.update({ where: { id }, data: { logoUrl } });
+    await this.logos.byHand(c, logoUrl);
     await this.audit.log(u, logoUrl ? "company.logo_uploaded" : "company.logo_removed", { entityType: "company", entityId: id });
     return { logoUrl };
   }
@@ -102,6 +104,8 @@ export class CompaniesController {
         }
       }
     });
+    if (data.logoUrl !== undefined && (data.logoUrl || null) !== existing.logoUrl) await this.logos.byHand(existing, data.logoUrl || null);
+    else if (contacts || (data.website !== undefined && data.website !== existing.website) || (data.name !== undefined && data.name !== existing.name)) await this.logos.changed(id);
     if (["VENDOR", "BOTH"].includes(b.type ?? existing.type)) {
       const plain = (v: unknown) => JSON.stringify(v ?? null); const changed = Object.keys(data).filter((k) => plain((existing as Record<string, unknown>)[k]) !== plain((data as Record<string, unknown>)[k] || null) && plain((existing as Record<string, unknown>)[k]) !== plain((data as Record<string, unknown>)[k]));
       if (changed.length || contacts) await this.prisma.vendorActivity.create({ data: { tenantId: existing.tenantId, vendorId: id, kind: "UPDATED", details: { fields: [...changed, ...(contacts ? ["contacts"] : [])] }, byId: u.id } });

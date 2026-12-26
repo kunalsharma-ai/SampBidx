@@ -22,6 +22,7 @@ import { BulkEdit, VendorForm } from "./VendorForms";
 import { CompareTab, RequestsTab, SendRequest } from "./VendorRequests";
 import { Availability, PRIORITY_COLOR, PriorityDialog, Score, VENDOR_PRIORITY_OPTIONS, VendorLogo, VendorPriority, duration, percent, type VendorItem } from "./vendorBits";
 import { BulkRemove, WithArchive, mayRemove } from "../records";
+import { LogosButton } from "../logos/LogosDialog";
 
 type Brief = { id: string; code: string; name: string; logoUrl: string | null; priority: number | null; score: number | null; responseRate: number | null; sent: number; avgResponseMinutes: number | null };
 type Group = { key: string; label: string; sent: number; answered: number; quoted: number; responseRate: number | null; quoteRate: number | null; avgMinutes: number | null };
@@ -67,7 +68,7 @@ export function VendorPages({ base, view }: { base: string; view: VendorView }) 
   const add = <Button icon={<Plus className="size-4" />} onClick={() => setForm(true)}>Add a vendor</Button>;
   const ask = sends && <Button variant={view === "requests" ? undefined : "outline"} icon={<Send className="size-4" />} onClick={() => setSend([])}>Send a request</Button>;
   return <div className="desk-vendor">
-    <PageHeader title={title} subtitle={subtitle} actions={view === "directory" ? <>{ask}{classes.list.length > 0 && <Link href={`${base}/vendors/intelligence`}><Button variant="outline" tabIndex={-1} icon={<Award className="size-4" />}>Vendor intelligence</Button></Link>}{bulk && <Link href={`${base}/vendors/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import vendors</Button></Link>}<ExportButton side="vendors" label="Export vendors" />{edit && add}</> : view === "requests" ? ask : undefined} />
+    <PageHeader title={title} subtitle={subtitle} actions={view === "directory" ? <>{ask}{classes.list.length > 0 && <Link href={`${base}/vendors/intelligence`}><Button variant="outline" tabIndex={-1} icon={<Award className="size-4" />}>Vendor intelligence</Button></Link>}{bulk && <Link href={`${base}/vendors/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import vendors</Button></Link>}<LogosButton side="vendors" /><ExportButton side="vendors" label="Export vendors" />{edit && add}</> : view === "requests" ? ask : undefined} />
     {!may ? <div className="desk-panel"><Empty icon={<Store className="size-7" />} title="Nothing to show" text="Ask your Super Admin for access to vendors." /></div> : <>
       {view === "directory" && <WithArchive kind="vendor" onChanged={again} href={(r) => `${base}/dashboards/vendors/${r.id}`}><List key={stamp} base={base} edit={edit} bulk={bulk} proc={proc} remove={mayRemove(me, "vendor")} onSend={sends ? setSend : undefined} onAdd={edit ? () => setForm(true) : undefined} /></WithArchive>}
       {view === "performance" && <List key={stamp} base={base} edit={edit} bulk={false} proc={proc} perf />}

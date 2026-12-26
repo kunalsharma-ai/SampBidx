@@ -48,6 +48,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /procurement/negotiations/bid/:bidId": "bids.view", "POST /procurement/negotiations/bid/:bidId": "bids.edit",
   // ---------------------------------------------------------------- clients, vendors and their papers
   "GET /companies": "own", "GET /companies/:id": "$company.view", "POST /companies/check-duplicates": "own", "POST /companies": "$company.create", "PUT /companies/:id/logo": "$company.edit", "PATCH /companies/:id": "$company.edit", "POST /companies/:id/archive": "$company.delete",
+  "GET /companies/:id/logo": "$company.view", "POST /companies/:id/logo/fetch": "$company.edit", "POST /companies/:id/logo/site": "$company.edit",
+  // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
+  "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
   // ---------------------------------------------------------------- classes of clients and vendors. "own": the feature depends on the side in the address, the handler checks it

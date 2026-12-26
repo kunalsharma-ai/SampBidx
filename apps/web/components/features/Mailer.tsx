@@ -50,7 +50,7 @@ export function DocumentsPanel({ bidId, client, approved, canEdit }: { bidId: st
           {lib ? <DesignGallery value={theme} onChange={setDesign} standard={lib.defaultPdfTheme} /> : <Skeleton className="h-60" />}
           <div className="grid gap-3 sm:grid-cols-2">
             <LogoUpload label="Left side of the header: your logo" name={own?.displayName || me?.tenant?.name || ""} value={own?.logoUrl} path="/org/logo" canEdit={canUse(me, "branding", "edit")} onSaved={() => reloadMe()} />
-            <LogoUpload label="Right side of the header: client logo" name={client.name} value={company?.logoUrl} path={`/companies/${client.id}/logo`} canEdit={canDo(me, "clients", "edit")} onSaved={() => reloadClient()} />
+            <LogoUpload label="Right side of the header: client logo" name={client.name} value={company?.logoUrl} company={canUse(me, "clients") ? client.id : undefined} path={`/companies/${client.id}/logo`} canEdit={canDo(me, "clients", "edit")} onSaved={() => reloadClient()} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Document type"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{lib && Object.entries(lib.documentTypes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>

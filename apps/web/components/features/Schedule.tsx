@@ -7,6 +7,7 @@ import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton
 import { patch, post, put } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime } from "@/lib/format";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 type Job = { id: string; bidId: string; bid?: { ref: string; title: string; client: { name: string } }; status: string; sendAt: string; timezone: string; mode: string; recurrence: { every: string; interval: number } | null; to: string[]; subject: string; attempts: number; lastError: string | null; sentAt: string | null; createdBy?: string; history: { at: string; event: string; error?: string }[] };
 type Rules = { timezone: string; workingDays: number[]; startHour: number; endHour: number; holidays: string[]; weekendRule: string };
@@ -64,7 +65,7 @@ export function ScheduleCenter({ base }: { base: string }) {
       {data && view === "day" && <div className="card p-3">{days(1).map((d) => dayCell(d, true))}</div>}
       {data && ["agenda", "list"].includes(view) && (data.items.length === 0 ? <Empty icon={<CalendarClock className="size-6" />} title="Nothing scheduled" text="Schedule a quotation from an approved bid with Email quotation → Schedule." /> : (
         <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>When</th><th>Bid</th><th>Subject</th><th>To</th><th>Mode</th><th>Status</th></tr></thead>
-          <tbody>{data.items.filter((j) => view === "list" || ["SCHEDULED", "PAUSED"].includes(j.status)).map((j) => <tr key={j.id} className="cursor-pointer" onClick={() => setOpen(j)}><td>{fmtDateTime(j.sendAt)}<div className="text-xs muted">{j.timezone}</div></td><td>{j.bid?.ref}<div className="text-xs muted">{j.bid?.client.name}</div></td><td className="max-w-64 truncate">{j.subject}</td><td className="text-xs">{j.to.join(", ")}</td><td>{j.mode === "AUTO" ? "Automatic" : "Manual"}{j.recurrence ? ` · every ${j.recurrence.interval} ${j.recurrence.every}` : ""}</td><td><Badge tone={TONE[j.status]}>{human(j.status)}</Badge></td></tr>)}</tbody></table></div>
+          <tbody>{data.items.filter((j) => view === "list" || ["SCHEDULED", "PAUSED"].includes(j.status)).map((j) => <tr key={j.id} className="cursor-pointer" onClick={() => setOpen(j)}><td>{fmtDateTime(j.sendAt)}<div className="text-xs muted">{j.timezone}</div></td><td>{j.bid?.ref}{j.bid && <div className="mt-0.5 text-xs muted"><CompanyName name={j.bid.client.name} mark="size-5 text-[0.55rem]" /></div>}</td><td className="max-w-64 truncate">{j.subject}</td><td className="text-xs">{j.to.join(", ")}</td><td>{j.mode === "AUTO" ? "Automatic" : "Manual"}{j.recurrence ? ` · every ${j.recurrence.interval} ${j.recurrence.every}` : ""}</td><td><Badge tone={TONE[j.status]}>{human(j.status)}</Badge></td></tr>)}</tbody></table></div>
       ))}
       {open && (
         <Modal open onClose={() => setOpen(null)} title={<>{open.subject} <Badge tone={TONE[open.status]}>{human(open.status)}</Badge></>}>
