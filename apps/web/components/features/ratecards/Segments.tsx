@@ -9,19 +9,23 @@ import { post } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
-import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
+import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service, serviceOptions } from "./Services";
 
 type Kind = "CLIENT" | "VENDOR";
-export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string };
+export type Parsed = { columns?: Record<string, string>; lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string };
 type CardLike = { id: string; kind: Kind; currency: string; status: string; segments: RateSegment[]; markets: RateMarket[]; canEdit: boolean };
 const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString(numLocale())}` : `${f[0].toLocaleString(numLocale())} to ${f[1].toLocaleString(numLocale())}`);
 const readFile = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 
 export function FileReaderBox({ kind, target, service, onRead }: { kind: Kind; service?: string; target?: { panel: string; name: string }; onRead: (p: Parsed) => void }) {
-  const { act, busy } = useAct(); const [name, setName] = useState("");
-  return (
-    <DropZone small label="Rate card file" accept=".html,.htm,.docx,.xlsx,.csv" busy={!!busy} title={name ? "Choose another file" : "Drop the rate card here, or click to choose"} text={name || "HTML, Word (.docx), Excel (.xlsx) or CSV"} onFiles={([f]) => act("read", async () => { onRead(await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), name: f.name, dataBase64: await readFile(f), ...(target ? { target } : {}) })); setName(f.name); })} />
-  );
+  const { act, busy } = useAct(); const [name, setName] = useState(""); const [file, setFile] = useState<{ name: string; dataBase64: string } | null>(null); const [heads, setHeads] = useState<Record<string, string> | null>(null); const own = !!service && !isSurveyService(service);
+  const read = async (f: { name: string; dataBase64: string }, columns?: Record<string, string>) => { const p = await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), ...f, ...(target ? { target } : {}), ...(columns ? { columns } : {}) }); setHeads(own && p.columns && Object.keys(p.columns).length ? p.columns : null); onRead(p); };
+  // One heading for each column: choosing it a second time takes it away from the first.
+  const assign = (h: string, k: string) => { const next = Object.fromEntries(Object.entries(heads!).map(([x, v]) => [x, x === h ? k : k && v === k ? "" : v])); void act("read", () => read(file!, next)); };
+  return (<div className="space-y-3">
+    <DropZone small label="Rate card file" accept=".html,.htm,.docx,.xlsx,.csv" busy={!!busy} title={name ? "Choose another file" : "Drop the rate card here, or click to choose"} text={name || "HTML, Word (.docx), Excel (.xlsx) or CSV"} onFiles={([f]) => act("read", async () => { const x = { name: f.name, dataBase64: await readFile(f) }; await read(x); setFile(x); setName(f.name); })} />
+    {heads && file && <fieldset className="rounded-xl border p-3"><legend className="px-1 text-sm font-semibold">Columns of your file</legend><p className="mb-3 text-xs muted">They were matched by their names. Change what does not fit.</p><div className="grid gap-2 sm:grid-cols-2">{Object.entries(heads).map(([h, k]) => <label key={h} className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate font-semibold" title={h} data-no-translate>{h}</span><Select aria-label={`Column ${h}`} className="w-40 shrink-0 sm:w-44" disabled={!!busy} value={k} onChange={(e) => assign(h, e.target.value)}><option value="">Do not use</option>{listColumns(service).map((c) => <option key={c.k} value={c.k}>{c.label}</option>)}</Select></label>)}</div></fieldset>}
+  </div>);
 }
 export function Summary({ p }: { p: Parsed }) {
   const panels = [...new Set(p.segments.map((s) => s.panel))];
@@ -53,7 +57,7 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
   return (
     <Modal open wide onClose={onClose} title={kind === "CLIENT" ? "Upload a rate card" : "Upload a vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={approves ? "outline" : "primary"} disabled={!ready || !!busy} loading={busy === "draft"} onClick={() => save(false)}>Save as draft</Button>{approves && <Button disabled={!ready || !!busy} loading={busy === "approve"} onClick={() => save(true)}>Save and approve</Button>}</>}>
       <div className="space-y-4">
-        <Field label="Service"><One label="Service" options={services.map((x) => ({ value: x.key, label: x.name }))} placeholder="All surveys (price per complete)" value={key} onChange={(v) => { setKey(v); setP(null); }} /></Field>
+        <Field label="Service"><One label="Service" options={serviceOptions(services)} placeholder="All surveys (price per complete)" value={key} onChange={(v) => { setKey(v); setP(null); }} /></Field>
         {!isSurveyService(key) ? <p className="text-sm muted"><span>One row is one price, with these columns:</span> <span data-no-translate>{listColumns(key).map((c) => c.label).join(", ")}</span>. <a download className="font-semibold text-(--accent)" href={templateUrl(service ?? { key, name: "" })}>Download the template</a></p> : <p className="text-sm muted">Each segment has its own table: interview length in the rows, incidence in the columns. In Excel, use the columns Panel, Segment, LOI and one column per incidence band. In Word and HTML, a table without a Segment column takes its name from the heading above it.</p>}
         <FileReaderBox key={key} kind={kind} service={key || undefined} onRead={(x) => { setP(x); setF((o) => ({ ...o, name: o.name || x.source.replace(/\.\w+$/, "").replace(/\s*\(\d+\)$/, "").replace(/_+/g, " ").trim().slice(0, 120) })); }} />
         {p && <><Summary p={p} />{!!p.lines?.length && <ListPreview service={key} lines={p.lines} />}<div className="grid gap-4 sm:grid-cols-2"><Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

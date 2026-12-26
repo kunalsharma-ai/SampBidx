@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import {
   AREA_OF_STUDY, TERMS_VARIABLES, advanceFrom, countryByCode, fillTerms, hasPlaceholder, isPassed, resolveTerms, specParts, termsDiffer,
   type CompanyDetails, type Facts, type QuoteInput, type QuoteResult, type ResolvedClause, type TermsAudience, type TermsClause, type TermsGroup, type TermsInput, type TermsIssue, type TermsResult, type TermsRule, type TermsSettings, type TermsTemplate, type TermsTrace,
+  type BidScope,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import type { AuthUser } from "../common/context";
@@ -62,11 +63,11 @@ export class TermsEngine {
     const parts = b.countries.flatMap((c) => specParts(c.country, c.values as Record<string, unknown>, b.category)).filter((p) => !isPassed(p.values.feasibility));
     const num = (k: string) => parts.map((p) => Number(p.values[k])).filter((n) => Number.isFinite(n) && n > 0); const one = (k: string) => (own[k] ? [own[k] as string] : []);
     const methods = list(parts.map((p) => String(p.values.methodology ?? ""))); const total = (b.pricingResult as QuoteResult | null)?.grandTotal;
-    // Columns of the industry catalogue, once a bid has them.
-    const cat = b as unknown as { industryKey?: string | null; serviceKeys?: string[]; productKeys?: string[] };
+    // A bid written before industries were chosen has no scope, and its column only holds the default.
+    const chosen = b.scope ? b.industryKey : null;
     const ir = num("ir"), loi = num("loi"), size = num("sampleSize");
     return {
-      studyType: b.category === "mixed" ? ["quantitative", "qualitative", "mixed"] : [b.category], industry: list([cat.industryKey ?? own.industry ?? AREA_OF_STUDY[b.category]]), service: cat.serviceKeys?.length ? cat.serviceKeys : one("service"), product: cat.productKeys?.length ? cat.productKeys : one("product"),
+      studyType: b.category === "mixed" ? ["quantitative", "qualitative", "mixed"] : [b.category], industry: list([chosen ?? own.industry ?? AREA_OF_STUDY[b.category]]), service: b.serviceKeys.length ? b.serviceKeys : one("service"), product: b.productKeys.length ? b.productKeys : one("product"),
       projectType: list([b.rfq?.projectCategory]), methodology: methods.length ? methods : list([String(master.methodology ?? spec.methodology ?? "")]), clientIndustry: list([...(b.industry ?? "").split(","), b.client.industry]),
       country: b.countries.map((c) => c.country), clientCountry: list([b.client.country?.toUpperCase()]), currency: [b.currency], paymentTerms: list([picks.paymentTerms || b.client.paymentTerms]), pricingMethod: one("pricingMethod"), sampleType: one("sampleType"), client: [b.clientId],
       ir: ir.length ? [String(Math.min(...ir))] : [], loi: loi.length ? [String(Math.max(...loi))] : [], sampleSize: size.length ? [String(size.reduce((a, n) => a + n, 0))] : [], amount: total ? [String(total)] : [],
@@ -80,7 +81,7 @@ export class TermsEngine {
 
   private async values(b: TermsBid, facts: Facts, settings: TermsSettings, rulePercent: string | null): Promise<Record<string, string>> {
     const picks = (b.quoteDetails ?? {}) as TermsPicks, input = b.pricingInput as QuoteInput | null; const [org, areas] = await Promise.all([this.company(b.tenantId), termsAreas(this.prisma, b.tenantId)]);
-    const area = areas.find((a) => facts.industry.includes(a.key)); const advance = input ? input.advance : rulePercent ? { type: "percent" as const, value: rulePercent } : null; const range = (k: string, unit = "") => (facts[k]?.length ? `${facts[k][0]}${unit}` : "");
+    const scope = b.scope as unknown as BidScope | null, area = scope ? { name: scope.industry.name, services: scope.services } : areas.find((a) => facts.industry.includes(a.key)); const advance = input ? input.advance : rulePercent ? { type: "percent" as const, value: rulePercent } : null; const range = (k: string, unit = "") => (facts[k]?.length ? `${facts[k][0]}${unit}` : "");
     return {
       ...Object.fromEntries(settings.variables.map((v) => [v.key, v.value])),
       client_name: b.client.name, company_name: org.name, project_name: b.title, rfq_id: b.rfq?.ref ?? b.ref, bid_id: b.ref, industry: area?.name ?? facts.industry[0] ?? "", service_category: facts.service.map((s) => area?.services.find((x) => x.key === s)?.name ?? s).join(", ") || facts.methodology.join(", "), methodology: facts.methodology.join(", "),
@@ -160,11 +161,11 @@ export class TermsEngine {
   private content(b: TermsBid, s: { clauses: ResolvedClause[]; templates: TermsResult["templates"]; rules: TermsResult["rules"]; facts: Facts }, area?: string, title = "Terms and Conditions"): TermsContent {
     return { audience: "CLIENT", title, party: b.client.name, project: b.title, refs: [["Bid", b.ref], ...(b.rfq?.ref && b.rfq.ref !== b.ref ? [["RFQ", b.rfq.ref] as [string, string]] : []), ...(b.revision > 1 ? [["Revision", String(b.revision)] as [string, string]] : [])], about: list([area, s.facts.methodology?.join(", ")]).join(" · "), clauses: s.clauses.filter((c) => c.on).map(({ id, ref, title: t, body, section, version, mandatory, exception, uploaded }) => ({ id, ref, title: t, body, section, version, mandatory, exception: exception ? { id: exception.id, kind: exception.kind } : null, uploaded })), templates: s.templates, rules: s.rules, facts: s.facts };
   }
-  private async areaName(tenantId: string, facts: Facts) { return (await termsAreas(this.prisma, tenantId)).find((a) => facts.industry?.includes(a.key))?.name; }
+  private async areaName(b: TermsBid, facts: Facts) { return (b.scope as unknown as BidScope | null)?.industry.name ?? (await termsAreas(this.prisma, b.tenantId)).find((a) => facts.industry?.includes(a.key))?.name; }
 
   /** The PDF as it would be now. Nothing is stored. */
   async preview(b: TermsBid) {
-    const s = await this.forBid(b); const c = this.content(b, s, await this.areaName(b.tenantId, s.facts), s.settings.pdf.title);
+    const s = await this.forBid(b); const c = this.content(b, s, await this.areaName(b, s.facts), s.settings.pdf.title);
     return (await this.draw(b.tenantId, c, { ref: b.ref, version: 0, issued: new Date(), preview: true }, b.client.logoUrl)).pdf;
   }
 
@@ -186,7 +187,7 @@ export class TermsEngine {
     const b = await this.bid(bidId), s = await this.forBid(b);
     if (!s.frozen) { const stop = s.issues.filter((i) => i.block); if (stop.length) throw new ConflictException(`The terms and conditions are not complete. ${stop[0].text}`); }
     const on = s.clauses.filter((c) => c.on); if (!on.length) { if (s.settings.required) throw new ConflictException("The terms and conditions are missing. A quotation cannot be sent without them."); return null; }
-    this.clean(on); return this.store(u, b.tenantId, { bidId, revision: b.revision }, this.content(b, s, await this.areaName(b.tenantId, s.facts), s.settings.pdf.title), `${b.ref} Terms and Conditions`, b.client.logoUrl);
+    this.clean(on); return this.store(u, b.tenantId, { bidId, revision: b.revision }, this.content(b, s, await this.areaName(b, s.facts), s.settings.pdf.title), `${b.ref} Terms and Conditions`, b.client.logoUrl);
   }
 
   /** The terms PDF for a mail about a bid, or null when this kind of mail goes without it. */

@@ -1,4 +1,5 @@
 "use client";
+import { ScopeCard } from "../catalogue/ScopeCard";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download, ExternalLink, FileText, Plus } from "lucide-react";
@@ -50,8 +51,9 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       <p className="mb-5 mt-1 flex flex-wrap items-center gap-2 text-sm muted" data-no-translate><span className="font-mono">{bid.ref}</span><CompanyName id={bid.client.id} name={bid.client.name} /></p>
       <Steps at={at} reach={reach} onGo={go} />
       {OPEN.includes(bid.status) && lock.other && <LockBanner lock={lock} canEdit={mayWrite} canOverride={canDo(me, "rfq_override", "manage")} />}
-      {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 4.</p>}
-      {at === "details" && (rfq ? r && w ? <RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && edit} reload={reload} bar={bar("countries")} /> : <Skeleton className="h-96" /> : <StepBar label="Next" onNext={() => go("countries")} />)}
+      {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 5.</p>}
+      {at === "scope" && <>{bid.scope ? <ScopeCard bid={bid} editable={edit} onChange={reload} /> : <div className="card p-6 text-sm muted">This bid is from before services were chosen by industry. Its services are in the step “Countries and quantities”.</div>}<StepBar label="Next" onNext={() => go("details")} /></>}
+      {at === "details" && (rfq ? r && w ? <RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && edit} reload={reload} bar={bar("countries", "scope")} /> : <Skeleton className="h-96" /> : <StepBar back={() => go("scope")} label="Next" onNext={() => go("countries")} />)}
       {at === "countries" && <CountriesPanel key={bid.countries.length} bid={bid} editable={edit} onChange={mutate} bar={bar("pricing", "details")} />}
       {at === "pricing" && (sell ? <PricingPanel key={JSON.stringify(bid.countries.map((c) => c.values))} bid={bid} editable={edit} onSaved={() => void mutate()} bar={bar("pdf", "countries", !bid.pricingInput || ["draft", "under_analysis", "procurement_pending"].includes(bid.status))} /> : <NoPrices />)}
       {at === "pdf" && (sell ? <PdfStep bid={bid} edit={edit} theme={theme} setTheme={setTheme} reload={reload} go={go} /> : <NoPrices />)}

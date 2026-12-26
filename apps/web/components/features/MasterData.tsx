@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Database, Pencil, Plus, RotateCcw, Search, Trash2, FileUp, Link2 } from "lucide-react";
 import { PLACE_LISTS, countryByCode } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, errorText } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, Tabs, errorText } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { patch } from "@/lib/api";
 import { cx, fmtMoney, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Pager, useAct, useQuery } from "./ops/bits";
+import { OurCatalogue } from "./catalogue/OurCatalogue";
 import { MASTER_GROUPS, masterLook } from "./MasterLook";
 import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList, CurrencyOne } from "./MasterPick";
 import { DeleteDialog, mayPurge } from "./records";
@@ -15,6 +16,10 @@ import { DeleteDialog, mayPurge } from "./records";
 type Found = { total: number; page: number; size: number; items: MasterEntry[] };
 /** All closed lists in one place. What is added in a form shows here, and what is added here shows in every form. */
 export function MasterData() {
+  const { q, set } = useQuery(); const services = q.view === "services";
+  return <>{services && <PageHeader title="Master Data" subtitle="Industries, products, services and questions of your bids." />}<div className={services ? "mb-5" : "mb-4"}><Tabs value={services ? "services" : "lists"} onChange={(v) => set({ view: v === "services" ? "services" : null })} tabs={[{ key: "lists", label: "Lists" }, { key: "services", label: "Industries and services" }]} /></div>{services ? <OurCatalogue /> : <Lists />}</>;
+}
+function Lists() {
   const { data: me } = useMe(); const m = useMaster(); const { q, set } = useQuery(); const { act, busy } = useAct();
   const [find, setFind] = useState(""); const [text, setText] = useState(""); const [removed, setRemoved] = useState(false); const [edit, setEdit] = useState<MasterEntry | null>(null); const [off, setOff] = useState<MasterEntry | null>(null); const [drop, setDrop] = useState<string | null>(null);
   const [dep, setDep] = useState(""); const [country, setCountry] = useState(""); const [state, setState] = useState(""); const [page, setPage] = useState(1); const [asked, setAsked] = useState("");

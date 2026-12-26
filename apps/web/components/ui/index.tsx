@@ -138,7 +138,7 @@ export function Modal({ open, onClose, title, text, icon, tone: own, children, w
   const auto = titleLook(title), Icon = icon ?? auto?.Icon, tone = own ?? auto?.tone;
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [open, onClose]);

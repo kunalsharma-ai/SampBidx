@@ -128,6 +128,14 @@ Addresses that only forward: `/app/clients`, `/app/clients/sources`, `/app/clien
 
 - Dashboards > Client Dashboard > **Client intelligence**: `/app/clients/intelligence`, Classification rules `/app/clients/rules`. Import clients is a page of Clients: `/app/clients/import`.
 - Vendor Management > **Vendor intelligence**: `/app/vendors/intelligence`, Evaluations `/app/vendors/evaluations`, Classes and score rules `/app/vendors/rules`. Import vendors is a page of the Vendor directory: `/app/vendors/import`.
+- The client dashboard is here and not in Dashboards, because that section holds only the Bid, Vendor and PM Dashboards.
+
+## Industries and services
+
+- Bids > New bid: step 1 is *Industry and services*. The six steps after saving are at `/app/bids/:id/send?step=scope`.
+- Master Data has a tab *Industries and services* (`/app/master-data?view=services`).
+- Console: *Industries and services* (`/console/master-data`) and the tab *Industries and services* of a client (`/console/clients/:id?tab=catalogue`).
+
 - Everything about clients is in the Client Dashboard and everything about vendors in the Vendor Dashboard, see [PROFILE-360.md](PROFILE-360.md).
 
 ## Public website

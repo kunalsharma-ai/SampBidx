@@ -879,6 +879,13 @@ model Bid {
   updatedAt        DateTime  @updatedAt
   archivedAt       DateTime?
 
+  /// What the bid is about, chosen from the client's catalogue: keys of CatalogueEntry. `industry` above is the sector of the client
+  industryKey String   @default("market-research")
+  productKeys String[] @default([])
+  serviceKeys String[] @default([])
+  /// BidScope of packages/core catalogue.ts: names, sub-services and field values as they were on the day of the choice
+  scope       Json?
+
   /// Only for very old bids without a request record; otherwise the owner is on the Rfq
   relationshipOwnerId String?
 
@@ -898,6 +905,7 @@ model Bid {
   @@index([tenantId, status])
   @@index([tenantId, ownerId])
   @@index([tenantId, workspaceId])
+  @@index([tenantId, industryKey])
 }
 
 model BidCountry {
@@ -4771,6 +4779,74 @@ model PerformanceAlert {
 
   @@index([tenantId, endedAt])
   @@index([tenantId, userId, createdAt])
+}
+
+/// One entry of the global catalogue: an industry, category, product, service, sub-service or field. Kept by the Console.
+/// Entries point to each other by key, which never changes, so a rename touches one row.
+model CatalogueEntry {
+  id            String   @id @default(uuid())
+  /// INDUSTRY, CATEGORY, PRODUCT, SERVICE, SUBSERVICE or FIELD
+  kind          String
+  key           String   @unique
+  name          String
+  description   String?
+  industryKeys  String[] @default([])
+  categoryKey   String?
+  /// Service of a sub-service
+  parentKey     String?
+  serviceKeys   String[] @default([])
+  productKeys   String[] @default([])
+  /// EntryData of packages/core catalogue.ts: icon, colour, field type, options, plans of a product
+  data          Json     @default("{}")
+  sort          Int      @default(0)
+  active        Boolean  @default(true)
+  /// Locked entries cannot be changed or switched off by a client, and the Console unlocks them before a change
+  locked        Boolean  @default(false)
+  /// Added by a client for itself. Null: part of the global catalogue
+  ownerTenantId String?
+  /// PREDEFINED, CONSOLE or CLIENT
+  origin        String   @default("CONSOLE")
+  version       Int      @default(1)
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([kind, sort])
+  @@index([ownerTenantId])
+}
+
+/// What one client may use of the catalogue. Industries, products and services are there only with `on`; the rest unless `on` is false.
+model CatalogueAccess {
+  tenantId    String
+  entryKey    String
+  /// Decision of the Console. Null: no decision of its own
+  on          Boolean?
+  /// Switched off by the client's own Super Admin, within what the Console allows
+  clientOff   Boolean  @default(false)
+  /// {required, optionsOff}
+  data        Json     @default("{}")
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@id([tenantId, entryKey])
+  @@index([entryKey])
+}
+
+/// Rules of the Console for one client. The row is made together with the starting catalogue of the client.
+model CataloguePolicy {
+  tenantId       String   @id
+  mayAddServices Boolean  @default(true)
+  updatedById    String?
+  updatedAt      DateTime @updatedAt
+}
+
+/// One row: which edition of assets/catalogue is in the database, and what a new client starts with
+model CatalogueState {
+  id       Int  @id @default(1)
+  edition  Int  @default(0)
+  /// {industries: [key], products: [key]}
+  defaults Json @default("{}")
 }
 
 /// Everything the Console Admin can control, as found in the program (packages/core/src/registry.generated.ts) and in the lists of the database.
