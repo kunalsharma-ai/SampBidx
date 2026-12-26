@@ -24,6 +24,7 @@ import { FilesService } from "../files/files.service";
 import { ownerForNew } from "../performance/credit";
 import { RFQ_FIELDS, RfqService, type RfqInput } from "../ops/rfq.service";
 import { BidPricingService } from "./bid-pricing.service";
+import { invalidateApproval } from "./approval";
 import { TermsEngine, type FrozenTerms } from "../terms/engine.service";
 import { basisOf } from "../costing/costing.service";
 
@@ -262,16 +263,6 @@ export class BidsController {
     if (LOCKED_PRICING.includes(b.status as BidStatus) && b.status !== "approved") throw new ConflictException("This quotation has been sent or decided and can no longer be changed. Create a revision instead.");
   }
 
-  /** Material change to an approved or pending quotation cancels the approval (spec section 38). */
-  private async invalidateApproval(tx: Prisma.TransactionClient, u: AuthUser, b: { id: string; status: string }, reason: string) {
-    if (b.status !== "approved" && b.status !== "approval_pending") return false;
-    await tx.approval.updateMany({ where: { bidId: b.id, status: { in: ["PENDING", "APPROVED"] } }, data: { status: "INVALIDATED", decidedAt: new Date(), comment: reason } });
-    await approvalEvent(tx, { tenantId: u.tenantId as string, bidId: b.id, kind: "QUOTATION", action: "INVALIDATED", byId: u.id, comment: reason });
-    await tx.bid.update({ where: { id: b.id }, data: { status: "quotation_prepared", approvedSnapshot: Prisma.DbNull, approvedAt: null, approvedById: null } });
-    await recordBidStatus(tx, { bidId: b.id, from: b.status, to: "quotation_prepared", byId: u.id, note: `Approval cancelled: ${reason}` });
-    return true;
-  }
-
   @RequireFeature("bids", "edit")
   @Patch(":id")
   async update(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
@@ -283,7 +274,7 @@ export class BidsController {
       await tx.bid.update({ where: { id }, data: { ...b, masterSpec: b.masterSpec as object | undefined } });
       // The request carries the same title, industry and deadline, and the bid list reads them from there.
       if (bid.rfqId && (await tx.bid.count({ where: { rfqId: bid.rfqId, archivedAt: null } })) === 1) await tx.rfq.update({ where: { id: bid.rfqId }, data: { title: b.title, industry: b.industry, dueAt: b.dueAt } });
-      return b.validUntil !== undefined || b.masterSpec ? this.invalidateApproval(tx, u, bid, "Specification or validity changed") : false;
+      return b.validUntil !== undefined || b.masterSpec ? invalidateApproval(tx, u, bid, "Specification or validity changed") : false;
     });
     await this.audit.log(u, "bid.updated", { entityType: "bid", entityId: id, details: { fields: Object.keys(b), approvalCancelled: invalidated } });
     return this.get(u, id);
@@ -355,7 +346,7 @@ export class BidsController {
       await this.saveSpecs(tx, id, b.countries);
       const industry = withIndustries(bid.industry, b.countries);
       if (industry !== (bid.industry ?? "")) { await tx.bid.update({ where: { id }, data: { industry } }); if (bid.rfqId && (await tx.bid.count({ where: { rfqId: bid.rfqId, archivedAt: null } })) === 1) await tx.rfq.update({ where: { id: bid.rfqId }, data: { industry } }); }
-      return this.invalidateApproval(tx, u, bid, "Country specifications changed");
+      return invalidateApproval(tx, u, bid, "Country specifications changed");
     });
     await this.audit.log(u, "bid.countries_saved", { entityType: "bid", entityId: id, details: { countries: b.countries.map((c) => c.country), pricesEntered: Object.keys(b.prices), approvalCancelled: invalidated } });
     await this.cardPrices.refresh(bid.tenantId, id, b.prices);
@@ -379,7 +370,7 @@ export class BidsController {
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await this.saveSpecs(tx, id, result.countries);
       await tx.bid.update({ where: { id }, data: { masterSpec: { ...(bid.masterSpec as object), ...b.master } as object } });
-      return result.changes.length ? this.invalidateApproval(tx, u, bid, "Country specifications changed") : false;
+      return result.changes.length ? invalidateApproval(tx, u, bid, "Country specifications changed") : false;
     });
     await this.audit.log(u, "bid.countries_bulk_apply", { entityType: "bid", entityId: id, details: { mode: b.mode, changes: result.changes, skippedLocked: result.skippedLocked, approvalCancelled: invalidated } });
     await this.cardPrices.refresh(bid.tenantId, id);
@@ -422,7 +413,7 @@ export class BidsController {
       const specs = this.toSpecs(bid.countries).map((s) => ({ ...s, values: { ...s.values, [qtyKey(s.values)]: result.allocations[s.country] ?? s.values[qtyKey(s.values)] }, overridden: [...new Set([...s.overridden, qtyKey(s.values)])] }));
       await this.prisma.$transaction(async (tx) => {
         await this.saveSpecs(tx, id, specs);
-        await this.invalidateApproval(tx, u, bid, "Sample allocation changed");
+        await invalidateApproval(tx, u, bid, "Sample allocation changed");
       });
       await this.audit.log(u, "bid.sample_allocated", { entityType: "bid", entityId: id, details: { target: b.target, mode: b.mode, allocations: result.allocations } });
       await this.cardPrices.refresh(bid.tenantId, id);
@@ -456,7 +447,7 @@ export class BidsController {
       const status = ["draft", "under_analysis", "procurement_pending"].includes(bid.status) ? "quotation_prepared" : bid.status;
       await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal, status } });
       if (status !== bid.status) await recordBidStatus(tx, { bidId: id, from: bid.status, to: status, byId: u.id, note: "Pricing added" });
-      return this.invalidateApproval(tx, u, bid, "Pricing changed");
+      return invalidateApproval(tx, u, bid, "Pricing changed");
     });
     await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "bid.pricing_saved", { entityType: "bid", entityId: id, details: { grandTotal: result.grandTotal, currency: result.currency, warnings: result.warnings.map((w) => w.code), approvalCancelled: invalidated } });
@@ -506,7 +497,7 @@ export class BidsController {
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal } });
-      return this.invalidateApproval(tx, u, bid, "Vendor costs applied");
+      return invalidateApproval(tx, u, bid, "Vendor costs applied");
     });
     await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "bid.vendor_costs_applied", { entityType: "bid", entityId: id, details: { countries: [...byCountry.keys()], approvalCancelled: invalidated } });

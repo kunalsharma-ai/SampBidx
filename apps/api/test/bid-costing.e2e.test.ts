@@ -120,9 +120,14 @@ describe("Vendor-Assisted Pricing", () => {
   it("shows vendor requests in the history of the bid, and never as e-mails to the client", async () => {
     const log = ok(await sup.get(`/bids/${id}/360/activity?pageSize=100`)).items as Obj[]; expect(log.filter((x) => x.group === "vendor").map((x) => x.what)).toEqual(expect.arrayContaining(["Quotation requested", "Vendor quotation received", "Vendor quotation, version 2"])); expect(log.some((x) => x.what === "Costing used for the price")).toBe(true); expect(log.filter((x) => x.group === "email" && /PanelWorks|panelworks/.test(x.detail ?? ""))).toEqual([]);
   });
+  it("cancels an approval when the price changes, and only then", async () => {
+    ok(await sup.post(`/bids/${id}/submit`).send({}), 201); if ((await sup.get(`/bids/${id}`)).body.status === "approval_pending") ok(await sup.post(`/bids/${id}/approve`).send({ acknowledgeWarnings: true }), 201);
+    const s = ok(await sup.get(`/bids/${id}/costing`)); expect(s.status).toBe("approved"); expect(s.canEdit).toBe(true); const plan = s.now.plan; ok(await sup.put(`/bids/${id}/costing`).send({ method: "VENDOR", plan })); expect((await sup.get(`/bids/${id}`)).body.status).toBe("approved");
+    ok(await sup.post(`/bids/${id}/costing/apply`).send({ method: "VENDOR", plan }), 201); const b = await prisma.bid.findUniqueOrThrow({ where: { id } }); expect([b.status, b.approvedSnapshot]).toEqual(["quotation_prepared", null]);
+  });
   it("asks before one method replaces the other and keeps both", async () => {
     const r = await sup.post(`/bids/${id}/costing/apply`).send({ method: "MANUAL", plan: { markup: { type: "markup", value: "30" } } }); expect(r.status).toBe(409); expect(r.body.confirm).toBe(true); ok(await sup.post(`/bids/${id}/costing/apply`).send({ method: "MANUAL", plan: { markup: { type: "markup", value: "30" } }, confirm: true }), 201);
-    expect((await state()).invites.find((x: Obj) => x.id === i1).state).toBe("REVISED"); const s = ok(await sup.get(`/bids/${id}/costing`)); expect(s.versions.map((x: Obj) => x.method)).toEqual(["MANUAL", "VENDOR"]); expect((await calc(id, "VENDOR")).calc.price).toBe("132000.00");
+    expect((await state()).invites.find((x: Obj) => x.id === i1).state).toBe("REVISED"); const s = ok(await sup.get(`/bids/${id}/costing`)); expect(s.versions.map((x: Obj) => x.method)).toEqual(["MANUAL", "VENDOR", "VENDOR"]); expect((await calc(id, "VENDOR")).calc.price).toBe("132000.00");
     ok(await sup.post(`/bids/${id}/costing/release`).send({}), 201); const b = (await sup.get(`/bids/${id}`)).body; expect(b.pricingInput.costing).toBeUndefined(); expect(b.pricingInput.lines.length).toBe(2); expect(request).toBeTruthy();
   });
   it("lets a person with one permission do that one thing", async () => {

@@ -9007,5 +9007,7 @@
 "Pricing method chosen": "कीमत का तरीका चुना गया",
 "Costing used for the price": "कीमत के लिए गणना ली गई",
 "Rate card requested": "रेट कार्ड माँगा गया",
-"Lines released from the costing": "लाइनें गणना से अलग की गईं"
+"Lines released from the costing": "लाइनें गणना से अलग की गईं",
+"The new price is not used yet. Use it, or go back to the other way": "नई कीमत अभी इस्तेमाल नहीं हुई है। उसे लें या दूसरे तरीके पर लौटें",
+"The bid was changed after this price. Use the new price first": "इस कीमत के बाद बिड बदली गई। पहले नई कीमत लें"
 }

@@ -9007,5 +9007,7 @@
 "Pricing method chosen": "Método de precio elegido",
 "Costing used for the price": "Cálculo usado para el precio",
 "Rate card requested": "Tarifa solicitada",
-"Lines released from the costing": "Líneas liberadas del cálculo"
+"Lines released from the costing": "Líneas liberadas del cálculo",
+"The new price is not used yet. Use it, or go back to the other way": "El precio nuevo aún no se usa. Úselo o vuelva a la otra opción",
+"The bid was changed after this price. Use the new price first": "La oferta cambió después de este precio. Use primero el precio nuevo"
 }

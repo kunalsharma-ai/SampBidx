@@ -9007,5 +9007,7 @@
 "Pricing method chosen": "اختيرت طريقة التسعير",
 "Costing used for the price": "استُخدم الحساب للسعر",
 "Rate card requested": "طُلبت بطاقة أسعار",
-"Lines released from the costing": "فُصلت الأسطر عن الحساب"
+"Lines released from the costing": "فُصلت الأسطر عن الحساب",
+"The new price is not used yet. Use it, or go back to the other way": "السعر الجديد غير مستخدم بعد. استخدمه أو عُد إلى الطريقة الأخرى",
+"The bid was changed after this price. Use the new price first": "تغيّر العرض بعد هذا السعر. استخدم السعر الجديد أولًا"
 }

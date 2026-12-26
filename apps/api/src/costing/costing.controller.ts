@@ -16,10 +16,11 @@ import { NotifyService } from "../notifications/notify.service";
 import { recordBidStatus } from "../ops/flow";
 import { OwnershipService } from "../ops/ownership.guard";
 import { recordCosting } from "../work/record";
+import { invalidateApproval } from "../bids/approval";
 import { basisOf, CostingService, type Built, type CostingBid } from "./costing.service";
 
 /** While a quotation waits for approval, is approved or sent, its costing stays exactly as it was. */
-export const OPEN_FOR_COSTING = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised"];
+export const OPEN_FOR_COSTING = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised", "approved"];
 const num = z.union([z.string(), z.number()]).transform((v) => String(v).trim()).refine((v) => /^\d{1,12}(\.\d{1,8})?$/.test(v), "Enter a number, zero or more");
 const percent = num.refine((v) => Number(v) <= 100, "At most 100%");
 const markup = z.object({ type: z.enum(Object.keys(MARKUP_TYPES) as [keyof typeof MARKUP_TYPES, ...(keyof typeof MARKUP_TYPES)[]]), value: num }).refine((m) => m.type !== "margin" || Number(m.value) < 100, "A gross margin must be below 100%");
@@ -112,7 +113,7 @@ export class BidCostingController {
   private async write(u: AuthUser, id: string) {
     if (!can(u, "bids", "edit")) throw new ForbiddenException("You can only view this bid");
     const bid = await this.load(u, id); await this.own.assertBid(u, id);
-    if (!OPEN_FOR_COSTING.includes(bid.status)) throw new ConflictException("The price is fixed once a quotation waits for approval, is approved or was sent. Return it or create a revision to change it.");
+    if (!OPEN_FOR_COSTING.includes(bid.status)) throw new ConflictException("The price is fixed once a quotation waits for approval or was sent. Return it or create a revision to change it.");
     return bid;
   }
   private async store(u: AuthUser, bid: { id: string; tenantId: string; currency: string; costSheet: { plans: unknown; version: number } | null }, m: CostMethod, plan: CostPlan | null, version?: number) {
@@ -155,6 +156,8 @@ export class BidCostingController {
       await tx.$queryRaw`SELECT id FROM "Bid" WHERE id = ${id} FOR UPDATE`;
       const fresh = await tx.bid.findUniqueOrThrow({ where: { id }, include: { countries: true, costSheet: true } });
       if (!OPEN_FOR_COSTING.includes(fresh.status) || basisOf(fresh) !== built.basis || (b.version !== undefined && (fresh.costSheet?.version ?? 0) !== b.version)) throw new ConflictException("Someone just changed this bid. Reload it and check the price again.");
+      // An approval counts for the price it was given for, and only for that one.
+      if (await invalidateApproval(tx, u, fresh, "The price changed in the costing")) fresh.status = "quotation_prepared";
       const number = ((await tx.costingVersion.aggregate({ where: { bidId: id }, _max: { number: true } }))._max.number ?? 0) + 1;
       const input: QuoteInput = { ...start, currency: bid.currency, lines, minMarginPercent: limits.minMargin, maxDiscountPercent: limits.maxDiscount, costing: { number, method: b.method, basis: built.basis }, exceptions: built.exceptions }; const result = calculateQuote(input);
       await tx.costingVersion.create({ data: { tenantId: bid.tenantId, bidId: id, number, method: b.method, plan: plan as object, calc: { ...c, exceptions: built.exceptions } as object, currency: bid.currency, costBase: c.costKnown ? c.costBase : null, price: c.price, basis: built.basis, reason: b.reason ?? null, createdById: u.id } });
@@ -184,6 +187,7 @@ export class BidCostingController {
     const bid = await this.write(u, id); const input = bid.pricingInput as unknown as QuoteInput | null; if (!can(u, "view_selling")) throw new ForbiddenException("Your access does not include prices");
     if (input?.costing && !mayDo(u, "bid_markup", "edit")) throw new ForbiddenException("You do not have permission to change how the price is built");
     await this.prisma.$transaction(async (tx) => {
+      if (input?.costing) await invalidateApproval(tx, u, bid, "The price was taken out of the costing");
       if (input?.costing) { const { costing: _c, exceptions: _e, ...rest } = input; const next = { ...rest, lines: rest.lines.map(({ fromCosting: _f, total: _t, ...l }) => l) }; await tx.bid.update({ where: { id }, data: { pricingInput: next as object, pricingResult: calculateQuote(next) as object } }); }
       await tx.costSheet.updateMany({ where: { bidId: id }, data: { method: null, version: { increment: 1 }, updatedById: u.id } }); await tx.vendorInvite.updateMany({ where: { vendorRfq: { bidId: id }, status: "SELECTED" }, data: { status: "QUOTED" } });
     });
