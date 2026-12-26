@@ -78,7 +78,9 @@ export function SignupForm({ onLogin, invited, code: given = "" }: { onLogin?: (
     const wanted = nameTouched.current ? str("username").toLowerCase() : usernameFor(str("fullName"), str("email")); if (!wanted) { setName(null); return; }
     // The proposal itself changes the field. It was checked already, so asking again would swap the two names forever.
     if (!nameTouched.current && proposed.current.from === wanted && proposed.current.name === str("username")) return;
-    let on = true; if (!nameTouched.current) set("username", wanted);
+    // Filling in the proposal runs this again; asking only then keeps it to one request, also on a slow device.
+    if (!nameTouched.current && str("username") !== wanted) { set("username", wanted); return; }
+    let on = true;
     const t = setTimeout(() => api<{ valid: boolean; available: boolean; suggestion: string | null }>(`/auth/signup/username?u=${encodeURIComponent(wanted)}`).then((r) => {
       if (!on) return;
       if (!nameTouched.current) proposed.current = { from: wanted, name: r.available ? wanted : r.suggestion ?? wanted };

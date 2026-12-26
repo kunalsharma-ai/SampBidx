@@ -217,6 +217,6 @@ Not tested, because it needs systems outside this repository:
 ## Welcome experience (26 December 2026)
 
 - `welcome.e2e.test.ts` (12) and `welcome.test.ts` (10): steps and messages by rights, feature and look switched off, locked subscription, draft and publish, one workspace off, own choice and its limits, uploaded pictures, words, timing.
-- On top of PR 24 to 49: all 1,014 API tests in three parallel parts and all 626 core tests passed, type checks and the web build pass. The migration was rolled back and applied again.
+- On top of PR 24 to 51: all 1,063 API tests in three parallel parts and all 653 core tests passed, type checks and the web build pass. The migration was rolled back and applied again.
 - In Chromium with invented data: the four roles, light and dark, 1440, 1280, 1024, 820, 390 and 844 x 390 pixels, a long name, festival look, Arabic, German and Hindi, reduced motion, skip with Escape and button, refresh, other page, second tab, return after a break, own choice, Console page with preview, draft and publish. `scripts/check-sign-in.mjs` passes all 16 checks.
 - Not tested: Safari, Firefox, a real phone or tablet, slow devices.
