@@ -136,6 +136,26 @@ export function tatMinutes(from: Date, to: Date, basis: TatBasis, c: TatCalendar
   for (const [s, e] of periods(from, c)) { if (s >= +to) break; sum += Math.min(e, +to) - s; }
   return sum / MIN;
 }
+interface WorkIndex { from: number; to: number; start: number[]; end: number[]; /** Working time before each period */ sum: number[] }
+const indexes = new Map<string, WorkIndex>();
+const DAY_MS = 86_400_000, MOST_MS = 3650 * DAY_MS;
+/** The same as tatMinutes with working time, for many thousand questions about one calendar: the days are laid out once and then only looked up. */
+export function workMinutes(from: Date, to: Date, c: TatCalendar): number {
+  const a = +from, b = +to;
+  if (b <= a) return 0;
+  if (!calendarWorks(c)) return (b - a) / MIN;
+  const key = `${c.timezone}|${c.start}|${c.end}|${c.workingDays.join()}|${c.holidays.join()}`; let x = indexes.get(key);
+  if (!x || a < x.from || b > x.to) {
+    const lo = Math.min(a - 30 * DAY_MS, x?.from ?? Infinity), hi = Math.max(b + 90 * DAY_MS, x?.to ?? -Infinity);
+    if (!(hi - lo < MOST_MS)) return tatMinutes(from, to, "working", c);
+    x = { from: lo, to: hi, start: [], end: [], sum: [] }; let sum = 0;
+    for (const [s, e] of periods(new Date(lo), c)) { if (s >= hi) break; x.start.push(s); x.end.push(e); x.sum.push(sum); sum += e - s; }
+    if (indexes.size > 200) indexes.clear(); indexes.set(key, x);
+  }
+  const { start, end, sum } = x;
+  const until = (t: number) => { let l = 0, r = start.length; while (l < r) { const m = (l + r) >> 1; if (start[m] <= t) l = m + 1; else r = m; } return l ? sum[l - 1] + Math.min(t, end[l - 1]) - start[l - 1] : 0; };
+  return (until(b) - until(a)) / MIN;
+}
 /** When this share of the time is used up. */
 export const tatMoment = (start: Date, deadline: Date, percent: number, basis: TatBasis, c: TatCalendar) => (percent >= 100 ? deadline : addTat(start, (tatMinutes(start, deadline, basis, c) * percent) / 100, basis, c));
 

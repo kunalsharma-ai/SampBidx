@@ -98,6 +98,8 @@ export class Removal {
     const deals = { tenantId, OR: [{ dealId: { in: rfqIds } }, { dealId: { in: bidIds } }] };
     this.took("revenue entries", await tx.revenueEntry.deleteMany({ where: deals }));
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "DEAL", entityId: { in: [...rfqIds, ...bidIds] } } });
+    const part = { tenantId, dealId: { in: [...rfqIds, ...bidIds] } };
+    await tx.bidDuty.deleteMany({ where: part }); await tx.delayReason.deleteMany({ where: part }); await tx.performanceAlert.deleteMany({ where: part });
     await tx.tatEvent.deleteMany({ where: ofRfq });
     await tx.tatNotice.deleteMany({ where: { tenantId, targetId: { in: [...rfqIds, ...bidIds] } } });
     await tx.workLock.deleteMany({ where: { key: { in: [...rfqIds.map((x) => `rfq:${x}`), ...bidIds.map((x) => `bid:${x}`)] } } });
@@ -313,6 +315,9 @@ export class Removal {
     await tx.workDay.deleteMany({ where: own });
     await tx.absence.deleteMany({ where: own });
     await tx.workAlert.deleteMany({ where: own });
+    this.took("appraisals", await tx.appraisal.deleteMany({ where: own }));
+    this.took("kept performance results", await tx.performanceRecord.deleteMany({ where: own }));
+    await tx.performanceNote.deleteMany({ where: own }); await tx.performanceAlert.deleteMany({ where: own }); await tx.delayReason.deleteMany({ where: own });
     await tx.workTarget.deleteMany({ where: { tenantId, scope: "USER", scopeId: { in: ids } } });
     await tx.workLock.deleteMany({ where: own });
     await tx.accessRequest.deleteMany({ where: own });
