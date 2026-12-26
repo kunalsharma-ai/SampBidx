@@ -218,6 +218,8 @@ export function letterBlocks(html: string): Block[] {
     // The signature already names the sender and the company.
     out.push(/^h/i.test(tag) ? { type: "heading", level: 2, text } : { type: "paragraph", text: /\{\{\s*sender_name/.test(text) ? text.split("\n")[0] : text });
   }
+  // The greeting and the first sentence are one block, so that the price table comes after what introduces it.
+  if (out[0]?.type === "paragraph" && out[1]?.type === "paragraph" && /^[^\n]{1,80},$/.test(out[0].text ?? "")) out.splice(0, 2, { type: "paragraph", text: `${out[0].text}\n\n${out[1].text}` });
   return withIds([...out, { type: "signature" }]);
 }
 

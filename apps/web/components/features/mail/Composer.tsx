@@ -216,7 +216,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   /** A designed e-mail keeps its layout; people fill in its values and see the finished message. */
   const chosen = tpl?.templates.find((t) => t.id === f.templateId);
   // Every e-mail with a price takes the quotation along, unless the person switches it off.
-  const pricing = !!f.bidId && !!info?.quotation && (namesPrice(f.subject, f.html) || chosen?.category === "CLIENT" || ["QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "NEGOTIATION"].includes(f.purpose)); const attachQuotation = !!info?.quotation && !!f.bidId && (f.quotation ?? pricing);
+  const pricing = !!f.bidId && !!info?.quotation && (namesPrice(f.subject, f.html) || chosen?.category === "CLIENT" || ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "NEGOTIATION"].includes(f.purpose)); const attachQuotation = !!info?.quotation && !!f.bidId && (f.quotation ?? pricing);
   const byServer = !!f.bidId; // with a bid chosen the server fills its values and knows what is still missing
   const designed = !!tpl?.templates.find((t) => t.id === f.templateId)?.designed || /<!doctype|<html/i.test(f.html.slice(0, 200));
   useEffect(() => {
