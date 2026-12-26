@@ -102,7 +102,7 @@ function BulkModal({ kind, ids, onClose, onDone }: { kind: "assign" | "stage" | 
 }
 
 type ImpRow = { row: number; title: string; client: string; status: string; errors: string[]; duplicate?: string; ref?: string };
-function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const ref = useRef<HTMLInputElement>(null); const { act, busy } = useAct(); const [file, setFile] = useState<{ name: string; dataBase64: string } | null>(null); const [r, setR] = useState<{ summary: Record<string, number>; results: ImpRow[] } | null>(null); const [dups, setDups] = useState<number[]>([]); const [saved, setSaved] = useState(false);
   const check = (f: File) => act("check", async () => { const b = await new Promise<string>((ok, no) => { const x = new FileReader(); x.onload = () => ok(String(x.result).split(",")[1] ?? ""); x.onerror = () => no(x.error); x.readAsDataURL(f); }); const body = { name: f.name, dataBase64: b }; setR(await post("/ops/rfqs/import", { ...body, dryRun: true })); setFile(body); setDups([]); setSaved(false); });
   const n = (r?.summary.ready ?? 0) + dups.length;

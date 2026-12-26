@@ -185,3 +185,32 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* Animated colour band along the top of the side menu */
 @keyframes sbx-flow { from { background-position: 0% 0; } to { background-position: 200% 0; } }
 @media (prefers-reduced-motion: reduce) { [style*="sbx-flow"] { animation: none !important; } }
+
+/* -----------------------------------------------------------------
+   Dashboards. TAT colours mean the same everywhere; each dashboard
+   has its own pair. Chart colours are checked for colour blindness.
+------------------------------------------------------------------ */
+.ws {
+  --tat-ok: #0e8f5b; --tat-go: #2563eb; --tat-warn: #c97a06; --tat-bad: #dc2626; --tat-over: #7f1d1d;
+  --v1: #257de0; --v2: #f47230; --v3: #00b894; --v4: #f2a600; --v5: #ee7fac; --v6: #008a17; --v7: #6a4ce2; --v8: #ec4647; --v0: #9aa1b5; --win: #00a383; --loss: #d93a3c;
+  --flow1: #b5d3f5; --flow2: #8dbbee; --flow3: #66a3e6; --flow4: #3f8adf; --flow5: #226cc4; --flow6: #174f93;
+}
+.ws-app.mode-dark {
+  --tat-ok: #34d399; --tat-go: #60a5fa; --tat-warn: #fbbf24; --tat-bad: #f87171; --tat-over: #b91c1c;
+  --v1: #338ced; --v2: #e76624; --v3: #00a888; --v4: #d28e05; --v5: #e24d8b; --v6: #0aac23; --v7: #9887ef; --v8: #eb6263; --v0: #7d7ba3; --win: #00a888; --loss: #eb6263;
+  --flow1: #1f4a7d; --flow2: #265f9f; --flow3: #2f77c6; --flow4: #4a93e3; --flow5: #7db3ee; --flow6: #b3d3f7;
+}
+.desk-bid { --d1: #4f46e5; --d2: #a21caf; }
+.desk-vendor { --d1: #0f766e; --d2: #b45309; }
+.desk-pm { --d1: #0369a1; --d2: #0891b2; }
+.desk-tat { --d1: #c2410c; --d2: #be123c; }
+.mode-dark .desk-bid { --d1: #818cf8; --d2: #e879f9; }
+.mode-dark .desk-vendor { --d1: #2dd4bf; --d2: #fbbf24; }
+.mode-dark .desk-pm { --d1: #38bdf8; --d2: #22d3ee; }
+.mode-dark .desk-tat { --d1: #fb923c; --d2: #fb7185; }
+.desk-panel { background: var(--surface-solid); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 1px 2px rgba(20, 20, 60, 0.04), 0 14px 32px -26px rgba(20, 20, 60, 0.35); }
+@keyframes desk-sweep { to { transform: rotate(360deg); } }
+@keyframes desk-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.desk-late { animation: desk-breathe 1.8s ease-in-out infinite; }
+@keyframes desk-gleam { 0% { transform: translateX(-120%) skewX(-18deg); } 45%, 100% { transform: translateX(320%) skewX(-18deg); } }
+.desk-gleam { position: absolute; inset-block: 0; left: 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); animation: desk-gleam 6s ease-in-out infinite; pointer-events: none; }

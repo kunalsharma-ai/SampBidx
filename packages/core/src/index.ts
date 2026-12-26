@@ -38,3 +38,6 @@ export * from "./mailTexts";
 export * from "./bidOps";
 export * from "./subscription";
 export * from "./requestDetails";
+export * from "./tat";
+export * from "./vendorDesk";
+export * from "./projectDesk";

@@ -99,6 +99,10 @@ export class CompaniesController {
         }
       }
     });
+    if (["VENDOR", "BOTH"].includes(b.type ?? existing.type)) {
+      const plain = (v: unknown) => JSON.stringify(v ?? null); const changed = Object.keys(data).filter((k) => plain((existing as Record<string, unknown>)[k]) !== plain((data as Record<string, unknown>)[k] || null) && plain((existing as Record<string, unknown>)[k]) !== plain((data as Record<string, unknown>)[k]));
+      if (changed.length || contacts) await this.prisma.vendorActivity.create({ data: { tenantId: existing.tenantId, vendorId: id, kind: "UPDATED", details: { fields: [...changed, ...(contacts ? ["contacts"] : [])] }, byId: u.id } });
+    }
     await this.audit.log(u, "company.updated", { entityType: "company", entityId: id, details: { fields: Object.keys(data), contactsChanged: !!contacts } });
     return this.get(u, id);
   }

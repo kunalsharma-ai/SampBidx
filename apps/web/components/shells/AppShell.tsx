@@ -2,7 +2,7 @@
 import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Contact, Database, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Palette, Plug, Plus, Repeat, Scale, Send, ShoppingCart, SlidersHorizontal, Table2, ThumbsDown, Ticket, TrendingUp, UserPlus, Users } from "lucide-react";
+import { Radar, Store, Timer, Activity, AlarmClock, Archive, BarChart3, BellRing, Building2, CalendarClock, ChartSpline, CheckSquare, Coins, Contact, Database, FileSignature, FileStack, FolderKanban, Gauge, GitBranch, HardDrive, Inbox, KeyRound, LayoutGrid, LayoutTemplate, LifeBuoy, ListChecks, Mail, MessagesSquare, Network, Palette, Plug, Plus, Repeat, Scale, Send, SlidersHorizontal, Table2, ThumbsDown, Ticket, UserPlus, Users } from "lucide-react";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
@@ -10,7 +10,7 @@ import { useAppearance } from "@/lib/appearance";
 import { canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
-import { CommandPalette, PageTransition, Ready, UserChip, isActive, useGuard, useNav, type NavItem } from "./common";
+import { CommandPalette, PageTransition, Ready, UserChip, itemActive, useGuard, useNav, type NavItem } from "./common";
 import { MenuButton, SectionRibbon, Sidebar, useSectionColors } from "./Sidebar";
 import { HeaderTools } from "./HeaderTools";
 import { ScopeLine } from "./ScopeLine";
@@ -18,17 +18,20 @@ import { ScopeLine } from "./ScopeLine";
 const i = "size-4";
 /** The one menu of the application. What a person sees follows from their access; the role only adds the few organisation-wide settings. */
 const NAV: NavItem[] = [
-  { href: APP, label: "nav.overview", memberLabel: "nav.today", icon: <LayoutGrid className={i} />, feature: "dashboard", section: "sec.overview" },
+  { href: `${APP}/dashboards/bids`, label: "nav.bidDashboard", hint: "nav.bidDashboard.hint", icon: <Radar className="size-[18px]" />, feature: "bid_dashboard", section: "sec.dashboards", tone: ["#4f46e5", "#a21caf"], quick: true },
+  { href: `${APP}/dashboards/projects`, label: "nav.pmDashboard", hint: "nav.pmDashboard.hint", icon: <FolderKanban className="size-[18px]" />, feature: "pm_dashboard", section: "sec.dashboards", tone: ["#0369a1", "#2563eb"], quick: true },
+  // Requests, orders and past prices live here as well, so everyone who could open one of them still can.
+  { href: `${APP}/dashboards/vendors`, label: "nav.vendorDashboard", hint: "nav.vendorDashboard.hint", icon: <Store className="size-[18px]" />, feature: ["vendor_dashboard", "procurement", "vendor_rate_history"], section: "sec.dashboards", tone: ["#0f766e", "#15803d"], quick: true, also: [`${APP}/procurement`, `${APP}/vendor-rates`] },
+  { href: `${APP}/dashboards/tat`, label: "nav.tat", hint: "nav.tat.hint", icon: <Timer className="size-[18px]" />, feature: "tat", section: "sec.dashboards", tone: ["#9a3412", "#b45309"] },
+  { href: APP, label: "nav.overview", memberLabel: "nav.today", icon: <LayoutGrid className={i} />, feature: "dashboard", section: "sec.overview", quick: true },
   { href: `${APP}/tasks`, label: "nav.myTasks", icon: <ListChecks className={i} />, feature: "rfqs", section: "sec.overview" },
   { href: `${APP}/reports`, label: "nav.reports", icon: <BarChart3 className={i} />, feature: "reports", section: "sec.overview" },
   { href: `${APP}/analytics`, label: "nav.biddingAnalytics", memberLabel: "nav.myAnalytics", icon: <ChartSpline className={i} />, feature: ["team_performance", "reports"], section: "sec.overview" },
-  { href: `${APP}/bids`, label: "nav.bids", memberLabel: "nav.myBids", icon: <FileStack className={i} />, feature: ["bids", "rfqs"], section: "sec.pipeline" },
+  { href: `${APP}/bids`, label: "nav.bids", memberLabel: "nav.myBids", icon: <FileStack className={i} />, feature: ["bids", "rfqs"], section: "sec.pipeline", quick: true },
   { href: `${APP}/approvals`, label: "nav.approvals", icon: <CheckSquare className={i} />, feature: "approvals", section: "sec.pipeline" },
   { href: `${APP}/submissions`, label: "nav.submissions", icon: <Send className={i} />, feature: "submissions", section: "sec.pipeline" },
   { href: `${APP}/follow-up-tasks`, label: "nav.followUpTasks", icon: <BellRing className={i} />, feature: "follow_up_tasks", section: "sec.pipeline" },
   { href: `${APP}/lost-bids`, label: "nav.lostBids", icon: <ThumbsDown className={i} />, feature: "lost_analysis", section: "sec.pipeline" },
-  { href: `${APP}/procurement`, label: "nav.procurement", icon: <ShoppingCart className={i} />, feature: "procurement", section: "sec.procurement" },
-  { href: `${APP}/vendor-rates`, label: "nav.vendorRates", icon: <TrendingUp className={i} />, feature: "vendor_rate_history", section: "sec.procurement" },
   { href: `${APP}/rate-cards`, label: "nav.rateCards", icon: <Table2 className={i} />, feature: "rate_cards", section: "sec.pricing" },
   { href: `${APP}/master-data`, label: "nav.masterData", icon: <Database className={i} />, feature: ["bids", "rfqs", "clients"], section: "sec.pricing" },
   { href: `${APP}/contracts`, label: "nav.contracts", icon: <FileSignature className={i} />, feature: "contracts", section: "sec.clients" },
@@ -106,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t py-2 backdrop-blur md:hidden" style={{ background: "color-mix(in srgb, var(--surface-solid) 95%, transparent)" }} aria-label="Quick menu">
-        {nav.filter((n) => n.state === "active").slice(0, MOBILE).map((n) => <Link key={n.href} href={n.href} className={`flex min-w-0 flex-col items-center gap-0.5 px-2 text-[0.68rem] font-bold ${isActive(pathname, n.href, APP) ? "text-(--accent)" : "muted"}`}>{n.icon}<span className="max-w-16 truncate">{n.label}</span></Link>)}
+        {nav.filter((n) => n.state === "active").sort((a, b) => Number(!!b.quick) - Number(!!a.quick)).slice(0, MOBILE).map((n) => <Link key={n.href} href={n.href} className={`flex min-w-0 flex-col items-center gap-0.5 px-1 text-[0.68rem] font-bold ${itemActive(pathname, n, APP) ? "text-(--accent)" : "muted"}`}>{n.icon}<span className="line-clamp-2 max-w-20 text-center leading-tight">{n.label}</span></Link>)}
       </nav>
     </div>
   );

@@ -43,6 +43,13 @@ export const companySchema = z.object({
   qualityScore: z.number().int().min(0).max(100).optional().nullable(),
   deliveryScore: z.number().int().min(0).max(100).optional().nullable(),
   riskLevel: z.enum(["LOW", "MEDIUM", "HIGH"]).optional().nullable(),
+  city: z.string().trim().max(120).optional().nullable(),
+  audiences: z.array(z.enum(["B2B", "B2C", "HCP"])).optional(),
+  specializations: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
+  panelSize: z.number().int().min(0).max(1_000_000_000).optional().nullable(),
+  sampleCapabilities: z.string().trim().max(2000).optional().nullable(),
+  preferredChannel: z.enum(["EMAIL", "PHONE", "WHATSAPP", "PORTAL", "OTHER"]).optional().nullable(),
+  availability: z.enum(["AVAILABLE", "LIMITED", "UNAVAILABLE"]).optional(),
   contacts: z.array(contactSchema).max(100).default([]),
   confirmDuplicate: z.boolean().default(false),
 });
@@ -89,6 +96,7 @@ export class CompaniesService {
       });
     };
     const c = tx ? await make(tx) : await this.prisma.$transaction(make);
+    if (isVendorType(c.type)) await (tx ?? this.prisma).vendorActivity.create({ data: { tenantId: c.tenantId, vendorId: c.id, kind: "REGISTERED", text: o.fromBid ? "Added from a bid" : null, byId: u.id } });
     await this.audit.log(u, "company.created", { entityType: "company", entityId: c.id, details: { name: c.name, type: c.type, duplicateConfirmed: dups.length > 0 } });
     return c;
   }

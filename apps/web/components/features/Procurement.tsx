@@ -12,7 +12,7 @@ import { fileUrl, uploadFiles, type UploadedFile } from "@/lib/upload";
 
 type Req = { country: string; sampleSize: number; loi?: number | null; ir?: number | null; audience?: string; notes?: string };
 type QLine = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
-type Quote = { id: string; version: number; currency: string; lines: QLine[]; timelineDays: number | null; paymentTerms: string | null; validUntil: string | null; notes: string | null; source: string; createdAt: string };
+type Quote = { id: string; version: number; currency: string; lines: QLine[]; timelineDays: number | null; paymentTerms: string | null; validUntil: string | null; notes: string | null; source: string; createdAt: string; totalCost?: string | null; additionalCharges?: string | null; taxes?: string | null; sampleAvailable?: number | null; feasibilityNote?: string | null };
 type Invite = { id: string; vendorId: string; vendor?: { name: string; code: string; qualityScore: number | null; deliveryScore: number | null; riskLevel: string | null }; email: string; contactName: string | null; countries: string[]; status: string; sentAt: string; emailedAt: string | null; viewedAt: string | null; respondedAt: string | null; lastReminderAt: string | null; declineReason: string | null; quotes: Quote[] };
 type Neg = { id: string; inviteId: string | null; kind: string; amount: string | null; currency: string | null; country: string | null; note: string | null; visibleToVendor: boolean; byVendor: boolean; createdAt: string };
 type Invoice = { id: string; number: string; amount: string | null; currency: string; status: string; note: string | null; submittedAt: string; paidAt: string | null; paymentRef: string | null; attachmentIds: string[] };
@@ -32,26 +32,7 @@ export const human = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().repla
 const cname = (c: string) => countryByCode(c)?.name ?? c;
 const sumQuote = (q?: Quote) => (q ? q.lines.reduce((a, l) => a + Number(l.cpi ?? 0) * Number(l.feasible ?? 0), 0) : 0);
 
-/** Procurement home: vendor requests, vendor directory with scorecards, purchase orders. */
-export function ProcurementHome({ base }: { base: string }) {
-  const { data: me } = useMe();
-  const [tab, setTab] = useState<"requests" | "vendors" | "pos">("requests");
-  const [creating, setCreating] = useState(false);
-  const canEdit = canUse(me, "procurement", "edit");
-  return (
-    <div className="space-y-5">
-      <PageHeader title="Vendor procurement" subtitle="Ask vendors for feasibility and prices without revealing your client, compare their offers, negotiate and issue purchase orders."
-        actions={canEdit && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New vendor request</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: "requests", label: "Vendor requests" }, { key: "vendors", label: "Vendors and scorecards" }, { key: "pos", label: "Purchase orders" }]} />
-      {tab === "requests" && <RequestList base={base} />}
-      {tab === "vendors" && <VendorDirectory />}
-      {tab === "pos" && <PoList base={base} />}
-      {creating && <NewRequestModal base={base} onClose={() => setCreating(false)} />}
-    </div>
-  );
-}
-
-function RequestList({ base }: { base: string }) {
+export function RequestList({ base }: { base: string }) {
   const [status, setStatus] = useState("");
   const { data, isLoading } = useApi<RfqRow[]>(`/procurement/rfqs${status ? `?status=${status}` : ""}`);
   const counts = useMemo(() => ({ open: data?.filter((r) => r.status === "SENT").length ?? 0, quotes: data?.reduce((a, r) => a + r.quoted, 0) ?? 0, awarded: data?.filter((r) => r.status === "AWARDED").length ?? 0 }), [data]);
@@ -73,7 +54,7 @@ function RequestList({ base }: { base: string }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+export function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return <div className="card p-4"><div className="text-xs muted">{label}</div><div className="mt-1 text-2xl font-semibold">{value}</div>{hint && <div className="text-xs muted">{hint}</div>}</div>;
 }
 
@@ -112,7 +93,7 @@ export function VendorDirectory({ pick, onPick, preset }: { pick?: boolean; onPi
   );
 }
 
-function PoList({ base }: { base: string }) {
+export function PoList({ base }: { base: string }) {
   const [status, setStatus] = useState("");
   const { data, isLoading } = useApi<(PO & { vendorRfqId: string })[]>(`/procurement/purchase-orders${status ? `?status=${status}` : ""}`);
   return (
@@ -196,7 +177,7 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
   const quoted = r.invites.filter((i) => i.quotes.length).length;
   return (
     <div className="space-y-5">
-      <Link href={`${base}/procurement`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Vendor procurement</Link>
+      <Link href={`${base}/dashboards/vendors?tab=requests`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Vendor Dashboard</Link>
       <PageHeader title={<>{r.title} <Badge tone={RFQ_TONE[r.status]}>{human(r.status)}</Badge></>}
         subtitle={<><span className="font-mono">{r.ref}</span> · for bid <Link className="text-(--accent) hover:underline" href={`${base}/bids/${r.bid.id}`}>{r.bid.ref}</Link> ({r.bid.client}, internal only) · deadline {fmtDateTime(r.deadline)}</>}
         actions={r.canEdit && <>
@@ -284,13 +265,15 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
   const [terms, setTerms] = useState(last?.paymentTerms ?? "");
   const [valid, setValid] = useState(last?.validUntil?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(last?.notes ?? "");
+  const [more, setMore] = useState({ totalCost: last?.totalCost ?? "", additionalCharges: last?.additionalCharges ?? "", taxes: last?.taxes ?? "", sampleAvailable: last?.sampleAvailable != null ? String(last.sampleAvailable) : "", feasibilityNote: last?.feasibilityNote ?? "", receivedAt: "" });
+  const extra = (k: keyof typeof more, label: string, hint?: string) => <Field label={label} hint={hint}><Input inputMode="decimal" value={more[k]} onChange={(e) => setMore({ ...more, [k]: e.target.value.replace(/[^\d.]/g, "") })} /></Field>;
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (i: number, p: Partial<QLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const submit = async () => {
     setBusy(true);
     try {
-      await onSubmit({ currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
+      await onSubmit({ totalCost: more.totalCost || null, additionalCharges: more.additionalCharges || null, taxes: more.taxes || null, sampleAvailable: more.sampleAvailable ? Math.round(Number(more.sampleAvailable)) : null, feasibilityNote: more.feasibilityNote || null, ...(!inline && more.receivedAt ? { receivedAt: new Date(more.receivedAt).toISOString() } : {}), currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
       toast({ tone: "ok", text: "Quotation saved" });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
@@ -310,6 +293,11 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
         <Field label="Field time (days)"><Input inputMode="numeric" value={timeline} onChange={(e) => setTimeline(e.target.value)} /></Field>
         <Field label="Payment terms"><Input placeholder="e.g. 30 days net" value={terms} onChange={(e) => setTerms(e.target.value)} /></Field>
         <Field label="Valid until"><Input type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>
+      </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        {extra("additionalCharges", "Additional charges", "Programming, translation and similar")}{extra("taxes", "Taxes")}{extra("totalCost", "Total project cost", "Only if it differs from the sum")}{extra("sampleAvailable", "Total sample available")}
+        <Field label="Feasibility remarks" className={inline ? "md:col-span-4" : "md:col-span-3"}><Input value={more.feasibilityNote} onChange={(e) => setMore({ ...more, feasibilityNote: e.target.value })} /></Field>
+        {!inline && <Field label="Received at" hint="Empty: now"><Input type="datetime-local" value={more.receivedAt} onChange={(e) => setMore({ ...more, receivedAt: e.target.value })} /></Field>}
       </div>
       <Field label="Notes and assumptions"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {upload && <Field label="Supporting files"><input type="file" multiple className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles([...files, ...(await upload(e.target.files))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />{files.map((f) => <div key={f.id} className="text-xs muted">{f.name}</div>)}</Field>}

@@ -142,7 +142,7 @@ function Config({ i, reload }: { i: Integration; reload: () => void }) {
   const toast = useToast();
   const c = i.config;
   const [f, setF] = useState({ baseUrl: c?.baseUrl ?? "", authType: c?.authType ?? "BEARER", enabled: c?.enabled ?? true });
-  const [cred, setCred] = useState({ apiKey: "", token: "", username: "", password: "" });
+  const [cred, setCred] = useState({ apiKey: "", token: "", username: "", password: "", clientId: "", clientSecret: "", scope: "" });
   const [endpoints, setEndpoints] = useState<Record<string, string>>(c?.endpoints ?? {});
   const optionsOf = (x: Integration) => Object.fromEntries((x.optionDefs ?? []).map((o) => [o.key, x.config?.options?.[o.key] ?? o.default]));
   const [options, setOptions] = useState<Record<string, boolean | number>>(() => optionsOf(i));
@@ -151,7 +151,7 @@ function Config({ i, reload }: { i: Integration; reload: () => void }) {
   const [given, setGiven] = useState("");
   const [confirmOff, setConfirmOff] = useState(false);
   const run = async (k: string, fn: () => Promise<unknown>, ok?: string) => { setBusy(k); try { await fn(); reload(); if (ok) toast({ tone: "ok", text: ok }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); } };
-  const save = () => run("save", () => put(`/integrations/${i.provider}`, { ...f, credentials: Object.fromEntries(Object.entries(cred).filter(([, v]) => v)), endpoints: Object.fromEntries(Object.entries(endpoints).filter(([, v]) => v)), options }).then(() => setCred({ apiKey: "", token: "", username: "", password: "" })), "Saved. Run Test connection to verify it.");
+  const save = () => run("save", () => put(`/integrations/${i.provider}`, { ...f, credentials: Object.fromEntries(Object.entries(cred).filter(([, v]) => v)), endpoints: Object.fromEntries(Object.entries(endpoints).filter(([, v]) => v)), options }).then(() => setCred({ apiKey: "", token: "", username: "", password: "", clientId: "", clientSecret: "", scope: "" })), "Saved. Run Test connection to verify it.");
   const test = () => run("test", async () => {
     const r = await post<Integration>(`/integrations/${i.provider}/test`);
     if (i.provider === "sampconnect") setOptions(optionsOf(r)); // the test may ask to confirm private channels again
@@ -164,10 +164,15 @@ function Config({ i, reload }: { i: Integration; reload: () => void }) {
         <h3 className="font-semibold">API connection</h3>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Base URL" hint={i.provider === "sampforce" ? "Your SampForce server address. Either form works: https://sampforce.example or https://sampforce.example/api/v1/sampbidx" : i.provider === "sampconnect" ? "Your SAMPCONNECT address, for example https://connect.example.com" : "HTTPS address given by the other team"} className="md:col-span-2"><Input value={f.baseUrl} placeholder="https://api.example.com" onChange={(e) => setF({ ...f, baseUrl: e.target.value })} /></Field>
-          <Field label="Authentication"><Select value={f.authType} onChange={(e) => setF({ ...f, authType: e.target.value })}><option value="BEARER">Bearer token</option>{i.provider !== "sampconnect" && <><option value="API_KEY">API key (X-API-Key)</option><option value="BASIC">Basic (username and password)</option></>}</Select></Field>
+          <Field label="Authentication"><Select value={f.authType} onChange={(e) => setF({ ...f, authType: e.target.value })}><option value="BEARER">Bearer token</option>{i.provider !== "sampconnect" && <><option value="API_KEY">API key (X-API-Key)</option><option value="BASIC">Basic (username and password)</option></>}{i.provider === "samptrek" && <option value="OAUTH2">OAuth 2.0 (client credentials)</option>}</Select></Field>
           <Field label="Enabled"><Toggle checked={f.enabled} onChange={(v) => setF({ ...f, enabled: v })} label={f.enabled ? "On" : "Off"} /></Field>
           {f.authType === "BEARER" && <Field label="Token" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : i.provider === "sampconnect" ? "In SAMPCONNECT: Integrations, Sampledge modules, SampBidX, Keys and test. The key starts with sk_." : undefined} className="md:col-span-2"><Input type="password" autoComplete="off" value={cred.token} onChange={(e) => setCred({ ...cred, token: e.target.value })} /></Field>}
           {f.authType === "API_KEY" && <Field label="API key" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : undefined} className="md:col-span-2"><Input type="password" autoComplete="off" value={cred.apiKey} onChange={(e) => setCred({ ...cred, apiKey: e.target.value })} /></Field>}
+          {f.authType === "OAUTH2" && <>
+            <Field label="Client ID" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : undefined}><Input autoComplete="off" value={cred.clientId} onChange={(e) => setCred({ ...cred, clientId: e.target.value })} /></Field>
+            <Field label="Client secret" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : undefined}><Input type="password" autoComplete="off" value={cred.clientSecret} onChange={(e) => setCred({ ...cred, clientSecret: e.target.value })} /></Field>
+            <Field label="Scope" hint="Optional, as given by the other team. Access tokens are renewed by themselves before they expire." className="md:col-span-2"><Input autoComplete="off" value={cred.scope} onChange={(e) => setCred({ ...cred, scope: e.target.value })} /></Field>
+          </>}
           {f.authType === "BASIC" && <>
             <Field label="Username"><Input autoComplete="off" value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} /></Field>
             <Field label="Password" hint={c?.hasCredentials ? "Stored encrypted. Leave blank to keep it." : undefined}><Input type="password" autoComplete="off" value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} /></Field>
@@ -299,7 +304,7 @@ function SamptrekActions({ base, busy, run, toast }: { base: string; busy: strin
   return (
     <div className="card max-w-3xl space-y-4 p-5">
       <h3 className="flex items-center gap-2 font-semibold"><ArrowUpFromLine className="size-4" />Send a won bid to SAMPTREK</h3>
-      <p className="text-sm text-[var(--muted)]">Creates the project in SAMPTREK. Status, progress, payment and closure updates then appear under <Link className="underline" href={`${base}/projects`}>Projects</Link>.</p>
+      <p className="text-sm text-[var(--muted)]">Creates the project in SAMPTREK. Status, progress, payment and closure updates then appear under <Link className="underline" href={`${base}/projects`}>Projects</Link> and on the <Link className="underline" href={`${base}/dashboards/projects`}>PM Dashboard</Link>, where you also find the sync history.</p>
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Won bid" className="md:col-span-2"><Select value={f.bidId} onChange={(e) => setF({ ...f, bidId: e.target.value })}><option value="">Choose…</option>{won.map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
         <Field label="Project name (optional)"><Input value={f.projectName} onChange={(e) => setF({ ...f, projectName: e.target.value })} /></Field>

@@ -13,7 +13,7 @@ import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
 
-export interface NavItem { href: string; label: string; memberLabel?: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean; badge?: "onboarding" }
+export interface NavItem { href: string; label: string; memberLabel?: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean; badge?: "onboarding"; /** Shown as a card with colours of its own and a line of text */ tone?: [string, string]; hint?: string; /** Other addresses that belong to this entry */ also?: string[]; /** Always in the quick menu of a phone */ quick?: boolean }
 
 /** Loads the signed-in user and sends them to the right place if they do not belong here. */
 export function useGuard(expected: Level | Level[]) {
@@ -48,13 +48,14 @@ export function useNav(me: Me | undefined, items: NavItem[]) {
     .map((i) => {
       const name = (me?.level === "member" && i.memberLabel) || i.label;
       const label = name.includes(".") ? t(name) : name;
+      const hint = i.hint ? t(i.hint) : undefined;
       const section = i.section?.includes(".") ? t(i.section) : i.section;
-      if (!i.feature || !me || me.level === "console") return { ...i, label, section, state: "active" as const };
+      if (!i.feature || !me || me.level === "console") return { ...i, hint, label, section, state: "active" as const };
       const keys = Array.isArray(i.feature) ? i.feature : [i.feature];
       const states = keys.map((k) => me.access[k]).filter(Boolean);
       const rank = (a?: { state: string }) => (!a ? 0 : a.state === "active" ? 4 : a.state === "not_live" ? 3 : a.state === "locked" ? 2 : 1);
       const a = states.sort((x, y) => rank(y) - rank(x))[0];
-      return { ...i, label, section, state: !a || a.state === "hidden" ? ("hidden" as const) : a.state === "locked" ? ("locked" as const) : a.state === "not_live" ? ("not_live" as const) : ("active" as const), reason: a?.reason };
+      return { ...i, hint, label, section, state: !a || a.state === "hidden" ? ("hidden" as const) : a.state === "locked" ? ("locked" as const) : a.state === "not_live" ? ("not_live" as const) : ("active" as const), reason: a?.reason };
     })
     .filter((i) => i.state !== "hidden"), [me, items, t.lang]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -78,6 +79,8 @@ export function NavLink({ item, active, className, activeClass, pillId, children
 export function isActive(pathname: string, href: string, root: string) {
   return href === root ? pathname === root : pathname === href || pathname.startsWith(href + "/");
 }
+
+export const itemActive = (pathname: string, item: Pick<NavItem, "href" | "also">, root: string) => isActive(pathname, item.href, root) || !!item.also?.some((h) => isActive(pathname, h, root));
 
 /** Fades the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
 export function PageTransition({ children }: { children: ReactNode }) {

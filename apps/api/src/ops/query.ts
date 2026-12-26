@@ -17,6 +17,7 @@ export const FILTERS = z.object({
   period: z.enum(PERIODS as unknown as [Period, ...Period[]]).default("all"), from: day, to: day,
   executiveId: csv, department: csv, projectCategory: csv, industry: csv, country: csv, clientId: csv, stage: csv, priority: csv, source: csv,
   receivedFrom: day, receivedTo: day, dueFrom: day, dueTo: day, assigned: z.enum(["yes", "no"]).optional(), mine: z.enum(["true", "false"]).optional(), archived: z.enum(["true", "false"]).optional(),
+  /** State of the TAT clock */ tat: z.enum(["running", "ontrack", "approaching", "overdue", "met", "missed", "none"]).optional(), methodology: z.string().trim().max(200).optional(), category: csv, teamId: csv,
   minValue: num, maxValue: num, currency: z.string().length(3).toUpperCase().optional(), q: z.string().trim().max(200).optional(), metric: z.string().max(40).optional(), status: csv,
   sort: z.string().max(30).optional(), dir: z.enum(["asc", "desc"]).default("desc"), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });
@@ -58,6 +59,13 @@ export const METRICS: Record<string, RfqMetric | BidMetric | TaskMetric> = {
   ready: { on: "bid", group: "now", where: () => ({ status: { in: ["approved", "scheduled"] } }) },
   awaiting_client: { on: "bid", group: "now", where: () => ({ status: { in: ["quotation_sent", "awaiting_response", "negotiation", "expired"] } }) },
   overdue: { on: "rfq", group: "now", where: ({ now }) => ({ stage: { in: PRE_SUBMISSION_STAGES }, OR: [{ dueAt: { lt: now } }, { internalDeadline: { lt: now } }] }) },
+  rejected: { on: "rfq", group: "period", where: ({ range }) => ({ stage: "NO_BID", closedAt: range }) },
+  only_cancelled: { on: "rfq", group: "period", where: ({ range }) => ({ stage: "CANCELLED", closedAt: range }) },
+  tat_met: { on: "rfq", group: "period", where: ({ range }) => ({ tatResult: "MET", tatEndedAt: range }) },
+  tat_missed: { on: "rfq", group: "period", where: ({ range }) => ({ tatResult: "MISSED", tatEndedAt: range }) },
+  tat_approaching: { on: "rfq", group: "now", where: ({ now }) => ({ tatResult: null, tatWarnAt: { lte: now }, tatDeadline: { gte: now } }) },
+  tat_overdue: { on: "rfq", group: "now", where: ({ now }) => ({ tatResult: null, tatDeadline: { lt: now } }) },
+  desk_overdue: { on: "rfq", group: "now", where: ({ now }) => ({ stage: { in: PRE_SUBMISSION_STAGES }, OR: [{ dueAt: { lt: now } }, { internalDeadline: { lt: now } }, { tatResult: null, tatDeadline: { lt: now } }] }) },
   upcoming: { on: "rfq", group: "now", where: ({ now }) => ({ stage: { in: PRE_SUBMISSION_STAGES }, dueAt: { gte: now, lt: new Date(+now + 7 * D) } }) },
   followups_pending: { on: "followup", group: "now", where: () => ({ status: { in: ["PENDING", "RESCHEDULED"] } }) },
   followups_today: { on: "followup", group: "now", where: ({ now }) => { const s = new Date(now.toISOString().slice(0, 10)); return { status: { in: ["PENDING", "RESCHEDULED"] }, dueAt: { gte: s, lt: new Date(+s + D) } }; } },
@@ -104,6 +112,10 @@ export class OpsQuery {
     if (f.country?.length) and.push({ countries: { hasSome: f.country.map((c) => c.toUpperCase()) } });
     if (f.executiveId?.length) and.push({ assigneeId: { in: f.executiveId } });
     if (f.department?.length) and.push({ assigneeId: { in: await this.people(u, { department: { in: f.department } }) } });
+    if (f.tat) { const now = new Date(); and.push({ running: { tatResult: null, tatDeadline: { not: null } }, ontrack: { tatResult: null, tatWarnAt: { gt: now } }, approaching: METRICS.tat_approaching.where({ range: {}, now }) as Prisma.RfqWhereInput, overdue: { tatResult: null, tatDeadline: { lt: now } }, met: { tatResult: "MET" }, missed: { tatResult: "MISSED" }, none: { tatDeadline: null } }[f.tat]); }
+    if (f.methodology) and.push(f.methodology === "-" ? { OR: [{ spec: { path: ["methodology"], equals: "" } }, { spec: { path: ["methodology"], equals: Prisma.AnyNull } }] } : { spec: { path: ["methodology"], string_contains: f.methodology } });
+    if (f.category?.length) and.push({ bids: { some: { archivedAt: null, category: { in: f.category } } } });
+    if (f.teamId?.length) and.push({ workspaceId: { in: f.teamId } });
     if (f.mine === "true") and.push({ assigneeId: u.id });
     if (f.assigned) and.push({ assigneeId: f.assigned === "yes" ? { not: null } : null });
     if (f.receivedFrom || f.receivedTo) and.push({ receivedAt: { ...(f.receivedFrom ? { gte: new Date(f.receivedFrom) } : {}), ...(f.receivedTo ? { lt: endOf(f.receivedTo) } : {}) } });

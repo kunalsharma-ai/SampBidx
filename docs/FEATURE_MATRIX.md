@@ -66,6 +66,8 @@ This file reflects the code in this repository. **Built** means the feature work
 | Area | Status | Notes |
 |---|---|---|
 | Vendor procurement: vendor RFQs from a bid, invitations, vendor portal, quotes with versions, decline | Built | Vendor links are single-purpose tokens, stored hashed and encrypted |
+| Bid, Vendor and PM Dashboard and TAT management at the top of the menu | Built | [DASHBOARDS.md](DASHBOARDS.md). Procurement and Vendor rate history are tabs of the Vendor Dashboard |
+| PM Dashboard reading projects from SAMPTREK | Built, not connected | Tested against a simulated SAMPTREK only; SAMPTREK must build its side, see [the interface](integrations/SAMPTREK-PM-DASHBOARD-API.md) |
 | Vendor comparison with transparent weighted scoring, primary and backup selection, apply costs to the bid | Built | Rule-based scoring with visible weights; no external AI |
 | Negotiation (internal notes and vendor-visible counters), price rank feedback without other vendors' names or prices | Built | |
 | Purchase orders, vendor acceptance, delivery, invoices, approval and payment status | Built | Invoices above the PO value are refused |

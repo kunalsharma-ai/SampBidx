@@ -102,12 +102,12 @@ model Tenant {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  users      User[]
-  workspaces Workspace[]
-  companies  Company[]
-  rfqs       Rfq[]
-  bids       Bid[]
-  bidDrafts  BidDraft[]
+  users          User[]
+  workspaces     Workspace[]
+  companies      Company[]
+  rfqs           Rfq[]
+  bids           Bid[]
+  bidDrafts      BidDraft[]
   /// When the Master Data lists were first filled
   masterSeededAt DateTime?
 }
@@ -371,9 +371,27 @@ model Company {
   bids      Bid[]
   documents ClientDocument[]
 
+  // Vendor Dashboard
+  /// ACTIVE or INACTIVE. Inactive vendors stay in every list and history but get no new requests.
+  vendorStatus       String   @default("ACTIVE")
+  /// 1 Strategic, 2 Preferred, 3 Regular, 4 Backup. Null: not set yet.
+  vendorPriority     Int?
+  /// Set by hand and protected from the automatic ranking
+  priorityLocked     Boolean  @default(false)
+  city               String?
+  /// B2B, B2C, HCP
+  audiences          String[] @default([])
+  specializations    String[] @default([])
+  panelSize          Int?
+  sampleCapabilities String?
+  preferredChannel   String?
+  /// AVAILABLE, LIMITED, UNAVAILABLE
+  availability       String   @default("AVAILABLE")
+
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, name])
+  @@index([tenantId, type, vendorStatus, vendorPriority])
 }
 
 model Contact {
@@ -461,6 +479,24 @@ model Rfq {
   followUps    FollowUpTask[]
   bids         Bid[]
 
+  // Turnaround time. The clock starts once and is never reset; only an extension moves the deadline.
+  tatStartedAt  DateTime?
+  tatRuleId     String?
+  tatRuleName   String?
+  tatMinutes    Int?
+  /// elapsed or working
+  tatBasis      String?
+  /// First deadline; stays when the time is extended
+  tatOriginalAt DateTime?
+  tatDeadline   DateTime?
+  /// From this moment on the bid counts as close to its deadline (75% used)
+  tatWarnAt     DateTime?
+  /// Set by a person instead of by a rule
+  tatManual     Boolean   @default(false)
+  tatEndedAt    DateTime?
+  /// MET, MISSED or STOPPED (closed without a quotation). Null while the clock runs.
+  tatResult     String?
+
   @@unique([tenantId, ref])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, stage])
@@ -470,6 +506,7 @@ model Rfq {
   @@index([tenantId, textHash])
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
+  @@index([tenantId, tatResult, tatDeadline])
 }
 
 /// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
@@ -936,9 +973,9 @@ model IntegrationConnection {
   provider         String
   enabled          Boolean   @default(true)
   baseUrl          String?
-  /// API_KEY, BEARER or BASIC
+  /// API_KEY, BEARER, BASIC or OAUTH2 (client credentials)
   authType         String    @default("API_KEY")
-  /// Encrypted JSON { apiKey } / { token } / { username, password }
+  /// Encrypted JSON { apiKey } / { token } / { username, password } / { clientId, clientSecret, scope }
   credentialsEnc   String?
   /// Shared secret used to verify signed webhooks from the provider (encrypted)
   webhookSecretEnc String?
@@ -1008,7 +1045,8 @@ model WebhookEvent {
 model ProjectTracking {
   id                 String    @id @default(uuid())
   tenantId           String
-  bidId              String
+  /// Null for projects that SAMPTREK started without a bid from here
+  bidId              String?
   externalId         String?
   name               String
   /// PENDING_PUSH, PUSHED, PUSH_FAILED
@@ -1036,8 +1074,24 @@ model ProjectTracking {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
+  /// One row per SAMPTREK project: the database refuses a second one
+  externalKey       String?
+  /// The project number people know, when it differs from externalId
+  externalRef       String?
+  externalUrl       String?
+  /// NEW, IN_PROGRESS, ON_HOLD, AWAITING_ACTION, COMPLETED, CLOSED or CANCELLED (packages/core projectState)
+  state             String    @default("NEW")
+  clientName        String?
+  bidRef            String?
+  projectManager    String?
+  externalCreatedAt DateTime?
+  externalUpdatedAt DateTime?
+  lastSyncAt        DateTime?
+
   @@unique([tenantId, bidId])
+  @@unique([tenantId, externalKey])
   @@index([tenantId, projectStatus])
+  @@index([tenantId, state, expectedCompletion])
 }
 
 /// Shareable intake form per tenant and kind (CLIENT or VENDOR)
@@ -1265,26 +1319,29 @@ model OnboardingActivity {
 
 /// A sanitised request for quotation sent to vendors for one bid.
 model VendorRfq {
-  id            String         @id @default(uuid())
-  tenantId      String
-  ref           String
-  bidId         String
-  title         String
+  id               String         @id @default(uuid())
+  tenantId         String
+  ref              String
+  bidId            String
+  title            String
   /// Sanitised brief that vendors see. The client's original RFQ stays on the bid.
-  brief         String
+  brief            String
   /// Per-country requirements: [{country, sampleSize, loi, ir, audience, notes}]
-  requirements  Json           @default("[]")
-  attachmentIds String[]
-  deadline      DateTime
+  requirements     Json           @default("[]")
+  attachmentIds    String[]
+  deadline         DateTime
   /// Vendors see their price rank per country (reverse auction feedback). Prices of others are never shown.
-  rankFeedback  Boolean        @default(false)
-  status        String         @default("DRAFT")
-  createdById   String
-  sentAt        DateTime?
-  closedAt      DateTime?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  invites       VendorInvite[]
+  rankFeedback     Boolean        @default(false)
+  status           String         @default("DRAFT")
+  createdById      String
+  sentAt           DateTime?
+  closedAt         DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  invites          VendorInvite[]
+  /// What the vendor is asked to price, for example "CPI and set-up fee"
+  requestedCosting String?
+  methodology      String?
 
   @@unique([tenantId, ref])
   @@index([tenantId, bidId])
@@ -1313,28 +1370,43 @@ model VendorInvite {
   declineReason  String?
   createdAt      DateTime      @default(now())
   quotes         VendorQuote[]
+  /// Step set by hand (acknowledged, under review, clarification, negotiation, approved, rejected)
+  phase          String?
+  phaseAt        DateTime?
+  /// EMAIL, PHONE, WHATSAPP, PORTAL or OTHER
+  channel        String        @default("EMAIL")
+  /// The employee who looks after this request
+  assignedToId   String?
+  /// This vendor's own deadline. Null: the deadline of the request. It has nothing to do with the client's TAT.
+  dueAt          DateTime?
 
   @@unique([vendorRfqId, vendorId])
   @@index([tenantId, vendorId])
 }
 
 model VendorQuote {
-  id            String       @id @default(uuid())
-  tenantId      String
-  inviteId      String
-  invite        VendorInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
-  version       Int
-  currency      String
+  id                String       @id @default(uuid())
+  tenantId          String
+  inviteId          String
+  invite            VendorInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  version           Int
+  currency          String
   /// [{country, feasible, cpi, setupFee, note}]
-  lines         Json
-  timelineDays  Int?
-  paymentTerms  String?
-  validUntil    DateTime?
-  notes         String?
-  attachmentIds String[]
-  source        String       @default("PORTAL")
-  enteredById   String?
-  createdAt     DateTime     @default(now())
+  lines             Json
+  timelineDays      Int?
+  paymentTerms      String?
+  validUntil        DateTime?
+  notes             String?
+  attachmentIds     String[]
+  source            String       @default("PORTAL")
+  enteredById       String?
+  createdAt         DateTime     @default(now())
+  /// Whole project, when the vendor gives one figure instead of prices per country
+  totalCost         Decimal?     @db.Decimal(18, 2)
+  additionalCharges Decimal?     @db.Decimal(18, 2)
+  taxes             Decimal?     @db.Decimal(18, 2)
+  sampleAvailable   Int?
+  feasibilityNote   String?
 
   @@unique([inviteId, version])
 }
@@ -2241,23 +2313,23 @@ model AuthCode {
 /// One-time links sent by e-mail: to activate a new account, or to choose a new password after an administrator reset it.
 /// Only a hash of the link's secret is stored. A newer link of the same account retires the older ones.
 model ActivationLink {
-  id                String    @id @default(uuid())
-  tenantId          String?
-  userId            String
+  id               String    @id @default(uuid())
+  tenantId         String?
+  userId           String
   /// INVITE or RESET
-  purpose           String    @default("INVITE")
-  tokenHash         String    @unique
-  createdById       String?
-  createdAt         DateTime  @default(now())
-  expiresAt         DateTime
-  usedAt            DateTime?
-  revokedAt         DateTime?
-  revokedById       String?
+  purpose          String    @default("INVITE")
+  tokenHash        String    @unique
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  expiresAt        DateTime
+  usedAt           DateTime?
+  revokedAt        DateTime?
+  revokedById      String?
   /// How many times the invitation was sent again before this link
-  resends           Int       @default(0)
+  resends          Int       @default(0)
   /// The person was told that the link ran out
-  expiryNotifiedAt  DateTime?
-  emailLogId        String?
+  expiryNotifiedAt DateTime?
+  emailLogId       String?
 
   @@index([userId, createdAt])
   @@index([purpose, expiresAt])
@@ -2718,4 +2790,81 @@ model SubscriptionNotice {
   at       DateTime @default(now())
 
   @@unique([tenantId, endsAt, stage])
+}
+
+// ------------------------------------------------------------------ dashboards: turnaround time, vendor history, project sync
+
+/// Everything that ever happened to the clock of a bid. Append-only (database trigger).
+model TatEvent {
+  id           String    @id @default(uuid())
+  tenantId     String
+  rfqId        String
+  /// STARTED, RULE (another rule fitted once the bid was filled in), SET (by hand) or EXTENDED
+  kind         String
+  fromDeadline DateTime?
+  toDeadline   DateTime
+  minutes      Int
+  ruleName     String?
+  reason       String?
+  /// Who did it. Only people with the right to extend can, so this is also who approved it.
+  byId         String?
+  at           DateTime  @default(now())
+
+  @@index([rfqId, at])
+  @@index([tenantId, at])
+}
+
+/// One row per reminder and deadline, so nobody is told twice and a moved deadline starts afresh.
+model TatNotice {
+  id       String   @id @default(uuid())
+  tenantId String
+  /// BID (an Rfq) or VENDOR (a VendorInvite)
+  scope    String
+  targetId String
+  deadline DateTime
+  /// 50, 75, 90, 100, +1, +2 …
+  key      String
+  at       DateTime @default(now())
+
+  @@unique([scope, targetId, deadline, key])
+}
+
+/// What happened with a vendor beyond requests, quotations and orders, which have their own records. Append-only (database trigger).
+model VendorActivity {
+  id       String   @id @default(uuid())
+  tenantId String
+  vendorId String
+  /// REGISTERED, UPDATED, STATUS, PRIORITY, PHASE, FOLLOW_UP, REMARK, ISSUE, ISSUE_CLOSED
+  kind     String
+  text     String?
+  details  Json     @default("{}")
+  bidId    String?
+  inviteId String?
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([tenantId, vendorId, at])
+}
+
+/// One run of a project sync with SAMPTREK.
+model SyncRun {
+  id          String    @id @default(uuid())
+  tenantId    String
+  provider    String
+  /// INITIAL, SCHEDULED, MANUAL or RETRY
+  kind        String
+  /// RUNNING, SUCCESS, PARTIAL or FAILED
+  status      String    @default("RUNNING")
+  since       DateTime?
+  fetched     Int       @default(0)
+  created     Int       @default(0)
+  updated     Int       @default(0)
+  unchanged   Int       @default(0)
+  failed      Int       @default(0)
+  error       String?
+  startedById String?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([tenantId, provider, startedAt])
 }

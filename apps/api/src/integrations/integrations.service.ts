@@ -6,7 +6,7 @@ import { lookup } from "dns/promises";
 import { isIP } from "net";
 import { createHash, randomUUID } from "crypto";
 import type { IntegrationConnection, Prisma } from "@prisma/client";
-import { joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
+import { projectState, joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
@@ -47,7 +47,7 @@ export type ChatRecordType = "bid" | "rfq" | "client";
 const SYNC_BUDGET_MS = 40_000;
 const SYNC_SPACING_MS = 110;
 
-type Creds = { apiKey?: string; token?: string; username?: string; password?: string };
+type Creds = { apiKey?: string; token?: string; username?: string; password?: string; clientId?: string; clientSecret?: string; scope?: string };
 
 @Injectable()
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
@@ -70,6 +70,33 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 
   conn(tenantId: string, provider: ProviderKey) {
     return this.prisma.integrationConnection.findUnique({ where: { tenantId_provider: { tenantId, provider } } });
+  }
+
+  /** Access tokens stay in memory only and are renewed a minute before they run out. */
+  private tokens = new Map<string, { value: string; until: number }>();
+  private async accessToken(c: IntegrationConnection, creds: Creds, fresh = false): Promise<string> {
+    const key = createHash("sha256").update(`${c.id}|${c.baseUrl}|${c.credentialsEnc}`).digest("hex");
+    const known = this.tokens.get(key);
+    if (known && !fresh && known.until > Date.now()) return known.value;
+    this.tokens.delete(key);
+    const def = providerByKey(c.provider)!;
+    const path = (c.endpoints as Record<string, string>).token ?? def.endpoints.find((e) => e.key === "token")?.path ?? "/oauth/token";
+    const url = new URL(joinBaseUrl(c.baseUrl!, path));
+    if (url.origin !== new URL(c.baseUrl!).origin) throw new IntegrationError("Endpoint path must stay on the configured base URL", false);
+    await assertSafeBaseUrl(url.origin);
+    const res = await fetch(url, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "SampBidX-Integration/1.0", Authorization: `Basic ${Buffer.from(`${encodeURIComponent(creds.clientId ?? "")}:${encodeURIComponent(creds.clientSecret ?? "")}`).toString("base64")}` },
+      body: new URLSearchParams({ grant_type: "client_credentials", ...(creds.scope ? { scope: creds.scope } : {}) }).toString(),
+    });
+    const text = await res.text();
+    if (!res.ok) throw new IntegrationError(`${def.name} refused the sign-in for an access token (HTTP ${res.status}): ${describeApiError(res.status, text).message}`, res.status >= 500 || res.status === 429, res.status);
+    let data: { access_token?: unknown; expires_in?: unknown } | null = null;
+    try { data = JSON.parse(text); } catch { /* handled below */ }
+    if (typeof data?.access_token !== "string" || !data.access_token) throw new IntegrationError(`${def.name} answered the sign-in without an access token`, false, res.status);
+    const life = Number(data.expires_in) > 0 ? Number(data.expires_in) : 300;
+    this.tokens.set(key, { value: data.access_token, until: Date.now() + Math.max(life - 60, life / 2) * 1000 });
+    return data.access_token;
   }
 
   /**
@@ -99,11 +126,15 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const action = opts.action ?? endpointKey;
     const started = Date.now();
     try {
+      if (c.authType === "OAUTH2" && !opts.bearer) headers.Authorization = `Bearer ${await this.accessToken(c, creds)}`;
+      let renewed = false;
       let res: Response | null = null, text = "";
       // 429: wait for Retry-After (up to 30 s) and try once more with the same Idempotency-Key; longer waits are reported, not slept through.
       for (let attempt = 0; attempt < 2; attempt++) {
         res = await fetch(url, { method: ep.method, headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, redirect: "error", signal: AbortSignal.timeout(15_000) });
         text = await res.text();
+        // A token can be withdrawn before it runs out: get a new one once.
+        if (res.status === 401 && c.authType === "OAUTH2" && !opts.bearer && !renewed) { renewed = true; attempt--; headers.Authorization = `Bearer ${await this.accessToken(c, creds, true)}`; continue; }
         if (res.status !== 429 || attempt === 1) break;
         const wait = Number(res.headers.get("retry-after") ?? "60");
         if (!(wait >= 0 && wait <= 30)) break;
@@ -382,7 +413,13 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     };
     try {
       const r = (await this.call(c, "createProject", { body, idempotencyKey, action: "push_won_bid", entity: { type: "Bid", id: bidId } })) as { id?: string; project_id?: string } | null;
-      return this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { pushStatus: "PUSHED", pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId: String(r?.project_id ?? r?.id ?? tracking.externalId ?? "") || null } });
+      const externalId = String(r?.project_id ?? r?.id ?? tracking.externalId ?? "") || null;
+      return await this.prisma.$transaction(async (tx) => {
+        // The sync may have read this project a moment earlier, without knowing its bid. Both are one project: keep one row.
+        if (externalId) await tx.projectTracking.deleteMany({ where: { tenantId, externalKey: externalId, bidId: null, id: { not: tracking.id } } });
+        const taken = externalId ? await tx.projectTracking.findFirst({ where: { tenantId, externalKey: externalId, id: { not: tracking.id } }, select: { id: true } }) : null;
+        return tx.projectTracking.update({ where: { id: tracking.id }, data: { externalKey: taken ? null : externalId, pushStatus: "PUSHED", pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId } });
+      });
     } catch (e) {
       await this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { pushStatus: "PUSH_FAILED", sentData: sent as object } });
       throw new BadRequestException((e as Error).message);
@@ -413,9 +450,13 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     }
     if (event === "project.closed") { data.projectStatus = "closed"; data.completionStatus = text(d.completion_status) ?? "completed"; data.closedAt = date(d.closure_date) ?? new Date(); data.closureNote = str(d.closure_remarks)?.slice(0, 2000); data.actualCompletion = date(d.actual_completion_date); }
     for (const k of Object.keys(data) as (keyof typeof data)[]) if (data[k] === undefined) delete data[k];
+    if (event !== "project.payment_updated") data.state = projectState((data.projectStatus as string | undefined) ?? t.projectStatus, { closed: !!(data.closedAt ?? t.closedAt), progress: (data.progress as number | undefined) ?? t.progress });
+    if (externalId && !t.externalKey && !(await this.prisma.projectTracking.findFirst({ where: { tenantId, externalKey: externalId }, select: { id: true } }))) data.externalKey = externalId;
+    data.lastSyncAt = new Date();
     const updated = await this.prisma.projectTracking.update({ where: { id: t.id }, data });
-    const bid = await this.prisma.bid.findUnique({ where: { id: t.bidId }, select: { ownerId: true, workspaceId: true } });
-    const audience = [...new Set([bid?.ownerId ?? "", ...(await this.notify.workspaceAudience(tenantId, bid?.workspaceId))])];
+    const bid = t.bidId ? await this.prisma.bid.findUnique({ where: { id: t.bidId }, select: { ownerId: true, workspaceId: true } }) : null;
+    if (!bid) return updated;
+    const audience = [...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(tenantId, bid.workspaceId))])];
     const payment = event === "project.payment_updated";
     await this.notify.send(audience, { category: payment ? "payment_update" : "project_update", type: payment ? "payment.update" : "project.update", params: { name: updated.name, status: payment ? updated.paymentStatus : updated.projectStatus ?? `${updated.progress ?? 0}%` }, link: `/projects/${t.id}`, tenantId });
     return updated;

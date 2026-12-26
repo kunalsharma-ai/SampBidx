@@ -86,6 +86,15 @@ import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
 import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
+import { TatController } from "./dashboards/tat.controller";
+import { TatService } from "./dashboards/tat.service";
+import { BidDeskController } from "./dashboards/bid-desk.controller";
+import { VendorDeskController } from "./dashboards/vendor-desk.controller";
+import { VendorDeskService } from "./dashboards/vendor-desk.service";
+import { RankingJob } from "./dashboards/ranking.job";
+import { ProjectDeskController } from "./dashboards/project-desk.controller";
+import { ProjectSyncService } from "./dashboards/project-sync.service";
+
 @Module({
   controllers: [
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
@@ -96,12 +105,14 @@ import { ConsoleSubscriptionsController, SubscriptionController } from "./subscr
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
+    TatService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -1,0 +1,46 @@
+# Bid, Vendor and PM Dashboard, and TAT
+
+The first section of the menu. The dashboards use the bids, vendors, requests and orders that already exist. Nothing is stored twice.
+
+| Entry | Address | Needs |
+| --- | --- | --- |
+| Bid Dashboard | `/app/dashboards/bids` | `bid_dashboard` |
+| PM Dashboard | `/app/dashboards/projects` | `pm_dashboard` |
+| Vendor Dashboard | `/app/dashboards/vendors` | `vendor_dashboard`, `procurement` or `vendor_rate_history` |
+| TAT management | `/app/dashboards/tat` | `tat` |
+
+**Procurement and Vendor rate history are tabs of the Vendor Dashboard.** Their menu entries are gone. `/app/procurement` and `/app/vendor-rates` lead to the tabs, and links to a single request (`/app/procurement/:id`) work as before. Rate history still needs "See purchase costs".
+
+## Turnaround time
+
+- The client's TAT starts when the bid was received and ends when it is submitted or closed. Nothing resets it. Only an extension moves the deadline, with a reason, and the first deadline stays on record.
+- Rules are read from the top and the first that fits is used. Quantitative 30 minutes, Qualitative 1 hour and Complex Qualitative 2 hours are on. Healthcare, B2B, Multi-country and CATI exist but are off until someone sets their time.
+- Elapsed time by default. A rule or the whole organisation can count working hours, with days, holidays and time zone.
+- Colours: up to 50% green, to 75% blue, to 90% amber, to 100% red, after that dark red. Always with an icon and words.
+- Reminders at 50, 75, 90 and 100% and repeatedly after the deadline. The Admin is told from 90%, the Super Admin from 100%. Each step is sent once.
+- Vendors have their own clocks. They never pause or change the client's TAT.
+- Bids from before this version have no TAT. It can be set on the bid. Imports and SAMPFORCE rows older than 24 hours get none either.
+- Bids closed without a quotation (No bid, Cancelled) are not counted in the compliance.
+
+## Vendors
+
+- Priority 1 Strategic, 2 Preferred, 3 Regular, 4 Backup. A priority set by hand is locked. The automatic ranking is off by default and never touches locked vendors.
+- The reliability score uses only what happened: answers, punctuality, costings, selections, finished orders and quality score. Criteria without data are left out.
+- SampBidX compares costings but never selects a vendor.
+- Imports are checked row by row before anything is saved. Known vendors are skipped unless updating is chosen, and empty cells never delete anything.
+
+## PM Dashboard
+
+Reads projects from SAMPTREK and cannot change them. Interface: [SAMPTREK-PM-DASHBOARD-API.md](integrations/SAMPTREK-PM-DASHBOARD-API.md). Without a connection the page says so and shows no invented figures.
+
+## Rights
+
+| Feature | View | Edit | Full |
+| --- | --- | --- | --- |
+| `bid_dashboard`, `vendor_dashboard` | Open it | | |
+| `pm_dashboard` | Projects of the bids the person can open | | All projects, sync, link |
+| `tat` | Timers and report | Set and extend a TAT | Rules, working hours, reminders |
+| `vendor_import` | | Import and bulk changes | |
+| `dashboard_export` | Excel, CSV and PDF | | |
+
+Sending requests to vendors follows `procurement`, seeing costings follows `view_costs`. Client names are never sent to vendors.

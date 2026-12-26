@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Lock, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
-import { isActive, type useNav } from "./common";
+import { itemActive, type useNav } from "./common";
 import { UnreadBadge } from "./UnreadBadge";
 
 type Item = ReturnType<typeof useNav>[number];
@@ -43,7 +43,9 @@ function groupSections(nav: Item[], variant: SideVariant): Section[] {
   const names: string[] = [];
   for (const n of nav) { const s = n.section ?? ""; if (!names.includes(s)) names.push(s); }
   const pal = PALETTES[variant];
-  return names.map((name, i) => ({ name, items: nav.filter((n) => (n.section ?? "") === name), c1: pal[i % pal.length][0], c2: pal[i % pal.length][1] }));
+  let at = 0;
+  // A section of cards brings its own colours, so the others keep theirs.
+  return names.map((name) => { const items = nav.filter((n) => (n.section ?? "") === name); const own = items[0].tone; const [c1, c2] = own ?? pal[at++ % pal.length]; return { name, items, c1, c2 }; });
 }
 
 /** The colours of the section the person is in, so the page can echo them. */
@@ -51,8 +53,9 @@ export function useSectionColors(nav: Item[], variant: SideVariant, root: string
   const pathname = usePathname();
   return useMemo(() => {
     const secs = groupSections(nav, variant);
-    const s = secs.find((x) => x.items.some((i) => isActive(pathname, i.href, root))) ?? secs[0];
-    return s ? { c1: s.c1, c2: s.c2, name: s.name } : { c1: "var(--accent)", c2: "var(--accent-2)", name: "" };
+    const s = secs.find((x) => x.items.some((i) => itemActive(pathname, i, root))) ?? secs[0];
+    const own = s?.items.find((i) => itemActive(pathname, i, root))?.tone;
+    return s ? { c1: own?.[0] ?? s.c1, c2: own?.[1] ?? s.c2, name: s.name } : { c1: "var(--accent)", c2: "var(--accent-2)", name: "" };
   }, [nav, variant, root, pathname]);
 }
 
@@ -62,8 +65,24 @@ function useCollapsed(key: string) {
   return [collapsed, (v: boolean) => { setCollapsed(v); localStorage.setItem(key, v ? "1" : "0"); }] as const;
 }
 
+/** A dashboard in the menu: a small card in its own colours. */
+function SideCard({ item, active, index, onNavigate }: { item: Item; active: boolean; index: number; onNavigate?: () => void }) {
+  const [a, b] = item.tone!;
+  return (
+    <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.03 * index, duration: 0.28, ease: "easeOut" }} className="pb-1">
+      <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cx("group relative flex items-center gap-3 overflow-hidden rounded-2xl border p-2 transition duration-200 hover:translate-x-0.5 rtl:hover:-translate-x-0.5", active ? "border-transparent text-white shadow-lg" : "text-(--text)")}
+        style={active ? { background: `linear-gradient(120deg, ${a}, ${b})`, boxShadow: `0 8px 22px -10px ${a}` } : { background: `linear-gradient(120deg, color-mix(in srgb, ${a} 11%, transparent), color-mix(in srgb, ${b} 4%, transparent))`, borderColor: `color-mix(in srgb, ${a} 24%, transparent)` }}>
+        {active && <span className="desk-gleam" />}
+        <span className="relative grid size-9 shrink-0 place-items-center rounded-xl text-white transition-transform duration-300 group-hover:scale-105" style={{ background: active ? "rgba(255,255,255,.2)" : `linear-gradient(135deg, ${a}, ${b})` }}>{item.icon}</span>
+        <span className="relative min-w-0 flex-1"><span className="block truncate text-sm font-bold leading-tight">{item.label}</span>{item.hint && <span className={cx("mt-0.5 block truncate text-[0.68rem]", active ? "text-white/85" : "muted")}>{item.hint}</span>}</span>
+      </Link>
+    </motion.div>
+  );
+}
+
 function SideItem({ item, active, variant, collapsed, index, onNavigate }: { item: Item; active: boolean; variant: SideVariant; collapsed: boolean; index: number; onNavigate?: () => void }) {
   const L = LOOK[variant];
+  if (item.tone && !collapsed && item.state === "active") return <SideCard item={item} active={active} index={index} onNavigate={onNavigate} />;
   const body = (
     <>
       <span className={cx("relative grid size-8 shrink-0 place-items-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3", L.tile, active && L.activeTile)}
@@ -100,7 +119,7 @@ function SideNav({ nav, variant, root, collapsed, onNavigate }: { nav: Item[]; v
     <nav className="flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3 py-3 scroll-thin" aria-label="Main menu">
       {sections.map((s) => {
         const open = collapsed || !closed[s.name];
-        const hasActive = s.items.some((i) => isActive(pathname, i.href, root));
+        const hasActive = s.items.some((i) => itemActive(pathname, i, root));
         return (
           <div key={s.name || "main"} style={{ ["--c1" as string]: s.c1, ["--c2" as string]: s.c2 }}>
             {s.name && !collapsed && (
@@ -118,7 +137,7 @@ function SideNav({ nav, variant, root, collapsed, onNavigate }: { nav: Item[]; v
             <AnimatePresence initial={false}>
               {open && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }} className="space-y-0.5 overflow-hidden">
-                  {s.items.map((i) => <SideItem key={i.href} item={i} active={isActive(pathname, i.href, root)} variant={variant} collapsed={collapsed} index={n++} onNavigate={onNavigate} />)}
+                  {s.items.map((i) => <SideItem key={i.href} item={i} active={itemActive(pathname, i, root)} variant={variant} collapsed={collapsed} index={n++} onNavigate={onNavigate} />)}
                 </motion.div>
               )}
             </AnimatePresence>
