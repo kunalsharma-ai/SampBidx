@@ -109,6 +109,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",
   "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own", "PUT /auth/preferences/menu": "own",
   "POST /files": "own", "GET /files/:id": "own", "GET /meta/reference": "own", "GET /meta/help": "own", "GET /events": "own",
+  "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
   "GET /subscription": "own", "POST /subscription/request": "own", "POST /subscription/ask": "own",
 };
 

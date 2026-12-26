@@ -24,5 +24,4 @@ It is mounted once, in `HeaderTools`, which both shells show. The panel itself i
 
 **Layers.** Over the page and the SampConnect panel (z 41), under an open header menu (29), over an open dialog (55). On first opening it stands beside the SampConnect button and panel.
 
-**When User & Access Management (PR 29) is in main** its list `route-access.ts` needs these lines, because everybody may use the calculator:
-`"GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own"`
+**Access.** Everybody who is signed in may use it, so its addresses are listed as "own" in `route-access.ts`.
