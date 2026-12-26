@@ -36,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       soft: "bg-(--surface-2) text-(--text) border border-(--border) hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] hover:-translate-y-px",
       ghost: "text-(--text) hover:bg-(--surface-2)",
       outline: "border border-(--border) bg-(--surface-solid) text-(--text) hover:border-(--accent) hover:text-(--accent) hover:-translate-y-px hover:shadow-md",
-      danger: "text-white bg-[linear-gradient(135deg,var(--bad),color-mix(in_oklab,var(--bad)_72%,#7f1d1d))] shadow-[0_8px_24px_-12px_var(--bad)] hover:brightness-110 hover:-translate-y-px",
+      danger: "text-white bg-[linear-gradient(135deg,var(--bad-fill,var(--bad)),color-mix(in_oklab,var(--bad-fill,var(--bad))_72%,#7f1d1d))] shadow-[0_8px_24px_-12px_var(--bad)] hover:brightness-110 hover:-translate-y-px",
     }[variant];
     return (
       <button ref={ref} data-variant={variant} className={cx(base, sizes, long, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
@@ -107,7 +107,7 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
     info: "bg-[color-mix(in_oklab,var(--accent-3)_14%,transparent)] text-[color-mix(in_oklab,var(--accent-3)_60%,var(--text))] border-[color-mix(in_oklab,var(--accent-3)_30%,transparent)]",
   }[tone];
   // A word or two stay on one line and keep their width. A sentence wraps inside its badge.
-  const long = wordsOf(children).length > 22;
+  const long = wordsOf(children).length > 18;
   return <span className={cx("inline-flex max-w-full items-center gap-1 border px-2.5 py-0.5 text-[0.72rem] font-semibold", long ? "min-w-0 rounded-xl text-start leading-snug" : "shrink-0 rounded-full whitespace-nowrap", t, className)}>{children}</span>;
 }
 
@@ -253,7 +253,7 @@ export function PageHeader({ title, subtitle, actions, info }: { title: ReactNod
       <div className="flex min-w-0 max-w-full items-start gap-3.5 sm:gap-4">
         <motion.span className="page-pic" aria-hidden initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}><Prop name={sec.prop} size={58} /></motion.span>
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight [overflow-wrap:anywhere] md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : title}{info === undefined ? <PageInfo /> : info}</h1>
+          <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight min-[360px]:text-2xl md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : title}{info === undefined ? <PageInfo /> : info}</h1>
           {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
           <div className="page-rule" aria-hidden />
         </div>

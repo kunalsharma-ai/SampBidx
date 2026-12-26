@@ -58,7 +58,7 @@ export function CompanyHome() {
         </Card></motion.div>
       </div>
 
-      <nav aria-label="Parts of Company Setup" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{cards.map(([t, x, Icon, tone, href], i) => <motion.div key={t} {...rise(i + 4)}><Link href={href} className="co-card co-tint flex h-full items-center gap-4 p-4" style={{ "--tone": tone } as React.CSSProperties}><span className="co-ic"><Icon className="size-5" /></span><span className="min-w-0 flex-1"><b className="block">{t}</b><span className="block text-xs muted break-words">{x}</span></span><ChevronRight className="size-4 shrink-0 muted rtl:rotate-180" /></Link></motion.div>)}</nav>
+      <nav aria-label="Parts of Company Setup" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.map(([t, x, Icon, tone, href], i) => <motion.div key={t} {...rise(i + 4)}><Link href={href} className="co-card co-tint flex h-full items-center gap-4 p-4" style={{ "--tone": tone } as React.CSSProperties}><span className="co-ic"><Icon className="size-5" /></span><span className="min-w-0 flex-1"><b className="block">{t}</b><span className="block text-xs muted break-words">{x}</span></span><ChevronRight className="size-4 shrink-0 muted rtl:rotate-180" /></Link></motion.div>)}</nav>
       <Later />
       {ask && <AskTeam kind="QUESTION" onClose={() => setAsk(false)} />}
     </div>

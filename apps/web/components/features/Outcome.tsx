@@ -58,7 +58,7 @@ export function OutcomeModal({ bid, to, onClose, onDone }: { bid: BidLite; to: B
         <div>
           <div className="mb-2 text-sm font-semibold">Main reason</div>
           <div className="flex flex-wrap gap-2">
-            {[...Object.entries(list), ["custom", "Other (describe)"]].map(([k, label]) => <button key={k} type="button" disabled={o.notDisclosed} onClick={() => setO({ ...o, primary: k, secondary: o.secondary.filter((x) => x !== k) })} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40", o.primary === k ? "border-(--accent) bg-(--accent) text-white" : "hover:border-(--accent)")}>{label}</button>)}
+            {[...Object.entries(list), ["custom", "Other (describe)"]].map(([k, label]) => <button key={k} type="button" disabled={o.notDisclosed} onClick={() => setO({ ...o, primary: k, secondary: o.secondary.filter((x) => x !== k) })} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40", o.primary === k ? "border-(--accent) bg-(--accent) text-(--accent-ink)" : "hover:border-(--accent)")}>{label}</button>)}
           </div>
           {o.primary === "custom" && <Input className="mt-2" placeholder="Describe the reason" value={o.custom} onChange={(e) => setO({ ...o, custom: e.target.value })} />}
           <div className="mt-3 flex items-center gap-3 text-sm"><Toggle checked={o.notDisclosed} onChange={(v) => setO({ ...o, notDisclosed: v, primary: v ? "" : o.primary })} label="Reason not disclosed by the client" /><span>Reason not disclosed by the client</span></div>

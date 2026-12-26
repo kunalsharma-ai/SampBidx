@@ -365,7 +365,7 @@ function WorkflowEditor({ w, meta, canEdit, canFull, onRollback, onClose, onDone
               <div key={s.id}>
                 <div className="mx-auto h-6 w-0.5 bg-(--border)" />
                 <motion.div layout className={cx("rounded-2xl border p-4", s.type === "condition" && "border-amber-400 bg-amber-50/40", s.type === "delay" && "border-sky-300 bg-sky-50/40")}>
-                  <div className="mb-2 flex items-center gap-2"><span className="grid size-6 place-items-center rounded-full bg-(--accent) text-xs font-bold text-white">{i + 1}</span>
+                  <div className="mb-2 flex items-center gap-2"><span className="grid size-6 place-items-center rounded-full bg-(--accent) text-xs font-bold text-(--accent-ink)">{i + 1}</span>
                     <Select className="w-56" value={s.type} onChange={(e) => setStep(i, { type: e.target.value, config: {} })}>{Object.entries(meta.actions).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
                     <span className="ms-auto flex">{i > 0 && <Button size="sm" variant="ghost" aria-label="Move up" icon={<ArrowUp className="size-4" />} onClick={() => move(i, -1)} />}{i < f.steps.length - 1 && <Button size="sm" variant="ghost" aria-label="Move down" icon={<ArrowDown className="size-4" />} onClick={() => move(i, 1)} />}<Button size="sm" variant="ghost" aria-label="Remove step" icon={<X className="size-4" />} onClick={() => setF({ ...f, steps: f.steps.filter((_, j) => j !== i) })} /></span></div>
                   <StepConfig s={s} meta={meta} set={(k, v) => setCfg(i, k, v)} />

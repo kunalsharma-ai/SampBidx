@@ -23,7 +23,7 @@ export function EffectsStudio() {
   return (
     <div>
       <PageHeader title="Animation & Visual Effects Studio" subtitle="Light, colour and movement for the sign-in page, the dashboards and celebrations. Pages people work on stay calm." actions={can && <Button loading={busy} disabled={!changed} icon={<Save className="size-4" />} onClick={save}>Save</Button>} />
-      <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
         <section className="card p-3"><ul>{(Object.keys(EFFECTS) as EffectKey[]).map((k) => <li key={k} className={cx("flex items-center gap-3 rounded-xl pe-3", cur === k && "bg-(--surface-2)")}><button type="button" aria-pressed={cur === k} onClick={() => { setCur(k); setRun((n) => n + 1); }} className="min-h-12 flex-1 px-3 py-2 text-start text-sm font-semibold leading-snug">{EFFECTS[k].name}</button><Toggle label={EFFECTS[k].name} checked={e[k].on} disabled={!can} onChange={(on) => setE({ ...e, [k]: { ...e[k], on } })} /></li>)}</ul><div className="mt-3 border-t p-3"><ToggleRow label="Effects of festivals" checked={seasonal} disabled={!can} onChange={setSeasonal} /><p className="mt-1.5 text-xs muted">When off, a festival keeps its colours and pictures without falling or floating effects.</p></div></section>
         <div className="space-y-5">
           <section className="relative isolate h-80 overflow-hidden rounded-(--radius) text-white" style={{ background: "linear-gradient(125deg, #14122b, #40245e 60%, #7a2d54)" }} data-stage={cur}>

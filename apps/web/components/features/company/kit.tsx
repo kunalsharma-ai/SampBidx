@@ -76,7 +76,7 @@ export const HeroButton = ({ href, onClick, icon: Icon, children, solid }: { hre
 export function Card({ title, icon: Icon, tone = TONE.royal, href, link = "View", aside, children, className, plain }: { title?: string; icon?: LucideIcon; tone?: string; href?: string; link?: string; aside?: ReactNode; children: ReactNode; className?: string; plain?: boolean }) {
   return (
     <section className={cx("co-card p-5", !plain && "co-tint", className)} style={{ "--tone": tone } as React.CSSProperties}>
-      {title && <div className="mb-4 flex items-center gap-3">{Icon && <span className="co-ic"><Icon className="size-5" /></span>}<h2 className="min-w-0 flex-1 font-bold leading-tight">{title}</h2>{aside}{href && <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-(--accent)"><span>{link}</span><ArrowRight className="size-3.5 rtl:rotate-180" /></Link>}</div>}
+      {title && <div className="mb-4 flex flex-wrap items-center gap-3">{Icon && <span className="co-ic"><Icon className="size-5" /></span>}<h2 className="min-w-0 flex-1 font-bold leading-tight">{title}</h2>{aside}{href && <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-(--accent)"><span>{link}</span><ArrowRight className="size-3.5 rtl:rotate-180" /></Link>}</div>}
       {children}
     </section>
   );

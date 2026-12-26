@@ -57,7 +57,7 @@ export function TemplatesPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1"><Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><Input className="ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates" /></div>
         <div className="scroll-thin flex gap-1.5 overflow-x-auto">
-          <button onClick={() => setCat("")} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", !cat && "border-(--accent) bg-(--accent) text-white")}>All</button>
+          <button onClick={() => setCat("")} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", !cat && "border-(--accent) bg-(--accent) text-(--accent-ink)")}>All</button>
           {Object.entries(CATS).filter(([k]) => isSuper || k !== "ACCOUNT").map(([k, v]) => <button key={k} onClick={() => setCat(k)} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", cat === k && "text-white")} style={cat === k ? { background: v.color, borderColor: v.color } : undefined}>{v.label}</button>)}
         </div>
         {data.canCreate && <Button icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New template</Button>}

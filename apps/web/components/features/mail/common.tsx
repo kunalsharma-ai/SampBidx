@@ -99,7 +99,7 @@ export function SectionNav({ active, sections }: { active: Section; sections: { 
       {sections.map((s) => (
         <Link key={s.key} href={`${APP}/email/${s.key}`} className={cx("relative flex shrink-0 items-center gap-2 rounded-[calc(var(--radius)-4px)] px-3.5 py-2 text-sm font-semibold transition-colors", active === s.key ? "text-(--text)" : "muted hover:text-(--text)")}>
           {active === s.key && <motion.span layoutId="mail-section" className="absolute inset-0 rounded-[calc(var(--radius)-4px)] bg-(--surface-solid) shadow-sm ring-1 ring-(--border)" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}
-          <span className="relative flex items-center gap-2">{s.icon}{s.label}{!!s.badge && <span className="rounded-full bg-(--accent) px-1.5 text-[0.65rem] font-bold text-white">{s.badge}</span>}</span>
+          <span className="relative flex items-center gap-2">{s.icon}{s.label}{!!s.badge && <span className="rounded-full bg-(--accent) px-1.5 text-[0.65rem] font-bold text-(--accent-ink)">{s.badge}</span>}</span>
         </Link>
       ))}
     </nav>

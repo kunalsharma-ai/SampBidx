@@ -1,6 +1,6 @@
 "use client";
 import { CSSProperties, useEffect, useState } from "react";
-import { PALETTES, contrastRatio, inkFor, type CustomColors } from "@sampbidx/core";
+import { PALETTES, inkFor, readableOn, type CustomColors } from "@sampbidx/core";
 import { dress, lastOrganisation, rememberOrganisation, useLookClock, useLookPreview, type Dress, type Look, type Place } from "./look";
 import type { Me } from "./types";
 
@@ -29,14 +29,14 @@ export function resolveMode(level: string, colorMode: string, systemDark: boolea
   return systemDark ? "dark" : level === "console" ? "dark" : "light";
 }
 
-/** CSS variables for a palette or a custom theme. Low-contrast accents are pulled toward the text colour so labels stay readable. */
+/** CSS variables for a palette or a custom theme. Every accent is moved until it can be read as text on the pages, and the second one until the button text can be read on it. */
 export function appearanceVars(a: AppearanceInput, mode: Mode): CSSProperties {
   const v: Record<string, string> = {};
-  const fit = (hex: string) => (contrastRatio(hex, MODE_BG[mode]) < 2.6 ? `color-mix(in srgb, ${hex} 45%, var(--text))` : hex);
+  const accents = (one: string, two?: string) => { const a1 = readableOn(one, MODE_BG[mode], 4.8), ink = inkFor(a1); v["--accent"] = a1; v["--accent-ink"] = ink; if (two) v["--accent-2"] = readableOn(two, ink, 3.6); };
   if (a.theme === "custom") {
     const c = a.custom ?? {};
-    if (c.primary) { v["--accent"] = fit(c.primary); v["--accent-ink"] = inkFor(c.primary); v["--ring"] = `${c.primary}59`; }
-    if (c.secondary) v["--accent-2"] = c.secondary;
+    if (c.primary) { accents(c.primary, c.secondary); v["--ring"] = `${c.primary}59`; }
+    else if (c.secondary) v["--accent-2"] = c.secondary;
     if (c.accent) v["--accent-3"] = c.accent;
     if (c.background) { v["--bg"] = c.background; v["--bg-2"] = c.background; }
     if (c.sidebar) { v["--sidebar-bg"] = c.sidebar; v["--sidebar-ink"] = inkFor(c.sidebar); }
@@ -48,10 +48,8 @@ export function appearanceVars(a: AppearanceInput, mode: Mode): CSSProperties {
   }
   const p = PALETTES.find((x) => x.key === a.theme);
   if (!p || !p.accent) return {};
-  v["--accent"] = fit(p.accent);
-  v["--accent-2"] = p.accent2;
-  v["--accent-3"] = p.accent3;
-  v["--accent-ink"] = inkFor(p.accent);
+  accents(p.accent, p.accent2);
+  v["--accent-3"] = readableOn(p.accent3, MODE_BG[mode], 4.5);
   v["--ring"] = `${p.accent}59`;
   return v as CSSProperties;
 }

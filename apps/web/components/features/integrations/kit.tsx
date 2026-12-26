@@ -87,7 +87,7 @@ export function AppFamily({ cards }: { cards: Card[] }) {
 }
 
 export function Metric({ label, value, tone }: { label: string; value: ReactNode; tone?: "bad" | "warn" }) {
-  return <div className="min-w-0"><div className={cx("text-lg font-extrabold tabular-nums leading-tight", tone === "bad" && "text-(--bad)", tone === "warn" && "text-(--warn)")}>{value}</div><div className="text-[0.7rem] leading-tight muted">{label}</div></div>;
+  return <div className="min-w-0"><div className={cx("text-lg font-extrabold tabular-nums leading-tight", tone === "bad" && "text-(--bad)", tone === "warn" && "text-(--warn)")}>{value}</div><div className="hyphens-auto text-[0.7rem] leading-tight muted">{label}</div></div>;
 }
 
 export function Tags({ list }: { list: string[] }) { return <span className="flex flex-wrap gap-1.5">{list.map((x) => <Badge key={x}>{x}</Badge>)}</span>; }
@@ -97,9 +97,9 @@ export function Explain({ app }: { app: AppKey }) {
   const a = ABOUT[app];
   return (
     <dl className="grid gap-4 text-sm sm:grid-cols-3">
-      <div><dt className="mb-1 font-bold">What it does</dt><dd className="muted">{a.purpose}</dd></div>
-      <div><dt className="mb-1 font-bold">Which data</dt><dd className="muted">{a.what}</dd></div>
-      <div><dt className="mb-1 font-bold">How it works</dt><dd className="muted">{a.how}</dd></div>
+      <div><dt className="mb-1 font-bold">What it does</dt><dd className="hyphens-auto muted">{a.purpose}</dd></div>
+      <div><dt className="mb-1 font-bold">Which data</dt><dd className="hyphens-auto muted">{a.what}</dd></div>
+      <div><dt className="mb-1 font-bold">How it works</dt><dd className="hyphens-auto muted">{a.how}</dd></div>
     </dl>
   );
 }

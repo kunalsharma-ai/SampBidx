@@ -50,7 +50,7 @@ export function StepsEditor({ steps, onChange, bidId }: { steps: Step[]; onChang
     <div className="space-y-3">
       {steps.map((s, i) => (
         <div key={i} className="rounded-xl border p-3">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><span className="grid size-6 place-items-center rounded-full bg-(--accent) text-xs text-white">{i + 1}</span>Send after
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><span className="grid size-6 place-items-center rounded-full bg-(--accent) text-xs text-(--accent-ink)">{i + 1}</span>Send after
             <Input type="number" min={0} className="w-20" value={s.after} onChange={(e) => onChange(steps.map((x, j) => (j === i ? { ...x, after: Number(e.target.value) } : x)))} />
             <Select className="w-40" value={s.unit} onChange={(e) => onChange(steps.map((x, j) => (j === i ? { ...x, unit: e.target.value as Step["unit"] } : x)))}>{Object.entries(UNIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
             <span className="muted font-normal">{i === 0 ? "from the quotation" : "from the previous follow-up"}</span>

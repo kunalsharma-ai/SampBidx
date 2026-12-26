@@ -80,3 +80,4 @@
 .b3-act:disabled { opacity: .6; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { .b3-glow, .b3-card, .b3-digit > span, .b3-bar > i, .b3-step .b3-dot::after { animation: none; } .b3-tile:hover, .b3-act:hover { transform: none; } }
+.b3-box, .b3-tile { hyphens: auto; }

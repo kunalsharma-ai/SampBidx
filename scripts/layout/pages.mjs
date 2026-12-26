@@ -23,7 +23,8 @@ const wanted = (r) => !ONLY || ONLY.some((o) => (o.endsWith("*") ? r.startsWith(
 const pattern = (r) => new RegExp(`^${r.replace(/\/\[\[\.\.\.\w+\]\]/g, "").replace(/\[\w+\]/g, "(?!new$|import$)[\\w-]{6,}")}$`);
 
 const links = new Set(); let browser;
-async function session(user, password, login, home) {
+export const start = async () => { browser ??= await chromium.launch(); }; export const stop = () => browser.close();
+export async function session(user, password, login, home) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", colorScheme: SCHEME });
   if (LANG_CODE) await context.addInitScript((l) => localStorage.setItem("sbx-lang", l), LANG_CODE);
   if (!user) return context;
@@ -52,7 +53,7 @@ async function run(check, context, routes) {
 
 /** Opens every wanted page with the right account and gives it to the check. Returns the addresses nobody could open. */
 export async function groups(check) {
-  browser = await chromium.launch();
+  await start();
   const parts = [
     [isApp, () => session(process.env.APP_USER, process.env.APP_PASSWORD, "/login", "/app"), !!process.env.APP_USER],
     [isConsole, () => session(process.env.CONSOLE_USER, process.env.CONSOLE_PASSWORD, "/console/login", "/console"), !!process.env.CONSOLE_USER],

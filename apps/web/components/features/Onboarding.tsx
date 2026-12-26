@@ -151,7 +151,7 @@ export function NewOnboarding({ base, kind }: { base: string; kind: OnboardingKi
   if (me && !canUse(me, featureOf(kind), "edit")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="You cannot create onboarding records." />;
   return (
     <div className="space-y-5">
-      <PageHeader title={kind === "CLIENT" ? "New client onboarding" : "New vendor onboarding"} subtitle="Save a draft at any time. Submitting runs validation and duplicate checks, then sends the record for review." info={<Link className="text-sm underline" href={`${base}/onboarding`}>All records</Link>} />
+      <PageHeader title={kind === "CLIENT" ? "New client onboarding" : "New vendor onboarding"} subtitle="Save a draft at any time. Submitting runs validation and duplicate checks, then sends the record for review." info={<Link className="whitespace-nowrap text-sm underline" href={`${base}/onboarding`}>All records</Link>} />
       <OnboardingForm kind={kind} onSave={async ({ data, documents, submit }) => {
         const r = await post<{ id: string; ref: string; duplicates: { companies: { name: string }[] } }>("/onboarding/submissions", { kind, data, documents, submit });
         toast({ tone: r.duplicates.companies.length ? "bad" : "ok", text: r.duplicates.companies.length ? `${r.ref} saved. Possible duplicate of ${r.duplicates.companies[0].name}.` : `${r.ref} ${submit ? "submitted for review" : "saved as draft"}` });

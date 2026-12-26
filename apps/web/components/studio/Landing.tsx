@@ -43,7 +43,7 @@ export function StudioLanding() {
   return (
     <Stagger className="space-y-6">
       <Item><section className="st-hero grad-move px-6 py-8 sm:px-10 sm:py-11">
-        <div className="relative grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
+        <div className="relative grid items-center gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
           <div>
             <h1 className="max-w-xl text-3xl font-extrabold leading-[1.1] sm:text-[2.7rem]">Templates & Design Studio</h1>
             <p className="mt-3 max-w-lg text-base text-white/85">Design the e-mails and documents your clients receive, and the look your team works in.</p>

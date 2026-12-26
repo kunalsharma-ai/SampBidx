@@ -108,7 +108,7 @@ export function themeLook(spec: ThemeSpec, wanted: "light" | "dark"): ThemeLook 
   const stack = (k: string) => THEME_FONTS.find((f) => f.key === k)?.stack ?? THEME_FONTS[0].stack; const glow = `${c.primary}66`;
   const shadow = { none: "none", soft: `0 22px 48px -28px ${dark ? "rgba(0,0,0,.8)" : `${mixHex(c.primary, "#1b2040", 0.6)}55`}, 0 1px 4px ${dark ? "rgba(0,0,0,.35)" : "rgba(20,24,50,.05)"}`, lifted: `0 30px 60px -26px ${dark ? "rgba(0,0,0,.95)" : "rgba(24,28,60,.38)"}, 0 4px 12px ${dark ? "rgba(0,0,0,.4)" : "rgba(20,24,50,.07)"}`, glow: `0 0 0 1px ${c.primary}22, 0 18px 46px -22px ${glow}` }[spec.shadow];
   const charts = [...(spec.charts ?? []), c.primary, c.accent, c.secondary, mixHex(c.primary, c.accent, 0.5), "#f59e0b", "#14b8a6", "#ec4899", "#8b5cf6"].map((x) => readableOn(x, surface, 2.6)).slice(0, 8);
-  const statusOf = (k: "ok" | "warn" | "bad", other: string) => readableOn(c[k] ?? other, surface, 3);
+  const statusOf = (k: "ok" | "warn" | "bad", other: string) => readableOn(c[k] ?? other, surface, 4.5);
   const vars: Record<string, string> = {
     "--bg": bg, "--bg-2": mixHex(bg, c.primary, 0.05), "--surface": spec.card === "glass" ? `color-mix(in srgb, ${surface} ${dark ? 62 : 66}%, transparent)` : surface, "--surface-2": mixHex(surface, c.primary, dark ? 0.1 : 0.055), "--surface-solid": surface, "--text": text, "--muted": muted, "--border": border,
     "--accent": accent, "--accent-2": accent2, "--accent-3": accent3, "--accent-ink": inkFor(accent), "--ring": `${c.primary}59`, "--ok": statusOf("ok", dark ? "#34d399" : "#0e9f6e"), "--warn": statusOf("warn", dark ? "#fbbf24" : "#c27803"), "--bad": statusOf("bad", dark ? "#fb7185" : "#dc2626"),

@@ -70,7 +70,7 @@ export function Tour({ level }: { level: string }) {
                   <button type="button" className="text-sm muted hover:text-(--text)" onClick={end}>Skip</button>
                   <div className="flex gap-2">
                     {i! > 0 && <button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={() => setI(i! - 1)}>Back</button>}
-                    <button type="button" className="rounded-lg bg-(--accent) px-3 py-1.5 text-sm font-semibold text-white" onClick={() => (i! + 1 < steps.length ? setI(i! + 1) : end())}>{i! + 1 < steps.length ? "Next" : "Done"}</button>
+                    <button type="button" className="rounded-lg bg-(--accent) px-3 py-1.5 text-sm font-semibold text-(--accent-ink)" onClick={() => (i! + 1 < steps.length ? setI(i! + 1) : end())}>{i! + 1 < steps.length ? "Next" : "Done"}</button>
                   </div>
                 </div>
               </motion.div>
