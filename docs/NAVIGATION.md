@@ -1,16 +1,16 @@
 # Navigation
 
-The application menu has exactly six sections. The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
+The application menu has exactly seven sections. The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
 
 ## Rules for new features
 
-1. A new feature becomes an entry of one of the six sections, or a page behind an existing entry. Never add a seventh section.
+1. A new feature becomes an entry of one of the seven sections, or a page behind an existing entry. Never add another section; the seventh, Templates & Design Studio, was asked for by the owner.
 2. Pages of one subject share one entry. They appear as a row of links above the page.
 3. Do not add entries per bid status, vendor category or report. Use filters inside the page.
 4. Give every page its feature key. The menu, the direct address and the API follow the same access; the API is what protects the data.
 5. An address that moves keeps working: leave a redirect behind.
 
-## The six sections
+## The seven sections
 
 | Section | Entry | Pages behind it |
 |---|---|---|
@@ -25,7 +25,8 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | | Add new bid | `/app/bids/new` |
 | | RFQ management | `/app/bids/requests` (requests without a quotation yet) |
 | | Bid assignment | Workload, Team |
-| | Costing & quotation | Approvals, Rate cards, Templates, Terms |
+| | Costing & quotation | Approvals |
+| | Rate cards | `/app/rate-cards` |
 | | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
 | | Clients | Clients (with new client and import), Client sources, Client onboarding, Contracts |
 | Vendor Management | Vendor directory | `/app/vendors` |
@@ -34,11 +35,23 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | | Costing & comparison | Compare `/app/vendors/compare`, Rate history `/app/vendors/rates` |
 | | Performance & history | Performance `/app/vendors/performance`, Ranking rules `/app/vendors/ranking` |
 | Analytics & Business Intelligence | 11 entries | `/app/analytics` and the pages below it |
+| Templates & Design Studio | (the section itself) | `/app/studio` |
+| | Email Template Library | `/app/studio/emails`, Text templates `/app/templates` |
+| | Email Design Studio | `/app/studio/editor` |
+| | Application Theme Gallery | `/app/studio/themes` |
+| | Application Theme Customizer | `/app/studio/customizer` |
+| | Festival & Special Event Themes | `/app/studio/festivals` |
+| | Organization Branding Studio | Branding `/app/branding`, Signatures & shared parts `/app/studio/branding`, Who may do what `/app/studio/rules` |
+| | Animation & Visual Effects Studio | `/app/studio/effects` |
+| | Document & Business Templates | `/app/studio/documents`, Terms `/app/terms` |
+| | Template & Theme Scheduler | `/app/studio/schedule`, Automatic emails `/app/studio/automatic-emails` |
+| | Design History & Version Management | `/app/studio/history` |
 | Administration & Integrations | Users & members | People, Teams, Sign-up codes |
 | | Roles & permissions | `/app/access` |
 | | TAT configuration | `/app/dashboards/tat` |
 | | SAMPTREK & integrations | `/app/integrations` |
-| | System configuration | Bidding rules, Master Data, Currency, Branding, Escalations, Workflows, Storage |
+| | Master Data | `/app/master-data` |
+| | System configuration | Bidding rules, Currency, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
 
 ## Before and after
@@ -58,8 +71,8 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | Submissions | `/app/submissions` | Bidding Management > Submission & tracking |
 | Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Submission & tracking |
 | Lost bids | `/app/lost-bids` | Analytics > Won & lost |
-| Rate cards | `/app/rate-cards` | Bidding Management > Costing & quotation |
-| Master Data | `/app/master-data` | Administration > System configuration |
+| Rate cards | `/app/rate-cards` | Bidding Management > Rate cards |
+| Master Data | `/app/master-data` | Administration > Master Data |
 | Contracts | `/app/contracts` | Bidding Management > Clients |
 | Clients | `/app/clients` | Bidding Management > Clients |
 | Won bids in SAMPTREK | `/app/projects` | Dashboards > PM Dashboard |
@@ -69,11 +82,12 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | Team, Workload | `/app/team`, `/app/workload` | Bidding Management > Bid assignment |
 | Chat, Chat directory, Support | `/app/chat`, `/app/chat-directory`, `/app/support` | Overview > Messages |
 | Email, Inbox | `/app/email`, `/app/settings/inbox` | Overview > Messages |
-| Templates, Terms | `/app/templates`, `/app/terms` | Bidding Management > Costing & quotation |
+| Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
 | Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
 | Escalations, Workflows | `/app/settings/escalations`, `/app/workflows` | Administration > System configuration |
 | Integrations | `/app/integrations` | Administration > SAMPTREK & integrations |
-| Currency, Bidding rules, Branding, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/branding`, `/app/system/storage` | Administration > System configuration |
+| Currency, Bidding rules, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/system/storage` | Administration > System configuration |
+| Branding | `/app/branding` | Templates & Design Studio > Organization Branding Studio |
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
 
 Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.

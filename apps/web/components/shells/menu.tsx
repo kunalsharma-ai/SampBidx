@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import { canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MenuKey } from "@/lib/i18n-menu";
@@ -72,8 +72,8 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.costing", icon: Calculator, pages: [
       { path: "/approvals", label: "menu.approvals", feature: "approvals" },
-      { path: "/rate-cards", label: "menu.rateCards", feature: "rate_cards" },
     ] },
+    one("menu.rateCards", Table2, "/rate-cards", "rate_cards"),
     { key: "menu.submission", icon: Send, pages: [
       { path: "/submissions", label: "menu.submissions", feature: "submissions" },
       { path: "/schedule", label: "menu.scheduled", feature: "scheduling" },
@@ -153,9 +153,9 @@ export const MENU: SectionDef[] = [
     one("menu.roles", KeyRound, "/access", undefined, { superOnly: true }),
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
     one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
+    one("menu.masterData", Database, "/master-data", ["bids", "rfqs", "clients"], { also: ["/industries", "/catalog"] }),
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
-      { path: "/master-data", label: "menu.masterData", feature: ["bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
       { path: "/settings/currency", label: "menu.currency", superOnly: true },
       { path: "/settings/escalations", label: "menu.escalations", feature: "notifications", superOnly: true },
       { path: "/workflows", label: "menu.workflows", feature: "workflows" },
