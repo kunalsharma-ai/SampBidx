@@ -10,6 +10,7 @@
 @import "@fontsource-variable/outfit";
 @import "@fontsource-variable/lora";
 @import "./auth.css";
+@import "./portals.css";
 @import "./studio.css";
 
 @custom-variant dark (&:where(.ws-console, .ws-console *));

@@ -1,13 +1,13 @@
 "use client";
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Command, Lock, LogOut, Search, UserCircle2 } from "lucide-react";
 import { useMe } from "@/lib/hooks";
-import { post } from "@/lib/api";
+import { ENDED_EVENT, post } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
-import { homeFor, loginFor } from "@/lib/routing";
+import { homeFor, leaveFor, loginFor, markSignedIn, signInAgain } from "@/lib/routing";
 import type { Level, Me } from "@/lib/types";
 import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
@@ -17,23 +17,26 @@ export interface NavItem { href: string; label: string; icon: ReactNode; feature
 
 /** Loads the signed-in user and sends them to the right place if they do not belong here. */
 export function useGuard(expected: Level | Level[]) {
-  const router = useRouter();
+  const router = useRouter(); const leaving = useRef(false);
   const { data: me, error, isLoading, mutate } = useMe();
   // Role, team or access changed: the menu and the buttons follow without a new sign-in.
   useRealtime("access", () => { mutate(); });
+  useEffect(() => { const f = () => { mutate(); }; window.addEventListener(ENDED_EVENT, f); return () => window.removeEventListener(ENDED_EVENT, f); }, [mutate]);
   const allowed = Array.isArray(expected) ? expected : [expected];
   useEffect(() => {
     if (isLoading) return;
+    const portal = allowed[0] === "console" ? "console" : "app"; const console = portal === "console" ? "?console=1" : "";
     const status = (error as { status?: number } | undefined)?.status;
     const body = (error as { body?: { stage?: string } } | undefined)?.body;
     if (error) {
-      if (body?.stage === "PASSWORD_CHANGE") router.replace("/create-password");
-      else if (body?.stage === "MFA") router.replace("/verify");
-      else if (status === 401 || status === 403) router.replace(loginFor(allowed[0]));
+      if (body?.stage === "PASSWORD_CHANGE") router.replace(`/create-password${console}`);
+      else if (body?.stage === "MFA") router.replace(`/verify${console}`);
+      else if ((status === 401 || status === 403) && !leaving.current) { leaving.current = true; router.replace(signInAgain(portal)); }
       return;
     }
+    if (me?.stage === "FULL" && allowed.includes(me.level)) markSignedIn(portal, true);
     if (me && me.stage === "PASSWORD_CHANGE") router.replace(`/create-password${me.level === "console" ? "?console=1" : ""}`);
-    else if (me && me.stage === "MFA") router.replace("/verify");
+    else if (me && me.stage === "MFA") router.replace(`/verify${console}`);
     else if (me && !allowed.includes(me.level)) router.replace(homeFor(me.level));
   }, [me, error, isLoading, router, allowed]);
   const ready = !!me && me.stage === "FULL" && allowed.includes(me.level);
@@ -90,10 +93,11 @@ export function PageTransition({ children, still }: { children: ReactNode; still
 }
 
 export function useSignOut() {
-  const router = useRouter();
   return async (level?: Level) => {
     try { await post("/auth/logout"); } catch {}
-    router.replace(loginFor(level));
+    markSignedIn(level === "console" ? "console" : "app", false);
+    // A full page load, so nothing of this person stays in memory for the next one.
+    leaveFor(loginFor(level));
   };
 }
 

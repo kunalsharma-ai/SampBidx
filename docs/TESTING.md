@@ -93,3 +93,7 @@ Not tested, because it needs systems outside this repository:
 - `menuArrange.test.ts` (3) and three new cases in `navigation.e2e.test.ts`: own order saved per person, wrong input refused, other settings kept. All 553 API tests and 272 core tests passed.
 - In Chromium: every menu link as Super Admin, Admin and Member; dragging sections and entries with the mouse, moving them with the keyboard, the same order on a phone, reset, another person's menu unchanged; light, glass, dark and festival themes; six languages with Arabic from right to left; phone, tablet and low screens; reduced motion; Console menu unchanged.
 - Not tested: Safari, Firefox, a real phone.
+
+## Sign-in, sign-up and trials (26 December 2026)
+- API: `apps/api/test/auth-portals.e2e.test.ts` covers separate sign-ins of the Console and the application in one browser, correct sign-ins that never count as attempts, free accounts from sign-up to the first dashboard, trial length, one client's trial, a failing mail server and refused privilege tricks.
+- Browser: `node scripts/check-sign-in.mjs` repeats the situations in which correct details used to fail (see the head of the file). It needs a running test system and Playwright.

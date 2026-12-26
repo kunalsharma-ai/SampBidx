@@ -4,7 +4,8 @@ import type { AccessLevel } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
-import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
+import { CONSOLE_IDLE_MINUTES } from "./constants";
+import { sessionToken } from "./session-token";
 import { consoleIpAllowed } from "./console-access";
 import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
 import { can, clientIp } from "./context";
@@ -25,7 +26,7 @@ export class AuthGuard implements CanActivate {
     if (MUTATING.has(req.method) && req.headers["x-sbx-csrf"] !== "1" && !meta<boolean>(SERVER_TO_SERVER)) throw new ForbiddenException("Missing request header x-sbx-csrf");
     if (meta<boolean>(IS_PUBLIC)) return true;
 
-    const token: string | undefined = req.cookies?.[SESSION_COOKIE] ?? (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined);
+    const token: string | undefined = sessionToken(req)?.token ?? (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined);
     if (!token) throw new UnauthorizedException("Please sign in");
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: sha256(token) },
