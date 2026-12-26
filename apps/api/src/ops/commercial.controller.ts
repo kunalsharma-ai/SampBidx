@@ -9,7 +9,7 @@ import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { FilesService } from "../files/files.service";
 import { FxService } from "../fx/fx";
-import { bidTerms, statesPayment } from "../documents/terms";
+import { TERMS_BID, TermsEngine, type TermsPicks } from "../terms/engine.service";
 import { WorkflowService } from "../workflows/workflows";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
@@ -28,7 +28,7 @@ const OPEN_FOR_COMMERCIAL = ["draft", "under_analysis", "procurement_pending", "
 
 @Controller("ops")
 export class CommercialController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private fx: FxService, private workflows: WorkflowService, private own: OwnershipService, private q: OpsQuery, private rfqs: RfqService, private followUpCenter: FollowUpCenterController) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private fx: FxService, private workflows: WorkflowService, private own: OwnershipService, private q: OpsQuery, private rfqs: RfqService, private followUpCenter: FollowUpCenterController, private terms: TermsEngine) {}
 
   private async bid(u: AuthUser, id: string) {
     const b = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true } }, rfq: { select: { id: true, ref: true, stage: true } }, countries: { select: { country: true, values: true }, orderBy: { country: "asc" } } } });
@@ -170,12 +170,11 @@ export class CommercialController {
   async quotation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const b = await this.bid(u, id);
     const spec = b.masterSpec as Record<string, unknown>;
-    const [clauses, versions, events] = await Promise.all([bidTerms(this.prisma, b.tenantId, b.category, b.clientId, { ownPayment: statesPayment(b) }), this.prisma.quoteVersion.findMany({ where: { bidId: id }, orderBy: { number: "desc" } }), this.prisma.approvalEvent.findMany({ where: { bidId: id }, orderBy: { at: "desc" }, take: 200 })]);
+    const [terms, versions, events] = await Promise.all([this.terms.forBid(await this.prisma.bid.findUniqueOrThrow({ where: { id }, include: TERMS_BID })), this.prisma.quoteVersion.findMany({ where: { bidId: id }, orderBy: { number: "desc" } }), this.prisma.approvalEvent.findMany({ where: { bidId: id }, orderBy: { at: "desc" }, take: 200 })]);
     const names = await this.names([...versions.map((v) => v.createdById), ...events.map((e) => e.byId)]);
     const sell = can(u, "view_selling");
-    const picked = (b.quoteDetails as { termIds?: string[] }).termIds;
     return {
-      terms: { automatic: !picked, standard: clauses.some((c) => c.standard), items: clauses.map((c) => ({ id: c.id, title: c.title, body: c.body, mandatory: c.mandatory, forClient: !!c.clientId, on: c.mandatory || !picked || (!c.standard && picked.length > 0 && picked.every((x) => STANDARD_TERM.test(x))) || picked.includes(c.id) })) },
+      terms: { automatic: !(b.quoteDetails as TermsPicks).termIds, standard: false, items: terms.clauses.map((c) => ({ id: c.id, title: c.title, body: c.body, mandatory: c.mandatory, forClient: c.scope === "CLIENT", on: c.on })), issues: terms.issues },
       details: b.quoteDetails, defaults: { coverage: b.countries.map((c) => c.country).join(", "), methodology: spec.methodology ?? "" }, wording: formatWording(b.countries.map((c) => ({ name: countryByCode(c.country)?.name ?? c.country, values: c.values as Record<string, unknown> })), b.category), sampleSize: spec.sampleSize ?? null, currency: b.currency, validUntil: b.validUntil, status: b.status,
       editable: can(u, "bids", "edit") && ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised", "approval_pending", "approved"].includes(b.status) && (await this.own.mayWrite(u, { rfqId: b.rfqId, ownerId: b.ownerId })),
       versions: versions.map((v) => ({ id: v.id, number: v.number, revision: v.revision, event: v.event, currency: v.currency, grandTotal: sell ? v.grandTotal?.toString() ?? null : null, details: v.details, by: v.createdById ? names.get(v.createdById) ?? null : "Approval policy", at: v.createdAt, lines: sell ? ((v.result as unknown as QuoteResult).lines ?? []).map((l) => ({ label: l.label, country: l.country, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.lineTotal })) : [] })),
@@ -186,9 +185,12 @@ export class CommercialController {
   @Put("bids/:id/quotation")
   async saveQuotation(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const s = z.string().trim().max(10_000).optional();
-    const b = parse(z.object({ scope: s, methodology: s, coverage: s, timeline: s, paymentTerms: s, conditions: s, notes: s, termIds: z.array(z.string().uuid().or(z.string().regex(STANDARD_TERM))).max(500).nullable().optional(), confirmCancelApproval: z.boolean().default(false) }), body);
-    const { confirmCancelApproval, ...fields } = b;
+    const b = parse(z.object({ scope: s, methodology: s, coverage: s, timeline: s, paymentTerms: s, conditions: s, notes: s, termIds: z.array(z.string().uuid().or(z.string().regex(STANDARD_TERM))).max(500).nullable().optional(),
+      termTemplates: z.array(z.string().uuid()).max(20).optional(), termsFacts: z.object({ industry: s, service: s, product: s, pricingMethod: s, sampleType: s }).partial().optional(), termValues: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/).max(60), z.string().trim().max(2000)).optional(),
+      termsBasis: z.object({ use: z.enum(["ORIGINAL", "UPDATED"]), reason: z.string().trim().min(5, "Say why").max(1000) }).nullable().optional(), confirmCancelApproval: z.boolean().default(false) }), body);
+    const { confirmCancelApproval, termsBasis, ...rest } = b;
     const bid = await this.bid(u, id);
+    const fields = { ...rest, ...(termsBasis === undefined ? {} : { termsBasis: termsBasis && { ...termsBasis, revision: bid.revision } }) };
     if (!["draft", "under_analysis", "procurement_pending", "quotation_prepared", "revised", "approval_pending", "approved"].includes(bid.status)) throw new ConflictException("This quotation has been sent or decided. Create a revision to change it.");
     const next = Object.fromEntries(Object.entries({ ...(bid.quoteDetails as object), ...fields }).filter(([, v]) => v));
     const changed = JSON.stringify(next) !== JSON.stringify(bid.quoteDetails);
