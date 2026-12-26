@@ -13,7 +13,7 @@ import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
 
-export interface NavItem { href: string; label: string; memberLabel?: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean; badge?: "onboarding"; /** Shown as a card with colours of its own and a line of text */ tone?: [string, string]; hint?: string; /** Other addresses that belong to this entry */ also?: string[]; /** Always in the quick menu of a phone */ quick?: boolean }
+export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean }
 
 /** Loads the signed-in user and sends them to the right place if they do not belong here. */
 export function useGuard(expected: Level | Level[]) {
@@ -46,16 +46,14 @@ export function useNav(me: Me | undefined, items: NavItem[]) {
   return useMemo(() => items
     .filter((i) => !i.superOnly || me?.level === "super")
     .map((i) => {
-      const name = (me?.level === "member" && i.memberLabel) || i.label;
-      const label = name.includes(".") ? t(name) : name;
-      const hint = i.hint ? t(i.hint) : undefined;
+      const label = i.label.includes(".") ? t(i.label) : i.label;
       const section = i.section?.includes(".") ? t(i.section) : i.section;
-      if (!i.feature || !me || me.level === "console") return { ...i, hint, label, section, state: "active" as const };
+      if (!i.feature || !me || me.level === "console") return { ...i, label, section, state: "active" as const };
       const keys = Array.isArray(i.feature) ? i.feature : [i.feature];
       const states = keys.map((k) => me.access[k]).filter(Boolean);
       const rank = (a?: { state: string }) => (!a ? 0 : a.state === "active" ? 4 : a.state === "not_live" ? 3 : a.state === "locked" ? 2 : 1);
       const a = states.sort((x, y) => rank(y) - rank(x))[0];
-      return { ...i, hint, label, section, state: !a || a.state === "hidden" ? ("hidden" as const) : a.state === "locked" ? ("locked" as const) : a.state === "not_live" ? ("not_live" as const) : ("active" as const), reason: a?.reason };
+      return { ...i, label, section, state: !a || a.state === "hidden" ? ("hidden" as const) : a.state === "locked" ? ("locked" as const) : a.state === "not_live" ? ("not_live" as const) : ("active" as const), reason: a?.reason };
     })
     .filter((i) => i.state !== "hidden"), [me, items, t.lang]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -80,8 +78,6 @@ export function isActive(pathname: string, href: string, root: string) {
   return href === root ? pathname === root : pathname === href || pathname.startsWith(href + "/");
 }
 
-export const itemActive = (pathname: string, item: Pick<NavItem, "href" | "also">, root: string) => isActive(pathname, item.href, root) || !!item.also?.some((h) => isActive(pathname, h, root));
-
 /** Fades the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -102,7 +98,7 @@ export function useSignOut() {
 }
 
 /** Ctrl/Cmd+K command palette for quick navigation. */
-export function CommandPalette({ items }: { items: { href: string; label: string }[] }) {
+export function CommandPalette({ items }: { items: { href: string; label: string; hint?: string }[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -115,7 +111,7 @@ export function CommandPalette({ items }: { items: { href: string; label: string
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
-  const list = items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase()));
+  const list = items.filter((i) => `${i.label} ${i.hint ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <button onClick={() => setOpen(true)} className="flex h-9 items-center gap-2 rounded-(--radius-sm) border bg-(--surface) px-3 text-sm muted transition hover:text-(--text)">
@@ -127,7 +123,7 @@ export function CommandPalette({ items }: { items: { href: string; label: string
             <motion.div initial={{ y: -10, scale: 0.98 }} animate={{ y: 0, scale: 1 }} className="card w-full max-w-lg overflow-hidden bg-(--surface-solid)!" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-2 border-b px-4"><Search className="size-4 muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…" className="h-12 flex-1 bg-transparent outline-none" aria-label="Search pages" /></div>
               <ul className="max-h-80 overflow-y-auto p-2">
-                {list.map((i) => <li key={i.href}><button onClick={() => { setOpen(false); setQ(""); router.push(i.href); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-(--surface-2)">{i.label}</button></li>)}
+                {list.map((i) => <li key={i.href}><button onClick={() => { setOpen(false); setQ(""); router.push(i.href); }} className="w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-(--surface-2)">{i.label}{i.hint && <span className="block text-xs muted">{i.hint}</span>}</button></li>)}
                 {!list.length && <li className="px-3 py-6 text-center text-sm muted">No matches</li>}
               </ul>
             </motion.div>

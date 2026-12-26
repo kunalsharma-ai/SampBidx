@@ -177,7 +177,7 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
   const quoted = r.invites.filter((i) => i.quotes.length).length;
   return (
     <div className="space-y-5">
-      <Link href={`${base}/dashboards/vendors?tab=requests`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Vendor Dashboard</Link>
+      <Link href={`${base}/vendors/requests`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Vendor Dashboard</Link>
       <PageHeader title={<>{r.title} <Badge tone={RFQ_TONE[r.status]}>{human(r.status)}</Badge></>}
         subtitle={<><span className="font-mono">{r.ref}</span> · for bid <Link className="text-(--accent) hover:underline" href={`${base}/bids/${r.bid.id}`}>{r.bid.ref}</Link> ({r.bid.client}, internal only) · deadline {fmtDateTime(r.deadline)}</>}
         actions={r.canEdit && <>

@@ -52,7 +52,7 @@ const PERSON: Record<Person["status"], { label: string; tone: "ok" | "warn" | "n
   LINKED: { label: "Linked", tone: "ok" }, NO_ACCOUNT: { label: "No account", tone: "warn" }, NOT_CHECKED: { label: "Not checked", tone: "neutral" },
 };
 
-/** Integrations > SAMPCONNECT > Sync and actions. */
+/** SAMPTREK & integrations > SAMPCONNECT > Sync and actions. */
 export function SampConnectActions({ chatReady, canSync, reload }: { chatReady: boolean; canSync: boolean; reload: () => void }) {
   const { data: me } = useMe();
   const kinds = ([["bid", "Bid", "bids"], ["rfq", "New request", "rfqs"], ["client", "Client", "clients"]] as const).filter(([, , f]) => canUse(me, f));
