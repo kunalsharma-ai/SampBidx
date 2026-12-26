@@ -51,6 +51,7 @@ export class Removal {
       await tx.rfq.findMany({ where: { id: { in: rfqIds }, tenantId }, ...pick }), await tx.rfqVendor.findMany({ where: ofRfq, ...pick }),
       await tx.bidSubmission.findMany({ where: ofBid, ...pick }), await tx.bidRemark.findMany({ where: ofBid, ...pick }),
     );
+    for (const d of await tx.termsDocument.findMany({ where: ofBid, select: { attachmentId: true } })) this.file(d.attachmentId);
     for (const d of await tx.quoteDocument.findMany({ where: ofBid, select: { attachmentId: true } })) this.file(d.attachmentId);
 
     await this.vendorRequests((await tx.vendorRfq.findMany({ where: ofBid, select: { id: true } })).map((x) => x.id));
@@ -67,6 +68,7 @@ export class Removal {
     this.took("projects not sent to SampTrek yet", await tx.projectTracking.deleteMany({ where: ofBid }));
 
     this.took("quotation PDFs and documents", await tx.quoteDocument.deleteMany({ where: ofBid }));
+    this.took("terms PDFs", await tx.termsDocument.deleteMany({ where: ofBid })); await tx.termsException.deleteMany({ where: ofBid });
     this.took("planned e-mails", await tx.scheduledSend.count({ where: { ...ofBid, status: { in: ["SCHEDULED", "PAUSED"] } } }));
     await tx.scheduledSend.deleteMany({ where: ofBid });
     const approvals = (await tx.approval.findMany({ where: ofBid, select: { id: true } })).map((x) => x.id);

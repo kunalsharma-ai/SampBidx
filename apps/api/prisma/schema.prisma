@@ -112,6 +112,8 @@ model Tenant {
   bids               Bid[]
   bidDrafts          BidDraft[]
   importRuns         ImportRun[]
+  /// The first setup of the terms library was copied
+  termsSeededAt      DateTime?
   /// When the Master Data lists were first filled
   masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
@@ -552,7 +554,7 @@ model Company {
   standings     PartnerStanding[]
   partnerEvents PartnerEvent[]
   evaluations   VendorEvaluation[]
-  logo        CompanyLogo?
+  logo          CompanyLogo?
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -2221,9 +2223,13 @@ model Template {
 }
 
 /// Terms and conditions library (spec 45). Mandatory clauses can only be changed with full access.
+/// One clause of the terms library. What is published stays in force until a changed version (`draft`) is approved.
 model TermsDoc {
   id            String    @id @default(uuid())
   tenantId      String
+  /// Number shown to people, for example CL-0012
+  ref           String?
+  /// Study type or kind of bid the clause belongs to. "general": every bid
   category      String
   title         String
   body          String
@@ -2232,20 +2238,178 @@ model TermsDoc {
   topics        Json      @default("{}")
   clientId      String?
   industry      String?
+  /// CLIENT or VENDOR. Clauses for one never reach the other
+  audience      String    @default("CLIENT")
+  /// Heading, an entry of Master Data (clauseSections)
+  section       String    @default("Other Commercial Conditions")
+  /// AUTO: its own conditions decide. TEMPLATE: only through a template or rule
+  apply         String    @default("AUTO")
+  /// Conditions (packages/core terms.ts, TermsGroup)
+  when          Json?
+  priority      Int       @default(100)
+  active        Boolean   @default(true)
+  /// Clauses it takes the place of
+  replaces      String[]
   /// DRAFT, PENDING, APPROVED
   status        String    @default("DRAFT")
   version       Int       @default(1)
   versions      Json      @default("[]")
+  /// Change of a published clause that waits for approval: {changes, reason, byId, at, asked}
+  draft         Json?
   legalReviewed Boolean   @default(false)
   effectiveFrom DateTime?
   effectiveTo   DateTime?
   sortOrder     Int       @default(0)
   archivedAt    DateTime?
   createdById   String
+  updatedById   String?
+  approvedById  String?
+  approvedAt    DateTime?
+  /// Where it came from in the first setup
+  seedKey       String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  @@unique([tenantId, ref])
   @@index([tenantId, category])
+}
+
+/// A set of clauses for an industry, service, project type or any other combination.
+model TermsTemplate {
+  id            String    @id @default(uuid())
+  tenantId      String
+  ref           String
+  name          String
+  description   String?
+  /// What the set is for commercially, in words
+  applicability String?
+  audience      String    @default("CLIENT")
+  when          Json?
+  priority      Int       @default(50)
+  /// Used only while no other template fits
+  fallback      Boolean   @default(false)
+  /// [{id, on}] in the order of the document
+  clauses       Json      @default("[]")
+  active        Boolean   @default(true)
+  status        String    @default("DRAFT")
+  version       Int       @default(1)
+  draft         Json?
+  effectiveFrom DateTime?
+  effectiveTo   DateTime?
+  archivedAt    DateTime?
+  createdById   String
+  updatedById   String?
+  approvedById  String?
+  approvedAt    DateTime?
+  seedKey       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, ref])
+}
+
+/// "When these conditions are true, include or leave out these clauses and ask for this advance payment."
+model TermsRule {
+  id            String    @id @default(uuid())
+  tenantId      String
+  ref           String
+  name          String
+  description   String?
+  audience      String    @default("CLIENT")
+  when          Json?
+  priority      Int       @default(50)
+  include       String[]
+  exclude       String[]
+  /// {advancePercent}
+  set           Json      @default("{}")
+  needsApproval Boolean   @default(false)
+  active        Boolean   @default(true)
+  status        String    @default("DRAFT")
+  version       Int       @default(1)
+  draft         Json?
+  effectiveFrom DateTime?
+  effectiveTo   DateTime?
+  archivedAt    DateTime?
+  createdById   String
+  updatedById   String?
+  approvedById  String?
+  approvedAt    DateTime?
+  seedKey       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, ref])
+}
+
+/// Every change of clauses, templates, rules and settings. Append-only (database trigger).
+model TermsChange {
+  id       String   @id @default(uuid())
+  tenantId String
+  /// CLAUSE, TEMPLATE, RULE, SETTINGS
+  kind     String
+  itemId   String
+  ref      String?
+  name     String
+  /// CREATED, CHANGED, SUBMITTED, APPROVED, REJECTED, ARCHIVED, RESTORED, SWITCHED_ON, SWITCHED_OFF
+  action   String
+  version  Int
+  before   Json?
+  after    Json?
+  reason   String?
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([tenantId, at])
+  @@index([itemId, at])
+}
+
+/// Another wording for one bid, with the original text, the reason and who allowed it.
+model TermsException {
+  id            String    @id @default(uuid())
+  tenantId      String
+  bidId         String
+  revision      Int
+  clauseId      String?
+  /// CHANGE, REMOVE, ADD
+  kind          String
+  original      Json?
+  title         String?
+  body          String?
+  section       String?
+  reason        String
+  /// PENDING, APPROVED, REJECTED, WITHDRAWN
+  status        String    @default("PENDING")
+  requestedById String
+  requestedAt   DateTime  @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  comment       String?
+
+  @@index([bidId])
+  @@index([tenantId, status])
+}
+
+/// A terms PDF as it was made: the exact clauses, their versions and the templates and rules behind them. Append-only (database trigger).
+model TermsDocument {
+  id           String   @id @default(uuid())
+  tenantId     String
+  ref          String
+  audience     String   @default("CLIENT")
+  bidId        String?
+  inviteId     String?
+  revision     Int      @default(1)
+  version      Int
+  /// {clauses, templates, rules, facts, title, client, project}
+  content      Json
+  hash         String
+  theme        String
+  attachmentId String
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  @@unique([tenantId, ref])
+  @@index([bidId])
+  @@index([inviteId])
 }
 
 /// A paper of one client: its NDA, MSA or agreement, or the terms that apply to all its bids. Replaced ones stay as archived rows.
@@ -2311,6 +2475,8 @@ model ScheduledSend {
   visual       String
   signatureId  String?
   attachPdf    Boolean   @default(true)
+  /// Sends the terms PDF with it
+  attachTerms  Boolean   @default(true)
   documentType String    @default("QUOTATION")
   pdfTheme     String    @default("corporate")
   snapshotHash String
@@ -3410,6 +3576,8 @@ model QuoteVersion {
   grandTotal  Decimal? @db.Decimal(18, 4)
   details     Json
   result      Json
+  /// Terms as they were at this moment
+  terms       Json?
   hash        String
   createdById String?
   createdAt   DateTime @default(now())
