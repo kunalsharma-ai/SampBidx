@@ -87,3 +87,10 @@ Not tested, because it needs systems outside this repository:
 - The migration was rolled back and applied again.
 - In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
 - Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.
+
+## Archive and permanent deletion (26 December 2026)
+
+- `records.e2e.test.ts` (17) and `records.test.ts`: archive, restore, preview and deletion of every kind of record, rights and hierarchy, nothing left behind in any table, traces that survive, refused deletions, and no return of deleted records by a SampForce sync.
+- All 567 API tests and 272 core tests passed. With three test runs at the same time on a small machine, one long test of the bid lists went over its 30 seconds; alone it passes.
+- In Chromium: archive, restore and delete for clients, vendors, bids, people, teams, rate cards, contracts, forms and Master Data, several at once, as Super Admin and as an Admin without the right, dark mode, Hindi and phone size.
+- Not tested: Safari, Firefox, a real phone, a real SampForce connection, Docker on a server.

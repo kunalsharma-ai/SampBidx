@@ -5,6 +5,7 @@ import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import type { AuthUser } from "../common/context";
 import { workspaceScope } from "../common/scope";
+import { takeSeat } from "../common/organisation";
 import { EventsService } from "../realtime/events.service";
 import { z } from "../common/zod";
 
@@ -32,8 +33,8 @@ export class PeopleService {
   async visible(u: AuthUser): Promise<Prisma.UserWhereInput> {
     const scope = await workspaceScope(this.prisma, u);
     const tenantId = u.tenantId as string;
-    if (scope === null) return { tenantId };
-    return { tenantId, OR: [{ workspaceId: { in: scope } }, { id: u.id }, { workspaceId: null, role: { not: "SUPER_ADMIN" }, createdById: u.id }, ...(u.mayManageSuperAdmins ? [{ role: "SUPER_ADMIN" as const }] : [])] };
+    if (scope === null) return { tenantId, deletedAt: null };
+    return { tenantId, deletedAt: null, OR: [{ workspaceId: { in: scope } }, { id: u.id }, { workspaceId: null, role: { not: "SUPER_ADMIN" }, createdById: u.id }, ...(u.mayManageSuperAdmins ? [{ role: "SUPER_ADMIN" as const }] : [])] };
   }
 
   /** Refuses roles this person may not hand out. */
@@ -110,7 +111,7 @@ export class PeopleService {
    * @param sensitive true for sign-in, role, status and access changes, which need more care for owners and stronger accounts
    */
   async manageable(u: AuthUser, id: string, sensitive = true): Promise<User> {
-    const target = await this.prisma.user.findFirst({ where: { id, tenantId: u.tenantId as string } });
+    const target = await this.prisma.user.findFirst({ where: { id, tenantId: u.tenantId as string, deletedAt: null } });
     if (!target) throw new NotFoundException("User not found");
     if (id === u.id) throw new ForbiddenException("Ask another administrator to change your own account");
     if (u.level !== "super") {
@@ -149,6 +150,13 @@ export class PeopleService {
   refresh(ids: string[]) { this.events.publish(ids, "access", {}); }
   async refreshOrganisation(tenantId: string) {
     this.refresh((await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, select: { id: true } })).map((x) => x.id));
+  }
+
+  /** The one way an account changes its status: takes a seat when it becomes active and ends every session when it does not. */
+  async setStatus(tx: Prisma.TransactionClient, id: string, tenantId: string, status: "ACTIVE" | "INACTIVE" | "ARCHIVED", archivedById: string | null = null) {
+    if (status === "ACTIVE") await takeSeat(tx, this.catalog, tenantId);
+    await tx.user.update({ where: { id }, data: { status, archivedAt: status === "ARCHIVED" ? new Date() : null, archivedById } });
+    if (status !== "ACTIVE") await this.endSessions(tx, { id });
   }
 
   endSessions = (tx: Prisma.TransactionClient, where: Prisma.UserWhereInput) => tx.session.updateMany({ where: { user: where, revokedAt: null }, data: { revokedAt: new Date() } });

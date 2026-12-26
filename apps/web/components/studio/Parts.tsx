@@ -11,6 +11,7 @@ import { cx } from "@/lib/format";
 import { APP } from "@/lib/routing";
 import { BlockInspector, SocialRows, type Part } from "./Inspector";
 import { ColorField, ImageField, MailFrame, Range, mailHtml, type MailWorld } from "./shared";
+import { WithArchive } from "@/components/features/records";
 
 interface Design { id: string; name: string; layout: SignatureLayout; color: string; fields: Record<string, string>; allowed: string[]; social?: { network: string; url: string }[]; isDefault?: boolean }
 interface Mine { designs: Design[]; chosen: string | null; fields: Record<string, string>; me: Record<string, string>; inUse: string | null; may: boolean }
@@ -27,7 +28,7 @@ export function SharedParts() {
   return (
     <div>
       <PageHeader title="Signatures and shared parts" subtitle="Standard signatures for your people, and headers, buttons or banners that many templates share." actions={data.manages && <Tabs tabs={[{ key: "mine", label: "My signature" }, { key: "signatures", label: "Standard signatures" }, { key: "parts", label: "Shared parts" }]} value={now} onChange={setTab} />} />
-      {now === "mine" ? <MySignature /> : now === "signatures" ? <Signatures rows={data.rows.filter((r) => r.kind === "SIGNATURE")} reload={mutate} /> : <Parts rows={data.rows.filter((r) => r.kind !== "SIGNATURE")} kinds={data.kinds} reload={mutate} />}
+      {now === "mine" ? <MySignature /> : <WithArchive kind="component" onChanged={() => mutate()}>{now === "signatures" ? <Signatures rows={data.rows.filter((r) => r.kind === "SIGNATURE")} reload={mutate} /> : <Parts rows={data.rows.filter((r) => r.kind !== "SIGNATURE")} kinds={data.kinds} reload={mutate} />}</WithArchive>}
     </div>
   );
 }

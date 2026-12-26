@@ -14,6 +14,7 @@ import { workspaceScope } from "../common/scope";
 import { seats, takeSeat, withTeamsBelow } from "../common/organisation";
 import { logoAddress, logoBody, storeLogo } from "../documents/logo";
 import { DesignService } from "../design/design.service";
+import { RecordsService } from "../records/records.service";
 import { adminRights, grantSchema, PeopleService } from "./people.service";
 
 const roleEnum = z.enum(ORG_ROLES);
@@ -42,7 +43,7 @@ const SORTS: Record<string, (d: "asc" | "desc") => Prisma.UserOrderByWithRelatio
  */
 @Controller("org")
 export class OrganisationController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService, private records: RecordsService) {}
 
   private tenant = (u: AuthUser) => this.people.tenant(u.tenantId as string);
   private loginUrl = (slug: string) => `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${slug}`;
@@ -120,8 +121,8 @@ export class OrganisationController {
       include: { _count: { select: { users: { where: { status: "ACTIVE" } } } }, parent: { select: { id: true, name: true } } }, orderBy: { name: "asc" },
     });
     const [rfqs, bids, admins] = await Promise.all([
-      this.prisma.rfq.groupBy({ by: ["workspaceId"], where: { tenantId }, _count: true }),
-      this.prisma.bid.groupBy({ by: ["workspaceId"], where: { tenantId }, _count: true }),
+      this.prisma.rfq.groupBy({ by: ["workspaceId"], where: { tenantId, archivedAt: null }, _count: true }),
+      this.prisma.bid.groupBy({ by: ["workspaceId"], where: { tenantId, archivedAt: null }, _count: true }),
       this.prisma.user.findMany({ where: { tenantId, role: "ADMIN", status: "ACTIVE" }, select: { id: true, name: true, workspaceId: true, managedTeamIds: true } }),
     ]);
     return list.map((w) => ({
@@ -178,11 +179,7 @@ export class OrganisationController {
   @HttpCode(200)
   async archiveTeam(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ archived: z.boolean() }), body);
-    const w = await this.prisma.workspace.findFirst({ where: { id, tenantId: u.tenantId as string } });
-    if (!w) throw new NotFoundException("Team not found");
-    await this.prisma.workspace.update({ where: { id }, data: { archivedAt: b.archived ? new Date() : null } });
-    await this.audit.log(u, b.archived ? "team.archived" : "team.restored", { entityType: "team", entityId: id, details: { name: w.name } });
-    this.people.refresh((await this.prisma.user.findMany({ where: { workspaceId: id }, select: { id: true } })).map((x) => x.id));
+    await this.records.one(u, "team", id, b.archived);
     return { ok: true };
   }
 
@@ -301,10 +298,7 @@ export class OrganisationController {
   }
 
   /** What follows from opening or closing an account: people who never activated theirs get or lose an invitation, everyone else is told. */
-  private async tell(u: AuthUser, target: { id: string; activatedAt: Date | null }, active: boolean) {
-    if (target.activatedAt) return this.activation.tellStatus(target.id, active, "account");
-    if (active) await this.activation.invite(target.id, u); else await this.activation.withdraw(target.id, u);
-  }
+  private tell(u: AuthUser, target: { id: string; activatedAt: Date | null }, active: boolean) { return this.activation.follow(u, target, active); }
 
   /** Name, contact details and team. Role, status and access have their own actions. */
   @RequireFeature("users", "edit")
@@ -390,20 +384,13 @@ export class OrganisationController {
   @HttpCode(200)
   async archiveUser(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ archived: z.boolean(), reason: z.string().trim().max(500).optional() }), body);
-    const target = await this.people.manageable(u, id);
-    if (b.archived === (target.status === "ARCHIVED")) return { ok: true };
-    await this.changeStatus(id, target.tenantId as string, b.archived ? "ARCHIVED" : "ACTIVE", b.archived ? u.id : null);
-    await this.audit.log(u, b.archived ? "user.archived" : "user.restored", { entityType: "user", entityId: id, before: { status: target.status }, after: { status: b.archived ? "ARCHIVED" : "ACTIVE" }, details: { name: target.name, email: target.email, reason: b.reason } });
-    await this.tell(u, target, !b.archived);
+    await this.people.manageable(u, id);
+    await this.records.one(u, "user", id, b.archived, b.reason);
     return { ok: true };
   }
 
-  private async changeStatus(id: string, tenantId: string, status: "ACTIVE" | "INACTIVE" | "ARCHIVED", archivedById: string | null = null) {
-    await this.prisma.$transaction(async (tx) => {
-      if (status === "ACTIVE") await takeSeat(tx, this.catalog, tenantId);
-      await tx.user.update({ where: { id }, data: { status, archivedAt: status === "ARCHIVED" ? new Date() : null, archivedById } });
-      if (status !== "ACTIVE") await this.people.endSessions(tx, { id });
-    });
+  private async changeStatus(id: string, tenantId: string, status: "ACTIVE" | "INACTIVE") {
+    await this.prisma.$transaction((tx) => this.people.setStatus(tx, id, tenantId, status));
     this.people.refresh([id]);
   }
 

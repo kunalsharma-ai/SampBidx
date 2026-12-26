@@ -13,6 +13,7 @@ import { AccessMatrix, useCapabilities, type Grants } from "./AccessMatrix";
 import { InvitationBadge, MailOutcome, type InvitationState } from "./Invitation";
 import { PersonDialog } from "./Person";
 import { SeatsLine } from "./SeatsLine";
+import { ArchivedList, BulkRemove } from "./records";
 
 export interface PersonRow {
   id: string; number: number; name: string; email: string; username: string | null; title: string | null; department: string | null; employeeCode: string | null; phone: string | null;
@@ -55,7 +56,9 @@ export function PeopleDirectory() {
   const go = (v: View) => { setView(v); setPage(1); };
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
   const count = (v: View) => (v === "invitations" ? invites?.filter((i) => i.state === "open").length : data?.counts[v]);
-  const selectable = (p: PersonRow) => canEdit && p.role !== "SUPER_ADMIN" && p.id !== me?.id;
+  const selectable = (p: PersonRow) => canEdit && !p.primary && p.id !== me?.id;
+  // Super Admins have every right, so there is no access to change
+  const changeable = picked.filter((id) => data?.items.find((p) => p.id === id)?.role !== "SUPER_ADMIN");
   const onPage = (data?.items ?? []).filter(selectable).map((p) => p.id);
   return (
     <div>
@@ -64,13 +67,13 @@ export function PeopleDirectory() {
       <div role="tablist" aria-label="People" className="scroll-thin mt-5 mb-4 flex gap-1 overflow-x-auto border-b">
         {VIEWS.map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} onClick={() => go(k)} className={cx("-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold", view === k ? "border-(--accent) text-(--accent)" : "border-transparent muted hover:text-(--text)")}><span>{l}</span><span className="tabular-nums text-xs font-normal">{count(k) ?? ""}</span></button>)}
       </div>
-      {view === "invitations" ? <Invitations embedded /> : (
+      {view === "invitations" ? <Invitations embedded /> : view === "archived" ? <ArchivedList kind="user" onChanged={reload} onOpen={(r) => setOpen(r.id)} /> : (
         <div className="card overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
             <Search className="size-4 muted" /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, e-mail, job title or employee ID" className="min-w-48 flex-1 bg-transparent text-sm outline-none" aria-label="Search people" />
             <Select aria-label="Team" className="h-9! w-48 py-0! text-sm" value={team} onChange={(e) => { setTeam(e.target.value); setPage(1); }}><option value="">All teams</option><option value="none">Without a team</option>{teamTree((teams ?? []).filter((t) => !t.archived)).map(({ team: t, depth }) => <option key={t.id} value={t.id}>{`${"\u00a0\u00a0".repeat(depth)}${t.name}`}</option>)}</Select>
           </div>
-          {picked.length > 0 && <div className="flex flex-wrap items-center gap-3 border-b bg-(--surface-2) px-4 py-2 text-sm"><b>{picked.length} selected</b><Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => setBulk(true)}>Change access</Button><Button size="sm" variant="ghost" onClick={() => setPicked([])}>Clear</Button></div>}
+          {picked.length > 0 && <div className="flex flex-wrap items-center gap-3 border-b bg-(--surface-2) px-4 py-2 text-sm"><b>{picked.length} selected</b><Button size="sm" icon={<KeyRound className="size-3.5" />} disabled={!changeable.length} onClick={() => setBulk(true)}>Change access</Button><BulkRemove kind="user" ids={picked} onDone={() => { setPicked([]); reload(); }} /><Button size="sm" variant="ghost" onClick={() => setPicked([])}>Clear</Button></div>}
           {!data ? <div className="space-y-2 p-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}</div> : !data.items.length ? <Empty icon={<Users className="size-7" />} title="Nobody here" text={q || team ? "No one matches this search." : "People appear here once they belong to this group."} /> : (
             <div className="overflow-x-auto">
               <table className="tbl text-sm">
@@ -97,7 +100,7 @@ export function PeopleDirectory() {
       )}
       {adding && <AddPerson teams={teams ?? []} seats={cap?.seats} onClose={() => setAdding(false)} onInvite={() => { setAdding(false); go("invitations"); }} onCreated={(o) => { setAdding(false); setOutcome(o); reload(); }} />}
       {open && <PersonDialog id={open} teams={teams ?? []} onClose={() => setOpen(null)} onChanged={reload} onMail={setOutcome} />}
-      {bulk && <BulkAccess ids={picked} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setPicked([]); reload(); }} />}
+      {bulk && <BulkAccess ids={changeable} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setPicked([]); reload(); }} />}
       <Modal open={!!outcome} onClose={() => setOutcome(null)} title={outcome?.kind === "password" ? "Password reset" : "Person added"} footer={<Button onClick={() => setOutcome(null)}>Done</Button>}>{outcome && <MailOutcome i={outcome.mail} email={outcome.email} kind={outcome.kind} />}</Modal>
     </div>
   );

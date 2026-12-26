@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, Network, Pencil, Plus } from "lucide-react";
+import { Network, Pencil, Plus } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { patch, post } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { TEAM_KIND, teamTree, type TeamRow } from "@/lib/people";
+import { ArchivedList, RecordActions } from "@/components/features/records";
 
 /** Teams, departments and work areas. They group people and records and never decide what someone may do. */
 export default function TeamsPage() {
@@ -13,23 +14,14 @@ export default function TeamsPage() {
   const { data, mutate } = useApi<TeamRow[]>("/org/teams");
   const [tab, setTab] = useState<"current" | "archived">("current");
   const [edit, setEdit] = useState<TeamRow | "new" | null>(null);
-  const [closing, setClosing] = useState<TeamRow | null>(null);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
   const isSuper = me?.level === "super";
-  const rows = teamTree((data ?? []).filter((t) => t.archived === (tab === "archived")));
-  const archive = async (t: TeamRow) => {
-    setBusy(true);
-    try { await post(`/org/teams/${t.id}/archive`, { archived: !t.archived }); await mutate(); setClosing(null); toast({ tone: "ok", text: t.archived ? "Team restored" : "Team archived. Its people and records stay." }); }
-    catch (e) { toast({ tone: "bad", text: errorText(e) }); }
-    setBusy(false);
-  };
+  const rows = teamTree((data ?? []).filter((t) => !t.archived));
   return (
     <div>
       <PageHeader title="Teams" subtitle="Group people into teams, departments or work areas, as many and as deep as you like. Teams are optional and never change what a person may do." actions={isSuper && <Button icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New team</Button>} />
       <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "current", label: "Current" }, { key: "archived", label: `Archived (${(data ?? []).filter((t) => t.archived).length})` }]} /></div>
-      {!data ? <Skeleton className="h-72" /> : !rows.length ? (
-        <div className="card">{tab === "archived" ? <Empty icon={<Archive className="size-7" />} title="No archived teams" /> : <Empty icon={<Network className="size-7" />} title={isSuper ? "No teams yet" : "You do not look after a team yet"} text={isSuper ? "You can work without teams. Create them when you want Admins to look after a part of your people." : "A Super Admin decides which teams you look after."} action={isSuper ? <Button onClick={() => setEdit("new")}>Create a team</Button> : undefined} />}</div>
+      {tab === "archived" ? <ArchivedList kind="team" onChanged={() => mutate()} /> : !data ? <Skeleton className="h-72" /> : !rows.length ? (
+        <div className="card">{<Empty icon={<Network className="size-7" />} title={isSuper ? "No teams yet" : "You do not look after a team yet"} text={isSuper ? "You can work without teams. Create them when you want Admins to look after a part of your people." : "A Super Admin decides which teams you look after."} action={isSuper ? <Button onClick={() => setEdit("new")}>Create a team</Button> : undefined} />}</div>
       ) : (
         <div className="card overflow-x-auto">
           <table className="tbl text-sm">
@@ -44,7 +36,7 @@ export default function TeamsPage() {
                 <td className="text-xs">{t.shareRecords ? "Shared in the team" : <span className="muted">Own records only</span>}</td>
                 {isSuper && <td><div className="flex justify-end gap-1">
                   {!t.archived && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEdit(t)}>Edit</Button>}
-                  <Button size="sm" variant="ghost" icon={t.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />} onClick={() => (t.archived ? archive(t) : setClosing(t))}>{t.archived ? "Restore" : "Archive"}</Button>
+                  <RecordActions size="sm" kind="team" id={t.id} archived={false} onDone={() => mutate()} />
                 </div></td>}
               </tr>
             ))}</tbody>
@@ -52,10 +44,6 @@ export default function TeamsPage() {
         </div>
       )}
       {edit && <TeamForm team={edit === "new" ? null : edit} teams={(data ?? []).filter((t) => !t.archived)} onClose={() => setEdit(null)} onDone={() => { setEdit(null); mutate(); }} />}
-      <Modal open={!!closing} onClose={() => setClosing(null)} title="Archive this team?" footer={<><Button variant="ghost" onClick={() => setClosing(null)}>Cancel</Button><Button variant="danger" loading={busy} onClick={() => archive(closing!)}>Archive team</Button></>}>
-        <p className="text-sm"><b data-no-translate>{closing?.name}</b></p>
-        <p className="mt-2 text-sm muted">Its {closing?.users} people can still sign in. They have no team until you give them another one. Bids and history stay, and you can restore the team later.</p>
-      </Modal>
     </div>
   );
 }

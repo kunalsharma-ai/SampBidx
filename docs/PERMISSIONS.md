@@ -40,6 +40,8 @@ There is one number for the whole organisation. When it is reached, adding, reac
 
 Archiving a client or a person signs them out and keeps everything; who, when and why is recorded. Restoring brings it back. A client can be deleted for good only from the archive, with the Console password (and two-step code), the typed address of the client and a reason.
 
+Inside an organisation every record can be archived, and deleted for good from the archive with the separate right **Permanent Delete** (`permanent_delete`). Super Admins have it, an Admin can be given it, a Member cannot. See [ARCHIVE-AND-DELETE.md](ARCHIVE-AND-DELETE.md).
+
 ## Commercial visibility
 
 | Feature | Without it |
@@ -68,7 +70,7 @@ See the table in [DASHBOARDS.md](DASHBOARDS.md#rights). Members start with View 
 
 ## Clients
 
-View on Clients opens the list and the sources. Edit is needed to add, change, import, archive or link a client. Approving a client form also needs Full on Client Onboarding.
+View on Clients opens the list and the sources. Edit is needed to add, change, import or link a client, Full to archive one. Approving a client form also needs Full on Client Onboarding.
 
 ## Analytics & Business Intelligence
 

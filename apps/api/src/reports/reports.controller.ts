@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { BASIS_LABEL, CATEGORY_LABEL, EXPORT_FORMATS, PERIOD_LABEL, PERIODS, REPORTS, SOURCE_COLUMNS, type Source } from "@sampbidx/core";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature } from "../common/decorators";
@@ -32,7 +33,7 @@ const scheduleBody = z.object({
 
 @Controller("reports")
 export class ReportsController {
-  constructor(private prisma: PrismaService, private svc: ReportsService, private audit: AuditService, private bi: BiService) {}
+  constructor(private prisma: PrismaService, private svc: ReportsService, private audit: AuditService, private bi: BiService, private records: RecordsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("reports", "view")
@@ -135,9 +136,7 @@ export class ReportsController {
   @RequireFeature("reports", "edit")
   @Delete("saved/:id")
   async remove(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const s = await this.prisma.savedReport.findFirst({ where: { id, tenantId: this.tid(u), ...(can(u, "reports", "full") && u.level === "super" ? {} : { ownerId: u.id }) } });
-    if (!s) throw new NotFoundException("Saved report not found");
-    await this.prisma.savedReport.update({ where: { id }, data: { archivedAt: new Date() } });
+    await this.records.one(u, "report", id, true);
     return { ok: true };
   }
 

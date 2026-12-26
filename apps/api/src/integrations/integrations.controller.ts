@@ -277,7 +277,7 @@ export class ProjectsController {
 
   @Get()
   async list(@CurrentUser() u: AuthUser, @Query() q: Record<string, string>) {
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { status: { in: ["won", "partially_won", "converted_to_project"] } }), select: { id: true, ref: true, title: true, awardedValue: true, currency: true, clientId: true, client: { select: { name: true } }, ownerId: true } });
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null, status: { in: ["won", "partially_won", "converted_to_project"] } }), select: { id: true, ref: true, title: true, awardedValue: true, currency: true, clientId: true, client: { select: { name: true } }, ownerId: true } });
     const bm = new Map(bids.map((b) => [b.id, b]));
     const all = await this.prisma.projectTracking.findMany({ where: { tenantId: u.tenantId as string, bidId: { in: [...bm.keys()] } }, orderBy: { updatedAt: "desc" } });
     const from = q.from ? new Date(q.from) : null;

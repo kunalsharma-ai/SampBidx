@@ -12,7 +12,7 @@ import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { rateLimit } from "../common/ratelimit";
 import { readTable, sendTable } from "../common/table";
-import { bidWhere } from "../common/scope";
+import { archivedBids, bidWhere } from "../common/scope";
 import { nextRef } from "../common/counters";
 import { CompaniesService } from "../directory/companies.service";
 import { NotifyService } from "../notifications/notify.service";
@@ -71,9 +71,9 @@ export class VendorDeskController {
   }
   /** Requests at vendors that belong to bids this person may open. */
   private async inviteScope(u: AuthUser): Promise<Prisma.VendorInviteWhereInput> {
-    if (u.level === "super") return { tenantId: this.tid(u) };
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } });
-    return { tenantId: this.tid(u), vendorRfq: { bidId: { in: bids.map((b) => b.id) } } };
+    if (u.level === "super") return { tenantId: this.tid(u), vendorRfq: { archivedAt: null, bidId: { notIn: (await archivedBids(this.prisma, this.tid(u))).bids } } };
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null }), select: { id: true } });
+    return { tenantId: this.tid(u), vendorRfq: { archivedAt: null, bidId: { in: bids.map((b) => b.id) } } };
   }
 
   // ---------------------------------------------------------------- Overview
@@ -120,7 +120,7 @@ export class VendorDeskController {
       stats: s, score: reliability(s, v.qualityScore, ranking).score, responseRate: pct(s.answered, s.sent),
     }; });
     if (f.group === "waiting" || f.group === "active_bids") {
-      const now = new Set((await this.prisma.vendorInvite.findMany({ where: f.group === "waiting" ? { tenantId, status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT" } } : { tenantId, status: { not: "DECLINED" }, vendorRfq: { status: { not: "DRAFT" }, bidId: { in: (await this.prisma.bid.findMany({ where: { tenantId, archivedAt: null, status: { notIn: ["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"] } }, select: { id: true } })).map((b) => b.id) } } }, select: { vendorId: true } })).map((i) => i.vendorId));
+      const now = new Set((await this.prisma.vendorInvite.findMany({ where: f.group === "waiting" ? { tenantId, status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT", archivedAt: null } } : { tenantId, status: { not: "DECLINED" }, vendorRfq: { status: { not: "DRAFT" }, bidId: { in: (await this.prisma.bid.findMany({ where: { tenantId, archivedAt: null, status: { notIn: ["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"] } }, select: { id: true } })).map((b) => b.id) } } }, select: { vendorId: true } })).map((i) => i.vendorId));
       rows = rows.filter((r) => now.has(r.id));
     }
     const val: Record<ListFilter["sort"], (r: (typeof rows)[number]) => string | number | null> = { name: (r) => r.name.toLowerCase(), code: (r) => r.code, priority: (r) => r.priority, score: (r) => r.score, response: (r) => r.responseRate, speed: (r) => r.stats.avgResponseMinutes, sent: (r) => r.stats.sent, quoted: (r) => r.stats.quoted, selected: (r) => r.stats.selected, completed: (r) => r.stats.completed, last: (r) => (r.stats.lastAt ? +r.stats.lastAt : null), created: (r) => +r.createdAt, country: (r) => (r.country ? countryByCode(r.country)?.name ?? r.country : null) };
@@ -449,7 +449,7 @@ export class VendorDeskController {
     const [acts, invites, pos, hand] = await Promise.all([
       this.prisma.vendorActivity.findMany({ where: { tenantId: v.tenantId, vendorId: v.id }, orderBy: { at: "desc" }, take: 500 }),
       proc ? this.prisma.vendorInvite.findMany({ where: { tenantId: v.tenantId, vendorId: v.id, vendorRfq: { status: { not: "DRAFT" } } }, include: { vendorRfq: true, quotes: { orderBy: { version: "asc" } } }, orderBy: { sentAt: "desc" }, take: 200 }) : [],
-      proc ? this.prisma.purchaseOrder.findMany({ where: { tenantId: v.tenantId, vendorId: v.id }, orderBy: { issuedAt: "desc" }, take: 200 }) : [],
+      proc ? this.prisma.purchaseOrder.findMany({ where: { tenantId: v.tenantId, vendorId: v.id, archivedAt: null }, orderBy: { issuedAt: "desc" }, take: 200 }) : [],
       can(u, "vendor_coordination") ? this.prisma.rfqVendor.findMany({ where: { tenantId: v.tenantId, companyId: v.id, archivedAt: null }, orderBy: { createdAt: "desc" }, take: 200 }) : [],
     ]);
     const neg = invites.length ? await this.prisma.negotiationEntry.findMany({ where: { tenantId: v.tenantId, inviteId: { in: invites.map((i) => i.id) }, kind: { notIn: ["ORIGINAL", "REVISED"] } }, orderBy: { createdAt: "desc" }, take: 500 }) : [];

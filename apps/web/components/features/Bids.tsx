@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, ChevronDown, FileStack, Lock, Mail, MessagesSquare, Plus, Search, Send, Trash2, UserCheck, Users } from "lucide-react";
@@ -30,6 +31,7 @@ import type { AwardLine } from "@sampbidx/core";
 import { Countdown, LockBanner, One, PriorityBadge, ReasonModal, useAct, useLock, usePopover, useQuery } from "./ops/bits";
 import { CostingPanel, QuoteDetailsPanel, SubmissionPanel, VendorPanel } from "./ops/Commercial";
 import { FollowUpTasks } from "./ops/Work";
+import { ArchivedBanner, RecordActions } from "./records";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 export type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
@@ -37,7 +39,7 @@ export type Line = { id?: string; label: string; component?: string; country?: s
 export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
 export type Result = QuoteResult & { hidden?: boolean; message?: string };
 export type ChargeDefaults = { country: string | null; countryName: string | null; taxes: { label: string; rate: string }[]; pmf: { amount: string; per: "project" | "country" } | null; setupFee: { label: string; amount: string; taxable?: boolean } | null; advance: { type: string; value: string } | null; missingRates: string[] };
-export type Bid = BidRow & {
+export type Bid = BidRow & { archivedAt: string | null;
   /** This person may confirm their own quotation without a second one. */
   approvesOwn: boolean;
   industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
@@ -85,11 +87,11 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const rfq = bid?.rfqId && canUse(me, "rfqs") ? bid.rfqId : null;
   const { data: r, mutate: againR } = useApi<RequestRow>(rfq ? `/rfqs/${rfq}` : null, { refreshInterval: 60_000 });
   const { data: w, mutate: againW } = useApi<RequestSpace>(rfq ? `/ops/rfqs/${rfq}/workspace` : null, { refreshInterval: 60_000 });
-  const { act, busy } = useAct(); const [assign, setAssign] = useState(false);
+  const router = useRouter(); const { act, busy } = useAct(); const [assign, setAssign] = useState(false);
   const tab = (q.tab === "overview" ? "details" : q.tab ?? (bid && !rfq ? "countries" : "details")) as BidTab;
   const setTab = (t: BidTab) => set({ tab: t }, true);
   const [escalate, setEscalate] = useState(false);
-  const own = !!bid?.canChange && canUse(me, "bids", "edit");
+  const own = !!bid?.canChange && !bid.archivedAt && canUse(me, "bids", "edit");
   const lock = useLock("bids", id, own);
   const [statusTo, setStatusTo] = useState<BidStatus | null>(null);
   const [approve, setApprove] = useState(false);
@@ -101,10 +103,10 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const canEdit = own && !blocked;
   const pending = bid.approvals.find((a) => a.status === "PENDING");
   const decides = pending && (pending.level !== "SUPER" || me?.level === "super");
-  const next = BID_STATUSES.filter((s) => canTransition(bid.status as BidStatus, s) && !["approved", "approval_pending"].includes(s));
+  const next = bid.archivedAt ? [] : BID_STATUSES.filter((s) => canTransition(bid.status as BidStatus, s) && !["approved", "approval_pending"].includes(s));
   const seeSelling = canUse(me, "view_selling");
   const reload = async () => { await Promise.all([mutate(), againR(), againW()]); };
-  const running = !["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status);
+  const running = !bid.archivedAt && !["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status);
   const questions = w?.notes.filter((n) => n.kind === "CLARIFICATION" && !n.resolvedAt).length ?? 0;
   const main: { key: BidTab; label: React.ReactNode }[] = [...(rfq ? [{ key: "details" as const, label: "Details" }] : []), { key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Quotation" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(rfq ? [{ key: "discussion" as const, label: <>Discussion{questions > 0 && <Badge tone="warn" className="ms-1.5">{questions}</Badge>}</> }] : [])];
   const more: { key: BidTab; label: string }[] = [
@@ -130,10 +132,12 @@ export function BidView({ base, id }: { base: string; id: string }) {
           {bid.status === "approval_pending" && decides && canUse(me, "approvals", "edit") && <Button icon={<CheckCircle2 className="size-4" />} onClick={() => setApprove(true)}>Review approval</Button>}
           {pending && pending.level !== "SUPER" && me?.level === "admin" && canUse(me, "approvals", "edit") && <Button variant="ghost" onClick={() => setEscalate(true)}>Escalate</Button>}
           {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
+          {bid.rfqId && !bid.archivedAt && bid.canChange && <RecordActions kind="bid" id={bid.rfqId} archived={false} onDone={() => router.push(`${base}/bids`)} />}
         </>} />
+      {bid.archivedAt && bid.rfqId && <ArchivedBanner kind="bid" id={bid.rfqId} onDone={reload} onGone={() => router.push(`${base}/bids`)} />}
       <EmailQuoteModal open={emailing} onClose={() => setEmailing(false)} bid={bid} onSent={mutate} />
       {!["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status) && <LockBanner lock={lock} canEdit={own} canOverride={canUse(me, "rfq_override", "full")} />}
-      {!bid.canChange && canUse(me, "bids", "edit") && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">You can read this bid. Only its owner, people added to it and Admins can change it.</div>}
+      {!bid.canChange && !bid.archivedAt && canUse(me, "bids", "edit") && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">You can read this bid. Only its owner, people added to it and Admins can change it.</div>}
       {pending?.level === "SUPER" && me?.level !== "super" && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">This quotation waits for a Super Admin. {pending.reason}</div>}
       {w?.duplicateOf && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-(--warn) px-4 py-2.5 text-sm"><AlertTriangle className="size-4 text-(--warn)" /><span>This may be a duplicate of</span> <Link href={`${base}/rfqs/${w.duplicateOf.id}`} className="font-semibold text-(--accent)">{w.duplicateOf.ref} <span data-no-translate>{w.duplicateOf.title}</span></Link></div>}
       {r?.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}
@@ -146,7 +150,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>
-      {rfq && canUse(me, "tat") && <TatPanel id={rfq} base={base} />}
+      {rfq && !bid.archivedAt && canUse(me, "tat") && <TatPanel id={rfq} base={base} />}
       <div className="mb-4 flex flex-wrap items-center gap-2"><Tabs value={tab} onChange={setTab} tabs={main} /><MoreTabs items={more} value={tab} onChange={setTab} /></div>
       <OutcomeCard status={bid.status} currency={bid.currency} outcome={bid.outcome} reason={bid.outcomeReason} lines={bid.awardLines} />
       {tab === "insights" && <InsightsPanel bidId={id} currency={bid.currency} />}

@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Archive, BookOpen, CheckCircle2, Lock, Plus, Scale } from "lucide-react";
+import { BookOpen, CheckCircle2, Lock, Plus, Scale } from "lucide-react";
 import { TERMS_CATEGORIES } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
+import { RecordActions, WithArchive } from "./records";
 
 type Clause = { id: string; category: string; title: string; body: string; mandatory: boolean; topics: Record<string, string>; clientId: string | null; client: string | null; status: string; version: number; versions: { version: number; title: string; body: string; at: string }[]; legalReviewed: boolean; effectiveFrom: string | null; effectiveTo: string | null };
 const CAT_LABEL: Record<string, string> = { quantitative: "Quantitative research", qualitative: "Qualitative research", mixed: "Mixed-method", industry: "Industry-specific", product: "Products", service: "Services", vendor: "Vendors", procurement: "Procurement", client: "Client-specific" };
@@ -13,8 +14,7 @@ const CAT_LABEL: Record<string, string> = { quantitative: "Quantitative research
 export function TermsLibrary() {
   const toast = useToast();
   const [cat, setCat] = useState<string>("quantitative");
-  const [archived, setArchived] = useState(false);
-  const { data, mutate, error } = useApi<{ items: Clause[]; library: number; canEdit: boolean; canApprove: boolean }>(`/terms?category=${cat}${archived ? "&archived=1" : ""}`);
+  const { data, mutate, error } = useApi<{ items: Clause[]; library: number; canEdit: boolean; canApprove: boolean }>(`/terms?category=${cat}`);
   const [edit, setEdit] = useState<Partial<Clause> | null>(null);
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast({ tone: "ok", text: ok }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
@@ -22,7 +22,8 @@ export function TermsLibrary() {
       <PageHeader title="Terms and conditions" subtitle="Separate terms per category. Mandatory clauses are locked and can only be changed with full access. Combined terms for mixed bids are checked for conflicts."
         actions={data && <>{data.canApprove && <Button icon={<BookOpen className="size-4" />} onClick={() => run(async () => { const r = await post<{ added: number }>("/terms/load-library"); toast({ tone: "info", text: `${r.added} pre-built clauses added as drafts` }); }, "Library loaded")}>Load pre-built clauses ({data.library})</Button>}
           {data.canEdit && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ category: cat, title: "", body: "", mandatory: false, topics: {} })}>New clause</Button>}</>} />
-      <div className="flex flex-wrap items-center gap-3"><Tabs value={cat} onChange={setCat} tabs={TERMS_CATEGORIES.map((c) => ({ key: c, label: CAT_LABEL[c] }))} /><label className="ms-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />Archived</label></div>
+      <WithArchive kind="terms" onChanged={() => mutate()}>
+      <div className="flex flex-wrap items-center gap-3"><Tabs value={cat} onChange={setCat} tabs={TERMS_CATEGORIES.map((c) => ({ key: c, label: CAT_LABEL[c] }))} /></div>
       {!data && (error ? <div className="card"><Empty icon={<Lock className="size-6" />} title="Not available" text={errorText(error)} /></div> : <Skeleton className="h-40" />)}
       {data?.items.length === 0 && <Empty icon={<Scale className="size-6" />} title="No clauses in this category" text="Add your own or load the pre-built clauses." />}
       <div className="space-y-3">{data?.items.map((c) => (
@@ -32,13 +33,14 @@ export function TermsLibrary() {
             <div className="flex gap-1">
               {data.canEdit && (!c.mandatory || data.canApprove) && <Button size="sm" variant="ghost" onClick={() => setEdit(c)}>Edit</Button>}
               {data.canApprove && c.status !== "APPROVED" && <Button size="sm" variant="soft" icon={<CheckCircle2 className="size-3.5" />} onClick={() => run(() => post(`/terms/${c.id}/approve`), "Approved")}>Approve</Button>}
-              {data.canEdit && (!c.mandatory || data.canApprove) && <Button size="sm" variant="ghost" icon={<Archive className="size-3.5" />} onClick={() => run(() => post(`/terms/${c.id}/archive`, { restore: archived }), archived ? "Restored" : "Archived")}>{archived ? "Restore" : "Archive"}</Button>}
+              {data.canEdit && (!c.mandatory || data.canApprove) && <RecordActions size="sm" kind="terms" id={c.id} archived={false} onDone={() => mutate()} />}
             </div>
           </div>
           <p data-no-translate className="mt-2 whitespace-pre-wrap text-sm">{c.body}</p>
           {Object.keys(c.topics ?? {}).length > 0 && <div className="mt-2 flex gap-2 text-xs muted">{Object.entries(c.topics).map(([k, v]) => <span key={k} className="rounded bg-(--surface-2) px-1.5 py-0.5 font-mono">{k}={v}</span>)}</div>}
         </div>
       ))}</div>
+      </WithArchive>
       {edit && <ClauseModal c={edit} canApprove={!!data?.canApprove} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); mutate(); }} />}
     </div>
   );

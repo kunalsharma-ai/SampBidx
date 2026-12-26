@@ -16,8 +16,9 @@ import { eventLabel, VendorPanel } from "./Commercial";
 import { Restored, useKept } from "../bids/Drafts";
 import type { Bar as StepsBar } from "../bids/Steps";
 import { Failed, FollowUpTasks } from "./Work";
+import { ArchivedBanner, RecordActions } from "../records";
 
-type Rfq = Record<string, unknown> & { id: string; ref: string; title: string; stage: string; priority: string; version: number; dueAt: string | null; internalDeadline: string | null; receivedAt: string; clientId: string | null; clientCompany: string | null; client: { id: string; name: string } | null; instructions: string | null; sourceText: string | null; emailSubject: string | null; senderName: string | null; senderEmail: string | null; source: string; assigneeId: string | null; assignee: { id: string; name: string } | null; workspace: { id: string; name: string; type: string } | null; extracted: Partial<ExtractionResult>; review: Record<string, string | null>; bids: { id: string; ref: string; title: string; status: string; currency?: string }[] };
+type Rfq = Record<string, unknown> & { archivedAt: string | null; id: string; ref: string; title: string; stage: string; priority: string; version: number; dueAt: string | null; internalDeadline: string | null; receivedAt: string; clientId: string | null; clientCompany: string | null; client: { id: string; name: string } | null; instructions: string | null; sourceText: string | null; emailSubject: string | null; senderName: string | null; senderEmail: string | null; source: string; assigneeId: string | null; assignee: { id: string; name: string } | null; workspace: { id: string; name: string; type: string } | null; extracted: Partial<ExtractionResult>; review: Record<string, string | null>; bids: { id: string; ref: string; title: string; status: string; currency?: string }[] };
 type Note = { id: string; kind: string; kindLabel: string; text: string; by: string | null; byId: string; recipients: string[]; parentId: string | null; createdAt: string; resolvedAt: string | null; resolvedBy: string | null; mine: boolean };
 type Space = {
   stageLabel: string; nextStages: { key: string; label: string }[]; stageHistory: { id: string; from: string | null; to: string; by: string | null; note: string | null; at: string }[];
@@ -40,7 +41,7 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
   useEffect(() => { if (bidId) router.replace(`${base}/bids/${bidId}${t ? `?tab=${t === "overview" ? "details" : t}` : ""}`); }, [bidId, base, router, t]);
   if (error && !r) return <Failed e={error} />;
   if (!r || !w || bidId) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const reload = async () => { await Promise.all([mutate(), again()]); }; const blocked = lock.other; const open = !TERMINAL.includes(r.stage);
+  const reload = async () => { await Promise.all([mutate(), again()]); }; const blocked = lock.other; const open = !r.archivedAt && !TERMINAL.includes(r.stage);
   const questions = w.notes.filter((n) => n.kind === "CLARIFICATION" && !n.resolvedAt).length;
   const tabs: { key: Tab; label: React.ReactNode }[] = [
     { key: "overview", label: "Overview" }, { key: "review", label: "Requirement review" }, ...(w.rights.vendors ? [{ key: "vendors" as Tab, label: "Vendors" }] : []), ...(canUse(me, "follow_up_tasks") ? [{ key: "followups" as Tab, label: "Follow-ups" }] : []),
@@ -56,8 +57,10 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
           {w.rights.assign && open && r.assigneeId && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${id}`), "Reminder sent")}>Remind</Button>}
           {w.rights.assign && open && <Button variant={r.assigneeId ? "outline" : "primary"} icon={<Users className="size-4" />} onClick={() => setDlg("assign")}>{r.assigneeId ? "Reassign" : "Assign"}</Button>}
           {w.rights.edit && canUse(me, "bids", "edit") && open && r.assigneeId && !blocked && <Link href={`${base}/bids/new?from=${id}`}><Button icon={<Plus className="size-4" />}>Prepare bid</Button></Link>}
-          {w.nextStages.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" disabled={blocked} onChange={(e) => setTo(w.nextStages.find((s) => s.key === e.target.value) ?? null)}><option value="">Move to stage…</option>{w.nextStages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>}
+          {!r.archivedAt && w.nextStages.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" disabled={blocked} onChange={(e) => setTo(w.nextStages.find((s) => s.key === e.target.value) ?? null)}><option value="">Move to stage…</option>{w.nextStages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>}
+          {!r.archivedAt && w.rights.edit && <RecordActions kind="bid" id={id} archived={false} onDone={() => router.push(`${base}/bids`)} />}
         </>} />
+      {r.archivedAt && <ArchivedBanner kind="bid" id={id} onDone={reload} onGone={() => router.push(`${base}/bids`)} />}
       {open && <LockBanner lock={lock} canEdit={w.rights.edit} canOverride={w.rights.override && canUse(me, "rfq_override", "full")} />}
       {w.duplicateOf && <div className="mb-4 flex items-center gap-2 rounded-xl border border-(--warn) px-4 py-2.5 text-sm"><AlertTriangle className="size-4 text-(--warn)" /><span>This may be a duplicate of</span> <Link href={`${base}/rfqs/${w.duplicateOf.id}`} className="font-semibold text-(--accent)">{w.duplicateOf.ref} <span data-no-translate>{w.duplicateOf.title}</span></Link></div>}
       {r.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}

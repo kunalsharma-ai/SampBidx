@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, Archive, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
 import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { MarketsPanel, SegmentsPanel, UploadCardModal } from "./ratecards/Segments";
@@ -10,10 +10,12 @@ import { isSurveyService, ReplaceList, ServicePanel, useServiceList, type Servic
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
+import { RecordActions, WithArchive } from "./records";
 
 type Kind = "CLIENT" | "VENDOR";
 type Row = { service: string | null; id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
 type Card = {
+  archivedAt: string | null;
   service: string | null;
   id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; companyId: string | null; company: { id: string; name: string; code: string } | null; bidId: string | null; currency: string; version: number; status: string;
   validFrom: string | null; validTo: string | null; minimumCharge: string | null; terms: string | null; lines: RateLine[]; segments: RateSegment[]; markets: RateMarket[]; missingRule: string; syncMode: string; versions: { version: number; lines: RateLine[]; segments?: RateSegment[]; approvedAt: string; note: string | null }[];
@@ -46,6 +48,7 @@ export function RateCardList({ base }: { base: string }) {
     <div className="space-y-5">
       <PageHeader title="Rate cards" subtitle="Prices for every service. Approved cards price your bids; edits need approval."
         actions={canEdit && <><Button variant="ghost" onClick={() => setImporting(true)}>Import a price list</Button><Button variant="outline" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New rate card</Button><Button variant="primary" icon={<Upload className="size-4" />} onClick={() => setUploading({ service: null })}>Upload rate card</Button></>} />
+      <WithArchive kind="rate_card">
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={kind} onChange={setKind} tabs={[...(sellOk ? [{ key: "CLIENT" as Kind, label: "Client rate cards" }] : []), ...(vendorOk ? [{ key: "VENDOR" as Kind, label: "Vendor rate cards" }] : [])]} />
         <Input className="ms-auto w-64" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -62,6 +65,7 @@ export function RateCardList({ base }: { base: string }) {
               <td className="text-xs">{r.validFrom || r.validTo ? `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` : "Open-ended"}</td><td>v{r.version}</td><td><Badge tone={STATUS_TONE[r.status]}>{human(r.status)}</Badge></td></tr>
           ))}</tbody></table></div>
       )}
+      </WithArchive>
       {creating && <CardModal kind={kind} base={base} onClose={() => setCreating(false)} />}
       {uploading && <UploadCardModal kind={kind} base={base} service={uploading.service} onClose={() => setUploading(null)} />}
       {importing && <ImportModal kind={kind} base={base} onClose={() => setImporting(false)} />}
@@ -151,7 +155,7 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
           {c.canEdit && !c.canApprove && c.status === "DRAFT" && !dirty && <Button icon={<Send className="size-4" />} loading={busy === "submit"} onClick={() => act("submit", () => post(`/rate-cards/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
           {c.canApprove && c.status === "PENDING" && !dirty && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "approve"} onClick={approve}>Approve</Button>}
           {c.canApprove && c.status === "PENDING" && <Button variant="ghost" onClick={() => act("reject", () => post(`/rate-cards/${id}/approve`, { reject: true }), "Returned to draft")}>Return</Button>}
-          {c.canEdit && <Button variant="ghost" icon={<Archive className="size-4" />} onClick={() => act("arch", async () => { await post(`/rate-cards/${id}/archive`); router.push(`${base}/rate-cards`); }, "Archived")}>Archive</Button>}
+          {c.canEdit && <RecordActions kind="rate_card" id={id} archived={!!c.archivedAt} onDone={() => router.push(`${base}/rate-cards`)} />}
         </>} />
       {c.status === "DRAFT" && !dirty && (c.versions.length > 0 || c.canApprove) && <div className="card flex flex-wrap items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" /><span className="min-w-0 flex-1">{c.versions.length > 0 ? <>Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</> : "Bids use this card once it is approved."}</span>{c.canApprove && (c.segments.length > 0 || c.lines.length > 0) && <Button size="sm" loading={busy === "approve"} onClick={approve}>Approve and use in bids</Button>}</div>}
       {c.conflicts.length > 0 && <div className="card flex items-start gap-2 border-amber-500/40 p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 text-amber-600" /><div><b>{c.conflicts.length} conflicting or duplicate slabs</b>{c.conflicts.slice(0, 5).map((x, i) => <div key={i} className="muted">{x.reason}</div>)}</div></div>}

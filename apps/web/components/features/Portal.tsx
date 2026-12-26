@@ -8,6 +8,7 @@ import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { isPassed } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { uploadFiles, fileUrl, type UploadedFile } from "@/lib/upload";
+import { RecordActions, WithArchive } from "./records";
 
 const human = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 type PAction = { id: string; kind: string; name: string; email: string; note: string | null; createdAt: string; scope: { countries?: string[]; awardedValue?: string | null } };
@@ -195,6 +196,7 @@ export function ContractsCenter() {
   return (
     <div>
       <PageHeader title="Contracts" subtitle="Master service agreements, NDAs, vendor agreements and rate contracts, with versions, approvals, client acceptance and expiry alerts." actions={edit && <Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>New contract</Button>} />
+      <WithArchive kind="contract" onChanged={() => mutate()}>
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <div className="card p-4"><div className="text-xs muted">Active</div><div className="text-2xl font-extrabold">{counts.active}</div></div>
         <div className="card p-4"><div className="text-xs muted">Expiring within 30 days</div><div className="text-2xl font-extrabold text-amber-600">{counts.expiring}</div></div>
@@ -217,10 +219,12 @@ export function ContractsCenter() {
                 {full && c.status === "PENDING_APPROVAL" && <Button size="sm" onClick={() => step(c, "approve")}>Approve</Button>}
                 {edit && c.status === "ACTIVE" && c.companyId && !c.acceptedAt && <Button size="sm" variant="ghost" icon={<Link2 className="size-4" />} onClick={() => step(c, "acceptance-link")}>Acceptance link</Button>}
                 {full && c.status === "ACTIVE" && <Button size="sm" variant="ghost" onClick={() => step(c, "terminate")}>Terminate</Button>}
+                <RecordActions compact size="sm" kind="contract" id={c.id} archived={false} onDone={() => mutate()} />
               </div></td>
             </tr>))}</tbody>
         </table></div>
       )}
+      </WithArchive>
       {open && <ContractModal c={open === "new" ? null : open} types={data?.types ?? {}} canEdit={edit} onClose={() => setOpen(null)} onDone={() => { setOpen(null); mutate(); }} />}
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
-import { Archive, ArchiveRestore, Crown, KeyRound, LogOut, Power, Unlock } from "lucide-react";
+import { Crown, KeyRound, LogOut, Power, Unlock } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
@@ -10,6 +10,7 @@ import { ROLE_LEVEL, teamTree, type TeamRow } from "@/lib/people";
 import { AccessMatrix, sameGrant, useCapabilities, type Grants } from "./AccessMatrix";
 import { PersonStatus, RoleBadge, RoleFields, roleBody, type Outcome, type PersonRow, type RoleForm } from "./People";
 import { InvitationPanel, type InvitationState } from "./Invitation";
+import { RecordActions } from "./records";
 
 type Detail = PersonRow & { createdBy: string | null; archivedBy: string | null; access: Grants; roleAccess: Grants; rights: { edit: boolean; manage: boolean }; sessions: number };
 type Activity = { events: { id: string; at: string; action: string; by: string | null; own: boolean }[]; logins: { at: string; success: boolean; reason: string | null; ip: string | null }[] };
@@ -22,8 +23,7 @@ export function PersonDialog({ id, teams, onClose, onChanged, onMail }: { id: st
   const { data: p, mutate, error } = useApi<Detail>(`/org/users/${id}`);
   const [tab, setTab] = useState<Tab>("profile");
   const [busy, setBusy] = useState<string | null>(null);
-  const [ask, setAsk] = useState<"archive" | "transfer" | "password" | null>(null);
-  const [reason, setReason] = useState("");
+  const [ask, setAsk] = useState<"transfer" | "password" | null>(null);
   const toast = useToast();
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(key);
@@ -43,9 +43,9 @@ export function PersonDialog({ id, teams, onClose, onChanged, onMail }: { id: st
           {p.activatedAt && p.status === "ACTIVE" && <Button size="sm" variant="outline" icon={<KeyRound className="size-3.5" />} onClick={() => setAsk("password")}>Reset password</Button>}
           {p.sessions > 0 && <Button size="sm" variant="outline" icon={<LogOut className="size-3.5" />} loading={busy === "out"} onClick={() => run("out", () => post(`/org/users/${id}/revoke-sessions`), "Signed out everywhere")}>Sign out everywhere</Button>}
           {p.locked && <Button size="sm" variant="outline" icon={<Unlock className="size-3.5" />} loading={busy === "unlock"} onClick={() => run("unlock", () => post(`/org/users/${id}/unlock`), "Unlocked")}>Unlock</Button>}
-          <Button size="sm" variant="ghost" icon={<Archive className="size-3.5" />} onClick={() => setAsk("archive")}>Archive</Button>
+          <RecordActions size="sm" kind="user" id={id} archived={false} onDone={onChanged} onGone={() => { onChanged(); onClose(); }} />
         </>}
-        {manage && p.status === "ARCHIVED" && <Button size="sm" icon={<ArchiveRestore className="size-3.5" />} loading={busy === "restore"} onClick={() => run("restore", () => post(`/org/users/${id}/archive`, { archived: false }), "Restored and active again")}>Restore</Button>}
+        {manage && p.status === "ARCHIVED" && <RecordActions size="sm" kind="user" id={id} archived onDone={async () => { await mutate(); onChanged(); }} onGone={() => { onChanged(); onClose(); }} />}
         {canOwn && <Button size="sm" variant="ghost" icon={<Crown className="size-3.5" />} onClick={() => setAsk("transfer")}>Make primary Super Admin</Button>}
         {!manage && <p className="text-xs muted">{p.id === me?.id ? "This is your own account. Another administrator can change your role, access and status." : p.primary ? "The primary Super Admin owns this organisation. Only they can hand over ownership, and only then can the account be changed." : "You can look at this account but not change its role, access or status."}</p>}
       </div>
@@ -55,10 +55,6 @@ export function PersonDialog({ id, teams, onClose, onChanged, onMail }: { id: st
       {tab === "role" && <RoleTab key={`${p.role}${p.team?.id}`} p={p} teams={teams} busy={busy === "role"} save={(f) => run("role", () => put(`/org/users/${id}/role`, roleBody(f)), "Saved. It applies at once.")} />}
       {tab === "access" && <AccessTab p={p} busy={busy === "access"} save={(access) => run("access", () => put(`/org/users/${id}/access`, { access }), "Access saved. It applies at once.")} />}
       {tab === "activity" && <ActivityTab id={id} />}
-      <Modal open={ask === "archive"} onClose={() => setAsk(null)} title="Archive this account?" footer={<><Button variant="ghost" onClick={() => setAsk(null)}>Cancel</Button><Button variant="danger" loading={busy === "archive"} onClick={async () => { if (await run("archive", () => post(`/org/users/${id}/archive`, { archived: true, reason: reason || undefined }), "Archived. You can restore the account under Archived.")) { setAsk(null); setReason(""); } }}>Archive account</Button></>}>
-        <p className="mb-4 text-sm muted">The person is signed out and can no longer sign in. Their bids and history stay. The place becomes free, and you can restore the account at any time.</p>
-        <Field label="Reason (kept in the activity log)"><Textarea className="min-h-20" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-      </Modal>
       <Modal open={ask === "password"} onClose={() => setAsk(null)} title="Reset this password?" footer={<><Button variant="ghost" onClick={() => setAsk(null)}>Cancel</Button><Button loading={busy === "pw"} onClick={() => run("pw", async () => { const r = await post<{ username: string; link: InvitationState }>(`/org/users/${id}/reset-password`); onClose(); onMail({ email: r.username, kind: "password", mail: r.link }); }, "Password reset")}>Reset and send link</Button></>}>
         <p className="text-sm muted">The present password stops working at once and the person is signed out everywhere. They get an e-mail with a link, valid for 24 hours, to choose a new password.</p>
       </Modal>

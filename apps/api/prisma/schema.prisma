@@ -102,17 +102,17 @@ model Tenant {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  users          User[]
-  workspaces     Workspace[]
-  companies      Company[]
-  rfqs           Rfq[]
-  bids           Bid[]
-  bidDrafts      BidDraft[]
-  clientImports  ClientImport[]
+  users              User[]
+  workspaces         Workspace[]
+  companies          Company[]
+  rfqs               Rfq[]
+  bids               Bid[]
+  bidDrafts          BidDraft[]
+  clientImports      ClientImport[]
   /// When the Master Data lists were first filled
-  masterSeededAt DateTime?
+  masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int @default(0)
+  masterListsVersion Int            @default(0)
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -247,6 +247,8 @@ model User {
   capacity              Int?
   createdById           String?
   lastLoginAt           DateTime?
+  /// Permanently deleted. The row stays without personal data so that past work still shows who did it.
+  deletedAt             DateTime?
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
@@ -964,26 +966,26 @@ model EmailPolicy {
 
 /// Account, notification and business e-mail templates with {{placeholders}}.
 model MailTemplate {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   tenantId    String
   /// Built-in template this replaces (FORGOT_PASSWORD, BID_ASSIGNMENT...), or null for a custom one
   key         String?
   /// ACCOUNT, RFQ, BIDDING, INTERNAL or GENERAL
-  category    String   @default("GENERAL")
+  category    String    @default("GENERAL")
   name        String
   subject     String
   html        String
   /// ORG (made by a Super Admin) or USER (a person's own)
-  scope       String   @default("ORG")
+  scope       String    @default("ORG")
   ownerUserId String?
   workspaceId String?
   /// Roles an ORG template is shared with: admin, member
-  sharedWith  String[] @default([])
-  active      Boolean  @default(true)
+  sharedWith  String[]  @default([])
+  active      Boolean   @default(true)
   createdById String
   updatedById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   /// Design Studio: the blocks (EmailDoc) the html was made from. Null for templates written as text.
   doc         Json?
   design      String?
@@ -991,15 +993,15 @@ model MailTemplate {
   activity    String?
   /// Folder in the library: CLIENT, VENDOR, INTERNAL, SYSTEM, BUSINESS, BRANDING, CUSTOM
   folder      String?
-  tags        String[] @default([])
-  favoriteBy  String[] @default([])
+  tags        String[]  @default([])
+  favoriteBy  String[]  @default([])
   /// People below Super Admin who may change this organisation template
-  editorIds   String[] @default([])
+  editorIds   String[]  @default([])
   /// DRAFT, PREVIEW, TESTING, SCHEDULED, PUBLISHED or ARCHIVED. Only published templates are active.
-  status      String   @default("PUBLISHED")
+  status      String    @default("PUBLISHED")
   /// Changes that are not published yet: { name, subject, doc, html }
   draft       Json?
-  version     Int      @default(1)
+  version     Int       @default(1)
   publishAt   DateTime?
   publishedAt DateTime?
   testedAt    DateTime?
@@ -1156,7 +1158,7 @@ model MailAutomation {
 
 /// What an automatic e-mail rule did, with the reason when nothing was sent.
 model MailAutomationRun {
-  id           String    @id @default(uuid())
+  id           String   @id @default(uuid())
   tenantId     String
   automationId String
   /// The record and recipient, so that a rule never writes twice about the same thing
@@ -1168,7 +1170,7 @@ model MailAutomationRun {
   recipient    String?
   emailLogId   String?
   runAt        DateTime
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime @default(now())
 
   @@index([tenantId, createdAt])
   @@index([status, runAt])
@@ -1414,6 +1416,7 @@ model OnboardingSubmission {
   approvedAt           DateTime?
   addedAt              DateTime?
   history              Json      @default("[]")
+  archivedAt           DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -1577,6 +1580,7 @@ model VendorRfq {
   createdById      String
   sentAt           DateTime?
   closedAt         DateTime?
+  archivedAt       DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   invites          VendorInvite[]
@@ -1694,6 +1698,7 @@ model PurchaseOrder {
   /// [{at, delivered, note, byVendor}]
   deliveries  Json            @default("[]")
   history     Json            @default("[]")
+  archivedAt  DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   invoices    VendorInvoice[]
@@ -2303,6 +2308,7 @@ model Contract {
   acceptedAt    DateTime?
   acceptedIp    String?
   lastAlertAt   DateTime?
+  archivedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -3125,4 +3131,42 @@ model SyncRun {
   finishedAt  DateTime?
 
   @@index([tenantId, provider, startedAt])
+}
+
+/// Who archived a record, when and why. One row while the record is in the archive.
+model RecordArchive {
+  id           String   @id @default(uuid())
+  tenantId     String
+  /// packages/core records.ts: client, vendor, bid, user...
+  kind         String
+  entityId     String
+  name         String
+  reason       String?
+  archivedById String?
+  archivedAt   DateTime @default(now())
+
+  @@unique([kind, entityId])
+  @@index([tenantId, kind])
+}
+
+/// What was deleted permanently. Append-only. Also tells the integrations not to bring a record back.
+model DeletedRecord {
+  id             String   @id @default(uuid())
+  tenantId       String
+  kind           String
+  entityId       String
+  name           String
+  ref            String?
+  externalSource String?
+  externalId     String?
+  reason         String
+  /// How many records of each sort went with it, and how many were kept
+  removed        Json     @default("{}")
+  kept           Json     @default("{}")
+  deletedById    String?
+  deletedByName  String?
+  deletedAt      DateTime @default(now())
+
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, externalSource, externalId])
 }

@@ -9,6 +9,7 @@ import { post } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { fileUrl, uploadFiles, type UploadedFile } from "@/lib/upload";
+import { ArchivedBanner, RecordActions } from "./records";
 
 type Req = { country: string; sampleSize: number; loi?: number | null; ir?: number | null; audience?: string; notes?: string };
 type QLine = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
@@ -17,7 +18,7 @@ type Invite = { id: string; vendorId: string; vendor?: { name: string; code: str
 type Neg = { id: string; inviteId: string | null; kind: string; amount: string | null; currency: string | null; country: string | null; note: string | null; visibleToVendor: boolean; byVendor: boolean; createdAt: string };
 type Invoice = { id: string; number: string; amount: string | null; currency: string; status: string; note: string | null; submittedAt: string; paidAt: string | null; paymentRef: string | null; attachmentIds: string[] };
 type PO = { id: string; ref: string; inviteId: string; vendorId: string; vendor?: string; status: string; currency: string; total: string | null; lines: { country?: string; description: string; quantity: number; unitCost: string; total: string }[] | null; issuedAt: string; dueDate: string | null; deliveries: { at: string; delivered: number; note: string | null }[]; history: { at: string; from?: string; to: string; note?: string | null; byVendor?: boolean }[]; invoices: Invoice[] };
-type Rfq = {
+type Rfq = { archivedAt?: string | null;
   id: string; ref: string; title: string; brief: string; requirements: Req[]; deadline: string; status: string; rankFeedback: boolean; sentAt: string | null; createdAt: string;
   bid: { id: string; ref: string; title: string; currency: string; status: string; client: string }; attachments: UploadedFile[];
   invites: Invite[]; negotiations: Neg[]; purchaseOrders: PO[]; comparison: CountryComparison[] | null; weights: Weights; canSeeCosts: boolean; canEdit: boolean;
@@ -95,16 +96,16 @@ export function VendorDirectory({ pick, onPick, preset }: { pick?: boolean; onPi
 
 export function PoList({ base }: { base: string }) {
   const [status, setStatus] = useState("");
-  const { data, isLoading } = useApi<(PO & { vendorRfqId: string })[]>(`/procurement/purchase-orders${status ? `?status=${status}` : ""}`);
+  const { data, isLoading, mutate } = useApi<(PO & { vendorRfqId: string })[]>(`/procurement/purchase-orders${status ? `?status=${status}` : ""}`);
   return (
     <div className="space-y-3">
       <div className="flex justify-end"><Select className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>{Object.keys(PO_TRANSITIONS).map((s) => <option key={s} value={s}>{human(s)}</option>)}</Select></div>
       {isLoading && <Skeleton className="h-32" />}
       {data?.length === 0 && <Empty icon={<ShoppingCart className="size-6" />} title="No purchase orders" text="Purchase orders are issued to selected vendors from a vendor request." />}
       {!!data?.length && (
-        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>PO</th><th>Vendor</th><th>Total</th><th>Issued</th><th>Due</th><th>Invoices</th><th>Status</th></tr></thead>
+        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>PO</th><th>Vendor</th><th>Total</th><th>Issued</th><th>Due</th><th>Invoices</th><th>Status</th><th /></tr></thead>
           <tbody>{data.map((p) => (
-            <tr key={p.id}><td className="font-mono"><Link className="text-(--accent) hover:underline" href={`${base}/procurement/${p.vendorRfqId}?tab=pos`}>{p.ref}</Link></td><td>{p.vendor}</td><td>{p.total == null ? <span className="muted">Hidden</span> : fmtMoney(p.total, p.currency)}</td><td>{fmtDate(p.issuedAt)}</td><td>{fmtDate(p.dueDate)}</td><td>{p.invoices.length}</td><td><Badge tone={PO_TONE[p.status]}>{human(p.status)}</Badge></td></tr>
+            <tr key={p.id}><td className="font-mono"><Link className="text-(--accent) hover:underline" href={`${base}/procurement/${p.vendorRfqId}?tab=pos`}>{p.ref}</Link></td><td>{p.vendor}</td><td>{p.total == null ? <span className="muted">Hidden</span> : fmtMoney(p.total, p.currency)}</td><td>{fmtDate(p.issuedAt)}</td><td>{fmtDate(p.dueDate)}</td><td>{p.invoices.length}</td><td><Badge tone={PO_TONE[p.status]}>{human(p.status)}</Badge></td><td className="text-end"><RecordActions compact size="sm" kind="purchase_order" id={p.id} archived={false} onDone={() => mutate()} /></td></tr>
           ))}</tbody></table></div>
       )}
     </div>
@@ -171,7 +172,7 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
   const { data: r, mutate } = useApi<Rfq>(`/procurement/rfqs/${id}?${qs}`);
   const [tab, setTab] = useState<"vendors" | "compare" | "negotiation" | "pos" | "brief">((initialTab as "pos") ?? "vendors");
   const [inviting, setInviting] = useState(false);
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(""); const router = useRouter();
   if (!r) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast({ tone: "ok", text: ok }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
   const quoted = r.invites.filter((i) => i.quotes.length).length;
@@ -185,7 +186,9 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
           {r.status === "DRAFT" && <Button variant="primary" icon={<Send className="size-4" />} loading={busy === "send"} onClick={() => act("send", async () => { const s = await post<{ vendors: number; emailed: number }>(`/procurement/rfqs/${id}/send`); if (!s.emailed) toast({ tone: "info", text: "E-mail is not connected, so copy each vendor's link from the Vendors tab." }); }, "Request is now open to vendors")}>Send to vendors</Button>}
           {r.status === "SENT" && <Button variant="ghost" icon={<Ban className="size-4" />} loading={busy === "close"} onClick={() => act("close", () => post(`/procurement/rfqs/${id}/close`, {}), "Closed for new quotations")}>Close</Button>}
           {["DRAFT", "SENT"].includes(r.status) && <Button variant="danger" loading={busy === "cancel"} onClick={() => act("cancel", () => post(`/procurement/rfqs/${id}/close`, { cancel: true }), "Request cancelled")}>Cancel</Button>}
+          {!r.archivedAt && <RecordActions kind="vendor_request" id={id} archived={false} onDone={() => router.push(`${base}/vendors/requests`)} />}
         </>} />
+      {r.archivedAt && <ArchivedBanner kind="vendor_request" id={id} onDone={() => mutate()} onGone={() => router.push(`${base}/vendors/requests`)} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Vendors invited" value={r.invites.length} /><Stat label="Viewed" value={r.invites.filter((i) => i.viewedAt).length} /><Stat label="Quoted" value={quoted} /><Stat label="Declined" value={r.invites.filter((i) => i.status === "DECLINED").length} /><Stat label="Purchase orders" value={r.purchaseOrders.length} />
       </div>

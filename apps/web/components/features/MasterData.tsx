@@ -10,12 +10,13 @@ import { COUNTRY_OPTIONS, One, Pager, opts, useAct, useQuery } from "./ops/bits"
 import { CURRENCIES } from "./bids/ClientPick";
 import { MASTER_GROUPS, masterLook } from "./MasterLook";
 import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList } from "./MasterPick";
+import { DeleteDialog, mayPurge } from "./records";
 
 type Found = { total: number; page: number; size: number; items: MasterEntry[] };
 /** All closed lists in one place. What is added in a form shows here, and what is added here shows in every form. */
 export function MasterData() {
   const { data: me } = useMe(); const m = useMaster(); const { q, set } = useQuery(); const { act, busy } = useAct();
-  const [find, setFind] = useState(""); const [text, setText] = useState(""); const [removed, setRemoved] = useState(false); const [edit, setEdit] = useState<MasterEntry | null>(null);
+  const [find, setFind] = useState(""); const [text, setText] = useState(""); const [removed, setRemoved] = useState(false); const [edit, setEdit] = useState<MasterEntry | null>(null); const [drop, setDrop] = useState<string | null>(null);
   const [dep, setDep] = useState(""); const [country, setCountry] = useState(""); const [state, setState] = useState(""); const [page, setPage] = useState(1); const [asked, setAsked] = useState("");
   const cur: MasterList | undefined = m.list(q.list ?? "") ?? m.data?.lists[0]; const big = !!cur?.big;
   useEffect(() => { const t = setTimeout(() => setAsked(find.trim()), 250); return () => clearTimeout(t); }, [find]);
@@ -62,13 +63,14 @@ export function MasterData() {
                 {(x.data.aka || x.data.departments?.length) && <p className="truncate text-xs muted" title={[x.data.aka, ...(x.data.departments ?? [])].filter(Boolean).join(", ")} data-no-translate>{[x.data.aka, ...(x.data.departments ?? [])].filter(Boolean).join(", ")}</p>}
                 {place && <p className="break-words text-xs muted" data-no-translate>{[x.data.state, countryByCode(x.data.country ?? "")?.name, x.data.timeZone].filter(Boolean).join(" · ")}</p>}{x.data.utc && <p className="text-xs tabular-nums muted" data-no-translate>{x.data.utc}</p>}
                 {x.note && <p className="break-words text-xs muted" data-no-translate>{x.note}</p>}</div>
-              {manage && !cur.fixed && (x.active ? <span className="flex shrink-0"><Button size="sm" variant="ghost" aria-label={`Edit ${x.value}`} icon={<Pencil className="size-4" />} onClick={() => setEdit(x)} /><Button size="sm" variant="ghost" aria-label={`Remove ${x.value}`} loading={busy === x.id} icon={<Trash2 className="size-4" />} onClick={() => active(x, false)} /></span> : <Button size="sm" variant="soft" className="shrink-0" loading={busy === x.id} icon={<RotateCcw className="size-3.5" />} onClick={() => active(x, true)}>Restore</Button>)}
+              {manage && !cur.fixed && (x.active ? <span className="flex shrink-0"><Button size="sm" variant="ghost" aria-label={`Edit ${x.value}`} icon={<Pencil className="size-4" />} onClick={() => setEdit(x)} /><Button size="sm" variant="ghost" aria-label={`Remove ${x.value}`} loading={busy === x.id} icon={<Trash2 className="size-4" />} onClick={() => active(x, false)} /></span> : <span className="flex shrink-0 gap-1"><Button size="sm" variant="soft" loading={busy === x.id} icon={<RotateCcw className="size-3.5" />} onClick={() => active(x, true)}>Restore</Button>{mayPurge(me) && <Button size="sm" variant="ghost" className="text-(--bad)!" aria-label={`Delete ${x.value} permanently`} title="Delete permanently" icon={<Trash2 className="size-4" />} onClick={() => setDrop(x.id)} />}</span>)}
             </li>)}</ul>)}
           {big && far.data && far.data.total > 0 && <Pager page={page} pageSize={far.data.size} total={far.data.total} onPage={setPage} />}
           {cur.fixed && <p className="border-t px-5 py-3 text-xs muted">All countries are here already, so nothing has to be added.</p>}
           {!manage && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">You can add entries. Admins and Super Admins rename and remove them.</p>}
         </div>
       </div>
+      {drop && <DeleteDialog kind="master" ids={[drop]} onClose={() => setDrop(null)} onDone={() => void again()} />}
       {edit && <EditEntry x={edit} products={products && canUse(me, "view_selling")} onClose={() => setEdit(null)} onSave={(b) => act("save", async () => { await patch(`/master/${encodeURIComponent(edit.id)}`, b); await again(); setEdit(null); }, "Saved")} busy={busy === "save"} />}
     </div>
   );

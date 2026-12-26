@@ -100,6 +100,9 @@ import { BiService } from "./bi/bi.service";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
+import { RecordsController } from "./records/records.controller";
+import { RecordsService } from "./records/records.service";
+import { RecordKinds } from "./records/kinds";
 import { DesignService } from "./design/design.service";
 import { DesignController } from "./design/design.controller";
 import { DesignEmailsController } from "./design/emails.controller";
@@ -119,6 +122,7 @@ import { MailDataService } from "./design/mail-data";
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
+    RecordsController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
   providers: [
@@ -127,6 +131,7 @@ import { MailDataService } from "./design/mail-data";
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
+    RecordKinds, RecordsService,
     DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

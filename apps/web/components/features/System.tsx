@@ -8,6 +8,7 @@ import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 import { fmtSize } from "@/lib/upload";
 import { ActivityPanel } from "./Activity";
+import { RecordActions, WithArchive } from "./records";
 
 const human = (s: string) => s.replace(/[._]/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
@@ -318,16 +319,18 @@ export function WorkflowsCenter() {
   return (
     <div>
       <PageHeader title="Workflows" subtitle="Automate routine steps: when something happens, check conditions, then notify, assign, change stage, start follow-ups, request approval, generate reports or add remarks. Test before you turn one on." actions={edit && <Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>New workflow</Button>} />
-      {!data ? <Skeleton className="h-64" /> : !data.rows.length ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new bid arrives with high priority, notify the Admins." /> : (
+      <WithArchive kind="workflow" onChanged={() => mutate()}>
+      {!data ? <Skeleton className="h-64" /> : !data.rows.some((w) => w.status !== "ARCHIVED") ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new bid arrives with high priority, notify the Admins." /> : (
         <div className="grid gap-4 md:grid-cols-2">{data.rows.filter((w) => w.status !== "ARCHIVED").map((w) => (
           <div key={w.id} className="card p-5">
             <div className="flex items-center gap-2"><GitBranch className="size-4 text-(--accent)" /><button className="font-bold hover:underline" onClick={() => setOpen(w)}>{w.name}</button><Badge tone={W_TONE[w.status] ?? "neutral"}>{human(w.status)}</Badge><span className="ms-auto text-xs muted">v{w.version}</span></div>
             <div className="mt-1 text-sm muted">When: {data.triggers[w.trigger] ?? w.trigger}{w.trigger === "schedule.daily" ? ` at ${w.config.time}` : ""}</div>
             <ol className="mt-3 space-y-1 text-sm">{w.steps.slice(0, 5).map((s, i) => <li key={s.id} className="flex items-center gap-2"><span className="grid size-5 place-items-center rounded-full bg-(--surface-2) text-[10px] font-bold">{i + 1}</span>{data.actions[s.type] ?? s.type}</li>)}{w.steps.length > 5 && <li className="text-xs muted">+{w.steps.length - 5} more</li>}</ol>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs muted"><span>Runs: {Object.entries(w.runs).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(", ") || "none"}</span>{w.lastRunAt && <span>· last {timeAgo(w.lastRunAt)}</span>}</div>
-            {full && <div className="mt-3 flex gap-2">{w.status === "ACTIVE" ? <Button size="sm" variant="ghost" icon={<Pause className="size-4" />} onClick={() => act(w, "pause")}>Pause</Button> : <Button size="sm" icon={<Play className="size-4" />} onClick={() => act(w, "activate")}>Activate</Button>}</div>}
+            {full && <div className="mt-3 flex gap-2">{w.status === "ACTIVE" ? <Button size="sm" variant="ghost" icon={<Pause className="size-4" />} onClick={() => act(w, "pause")}>Pause</Button> : <Button size="sm" icon={<Play className="size-4" />} onClick={() => act(w, "activate")}>Activate</Button>}<RecordActions size="sm" kind="workflow" id={w.id} archived={false} onDone={() => mutate()} /></div>}
           </div>))}</div>
       )}
+      </WithArchive>
       {open && data && <WorkflowEditor w={open === "new" ? null : open} meta={data} canEdit={edit} canFull={full} onRollback={(v) => open !== "new" && act(open, "rollback", v)} onClose={() => setOpen(null)} onDone={() => { setOpen(null); mutate(); }} />}
     </div>
   );

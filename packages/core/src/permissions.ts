@@ -123,6 +123,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", MGMT, "full"),
   f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", MGMT, "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
+  f("permanent_delete", "system", "Permanent Delete", "Delete archived records for good, always together with the right to archive that kind of record. Super Admins have it; an Admin gets it from a Super Admin.", "trash", MGMT, "view"),
   f("rfq_override", "rfq", "Bid Lock Override", "Take over a bid that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
   f("bulk_operations", "rfq", "Bulk Bid Operations", "Import bids from Excel or CSV, assign or move many at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
   f("vendor_coordination", "bidding", "Vendor Coordination", "Vendor contacts, CPI and quotations recorded against a bid. Shows vendor prices for the bids a person can open.", "truck", ALL, "full", ["rfqs"]),
