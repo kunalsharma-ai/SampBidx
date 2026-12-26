@@ -1,3 +1,4 @@
+import { PlansService } from "../followups/plans.service";
 import { closedTenantIds, isClosed } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { backgroundJobs } from "../common/jobs";
@@ -103,7 +104,7 @@ export class PortalController {
 @Controller("public/portal")
 export class PublicPortalController {
   private log = new Logger("Portal");
-  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService) {}
+  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService, private plans: PlansService) {}
 
   @Public()
   @Get(":token")
@@ -206,7 +207,9 @@ export class PublicPortalController {
     for (const s of seqs) {
       await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: decisive || b.kind === "REVISION" ? "STOPPED" : "PAUSED", stopReason: "Client responded in the portal", nextAt: null } });
       await this.prisma.followUpEvent.create({ data: { tenantId: s.tenantId, sequenceId: s.id, kind: "REPLY", note: `Client portal: ${b.kind}` } });
+      await this.plans.sync(this.prisma, s.id);
     }
+    await this.plans.responded(this.prisma, bid.id);
     if (to) {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: to!, awardedValue: awarded ?? undefined, outcomeReason: b.kind === "REJECT" ? (b.note || "Rejected by the client in the portal").slice(0, 300) : bid.outcomeReason } });

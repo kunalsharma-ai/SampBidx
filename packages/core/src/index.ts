@@ -58,3 +58,5 @@ export * from "./menuArrange";
 export * from "./signup";
 export * from "./presence";
 export * from "./profile";
+export * from "./followUpTemplates";
+export * from "./followUpPolicy";

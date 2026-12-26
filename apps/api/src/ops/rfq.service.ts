@@ -1,8 +1,9 @@
+import { ConversationsService, chainFromEml, chainFromHeaders, type ChainSource } from "../followups/conversations";
 import { teamAdmins } from "../common/organisation";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { simpleParser } from "mailparser";
 import { Prisma, type Rfq } from "@prisma/client";
-import { DUPLICATE_AT, duplicateScore, extractRfq, parsePastedEmail, PRIORITIES, requestDetails, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
+import { DUPLICATE_AT, duplicateScore, extractRfq, parseChainHeaders, parsePastedEmail, PRIORITIES, requestDetails, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { FilesService } from "../files/files.service";
@@ -38,6 +39,7 @@ export const RFQ_FIELDS = z.object({
   receivedAt: z.coerce.date().optional(), projectStartAt: z.coerce.date().nullable().optional(), projectDuration: txt(80), description: txt(50_000),
   budget: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d{1,14}(\.\d{1,2})?$/.test(v), "Enter a number").nullable().optional(), currency: z.string().length(3).toUpperCase().nullable().optional(),
   emailSubject: txt(300), senderName: txt(120), senderEmail: email,
+  chain: z.object({ source: z.enum(["EML", "HEADERS", "INTAKE"]).default("EML"), messageId: z.string().regex(/^<[^<>\s]+@[^<>\s]+>$/).max(500), references: z.array(z.string().max(500)).max(40).default([]), subject: z.string().max(300), fromEmail: z.string().max(300).nullish(), fromName: z.string().max(200).nullish(), to: z.array(z.string().max(300)).max(60).default([]), cc: z.array(z.string().max(300)).max(60).default([]), sentAt: z.coerce.date().nullish(), text: z.string().max(50_000).nullish() }).nullable().optional(),
   internalDeadline: z.coerce.date().nullable().optional(), spec: SPEC.optional(), attachmentIds: z.array(z.string().uuid()).max(30).optional(),
 });
 export const READ_TEXT = z.object({ text: z.string().max(200_000).optional(), emlBase64: z.string().max(11_500_000).optional() });
@@ -46,7 +48,7 @@ export interface DupHit { id: string | null; ref: string; title: string | null; 
 
 @Injectable()
 export class RfqService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService, private chains: ConversationsService) {}
 
   /** The requests a new one is compared with: those of the last 120 days, and any with the same text. */
   async pool(db: Prisma.TransactionClient, tenantId: string, o: { exceptId?: string; textHash?: string | null } = {}) {
@@ -72,12 +74,14 @@ export class RfqService {
 
   /** Reads a pasted request or a saved e-mail by fixed rules. Nothing is stored except the attachments of the e-mail. */
   async read(u: AuthUser, b: z.infer<typeof READ_TEXT>) {
-    let head: ReturnType<typeof parsePastedEmail>; const attachments: { id: string; name: string; size: number }[] = []; const skipped: string[] = [];
+    let head: ReturnType<typeof parsePastedEmail>; let chain: ChainSource | null = null; const attachments: { id: string; name: string; size: number }[] = []; const skipped: string[] = [];
     if (b.emlBase64) {
       const p = await simpleParser(Buffer.from(b.emlBase64, "base64"));
       if (!p.from && !p.subject && !p.text) throw new BadRequestException("This file is not an e-mail message");
       const from = p.from?.value[0];
       head = { subject: p.subject?.slice(0, 300), senderName: from?.name?.slice(0, 120) || undefined, senderEmail: from?.address?.toLowerCase(), receivedAt: p.date?.toISOString(), body: (p.text ?? "").slice(0, 200_000) };
+      // The Message-ID of the client's mail lets our quotation answer it in the same chain. A file without one is still read.
+      chain = await chainFromEml(b.emlBase64).catch(() => null);
       for (const a of p.attachments.slice(0, 30)) {
         if (a.related) continue;
         try { attachments.push(await this.files.store(u, "rfq", { name: a.filename ?? "attachment", mime: a.contentType, dataBase64: a.content.toString("base64") })); } catch (e) { skipped.push(`${a.filename ?? "attachment"}: ${(e as Error).message}`); }
@@ -85,6 +89,7 @@ export class RfqService {
     } else {
       if (!b.text?.trim()) throw new BadRequestException("Paste the e-mail first");
       head = parsePastedEmail(b.text);
+      chain = parseChainHeaders(b.text) && head.subject ? chainFromHeaders(b.text, head.subject) : null;
     }
     const ex = extractRfq(head.body);
     const mail = head.senderEmail;
@@ -92,7 +97,7 @@ export class RfqService {
     const [master, segments] = await Promise.all([this.master.rows(u.tenantId as string, { active: true, list: { in: ["industries", "languages", "methodologies", "audiences", "genders"] } }), this.seg.choices(u.tenantId as string, contact?.company.id ?? null)]);
     const list = (k: string) => master.filter((m) => m.list === k).map((m) => m.value);
     const more = requestDetails(head.body, ex, { industries: list("industries"), languages: list("languages"), methodologies: list("methodologies"), audiences: list("audiences"), genders: list("genders"), segments });
-    return { ...head, attachments, skipped, client: contact?.company ?? null, contactId: contact?.id ?? null, contactPhone: contact?.phone ?? more.phone, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null, age: ex.ageRange?.value ?? null, category: ex.category?.value ?? null, ...more, conflicts: ex.conflicts, missing: ex.missing.filter((m) => !(m === "sample size" && Object.keys(more.countrySamples).length) && !(m === "audience" && more.segment)) };
+    return { ...head, chain, attachments, skipped, client: contact?.company ?? null, contactId: contact?.id ?? null, contactPhone: contact?.phone ?? more.phone, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null, age: ex.ageRange?.value ?? null, category: ex.category?.value ?? null, ...more, conflicts: ex.conflicts, missing: ex.missing.filter((m) => !(m === "sample size" && Object.keys(more.countrySamples).length) && !(m === "audience" && more.segment)) };
   }
 
   dupInput(b: Partial<RfqInput>): DupInput {
@@ -104,7 +109,7 @@ export class RfqService {
   }
 
   data(b: Partial<RfqInput>) {
-    const { source: _s, extracted: _e, spec, attachmentIds: _a, ...rest } = b;
+    const { source: _s, extracted: _e, spec, attachmentIds: _a, chain: _c, ...rest } = b;
     return { ...rest, ...(spec ? { spec: spec as object } : {}), ...(b.sourceText !== undefined ? { textHash: textHash(b.sourceText) } : {}) };
   }
 
@@ -145,6 +150,7 @@ export class RfqService {
         assigneeId: mine ? u.id : null, assignedAt: mine ? new Date() : null, stage: mine ? "REQUIREMENT_ANALYSIS" : "REGISTERED", status: mine ? "IN_PROGRESS" : "NEW", duplicateOf: o.duplicateOf ?? null,
       },
     });
+    if (b.chain) await this.chains.add(tx, { tenantId, rfqId: made.id, clientId: made.clientId, createdById: u.id }, b.chain);
     await openRfq(tx, made, u.id, b.source === "PASTE" || b.source === "EMAIL" ? "Transferred from an e-mail" : b.source === "UPLOAD" ? "Imported from a file" : "Entered by hand");
     await o.bid?.(tx, made);
     return made;

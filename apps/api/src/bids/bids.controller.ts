@@ -1,3 +1,4 @@
+import { ConversationsService } from "../followups/conversations";
 import { applyTat, customTat } from "../dashboards/clock";
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { formatPeople, isPassed, type LineInput, industryList, formatFor, formatOf, formatQuantity, specParts, type SpecPart, amountInWords, allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
@@ -54,7 +55,7 @@ const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase()
 
 @Controller("bids")
 export class BidsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService, private chains: ConversationsService) {}
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
@@ -680,7 +681,7 @@ export class BidsController {
     const b = parse(z.object({
       to: z.array(z.string().trim().toLowerCase().email("Enter valid email addresses")).min(1, "Add at least one recipient").max(20),
       cc: z.array(z.string().trim().toLowerCase().email()).max(20).default([]), bcc: z.array(z.string().trim().toLowerCase().email()).max(20).default([]),
-      subject: z.string().trim().min(1).max(300), message: z.string().max(20000).default(""), markSent: z.boolean().default(true),
+      subject: z.string().trim().min(1).max(300), message: z.string().max(20000).default(""), markSent: z.boolean().default(true), newChain: z.boolean().default(false),
     }), body);
     const bid = await this.load(u, id);
     const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string } | null;
@@ -689,7 +690,11 @@ export class BidsController {
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
     const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}<p style="text-align:right"><i>${esc(amountInWords(q.grandTotal, q.currency))}</i></p>`;
     const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}\nAmount in words: ${amountInWords(q.grandTotal, q.currency)}`;
-    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id });
+    const chain = b.newChain ? null : await this.chains.active(bid);
+    if (chain) await this.chains.refuseVendors(bid.tenantId, [...b.to, ...b.cc, ...b.bcc]);
+    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: chain ? this.chains.subject(chain) : b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id, purpose: "QUOTATION", conversationId: chain?.id ?? null });
+    // The person is told that it was not sent, so it must not go out later by itself as well.
+    if (!r.ok && r.queued) await this.smtp.withdraw(r.log.id);
     await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
     if (!r.ok) {
       await this.notify.send([u.id, ...(await this.notify.superAdmins(bid.tenantId))], { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: `/bids/${id}`, tenantId: bid.tenantId });

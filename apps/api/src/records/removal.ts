@@ -72,6 +72,8 @@ export class Removal {
     const approvals = (await tx.approval.findMany({ where: ofBid, select: { id: true } })).map((x) => x.id);
     await this.followUps({ OR: [{ bidId: { in: bidIds } }, { targetId: { in: approvals } }] });
     this.took("follow-up tasks", await tx.followUpTask.deleteMany({ where: either }));
+    await tx.emailLog.updateMany({ where: ofBid, data: { conversationId: null, sequenceId: null } });
+    this.took("stored client e-mails", await tx.mailConversation.deleteMany({ where: either }));
     this.took("remarks and replies", await tx.bidRemark.deleteMany({ where: ofBid }));
     this.took("notes", await tx.rfqNote.deleteMany({ where: ofRfq }));
     await tx.feasibilityCheck.deleteMany({ where: ofBid });

@@ -16,7 +16,7 @@ export class MailDataService {
 
   async organisation(tenantId: string): Promise<Vars> {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, branding: true } }); const b = (t.branding ?? {}) as Record<string, string | undefined>; const name = b.displayName || t.name;
-    return { organization_name: name, organization_logo: b.logoUrl ? (b.logoUrl.startsWith("/") ? `${web()}${b.logoUrl}` : b.logoUrl) : null, organization_website: b.website, organization_address: b.address, organization_phone: b.phone, organization_email: b.email, app_name: "SampBidX", login_url: `${web()}/login`, today: day(new Date()), period: new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) };
+    return { organization_name: name, organization_logo: b.logoUrl ? (b.logoUrl.startsWith("/") ? `${web()}${b.logoUrl}` : b.logoUrl) : null, organization_website: b.website, organization_address: b.address, organization_phone: b.phone, organization_email: b.email, company_contact_details: [b.phone, b.email, b.website].filter(Boolean).join(" | ") || null, app_name: "SampBidX", login_url: `${web()}/login`, today: day(new Date()), period: new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) };
   }
   async sender(userId: string): Promise<Vars> {
     const s = await this.prisma.user.findUnique({ where: { id: userId }, include: { workspace: { select: { name: true } } } });
@@ -34,11 +34,15 @@ export class MailDataService {
     const earlier = await this.prisma.quoteVersion.findMany({ where: { bidId: b.id }, orderBy: { number: "desc" }, take: 12, select: { grandTotal: true } });
     const last = earlier.find((v) => v.grandTotal !== null && b.quotedValue !== null && Number(v.grandTotal) !== Number(b.quotedValue));
     const contact = b.client.contacts.find((x) => x.defaultTo) ?? b.client.contacts.find((x) => x.isPrimary) ?? b.client.contacts[0];
+    const mails = await this.prisma.emailLog.findMany({ where: { tenantId, bidId: b.id, purpose: { not: null }, status: { in: ["SENT", "DELIVERED"] } }, orderBy: { sentAt: "asc" }, select: { sentAt: true, purpose: true } });
+    const task = await this.prisma.followUpTask.findFirst({ where: { bidId: b.id, sequenceId: { not: null }, status: { in: ["PENDING", "RESCHEDULED", "PAUSED"] } }, select: { dueAt: true, number: true } });
+    const firstBid = mails.find((m) => m.purpose !== "FOLLOW_UP" && m.purpose !== "GENERAL")?.sentAt ?? b.submittedAt; const sentFollowUps = mails.filter((m) => m.purpose === "FOLLOW_UP").length;
     const names = b.countries.map((c) => countryByCode(c.country)?.name ?? c.country); const sample = b.countries.reduce((s, c) => s + (Number(at(c.values, "sampleSize")) || 0), 0) || Number(spec.sampleSize) || 0;
     const minutes = (v: unknown) => (Number(v) > 0 ? `${Number(v)} minutes` : ""); const study = { quantitative: "Quantitative", qualitative: "Qualitative", mixed: "Mixed method", other: "Services" }[b.category] ?? b.category;
     const one = (k: string) => uniq([...b.countries.map((c) => at(c.values, k)), spec[k]].filter((x) => x !== undefined && x !== null && x !== ""));
     return {
       vars: {
+        original_bid_date: day(firstBid), previous_email_date: day(mails[mails.length - 1]?.sentAt ?? firstBid), follow_up_number: String(task?.number ?? sentFollowUps + 1), next_follow_up_date: day(task?.dueAt),
         bid_id: b.ref, bid_title: b.title, bid_status: BID_STATUS_LABELS[b.status as BidStatus] ?? b.status, client_name: b.client.name, recipient_name: contact?.name, recipient_email: contact?.email, recipient_type: "client", study_type: uniq([one("methodology") || study]), country: names.join(", "),
         sample_size: sample ? sample.toLocaleString("en-US") : null, target_audience: one("audience") || null, interview_length: uniq([...b.countries.map((c) => minutes(at(c.values, "loi"))), minutes(spec.loi)]) || null, submission_date: day(b.dueAt), deadline: time(b.dueAt), assigned_executive: owner?.name, assigned_manager: manager?.name,
         workspace_name: owner?.workspace?.name, quotation_amount: money(b.currency, b.quotedValue), previous_amount: last ? money(b.currency, last.grandTotal) : null, currency: b.currency, valid_until: day(b.validUntil), payment_terms: (typeof q.paymentTerms === "string" && q.paymentTerms) || b.client.paymentTerms, link: `${web()}/bids/${b.id}`,
