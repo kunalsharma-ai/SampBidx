@@ -220,7 +220,10 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   /** Every minute: sends due scheduled e-mails after revalidation. Changed or unapproved quotations are blocked, never sent. */
   async runDue(now = new Date()) {
     const due = await this.prisma.scheduledSend.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "SCHEDULED", sendAt: { lte: now } }, take: 50, orderBy: { sendAt: "asc" } });
+    const resting = new Set((await this.prisma.bid.findMany({ where: { id: { in: due.map((j) => j.bidId) }, archivedAt: { not: null } }, select: { id: true } })).map((b) => b.id));
     for (const j of due) {
+      // Archived in the meantime: waits until the bid is restored and somebody switches it on again.
+      if (resting.has(j.bidId)) { await this.prisma.scheduledSend.updateMany({ where: { id: j.id, status: "SCHEDULED" }, data: { status: "PAUSED", lastError: "The bid was archived" } }); continue; }
       const claimed = await this.prisma.scheduledSend.updateMany({ where: { id: j.id, status: "SCHEDULED" }, data: { status: "SENDING", attempts: { increment: 1 } } });
       if (!claimed.count) continue;
       const history = (j.history as object[]) ?? [];

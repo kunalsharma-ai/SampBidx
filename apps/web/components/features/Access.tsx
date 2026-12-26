@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Check, Copy, KeyRound, Mail, PartyPopper, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
 import { REGISTRATION_FIELDS, type FieldRule } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { ROLE_LABEL, ROLE_LEVEL, rolesToGive, teamTree, type Role, type Seats, type TeamRow } from "@/lib/people";
@@ -14,7 +14,7 @@ const GROUP_LABEL: Record<string, string> = { personal: "Personal", professional
 /** Required / optional / hidden picker for each sign-up field. Locked fields cannot change. */
 export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<string, FieldRule>; onChange: (r: Record<string, FieldRule>) => void; floor?: Record<string, FieldRule> }) {
   return (
-    <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
       {["personal", "professional", "account", "consent"].map((g) => (
         <div key={g} className="mb-3">
           <div className="mb-1 text-xs font-bold uppercase tracking-wider muted">{GROUP_LABEL[g]}</div>
@@ -59,12 +59,12 @@ export function SignInSettings() {
   return (
     <div className="space-y-5">
       <PageHeader title="Sign-in and sign-up" subtitle="How people sign in, who can create accounts, and the welcome they see." actions={<Button loading={busy} disabled={!d} onClick={save} icon={<Check className="size-4" />}>Save changes</Button>} />
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="card p-4"><div className="text-xs muted">Sign-in address for clients</div><div className="font-mono text-sm font-bold">/login</div><div className="text-xs muted">Super Admins, Admins and Members</div></div>
         <div className="card p-4"><div className="text-xs muted">Console sign-in address</div><div className="font-mono text-sm font-bold">{cur.consoleHost ? `${cur.consoleHost}/console/login` : "/console/login"}</div><div className="text-xs muted">{cur.consoleHost ? "Only served on the Console host" : "Not linked anywhere. Set CONSOLE_HOST for a separate domain."}</div></div>
         <div className="card p-4"><div className="text-xs muted">Account e-mails</div><div className="text-sm font-bold">{cur.mailServer ? <Badge tone="ok">Platform mail server set</Badge> : <Badge tone="warn">Platform mail server not set</Badge>}</div><div className="mt-1 text-xs muted">{cur.mailServer ? "Invitations, codes and reset e-mails can be sent." : "Add it under Email platform. Until then, new Super Admins cannot be invited, and other e-mails go only through an organisation's own mail server."}</div></div>
       </div>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="card p-5">
           <div className="mb-2 font-bold">Sign-in methods</div>
           {row("Username sign-in", "People can sign in with a username as well as their email.", "usernameLogin")}
@@ -74,7 +74,7 @@ export function SignInSettings() {
           <p className="mt-2 text-xs muted">Everyone else in an organisation joins through an invitation or is added by its administrators. Console accounts are never created by sign-up.{cur.consoleRestricted && " Console sign-in is limited to the networks in CONSOLE_ALLOWED_IPS."}</p>
         </div>
         <div className="card space-y-3 p-5">
-          <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><Toggle checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><ToggleRow checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
           <Field label="Shown for (seconds)" hint="1.5 to 10. People can always close it sooner."><Input type="number" min={1.5} max={10} step={0.5} value={cur.greeting.durationSeconds} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, durationSeconds: Number(e.target.value) } })} /></Field>
           {levels.map(([k, label]) => (
             <Field key={k} label={`${label} message`}><Textarea rows={2} maxLength={240} value={cur.greeting.messages[k] ?? ""} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, messages: { ...cur.greeting.messages, [k]: e.target.value } } })} /></Field>
@@ -120,7 +120,7 @@ export function Registrations() {
       <PageHeader title="New organisations" subtitle="Companies asking for an account. Approving creates the client and its primary Super Admin on the plan you choose." />
       <Tabs value={status} onChange={setStatus} tabs={[{ key: "PENDING_APPROVAL", label: "Waiting" }, { key: "APPROVED", label: "Approved" }, { key: "REJECTED", label: "Declined" }]} />
       {!data ? null : data.length === 0 ? <Empty icon={<UserCheck className="size-6" />} title="Nothing here" text={status === "PENDING_APPROVAL" ? "New requests appear here after the requester verifies their email." : "No requests in this list yet."} /> : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {data.map((r) => (
             <div key={r.id} className="card p-5">
               <div className="flex items-start justify-between gap-3">

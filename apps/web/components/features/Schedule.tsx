@@ -1,10 +1,11 @@
 "use client";
+import { MasterOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Lock, AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Pause, Play, Send, Settings2, X } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, errorText, useToast, Textarea } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime } from "@/lib/format";
 
 type Job = { id: string; bidId: string; bid?: { ref: string; title: string; client: { name: string } }; status: string; sendAt: string; timezone: string; mode: string; recurrence: { every: string; interval: number } | null; to: string[]; subject: string; attempts: number; lastError: string | null; sentAt: string | null; createdBy?: string; history: { at: string; event: string; error?: string }[] };
@@ -50,7 +51,7 @@ export function ScheduleCenter({ base }: { base: string }) {
   return (
     <div className="space-y-5">
       <PageHeader title="Bid scheduling" subtitle="Quotation e-mails scheduled for later. Approval, pricing, validity and recipients are checked again right before sending; changed quotations are blocked, never sent."
-        actions={canUse(me, "scheduling", "full") && <Button icon={<Settings2 className="size-4" />} onClick={() => setRules(true)}>Working hours and holidays</Button>} />
+        actions={canDo(me, "scheduling", "configure") && <Button icon={<Settings2 className="size-4" />} onClick={() => setRules(true)}>Working hours and holidays</Button>} />
       {!!problems?.items.length && <div className="card border-red-500/40 p-3 text-sm"><div className="mb-1 flex items-center gap-2 font-semibold text-red-600"><AlertTriangle className="size-4" />{problems.items.length} e-mail(s) need attention</div>{problems.items.slice(0, 5).map((j) => <button key={j.id} className="block text-start hover:underline" onClick={() => setOpen(j)}>{j.bid?.ref} · {j.subject}: {j.lastError}</button>)}</div>}
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={view} onChange={setView} tabs={[{ key: "month", label: "Month" }, { key: "week", label: "Week" }, { key: "day", label: "Day" }, { key: "agenda", label: "Agenda" }, { key: "list", label: "List" }]} />
@@ -98,11 +99,11 @@ function RulesModal({ r, onClose, onSaved }: { r: Rules; onClose: () => void; on
   return (
     <Modal open onClose={onClose} title="Working hours, weekends and holidays" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={async () => { try { await put("/schedule/rules", { ...f, holidays: f.holidays.split(/\s+/).filter(Boolean) }); toast({ tone: "ok", text: "Saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save</Button></>}>
       <div className="space-y-3">
-        <Field label="Time zone" hint="IANA name, e.g. Asia/Kolkata, Europe/London, America/New_York"><Input value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} /></Field>
+        <Field label="Time zone" hint="IANA name, e.g. Asia/Kolkata, Europe/London, America/New_York"><MasterOne list="timeZones" label="Time zone" value={f.timezone} onChange={(v) => setF({ ...f, timezone: v })} /></Field>
         <Field label="Working days"><div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={f.workingDays.includes(i)} onChange={(e) => setF({ ...f, workingDays: e.target.checked ? [...f.workingDays, i].sort() : f.workingDays.filter((x) => x !== i) })} />{d}</label>)}</div></Field>
         <div className="grid grid-cols-2 gap-3"><Field label="Start hour"><Input type="number" min={0} max={23} value={f.startHour} onChange={(e) => setF({ ...f, startHour: Number(e.target.value) })} /></Field><Field label="End hour"><Input type="number" min={1} max={24} value={f.endHour} onChange={(e) => setF({ ...f, endHour: Number(e.target.value) })} /></Field></div>
         <Field label="Manual times on weekends"><Select value={f.weekendRule} onChange={(e) => setF({ ...f, weekendRule: e.target.value })}><option value="next_working_day">Move to the next working day</option><option value="allow">Send as chosen</option></Select></Field>
-        <Field label="Holidays (one date per line, YYYY-MM-DD)"><textarea className="w-full rounded-xl border bg-transparent p-2 text-sm" rows={4} value={f.holidays} onChange={(e) => setF({ ...f, holidays: e.target.value })} /></Field>
+        <Field label="Holidays (one date per line, YYYY-MM-DD)"><Textarea className="min-h-24" rows={4} value={f.holidays} onChange={(e) => setF({ ...f, holidays: e.target.value })} /></Field>
       </div>
     </Modal>
   );

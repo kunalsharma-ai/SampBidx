@@ -5,7 +5,9 @@ import { Check, Laptop, Moon, Palette, Sun } from "lucide-react";
 import { PALETTES } from "@sampbidx/core";
 import { Logo, LogoIntro } from "@/components/brand/Logo";
 import { PublicLanguagePicker } from "@/components/PageTranslator";
-import { appearanceVars, resolveMode, useSystemDark } from "@/lib/appearance";
+import { EffectsLayer } from "@/components/studio/Effects";
+import { FestivalArtwork } from "@/components/studio/Art";
+import { appearanceVars, resolveMode, usePublicLook, useSystemDark } from "@/lib/appearance";
 import { cx } from "@/lib/format";
 import { HeroArt, Scene, VARIANT_COPY, type AuthVariant } from "./Scenes";
 export type { AuthVariant };
@@ -71,11 +73,13 @@ function AppearanceMenu({ value, onChange }: { value: AuthAppearance; onChange: 
  * Frame for every sign-in, sign-up and recovery page. The Console and the application each have
  * their own scene, font and colours; the person's chosen palette and mode recolour it.
  */
-export function AuthShell({ variant, children, aside, wide, chips }: { variant: AuthVariant; children: ReactNode; aside?: ReactNode; wide?: boolean; chips?: ReactNode }) {
+export function AuthShell({ variant, children, aside, wide, chips, slug }: { /** The organisation named in the address, whose look the page wears */ slug?: string;  variant: AuthVariant; children: ReactNode; aside?: ReactNode; wide?: boolean; chips?: ReactNode }) {
   const [a, setA] = useAuthAppearance();
   const systemDark = useSystemDark();
-  const mode = resolveMode(variant, a.colorMode, systemDark);
-  const vars = appearanceVars({ theme: a.theme, colorMode: a.colorMode }, mode);
+  const wanted = resolveMode(variant, a.colorMode, systemDark);
+  const app = variant === "app"; const org = usePublicLook(wanted, app ? slug : "-"); const look = app ? org : null; const event = look?.event ?? null;
+  const mode = look?.mode ?? wanted;
+  const vars = { ...(look?.themed ? {} : appearanceVars({ theme: a.theme, colorMode: a.colorMode }, mode)), ...(look?.style ?? {}) };
   const copy = VARIANT_COPY[variant];
   const darkLogo = mode === "dark";
   const card = (
@@ -85,7 +89,16 @@ export function AuthShell({ variant, children, aside, wide, chips }: { variant: 
       {children}
     </motion.div>
   );
-  const hero = (
+  const festive = event && (
+    <motion.div key={event.id} initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6 }} className="auth-hero hidden max-w-lg lg:block" data-festival-login={event.key ?? "OWN"}>
+      <FestivalArtwork art={event.look.art} colors={event.look.colors} className="fest-art big" />
+      <span className="fest-chip mt-4">{event.name}</span>
+      <h2 className="mt-3 text-5xl font-extrabold leading-[1.05] tracking-tight">{event.look.greeting}</h2>
+      <p className="mt-4 text-lg text-white/85">{event.look.line}</p>
+      {aside}
+    </motion.div>
+  );
+  const hero = festive || (
     <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, delay: 0.1 }} className="hidden max-w-lg lg:block">
       {variant === "console" && <HeroArt variant="console" />}
       <span className="auth-chip mb-5" style={{ color: "var(--accent)" }}>{copy.badge}</span>
@@ -99,11 +112,12 @@ export function AuthShell({ variant, children, aside, wide, chips }: { variant: 
     </motion.div>
   );
   return (
-    <div className={cx("ws auth-root", variant === "console" ? "ws-console" : "ws-app", `mode-${mode}`)} style={vars}>
+    <div data-role={variant === "console" ? "console" : "super"} className={cx("ws auth-root", variant === "console" ? "ws-console" : "ws-app", `mode-${mode}`)} style={vars} {...(look?.attrs ?? {})}>
       <LogoIntro dark={darkLogo} />
-      <Scene variant={variant} />
+      {event ? <div className="auth-fest" aria-hidden><div className="fest-pattern" /></div> : look?.themed ? <div className="look-back" style={{ zIndex: -1 }} aria-hidden><div className={`pt pt-${look.attrs["data-pattern"]}`} /></div> : <Scene variant={variant} />}
+      {look && <EffectsLayer effects={look.effects} fixed={false} />}
       <header className="relative z-20 flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
-        <Logo dark={darkLogo} animated height={38} />
+        <Logo dark={darkLogo || !!event} animated height={38} />
         <div className="flex items-center gap-2">
           {chips}
           <div className="auth-chip px-1! py-0.5!"><PublicLanguagePicker className="bg-transparent px-1.5 py-1 text-xs font-semibold outline-none" /></div>

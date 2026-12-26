@@ -7,12 +7,13 @@ import {
   BLOCK_TYPES, DEFAULT_RULES, DOCUMENT_TYPES, EMAIL_STYLES, PDF_LAYOUTS, PDF_THEMES, PLACEHOLDERS, SIGNATURE_LAYOUTS, SIGNATURE_SCOPES, TERMS_CATEGORIES, TERMS_LIBRARY, VISUAL_STYLES,
   combineTerms, nextWorkingSlot, renderBlocksHtml, renderSignatureHtml, termsCategoriesFor, themeByKey, withIds, type Block, type SignatureData, type SignatureLayout, type WorkingRules,
 } from "@sampbidx/core";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { bidWhere } from "../common/scope";
+import { archivedBids, bidWhere } from "../common/scope";
 import { DocumentsService } from "./documents.service";
 import { DEFAULT_SECTIONS, SECTION_KEYS } from "./pdf";
 
@@ -39,7 +40,7 @@ const IMAGE_MIME = /^image\/(png|jpeg|gif|webp)$/;
 @RequireFeature("templates", "view")
 @Controller("templates")
 export class TemplatesController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private records: RecordsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
   private edit(u: AuthUser, t?: { kind: string; scope: string | null; userId: string | null }) {
     // Everyone with template access may keep their own personal signature
@@ -177,8 +178,7 @@ export class TemplatesController {
   async archive(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u, await this.one(u, id));
     const { restore } = parse(z.object({ restore: z.boolean().default(false) }), body ?? {});
-    await this.prisma.template.update({ where: { id }, data: { archivedAt: restore ? null : new Date(), isDefault: false } });
-    await this.audit.log(u, restore ? "template.restored" : "template.archived", { entityType: "Template", entityId: id });
+    await this.records.one(u, "template", id, !restore);
     return { ok: true };
   }
 
@@ -272,7 +272,7 @@ const termsSchema = z.object({ category: z.enum(TERMS_CATEGORIES), title: z.stri
 @RequireFeature("terms", "view")
 @Controller("terms")
 export class TermsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private records: RecordsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
   private async one(u: AuthUser, id: string) { const t = await this.prisma.termsDoc.findFirst({ where: { id, tenantId: this.tid(u) } }); if (!t) throw new NotFoundException("Clause not found"); return t; }
 
@@ -330,11 +330,9 @@ export class TermsController {
 
   @Post(":id/archive")
   async archive(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const t = await this.one(u, id);
-    if (!can(u, "terms", t.mandatory ? "full" : "edit")) throw new ForbiddenException(t.mandatory ? "Mandatory clauses can only be removed with full access" : "You cannot edit terms");
+    await this.one(u, id);
     const { restore } = parse(z.object({ restore: z.boolean().default(false) }), body ?? {});
-    await this.prisma.termsDoc.update({ where: { id }, data: { archivedAt: restore ? null : new Date() } });
-    await this.audit.log(u, restore ? "terms.restored" : "terms.archived", { entityType: "TermsDoc", entityId: id });
+    await this.records.one(u, "terms", id, !restore);
     return { ok: true };
   }
 
@@ -441,7 +439,8 @@ export class MailerController {
   @RequireFeature("scheduling", "view")
   @Get("schedule")
   async list(@CurrentUser() u: AuthUser, @Query("from") from?: string, @Query("to") to?: string, @Query("status") status?: string) {
-    const where = { tenantId: this.tid(u), ...(from || to ? { sendAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}), ...(status ? { status: { in: status.split(",") } } : {}), ...(u.level === "super" || can(u, "scheduling", "full") ? {} : { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } }) };
+    const old = (await archivedBids(this.prisma, this.tid(u))).bids;
+    const where = { tenantId: this.tid(u), NOT: { bidId: { in: old } }, ...(from || to ? { sendAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}), ...(status ? { status: { in: status.split(",") } } : {}), ...(u.level === "super" || can(u, "scheduling", "full") ? {} : { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } }) };
     const rows = await this.prisma.scheduledSend.findMany({ where, orderBy: { sendAt: "asc" }, take: 500 });
     const bids = new Map((await this.prisma.bid.findMany({ where: { id: { in: rows.map((r) => r.bidId) } }, select: { id: true, ref: true, title: true, client: { select: { name: true } } } })).map((b) => [b.id, b]));
     const users = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.createdById) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
