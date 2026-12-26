@@ -16,7 +16,7 @@ import { CompaniesPanel } from "../Companies";
 import { PoList, RequestList } from "../Procurement";
 import { Bars, ChartCard, Columns, Gauge, Lines, NoData, Pie } from "./charts";
 import { Chips, ColumnMenu, DeskTabs, ExportMenu, Figure, Filters, SavedViews, Section, SortTh, listQuery, monthLabel, pick, useColumns, type Col } from "./kit";
-import { BulkEdit, VendorForm, VendorImport } from "./VendorForms";
+import { BulkEdit, VendorForm } from "./VendorForms";
 import { CompareTab, RequestsTab, SendRequest } from "./VendorRequests";
 import { Availability, PRIORITY_COLOR, PriorityDialog, Score, VENDOR_PRIORITY_OPTIONS, VendorLogo, VendorPriority, duration, percent, type VendorItem } from "./vendorBits";
 
@@ -56,7 +56,7 @@ const VIEWS: Record<VendorView, [string, string]> = {
 };
 /** The pages of Vendor Management. All of them use the same vendors, requests, costings and orders as the dashboard. */
 export function VendorPages({ base, view }: { base: string; view: VendorView }) {
-  const { me, dash, vendors, proc, edit, sends, bulk } = useRights(); const [form, setForm] = useState(false); const [importing, setImporting] = useState(false); const [send, setSend] = useState<string[] | null>(null); const [stamp, setStamp] = useState(0); const again = () => setStamp((n) => n + 1);
+  const { me, dash, vendors, proc, edit, sends, bulk } = useRights(); const [form, setForm] = useState(false); const [send, setSend] = useState<string[] | null>(null); const [stamp, setStamp] = useState(0); const again = () => setStamp((n) => n + 1);
   if (!me) return <Skeleton className="h-96" />;
   // The shared directory needs less than the desk: people without the Vendor Dashboard keep it.
   if (view === "directory" && !vendors) return <CompaniesPanel base={base} />;
@@ -64,16 +64,16 @@ export function VendorPages({ base, view }: { base: string; view: VendorView }) 
   const add = <Button icon={<Plus className="size-4" />} onClick={() => setForm(true)}>Add a vendor</Button>;
   const ask = sends && <Button variant={view === "requests" ? undefined : "outline"} icon={<Send className="size-4" />} onClick={() => setSend([])}>Send a request</Button>;
   return <div className="desk-vendor">
-    <PageHeader title={title} subtitle={subtitle} actions={view === "directory" ? <>{ask}{bulk && <Button variant="outline" icon={<FileSpreadsheet className="size-4" />} onClick={() => setImporting(true)}>Import</Button>}{edit && add}</> : view === "requests" ? ask : undefined} />
+    <PageHeader title={title} subtitle={subtitle} actions={view === "directory" ? <>{ask}{bulk && <Link href={`${base}/import?kind=vendors`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}{edit && add}</> : view === "requests" ? ask : undefined} />
     {!may ? <div className="desk-panel"><Empty icon={<Store className="size-7" />} title="Nothing to show" text="Ask your Super Admin for access to vendors." /></div> : <>
       {view === "directory" && <List key={stamp} base={base} edit={edit} bulk={bulk} proc={proc} onSend={sends ? setSend : undefined} onAdd={edit ? () => setForm(true) : undefined} />}
       {view === "performance" && <List key={stamp} base={base} edit={edit} bulk={false} proc={proc} perf />}
       {view === "add" && <div className="grid gap-5 lg:grid-cols-2">
         <Way icon={<Store className="size-6" />} title="One vendor" text="Company, contact, countries, methods, payment terms and priority. SampBidX warns you when the company may already exist.">{add}</Way>
-        {bulk && <Way icon={<FileSpreadsheet className="size-6" />} title="A list from Excel or CSV" text="Up to 10,000 vendors at once. You match the columns and see every row checked before anything is saved."><Button icon={<FileSpreadsheet className="size-4" />} onClick={() => setImporting(true)}>Import a file</Button></Way>}
+        {bulk && <Way icon={<FileSpreadsheet className="size-6" />} title="A list from Excel or CSV" text="Up to 10,000 vendors at once. You match the columns and see every row checked before anything is saved."><Link href={`${base}/import?kind=vendors`}><Button tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link></Way>}
       </div>}
       {view === "requests" && (dash ? <RequestsTab base={base} /> : <RequestList base={base} />)}{view === "compare" && <CompareTab base={base} />}{view === "orders" && <PoList base={base} />}{view === "rates" && <VendorRates base={base} embedded />}{view === "ranking" && <Ranking base={base} />}</>}
-    {form && <VendorForm onClose={() => setForm(false)} onSaved={() => { setForm(false); again(); }} />}{importing && <VendorImport onClose={() => setImporting(false)} onDone={again} />}{send && <SendRequest base={base} ids={send} onClose={() => setSend(null)} />}
+    {form && <VendorForm onClose={() => setForm(false)} onSaved={() => { setForm(false); again(); }} />}{send && <SendRequest base={base} ids={send} onClose={() => setSend(null)} />}
   </div>;
 }
 const Way = ({ icon, title, text, children }: { icon: React.ReactNode; title: string; text: string; children: React.ReactNode }) => <section className="desk-panel flex flex-col items-start gap-4 p-6"><span className="grid size-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#0f766e,#15803d)] text-white">{icon}</span><div className="flex-1"><h2 className="text-lg font-extrabold">{title}</h2><p className="mt-1 max-w-prose text-sm muted">{text}</p></div>{children}</section>;

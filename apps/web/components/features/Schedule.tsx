@@ -1,4 +1,5 @@
 "use client";
+import { MasterOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Lock, AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Pause, Play, Send, Settings2, X } from "lucide-react";
@@ -98,7 +99,7 @@ function RulesModal({ r, onClose, onSaved }: { r: Rules; onClose: () => void; on
   return (
     <Modal open onClose={onClose} title="Working hours, weekends and holidays" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={async () => { try { await put("/schedule/rules", { ...f, holidays: f.holidays.split(/\s+/).filter(Boolean) }); toast({ tone: "ok", text: "Saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save</Button></>}>
       <div className="space-y-3">
-        <Field label="Time zone" hint="IANA name, e.g. Asia/Kolkata, Europe/London, America/New_York"><Input value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} /></Field>
+        <Field label="Time zone" hint="IANA name, e.g. Asia/Kolkata, Europe/London, America/New_York"><MasterOne list="timeZones" label="Time zone" value={f.timezone} onChange={(v) => setF({ ...f, timezone: v })} /></Field>
         <Field label="Working days"><div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={f.workingDays.includes(i)} onChange={(e) => setF({ ...f, workingDays: e.target.checked ? [...f.workingDays, i].sort() : f.workingDays.filter((x) => x !== i) })} />{d}</label>)}</div></Field>
         <div className="grid grid-cols-2 gap-3"><Field label="Start hour"><Input type="number" min={0} max={23} value={f.startHour} onChange={(e) => setF({ ...f, startHour: Number(e.target.value) })} /></Field><Field label="End hour"><Input type="number" min={1} max={24} value={f.endHour} onChange={(e) => setF({ ...f, endHour: Number(e.target.value) })} /></Field></div>
         <Field label="Manual times on weekends"><Select value={f.weekendRule} onChange={(e) => setF({ ...f, weekendRule: e.target.value })}><option value="next_working_day">Move to the next working day</option><option value="allow">Send as chosen</option></Select></Field>

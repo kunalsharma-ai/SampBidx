@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, masterKey, masterList, masterLooseKey, sortMaster } from "@sampbidx/core";
+import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, SECOND_EDITION, masterKey, masterList, masterLooseKey, masterProblem, masterTidy, sortMaster } from "@sampbidx/core";
 import { Prisma, type MasterItem } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -14,7 +14,7 @@ type Db = PrismaService | Prisma.TransactionClient;
 type Row = { value: string; note?: string | null; data?: object; origin: string };
 
 /** Edition of assets/master/predefined.json. Raise it when entries are added there; every organisation then gets the new ones once. */
-const EDITION = 1;
+const EDITION = 2;
 interface Predefined {
   industries: string[]; businessCategories: string[]; companyTypes: string[]; companySizes: string[]; departmentIndustries: string[];
   /** Name, positions in departmentIndustries, 0 when it starts as a removed entry */
@@ -53,7 +53,13 @@ export async function ensureMaster(prisma: PrismaService, tenantId: string) {
 async function addPredefined(prisma: PrismaService, tenantId: string) {
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Tenant" WHERE id = ${tenantId} FOR UPDATE`;
-    if ((await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { masterListsVersion: true } })).masterListsVersion >= EDITION) return;
+    const from = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { masterListsVersion: true } })).masterListsVersion; if (from >= EDITION) return;
+    // Every edition is added once, so an entry somebody renamed or removed since then never comes back by itself.
+    if (from < 2) {
+      const own = [...await tx.company.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } }), ...await tx.bid.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } })];
+      for (const key of SECOND_EDITION) await insert(tx, tenantId, key, [...own.map((x) => ({ value: masterTidy(key, x.currency), origin: "MOVED" })).filter((x) => !masterProblem(key, x.value) && !masterList(key)?.defaults.includes(x.value)), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
+    }
+    if (from >= 1) { await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } }); return; }
     const used = await tx.company.findMany({ where: { tenantId, OR: [{ paymentTerms: { not: null } }, { clientCategory: { not: null } }] }, select: { paymentTerms: true, clientCategory: true } });
     const moved: Record<string, (string | null)[]> = { paymentTerms: used.map((c) => c.paymentTerms), businessCategories: used.map((c) => c.clientCategory) };
     for (const key of NEWER_LISTS) await insert(tx, tenantId, key, [...(moved[key] ?? []).flatMap((value) => (value ? [{ value, origin: "MOVED" }] : [])), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
@@ -136,8 +142,9 @@ export class MasterService {
   }
 
   /** Adds an entry, or brings a removed one back. Adding something that is already listed simply returns it. */
-  async add(u: AuthUser, list: string, value: string, extra: { note?: string | null; data?: object } = {}) {
+  async add(u: AuthUser, list: string, text: string, extra: { note?: string | null; data?: object } = {}) {
     const def = masterList(list); if (!def) throw new BadRequestException("Unknown list");
+    const value = masterTidy(list, text), wrong = masterProblem(list, value); if (wrong) throw new BadRequestException(wrong);
     const tenantId = u.tenantId as string; await ensureMaster(this.prisma, tenantId);
     const old = await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list, valueKey: masterKey(value) } } });
     if (old?.active) return old;
@@ -238,8 +245,8 @@ export class MasterController {
     if (item) { list = item.list; value = item.value; country = (item.data as PlaceData).country; }
     else { const p = await this.prisma.place.findUnique({ where: { id } }); if (!p) throw new NotFoundException("Entry not found"); list = p.list; value = p.name; country = p.country; }
     const is = { equals: value, mode: "insensitive" as const };
-    const where: Record<string, Prisma.CompanyWhereInput> = { industries: { OR: [{ industry: is }, { specializations: { has: value } }] }, businessCategories: { clientCategory: is }, companyTypes: { entityType: is }, companySizes: { companySize: is }, paymentTerms: { paymentTerms: is }, timeZones: { timeZone: is }, vendorTypes: { services: { has: value } }, methodologies: { methodologies: { has: value } }, departments: { contacts: { some: { department: is } } }, designations: { contacts: { some: { designation: is } } }, states: { state: is, country }, cities: { city: is, country } };
-    const bids: Record<string, Prisma.RfqWhereInput> = { industries: { industry: { contains: value, mode: "insensitive" } }, projectCategories: { projectCategory: is }, methodologies: { spec: { path: ["methodology"], string_contains: value } }, audiences: { spec: { path: ["audience"], string_contains: value } } };
+    const where: Record<string, Prisma.CompanyWhereInput> = { industries: { OR: [{ industry: is }, { specializations: { has: value } }] }, businessCategories: { clientCategory: is }, companyTypes: { entityType: is }, companySizes: { companySize: is }, paymentTerms: { paymentTerms: is }, currencies: { currency: is }, timeZones: { timeZone: is }, vendorTypes: { services: { has: value } }, methodologies: { methodologies: { has: value } }, departments: { contacts: { some: { department: is } } }, designations: { contacts: { some: { designation: is } } }, states: { state: is, country }, cities: { city: is, country } };
+    const bids: Record<string, Prisma.RfqWhereInput> = { industries: { industry: { contains: value, mode: "insensitive" } }, projectCategories: { projectCategory: is }, currencies: { currency: is }, methodologies: { spec: { path: ["methodology"], string_contains: value } }, audiences: { spec: { path: ["audience"], string_contains: value } } };
     const [companies, requests] = await Promise.all([where[list] ? this.prisma.company.count({ where: { tenantId, ...where[list] } }) : 0, bids[list] ? this.prisma.rfq.count({ where: { tenantId, ...bids[list] } }) : 0]);
     return { companies, bids: requests, known: !!(where[list] || bids[list]) };
   }
@@ -265,6 +272,7 @@ export class MasterController {
     const old = await this.prisma.masterItem.findFirst({ where: { id, tenantId, list: { notIn: PLACE_LISTS } } });
     if (!old) throw new NotFoundException("Entry not found");
     if (b.data && !can(u, "view_selling")) throw new ForbiddenException("You cannot set selling prices");
+    if (b.value) { b.value = masterTidy(old.list, b.value); const wrong = masterProblem(old.list, b.value); if (wrong) throw new BadRequestException(wrong); }
     if (b.value && masterKey(b.value) !== old.valueKey && (await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list: old.list, valueKey: masterKey(b.value) } } }))) throw new BadRequestException("This entry already exists. Look under removed entries too.");
     if (b.active === false && old.list === "projectCategories" && (await this.prisma.masterItem.count({ where: { tenantId, list: old.list, active: true, id: { not: id } } })) === 0) throw new BadRequestException("Keep at least one project category");
     const r = await this.prisma.masterItem.update({ where: { id }, data: { ...(b.value ? { value: b.value, valueKey: masterKey(b.value) } : {}), ...(b.note !== undefined ? { note: b.note || null } : {}), ...(b.active !== undefined ? { active: b.active } : {}), ...(b.data ? { data: { ...(old.data as object), ...b.data } } : {}) } });

@@ -6,12 +6,11 @@ import { Button, Field, Input, Modal, errorText, useToast } from "@/components/u
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx } from "@/lib/format";
 import { api, post, put } from "@/lib/api";
-import { COUNTRY_OPTIONS, One, opts } from "../ops/bits";
-import { MasterOne, PlaceOne, newCountry } from "../MasterPick";
-import { CURRENCIES, CompanyForm, type EditableCompany } from "../CompanyForm";
+import { COUNTRY_OPTIONS, One } from "../ops/bits";
+import { MasterOne, PlaceOne, newCountry, CurrencyOne } from "../MasterPick";
+import { CompanyForm, type EditableCompany } from "../CompanyForm";
 import { LogoUpload, smallLogo } from "../quote/LogoUpload";
 
-export { CURRENCIES };
 export type Contact = { id: string; name: string; designation: string | null; department?: string | null; email: string | null; phone: string | null; isPrimary: boolean };
 export type Client = { id: string;  country: string | null; name: string; currency: string; industry: string | null; logoUrl?: string | null; contacts: Contact[] };
 export type ClientValue = { clientId: string; contactId: string; contactName: string; contactEmail: string; contactPhone: string };
@@ -39,7 +38,7 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
   return (
     <>
       <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2", !narrow && "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.25fr)]")}>
-        <Field label="Company name"><div className="flex gap-1.5"><One className="min-w-0 flex-1" label="Company name" disabled={disabled} placeholder="Choose a client" options={(all ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.code }))} value={value.clientId} onChange={(v) => void choose(v)} />{mayEdit && <Button type="button" variant="soft" className="shrink-0 px-3!" aria-label="Edit client and contacts" title="Edit client and contacts" icon={<Pencil className="size-4" />} onClick={(e) => { e.preventDefault(); void openEdit(); }} />}{plus("Add a new client", () => setDlg("client"))}</div></Field>
+        <Field required label="Company name"><div className="flex gap-1.5"><One className="min-w-0 flex-1" label="Company name" disabled={disabled} placeholder="Choose a client" options={(all ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.code }))} value={value.clientId} onChange={(v) => void choose(v)} />{mayEdit && <Button type="button" variant="soft" className="shrink-0 px-3!" aria-label="Edit client and contacts" title="Edit client and contacts" icon={<Pencil className="size-4" />} onClick={(e) => { e.preventDefault(); void openEdit(); }} />}{plus("Add a new client", () => setDlg("client"))}</div></Field>
         <Field label="Contact person"><div className="flex gap-1.5"><One className="min-w-0 flex-1" label="Contact person" disabled={disabled || !value.clientId} placeholder={value.clientId ? value.contactName || "Choose a contact" : "Choose the company first"} options={(c?.contacts ?? []).map((x) => ({ value: x.id, label: x.name, hint: x.designation ?? undefined }))} value={value.contactId || (c?.contacts ?? []).find((x) => !!x.email && x.email.toLowerCase() === value.contactEmail.toLowerCase() && x.name === value.contactName)?.id || ""} onChange={(id) => onChange({ ...value, ...fromContact(c?.contacts.find((x) => x.id === id)) })} />{plus("Add a new contact person", () => setDlg("contact"), !value.clientId)}</div></Field>
         <Field label="E-mail"><Input type="email" disabled={disabled} value={value.contactEmail} onChange={(e) => onChange({ ...value, contactEmail: e.target.value })} placeholder="Filled in from the contact" /></Field>
         <Field label="Phone"><PhoneInput country={c?.country} disabled={disabled} value={value.contactPhone} onChange={(contactPhone) => onChange({ ...value, contactPhone })} placeholder="Filled in from the contact" /></Field>
@@ -55,7 +54,7 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
 const useContactFields = (start?: NewClientStart, country?: string | null, industry?: string | null) => {
   const [f, setF] = useState({ name: start?.person ?? "", designation: "", department: "", email: start?.email ?? "", phone: start?.phone ?? "" });
   const body = () => ({ ...f, designation: f.designation || null, department: f.department || null, email: f.email || null, phone: f.phone || null });
-  const view = <><Field label="Contact person"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Department"><MasterOne list="departments" label="Department" industry={industry ?? ""} value={f.department} onChange={(v) => setF({ ...f, department: v })} /></Field><Field label="Designation"><MasterOne list="designations" label="Designation" department={f.department} value={f.designation} onChange={(v) => setF({ ...f, designation: v })} /></Field><Field label="E-mail"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field><Field label="Phone"><PhoneInput country={country} value={f.phone} onChange={(phone) => setF({ ...f, phone })} /></Field></>;
+  const view = <><Field required label="Contact person"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Department"><MasterOne list="departments" label="Department" industry={industry ?? ""} value={f.department} onChange={(v) => setF({ ...f, department: v })} /></Field><Field label="Designation"><MasterOne list="designations" label="Designation" department={f.department} value={f.designation} onChange={(v) => setF({ ...f, designation: v })} /></Field><Field label="E-mail"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field><Field label="Phone"><PhoneInput country={country} value={f.phone} onChange={(phone) => setF({ ...f, phone })} /></Field></>;
   return { f, body, view };
 };
 
@@ -73,7 +72,7 @@ function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose
     <Modal open onClose={onClose} title="New client" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={f.name.trim().length < 2} loading={busy} onClick={() => save(!!dups)}>{dups ? "It is different, save anyway" : "Add client"}</Button></>}>
       <div className="space-y-4">
         {dups && <div role="alert" className="rounded-xl border border-(--warn) p-3 text-sm"><span>This client may already exist:</span> <b data-no-translate>{dups.map((d) => `${d.name} (${d.code})`).join(", ")}</b></div>}
-        <Field label="Company name"><Input autoFocus value={f.name} onChange={(e) => { setDups(null); setF({ ...f, name: e.target.value }); }} /></Field>
+        <Field required label="Company name"><Input autoFocus value={f.name} onChange={(e) => { setDups(null); setF({ ...f, name: e.target.value }); }} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Industry"><MasterOne list="industries" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} /></Field>
           <Field label="Business category"><MasterOne list="businessCategories" label="Business category" value={f.clientCategory} onChange={(v) => setF({ ...f, clientCategory: v })} /></Field>
@@ -83,7 +82,7 @@ function AddClient({ start, onClose, onDone }: { start?: NewClientStart; onClose
           <Field label="State or province"><PlaceOne list="states" label="State or province" country={f.country} value={f.state} onChange={(v) => setF({ ...f, ...v })} /></Field>
           <Field label="City"><PlaceOne list="cities" label="City" country={f.country} state={f.state} value={f.city} onChange={(v) => setF({ ...f, ...v })} /></Field>
           <Field label="Time zone"><MasterOne list="timeZones" label="Time zone" country={f.country} value={f.timeZone} onChange={(v) => setF({ ...f, timeZone: v })} /></Field>
-          <Field label="Currency"><One label="Currency" clearable={false} options={opts(CURRENCIES)} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
+          <Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
         <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">{p.view}</div>
         <div className="flex items-center gap-3 rounded-xl border p-3"><div className="grid h-14 w-32 shrink-0 place-items-center rounded-lg bg-white px-2 ring-1 ring-slate-200">{logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={`data:image/png;base64,${logo}`} alt="" className="max-h-10 max-w-full object-contain" /> : <ImagePlus className="size-5 text-slate-400" />}</div>
           <div className="min-w-0 flex-1"><div className="text-[0.8rem] font-semibold">Client logo</div><p className="text-xs muted">Optional. Shown on the right of the quotation.</p></div>

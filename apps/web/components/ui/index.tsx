@@ -1,29 +1,37 @@
 "use client";
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, forwardRef, useEffect, useState, createContext, useContext, useCallback } from "react";
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, forwardRef, isValidElement, useEffect, useState, createContext, useContext, useCallback } from "react";
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { Loader2, X, CheckCircle2, AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Download, Info, Loader2, Plus, RotateCcw, Send, Trash2, X, type LucideIcon } from "lucide-react";
 import { cx } from "@/lib/format";
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { helpForPath } from "@sampbidx/core";
 import { InfoTip } from "./InfoTip";
+import { fieldLook } from "./fieldLook";
+
+export { Select } from "./select";
+export { usePopover } from "./popover";
+export { DropZone, FormSection, PickedFiles, SECTION_TONES, type SectionTone } from "./form";
 
 /* ---------- Button ---------- */
+/** The same action has the same sign everywhere. A button with an icon of its own, or a small one, keeps what it has. */
+const SIGNS: [RegExp, LucideIcon][] = [[/^(save|update|confirm|apply|approve)\b/i, Check], [/^(cancel|close)\b/i, X], [/^(reset|clear|start over|undo)\b/i, RotateCcw], [/^(submit|send)\b/i, Send], [/^(delete|remove)\b/i, Trash2], [/^(add|new|create)\b/i, Plus], [/^download\b/i, Download], [/^back\b/i, ArrowLeft]];
+const signOf = (c: ReactNode) => { const t = typeof c === "string" ? c : Array.isArray(c) && typeof c[0] === "string" ? c[0] : ""; const I = t && SIGNS.find(([r]) => r.test(t.trim()))?.[1]; return I ? <I aria-hidden className={cx("size-4 shrink-0", I === ArrowLeft && "rtl:rotate-180")} /> : null; };
 type Variant = "primary" | "ghost" | "soft" | "danger" | "outline";
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; icon?: ReactNode; size?: "sm" | "md" | "lg" }>(
   function Button({ variant = "primary", loading, icon, size = "md", className, children, disabled, ...p }, ref) {
-    const base = "inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap select-none";
+    const base = "btn inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap select-none";
     const sizes = { sm: "text-xs px-3 h-8", md: "text-sm px-4 h-10", lg: "text-base px-6 h-12" }[size];
     const v = {
       primary: "text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] shadow-[0_8px_24px_-10px_var(--accent)] hover:brightness-110 hover:-translate-y-px",
-      soft: "bg-(--surface-2) text-(--text) hover:brightness-95 border border-(--border)",
+      soft: "bg-(--surface-2) text-(--text) border border-(--border) hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] hover:-translate-y-px",
       ghost: "text-(--text) hover:bg-(--surface-2)",
-      outline: "border border-(--border) text-(--text) hover:border-(--accent) hover:text-(--accent)",
-      danger: "bg-(--bad) text-white hover:brightness-110",
+      outline: "border border-(--border) bg-(--surface-solid) text-(--text) hover:border-(--accent) hover:text-(--accent) hover:-translate-y-px hover:shadow-md",
+      danger: "text-white bg-[linear-gradient(135deg,var(--bad),color-mix(in_oklab,var(--bad)_72%,#7f1d1d))] shadow-[0_8px_24px_-12px_var(--bad)] hover:brightness-110 hover:-translate-y-px",
     }[variant];
     return (
       <button ref={ref} data-variant={variant} className={cx(base, sizes, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
-        {loading ? <Loader2 className="size-4 animate-spin" /> : icon}
+        {loading ? <Loader2 className="size-4 animate-spin" /> : icon ?? (size === "sm" ? null : signOf(children))}
         {children}
       </button>
     );
@@ -31,23 +39,26 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
 );
 
 /* ---------- Form fields ---------- */
-export function Field({ label, hint, error, children, info, className }: { label: string; hint?: string; error?: string; children: ReactNode; info?: ReactNode; className?: string }) {
+/**
+ * Label, help and message around one control. The icon and its colour come from the label (fieldLook.ts), or from the part of
+ * the form it stands in. "Name *" and "Note (optional)" become markers; `required` and `optional` do the same.
+ */
+export function Field({ label, hint, error, children, info, className, required, optional, icon }: { label: string; hint?: ReactNode; error?: string; children: ReactNode; info?: ReactNode; className?: string; required?: boolean; optional?: boolean; /** Another icon than the one found from the label, or none */ icon?: LucideIcon | null }) {
+  const star = /\s*\*$/.test(label), opt = /\s*\(optional\)$/i.test(label), text = label.replace(/\s*(\*|\(optional\))$/i, ""), look = fieldLook(text), Icon = icon === null ? null : icon ?? look.Icon;
+  const must = required || star || (isValidElement(children) && !!(children.props as { required?: boolean }).required);
   return (
-    <label className={cx("block", className)}>
-      <span className="mb-1.5 flex items-center gap-1.5 text-[0.8rem] font-semibold">{label}{info}</span>
+    <label className={cx("fld block min-w-0", error && "fld-bad", className)} style={{ "--pick": look.tone } as React.CSSProperties}>
+      <span className="mb-1.5 flex min-h-5 items-center gap-1.5 text-[0.8rem] font-semibold leading-tight">{Icon && <span aria-hidden className="fld-ic"><Icon className="size-3" /></span>}<span className="min-w-0 break-words">{text}</span>{must && <span className="fld-must" title="Required">*<span className="sr-only">Required</span></span>}{(optional || opt) && !must && <span className="fld-opt">Optional</span>}{info}</span>
       {children}
-      {error ? <span className="mt-1 block text-xs text-(--bad)">{error}</span> : hint ? <span className="mt-1 block text-xs muted">{hint}</span> : null}
+      <AnimatePresence initial={false} mode="wait">{error ? <motion.span key="bad" role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-1.5 flex items-start gap-1 text-xs font-medium text-(--bad)"><AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" /><span className="min-w-0 break-words">{error}</span></motion.span> : hint ? <span key="hint" className="mt-1.5 block text-xs leading-snug muted">{hint}</span> : null}</AnimatePresence>
     </label>
   );
 }
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function Input({ invalid, className, ...p }, ref) {
-  return <input ref={ref} aria-invalid={invalid || undefined} className={cx("inp", invalid && "border-(--bad)!", className)} {...p} />;
+  return <input ref={ref} aria-invalid={invalid || undefined} className={cx("inp", className)} {...p} />;
 });
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...p }, ref) {
   return <textarea ref={ref} className={cx("inp min-h-28 resize-y", className)} {...p} />;
-});
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...p }, ref) {
-  return <select ref={ref} className={cx("inp", className)} {...p} />;
 });
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
@@ -98,7 +109,7 @@ export function AnimatedNumber({ value, decimals = 0, prefix = "", suffix = "", 
 }
 
 /* ---------- Modal ---------- */
-export function Modal({ open, onClose, title, children, wide, footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+export function Modal({ open, onClose, title, text, icon: Icon, tone, children, wide, footer }: { open: boolean; onClose: () => void; title: ReactNode; /** One line below the title */ text?: ReactNode; icon?: LucideIcon; tone?: string; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -113,12 +124,13 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
           <motion.div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
             initial={{ y: 30, scale: 0.97, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 20, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 30 }}
             className={cx("card relative flex max-h-[92vh] w-full flex-col overflow-hidden bg-(--surface-solid)!", wide ? "sm:max-w-4xl" : "sm:max-w-lg")}>
-            <div className="flex items-center justify-between gap-4 border-b px-6 py-4">
-              <h2 className="text-lg font-bold">{title}</h2>
-              <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 hover:bg-(--surface-2)"><X className="size-5" /></button>
+            <div className="modal-head flex items-center gap-3 border-b px-5 py-4 sm:px-6" style={{ "--pick": tone ?? "var(--accent)" } as React.CSSProperties}>
+              {Icon && <span aria-hidden className="pick-solid grid size-10 shrink-0 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>}
+              <div className="min-w-0 flex-1"><h2 className="text-lg font-extrabold leading-tight break-words">{title}</h2>{text && <p className="mt-0.5 text-sm muted">{text}</p>}</div>
+              <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 self-start rounded-full p-1.5 transition hover:rotate-90 hover:bg-(--surface-2)"><X className="size-5" /></button>
             </div>
-            <div className="scroll-thin overflow-y-auto px-6 py-5">{children}</div>
-            {footer && <div className="flex justify-end gap-2 border-t px-6 py-4">{footer}</div>}
+            <div className="scroll-thin overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+            {footer && <div className="modal-foot flex flex-wrap justify-end gap-2 border-t px-5 py-3.5 sm:px-6">{footer}</div>}
           </motion.div>
         </motion.div>
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -90,7 +91,7 @@ function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: stri
         <Field label="Service"><Select value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })}><option value="">All surveys (price per complete)</option>{services.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</Select></Field>
         {kind === "CLIENT" && <Field label="Type"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["INDIVIDUAL", "SHARED", "GROUP", "MASTER"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field>}
         {(kind === "VENDOR" || f.scope === "INDIVIDUAL") && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><CompanyPicker kind={kind === "VENDOR" ? "vendors" : "clients"} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
-        <div className="grid grid-cols-3 gap-3"><Field label="Currency"><Input maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
+        <div className="grid grid-cols-3 gap-3"><Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
         <Field label="When a combination is missing"><Select value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
         {lines.length > 0 && <div className="text-sm muted">{lines.length} imported rates will be added as a draft.</div>}
       </div>
@@ -188,7 +189,7 @@ function TermsPanel({ c, onSaved }: { c: Card; onSaved: () => void }) {
   const [f, setF] = useState({ name: c.name, currency: c.currency, terms: c.terms ?? "", minimumCharge: c.minimumCharge ?? "", validFrom: c.validFrom?.slice(0, 10) ?? "", validTo: c.validTo?.slice(0, 10) ?? "", missingRule: c.missingRule });
   return (
     <div className="card max-w-2xl space-y-3 p-5">
-      <div className="grid grid-cols-[1fr_7rem] gap-3"><Field label="Name"><Input disabled={!c.canEdit} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Currency"><Input disabled={!c.canEdit} maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field></div>
+      <div className="grid grid-cols-[1fr_7rem] gap-3"><Field label="Name"><Input disabled={!c.canEdit} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Currency"><CurrencyOne disabled={!c.canEdit} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
       <div className="grid grid-cols-2 gap-3"><Field label="Valid from"><Input type="date" disabled={!c.canEdit} value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to" hint="You are notified 14 days before expiry."><Input type="date" disabled={!c.canEdit} value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
       <div className="grid grid-cols-2 gap-3"><Field label={`Minimum charge (${c.currency})`}><Input disabled={!c.canEdit} inputMode="decimal" value={f.minimumCharge} onChange={(e) => setF({ ...f, minimumCharge: e.target.value })} /></Field><Field label="Missing combinations"><Select disabled={!c.canEdit} value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></div>
       <Field label="Terms"><Textarea disabled={!c.canEdit} rows={5} value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></Field>

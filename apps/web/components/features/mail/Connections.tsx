@@ -162,7 +162,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
       </div>
 
       <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test email" footer={<Button loading={busy === "mail"} disabled={!testTo} onClick={testEmail}>Send test</Button>}>
-        <Field label="Send to" hint="A real email goes out through this connection"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@yourcompany.com" autoFocus /></Field>
+        <Field required label="Send to" hint="A real email goes out through this connection"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@yourcompany.com" autoFocus /></Field>
       </Modal>
       <Modal open={!!check} onClose={() => setCheck(null)} title={check?.ok ? "The connection works" : "The connection does not work"} footer={<Button onClick={() => setCheck(null)}>Close</Button>}>{check && <CheckResult r={check} />}</Modal>
       <Modal open={confirmDel} onClose={() => setConfirmDel(false)} title={`Delete ${c.name}?`} footer={<><Button variant="ghost" onClick={() => setConfirmDel(false)}>Keep it</Button><Button variant="danger" loading={busy === "del"} onClick={() => run("del", async () => { await del(`/smtp/configs/${c.id}`); setConfirmDel(false); }, "Connection deleted")}>Delete</Button></>}>

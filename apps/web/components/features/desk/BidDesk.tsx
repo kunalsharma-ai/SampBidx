@@ -6,7 +6,6 @@ import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate } from "@/lib/format";
 import { COUNTRY_OPTIONS, PeriodPicker, PRIORITY_OPTIONS, opts, useLookups, useQuery, type Page } from "../ops/bits";
 import { AssignDialog } from "../ops/RfqDetail";
-import { ImportModal } from "../ops/RfqTable";
 import { Failed, SearchBox } from "../ops/Work";
 import { Flag } from "../PhoneInput";
 import { ChartCard, Columns, Legend, Lines, NoData, Pie } from "./charts";
@@ -37,7 +36,7 @@ function Switch<T extends string>({ value, set, items }: { value: T; set: (v: T)
 const Streams = () => <svg aria-hidden viewBox="0 0 600 260" preserveAspectRatio="xMaxYMid slice" className="pointer-events-none absolute inset-y-0 end-0 h-full w-3/5 opacity-80 max-xl:h-52 max-lg:hidden rtl:-scale-x-100">{[18, 70, 122, 176, 230].map((y, n) => { const d = `M0,${y} C190,${y} 250,${128 + (y - 122) * 0.16} 432,122`; return <g key={y} fill="none"><path d={d} stroke="white" strokeOpacity="0.16" strokeWidth="1.5" /><path d={d} stroke={["#67e8f9", "#f0abfc", "#ffffff", "#a5b4fc", "#5eead4"][n]} strokeWidth="2.5" strokeLinecap="round" className="bid-stream" style={{ animationDelay: `${-n * 1.6}s` }} /></g>; })}<circle cx="446" cy="122" r="34" fill="white" fillOpacity="0.08" /><circle cx="446" cy="122" r="22" fill="white" fillOpacity="0.14" /><circle cx="446" cy="122" r="9" fill="white" /></svg>;
 
 export function BidDesk({ base }: { base: string }) {
-  const { data: me } = useMe(); const { q, set, replace } = useQuery(); const list = useRef<HTMLDivElement>(null); const [importing, setImporting] = useState(false); const [assigning, setAssigning] = useState<Row | "choose" | null>(null); const [flow, setFlow] = useState<"submitted" | "received">("submitted"); const [by, setBy] = useState<Grain>("month"); const [who, setWho] = useState<"executives" | "managers">("executives"); const [view, setView] = useState<"table" | "cards">("table");
+  const { data: me } = useMe(); const { q, set, replace } = useQuery(); const list = useRef<HTMLDivElement>(null); const [assigning, setAssigning] = useState<Row | "choose" | null>(null); const [flow, setFlow] = useState<"submitted" | "received">("submitted"); const [by, setBy] = useState<Grain>("month"); const [who, setWho] = useState<"executives" | "managers">("executives"); const [view, setView] = useState<"table" | "cards">("table");
   const scope = pick(q, BASE); const search = listQuery(q); const { data: l } = useLookups();
   const { data: s, error, mutate } = useApi<Summary>(`/desk/bids/summary?${scope}`, { refreshInterval: 60_000 }); const { data: d, error: bad, mutate: again } = useApi<Page<Row>>(`/desk/bids?${search}`, { refreshInterval: 60_000 });
   const cols = useColumns("sbx-bid-tracking", COLS.filter((c) => c.key !== "value" || canUse(me, "view_selling"))); const reload = async () => { await Promise.all([mutate(), again()]); };
@@ -60,7 +59,7 @@ export function BidDesk({ base }: { base: string }) {
         <Streams />
         <div className="relative max-w-xl"><h1 className="text-3xl font-extrabold tracking-tight md:text-[2.6rem] md:leading-[1.1]">Bid Dashboard</h1><p className="mt-2 max-w-md text-sm leading-relaxed text-white/85">Every bid in one picture, from the first request to the result.</p>
           {s && (s.figures.attention ? <button type="button" onClick={() => show({ metric: "attention", sort: "dueAt", dir: "asc" })} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#fff] py-1.5 pe-4 ps-2 text-sm font-bold text-[#3b0764] shadow-lg transition hover:scale-[1.03]"><span className="grid size-6 place-items-center rounded-full bg-[#be123c] text-white"><AlertTriangle className="size-3.5" /></span><span className="tabular-nums">{s.figures.attention}</span><span>{s.figures.attention === 1 ? "bid needs attention" : "bids need attention"}</span></button> : <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold">No bid needs attention right now</span>)}</div>
-        <div className="relative mt-6"><QuickActions base={base} query={search} onImport={() => setImporting(true)} onAssign={() => setAssigning("choose")} onCosting={() => show({ metric: "awaiting_costing" })} /></div>
+        <div className="relative mt-6"><QuickActions base={base} query={search} onAssign={() => setAssigning("choose")} onCosting={() => show({ metric: "awaiting_costing" })} /></div>
       </header>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><PeriodPicker q={q} set={set} /><p className="text-xs muted"><span>{hint}.</span> <span>Cards marked Now show the present.</span></p></div>
@@ -94,7 +93,6 @@ export function BidDesk({ base }: { base: string }) {
         {chips.length > 0 && <div className="mb-3"><Chips items={chips} /></div>}
         <BidList d={d} error={bad} cols={cols.shown} q={q} set={set} base={base} filtered={chips.length > 0 || !!q.q} onAssign={setAssigning} onClear={() => replace({})} view={view} />
       </section>
-      {importing && <ImportModal onClose={() => setImporting(false)} onDone={() => void reload()} />}
       {assigning === "choose" ? <AssignList onClose={() => setAssigning(null)} onDone={reload} /> : assigning && <AssignDialog rfq={assigning} onClose={() => setAssigning(null)} onDone={async () => { setAssigning(null); await reload(); }} />}
     </div>
   );

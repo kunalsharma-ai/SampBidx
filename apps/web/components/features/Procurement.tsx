@@ -1,4 +1,6 @@
 "use client";
+import { One, COUNTRY_OPTIONS } from "@/components/features/ops/bits";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -289,7 +291,7 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
             <td><input aria-label="Note" className="w-48 rounded-md border bg-transparent px-2 py-1" value={l.note ?? ""} onChange={(e) => set(i, { note: e.target.value })} /></td></tr>
         ))}</tbody></table></div>
       <div className="grid gap-3 md:grid-cols-4">
-        <Field label="Currency"><Input maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} /></Field>
+        <Field label="Currency"><CurrencyOne plain value={currency} onChange={(v) => setCurrency(v)} /></Field>
         <Field label="Field time (days)"><Input inputMode="numeric" value={timeline} onChange={(e) => setTimeline(e.target.value)} /></Field>
         <Field label="Payment terms"><Input placeholder="e.g. 30 days net" value={terms} onChange={(e) => setTerms(e.target.value)} /></Field>
         <Field label="Valid until"><Input type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>
@@ -394,7 +396,7 @@ function NegotiationPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
           <div className="font-bold">Add an entry</div>
           <Field label="Vendor"><Select value={inviteId} onChange={(e) => setInviteId(e.target.value)}>{r.invites.map((i) => <option key={i.id} value={i.id}>{i.vendor?.name}</option>)}</Select></Field>
           <Field label="Type"><Select value={kind} onChange={(e) => setKind(e.target.value)}><option value="COUNTER">Counteroffer</option><option value="TARGET">Target price</option><option value="AGREED">Agreed price</option><option value="NOTE">Note</option></Select></Field>
-          {kind !== "NOTE" && <div className="grid grid-cols-2 gap-2"><Field label="Amount per complete"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><Field label="Country"><Input maxLength={2} value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} /></Field></div>}
+          {kind !== "NOTE" && <div className="grid grid-cols-2 gap-2"><Field label="Amount per complete"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><Field label="Country"><One label="Country" options={COUNTRY_OPTIONS} value={country} onChange={setCountry} /></Field></div>}
           <Field label="Note"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           <Toggle checked={visible} onChange={setVisible} label="Visible to the vendor" />
           <Button variant="primary" icon={<Handshake className="size-4" />} loading={busy} onClick={async () => { setBusy(true); try { await post(`/procurement/invites/${inviteId}/negotiate`, { kind, amount: kind === "NOTE" ? undefined : amount, country: country || undefined, note: note || undefined, visibleToVendor: visible }); setAmount(""); setNote(""); onChange(); toast({ tone: "ok", text: "Recorded" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Record</Button>

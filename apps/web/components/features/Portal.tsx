@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { CheckCircle2, Copy, FileSignature, Link2, Plus, RefreshCw, Send, ShieldOff, XCircle } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, errorText, useToast } from "@/components/ui";
@@ -247,7 +248,7 @@ function ContractModal({ c, types, canEdit, onClose, onDone }: { c: Ctr | null; 
         <Field label="Type"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
         <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
         <Field label="Party"><Select value={f.companyId} onChange={(e) => setF({ ...f, companyId: e.target.value })}><option value="">None</option><optgroup label="Clients">{clients?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup><optgroup label="Vendors">{vendors?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup></Select></Field>
-        <div className="grid grid-cols-[1fr_6rem] gap-2"><Field label="Value"><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field><Field label="Currency"><Input maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field></div>
+        <div className="grid grid-cols-[1fr_6rem] gap-2"><Field label="Value"><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field><Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
         <Field label="Start date"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
         <Field label="End date"><Input type="date" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>
         <Field label="Renewal reminder date"><Input type="date" value={f.renewalDate} onChange={(e) => setF({ ...f, renewalDate: e.target.value })} /></Field>

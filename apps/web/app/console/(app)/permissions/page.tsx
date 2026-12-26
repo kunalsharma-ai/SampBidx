@@ -174,8 +174,8 @@ function Announcements() {
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
         <div className="flex items-center gap-2"><Megaphone className="size-5" /><h3 className="font-semibold">New system announcement</h3></div>
-        <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-        <Field label="Message"><Textarea rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+        <Field required label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field required label="Message"><Textarea rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
         <div><div className="mb-1 text-sm">Audience</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setF({ ...f, tenantIds: [] })} className={cx("rounded-full border px-3 py-1 text-xs", !f.tenantIds.length ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--line)]")}>All clients</button>

@@ -1,4 +1,5 @@
 "use client";
+import { MasterOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BI_SECTIONS, PROJECT_STATES } from "@sampbidx/core";
@@ -105,7 +106,7 @@ function Filters({ lib, p, set, source }: { lib: Library; p: Params; set: (p: Pa
       {["bids", "components"].includes(source) && <Field label="Study type"><Select value={p.category?.[0] ?? ""} onChange={(e) => set({ ...p, category: e.target.value ? [e.target.value] : undefined })}><option value="">All study types</option>{Object.entries(lib.categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
       {["bids", "components"].includes(source) && <Field label="Status"><Select value={p.status?.length === 1 ? p.status[0] : ""} onChange={(e) => set({ ...p, status: e.target.value ? [e.target.value] : undefined })}><option value="">{p.status && p.status.length > 1 ? "Report preset" : "All statuses"}</option>{STATUSES.map((s) => <option key={s} value={s}>{human(s)}</option>)}</Select></Field>}
       {source === "bids" && <Field label="Client group"><Input value={p.clientGroup ?? ""} onChange={(e) => set({ ...p, clientGroup: e.target.value || undefined })} placeholder="Any" /></Field>}
-      {source === "bids" && <Field label="Industry"><Input value={p.industry ?? ""} onChange={(e) => set({ ...p, industry: e.target.value || undefined })} placeholder="Any" /></Field>}
+      {source === "bids" && <Field label="Industry"><MasterOne list="industries" label="Industry" placeholder="Any" value={p.industry ?? ""} onChange={(v) => set({ ...p, industry: v || undefined })} /></Field>}
       {["bids", "components"].includes(source) && <Field label="Search"><Input value={p.search ?? ""} onChange={(e) => set({ ...p, search: e.target.value || undefined })} placeholder="Reference or title" /></Field>}
       <MoreFilters lib={lib} p={p} set={set} source={source} />
     </div>
@@ -273,7 +274,7 @@ function Builder({ lib, onSaved }: { lib: Library; onSaved: () => void }) {
             <GroupChart res={res} />
             <ResultTable res={res} />
             <div className="card flex flex-wrap items-end gap-3 p-4">
-              <Field label="Report name" className="min-w-60 flex-1"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Monthly pipeline by owner" /></Field>
+              <Field required label="Report name" className="min-w-60 flex-1"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Monthly pipeline by owner" /></Field>
               {lib.canFull && <Toggle checked={shared} onChange={setShared} label="Share with my organisation" />}
               <Button variant="primary" icon={<Save className="size-4" />} disabled={name.trim().length < 2} onClick={save}>Save report</Button>
             </div>
@@ -322,14 +323,14 @@ function Schedules({ lib }: { lib: Library }) {
       )}
       <Modal open={open} onClose={() => setOpen(false)} title="Schedule a report" footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={f.name.length < 2 || !f.reportKey} onClick={save}>Save schedule</Button></>}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Name" className="sm:col-span-2"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Weekly pipeline for management" /></Field>
-          <Field label="Report"><Select value={f.reportKey} onChange={(e) => setF({ ...f, reportKey: e.target.value, bi: undefined, format: page(e.target.value) && !PAGE_FORMATS.has(f.format) ? "pdf" : f.format })}>{lib.canExportPages && lib.pages.length > 0 && <optgroup label="Analytics pages">{lib.pages.map((x) => <option key={x.key} value={`bi:${x.key}`}>{x.name}</option>)}</optgroup>}{lib.saved.length > 0 && <optgroup label="Saved reports">{lib.saved.filter((x) => lib.canExportPages || x.source !== "analytics").map((x) => <option key={x.id} value={`saved:${x.id}`}>{x.name}</option>)}</optgroup>}<optgroup label="Report library">{lib.reports.filter((x) => x.available).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup></Select></Field>
+          <Field required label="Name" className="sm:col-span-2"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Weekly pipeline for management" /></Field>
+          <Field required label="Report"><Select value={f.reportKey} onChange={(e) => setF({ ...f, reportKey: e.target.value, bi: undefined, format: page(e.target.value) && !PAGE_FORMATS.has(f.format) ? "pdf" : f.format })}>{lib.canExportPages && lib.pages.length > 0 && <optgroup label="Analytics pages">{lib.pages.map((x) => <option key={x.key} value={`bi:${x.key}`}>{x.name}</option>)}</optgroup>}{lib.saved.length > 0 && <optgroup label="Saved reports">{lib.saved.filter((x) => lib.canExportPages || x.source !== "analytics").map((x) => <option key={x.id} value={`saved:${x.id}`}>{x.name}</option>)}</optgroup>}<optgroup label="Report library">{lib.reports.filter((x) => x.available).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup></Select></Field>
           {!f.reportKey.startsWith("saved:") && <Field label="Data period"><Select value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })}>{(isPage ? BI_PERIODS.map(([key, label]) => ({ key, label })) : lib.periods.filter((p) => p.key !== "custom")).map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</Select></Field>}
           <Field label="Frequency"><Select value={f.frequency} onChange={(e) => setF({ ...f, frequency: e.target.value })}><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option><option value="QUARTERLY">Quarterly</option></Select></Field>
           {f.frequency === "WEEKLY" && <Field label="Day"><Select value={f.weekday} onChange={(e) => setF({ ...f, weekday: Number(e.target.value) })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>}
           {["MONTHLY", "QUARTERLY"].includes(f.frequency) && <Field label="Day of month"><Input type="number" min={1} max={28} value={f.monthDay} onChange={(e) => setF({ ...f, monthDay: Number(e.target.value) })} /></Field>}
           <Field label="Time"><Input type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} /></Field>
-          <Field label="Time zone"><Input value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} /></Field>
+          <Field label="Time zone"><MasterOne list="timeZones" label="Time zone" value={f.timezone} onChange={(v) => setF({ ...f, timezone: v })} /></Field>
           <Field label="Format"><Select value={f.format} onChange={(e) => setF({ ...f, format: e.target.value })}>{EXPORTS.filter(([k]) => !page(f.reportKey) || PAGE_FORMATS.has(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
           <Field label="Delivery"><Select value={f.delivery} onChange={(e) => setF({ ...f, delivery: e.target.value })}><option value="LINK">Secure link (expires in 7 days)</option><option value="EMAIL">E-mail attachment</option></Select></Field>
           <Field label="Recipients (people in your scope)" className="sm:col-span-2">

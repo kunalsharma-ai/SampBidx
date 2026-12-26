@@ -1,4 +1,5 @@
 "use client";
+import { MasterOne } from "@/components/features/MasterPick";
 import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -162,10 +163,10 @@ function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: Team
       <div className="space-y-5">
         {full && <p className="rounded-xl border border-(--bad) p-3 text-sm">All {seats!.capacity} places of your plan are in use. Deactivate or archive someone, or ask for a larger plan.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Full name" error={errors.name}><Input value={p.name} onChange={set("name")} /></Field>
-          <Field label="Email (used to sign in)" error={errors.email}><Input type="email" value={p.email} onChange={set("email")} /></Field>
-          <Field label="Job title"><Input value={p.title} onChange={set("title")} /></Field>
-          <Field label="Department"><Input value={p.department} onChange={set("department")} /></Field>
+          <Field required label="Full name" error={errors.name}><Input value={p.name} onChange={set("name")} /></Field>
+          <Field required label="Email (used to sign in)" error={errors.email}><Input type="email" value={p.email} onChange={set("email")} /></Field>
+          <Field label="Department"><MasterOne list="departments" label="Department" value={p.department} onChange={(department) => setP({ ...p, department })} /></Field>
+          <Field label="Job title"><MasterOne list="designations" label="Job title" department={p.department} value={p.title} onChange={(title) => setP({ ...p, title })} /></Field>
           <Field label="Employee ID"><Input value={p.employeeCode} onChange={set("employeeCode")} /></Field>
           <Field label="Phone"><PhoneInput value={p.phone} onChange={(phone) => setP({ ...p, phone })} /></Field>
         </div>

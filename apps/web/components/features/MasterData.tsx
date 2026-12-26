@@ -6,10 +6,9 @@ import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, errorT
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { patch } from "@/lib/api";
 import { cx, fmtMoney } from "@/lib/format";
-import { COUNTRY_OPTIONS, One, Pager, opts, useAct, useQuery } from "./ops/bits";
-import { CURRENCIES } from "./bids/ClientPick";
+import { COUNTRY_OPTIONS, One, Pager, useAct, useQuery } from "./ops/bits";
 import { MASTER_GROUPS, masterLook } from "./MasterLook";
-import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList } from "./MasterPick";
+import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList, CurrencyOne } from "./MasterPick";
 
 type Found = { total: number; page: number; size: number; items: MasterEntry[] };
 /** All closed lists in one place. What is added in a form shows here, and what is added here shows in every form. */
@@ -79,7 +78,7 @@ function EditEntry({ x, products, onClose, onSave, busy }: { x: MasterEntry; pro
   return (
     <Modal open onClose={onClose} title="Edit entry" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!f.value.trim()} loading={busy} onClick={() => onSave({ value: f.value, note: f.note || null, ...(products ? { data: { sku: f.sku, unit: f.unit, price: f.price, currency: f.currency } } : {}) })}>Save</Button></>}>
       <div className="space-y-4"><Field label="Name" hint="Bids and clients that already use the old name keep it."><Input value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field><Field label="Note"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-        {products && <div className="grid gap-4 sm:grid-cols-2"><Field label="SKU"><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field><Field label="Unit"><Input value={f.unit} placeholder="project, hour, page" onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field><Field label="Selling price"><Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value.replace(/[^\d.]/g, "") })} /></Field><Field label="Currency"><One label="Currency" clearable={false} options={opts([...new Set([...CURRENCIES, f.currency])])} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>}</div>
+        {products && <div className="grid gap-4 sm:grid-cols-2"><Field label="SKU"><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field><Field label="Unit"><Input value={f.unit} placeholder="project, hour, page" onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field><Field label="Selling price"><Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value.replace(/[^\d.]/g, "") })} /></Field><Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>}</div>
     </Modal>
   );
 }

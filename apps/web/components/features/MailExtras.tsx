@@ -4,7 +4,7 @@ import { CheckCircle2, Inbox, KeyRound, LogIn, MailCheck, PlugZap, RefreshCw, Un
 import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, Toggle, errorText, useToast } from "@/components/ui";
 import { ApiError, post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { fmtDateTime, timeAgo } from "@/lib/format";
 
 interface InboxCfg { enabled: boolean; authType: string; host: string; port: number; username: string; hasPassword: boolean; folder: string; pollMinutes: number; status: string; lastError: string | null; lastTestedAt: string | null; lastPolledAt: string | null; since: string }
 interface InboxResp { config: InboxCfg | null; oauth: { provider: string; name: string; account: string; imap: { host: string; port: number } } | null; counts: Record<string, number> }
@@ -109,7 +109,7 @@ function AssignModal({ m, onClose, onDone }: { m: Msg; onClose: () => void; onDo
   return (
     <Modal open onClose={onClose} title="Put this reply on a bid" footer={<Button loading={busy} disabled={!bidId} onClick={async () => { setBusy(true); try { await post(`/inbox/messages/${m.id}/assign`, { bidId }); toast({ tone: "ok", text: "Recorded as a client reply. Follow-ups were updated." }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); } }}>Record reply</Button>}>
       <p className="mb-3 text-sm" data-no-translate><b>{m.subject}</b><br /><span className="muted">{m.fromEmail}</span></p>
-      <Field label="Bid"><Select value={bidId} onChange={(e) => setBidId(e.target.value)}><option value="">Choose…</option>{(bids ?? []).map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
+      <Field required label="Bid"><Select value={bidId} onChange={(e) => setBidId(e.target.value)}><option value="">Choose…</option>{(bids ?? []).map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
     </Modal>
   );
 }

@@ -125,11 +125,51 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
 .tbl tbody tr { transition: background 0.15s; }
 .tbl tbody tr:hover { background: var(--surface-2); }
 
-/* Inputs */
-@layer components { .inp { width: 100%; background: var(--surface-solid); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; font: inherit; font-size: 0.92rem; transition: border-color .15s, box-shadow .15s; } }
-@layer components { .ws-console .inp, .ws-auth .inp { background: rgba(255,255,255,0.04); } }
-@layer components { .inp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring); } }
-@layer components { .inp[aria-invalid="true"] { border-color: var(--bad); } }
+/* Inputs. Every text field, dropdown and date of the application wears .inp. */
+@layer components {
+  .inp { width: 100%; min-width: 0; background: var(--surface-solid); color: var(--text); border: 1.5px solid color-mix(in oklab, var(--text) 13%, transparent); border-radius: min(var(--radius-sm), 14px); padding: 0.6rem 0.8rem; font: inherit; font-size: 0.92rem; line-height: 1.4; box-shadow: 0 1px 2px color-mix(in oklab, var(--text) 5%, transparent); transition: border-color .16s, box-shadow .16s, background-color .16s; }
+  .inp::placeholder { color: color-mix(in oklab, var(--muted) 78%, transparent); }
+  .ws-console .inp, .ws-auth .inp { background: rgba(255,255,255,0.04); }
+  .inp:hover:not(:disabled, :focus) { border-color: color-mix(in oklab, var(--accent) 48%, transparent); }
+  .inp:focus, .inp:focus-visible, .inp[data-open], .inp[aria-expanded="true"] { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 62%, transparent), 0 10px 22px -16px var(--accent); }
+  .inp[aria-invalid="true"], .fld-bad .inp { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in oklab, var(--bad) 14%, transparent); }
+  .inp:disabled, .inp:read-only:not(button, select) { background: var(--surface-2); cursor: not-allowed; opacity: 0.75; }
+  .inp:read-only:not(button, select, :disabled) { cursor: default; opacity: 1; }
+  textarea.inp { line-height: 1.55; }
+  /* The part of the page around one field: its sign lights up while somebody works in it. */
+  .fld-ic { display: inline-grid; place-items: center; flex: none; width: 1.3rem; height: 1.3rem; border-radius: 0.42rem; background: color-mix(in oklab, var(--sec, var(--pick)) 14%, transparent); color: color-mix(in oklab, var(--sec, var(--pick)) 74%, var(--text)); transition: background-color .18s, color .18s, transform .18s; }
+  .fld:focus-within .fld-ic { background: color-mix(in oklab, var(--sec, var(--pick)) 88%, #0f172a); color: #ffffff; transform: scale(1.08); }
+  .fld-must { color: var(--bad); font-weight: 800; line-height: 1; }
+  .fld-opt { border-radius: 999px; background: var(--surface-2); color: var(--muted); padding: 0.05rem 0.45rem; font-size: 0.66rem; font-weight: 600; }
+  /* Inside a labelled field the label carries the sign already. */
+  .fld .pick-in { display: none !important; }
+  .pick-btn { padding-inline-start: 0.5rem; } .fld .pick-btn { padding-inline-start: 0.8rem; }
+  .pick-chip { background: color-mix(in oklab, var(--sec, var(--pick, var(--accent))) 13%, transparent); color: color-mix(in oklab, var(--sec, var(--pick, var(--accent))) 72%, var(--text)); }
+  .form-sec { border: 1px solid color-mix(in oklab, var(--pick) 20%, var(--border)); border-radius: 20px; background: var(--surface-solid); overflow: clip; transition: box-shadow .2s, border-color .2s; }
+  .form-sec:focus-within { border-color: color-mix(in oklab, var(--pick) 46%, transparent); box-shadow: 0 16px 36px -30px var(--pick); }
+  .form-sec-head { background: linear-gradient(90deg, color-mix(in oklab, var(--pick) 13%, transparent), transparent 78%); border-bottom: 1px solid color-mix(in oklab, var(--pick) 13%, transparent); }
+  .modal-head { background: linear-gradient(100deg, color-mix(in oklab, var(--pick) 14%, transparent), transparent 62%); }
+  .modal-foot { background: color-mix(in oklab, var(--surface-2) 60%, transparent); }
+  .drop { border: 2px dashed color-mix(in oklab, var(--pick) 42%, transparent); border-radius: 20px; background: radial-gradient(120% 120% at 50% 0%, color-mix(in oklab, var(--pick) 9%, transparent), transparent 70%); transition: border-color .18s, background-color .18s, transform .18s; }
+  .drop:hover:not(:disabled), .drop[data-over] { border-color: var(--pick); background-color: color-mix(in oklab, var(--pick) 7%, transparent); }
+  .drop[data-over] { transform: scale(1.01); }
+  .drop-ic { transition: transform .25s; } .drop:hover:not(:disabled) .drop-ic { transform: translateY(-4px); }
+  .opt-at { background: color-mix(in oklab, var(--pick, var(--accent)) 11%, transparent); }
+  .ws input[type="checkbox"], .ws input[type="radio"] { appearance: none; flex: none; display: inline-grid; place-content: center; width: 1.1rem; height: 1.1rem; margin: 0; border: 1.5px solid color-mix(in oklab, var(--text) 32%, transparent); border-radius: 0.34rem; background: var(--surface-solid); vertical-align: -0.2em; cursor: pointer; transition: background-color .14s, border-color .14s, box-shadow .14s; }
+  .ws input[type="radio"] { border-radius: 50%; }
+  .ws input[type="checkbox"]::before, .ws input[type="radio"]::before { content: ""; width: 0.66rem; height: 0.66rem; transform: scale(0); background: var(--accent-ink); transition: transform .14s; }
+  .ws input[type="checkbox"]::before { clip-path: polygon(14% 47%, 4% 59%, 40% 92%, 97% 21%, 84% 10%, 38% 67%); }
+  .ws input[type="radio"]::before { width: 0.44rem; height: 0.44rem; border-radius: 50%; }
+  .ws input:is([type="checkbox"], [type="radio"]):hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 14%, transparent); }
+  .ws input:is([type="checkbox"], [type="radio"]):checked, .ws input[type="checkbox"]:indeterminate { background: var(--accent); border-color: var(--accent); }
+  .ws input:is([type="checkbox"], [type="radio"]):checked::before { transform: scale(1); }
+  .ws input[type="checkbox"]:indeterminate::before { transform: scale(1); clip-path: inset(38% 8% round 2px); }
+  .ws input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.45; cursor: not-allowed; }
+  .ws input[type="range"] { accent-color: var(--accent); }
+  .ws input[type="file"]::file-selector-button { margin-inline-end: 0.75rem; border: 0; border-radius: 0.7rem; padding: 0.5rem 0.9rem; font: inherit; font-weight: 700; color: var(--accent); background: color-mix(in oklab, var(--accent) 13%, transparent); cursor: pointer; }
+}
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.pop-in { animation: pop-in .14s ease-out; }
 select.inp { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 2rem; }
 
 /* Accessibility and reduced motion */

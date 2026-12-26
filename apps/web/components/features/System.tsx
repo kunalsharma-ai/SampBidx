@@ -239,7 +239,7 @@ function PurgeModal({ ids, onClose, onDone }: { ids: string[]; onClose: () => vo
       <div className="space-y-4">
         <p className="text-sm">This cannot be undone. A record of the deletion, with each archive&apos;s checksum, is kept in the deletion record.</p>
         <Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-        <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field required label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />I understand these archives will be gone for good.</label>
       </div>
     </Modal>

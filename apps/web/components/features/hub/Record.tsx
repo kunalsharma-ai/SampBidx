@@ -245,7 +245,7 @@ function MergeDialog({ p, r, run, busy, open, onClose }: Ctx & { open: boolean; 
       <p className="mb-4 text-sm">This record stays, marked as merged. Its documents and notes are copied to the record you choose. This cannot be undone.</p>
       <Input aria-label="Search" placeholder="Search another record" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="my-3 max-h-56 space-y-1 overflow-y-auto">{list.map((x) => <label key={x.id} className="flex cursor-pointer items-start gap-3 rounded-(--radius-sm) border p-3 text-sm"><input type="radio" name="into" className="mt-1" checked={into === x.id} onChange={() => setInto(x.id)} /><span className="min-w-0 flex-1"><b data-no-translate>{x.name || x.ref}</b> <span className="muted" data-no-translate>{x.ref}</span>{x.reasons && <span className="mt-1 flex flex-wrap gap-1">{x.reasons.map((y) => <Badge key={y} tone="warn">{y}</Badge>)}</span>}</span></label>)}{!list.length && <p className="py-3 text-sm muted">Search for the record to keep.</p>}</div>
-      <Field label="Reason"><Textarea rows={2} className="min-h-16!" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <Field required label="Reason"><Textarea rows={2} className="min-h-16!" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );
 }

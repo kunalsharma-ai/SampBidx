@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { Badge, Field, Input, Select, Textarea } from "@/components/ui";
-import { ClientPick, CURRENCIES } from "../bids/ClientPick";
-import { MasterMany, MasterOne } from "../MasterPick";
-import { COUNTRY_OPTIONS, One, Picker, PRIORITY_OPTIONS, dayStart, fromLocal, opts, toLocal } from "./bits";
+import { ClientPick } from "../bids/ClientPick";
+import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
+import { COUNTRY_OPTIONS, Picker, PRIORITY_OPTIONS, dayStart, fromLocal, toLocal } from "./bits";
 
 export interface RfqForm {
   title: string; clientId: string; clientCompany: string; contactName: string; contactEmail: string; contactPhone: string; countries: string[]; industry: string; projectCategory: string; priority: string; receivedAt: string; dueAt: string; projectStartAt: string; projectDuration: string; description: string; budget: string; currency: string;
@@ -38,7 +38,7 @@ export function RfqFields({ f, setF, disabled, priority = true, spec = true }: {
         <Field label="Priority" hint={priority ? undefined : "Set by an Admin"}><Select value={f.priority} disabled={disabled || !priority} onChange={s("priority")}>{PRIORITY_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
         {inp("receivedAt", "Received", { type: "datetime-local", min: dayStart() })}{inp("dueAt", "Submission deadline", { type: "datetime-local", min: dayStart() })}
         {one("timeline", "Fieldwork timeline", "timelines")}{inp("budget", "Client's budget", { inputMode: "decimal" })}
-        {spec && <Field label="Currency"><One label="Currency" disabled={disabled} options={opts([...new Set([...CURRENCIES, ...(f.currency ? [f.currency] : [])])])} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field>}
+        {spec && <Field label="Currency"><CurrencyOne clearable disabled={disabled} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field>}
         {inp("targetCompletes", "Target completes per group", {}, "sm:col-span-2")}
         <Field label="Project description" className="sm:col-span-2 lg:col-span-3"><Textarea value={f.description} disabled={disabled} onChange={s("description")} /></Field>
         <Field label="Other requirements" className="sm:col-span-2 lg:col-span-3"><Textarea className="min-h-16" value={f.notes} disabled={disabled} onChange={s("notes")} /></Field>

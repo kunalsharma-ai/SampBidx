@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { Download, FileUp, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
@@ -9,7 +10,6 @@ import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtMoney, timeAgo } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
 import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
-import { CURRENCIES } from "../bids/ClientPick";
 
 type Kind = "CLIENT" | "VENDOR";
 export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string };
@@ -61,7 +61,7 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
         {p && <><Summary p={p} />{!!p.lines?.length && <ListPreview service={key} lines={p.lines} />}<div className="grid gap-4 sm:grid-cols-2"><Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           {kind === "CLIENT" ? <Field label="Who gets these prices"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["MASTER", "INDIVIDUAL", "SHARED", "GROUP"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field> : null}
           {one && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><One label={kind === "VENDOR" ? "Vendor" : "Client"} options={(companies ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.code }))} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
-          <Field label="Currency"><One label="Currency" clearable={false} options={opts(CURRENCIES)} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div></>}
+          <Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div></>}
       </div>
     </Modal>
   );

@@ -9,10 +9,10 @@ import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
-import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, opts, toLocal } from "../ops/bits";
+import { FileList, FileMeta, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, toLocal } from "../ops/bits";
 import { DupList, type Dup } from "../ops/RfqForm";
-import { MasterMany, MasterOne } from "../MasterPick";
-import { CURRENCIES, ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
+import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
+import { ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
 import { specNumber, totalAt, useCardPrices, type OwnPrices, type Spec } from "./SpecTable";
 import { BidDrafts, DraftState, useBidDraft } from "./Drafts";
 import { StepBar, Steps } from "./Steps";
@@ -157,7 +157,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             <Field label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>
             <Field label="Study type"><Select value={f.category} onChange={(e) => { setF((o) => ({ ...o, category: e.target.value })); setOwn({}); groups.study(e.target.value); }}>{Object.entries(BID_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
             {f.category !== "mixed" && groups.groups.length === 1 && <Field label="Service / methodology"><ServicePick part={groups.groups[0].part} value={groups.groups[0].service} onChange={(v) => { setOwn({}); groups.change(groups.groups[0], { service: v }); }} /></Field>}
-            <Field label="Currency"><One label="Currency" clearable={false} options={opts([...new Set([...CURRENCIES, f.currency])])} value={f.currency} onChange={put("currency")} /></Field>
+            <Field label="Currency"><CurrencyOne value={f.currency} onChange={put("currency")} /></Field>
             <Field label="Received"><Input type="datetime-local" disabled={!!from} min={dayStart()} value={f.receivedAt} onChange={set("receivedAt")} /></Field>
             <Field label="Submission deadline" error={isPastDay(f.dueAt) ? "Choose today or a later day" : undefined}><Input type="datetime-local" min={dayStart()} value={f.dueAt} onChange={set("dueAt")} /></Field>
             {canUse(me, "tat", "edit") && !from && <TatChoice value={f.tat} onChange={put("tat")} />}

@@ -59,7 +59,7 @@ function ConnectDialog({ p, open, onClose, onDone }: { p: PageProps; open: boole
   return (
     <Modal open={open} onClose={onClose} title="Connect a form" footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button disabled={f.name.trim().length < 2} loading={busy === "create"} onClick={go}>Connect</Button></>}>
       <div className="space-y-4">
-        <Field label="Name"><Input value={f.name} placeholder={p.side === "clients" ? "Website client form" : "Website vendor form"} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field required label="Name"><Input value={f.name} placeholder={p.side === "clients" ? "Website client form" : "Website vendor form"} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Form type" hint={f.provider === "FR_PORTAL" ? "Signature, fields and references are set up already." : "Any form or website that can send JSON or a form post."}><Select value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })}><option value="FR_PORTAL">Frequent Research onboarding portal</option><option value="GENERIC">Any other form</option></Select></Field>
         <Field label="Address of the form (optional)"><Input type="url" placeholder="https://" value={f.formUrl} onChange={(e) => setF({ ...f, formUrl: e.target.value })} /></Field>
         {f.provider === "GENERIC" && <><Field label="How the form proves itself"><Select value={f.authMode} onChange={(e) => setF({ ...f, authMode: e.target.value })}>{Object.entries(HUB_AUTH_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
