@@ -1,11 +1,12 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { autoGrain, BI_STATES, bucketLabel, bucketOfDay, buckets, dayBefore, grainOf, isBucket, isMoneyMetric, PERF_METRICS, Performance, percent, perfPeriod, round, STUDY_TYPES, TARGET_STATES, type BiBlock, type BiChart, type BiColumn, type BiGroup, type BiKpi, type BiPage, type BiState, type BiTable, type BiUnit, type Deal, type DaySpan, type Drill, type Grain, type MoneyKind, type PerfEvent, type PerfMetric } from "@sampbidx/core";
+import { autoGrain, BI_STATES, bucketLabel, bucketOfDay, buckets, dayBefore, grainOf, isBucket, isMoneyMetric, localDay, PERF_METRICS, Performance, percent, perfPeriod, round, SENT_KINDS, STUDY_TYPES, TARGET_STATES, type BiBlock, type BiChart, type BiColumn, type BiGroup, type BiKpi, type BiPage, type BiState, type BiTable, type BiUnit, type Deal, type DaySpan, type Drill, type Grain, type MoneyKind, type PerfEvent, type PerfMetric } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { can, type AuthUser } from "../common/context";
 import { rfqWhere, bidWhere } from "../common/scope";
 import { HubFacts, type Hub } from "./hub.facts";
 import { MoneyService } from "./money.service";
 import { RankingService } from "./ranking.service";
+import { SendersPage } from "./senders.page";
 
 type Who = string | string[] | null; type Cell = string | number | null; type EventMetric = Parameters<Performance["events"]>[0];
 const col = (key: string, label: string, unit: BiUnit = "count"): BiColumn => ({ key, label, unit }); const V = { blue: "var(--v1)", teal: "var(--v3)", violet: "var(--v7)", green: "var(--v6)", win: "var(--win)", loss: "var(--loss)", own: "var(--d1)", own2: "var(--d2)" };
@@ -15,13 +16,14 @@ const DOWN: PerfMetric[] = ["lost", "lost_value"]; const NOT_EVENTS: PerfMetric[
 const KINDS = { CONFIRMED: "Confirmed", INVOICED: "Invoiced", COLLECTED: "Collected" } as const;
 export const REPORTS = {
   individual: { name: "Individual Performance", text: "All figures, trends, clients and bids of one person", money: false, one: true }, monthly: { name: "Monthly Performance", text: "Every person, month by month", money: false }, quarterly: { name: "Quarterly and Annual Performance", text: "Every person by quarter and financial year", money: false }, clients: { name: "Client-wise Business", text: "Requests, results and money per client", money: true }, owners: { name: "Owner-wise Business", text: "Requests, results and money per Relationship Owner", money: true }, bids: { name: "RFQ and Bid List", text: "Every request with its owner, status and value", money: false }, outcomes: { name: "Won and Lost Projects", text: "Results with values and conversion", money: false }, revenue: { name: "Revenue", text: "Awarded, invoiced and collected money, with every entry", money: true }, commissions: { name: "Commission", text: "Calculated, approved, paid and open commission", money: true }, incentives: { name: "Incentives", text: "Rewards by person and program", money: true }, targets: { name: "Target vs Achievement", text: "Every target with its result", money: false }, portfolio: { name: "Complete Employee Portfolio", text: "Everything about one person in one file", money: true, one: true },
+  sampforce: { name: "SampForce Activity", text: "Requests, clients and other work sent from SampForce, and what became of it", money: false },
   leaderboard: { name: "Leaderboard", text: "Ranks, scores and figures of the chosen period", money: false }, rank_history: { name: "Rank History", text: "Ranks of one person, month by month", money: false, one: true }, recognition: { name: "Badges and Champions", text: "Champions, badges and recognition", money: false },
 } as const;
 export type ReportKey = keyof typeof REPORTS;
 
 @Injectable()
 export class HubPages {
-  constructor(private prisma: PrismaService, private facts: HubFacts, private money: MoneyService, private ranks: RankingService) {}
+  constructor(private prisma: PrismaService, private facts: HubFacts, private money: MoneyService, private ranks: RankingService, private sent: SendersPage) {}
 
   /** Everybody the reader may see, one person, or the chosen people. Null: the business itself, also what has no owner. */
   private who(h: Hub, one?: string): Who { if (one) return one; if (h.f.ownerId?.length) return h.f.ownerId.filter((id) => h.maySee(id)); return h.see.people ? null : h.me ? h.me.id : []; }
@@ -126,6 +128,11 @@ export class HubPages {
       case "commissions": page = wrap([g("Commission", await comm(ids))]); break;
       case "incentives": page = wrap([g("Incentives", [await inc(ids)])]); break;
       case "targets": page = wrap([g("Targets and results", [await goals(h.f.ownerId?.length || !h.see.people ? ids : null)])]); break;
+      case "sampforce": {
+        const t = await this.sent.table(h, ids), s = h.see.money, C = (k: string, l: string, r: string) => col(k, l, r as BiUnit), day = (d: Date) => localDay(d, h.tz);
+        page = wrap([g("Sent from SampForce", [this.table("people", "By person", "Requests of the chosen dates and how far they are today. Money is the share of the person who sent the request.", [C("n", "Person", "text"), C("r", "Requests sent", "count"), C("c", "Clients shared", "count"), C("o", "Other activity", "count"), C("b", "Became bids", "count"), C("u", "Submitted", "count"), C("w", "Won", "count"), C("l", "Lost", "count"), C("v", "Conversion", "percent"), C("d", "Days to submission", "amount"), ...(s ? [C("a", "Awarded", "money"), C("m", "Collected", "money")] : [])], t.people.map((p) => ({ key: p.id, cells: [p.name, p.requests, p.clients, p.details, p.bids, p.submitted, p.won, p.lost, p.conversion, p.days, ...(s ? [p.awarded, p.collected] : [])] as Cell[] }))),
+          this.table("entries", "Everything sent", "One line for each thing, newest first.", [C("d", "Date", "text"), C("n", "Person", "text"), C("k", "Kind", "text"), C("t", "Title", "text"), C("b", "Bid", "text"), C("s", "Status", "text"), C("h", "Entered by", "text")], t.items.map((r) => ({ key: r.id, cells: [day(r.at), h.owner.get(r.ownerId)?.name ?? "", SENT_KINDS[r.kind]?.one ?? r.kind, r.title, r.deal?.ref ?? null, r.kind === "REQUEST" && r.deal ? BI_STATES[r.deal.state] : null, r.helper] })))])]); break;
+      }
       case "rank_history": page = wrap([g("Rank history", [await history(one!)])]); break;
       case "recognition": page = wrap([g("Recognition", [await recognition(h.see.people && !h.f.ownerId?.length ? null : ids)])]); break;
       case "leaderboard": { const boards = []; for (const b of ["overall", "revenue", "development"]) boards.push(await this.ranks.leaderboard(u, { ...query, board: b })); page = wrap(boards.map((b) => g(`${b.boardName}${b.final ? " (final)" : ""}`, [this.table(b.board, b.boardName, b.board === "revenue" ? `Sorted by ${PERF_METRICS[b.metric!].label.toLowerCase()}.` : "Weighted score from 0 to 100.", [col("r", "Rank"), col("n", "Person", "text"), col("b", "Before"), col("m", "Movement", "text"), ...(b.board === "revenue" ? [] : [col("s", "Score", "amount")]), ...(h.see.money ? [col("g", "Business generated", "money"), col("a", "Awarded", "money"), col("c", "Confirmed", "money"), col("o", "Collected", "money")] : []), col("w", "New clients"), col("q", "RFQs"), col("x", "Won"), col("v", "Conversion", "percent"), col("h", "Contribution", "percent"), col("t", "Target achievement", "percent")], b.items.map((r) => ({ key: r.ownerId, cells: [r.rank, r.name, r.before, r.movement?.text ?? null, ...(b.board === "revenue" ? [] : [r.score ?? r.value]), ...(h.see.money ? [r.generated, r.awarded, r.confirmed, r.collected] : []), r.newClients, r.rfqs, r.won, r.conversion, r.contribution, r.target] })))]))); break; }

@@ -13,6 +13,7 @@ import { bidWhere } from "../common/scope";
 import { ChatDirectoryService } from "./chat-directory.service";
 import { ProjectSyncService } from "../dashboards/project-sync.service";
 import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
+import { SendersService } from "../performance/senders.service";
 import { isPrepared } from "../sampconnect/sampconnect.service";
 
 const BY_PLATFORM = "The Console prepares this connection, so there is nothing to set up or change here.";
@@ -344,7 +345,7 @@ export class ProjectsController {
  */
 @Controller("hooks")
 export class WebhooksController {
-  constructor(private prisma: PrismaService, private svc: IntegrationsService, private audit: AuditService, private projects: ProjectSyncService) {}
+  constructor(private prisma: PrismaService, private svc: IntegrationsService, private audit: AuditService, private projects: ProjectSyncService, private senders: SendersService) {}
 
   @ServerToServer()
   @HttpCode(200)
@@ -382,7 +383,7 @@ export class WebhooksController {
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event || "unknown"}`, status: "SKIPPED", externalId: eventId, message: "Event type not handled" });
       return { ignored: true };
     }
-    if (((c.mapping as { eventsOff?: string[] }).eventsOff ?? []).includes(event) || (p.key === "sampforce" && !event.startsWith("rfq.") && !this.svc.rulesOf(c).clients)) {
+    if (((c.mapping as { eventsOff?: string[] }).eventsOff ?? []).includes(event) || (p.key === "sampforce" && !/^(rfq|activity)\./.test(event) && !this.svc.rulesOf(c).clients)) {
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "SKIPPED", externalId: eventId, message: "This kind of message is switched off in SampBidx" });
       return { ok: true, ignored: true };
     }
@@ -394,7 +395,7 @@ export class WebhooksController {
       }
       let result: unknown = null;
       if (p.key === "sampforce") {
-        result = event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, c) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), c);
+        result = event.startsWith("activity.") ? await this.senders.activity(tenant.id, d) : event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, c) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), c);
       } else if (p.key === "samptrek") {
         result = await this.projects.event(tenant.id, event, d);
       }

@@ -110,6 +110,7 @@ export class Removal {
     // The request as SampForce or another application sent it, with the files copied from it
     const incoming = { tenantId, rfqId: { in: rfqIds } };
     for (const r of await tx.incomingRfq.findMany({ where: incoming, select: { files: true } })) for (const f of r.files as { attachmentId?: string }[]) this.file(f.attachmentId);
+    await tx.senderActivity.deleteMany({ where: { tenantId, OR: [{ rfqId: { in: rfqIds } }, { incomingId: { in: (await tx.incomingRfq.findMany({ where: incoming, select: { id: true } })).map((r) => r.id) } }] } });
     await tx.incomingRfq.deleteMany({ where: incoming });
     // Countries, status history and approvals follow the bid by themselves.
     await tx.bid.deleteMany({ where: { id: { in: bidIds }, tenantId } });
@@ -198,6 +199,7 @@ export class Removal {
     this.took("versions of commercial terms", await tx.companyTerms.deleteMany({ where: theirs }));
     await tx.partnerAlert.deleteMany({ where: theirs });
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "CLIENT", entityId: { in: ids } } });
+    await tx.senderActivity.deleteMany({ where: { tenantId, companyId: { in: ids } } });
     const people = await tx.contact.findMany({ where: theirs, select: { id: true } }); await tx.customValue.deleteMany({ where: { tenantId, recordId: { in: people.map((p) => p.id) } } });
     this.took("contacts", people.length);
     // The form can be added again as a new client or vendor.

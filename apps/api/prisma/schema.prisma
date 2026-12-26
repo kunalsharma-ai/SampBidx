@@ -3929,6 +3929,62 @@ model RelationshipOwner {
   @@unique([tenantId, userId])
 }
 
+/// A person of SampForce who sent something. Linked with the directory by hand, never by name alone.
+model SalesSender {
+  id           String           @id @default(uuid())
+  tenantId     String
+  source       String           @default("SAMPFORCE")
+  /// id:…, mail:… or name:…, the strongest sign SampForce sent so far
+  key          String
+  externalId   String?
+  email        String?
+  name         String
+  /// RelationshipOwner this account belongs to
+  ownerId      String?
+  /// Somebody who is no Relationship Owner, for example an assistant
+  ignored      Boolean          @default(false)
+  linkedById   String?
+  linkedByName String?
+  linkedAt     DateTime?
+  firstSeen    DateTime         @default(now())
+  lastSeen     DateTime         @default(now())
+  activities   SenderActivity[]
+
+  @@unique([tenantId, source, key])
+  @@index([tenantId, ownerId])
+}
+
+/// One thing a salesperson sent from SampForce. It counts work and never decides about credit by itself.
+model SenderActivity {
+  id          String      @id @default(uuid())
+  tenantId    String
+  source      String      @default("SAMPFORCE")
+  /// REQUEST, CLIENT, NOTE, CALL, MEETING, EMAIL, FOLLOW_UP, DOCUMENT or OTHER
+  kind        String
+  externalId  String
+  senderId    String
+  sender      SalesSender @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  /// SampForce names somebody else since. The credit stays until a person decides.
+  nowSenderId String?
+  moveSeen    Boolean     @default(false)
+  at          DateTime
+  title       String
+  text        String?
+  /// Who pressed the button, when it was not the salesperson
+  helper      String?
+  rfqId       String?
+  incomingId  String?
+  companyId   String?
+  createdAt   DateTime    @default(now())
+
+  @@unique([tenantId, source, kind, externalId])
+  @@index([tenantId, at])
+  @@index([senderId])
+  @@index([rfqId])
+  @@index([incomingId])
+  @@index([companyId])
+}
+
 /// Who had the credit from when on. Rows are only added, never changed.
 model OwnershipChange {
   id         String    @id @default(uuid())

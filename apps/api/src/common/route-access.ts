@@ -141,6 +141,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /org/access/templates": "users.configure", "PUT /org/access/templates/:id": "users.configure", "DELETE /org/access/templates/:id": "users.configure",
   // ---------------------------------------------------------------- Revenue & Performance Hub
   "GET /performance/owners": "rfqs.view", "POST /performance/owners": "rp_owners.create", "PATCH /performance/owners/:id": "rp_owners.edit", "PUT /performance/owners/:id/photo": "rp_owners.edit", "POST /performance/owners/:id/status": "rp_owners.manage",
+  "PUT /performance/sampforce/accounts/:id": "rp_owners.edit", "GET /performance/sampforce/accounts/:id/waiting": "rp_ownership.manage", "POST /performance/sampforce/accounts/:id/assign": "rp_ownership.manage", "POST /performance/sampforce/moves/:id/keep": "rp_ownership.manage",
   "POST /performance/ownership": "rp_ownership.manage", "POST /performance/revenue": "rp_revenue.create", "POST /performance/revenue/:id/void": "rp_revenue.delete",
   "GET /performance/records/export": "rp_export.export rp_export_money.export", "GET /performance/reports/:key/export": "rp_export.export rp_export_money.export",
   "POST /performance/commissions/rules": "rp_commissions.configure", "POST /performance/commissions/rules/:id/end": "rp_commissions.configure", "POST /performance/commissions/prepare": "rp_commissions.manage", "POST /performance/commissions/:id/pay": "rp_commissions.manage", "POST /performance/commissions/:id/decide": "rp_commissions.approve",

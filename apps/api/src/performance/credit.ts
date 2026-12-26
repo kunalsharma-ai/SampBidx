@@ -42,7 +42,7 @@ export async function openCredit(tx: Tx, rfqId: string, byId: string | null) {
   if (!(await tx.ownershipChange.findFirst({ where: { tenantId: r.tenantId, entityType: "DEAL", entityId: rfqId }, select: { id: true } }))) await tx.ownershipChange.create({ data: { tenantId: r.tenantId, entityType: "DEAL", entityId: rfqId, shares, kind: "FIRST", byId, byName: by } });
   if (r.clientId && !r.client?.relationshipOwnerId) await firstClientOwner(tx, r.tenantId, r.clientId, owner, { id: byId, name: by });
 }
-async function firstClientOwner(tx: Tx, tenantId: string, clientId: string, owner: string, by: By) {
+export async function firstClientOwner(tx: Tx, tenantId: string, clientId: string, owner: string, by: By) {
   const done = await tx.company.updateMany({ where: { id: clientId, tenantId, relationshipOwnerId: null }, data: { relationshipOwnerId: owner } });
   if (done.count) await tx.ownershipChange.create({ data: { tenantId, entityType: "CLIENT", entityId: clientId, shares: [{ ownerId: owner, share: 100 }], kind: "FIRST", byId: by.id, byName: by.name } });
   if (done.count) await clientEvent(tx, tenantId, clientId, null, owner, by, null);

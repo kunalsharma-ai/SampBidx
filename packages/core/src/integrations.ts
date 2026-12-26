@@ -37,6 +37,7 @@ export const PROVIDERS: ProviderDef[] = [
     webhookEvents: [
       { event: "rfq.created", label: "New request" }, { event: "rfq.updated", label: "Request changed" },
       { event: "client.upserted", label: "Client created or changed" }, { event: "company_profile.upserted", label: "Company profile created or changed" },
+      { event: "activity.upserted", label: "Work of a salesperson: call, meeting, note, follow-up or document" },
       { event: "sampforce.ping", label: "Test message from SampForce (answered, nothing stored)" },
     ],
     options: [

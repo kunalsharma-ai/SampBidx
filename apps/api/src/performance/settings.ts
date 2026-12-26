@@ -6,6 +6,7 @@ import { z } from "../common/zod";
 export const NEWS = {
   attributed: { label: "New business attributed", to: ["OWNER"] }, handover: { label: "Business handed over", to: ["OWNER"] }, collection: { label: "Money collected", to: ["OWNER"] },
   target_achieved: { label: "Target achieved", to: ["OWNER", "SUPER"] }, target_near: { label: "Target close to its end", to: ["OWNER"] }, commission: { label: "Commission waiting, approved or paid", to: ["OWNER", "SUPER"] }, incentive: { label: "Incentive waiting, approved or paid", to: ["OWNER", "SUPER"] },
+  sender: { label: "Unknown sender from SampForce", to: ["SUPER"] },
   rank: { label: "Rank reached (Number 1, Top 3, 5, 10, moved up)", to: ["OWNER"] }, badge: { label: "Badge or recognition received", to: ["OWNER"] }, champion: { label: "Champions announced", to: ["OWNER", "SUPER"] }, finalised: { label: "Ranking period finalised", to: ["OWNER", "SUPER"] },
 } as const;
 export type NewsKind = keyof typeof NEWS;

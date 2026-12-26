@@ -10,10 +10,23 @@ The person who brought the client or the project. Not the creator, the Bid Manag
 
 - Chosen from the **Relationship Owner Directory** in every form, import and e-mail intake. No free text, no two spellings of one name. A new name is in every form at once.
 - Required for new bids as soon as the directory has an active person. Without a choice, the owner of the client is used. A client without an owner gets the owner of its first bid.
-- Requests that arrive from outside (SampForce, client portal) without an owner are listed under *Business ownership > Bids without an owner*, where many can be assigned together. Older bids are listed there too. Nothing is guessed.
+- A request from SampForce belongs to the salesperson who sent it, once that SampForce account is linked (see *SampForce activity*).
+- Other requests from outside without an owner are listed under *Business ownership > Bids without an owner*, where many can be assigned together. Older bids are listed there too. Nothing is guessed.
 - Changing an owner needs the right *Business Ownership*. **Correct a mistake** changes the past as well. **Hand over from a day** leaves earlier business with the previous owner. Both ask for a reason and stay in the history.
 - Credit can be shared. Shares never exceed 100%.
 - A person in the directory needs no account. To see their own figures, link one.
+
+## SampForce activity
+
+Relationship Owners are salespeople and work in SampForce. What they send from there is written down (`SalesSender`, `SenderActivity`) and shown under *SampForce activity*, on *My business performance* and in each profile: requests, clients, calls, meetings, notes, follow-ups, e-mails and documents, with the way from the request to the money.
+
+- **Linking.** A person with the right for the directory links each SampForce account once, under *Accounts*. An account is recognised by its number, then by its e-mail address. The directory person with the same address is proposed, never linked by itself. Nobody is matched by name.
+- **Credit.** A new bid of a linked account belongs to that person, and so does a client that is new in SampBidx. While the account is unknown the bid waits without an owner, even if the client has one. After linking, SampBidx lists what waits, and a person chooses what to give. An account that is set aside (an assistant, for example) follows the owner of the client.
+- **Changes in SampForce** never move credit. They are listed under *Changed in SampForce* until somebody decides.
+- **No points.** Activity counts work. It does not change ranks, commissions or incentives.
+- **Figures.** Requests are chosen by the day they were sent, and their state is that of today. Money is only the share of the person who sent the request.
+- **Earlier records.** Requests and clients that came before are written down shortly after the server starts, as far as SampForce sent a name with them. Their credit is not touched.
+- **Still needed from SampForce:** the number of the user, the salesperson on clients, `sent_at`, `sent_by` and the message `activity.upserted` (specification, items 7 to 10). Until then requests are recognised by e-mail address, and clients and other activity stay empty. Tested against a simulated SampForce only.
 
 ## Money
 
@@ -64,4 +77,4 @@ Rights are in *Roles & Permissions*, group *Revenue & Performance Hub*. The API 
 
 ## Background work
 
-Every two hours: payments from SampTrek, targets that were reached or end soon, and rewards of finished periods.
+Every two hours: earlier SampForce requests that are not written down yet, payments from SampTrek, targets that were reached or end soon, and rewards of finished periods.
