@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Bookmark, Columns3, Download, FileSpreadsheet, Inbox, Lock, Plus, Trash2, UserCheck } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { del, post } from "@/lib/api";
 import { cx, fmtDate, fmtMoney } from "@/lib/format";
 import { Countdown, FilterPanel, One, Page, Pager, PeriodPicker, PRIORITY_OPTIONS, PriorityBadge, StageBadge, countryNames, fromLocal, useAct, useLookups, useQuery } from "./bits";
@@ -28,7 +28,7 @@ export function RfqTable({ base, title, subtitle, incoming }: { base: string; ti
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { try { const c = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (Array.isArray(c)) setCols(c); } catch { /* default columns */ } }, []);
   const saveCols = (c: string[]) => { setCols(c); try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* private mode */ } };
-  const exec = me?.level === "member"; const bulk = canUse(me, "bulk_operations", "edit"); const assign = canUse(me, "rfq_assignment", "edit"); const edit = canUse(me, "rfqs", "edit");
+  const exec = me?.level === "member"; const bulk = canUse(me, "bulk_operations", "edit"); const assign = canDo(me, "rfq_assignment", "manage"); const edit = canDo(me, "rfqs", "edit");
   const shown = COLS.filter((c) => cols.includes(c.key));
   const sort = (k: string) => set({ sort: k, dir: q.sort === k && q.dir !== "asc" ? "asc" : "desc" });
   const all = !!d?.items.length && d.items.every((r) => pick.includes(r.id));
@@ -42,8 +42,8 @@ export function RfqTable({ base, title, subtitle, incoming }: { base: string; ti
       <PageHeader title={title} subtitle={subtitle} actions={<>
         {bulk && edit && <Button variant="outline" icon={<FileSpreadsheet className="size-4" />} onClick={() => setDlg("import")}>Import</Button>}
         {canUse(me, "bulk_operations") && <ExportButton search={search} total={d?.total ?? 0} ids={pick} />}
-        {canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>}</>} />
-      {!incoming && canUse(me, "bids", "edit") && <BidDrafts base={base} />}
+        {canDo(me, "bids", "create") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>}</>} />
+      {!incoming && canDo(me, "bids", "create") && <BidDrafts base={base} />}
       {incoming && !(me?.level === "member") && <div className="mb-3 flex w-fit rounded-xl bg-(--surface-2) p-1 text-sm font-semibold">{INCOMING.map(([l, f]) => { const on = (q.assigned ?? "") === (f.assigned ?? ""); return <button key={l} type="button" aria-pressed={on} onClick={() => set({ assigned: f.assigned })} className={cx("rounded-lg px-3.5 py-1.5", on ? "bg-(--surface-solid) shadow-sm" : "muted")}>{l}</button>; })}</div>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox key={q.q ? "s" : "e"} value={q.q ?? ""} onChange={(v) => set({ q: v })} placeholder="Search bid, client, e-mail, country, person or vendor" /><PeriodPicker q={q} set={set} />
@@ -53,7 +53,7 @@ export function RfqTable({ base, title, subtitle, incoming }: { base: string; ti
       </div>
       {bulk && pick.length > 0 && <div className="card sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 bg-(--surface-solid)! px-4 py-2.5 text-sm"><b>{pick.length} selected</b>{assign && <Button size="sm" icon={<UserCheck className="size-3.5" />} onClick={() => setDlg("assign")}>Assign</Button>}{edit && <><Button size="sm" variant="soft" onClick={() => setDlg("stage")}>Change status</Button>{!exec && <Button size="sm" variant="soft" onClick={() => setDlg("priority")}>Change priority</Button>}</>}<Button size="sm" variant="ghost" onClick={() => setPick([])}>Clear selection</Button></div>}
       {error && !d ? <Failed e={error} /> : !d ? <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14" />)}</div> : !d.items.length ? (
-        <div className="card"><Empty icon={<Inbox className="size-7" />} title={asked ? "No bids match" : incoming ? "No requests are waiting" : "No bids yet"} text={asked ? "Change or clear the filters to see more." : "Paste a client's e-mail, import a spreadsheet or fill in the form."} action={asked ? <Button variant="soft" onClick={() => replace({})}>Clear all filters</Button> : canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button>New bid</Button></Link>} /></div>
+        <div className="card"><Empty icon={<Inbox className="size-7" />} title={asked ? "No bids match" : incoming ? "No requests are waiting" : "No bids yet"} text={asked ? "Change or clear the filters to see more." : "Paste a client's e-mail, import a spreadsheet or fill in the form."} action={asked ? <Button variant="soft" onClick={() => replace({})}>Clear all filters</Button> : canDo(me, "bids", "create") && <Link href={`${base}/bids/new`}><Button>New bid</Button></Link>} /></div>
       ) : (
         <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="tbl text-sm">
           <thead><tr>{bulk && <th className="w-8"><input type="checkbox" aria-label="Select all on this page" checked={all} onChange={() => setPick(all ? pick.filter((x) => !d.items.some((r) => r.id === x)) : [...new Set([...pick, ...d.items.map((r) => r.id)])])} /></th>}<Th label="Bid" k="title" q={q} sort={sort} />{shown.map((c) => c.sort ? <Th key={c.key} label={c.label} k={c.key} q={q} sort={sort} /> : <th key={c.key}>{c.label}</th>)}{exec && <th />}</tr></thead>

@@ -274,7 +274,7 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** What everyone with a role starts with. A limited Super Admin cannot raise it above their own access. */
-  async setRoleAccess(u: AuthUser, level: "admin" | "member", access: Grants, builtIn: Grants, reason?: string) {
+  async setRoleAccess(u: AuthUser, level: "admin" | "member", access: Grants, builtIn: Grants, reason?: string, dry = false) {
     const t = await this.org(u); const [features, alloc] = [await this.catalog.featuresOf(t), this.catalog.allocation(t)]; const max = new Map(features.map((f) => [f.key, f.maxLevel]));
     const stored = t.roleAccess as Partial<Record<"admin" | "member", Grants>>;
     const text = (k: string, g?: Grant) => `${g?.visibility === "locked"}|${grantedActions(k, g?.visibility === "hidden" ? undefined : g).join()}`;
@@ -291,11 +291,14 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
       if (over.length) throw new ForbiddenException({ message: "You cannot give more access than you have yourself", problems: over });
     }
     const roleAccess = { ...stored, [level]: next } as unknown as Prisma.JsonObject; const rows = await this.effect(t, { roleAccess }); const batchId = randomUUID();
+    const people = rows.map(({ x, changes }) => ({ id: x.id, name: x.name, role: x.role, changes }));
+    if (dry) return { people };
     await this.prisma.tenant.update({ where: { id: t.id }, data: { roleAccess } });
     const keys = [...new Set([...Object.keys(was), ...Object.keys(will)])].filter((k) => text(k, was[k]) !== text(k, will[k]));
     if (keys.length) await this.prisma.accessChange.create({ data: { tenantId: t.id, subject: LEVEL_LABEL[level], kind: "ROLE_ACCESS", before: ownEntries(was, keys) as object, after: ownEntries(will, keys) as object, features: keys, reason: reason || null, ...this.by(u), batchId } });
     await this.audit.log(u, "role.access_changed", { entityType: "role", entityId: level, before: stored[level] ?? {}, after: next });
     await this.cascade(u, t, rows, reason || null, batchId);
+    return { people };
   }
 
   /** How far the Console lets each feature go in one organisation. */
@@ -321,12 +324,12 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Whose access a person's access comes from. */
-  async setManager(u: AuthUser, id: string, managerId: string | null, reason?: string) {
+  async setManager(u: AuthUser, id: string, managerId: string | null, reason?: string, dry = false) {
     this.need(u, "manage");
     const x = await this.people.manageable(u, id); const t = await this.org(u); const all = await this.everyone(t.id); const byId = new Map(all.map((p) => [p.id, p]));
     if (id === t.primaryAdminId) throw new BadRequestException("The primary Super Admin stands at the top");
     if (managerId === t.primaryAdminId) managerId = null;
-    if (managerId === x.managedById) return;
+    if (managerId === x.managedById) return { changes: [], below: [] };
     const boss = managerId ? byId.get(managerId) : null;
     if (managerId) {
       if (!boss || boss.status !== "ACTIVE") throw new BadRequestException("Choose an active administrator");
@@ -334,14 +337,18 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
       for (let up: string | null | undefined = managerId, i = 0; up && i < 50; up = byId.get(up)?.managedById, i++) if (up === id) throw new BadRequestException("This would put a person below themselves");
       if (!isOwner(u) && managerId !== u.id) { const scope = await this.prisma.user.findFirst({ where: { AND: [{ id: managerId }, await this.people.visible(u)] } }); if (!scope) throw new ForbiddenException("You can only choose people you look after"); }
     } else if (!isOwner(u) && u.level !== "super") throw new ForbiddenException("Only Super Admins can place people directly under the organisation");
-    const before = (await this.catalog.accessMap(t, all)).get(id)!; const moved = { ...x, managedById: managerId };
-    const after = (await this.catalog.accessMap(t, all.map((p) => (p.id === id ? moved : p)))).get(id)!;
+    const [was, will] = [await this.catalog.accessMap(t, all), await this.catalog.accessMap(t, all.map((p) => (p.id === id ? { ...p, managedById: managerId } : p)))];
+    const [before, after] = [was.get(id)!, will.get(id)!];
     if (!isOwner(u) && Object.keys(after).some((k) => givesMore(k, after[k], before[k]) && givesMore(k, after[k], u.access[k]))) throw new ForbiddenException("This would give the person more access than you have yourself");
     const lib = await this.library(t); const d = differences(before, after, lib.names); const name = (v: string | null) => (v ? byId.get(v)?.name ?? null : null);
+    const below = all.filter((p) => p.id !== id && p.status !== "ARCHIVED").map((p) => ({ id: p.id, name: p.name, role: p.role, changes: differences(was.get(p.id)!, will.get(p.id)!, lib.names) })).filter((r) => r.changes.length);
+    if (dry) return { changes: d, below };
     await this.prisma.user.update({ where: { id }, data: { managedById: managerId } });
     await this.note(u, x, "MANAGER", { manager: name(x.managedById), access: Object.fromEntries(d.map((c) => [c.feature, c.from])) }, { manager: name(managerId), access: Object.fromEntries(d.map((c) => [c.feature, c.to])) }, reason, d.map((c) => c.feature));
+    for (const b of below) await this.note(u, b, "CASCADE", Object.fromEntries(b.changes.map((c) => [c.feature, c.from])), Object.fromEntries(b.changes.map((c) => [c.feature, c.to])), reason, b.changes.map((c) => c.feature));
     await this.audit.log(u, "user.manager_changed", { entityType: "user", entityId: id, before: { managedById: x.managedById }, after: { managedById: managerId }, details: { reason } });
     await this.people.refreshOrganisation(t.id);
+    return { changes: d, below };
   }
 
   /** Puts back what a change took away (or takes away what it gave), as far as the person doing it may. */

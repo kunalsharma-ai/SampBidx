@@ -325,3 +325,8 @@ button.bi-tile:hover { border-color: var(--glow); }
 .way-go { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 700; color: color-mix(in oklab, var(--pick) 72%, var(--text)); }
 .way-go:hover { text-decoration: underline; }
 .way-go:disabled { opacity: 0.6; }
+
+/* A soft pulse on the status of people who are active (User & Access Management) */
+.access-live { animation: access-live 2.6s ease-out infinite; }
+@keyframes access-live { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ok) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .access-live { animation: none; } }

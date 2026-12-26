@@ -189,6 +189,41 @@ export class AccessViews {
     return { id: created.id, username: created.email, loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${t.slug}`, invitation: await this.activation.invite(created.id, u) };
   }
 
+  /** Name, contact details and team. Role, status and access have their own actions. */
+  async update(u: AuthUser, id: string, body: unknown) {
+    const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), workspaceId: z.string().uuid().nullable().optional(), ...profile }).strict(), body);
+    this.access.need(u, "edit");
+    const target = await this.people.manageable(u, id, b.workspaceId !== undefined);
+    if (b.workspaceId && target.role === "SUPER_ADMIN") throw new BadRequestException("Super Admins cover the whole organisation, so they have no team");
+    if (b.workspaceId !== undefined) b.workspaceId = await this.people.checkTeam(u, target.role ?? "MEMBER", b.workspaceId);
+    await this.prisma.user.update({ where: { id }, data: b });
+    const keys = Object.keys(b) as (keyof typeof b)[];
+    await this.audit.log(u, "user.updated", { entityType: "user", entityId: id, before: Object.fromEntries(keys.map((k) => [k, target[k]])), after: b });
+    this.people.refresh([id]);
+    return { ok: true };
+  }
+  /** The old password stops working and the person gets a link by e-mail to choose a new one. */
+  async resetPassword(u: AuthUser, id: string) {
+    this.access.need(u, "edit");
+    const target = await this.people.manageable(u, id);
+    const link = await this.activation.resetPassword(id, u);
+    await this.audit.log(u, "user.password_reset", { entityType: "user", entityId: id });
+    await this.access.note(u, target, "PASSWORD", {}, { passwordReset: true });
+    return { username: target.email, link };
+  }
+  async unlock(u: AuthUser, id: string) {
+    this.access.need(u, "edit");
+    await this.people.manageable(u, id);
+    await this.prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
+    await this.audit.log(u, "user.unlocked", { entityType: "user", entityId: id });
+    return { ok: true };
+  }
+  async resend(u: AuthUser, id: string) {
+    this.access.need(u, "create");
+    await this.people.manageable(u, id);
+    return this.activation.resend(id, u);
+  }
+
   // ---------------------------------------------------------------- overview
   async overview(u: AuthUser) {
     const p = await this.picture(u); const seen = new Set((await this.prisma.user.findMany({ where: await this.people.visible(u), select: { id: true } })).map((x) => x.id));

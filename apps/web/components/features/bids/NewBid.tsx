@@ -6,7 +6,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload } from "lucide-react";
 import { BID_CATEGORIES, countryByCode, formatPeople, formatQuantity, isPassed, knownFormat, qualitativeInText, specParts } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
 import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, opts, toLocal } from "../ops/bits";
@@ -170,7 +170,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             <Field label="Client's budget" hint="Only for your team, never in the PDF."><Input inputMode="decimal" value={f.budget} onChange={(e) => put("budget")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Target completes per group" className="sm:col-span-2 xl:col-span-3"><Input value={f.targetCompletes} onChange={set("targetCompletes")} /></Field>
             <Field label="Project description" className="sm:col-span-2" hint={paste && f.description && paste.replace(/\s+/g, " ").includes(f.description.replace(/\s+/g, " ").trim()) ? "This is the client's own text, so it is not printed. Write your own words to have it in the PDF." : "Printed in the PDF."}><Textarea value={f.description} onChange={set("description")} /></Field><Field label="Other requirements" className="sm:col-span-2" hint="Printed in the PDF."><Textarea value={f.notes} onChange={set("notes")} /></Field></div></details>
         </Part>
-        {canUse(me, "rfqs", "edit") && !from && <Part title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Part>}
+        {canDo(me, "rfqs", "edit") && !from && <Part title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Part>}
       </div>}
       {step === 2 && <Part title="Target groups and countries" done={parts.length > 0 && parts.every((p) => formatQuantity(p.values, p.part) || isPassed(p.values.feasibility))} hint="The columns fit the service you choose. Use “Apply to…” under a column name to set one value for all or for selected countries.">
           <div className="-mx-5 -mb-5 border-t"><TargetGroups serviceAbove rows={rows} setRows={setRows} category={f.category} state={groups} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>

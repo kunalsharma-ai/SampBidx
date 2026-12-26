@@ -7,7 +7,7 @@ import { ArrowRight, Archive, Building2, CalendarPlus, CheckCircle2, ChevronLeft
 import { CLIENT_SOURCES, clientSourceLabel, countryByCode, type ClientSource } from "@sampbidx/core";
 import { AnimatedNumber, Badge, Button, Empty, Item, PageHeader, Skeleton, Stagger, errorText, useToast } from "@/components/ui";
 import { patch, post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx, timeAgo } from "@/lib/format";
 import { CompanyDetail } from "../Companies";
@@ -48,7 +48,7 @@ export function ClientsHub() {
   // The Onboarding Hub and other pages link to a client with ?open=<id>
   const open = params.get("open"); const show = (id: string | null) => router.replace(id ? `${APP}/clients?open=${id}` : `${APP}/clients`, { scroll: false });
   const changed = () => { void mutate(); void reload(); }; const { busy, sync } = useSampforceSync(changed);
-  const mayEdit = canUse(me, "clients", "edit"), filtered = !!(asked || source || type || industry || country || missing); const count = [type, industry, country, missing].filter(Boolean).length;
+  const mayEdit = (canDo(me, "clients", "edit") || canDo(me, "clients", "create")), filtered = !!(asked || source || type || industry || country || missing); const count = [type, industry, country, missing].filter(Boolean).length;
   const clear = () => { setQ(""); setAsked(""); setSource(""); setType(""); setIndustry(""); setCountry(""); setMissing(false); };
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   if (error && !data) return <Empty title="Clients are not available" text={errorText(error)} />;

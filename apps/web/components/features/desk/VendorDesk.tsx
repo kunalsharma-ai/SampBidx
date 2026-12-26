@@ -5,7 +5,7 @@ import { useState } from "react";
 import { AlarmClock, BadgeCheck, Ban, BarChart3, Briefcase, Crown, FileSpreadsheet, Inbox, LineChart, ListChecks, Mail, MapPin, Pencil, Plus, Power, PowerOff, Scale, Send, ShoppingCart, SlidersHorizontal, Sparkles, Store, Trophy, Truck, UserCheck, UserX } from "lucide-react";
 import { RANKING_LABELS, VENDOR_AVAILABILITY, VENDOR_PRIORITIES, type RankingSettings } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, PageHeader, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 import { COUNTRY_OPTIONS, Pager, PeriodPicker, countryNames, opts, useAct, useQuery, type Page } from "../ops/bits";
@@ -26,8 +26,8 @@ type Summary = { figures: Record<string, number>; rates: null | { response: numb
 
 /** The rights that decide which vendor pages and buttons somebody has. */
 function useRights() {
-  const { data: me } = useMe(); const dash = canUse(me, "vendor_dashboard"), proc = canUse(me, "procurement"), vendors = dash && canUse(me, "vendors"), edit = vendors && canUse(me, "vendors", "edit");
-  return { me, dash, proc, vendors, edit, sends: dash && proc && canUse(me, "procurement", "edit"), bulk: edit && canUse(me, "vendor_import", "edit") };
+  const { data: me } = useMe(); const dash = canUse(me, "vendor_dashboard"), proc = canUse(me, "procurement"), vendors = dash && canUse(me, "vendors"), edit = vendors && canDo(me, "vendors", "edit");
+  return { me, dash, proc, vendors, edit, sends: dash && proc && canDo(me, "procurement", "edit"), bulk: edit && canDo(me, "vendor_import", "import") };
 }
 
 /** The Vendor Dashboard: figures and charts. The work itself is done on the pages of Vendor Management. */

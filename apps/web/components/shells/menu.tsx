@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
-import { canUse } from "@/lib/hooks";
+import type { AccessAction } from "@sampbidx/core";
+import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MenuKey } from "@/lib/i18n-menu";
 import { APP } from "@/lib/routing";
@@ -22,6 +23,8 @@ interface PageDef {
   needs?: string[];
   /** Needs more than looking */
   edit?: boolean;
+  /** Needs this single action, such as "create" */
+  does?: AccessAction;
   superOnly?: boolean;
   /** Other addresses that belong here. "x/*" means only what lies below x. */
   also?: string[];
@@ -44,6 +47,7 @@ export const MENU: SectionDef[] = [
     { key: "menu.activities", icon: ListChecks, pages: [
       { path: "/tasks", label: "menu.tasks", feature: "rfqs" },
       { path: "/activities", label: "menu.recent", feature: "dashboard" },
+      { path: "/access/mine", label: "menu.myAccess" },
     ] },
     one("menu.notifications", Bell, "/notifications", "notifications"),
     { key: "menu.messages", icon: MessagesSquare, pages: [
@@ -64,7 +68,7 @@ export const MENU: SectionDef[] = [
   ] },
   { key: "menu.bidding", icon: FileText, tone: ["#fbbf24", "#f97316"], entries: [
     one("menu.allBids", FileStack, "/bids", REQUESTS, { memberLabel: "menu.myBids", also: ["/rfqs"], quick: true }),
-    one("menu.newBid", CirclePlus, "/bids/new", "bids", { edit: true, also: ["/rfqs/new"] }),
+    one("menu.newBid", CirclePlus, "/bids/new", "bids", { does: "create", also: ["/rfqs/new"] }),
     one("menu.rfqs", FileInput, "/bids/requests", "rfqs"),
     { key: "menu.assignment", icon: UserCheck, pages: [
       { path: "/workload", label: "menu.workload", feature: "workload" },
@@ -90,7 +94,7 @@ export const MENU: SectionDef[] = [
   { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
     one("menu.vendorDirectory", BookUser, "/vendors", "vendors", { also: ["/dashboards/vendors/*"] }),
     { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
-      { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", edit: true, needs: ["vendor_dashboard"] },
+      { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
       { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
     ] },
     { key: "menu.vendorRfqs", icon: Inbox, pages: [
@@ -146,11 +150,23 @@ export const MENU: SectionDef[] = [
   ] },
   { key: "menu.admin", icon: Settings2, tone: ["#94a3b8", "#60a5fa"], entries: [
     { key: "menu.users", icon: Users, pages: [
-      { path: "/people", label: "menu.people", feature: "users" },
+      { path: "/people/overview", label: "menu.usOverview", feature: "users" },
+      { path: "/people", label: "menu.usAll", feature: "users" },
+      { path: "/people/super-admins", label: "menu.usSupers", feature: "users", superOnly: true },
+      { path: "/people/admins", label: "menu.usAdmins", feature: "users" },
+      { path: "/people/members", label: "menu.usMembers", feature: "users" },
+      { path: "/people/suspended", label: "menu.usSuspended", feature: "users" },
       { path: "/teams", label: "menu.teams", feature: "users" },
       { path: "/invitations", label: "menu.codes", feature: "users" },
     ] },
-    one("menu.roles", KeyRound, "/access", undefined, { superOnly: true }),
+    { key: "menu.roles", icon: KeyRound, pages: [
+      { path: "/access", label: "menu.roTemplates", feature: "users" },
+      { path: "/access/modules", label: "menu.roModules", feature: "users" },
+      { path: "/access/restrictions", label: "menu.roRestrict", feature: "users" },
+      { path: "/access/requests", label: "menu.roRequests", feature: "users", does: "manage" },
+      { path: "/access/sign-ins", label: "menu.roSignIns", feature: "users" },
+      { path: "/access/history", label: "menu.roHistory", feature: "users" },
+    ] },
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
     one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
     one("menu.masterData", Database, "/master-data", ["bids", "rfqs", "clients"], { also: ["/industries", "/catalog"] }),
@@ -181,7 +197,7 @@ function access(me: Me | undefined, p: PageDef): { state: State; reason?: string
   if (p.needs?.some((k) => me.access[k]?.state !== "active")) return { state: "hidden" };
   if (!p.feature) return { state: "active" };
   const keys = Array.isArray(p.feature) ? p.feature : [p.feature];
-  if (keys.some((k) => me.access[k]?.state === "active" && (!p.edit || canUse(me, k, "edit")))) return { state: "active" };
+  if (keys.some((k) => me.access[k]?.state === "active" && (!p.edit || canUse(me, k, "edit")) && (!p.does || canDo(me, k, p.does)))) return { state: "active" };
   const locked = keys.map((k) => me.access[k]).find((a) => a?.state === "locked");
   return locked ? { state: "locked", reason: locked.reason } : { state: "hidden" };
 }

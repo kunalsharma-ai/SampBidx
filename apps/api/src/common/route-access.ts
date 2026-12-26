@@ -95,12 +95,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /archive/run": "log_archive.manage", "GET /archive/:id/download": "log_archive.export", "POST /archive/bulk-download": "log_archive.export", "PUT /archive/settings": "log_archive.configure", "POST /archive/action": "log_archive.delete", "POST /archive/purge": "log_archive.delete", "POST /storage/cleanup": "storage.delete",
   "GET /org/settings": "own", "PUT /org/settings": "branding.edit", "PUT /org/logo": "branding.edit",
   // ---------------------------------------------------------------- people and access
-  "PUT /org/role-access/:level": "users.configure", "POST /org/teams": "users.configure", "PATCH /org/teams/:id": "users.configure", "POST /org/teams/:id/archive": "users.configure",
+  "PUT /org/role-access/:level": "users.configure", "POST /org/role-access/:level/plan": "users.configure", "POST /org/teams": "users.configure", "PATCH /org/teams/:id": "users.configure", "POST /org/teams/:id/archive": "users.configure",
   "POST /org/users": "users.create", "PATCH /org/users/:id": "users.edit", "PUT /org/users/:id/role": "users.manage", "PUT /org/users/:id/access": "users.manage", "POST /org/users/access": "users.manage", "POST /org/users/:id/status": "users.delete", "POST /org/users/:id/archive": "users.delete",
   "POST /org/users/:id/reset-password": "users.edit", "POST /org/users/:id/revoke-sessions": "users.edit", "POST /org/users/:id/unlock": "users.edit", "POST /org/users/:id/invitation/resend": "users.create", "POST /org/users/:id/invitation/revoke": "users.create",
   "POST /org/invitations": "users.create", "POST /org/invitations/:id/revoke": "users.create", "GET /org/registration-fields": "users.view", "PUT /org/registration-fields": "users.configure", "POST /org/ownership/transfer": "own",
   "GET /org/access/export": "users.export", "POST /org/access/plan": "users.view", "POST /org/access/apply": "users.view",
-  "PUT /org/access/people/:id/manager": "users.manage", "POST /org/access/history/:id/restore": "users.manage", "POST /org/access/sessions/:id/end": "users.edit", "POST /org/access/requests/:id/decide": "users.manage",
+  "PUT /org/access/people/:id/manager": "users.manage", "POST /org/access/people/:id/manager/plan": "users.manage", "POST /org/access/history/:id/restore": "users.manage", "POST /org/access/sessions/:id/end": "users.edit", "POST /org/access/requests/:id/decide": "users.manage",
   "POST /org/access/templates": "users.configure", "PUT /org/access/templates/:id": "users.configure", "DELETE /org/access/templates/:id": "users.configure",
   // ---------------------------------------------------------------- open to every signed-in person
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",

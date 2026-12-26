@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, CircleSlash, Columns3, Copy, Downl
 import { CLIENT_COLUMNS } from "@sampbidx/core";
 import { AnimatedNumber, Badge, Button, Empty, PageHeader, Skeleton, errorText, useToast } from "@/components/ui";
 import { api, post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx, fmtDateTime } from "@/lib/format";
 import { One } from "../ops/bits";
@@ -50,7 +50,7 @@ export function ClientImport() {
   const check = async (o: { existing?: "fill" | "skip"; decisions?: Record<string, Choice> } = {}) => { const r = await call("check", { sheet: run!.sheet, mapping, existing, decisions, ...o }); if (r) { setRun(r); setStep(2); } return r; };
   const save = async () => { const r = await call("save", { sheet: run!.sheet, mapping, existing, decisions, dryRun: false }); if (r) { setRun(r); setStep(3); void past.mutate(); } };
   const again = () => { setFile(null); setRun(null); setStep(0); setDecisions({}); };
-  if (me && !canUse(me, "clients", "edit")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="You can read clients, but not import them." />;
+  if (me && !canDo(me, "clients", "import")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="You can read clients, but not import them." />;
   return (
     <div>
       <PageHeader title="Import clients" subtitle="Excel or CSV, in your own layout. Nothing is saved before you have seen the result." actions={<Link href={`${APP}/clients`}><Button variant="ghost" icon={<ArrowLeft className="size-4 rtl:rotate-180" />}>Back to clients</Button></Link>} />

@@ -1,4 +1,4 @@
 "use client";
 import { Suspense } from "react";
-import { PeopleDirectory } from "@/components/features/People";
-export default function P() { return <Suspense><PeopleDirectory /></Suspense>; }
+import { Directory } from "@/components/access/Directory";
+export default function P() { return <Suspense><Directory /></Suspense>; }

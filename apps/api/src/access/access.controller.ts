@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { Response } from "express";
 import { ACCESS_ACTIONS, ACTION_INFO, featureActions } from "@sampbidx/core";
@@ -7,7 +7,6 @@ import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, Platform, RequireFeature } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { ActivationService } from "../auth/activation.service";
 import { PeopleService } from "../organisation/people.service";
 import { AccessService, statusOf } from "./access.service";
 import { AccessViews } from "./access.views";
@@ -37,6 +36,8 @@ export class AccessController {
   @Post("apply") @HttpCode(200)
   apply(@CurrentUser() u: AuthUser, @Body() body: unknown) { const b = parse(batch, body); return this.desk.apply(u, b.userIds, b.op, b.reason); }
 
+  @Post("people/:id/manager/plan") @HttpCode(200)
+  planManager(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) { return this.desk.setManager(u, id, parse(why.extend({ managerId: z.string().uuid().nullable() }), body).managerId, undefined, true); }
   @Put("people/:id/manager")
   async manager(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) { const b = parse(why.extend({ managerId: z.string().uuid().nullable() }), body); await this.desk.setManager(u, id, b.managerId, b.reason); return { ok: true }; }
   @Post("history/:id/restore") @HttpCode(200)
@@ -65,7 +66,7 @@ export class MyAccessController {
 @Platform()
 @Controller("console/access")
 export class ConsoleAccessController {
-  constructor(private prisma: PrismaService, private catalog: CatalogService, private people: PeopleService, private desk: AccessService, private views: AccessViews, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private people: PeopleService, private desk: AccessService, private views: AccessViews) {}
 
   @Get("users")
   async users(@Query() q: Query_) {
@@ -95,8 +96,10 @@ export class ConsoleAccessController {
   @Get(":client/users/:id") async person(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { return this.views.person(await this.as(u, c), id); }
   @Get(":client/users/:id/activity") async activity(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { return this.views.personActivity(await this.as(u, c), id); }
   @Post(":client/users") async create(@CurrentUser() u: AuthUser, @Param("client") c: string, @Body() body: unknown) { return this.views.create(await this.as(u, c), body); }
-  @Post(":client/users/:id/reset-password")
-  async resetPassword(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { const a = await this.as(u, c); const x = await this.people.manageable(a, id); const link = await this.activation.resetPassword(id, a); await this.desk.note(a, x, "PASSWORD", {}, { passwordReset: true }); return { username: x.email, link }; }
+  @Patch(":client/users/:id") async update(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string, @Body() body: unknown) { return this.views.update(await this.as(u, c), id, body); }
+  @Post(":client/users/:id/reset-password") async resetPassword(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { return this.views.resetPassword(await this.as(u, c), id); }
+  @Post(":client/users/:id/unlock") @HttpCode(200) async unlock(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { return this.views.unlock(await this.as(u, c), id); }
+  @Post(":client/users/:id/invitation/resend") @HttpCode(200) async resend(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { return this.views.resend(await this.as(u, c), id); }
   @Get(":client/features") async features(@CurrentUser() u: AuthUser, @Param("client") c: string) { return this.views.capabilities(await this.as(u, c)); }
   @Get(":client/holders") async holders(@CurrentUser() u: AuthUser, @Param("client") c: string) { return this.views.holders(await this.as(u, c)); }
   @Get(":client/restrictions") async restrictions(@CurrentUser() u: AuthUser, @Param("client") c: string) { return this.views.restrictions(await this.as(u, c)); }
@@ -106,6 +109,7 @@ export class ConsoleAccessController {
   @Get(":client/export") async export(@CurrentUser() u: AuthUser, @Param("client") c: string, @Query() q: Query_, @Res() res: Response) { return this.views.export(await this.as(u, c), res, q); }
   @Post(":client/plan") @HttpCode(200) async plan(@CurrentUser() u: AuthUser, @Param("client") c: string, @Body() body: unknown) { const b = parse(batch, body); return this.desk.plan(await this.as(u, c), b.userIds, b.op); }
   @Post(":client/apply") @HttpCode(200) async apply(@CurrentUser() u: AuthUser, @Param("client") c: string, @Body() body: unknown) { const b = parse(batch, body); return this.desk.apply(await this.as(u, c), b.userIds, b.op, b.reason); }
+  @Post(":client/people/:id/manager/plan") @HttpCode(200) async planManager(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string, @Body() body: unknown) { return this.desk.setManager(await this.as(u, c), id, parse(why.extend({ managerId: z.string().uuid().nullable() }), body).managerId, undefined, true); }
   @Put(":client/people/:id/manager") async manager(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string, @Body() body: unknown) { const b = parse(why.extend({ managerId: z.string().uuid().nullable() }), body); await this.desk.setManager(await this.as(u, c), id, b.managerId, b.reason); return { ok: true }; }
   @Post(":client/history/:id/restore") @HttpCode(200) async restore(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string, @Body() body: unknown) { const b = parse(why.extend({ features: z.array(z.string()).max(200).optional() }), body); return this.desk.restore(await this.as(u, c), id, b.features, b.reason); }
   @Post(":client/sessions/:id/end") @HttpCode(200) async endSession(@CurrentUser() u: AuthUser, @Param("client") c: string, @Param("id") id: string) { return this.views.endSession(await this.as(u, c), id); }

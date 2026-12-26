@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Archive, Cloud, History, Pencil, Plus, RotateCcw, Search, Send, Truck } from "lucide-react";
 import { Badge, Button, Empty, Modal, PageHeader, Skeleton, StatusBadge, errorText, useToast } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { patch, post } from "@/lib/api";
 import { APP } from "@/lib/routing";
 import { fmtDate, fmtMoney } from "@/lib/format";
@@ -29,7 +29,7 @@ export function CompaniesPanel({ base }: { base: string }) {
   const [creating, setCreating] = useState(false);
   // The Onboarding Hub links to a company with ?open=<id>
   const [open, setOpen] = useState<string | null>(useSearchParams().get("open"));
-  const canEdit = canUse(me, "vendors", "edit");
+  const canEdit = canDo(me, "vendors", "edit");
   return (
     <div>
       <PageHeader title="Vendors" subtitle="Shared directory for your whole organisation, with duplicate checks." actions={<>{canUse(me, "clients") && <Link href={`${APP}/clients`}><Button variant="ghost">Go to clients</Button></Link>}{canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New vendor</Button>}</>} />
@@ -66,11 +66,11 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
   const edit = vendorEdit, setEdit = (e: { contact?: string } | null) => { if (e && c && c.type !== "VENDOR") router.push(`${APP}/clients/new?edit=${id}${e.contact ? `&contact=${e.contact}` : ""}`); else setVendorEdit(e); };
   const act = async (key: string, fn: () => Promise<string>) => { setBusy(key); try { const text = await fn(); await reload(); onChanged(); toast({ tone: "ok", text }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(null); };
   const { data: sf } = useApi<{ sampforce: { status: string } | null }>(c && c.type !== "VENDOR" && canUse(me, "clients") ? "/clients/overview" : null);
-  const mayEdit = !!c && ((c.type !== "VENDOR" && canUse(me, "clients", "edit")) || (["VENDOR", "BOTH"].includes(c.type) && canUse(me, "vendors", "edit")));
+  const mayEdit = !!c && ((c.type !== "VENDOR" && canDo(me, "clients", "edit")) || (["VENDOR", "BOTH"].includes(c.type) && canDo(me, "vendors", "edit")));
   if (edit && c) return <CompanyForm kind="vendors" company={c} contact={edit.contact} onClose={() => setEdit(null)} onSaved={async () => { await reload(); onChanged(); setEdit(null); }} />;
   return (
     <Modal open onClose={onClose} wide title={c ? <span className="flex flex-wrap items-center gap-2"><span data-no-translate>{c.name}</span><Badge>{c.code}</Badge>{c.type !== "VENDOR" && c.type !== "CLIENT" && <Badge tone="accent">{relationLabel(c.type)}</Badge>}{c.archivedAt && <Badge tone="warn">Archived</Badge>}</span> : "Loading"}
-      footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}{canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "full") && (c.archivedAt ? <Button variant="ghost" loading={busy === "archive"} icon={<RotateCcw className="size-4" />} onClick={() => act("archive", async () => { await post(`/companies/${id}/archive`, { archived: false }); return "Restored"; })}>Restore</Button> : <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button>)}{c.type !== "VENDOR" && canUse(me, "sampforce", "edit") && sf?.sampforce?.status === "CONNECTED" && <Button variant="soft" loading={busy === "push"} icon={<Send className="size-4" />} onClick={() => act("push", async () => { await post("/integrations/sampforce/push", { kind: "client", id }); return "Sent to SampForce"; })}>Send to SampForce</Button>}{mayEdit && <Button icon={<Pencil className="size-4" />} onClick={() => setEdit({})}>Edit details</Button>}</>}>
+      footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}{canDo(me, c.type === "VENDOR" ? "vendors" : "clients", "delete") && (c.archivedAt ? <Button variant="ghost" loading={busy === "archive"} icon={<RotateCcw className="size-4" />} onClick={() => act("archive", async () => { await post(`/companies/${id}/archive`, { archived: false }); return "Restored"; })}>Restore</Button> : <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button>)}{c.type !== "VENDOR" && canUse(me, "sampforce", "edit") && sf?.sampforce?.status === "CONNECTED" && <Button variant="soft" loading={busy === "push"} icon={<Send className="size-4" />} onClick={() => act("push", async () => { await post("/integrations/sampforce/push", { kind: "client", id }); return "Sent to SampForce"; })}>Send to SampForce</Button>}{mayEdit && <Button icon={<Pencil className="size-4" />} onClick={() => setEdit({})}>Edit details</Button>}</>}>
       {!c ? <Skeleton className="h-60" /> : (
         <>
         {c.type !== "VENDOR" && !!c.sources.length && <div className="mb-5 flex flex-wrap items-center gap-2 text-xs"><span className="muted">Came from</span>{c.sources.map((s) => <SourceBadge key={s} source={s} />)}</div>}
@@ -89,7 +89,7 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
             {c.contacts.map((ct) => <div key={ct.id} className="flex items-center gap-2 rounded-xl border px-3 py-2"><div className="min-w-0 flex-1"><div className="font-semibold"><span data-no-translate>{ct.name}</span> {ct.isPrimary && <Badge tone="accent">Primary</Badge>}</div><div className="text-xs break-words muted" data-no-translate>{[ct.designation, ct.department, ct.email, ct.phone].filter(Boolean).join(" · ")}</div></div>{mayEdit && <Button size="sm" variant="ghost" aria-label="Edit contact" title="Edit contact" icon={<Pencil className="size-3.5" />} onClick={() => setEdit({ contact: ct.id })} />}</div>)}
           </div>
           <div className="space-y-4 text-sm">
-            {c.type !== "VENDOR" && <ClientDocuments companyId={id} canEdit={canUse(me, "clients", "edit")} />}
+            {c.type !== "VENDOR" && <ClientDocuments companyId={id} canEdit={canDo(me, "clients", "edit")} />}
             {c.type !== "VENDOR" && <ClientRfqLink clientId={id} />}
             <div><div className="mb-2 font-bold">Bids</div>{!c.bids.length ? <p className="muted">No bids yet.</p> : c.bids.map((b) => <a key={b.id} href={`${base}/bids/${b.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{b.ref}</span><span className="flex-1 truncate">{b.title}</span>{b.quotedValue && <span className="text-xs">{fmtMoney(b.quotedValue, b.currency)}</span>}<StatusBadge status={b.status} /></a>)}</div>
             <div><div className="mb-2 font-bold">New requests</div>{!c.rfqs.length ? <p className="muted">No open requests.</p> : c.rfqs.map((r) => <a key={r.id} href={`${base}/rfqs/${r.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--surface-2)"><span className="font-mono text-xs muted">{r.ref}</span><span className="flex-1 truncate">{r.title}</span><span className="text-xs muted">{fmtDate(r.createdAt)}</span></a>)}</div>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardSignature, Cloud, Code2, Copy, ExternalLink, FileSpreadsheet, Link2, Mail, PenLine, RefreshCw, Settings2, ShieldCheck } from "lucide-react";
 import { Badge, Button, Input, Item, PageHeader, Skeleton, Stagger, ToggleRow, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { fmtDateTime } from "@/lib/format";
 import { useAct } from "../ops/bits";
@@ -16,7 +16,7 @@ type FormCfg = { kind: string; enabled: boolean; url: string; embed: string; map
 export function ClientSources() {
   const { data: me } = useMe(); const { data: o, mutate } = useOverview(); const { busy: syncing, sync } = useSampforceSync(() => mutate()); const { busy, act } = useAct(); const toast = useToast();
   const forms = useApi<FormCfg[]>(o?.form?.canShare ? "/onboarding/forms" : null); const form = forms.data?.find((x) => x.kind === "CLIENT");
-  const mayEdit = canUse(me, "clients", "edit"); const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast({ tone: "ok", text: "Copied" }); } catch { toast({ tone: "bad", text: "Copying is blocked in this browser. Mark the text and copy it." }); } };
+  const mayEdit = canDo(me, "clients", "edit"); const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast({ tone: "ok", text: "Copied" }); } catch { toast({ tone: "bad", text: "Copying is blocked in this browser. Mark the text and copy it." }); } };
   if (!o) return <Skeleton className="h-96" />;
   const s = o.sampforce, on = s?.status === "CONNECTED", [label, tone] = sampforceState(s?.status ?? "");
   return (

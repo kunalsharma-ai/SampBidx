@@ -1,20 +1,19 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { Prisma, type OrgRole } from "@prisma/client";
+import { type OrgRole } from "@prisma/client";
 import * as argon2 from "argon2";
-import { ACTION_INFO, defaultGrants, featureActions, grantedActions, needsOf, ORG_ROLES, PDF_THEMES, type Grants, type StaffLevel } from "@sampbidx/core";
+import { defaultGrants, ORG_ROLES, PDF_THEMES, type Grants, type StaffLevel } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, RequireFeature, SuperOnly } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { createPendingUser } from "../common/users";
-import { ActivationService, type InvitationState } from "../auth/activation.service";
+import { ActivationService } from "../auth/activation.service";
 import { workspaceScope } from "../common/scope";
-import { seats, takeSeat, withTeamsBelow } from "../common/organisation";
+import { seats, withTeamsBelow } from "../common/organisation";
 import { logoAddress, logoBody, storeLogo } from "../documents/logo";
 import { DesignService } from "../design/design.service";
-import { adminRights, grantSchema, profile, PeopleService } from "./people.service";
+import { adminRights, grantSchema, PeopleService } from "./people.service";
 import { AccessService } from "../access/access.service";
 import { AccessViews } from "../access/access.views";
 
@@ -28,7 +27,6 @@ export class OrganisationController {
   constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService, private accessDesk: AccessService, private views: AccessViews) {}
 
   private tenant = (u: AuthUser) => this.people.tenant(u.tenantId as string);
-  private loginUrl = (slug: string) => `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${slug}`;
 
   // ---------------- Subscription ----------------
   @RequireFeature("users", "view")
@@ -73,6 +71,14 @@ export class OrganisationController {
     const t = await this.tenant(u);
     await this.accessDesk.setRoleAccess(u, level, access, defaultGrants(await this.catalog.featuresOf(t), this.catalog.allocation(t), level), reason);
     return this.roleAccess(u);
+  }
+  /** Who would gain or lose something. Nothing is saved. */
+  @SuperOnly()
+  @Post("role-access/:level/plan")
+  @HttpCode(200)
+  async planRoleAccess(@CurrentUser() u: AuthUser, @Param("level") levelIn: string, @Body() body: unknown) {
+    const level = parse(z.enum(["admin", "member"]), levelIn); const t = await this.tenant(u);
+    return this.accessDesk.setRoleAccess(u, level, parse(z.object({ access: grantSchema }), body).access, defaultGrants(await this.catalog.featuresOf(t), this.catalog.allocation(t), level), undefined, true);
   }
 
   // ---------------- Teams ----------------
@@ -183,8 +189,7 @@ export class OrganisationController {
   @Post("users/:id/invitation/resend")
   @HttpCode(200)
   async resendInvitation(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    await this.people.manageable(u, id);
-    return this.activation.resend(id, u);
+    return this.views.resend(u, id);
   }
 
   /** Withdraws an invitation: the link stops working and the place is free again. The account stays, inactive. */
@@ -203,15 +208,7 @@ export class OrganisationController {
   @RequireFeature("users", "edit")
   @Patch("users/:id")
   async updateUser(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), workspaceId: z.string().uuid().nullable().optional(), ...profile }).strict(), body);
-    const target = await this.people.manageable(u, id, b.workspaceId !== undefined);
-    if (b.workspaceId && target.role === "SUPER_ADMIN") throw new BadRequestException("Super Admins cover the whole organisation, so they have no team");
-    if (b.workspaceId !== undefined) b.workspaceId = await this.people.checkTeam(u, target.role ?? "MEMBER", b.workspaceId);
-    await this.prisma.user.update({ where: { id }, data: b });
-    const keys = Object.keys(b) as (keyof typeof b)[];
-    await this.audit.log(u, "user.updated", { entityType: "user", entityId: id, before: Object.fromEntries(keys.map((k) => [k, target[k]])), after: b });
-    this.people.refresh([id]);
-    return { ok: true };
+    return this.views.update(u, id, body);
   }
 
   /** Changes the role, or an Admin's reach. A new role starts with that role's access; earlier individual changes end. */
@@ -267,11 +264,7 @@ export class OrganisationController {
   @RequireFeature("users", "edit")
   @Post("users/:id/reset-password")
   async resetPassword(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const target = await this.people.manageable(u, id);
-    const link = await this.activation.resetPassword(id, u);
-    await this.audit.log(u, "user.password_reset", { entityType: "user", entityId: id });
-    await this.accessDesk.note(u, target, "PASSWORD", {}, { passwordReset: true });
-    return { username: target.email, link };
+    return this.views.resetPassword(u, id);
   }
 
   @RequireFeature("users", "edit")
@@ -288,10 +281,7 @@ export class OrganisationController {
   @RequireFeature("users", "edit")
   @Post("users/:id/unlock")
   async unlock(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    await this.people.manageable(u, id);
-    await this.prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
-    await this.audit.log(u, "user.unlocked", { entityType: "user", entityId: id });
-    return { ok: true };
+    return this.views.unlock(u, id);
   }
 
   /** Hands the organisation to another Super Admin. Only the present owner can do this, with their password. */

@@ -45,7 +45,7 @@ export function AccessGate({ place, home, children }: { place: Place | null; hom
   if (!place || place.page.state === "active" || onward) return <>{children}</>;
   return (
     <div className="card mx-auto max-w-2xl py-6">
-      <Empty icon={<LockKeyhole className="size-7" />} title="You do not have access to this page" text={place.page.state === "locked" && place.page.reason ? `${place.page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<Link href={home}><Button variant="soft">Go to your first page</Button></Link>} />
+      <Empty icon={<LockKeyhole className="size-7" />} title="You do not have access to this page" text={place.page.state === "locked" && place.page.reason ? `${place.page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<div className="flex flex-wrap justify-center gap-2">{!place.page.superOnly && place.page.feature && <Link href={`${APP}/access/mine?ask=${Array.isArray(place.page.feature) ? place.page.feature[0] : place.page.feature}`}><Button>Ask for access</Button></Link>}<Link href={home}><Button variant="soft">Go to your first page</Button></Link></div>} />
     </div>
   );
 }

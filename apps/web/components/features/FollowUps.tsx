@@ -6,7 +6,7 @@ import { Lock, AlertTriangle, CheckCircle2, Clock, Eye, Flag, History, Inbox, Me
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { FOLLOW_UP_TEXTS, VISUAL_STYLES, addToLetter } from "@sampbidx/core";
 import { patch, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { ReadyTexts } from "./quote/ReadyTexts";
 import { EmailPreview } from "./Templates";
@@ -98,7 +98,7 @@ export function FollowUpCenter({ base }: { base: string }) {
   const [status, setStatus] = useState("");
   const { data, mutate, error } = useApi<ListRes>(`/followups${status ? `?status=${status}` : ""}`);
   const [open, setOpen] = useState<Seq | null>(null);
-  const canEdit = canUse(me, "follow_ups", "edit");
+  const canEdit = canDo(me, "follow_ups", "edit");
   const act = async (s: Seq, action: string, extra: object = {}) => { try { await patch(`/followups/${s.id}`, { action, ...extra }); toast({ tone: "ok", text: action === "send_now" || action === "approve" ? "Follow-up processed" : "Updated" }); mutate(); setOpen(null); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const client = data?.rows.filter((r) => r.target === "CLIENT") ?? [];
   const other = data?.rows.filter((r) => r.target !== "CLIENT") ?? [];
@@ -286,7 +286,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
   const [editing, setEditing] = useState<Remark | null>(null);
   const add = async () => { try { await post(`/bids/${bidId}/remarks`, { kind, text, tags: tags.split(",").map((t) => t.trim()).filter(Boolean), priority, nextActionAt: next || null, mentions }); setText(""); setTags(""); setNext(""); setMentions([]); mutate(); toast({ tone: "ok", text: "Remark added" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const active = data?.followUps.find((f) => ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"].includes(f.status));
-  const canFollow = canUse(me, "follow_ups", "edit") && ["quotation_sent", "awaiting_response", "negotiation", "revised"].includes(bidStatus);
+  const canFollow = canDo(me, "follow_ups", "edit") && ["quotation_sent", "awaiting_response", "negotiation", "revised"].includes(bidStatus);
   const kinds = Object.entries(data?.kinds ?? {}).filter(([k]) => k !== "CLIENT_FEEDBACK" && (k !== "MANAGER" || me?.level !== "member"));
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">

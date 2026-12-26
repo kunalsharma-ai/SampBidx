@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Building2, CheckCircle2, Clock, F
 import { countryByCode } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, PageHeader, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { patch, post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import { CURRENCIES, type CompanyContact, type EditableCompany } from "../CompanyForm";
@@ -29,7 +29,7 @@ const PARTS: (keyof Values)[][] = [["name", "website", "industry", "clientCatego
 export function ClientEditor() {
   const { data: me } = useMe(); const q = useSearchParams(); const id = q.get("edit");
   const { data, error } = useApi<Full>(id ? `/companies/${id}` : null, { revalidateIfStale: true });
-  if (me && !canUse(me, "clients", "edit")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="You can read clients, but not add or change them." />;
+  if (me && !canDo(me, "clients", "edit") && !canDo(me, "clients", "create")) return <Empty icon={<Lock className="size-6" />} title="Not available" text="You can read clients, but not add or change them." />;
   if (error) return <Empty title="Client not available" text={errorText(error)} action={<Link href={`${APP}/clients`}><Button variant="soft">Back to clients</Button></Link>} />;
   if (!me || (id && (!data || data.id !== id))) return <Skeleton className="h-96" />;
   return <Editor key={id ?? "new"} company={id ? data : undefined} contact={q.get("contact")} />;
