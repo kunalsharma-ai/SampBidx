@@ -255,7 +255,7 @@ export interface TermsSettings {
 export const SENSITIVE_SECTIONS = ["Payment Terms", "Advance Payment", "Cancellation", "Liability", "Confidentiality", "Intellectual Property", "Dispute Resolution"];
 export const DEFAULT_TERMS_SETTINGS: TermsSettings = {
   attachFor: ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "TECHNICAL_PROPOSAL", "NEGOTIATION"], required: true, mayRemove: true, inProposal: "FULL", sensitive: SENSITIVE_SECTIONS, secondPerson: false, areas: null, vendorFor: ["RFQ", "PO"], variables: [],
-  pdf: { theme: null, from: null, to: null, accent: null, font: "POPPINS", footer: "", notice: "Confidential. Prepared for the client named above.", clientLogo: true, title: "Terms and Conditions" },
+  pdf: { theme: null, from: null, to: null, accent: null, font: "POPPINS", footer: "", notice: "Confidential. Prepared for the company named above.", clientLogo: true, title: "Terms and Conditions" },
 };
 export const completeTermsSettings = (s: Partial<TermsSettings> | null | undefined): TermsSettings => ({ ...DEFAULT_TERMS_SETTINGS, ...(s ?? {}), pdf: { ...DEFAULT_TERMS_SETTINGS.pdf, ...(s?.pdf ?? {}) } });
 export const CLAUSE_SECTIONS = ["Pricing and Costing", "Payment Terms", "Advance Payment", "Taxation", "Project Scope", "Project Changes", "Feasibility", "Deliverables", "Timelines", "Cancellation", "Postponement", "Confidentiality", "Data Protection", "Intellectual Property", "Liability", "Warranty", "Support and Maintenance", "Dispute Resolution", "Governing Law", "Other Commercial Conditions"];
