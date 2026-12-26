@@ -9,7 +9,8 @@ import { countryCode, parseBand } from "./rateSegments";
 
 /** For a service the organisation added itself */
 const general: BidFormat = { ...GENERAL_FORMATS.other, fields: ["methodology", "sampleSize", "duration", "audience"] };
-const formatOfService = (service: string | null | undefined): BidFormat => formatByKey(service) ?? general;
+/** Without a service it is a list for all surveys, sold per complete. */
+const formatOfService = (service: string | null | undefined): BidFormat => formatByKey(service || "cawi") ?? general;
 const BAND = { duration: "Duration", days: "Days", loi: "LOI" } as const;
 
 export interface ListColumn { k: keyof RateLine; label: string; num?: boolean }
@@ -25,7 +26,7 @@ type Meaning = keyof RateLine | "band" | "irBand" | "qtyBand";
 export function listTargets(service: string | null | undefined): { k: Meaning; label: string }[] {
   const x = formatOfService(service); const b = bandField(x); const qty = x.quantity.replace(/ \(N\)$/, "");
   return [...listColumns(service).flatMap((c): { k: Meaning; label: string }[] => (c.k === "minQty" ? [{ k: "qtyBand", label: `${qty} (range)` }, c] : c.k === "loiMin" && b ? [{ k: "band", label: `${BAND[b]} (range)` }, c] : c.k === "irMin" ? [{ k: "irBand", label: "IR (range)" }, c] : [c])),
-    ...(service ? [] : ([{ k: "band", label: "LOI (range)" }, { k: "loiMin", label: "LOI from" }, { k: "loiMax", label: "LOI to" }, { k: "irBand", label: "IR (range)" }, { k: "irMin", label: "IR from" }, { k: "irMax", label: "IR to" }, { k: "region", label: "Region" }, { k: "component", label: "Component" }, { k: "methodology", label: "Methodology" }, { k: "unit", label: "Unit" }] as { k: Meaning; label: string }[]).filter((t) => !(b && ["band", "loiMin", "loiMax"].includes(t.k))))];
+    ...(service ? [] : ([{ k: "region", label: "Region" }, { k: "component", label: "Component" }, { k: "methodology", label: "Methodology" }, { k: "unit", label: "Unit" }] as { k: Meaning; label: string }[]))];
 }
 
 const key = (h: string) => h.trim().toLowerCase().replace(/[_()%*.:]/g, " ").replace(/\s+/g, " ").trim();

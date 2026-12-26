@@ -7,7 +7,7 @@ import { Badge, Button, Modal } from "@/components/ui";
 import { put } from "@/lib/api";
 import { useAct } from "../ops/bits";
 import { useMaster } from "../MasterPick";
-import { FileReaderBox, Summary, type Parsed } from "./Segments";
+import { FileReaderBox, keepOriginal, Summary, type Parsed } from "./Segments";
 
 export type Service = { key: string; name: string; part: BidPart };
 /** Every service and methodology of Master Data once, with the key its rate card is found by. */
@@ -49,7 +49,7 @@ export function ListPreview({ service, lines }: { service: string; lines: RateLi
 export function ReplaceList({ c, onClose, onDone }: { c: { id: string; kind: "CLIENT" | "VENDOR"; service: string; name: string }; onClose: () => void; onDone: () => void }) {
   const [p, setP] = useState<Parsed | null>(null); const { act, busy } = useAct();
   return (
-    <Modal open wide onClose={onClose} title="Upload a new price list" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.lines?.length} loading={!!busy} onClick={() => act("s", async () => { await put(`/rate-cards/${c.id}`, { lines: p!.lines }); onDone(); }, "Saved")}>Replace the prices</Button></>}>
+    <Modal open wide onClose={onClose} title="Upload a new price list" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.lines?.length} loading={!!busy} onClick={() => act("s", async () => { await put(`/rate-cards/${c.id}`, { lines: p!.lines, sourceFileId: await keepOriginal(p) }); onDone(); }, "Saved")}>Replace the prices</Button></>}>
       <div className="space-y-4"><p className="text-sm muted">All prices of this card are replaced. The version in use stays until you approve the new one.</p><FileReaderBox kind={c.kind} service={c.service} onRead={setP} />{p && <Summary p={p} />}{!!p?.lines?.length && <ListPreview service={c.service} lines={p.lines} />}</div>
     </Modal>
   );
