@@ -20,6 +20,14 @@ export const ACTION_INFO: Record<AccessAction, { name: string; text: string }> =
   configure: { name: "Configure", text: "Change rules and settings" },
 };
 
+/** Clearer names for features whose actions mean something of their own. */
+export const FEATURE_ACTION_INFO: Record<string, Partial<Record<AccessAction, { name: string; text: string }>>> = {
+  follow_up_policy: { view: { name: "View settings", text: "See the follow-up policy and its history" }, edit: { name: "Edit settings", text: "Change working days, times, permissions and closing rules" }, configure: { name: "Change intervals", text: "Change when follow-ups are due and how many there are" }, create: { name: "Create rules", text: "Add and change rules for kinds of bids and clients" } },
+  follow_up_templates: { view: { name: "Use templates", text: "See and use the follow-up e-mails" }, edit: { name: "Modify templates", text: "Change the company's follow-up e-mails" }, create: { name: "Create templates", text: "Add follow-up e-mails" }, approve: { name: "Activate templates", text: "Switch follow-up e-mails on and off" }, delete: { name: "Delete templates", text: "Remove follow-up e-mails" } },
+  follow_up_control: { view: { name: "View team", text: "See the figures of each person" }, manage: { name: "Manage assignments", text: "Give follow-ups to another person" }, edit: { name: "Override dates", text: "Change the date of any follow-up" }, approve: { name: "Pause and resume", text: "Pause and resume automatic follow-ups" }, configure: { name: "Manage escalations", text: "Decide when and to whom late follow-ups are reported" } },
+};
+export const actionInfo = (feature: string, a: AccessAction) => FEATURE_ACTION_INFO[feature]?.[a] ?? ACTION_INFO[a];
+
 type Need = Partial<Record<AccessAction, AccessLevel>>;
 const need = (e: Need): Need => ({ view: "view", ...e });
 
@@ -65,6 +73,9 @@ const TABLE: Record<string, Need> = {
   scheduling: need({ edit: "edit", manage: "edit", configure: "full" }),
   follow_ups: need({ create: "edit", edit: "edit" }),
   follow_up_tasks: need({ create: "edit", edit: "edit" }),
+  follow_up_policy: need({ edit: "edit", create: "edit", configure: "edit" }),
+  follow_up_templates: need({ create: "edit", edit: "edit", approve: "edit", delete: "full" }),
+  follow_up_control: need({ manage: "edit", edit: "edit", approve: "edit", configure: "full" }),
   workflows: need({ create: "edit", edit: "edit", delete: "full" }),
   design_studio: need({ create: "edit", edit: "edit", delete: "edit", export: "view", configure: "full" }),
   smtp: need({ create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),

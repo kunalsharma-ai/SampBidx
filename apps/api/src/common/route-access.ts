@@ -75,6 +75,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /mailer/quotation/:bidId/preview": "mailer.view", "POST /mailer/quotation/:bidId/send": "mailer.manage", "POST /mailer/suppressions": "mailer.configure", "DELETE /mailer/suppressions/:id": "mailer.configure",
   "POST /schedule/:id/send-now": "scheduling.manage", "PUT /schedule/rules": "scheduling.configure", "POST /schedule/bulk": "scheduling.manage",
   "POST /followups/preview": "follow_ups.view", "POST /followups": "follow_ups.create", "PATCH /followups/:id": "follow_ups.edit", "POST /followups/opportunities": "follow_ups.view", "POST /followups/bulk": "follow_ups.create", "POST /followups/consolidated": "follow_ups.create", "POST /followups/classify": "follow_ups.view",
+  "PATCH /mail/messages/:id": "smtp.view", "PUT /follow-up-center/policy": "own", "DELETE /follow-up-center/policy/:version": "follow_up_policy.edit", "PATCH /follow-up-center/items/:id": "own", "POST /follow-up-center/templates": "own", "PUT /follow-up-center/templates/:id": "own", "DELETE /follow-up-center/templates/:id": "follow_up_templates.delete",
+  "POST /conversations": "bids.edit", "PUT /bids/:id/conversation": "bids.edit",
   "POST /mail/messages": "smtp.create", "POST /mail/send": "smtp.create", "POST /mail/messages/:id/duplicate": "smtp.create", "POST /mail/preview": "smtp.view", "PUT /mail/settings": "smtp.view", "POST /mail/templates": "smtp.create",
   "POST /smtp/configs": "smtp.manage", "PUT /smtp/configs/:id": "smtp.manage", "DELETE /smtp/configs/:id": "smtp.manage", "POST /smtp/configs/:id/activate": "smtp.manage", "POST /smtp/configs/:id/deactivate": "smtp.manage", "POST /smtp/configs/:id/default": "smtp.manage", "POST /smtp/configs/:id/test": "smtp.manage", "POST /smtp/configs/:id/test-email": "smtp.manage", "POST /smtp/configs/:id/disconnect": "smtp.manage", "POST /smtp/configs/:id/events-url": "smtp.manage", "PUT /smtp/configs/:id/oauth": "smtp.manage", "POST /smtp/configs/:id/oauth/start": "smtp.manage",
   "PUT /smtp": "smtp.configure", "PUT /smtp/policy": "smtp.configure", "PUT /smtp/policy/users/:userId": "smtp.configure", "PUT /smtp/policy/workspaces/:workspaceId": "smtp.configure", "POST /smtp/test-connection": "smtp.configure", "POST /smtp/test-email": "smtp.configure", "PUT /smtp/oauth": "smtp.configure", "POST /smtp/oauth/start": "smtp.configure", "POST /smtp/disconnect": "smtp.configure",
@@ -147,7 +149,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
 };
 
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
-export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export"])];
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export",
+  // Follow-Up Center: which right a change needs depends on what is changed
+  "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure"])];
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

@@ -92,6 +92,8 @@ const T: Record<string, string> = {
   "deadline.rfq_overdue": "{ref} is overdue: {title}",
   "deadline.approval": "{ref} has waited {hours} hours for a decision",
   "deadline.stage": "{ref} has been in {stage} for more than {hours} hours",
+  "followup.planned": "Follow-up planned for you after the e-mail on {ref}",
+  "followup.escalated": "{name} has a follow-up that is {days} days late ({ref})",
   "followup.assigned": "{from} planned a follow-up for you: {action}",
   "followup.due": "Follow-up today: {action} ({ref})",
   "followup.overdue": "Follow-up overdue: {action} ({ref})",

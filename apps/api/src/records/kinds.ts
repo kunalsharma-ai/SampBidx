@@ -162,7 +162,8 @@ export class RecordKinds {
       if (!on) return;
       // Nothing goes out to a client or vendor for an archived bid. After a restore a person starts these again.
       await tx.scheduledSend.updateMany({ where: { bidId: { in: ids }, status: "SCHEDULED" }, data: { status: "PAUSED", lastError: "The bid was archived" } });
-      await tx.followUpSequence.updateMany({ where: { bidId: { in: ids }, status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } }, data: { status: "PAUSED", stopReason: "The bid was archived" } });
+      await tx.followUpSequence.updateMany({ where: { bidId: { in: ids }, status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } }, data: { status: "PAUSED", stopReason: "The bid was archived", nextAt: null } });
+      await tx.followUpTask.updateMany({ where: { bidId: { in: ids }, sequenceId: { not: null }, status: { in: ["PENDING", "RESCHEDULED"] } }, data: { status: "PAUSED" } });
     },
     remove: async (r, _tx, _u, all) => r.bids(all.map((t) => t.id), all.flatMap((t) => t.row.bids.map((b) => b.id))),
     log: { entity: "rfq", archived: "bid.archived", restored: "bid.restored", deleted: "bid.deleted_permanently" },
@@ -199,7 +200,8 @@ export class RecordKinds {
       }
     }
     const bids = await tx.bid.updateMany({ where: { tenantId, ownerId: gone, status: { notIn: CLOSED_BID } }, data: { ownerId: heir } });
-    const tasks = await tx.followUpTask.updateMany({ where: { tenantId, assigneeId: gone, status: { in: ["PENDING", "RESCHEDULED"] } }, data: { assigneeId: heir } });
+    const tasks = await tx.followUpTask.updateMany({ where: { tenantId, assigneeId: gone, status: { in: ["PENDING", "RESCHEDULED", "PAUSED"] } }, data: { assigneeId: heir } });
+    await tx.followUpSequence.updateMany({ where: { tenantId, OR: [{ ownerId: gone }, { ownerId: null, createdById: gone }], status: { in: ["ACTIVE", "AWAITING_APPROVAL", "PAUSED"] } }, data: { ownerId: heir } });
     for (const f of ["salesOwnerId", "biddingOwnerId"] as const) await tx.company.updateMany({ where: { tenantId, [f]: gone }, data: { [f]: next?.id ?? null } });
     await tx.onboardingSubmission.updateMany({ where: { tenantId, assigneeId: gone }, data: { assigneeId: next?.id ?? null } });
     await tx.vendorInvite.updateMany({ where: { tenantId, assignedToId: gone }, data: { assignedToId: next?.id ?? null } });

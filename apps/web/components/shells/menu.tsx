@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -99,6 +99,9 @@ export const MENU: SectionDef[] = [
     { key: "menu.submission", icon: Send, pages: [
       { path: "/submissions", label: "menu.submissions", feature: "submissions" },
       { path: "/schedule", label: "menu.scheduled", feature: "scheduling" },
+    ] },
+    { key: "menu.followUpCenter", icon: BellRing, quick: true, pages: [
+      { path: "/follow-up-center", label: "menu.followUpCenter", feature: "follow_ups", deep: true },
       { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
       { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
     ] },

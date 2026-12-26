@@ -16,6 +16,7 @@ The API tests cover:
 - **Bid work:** RFQ extraction and assignment; multi-country apply, lock and undo; cost redaction; approvals, cancelling an approval and self-approval.
 - **Imports** (`imports.e2e.test.ts`, 15 tests): the four kinds, columns, duplicates, corrections, rights, history, reports, the same file twice and saving all or nothing.
 - **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
+- **Follow-Up Center** (`follow-up-center.e2e.test.ts`, 25 tests, with a small mail server): automatic planning, threading headers, both chain options, no duplicates, replies, closed bids, policy versions, rights, calendar days, templates.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
 - **Role dashboards** (`role-dashboards.e2e.test.ts`): tiles and figures disappear with their right, stay inside the organisation, and a saved layout opens nothing.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.

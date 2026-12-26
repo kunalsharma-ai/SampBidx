@@ -836,6 +836,8 @@ model Bid {
   tenant           Tenant    @relation(fields: [tenantId], references: [id])
   ref              String
   rfqId            String?
+  /// The e-mail chain that mails and follow-ups of this bid continue (MailConversation)
+  conversationId   String?
   rfq              Rfq?      @relation(fields: [rfqId], references: [id])
   clientId         String
   client           Company   @relation(fields: [clientId], references: [id])
@@ -1195,6 +1197,20 @@ model EmailLog {
   copiedFromId   String?
   /// Sent by a plan or a timer, not by a person pressing Send
   automatic      Boolean   @default(false)
+  /// What it is about (MAIL_PURPOSES)
+  purpose        String?
+  /// Follow-up choices made in the composer: { on, at, assigneeId, stages... }
+  followUp       Json?
+  /// When the follow-up rules were applied to this message. Set once, so nothing is scheduled twice.
+  followUpAt     DateTime?
+  /// The follow-up plan this message was sent for
+  sequenceId     String?
+  /// The e-mail chain it belongs to, and the headers it was sent with
+  conversationId String?
+  inReplyTo      String?
+  references     String[]  @default([])
+  starredBy      String[]  @default([])
+  archivedBy     String[]  @default([])
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
 
@@ -1202,10 +1218,13 @@ model EmailLog {
   @@index([tenantId, createdAt])
   @@index([tenantId, status])
   @@index([status, nextAttemptAt])
+  @@index([conversationId, sentAt])
+  @@index([bidId])
   @@index([messageId])
   @@index([userId, createdAt])
   @@index([kind, createdAt])
   @@index([tenantId, sentAt])
+  @@index([starredBy], type: Gin, map: "EmailLog_starred_idx")
 }
 
 /// The organisation's e-mail rules for its Admins and Members.
@@ -1264,6 +1283,9 @@ model MailTemplate {
   active      Boolean   @default(true)
   createdById String
   updatedById String?
+  /// Follow-up templates: where they are used (FOLLOW_UP_STAGES), and which teams may use them (empty: all)
+  stage       String?
+  teamIds     String[]  @default([])
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   /// Design Studio: the blocks (EmailDoc) the html was made from. Null for templates written as text.
@@ -1486,6 +1508,8 @@ model MailUserSettings {
   signatureHtml     String?
   replyTo           String?
   confirmBeforeSend Boolean  @default(true)
+  /// Sends the person a copy of client e-mails, for mail servers that do not keep sent mail
+  copyToMe          Boolean  @default(false)
   updatedAt         DateTime @updatedAt
 }
 
@@ -2290,6 +2314,9 @@ model ScheduledSend {
   documentType String    @default("QUOTATION")
   pdfTheme     String    @default("corporate")
   snapshotHash String
+  /// "new" starts a new e-mail chain, otherwise the bid's chain goes on. followUp: choices for the follow-ups after it.
+  chain        String?
+  followUp     Json?
   history      Json      @default("[]")
   attempts     Int       @default(0)
   lastError    String?
@@ -2395,37 +2422,101 @@ model ReportSchedule {
 
 // ------------------------------------------------------------------ Follow-ups and remarks
 model FollowUpSequence {
-  id           String          @id @default(uuid())
-  tenantId     String
+  id             String          @id @default(uuid())
+  tenantId       String
   /// CLIENT, VENDOR_INVITE, PURCHASE_ORDER, APPROVAL
-  target       String          @default("CLIENT")
-  bidId        String?
+  target         String          @default("CLIENT")
+  bidId          String?
   /// inviteId, purchase order id or approval id for non-client targets
-  targetId     String?
+  targetId       String?
   /// AUTO, SEMI, MANUAL, REMINDER
-  mode         String          @default("AUTO")
+  mode           String          @default("AUTO")
   /// ACTIVE, AWAITING_APPROVAL, PAUSED, STOPPED, COMPLETED
-  status       String          @default("ACTIVE")
+  status         String          @default("ACTIVE")
   /// [{after, unit, subject, body, templateId, attachPdf}]
-  steps        Json            @default("[]")
+  steps          Json            @default("[]")
   /// Keep sending the last step until the client responds, up to maxAttempts
-  continuous   Boolean         @default(false)
-  maxAttempts  Int             @default(3)
+  continuous     Boolean         @default(false)
+  maxAttempts    Int             @default(3)
   /// After this many sends, each further send needs approval (0 = never)
-  reviewAfter  Int             @default(0)
-  recipients   String[]
-  attempts     Int             @default(0)
-  nextAt       DateTime?
-  lastSentAt   DateTime?
-  stopReason   String?
-  pendingDraft Json?
-  createdById  String
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  events       FollowUpEvent[]
+  reviewAfter    Int             @default(0)
+  recipients     String[]
+  attempts       Int             @default(0)
+  nextAt         DateTime?
+  lastSentAt     DateTime?
+  stopReason     String?
+  pendingDraft   Json?
+  /// POLICY (made by the company policy after a bid e-mail) or MANUAL
+  origin         String          @default("MANUAL")
+  /// The person responsible. Null: createdById
+  ownerId        String?
+  /// Purpose of the bid e-mail that started it, and that e-mail
+  purpose        String?
+  emailLogId     String?
+  conversationId String?
+  category       String?
+  priority       String          @default("NORMAL")
+  policyVersion  Int?
+  ruleName       String?
+  /// Replies up to here were seen by a person who went on with the follow-ups
+  replySeenAt    DateTime?
+  createdById    String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  events         FollowUpEvent[]
+  tasks          FollowUpTask[]
 
   @@index([tenantId, status, nextAt])
   @@index([tenantId, bidId])
+}
+
+/// The company's follow-up policy. Every change is a new version; the newest one in effect counts.
+model FollowUpPolicy {
+  id            String    @id @default(uuid())
+  tenantId      String
+  version       Int
+  /// FollowUpPolicyData
+  data          Json
+  effectiveFrom DateTime
+  /// KEEP: follow-ups that are already planned keep their dates. RECALCULATE: they get new dates when the version starts.
+  existing      String    @default("KEEP")
+  appliedAt     DateTime?
+  cancelledAt   DateTime?
+  note          String?
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@unique([tenantId, version])
+  @@index([appliedAt, effectiveFrom])
+}
+
+/// One e-mail chain with a client. `messageId` is the message that new mails answer when SampBidx has not sent one in it yet:
+/// the client's own mail (from an .eml file or its headers), or null for a chain SampBidx started.
+model MailConversation {
+  id          String    @id @default(uuid())
+  tenantId    String
+  rfqId       String?
+  bidId       String?
+  clientId    String?
+  subject     String
+  /// EML, HEADERS, INTAKE or SENT
+  source      String
+  messageId   String?
+  references  String[]  @default([])
+  /// Conversation id of the provider, when a source hands one over
+  providerId  String?
+  fromEmail   String?
+  fromName    String?
+  to          String[]  @default([])
+  cc          String[]  @default([])
+  sentAt      DateTime?
+  text        String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, bidId])
+  @@index([tenantId, rfqId])
+  @@index([tenantId, clientId])
 }
 
 model FollowUpEvent {
@@ -3392,10 +3483,10 @@ model BidSubmission {
 }
 
 model FollowUpTask {
-  id           String    @id @default(uuid())
+  id           String            @id @default(uuid())
   tenantId     String
   rfqId        String?
-  rfq          Rfq?      @relation(fields: [rfqId], references: [id])
+  rfq          Rfq?              @relation(fields: [rfqId], references: [id])
   bidId        String?
   type         String
   contactName  String?
@@ -3405,16 +3496,34 @@ model FollowUpTask {
   nextAction   String
   remarks      String?
   assigneeId   String
-  /// PENDING, COMPLETED, RESCHEDULED or CANCELLED. Overdue is worked out from dueAt.
-  status       String    @default("PENDING")
+  /// PENDING, COMPLETED, RESCHEDULED, PAUSED or CANCELLED. Overdue is worked out from dueAt.
+  status       String            @default("PENDING")
   outcome      String?
   completedAt  DateTime?
+  /// The plan this follow-up belongs to. A plan has one open follow-up at a time.
+  sequenceId   String?
+  sequence     FollowUpSequence? @relation(fields: [sequenceId], references: [id], onDelete: SetNull)
+  /// 1 for the first follow-up of a plan
+  number       Int?
+  /// FOLLOW-UP CATEGORY of the policy
+  category     String            @default("GENERAL")
+  priority     String            @default("NORMAL")
+  clientId     String?
+  templateId   String?
+  emailLogId   String?
+  startedAt    DateTime?
+  sentAt       DateTime?
+  respondedAt  DateTime?
+  remindedAt   DateTime?
+  escalatedAt  DateTime?
   createdById  String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   @@index([tenantId, status, dueAt])
   @@index([assigneeId, status, dueAt])
+  @@index([sequenceId])
+  @@index([clientId])
   @@index([rfqId])
   @@index([bidId])
   @@index([tenantId, completedAt])

@@ -414,6 +414,7 @@ export class MailerController {
       to: emails.min(1, "Add at least one recipient"), cc: emails.default([]), bcc: emails.default([]), subject: z.string().trim().min(1).max(300), blocks: z.array(blockSchema).min(1).max(80),
       visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional(), attachPdf: z.boolean().default(true), documentType: z.string().default("QUOTATION"), pdfTheme: z.string().max(40).optional(),
       when: z.enum(["now", "at", "auto"]).default("now"), sendAt: z.coerce.date().optional(), timezone: z.string().max(60).optional(),
+      chain: z.enum(["continue", "new"]).nullable().optional(), followUp: z.object({ on: z.boolean().nullable().optional(), at: z.string().datetime({ offset: true }).nullable().optional(), template: z.string().max(80).nullable().optional(), assigneeId: z.string().uuid().nullable().optional() }).nullable().optional(),
       recurrence: z.object({ every: z.enum(["day", "week", "month"]), interval: z.number().int().min(1).max(12), until: z.string().nullable().optional(), count: z.number().int().min(1).max(52).nullable().optional() }).nullable().optional(),
     }), body);
     await this.own.assertBid(u, bidId);
@@ -426,7 +427,7 @@ export class MailerController {
     if (!sendAt) throw new BadRequestException("Choose when to send");
     if (sendAt < new Date(Date.now() - 60_000)) throw new BadRequestException("The send time is in the past");
     if (b.when === "at") sendAt = nextWorkingSlot(sendAt, { ...rules, timezone: tz, startHour: 0, endHour: 24, workingDays: rules.weekendRule === "allow" ? [0, 1, 2, 3, 4, 5, 6] : rules.workingDays });
-    const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, documentType: b.documentType, pdfTheme: b.pdfTheme ?? (await this.docs.defaultTheme(this.tid(u))), snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
+    const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, chain: b.chain ?? null, followUp: (b.followUp ?? undefined) as object | undefined, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, documentType: b.documentType, pdfTheme: b.pdfTheme ?? (await this.docs.defaultTheme(this.tid(u))), snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: bidId } });
     if (bid.status === "approved") await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id: bidId }, data: { status: "scheduled" } });
@@ -482,7 +483,7 @@ export class MailerController {
     await this.own.assertBid(u, j.bidId);
     const history = j.history as object[];
     try {
-      await this.docs.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION" });
+      await this.docs.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION", chain: j.chain, followUp: j.followUp as object | null });
     } catch (e) {
       await this.prisma.scheduledSend.update({ where: { id }, data: { lastError: (e as Error).message, history: [...history, { at: new Date(), event: "send_now_failed", by: u.id, error: (e as Error).message }] as object } });
       throw e;

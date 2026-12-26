@@ -19,6 +19,11 @@ import { DocumentsService } from "./documents/documents.service";
 import { ReportsService } from "./reports/reports.service";
 import { ReportsController, PublicReportsController } from "./reports/reports.controller";
 import { FollowUpsService } from "./followups/followups.service";
+import { PlansService } from "./followups/plans.service";
+import { ConversationsService } from "./followups/conversations";
+import { FollowUpMailService } from "./followups/followup-mail.service";
+import { FollowUpCenterController } from "./followups/center.controller";
+import { ConversationsController } from "./followups/conversations.controller";
 import { FollowUpsController } from "./followups/followups.controller";
 import { StudioController } from "./studio/studio.controller";
 import { PortalService, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, ContractJobs } from "./portal/portal.controller";
@@ -157,7 +162,7 @@ import { WorkService } from "./work/work.service";
 @Module({
   controllers: [
     AccessController, MyAccessController, ConsoleAccessController, ImportsController,
-    TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
+    TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, FollowUpCenterController, ConversationsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
@@ -173,7 +178,7 @@ import { WorkService } from "./work/work.service";
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
-    SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
