@@ -11,8 +11,8 @@ const KEYS = [
   "menu.account", "menu.more", "menu.close", "menu.path", "menu.related",
   "menu.studio", "menu.stEmails", "menu.stText", "menu.stEditor", "menu.stThemes", "menu.stCustomizer", "menu.stFestivals", "menu.stBranding", "menu.stParts", "menu.stRules", "menu.stEffects", "menu.stDocuments", "menu.stSchedule", "menu.stAutomatic", "menu.stHistory",
   "menu.import", "menu.importHistory",
-  "menu.clientImport", "menu.vendorImport", "menu.clientIntel", "menu.vendorIntel", "menu.classRules", "menu.scoreRules", "menu.evaluations",
   "menu.usOverview", "menu.usAll", "menu.usSupers", "menu.usAdmins", "menu.usMembers", "menu.usSuspended", "menu.roTemplates", "menu.roModules", "menu.roRestrict", "menu.roRequests", "menu.roSignIns", "menu.roHistory", "menu.myAccess",
+  "menu.clientImport", "menu.vendorImport", "menu.clientIntel", "menu.vendorIntel", "menu.classRules", "menu.scoreRules", "menu.evaluations",
 ] as const;
 
 const WORDS: Record<string, string[]> = {

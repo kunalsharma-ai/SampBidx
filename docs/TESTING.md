@@ -121,3 +121,9 @@ Not tested, because it needs systems outside this repository:
 - PR 24 to 30 in one branch: all 661 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
 - In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
+
+## Client and vendor intelligence (26 December 2026)
+
+- `partners.test.ts` (16) and `partners.e2e.test.ts` (16): classes from real records, 20 requests without an award, the cheapest vendor, missing exchange rates, missing data, approved evaluations only, up and down with waiting times, classes set by hand, rules with preview, exports, and rights with other organisations and Members. All 677 API tests and 304 core tests passed, together with PR 24 to 30.
+- In Chromium with a sample organisation of 12 clients and 9 vendors: every new page on desktop and phone size, dark mode and Arabic; tooltip, filters, clickable figures, comparison, preview of changed rules, Excel and PDF downloads, and the same pages as a Member.
+- Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, organisations with thousands of clients in the browser.

@@ -37,7 +37,7 @@ export function useClasses(side: Side) { const { data } = useBadges(); const l =
 export function figure(v: number | null | undefined, unit: MetricUnit, currency = "USD"): string {
   if (v === null || v === undefined) return "–";
   switch (unit) {
-    case "money": return fmtMoney(v, currency); case "percent": return `${Math.round(v * 10) / 10}%`; case "days": return `${Math.round(v).toLocaleString()} ${Math.round(v) === 1 ? "day" : "days"}`; case "score": return String(Math.round(v));
+    case "money": return fmtMoney(v < 100 && v > -100 ? v : Math.round(v), currency).replace(/[.,]00(?=\D*$)/, ""); case "percent": return `${Math.round(v * 10) / 10}%`; case "days": return `${Math.round(v).toLocaleString()} ${Math.round(v) === 1 ? "day" : "days"}`; case "score": return String(Math.round(v));
     case "hours": return v < 48 ? `${Math.round(v * 10) / 10} h` : `${(v / 24).toFixed(1)} days`; case "flag": return v ? "Yes" : "No"; case "perQuarter": return String(Math.round(v * 10) / 10); default: return Math.round(v).toLocaleString();
   }
 }
