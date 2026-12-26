@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, Copy, KeyRound, Mail, MailWarning, PartyPopper, Rocket, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
 import { REGISTRATION_FIELDS, type FieldRule } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { ROLE_LABEL, ROLE_LEVEL, rolesToGive, teamTree, type Role, type Seats, type TeamRow } from "@/lib/people";
@@ -91,7 +91,7 @@ export function SignInSettings() {
           </>}
         </div>
         <div className="card space-y-3 p-5 lg:col-span-2">
-          <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><Toggle checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><ToggleRow checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
           <Field label="Shown for (seconds)" hint="1.5 to 10. People can always close it sooner."><Input type="number" min={1.5} max={10} step={0.5} value={cur.greeting.durationSeconds} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, durationSeconds: Number(e.target.value) } })} /></Field>
           {levels.map(([k, label]) => (
             <Field key={k} label={`${label} message`}><Textarea rows={2} maxLength={240} value={cur.greeting.messages[k] ?? ""} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, messages: { ...cur.greeting.messages, [k]: e.target.value } } })} /></Field>

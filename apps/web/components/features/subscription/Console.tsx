@@ -3,7 +3,7 @@ import "./subscription.css";
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, CalendarPlus, Hourglass, LockKeyhole, MessageSquareText, RefreshCw, SlidersHorizontal, Unlock } from "lucide-react";
+import { CalendarClock, CalendarPlus, Check, Hourglass, LockKeyhole, MessageSquareText, RefreshCw, SlidersHorizontal, Unlock } from "lucide-react";
 import { SUBSCRIPTION_MOMENTS, subscriptionRules, subscriptionText, subscriptionView, type SubscriptionMoment, type SubscriptionOverrides, type SubscriptionRules, type SubscriptionWording } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
@@ -31,7 +31,7 @@ const PHASE: Record<Phase, { label: string; tone: "ok" | "warn" | "bad" | "neutr
 const NOTICE = (s: string) => (s.startsWith("REMIND_") ? `${s.slice(7)}-day reminder` : ({ EXPIRED: "Expiry notice", LOCKED: "Lock notice", RENEWED: "Welcome back" })[s] ?? s);
 
 /** One client with its four main actions. Used on the dashboard and on the Subscription end page. */
-function ClientRow({ r, serverNow, onAct, full }: { r: Row; serverNow: string; onAct: (a: Act, r: Row) => void; full?: boolean }) {
+function ClientRow({ r, serverNow, onAct, full }: { r: Row; serverNow: string; onAct: (a: Act | "done", r: Row) => void; full?: boolean }) {
   const over = r.phase === "GRACE" || r.phase === "LOCKED", closed = CLOSED.includes(r.status);
   const until = (d: string | null) => (d ? new Date(d).getTime() - new Date(serverNow).getTime() : 0);
   return (
@@ -41,7 +41,7 @@ function ClientRow({ r, serverNow, onAct, full }: { r: Row; serverNow: string; o
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex flex-wrap items-center gap-2"><Link href={`/console/clients/${r.id}`} className="truncate font-bold hover:underline" data-no-translate>{r.name}</Link><Badge tone={PHASE[r.phase].tone}>{PHASE[r.phase].label}</Badge>{(closed || r.status === "TRIAL") && <StatusBadge status={r.status} />}
-          {r.renewalTicket && <Link href={`/console/support/${r.renewalTicket}`}><Badge tone="accent">Renewal requested</Badge></Link>}{r.quotationTicket && <Link href={`/console/support/${r.quotationTicket}`}><Badge tone="info">Quotation requested</Badge></Link>}{full && Object.keys(r.overrides).length > 0 && <Badge>Own rules</Badge>}</div>
+          {r.renewalTicket && <Badge tone="accent">Renewal requested</Badge>}{r.quotationTicket && <Badge tone="info">Quotation requested</Badge>}{full && Object.keys(r.overrides).length > 0 && <Badge>Own rules</Badge>}</div>
         <div className="mt-1 text-xs muted">{r.plan?.name ?? "No plan"}{r.endsAt && <> · {over ? "ended" : "ends"} {fmtDay(r.endsAt)}</>}{r.phase === "GRACE" && <> · locks {fmtDay(r.locksAt)}</>}{r.phase === "LOCKED" && <> · {r.lockMode === "READ_ONLY" ? "read-only" : "fully locked"} since {fmtDay(r.locksAt)}</>}</div>
         {full && r.lastNotice && <div className="mt-0.5 text-xs muted">Last sent: {NOTICE(r.lastNotice.stage)}, {timeAgo(r.lastNotice.at)}{r.lastNotice.detail.mailServer === false && <span className="text-(--warn)"> · not e-mailed, no mail server is connected</span>}</div>}
       </div>
@@ -51,6 +51,7 @@ function ClientRow({ r, serverNow, onAct, full }: { r: Row; serverNow: string; o
         <Button size="sm" variant={over || r.renewalTicket ? "primary" : "outline"} icon={<RefreshCw className="size-3.5" />} onClick={() => onAct("renew", r)}>Renew</Button>
         <Button size="sm" variant="outline" icon={<Unlock className="size-3.5" />} disabled={!over} title={over ? undefined : "The workspaces are open"} onClick={() => onAct("unlock", r)}>Unlock</Button>
         <Button size="sm" variant="outline" icon={<MessageSquareText className="size-3.5" />} onClick={() => onAct("message", r)}>Message client</Button>
+        {r.quotationTicket && <Button size="sm" variant="ghost" icon={<Check className="size-3.5" />} onClick={() => onAct("done", r)}>Quotation sent</Button>}
         {full && r.phase === "GRACE" && <Button size="sm" variant="ghost" icon={<LockKeyhole className="size-3.5" />} onClick={() => onAct("lock", r)}>Lock now</Button>}
         {full && <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-3.5" />} onClick={() => onAct("rules", r)}>Rules</Button>}
       </div>
@@ -136,7 +137,7 @@ function RulesForm({ base, value, onSave, client }: { base: SubscriptionRules; v
         <Field label="Reminder days before the end date" hint="Separate with commas. Empty: no reminders." error={daysOk ? undefined : "Use whole numbers from 1 to 365"}><Input value={days} invalid={!daysOk} onChange={(e) => setDays(e.target.value)} /></Field>
         <Field label="Grace days after the end date" hint="0 locks on the end date." error={graceOk ? undefined : "Use a whole number from 0 to 365"}><Input type="number" min={0} max={365} value={grace} invalid={!graceOk} onChange={(e) => setGrace(e.target.value)} /></Field>
         <Field label="When the grace period is over"><Select value={r.lockMode} onChange={(e) => setR({ ...r, lockMode: e.target.value as SubscriptionRules["lockMode"] })}><option value="FULL">Fully locked: only account, renewal and support</option><option value="READ_ONLY">Read-only: people can look, not change</option></Select></Field>
-        <Field label="Support chat address in SampConnect" hint="Opens from Chat with Support. Empty: Help & Support is offered."><Input type="url" placeholder="https://" value={r.supportChatUrl} onChange={(e) => setR({ ...r, supportChatUrl: e.target.value })} /></Field>
+        <Field label="Support chat address in SampConnect" hint="Used only for clients without SampConnect. Everyone else gets the chat with the SampBidx team by itself."><Input type="url" placeholder="https://" value={r.supportChatUrl} onChange={(e) => setR({ ...r, supportChatUrl: e.target.value })} /></Field>
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
         <Switch label="Send e-mails" on={r.email} set={(email) => setR({ ...r, email })} />
@@ -171,7 +172,8 @@ function useActs(data: Data | undefined, reload: () => void) {
       <RulesForm base={data.rules} value={open.r.overrides} client={open.r.name} onSave={async (v) => { try { await put(`${PATH}/${open.r.id}/rules`, v); toast({ tone: "ok", text: "Client rules saved" }); reload(); close(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }} />
     </Modal>
   ) : <ActionModal key={`${open.act}${open.r.id}`} act={open.act} r={open.r} onClose={close} onDone={reload} />;
-  return { modal, onAct: (act: Act, r: Row) => setOpen({ act, r }) };
+  const done = async (id: string) => { try { await post(`${PATH}/requests/${id}/done`); toast({ tone: "ok", text: "Request closed" }); reload(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
+  return { modal, onAct: (act: Act | "done", r: Row) => (act === "done" ? void done(r.quotationTicket as string) : setOpen({ act, r })) };
 }
 
 /** Console dashboard: clients that end soon, are in their grace period, or are locked. */

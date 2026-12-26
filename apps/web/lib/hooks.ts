@@ -1,4 +1,5 @@
 "use client";
+import { allowsAction, grantedActions, type AccessAction } from "@sampbidx/core";
 import useSWR, { SWRConfiguration } from "swr";
 import { fetcher } from "./api";
 import type { Me } from "./types";
@@ -18,4 +19,10 @@ export function canUse(me: Me | undefined, feature: string, level: "view" | "edi
   if (!a) return false;
   const order = ["none", "view", "edit", "full"];
   return order.indexOf(a.level) >= order.indexOf(level);
+}
+
+/** One single action of a feature, such as "export" of bids. The server checks the same on every request. */
+export function canDo(me: Me | undefined, feature: string, action: AccessAction) {
+  const a = me?.access?.[feature];
+  return !!a && a.state === "active" && allowsAction(a, action) && grantedActions(feature, a).includes(action);
 }

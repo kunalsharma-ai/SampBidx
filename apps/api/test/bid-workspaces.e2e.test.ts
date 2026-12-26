@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import ExcelJS from "exceljs";
-import { agent, makeApp, resetDb, setupConsole, signIn, giveTeam } from "./helpers";
+import { agent, importFile, makeApp, resetDb, setupConsole, signIn, giveTeam } from "./helpers";
 import { OpsJobs } from "../src/ops/jobs";
 
 /** Bid Manager and Bid Executive workspaces: from a received RFQ to Won or Lost, with permissions, locks and isolation. */
@@ -78,17 +78,16 @@ describe("RFQ intake", () => {
   it("imports a spreadsheet, shows errors and duplicates, and never overwrites", async () => {
     const csv = "Title,Client,Country,Priority,Deadline,Sample size,Category\nBulk alpha,Orbit Foods,United States,Critical,2027-02-01,300,CATI\nBulk beta,Orbit Foods,Atlantis,High,05/06/2027,x,CATI\nBulk alpha,Orbit Foods,US,High,2027-02-01,300,CATI\n,Orbit Foods,US,,,,\n";
     const body = { name: "rfqs.csv", dataBase64: Buffer.from(csv).toString("base64") };
-    const dry = ok(await mgr.post("/ops/rfqs/import").send(body));
-    expect(dry.summary).toMatchObject({ ready: 1, errors: 2, duplicates: 1, created: 0 }); expect(dry.results[1].errors.join(" ")).toMatch(/Atlantis.*two ways|two ways.*Atlantis/s);
+    const dry = ok(await mgr.post("/imports/bids/check").send(body), 200);
+    expect(dry.summary).toMatchObject({ added: 1, failed: 2, check: 1 }); expect(dry.results[1].notes.join(" ")).toMatch(/Atlantis.*two ways|two ways.*Atlantis/s);
     const before = await prisma.rfq.count({ where: { tenantId } });
-    const done = ok(await mgr.post("/ops/rfqs/import").send({ ...body, dryRun: false })); expect(done.summary).toMatchObject({ created: 1, skipped: 1, errors: 2 });
+    expect(await importFile(mgr, "bids", body)).toMatchObject({ status: "DONE", added: 1, skipped: 1, failed: 2 });
     expect(await prisma.rfq.count({ where: { tenantId } })).toBe(before + 1);
-    expect(ok(await mgr.post("/ops/rfqs/import").send(body)).summary).toMatchObject({ ready: 0, duplicates: 2 });
+    expect(ok(await mgr.post("/imports/bids/check").send(body), 200).summary).toMatchObject({ added: 0, check: 2 });
     expect((await prisma.rfq.findFirstOrThrow({ where: { title: "Bulk alpha" } })).priority).toBe("URGENT");
-    expect((await ex1.post("/ops/rfqs/import").send(body)).status).toBe(403);
+    expect((await ex1.post("/imports/bids/check").send(body)).status).toBe(403);
     const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet("x"); ws.addRow(["RFQ title", "Client", "Country"]); for (let i = 0; i < 60; i++) ws.addRow([`Workbook ${["alpha", "bravo", "cargo", "delta", "echo", "fox"][i % 6]} ${i} ${i * 7}`, `Client ${i}`, "DE"]);
-    const x = ok(await mgr.post("/ops/rfqs/import").send({ name: "b.xlsx", dataBase64: Buffer.from(await wb.xlsx.writeBuffer()).toString("base64"), dryRun: false }));
-    expect(x.summary.created).toBe(60);
+    expect(await importFile(mgr, "bids", { name: "b.xlsx", dataBase64: Buffer.from(await wb.xlsx.writeBuffer()).toString("base64") })).toMatchObject({ added: 60, failed: 0 });
   });
 });
 
