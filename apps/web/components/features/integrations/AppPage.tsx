@@ -11,6 +11,8 @@ import { Actions, Config, Prepared, type Integration } from "@/components/featur
 import { Pager, useAction, type Paged } from "@/components/features/hub/shared";
 import { ConnectButton, DisconnectButton, useConnection } from "./Overview";
 import { AppLogo, Explain, Head, Metric, StateBadge, Tags, ABOUT, useOverview, type AppKey, type Card } from "./kit";
+import { AppWordmark, AppMark, glowOf } from "@/components/brand/AppBrand";
+import { sampApp } from "@/lib/apps";
 import { SampForceMapping } from "./Mapping";
 import { IncomingRequests } from "./Requests";
 import { LogTable } from "./Logs";
@@ -48,12 +50,11 @@ function NotYet({ c, changed }: { c: Card; changed: () => void }) {
 }
 
 function Banner({ c, prepared, changed }: { c: Card; prepared?: boolean; changed: () => void }) {
-  const a = useConnection(c, changed), on = isLive(c.state), broken = ["ERROR", "EXPIRED"].includes(c.state);
+  const a = useConnection(c, changed), on = isLive(c.state), broken = ["ERROR", "EXPIRED"].includes(c.state), brand = sampApp(c.key)!;
   return (
-    <section className="card overflow-hidden" data-app={c.key} data-state={c.state}>
+    <section className="card app-stage" style={glowOf(brand)} data-app={c.key} data-state={c.state}>
       <div className="flex flex-wrap items-center gap-4 p-5">
-        <AppLogo app={c.key} size={64} />
-        <div className="min-w-0 flex-1 basis-60"><h1 className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-2xl font-extrabold tracking-tight"><span>{c.name}</span><StateBadge state={c.state} /></h1><p className="mt-1 text-sm muted">{ABOUT[c.key].purpose}</p>{on && c.organisation && <p className="mt-1 text-xs muted"><span>Organisation there:</span> <b data-no-translate>{c.organisation}</b>{c.sandbox && <> · <span className="font-semibold text-(--warn)">test environment</span></>}</p>}</div>
+        <div className="min-w-0 flex-1 basis-60"><h1 className="flex flex-wrap items-center gap-x-4 gap-y-2 text-2xl"><AppWordmark app={brand} height={88} /><StateBadge state={c.state} /></h1><p className="mt-1 text-sm muted">{ABOUT[c.key].purpose}</p>{on && c.organisation && <p className="mt-1 text-xs muted"><span>Organisation there:</span> <b data-no-translate>{c.organisation}</b>{c.sandbox && <> · <span className="font-semibold text-(--warn)">test environment</span></>}</p>}</div>
         <div className="flex flex-wrap gap-2">
           {c.canConfigure && !prepared && !on && <ConnectButton provider={c.key} size="md" label={broken || c.state === "READY_TO_TEST" ? "Connect again" : "Connect Application"} onChanged={changed} />}
           {on && c.canSync && <Button loading={a.busy === "sync" || c.state === "SYNCING"} icon={<RefreshCw className="size-4" />} onClick={a.sync}>Sync now</Button>}
@@ -92,7 +93,7 @@ function Handover() {
   if (!data) return <Skeleton className="h-64" />;
   return (
     <section className="card overflow-hidden">
-      <div className="p-5"><Head icon={<FolderKanban className="size-5" />} title="Won bids for SampTrek" text={data.needsRelease ? "Each bid waits until a Super Admin or an Admin releases it." : data.automatic ? "Approved bids are sent as soon as they are won. Won bids without an approval wait for you." : "Won bids are sent when somebody presses Transfer."} actions={<Link href="/app/dashboards/projects" className="inline-flex h-8 items-center gap-2 rounded-(--radius-sm) border px-3 text-xs font-semibold hover:border-(--accent)">Open the PM Dashboard</Link>} /></div>
+      <div className="p-5"><Head icon={<AppMark app="samptrek" size={34} />} title="Won bids for SampTrek" text={data.needsRelease ? "Each bid waits until a Super Admin or an Admin releases it." : data.automatic ? "Approved bids are sent as soon as they are won. Won bids without an approval wait for you." : "Won bids are sent when somebody presses Transfer."} actions={<Link href="/app/dashboards/projects" className="inline-flex h-8 items-center gap-2 rounded-(--radius-sm) border px-3 text-xs font-semibold hover:border-(--accent)">Open the PM Dashboard</Link>} /></div>
       {!data.items.length ? <Empty icon={<FolderKanban className="size-6" />} title="No won bids yet" text="A bid appears here as soon as it is won." /> : <ul className="divide-y border-t">{data.items.map((b) => (
         <li key={b.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3.5 text-sm" data-won={b.ref}>
           <div className="min-w-0 flex-1 basis-56"><Link href={`/app/bids/${b.id}`} className="font-bold hover:underline" data-no-translate>{b.ref} · {b.title}</Link><div className="text-xs muted"><span data-no-translate>{b.client}</span>{b.requestId && <> · <span>SampForce request</span> <span data-no-translate>{b.requestId}</span></>}</div>{b.error && <div className="mt-1 text-xs text-(--bad)"><span data-no-translate>{b.error}</span>{b.nextTryAt && <> · <span>next try</span> {fmtDateTime(b.nextTryAt)}</>}</div>}</div>
