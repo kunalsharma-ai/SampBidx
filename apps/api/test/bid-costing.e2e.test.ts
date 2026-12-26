@@ -117,6 +117,9 @@ describe("Vendor-Assisted Pricing", () => {
     // Nothing the client reads names a vendor, a cost or a profit.
     const quotation = JSON.stringify(ok(await sup.get(`/bids/${id}/quotation`))); expect(quotation).not.toMatch(/PanelWorks|FieldNet|unitCost|markup|margin|110000|100000/i); const v = ok(await sup.get(`/bids/${id}/costing/versions/1`)); expect(v.calc.rows[0].source).toMatchObject({ vendor: "PanelWorks", reference: "PW-77b", version: 2 }); expect(await prisma.auditLog.count({ where: { action: "costing.applied", entityId: id } })).toBe(1);
   });
+  it("shows vendor requests in the history of the bid, and never as e-mails to the client", async () => {
+    const log = ok(await sup.get(`/bids/${id}/360/activity?pageSize=100`)).items as Obj[]; expect(log.filter((x) => x.group === "vendor").map((x) => x.what)).toEqual(expect.arrayContaining(["Quotation requested", "Vendor quotation received", "Vendor quotation, version 2"])); expect(log.some((x) => x.what === "Costing used for the price")).toBe(true); expect(log.filter((x) => x.group === "email" && /PanelWorks|panelworks/.test(x.detail ?? ""))).toEqual([]);
+  });
   it("asks before one method replaces the other and keeps both", async () => {
     const r = await sup.post(`/bids/${id}/costing/apply`).send({ method: "MANUAL", plan: { markup: { type: "markup", value: "30" } } }); expect(r.status).toBe(409); expect(r.body.confirm).toBe(true); ok(await sup.post(`/bids/${id}/costing/apply`).send({ method: "MANUAL", plan: { markup: { type: "markup", value: "30" } }, confirm: true }), 201);
     expect((await state()).invites.find((x: Obj) => x.id === i1).state).toBe("REVISED"); const s = ok(await sup.get(`/bids/${id}/costing`)); expect(s.versions.map((x: Obj) => x.method)).toEqual(["MANUAL", "VENDOR"]); expect((await calc(id, "VENDOR")).calc.price).toBe("132000.00");

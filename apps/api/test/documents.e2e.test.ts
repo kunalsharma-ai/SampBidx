@@ -210,6 +210,33 @@ describe("Smart Mailer", () => {
     expect((await mgr.get(`/bids/${bidId}`)).body.status).toBe("quotation_sent");
   });
 
+  it("keeps a draft of the e-mail with the bid until it is sent, and refuses text that is still open", async () => {
+    const id = await approvedBid("Orbit draft study"); const url = `/mailer/quotation/${id}`;
+    const blocks = [{ id: "p", type: "paragraph", text: "Dear {{contact_name}}, see {{project_code_x}}." }, { id: "t", type: "quote_tables" }];
+    expect((await mgr.get(`${url}/draft`)).body.draft).toBeNull();
+    const kept = { source: "", subject: "Offer for you", blocks, visual: "plain", signatureId: null, to: ["omar@orbit.example"], cc: [], bcc: [], attachPdf: true, pdfTheme: null };
+    expect((await mgr.put(`${url}/draft`).send(kept)).status).toBe(200); expect((await mgr.get(`${url}/draft`)).body.draft).toMatchObject({ data: { subject: "Offer for you", visual: "plain" }, by: "Mona Manager" });
+    expect((await mgr.post(`${url}/preview`).send({ blocks })).body.missing).toEqual(["project_code_x"]);
+    const n = mails.length; const bad = await mgr.post(`${url}/send`).send({ to: ["omar@orbit.example"], subject: "Offer", blocks });
+    expect(bad.status, JSON.stringify(bad.body)).toBe(400); expect(mails.length).toBe(n);
+    expect((await mgr.get(`/bids/${id}`)).body.status).not.toBe("quotation_sent");
+    // Without logo and colours, the price table and the PDF still go out, and the draft is gone.
+    const good = await mgr.post(`${url}/send`).send({ to: ["omar@orbit.example"], subject: "Offer", visual: "plain", blocks: [{ ...blocks[0], text: "Dear {{contact_name}}," }, blocks[1]] });
+    expect(good.status, JSON.stringify(good.body)).toBe(201); expect(mails.at(-1)).toMatch(/application\/pdf/); expect(mails.at(-1)!.replace(/=\r\n/g, "")).toContain("3,000.00");
+    expect((await mgr.get(`${url}/draft`)).body.draft).toBeNull();
+  });
+
+  it("puts the quotation PDF on an ordinary e-mail with a price, and leaves logo and colours out on request", async () => {
+    const c = await mgr.get(`/bids/${bidId}/compose`); expect(c.body.quotation).toBe(true);
+    const msg = { action: "send", bidId, to: "omar@orbit.example", subject: "Updated offer", html: "<p>Our price is attached.</p>", attachQuotation: true, idempotencyKey: "pdf-on-mail-1" };
+    const a = await mgr.post("/mail/messages").send(msg); expect(a.status, JSON.stringify(a.body)).toBe(200); expect(mails.at(-1)).toMatch(/application\/pdf/);
+    const b = await mgr.post("/mail/messages").send({ ...msg, attachQuotation: false, branding: false, idempotencyKey: "pdf-on-mail-2" }); expect(b.status, JSON.stringify(b.body)).toBe(200);
+    expect(mails.at(-1)).not.toMatch(/application\/pdf/); expect(mails.at(-1)).not.toMatch(/<img/i);
+    // Never the quotation of a bid that has no approved price
+    const open = (await mgr.post("/bids").send({ title: "No price yet", clientId, category: "mixed", countries: ["IN"] })).body.id;
+    expect((await mgr.post("/mail/messages").send({ ...msg, bidId: open, idempotencyKey: "pdf-on-mail-3" })).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("blocks unknown and suppressed recipients", async () => {
     expect((await mgr.post(`/mailer/quotation/${bidId}/send`).send({ to: ["stranger@else.example"], subject: "Q", blocks: [{ id: "t", type: "quote_tables" }] })).status).toBe(400);
     expect((await mgr.post("/mailer/suppressions").send({ email: "omar@orbit.example" })).status).toBe(403);
