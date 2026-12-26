@@ -104,6 +104,7 @@ export class Removal {
     // The request as SampForce or another application sent it, with the files copied from it
     const incoming = { tenantId, rfqId: { in: rfqIds } };
     for (const r of await tx.incomingRfq.findMany({ where: incoming, select: { files: true } })) for (const f of r.files as { attachmentId?: string }[]) this.file(f.attachmentId);
+    await tx.senderActivity.deleteMany({ where: { tenantId, OR: [{ rfqId: { in: rfqIds } }, { incomingId: { in: (await tx.incomingRfq.findMany({ where: incoming, select: { id: true } })).map((r) => r.id) } }] } });
     await tx.incomingRfq.deleteMany({ where: incoming });
     // Countries, status history and approvals follow the bid by themselves.
     await tx.bid.deleteMany({ where: { id: { in: bidIds }, tenantId } });
@@ -189,6 +190,7 @@ export class Removal {
     for (const p of papers) this.file(p.attachmentId);
     this.took("documents", papers.length);
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "CLIENT", entityId: { in: ids } } });
+    await tx.senderActivity.deleteMany({ where: { tenantId, companyId: { in: ids } } });
     this.took("contacts", await tx.contact.count({ where: theirs }));
     // The form can be added again as a new client or vendor.
     await tx.onboardingSubmission.updateMany({ where: { ...theirs, status: "ADDED" }, data: { status: "APPROVED", addedAt: null } });

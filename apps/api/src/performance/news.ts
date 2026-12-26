@@ -11,6 +11,11 @@ export const hubSettingsOf = async (db: Pick<PrismaService, "tenant">, tenantId:
 export class PerformanceNews {
   constructor(private prisma: PrismaService, private notify: NotifyService) {}
   async nameOf(ownerId: string | null) { return ownerId ? (await this.prisma.relationshipOwner.findUnique({ where: { id: ownerId }, select: { name: true } }))?.name ?? "Unknown" : null; }
+  /** Something to look after that belongs to nobody yet. The person themselves cannot be told. */
+  async care(tenantId: string, kind: NewsKind, message: string, link: string) {
+    const rule = newsRule(await hubSettingsOf(this.prisma, tenantId), kind); if (!rule.on || !rule.to.some((x) => x !== "OWNER")) return;
+    await this.notify.send(await this.notify.superAdmins(tenantId), { category: "performance", type: "performance.message", link, tenantId, params: { kind, message } });
+  }
   /** `{name}` in the text becomes "you" for the person themselves and the name for everybody else. */
   async tell(tenantId: string, kind: NewsKind, ownerIds: string[], text: string, o: { link?: string; except?: string; teamId?: string | null; verb?: Record<string, string> } = {}) {
     const rule = newsRule(await hubSettingsOf(this.prisma, tenantId), kind); if (!rule.on || !rule.to.length) return;

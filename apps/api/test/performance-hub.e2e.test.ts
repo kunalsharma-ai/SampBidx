@@ -140,9 +140,9 @@ describe("targets, rankings and rewards", () => {
 
 describe("reports", () => {
   it("downloads every report as Excel, CSV and PDF", async () => {
-    const list = (await ok(sup.get("/performance/context"))).reports as { key: string; one: boolean }[]; expect(list.length).toBe(15);
+    const list = (await ok(sup.get("/performance/context"))).reports as { key: string; one: boolean }[]; expect(list.length).toBe(16);
     for (const r of list) for (const format of r.key === "portfolio" ? ["xlsx", "csv", "pdf"] : [["xlsx", "csv", "pdf"][list.indexOf(r) % 3]]) { const x = await file(sup.get(`/performance/reports/${r.key}/export?format=${format}&${Q}${r.one ? `&ownerId=${own.Mia}` : ""}`)); expect(x.status, `${r.key} ${format} ${x.body?.toString?.().slice(0, 200)}`).toBe(200); expect(x.body.length).toBeGreaterThan(200); if (format === "pdf") expect(x.body.subarray(0, 4).toString()).toBe("%PDF"); if (format === "xlsx") await new ExcelJS.Workbook().xlsx.load(x.body); }
-    expect(await prisma.auditLog.count({ where: { tenantId, action: "performance.exported" } })).toBe(17);
+    expect(await prisma.auditLog.count({ where: { tenantId, action: "performance.exported" } })).toBe(18);
   }, 60_000);
   it("puts the same figures into the file and respects rights", async () => {
     const p: BiPage = await ok(sup.get(`/performance/reports/owners?${Q}`)); const t = p.groups[0].blocks.find((b) => b.type === "table") as BiTable; const i = t.columns.findIndex((c) => c.key === "aw"); expect(t.rows.find((r) => r.key === own.Mia)!.cells[i]).toBe(2200); expect((await file(mem.get(`/performance/reports/individual/export?format=csv&${Q}`))).status).toBe(200); await refused(admin.get(`/performance/reports/owners/export?format=csv&${Q}`)); expect((await file(sup.get(`/performance/records/export?format=csv&set=awarded&${Q}`))).body.toString()).toContain("BID-3");

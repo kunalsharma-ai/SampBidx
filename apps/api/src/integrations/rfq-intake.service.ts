@@ -8,6 +8,7 @@ import { NotifyService } from "../notifications/notify.service";
 import { FilesService, MAX_FILE_BYTES } from "../files/files.service";
 import { ClientIntakeService, type CompanyIndex } from "../directory/client-intake.service";
 import { wasDeleted } from "../records/deleted";
+import { SendersService } from "../performance/senders.service";
 import { fetchBytes } from "../onboarding/safe-fetch";
 
 type Tx = Prisma.TransactionClient;
@@ -50,7 +51,7 @@ function columns(f: Item, spec: Item = {}) {
 export class RfqIntakeService {
   private log = new Logger("RfqIntake");
   private working = new Set<Promise<unknown>>();
-  constructor(private prisma: PrismaService, private notify: NotifyService, private files: FilesService, private intake: ClientIntakeService) {}
+  constructor(private prisma: PrismaService, private notify: NotifyService, private files: FilesService, private intake: ClientIntakeService, private senders: SendersService) {}
 
   /** Tests and a clean stop wait for downloads that still run. */
   async idle() { while (this.working.size) await Promise.all([...this.working]); }
@@ -77,6 +78,7 @@ export class RfqIntakeService {
       const more = merged.some((f) => f.state === "WAITING");
       return tx.incomingRfq.update({ where: { id: old.id }, data: { ...data, files: merged as unknown as Prisma.InputJsonValue, ...(more ? { filesAttempts: 0, filesNextAt: null } : {}), ...(old.state === "FAILED" ? { state: "WAITING", error: null, attempts: 0 } : {}) } });
     });
+    if (source === "SAMPFORCE") await this.senders.request(row, x.values);
     if (row.state === "TRANSFERRED" && row.rfqId) return { row, result: await this.update(row, x, rules, o) };
     if (row.state === "SKIPPED") return { row, result: "unchanged" };
     const blocking = x.problems.filter((p) => p.blocking);
@@ -101,24 +103,28 @@ export class RfqIntakeService {
     if (blocking.length) return { result: "failed", row: await this.prisma.incomingRfq.update({ where: { id: row.id }, data: { state: "FAILED", error: `${blocking.map((p) => p.message).join(". ")}.`, nextAttemptAt: null } }) };
     try {
       const clientId = await this.client(tenantId, source, item, rules, o);
+      if (source === "SAMPFORCE") await this.senders.request(row, x.values);
       const done = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx, tenantId, source, externalId);
         const now = await tx.incomingRfq.findUniqueOrThrow({ where: { id: row.id } });
-        if (now.state === "TRANSFERRED") return { row: now, rfq: null, dup: null };
+        if (now.state === "TRANSFERRED") return { row: now, rfq: null, dup: null, relationshipOwnerId: null };
+        const { ownerId: relationshipOwnerId, later } = await this.senders.creditOf(tx, now);
         const f = flat(x), title = String(f.title).slice(0, 300);
         const dup = await tx.rfq.findFirst({ where: { tenantId, title: { equals: title, mode: "insensitive" }, clientId, archivedAt: null, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } }, select: { id: true, ref: true } });
         const ref = await nextRef(tx, tenantId, "bid", "BID"), sourceText = str(f.description)?.slice(0, 50_000) ?? null;
         const rfq = await tx.rfq.create({ data: {
-          ...(columns(f) as object), tenantId, ref, title, source: source === "SAMPFORCE" ? "SAMPFORCE" : "API", status: "NEW", clientId, sourceText, textHash: textHash(sourceText), duplicateOf: dup?.id ?? null, externalSource: origin[0], externalId: origin[1], createdById: actorId,
+          ...(columns(f) as object), tenantId, ref, title, source: source === "SAMPFORCE" ? "SAMPFORCE" : "API", status: "NEW", clientId, sourceText, textHash: textHash(sourceText), duplicateOf: dup?.id ?? null, externalSource: origin[0], externalId: origin[1], createdById: actorId, relationshipOwnerId,
           extracted: { [source === "SAMPFORCE" ? "sampforce" : "api"]: { referenceNumber: x.values.reference ?? null, salesRep: x.values.salesRep ?? null, status: x.values.sourceStatus ?? null, scopeOfWork: item.scope_of_work ?? null, projectLocation: item.project_location ?? null, requiredDocuments: item.required_documents ?? [] } } as object,
         } });
-        await openRfq(tx, rfq, actorId, `Received from ${name}`);
+        await openRfq(tx, rfq, actorId, `Received from ${name}`, { ownerLater: later });
+        await tx.senderActivity.updateMany({ where: { tenantId, incomingId: row.id }, data: { rfqId: rfq.id } });
         const saved = await tx.incomingRfq.update({ where: { id: row.id }, data: { state: "TRANSFERRED", rfqId: rfq.id, taken: f as Prisma.InputJsonValue, error: null, attempts: { increment: 1 }, nextAttemptAt: null, transferredAt: new Date(), transferredBy: actorId } });
-        return { row: saved, rfq, dup };
+        return { row: saved, rfq, dup, relationshipOwnerId };
       }, { timeout: 20_000, maxWait: 20_000 });
       if (!done.rfq) return { result: "unchanged", row: done.row };
       const { rfq, dup } = done;
       await this.notify.send(await this.notify.superAdmins(tenantId), { category: "rfq_received", type: "rfq.received", params: { ref: rfq.ref, title: rfq.title, source: name }, link: `/rfqs/${rfq.id}`, tenantId });
+      if (done.relationshipOwnerId) await this.senders.arrived(tenantId, done.relationshipOwnerId, rfq);
       const soft = x.problems.map((p) => p.message);
       if (soft.length) await this.note(tenantId, source, { action: "mapping", status: "WARNING", externalId, entityId: rfq.id, message: soft.join(". ").slice(0, 900) });
       this.later(this.fetchFiles(done.row.id));

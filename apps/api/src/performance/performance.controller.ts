@@ -15,6 +15,8 @@ import { HubPages, REPORTS, type ReportKey } from "./hub.pages";
 import { AMOUNT, CURRENCY, DAY_INPUT, ENTRY, MoneyService, PROGRAM, REASON, RULE, SIGNED, TARGET } from "./money.service";
 import { OWNER, OwnersService, SHARES } from "./owners.service";
 import { BADGE, FORMULA, RankingService } from "./ranking.service";
+import { SendersPage } from "./senders.page";
+import { SendersService } from "./senders.service";
 import { AUDIENCES, NEWS, SETTINGS } from "./settings";
 
 type Q = Record<string, string>; const reason = z.object({ reason: REASON }); const entity = z.enum(["DEAL", "CLIENT"]);
@@ -23,7 +25,7 @@ type Q = Record<string, string>; const reason = z.object({ reason: REASON }); co
 @RequireFeature("rp", "view")
 @Controller("performance")
 export class PerformanceController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private facts: HubFacts, private pages: HubPages, private owners: OwnersService, private ranks: RankingService, private money: MoneyService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private facts: HubFacts, private pages: HubPages, private owners: OwnersService, private ranks: RankingService, private money: MoneyService, private senders: SendersService, private sent: SendersPage) {}
 
   /** Lists for the filters, and what this person may open. */
   @Get("context")
@@ -60,6 +62,15 @@ export class PerformanceController {
   @RequireFeature("rp_owners", "edit") @Patch("owners/:id") edit(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() b: unknown) { return this.owners.edit(u, id, parseChanges(OWNER.partial(), b)); }
   @RequireFeature("rp_owners", "edit") @Put("owners/:id/photo") photo(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() b: unknown) { return this.owners.photo(u, id, parse(z.object({ dataBase64: z.string().max(450_000).nullable() }), b).dataBase64); }
   @RequireFeature("rp_owners", "full") @Post("owners/:id/status") status(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() b: unknown) { return this.owners.status(u, id, parse(z.object({ active: z.boolean() }), b).active); }
+
+  // ---------------------------------------------------------------- SampForce: what salespeople sent, and whose account it is
+  @Get("sampforce") activity(@CurrentUser() u: AuthUser, @Query() q: Q) { return this.sent.page(u, q); }
+  @Get("sampforce/people/:id") activityOf(@CurrentUser() u: AuthUser, @Param("id") id: string, @Query() q: Q) { return this.sent.page(u, q, id); }
+  @RequireFeature("rp_owners", "view") @Get("sampforce/accounts") accounts(@CurrentUser() u: AuthUser) { return this.senders.accounts(u); }
+  @RequireFeature("rp_owners", "edit") @Put("sampforce/accounts/:id") link(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() b: unknown) { return this.senders.link(u, id, parse(z.object({ ownerId: z.string().uuid("Choose a person").nullable().default(null), ignored: z.boolean().default(false) }), b)); }
+  @RequireFeature("rp_ownership", "edit") @Get("sampforce/accounts/:id/waiting") waiting(@CurrentUser() u: AuthUser, @Param("id") id: string) { return this.senders.waiting(u, id); }
+  @RequireFeature("rp_ownership", "edit") @Post("sampforce/accounts/:id/assign") assign(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() b: unknown) { return this.senders.assign(u, id, parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(1000) }), b).ids); }
+  @RequireFeature("rp_ownership", "edit") @Post("sampforce/moves/:id/keep") keep(@CurrentUser() u: AuthUser, @Param("id") id: string) { return this.senders.keep(u, id); }
 
   // ---------------------------------------------------------------- Ownership
   @RequireFeature("rp_ownership", "view") @Get("ownership") ownership(@CurrentUser() u: AuthUser, @Query() q: Q) { return this.owners.overview(u, q); }

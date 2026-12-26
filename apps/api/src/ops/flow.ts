@@ -44,14 +44,14 @@ export async function setRfqStage(tx: Tx, rfqId: string, from: string | null, to
 }
 
 /** First history rows and owner row for a new RFQ, wherever it came from. */
-export async function openRfq(tx: Tx, r: { id: string; tenantId: string; stage: string; assigneeId: string | null; priority: string }, byId: string | null, note: string) {
+export async function openRfq(tx: Tx, r: { id: string; tenantId: string; stage: string; assigneeId: string | null; priority: string }, byId: string | null, note: string, o: { /** The owner is decided later: do not take the one of the client */ ownerLater?: boolean } = {}) {
   // One millisecond apart, so the history always lists them in this order.
   const t = Date.now();
   await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: null, to: "RECEIVED", byId, note, at: new Date(t) } });
   await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "RECEIVED", to: "REGISTERED", byId, at: new Date(t + 1) } });
   if (r.stage !== "REGISTERED") await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "REGISTERED", to: r.stage, byId, at: new Date(t + 2) } });
   if (r.assigneeId) await tx.rfqAssignment.create({ data: { tenantId: r.tenantId, rfqId: r.id, userId: r.assigneeId, role: "OWNER", assignedById: byId, priority: r.priority } });
-  await openCredit(tx, r.id, byId);
+  if (!o.ownerLater) await openCredit(tx, r.id, byId);
   await applyTat(tx, r.id, byId);
 }
 

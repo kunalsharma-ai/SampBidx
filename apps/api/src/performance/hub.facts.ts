@@ -49,7 +49,7 @@ export class HubFacts {
       this.prisma.relationshipOwner.findMany({ where: { tenantId }, orderBy: { name: "asc" } }), tatConfig(this.prisma, tenantId),
     ]);
     const settings = hubSettings(tenant.settings), fy = Number((tenant.settings as { financialYearStart?: number }).financialYearStart ?? 4) || 4, tz = tat.timezone, today = localDay(new Date(), tz), base = facts.reporting; const at = (d: Date | null) => (d ? localDay(d, tz) : null);
-    const more = new Map(extra.map((e) => [e.id, e])), old = new Map(single.map((e) => [e.id, e])); const spans = new Map<string, CreditSpan[]>(); for (const c of credits) spans.set(c.entityId, [...(spans.get(c.entityId) ?? []), { from: c.from ? c.from.toISOString().slice(0, 10) : null, shares: c.shares as unknown as CreditShare[] }]);
+    const more = new Map(extra.map((e) => [e.id, e])), old = new Map(single.map((e) => [e.id, e])); const spans = new Map<string, CreditSpan[]>(); for (const c of credits) /* A correction from the beginning replaces everything before it, so nobody keeps sight of a bid that was theirs by mistake */ spans.set(c.entityId, [...(c.from ? spans.get(c.entityId) ?? [] : []), { from: c.from ? c.from.toISOString().slice(0, 10) : null, shares: c.shares as unknown as CreditShare[] }]);
     const rates = await this.prisma.exchangeRate.findMany({ where: { tenantId, base }, orderBy: [{ effectiveDate: "desc" }, { createdAt: "desc" }] });
     const deals = facts.bids.map((b): HubDeal => {
       const e = more.get(b.id); const own = e?.estimatedValue ?? e?.budget ?? null; const other = e?.currency && e.currency !== b.currency ? e.currency : null;

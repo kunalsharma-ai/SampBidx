@@ -24,7 +24,7 @@ export const RFQ_DEFAULT_MAP: FieldMap = {
   project_start_date: "projectStartAt", project_duration: "projectDuration", estimated_budget: "budget", currency: "currency", status: "sourceStatus",
 };
 /** Read on their own, never as one field */
-const PARTS = /^(id|attachments|communication_history|updated_at|created_at|client_id|archived)(\.|$)|^client\.(id|sampbidx_id)$/;
+const PARTS = /^(id|attachments|communication_history|updated_at|created_at|sent_at|sent_by|client_id|archived)(\.|$)|^client\.(id|sampbidx_id)$|^(sales_rep|owner)\.id$/;
 /** What a request from SampForce looks like, for the preview before the first one arrives. Invented. */
 export const SAMPLE_RFQ = {
   id: "sample-1", title: "Coffee habits in Northern Europe", reference_number: "RFQ-0042", client: { id: "sample-client", name: "Example Foods" }, contact: { name: "Ada Example", email: "ada@example.com", phone: "+49 30 0000000" },

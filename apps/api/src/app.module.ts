@@ -108,6 +108,8 @@ import { MoneyService } from "./performance/money.service";
 import { OwnersService } from "./performance/owners.service";
 import { RankingService } from "./performance/ranking.service";
 import { PerformanceNews } from "./performance/news";
+import { SendersService } from "./performance/senders.service";
+import { SendersPage } from "./performance/senders.page";
 import { PerformanceJobs } from "./performance/jobs";
 import { TatController } from "./dashboards/tat.controller";
 import { TatService } from "./dashboards/tat.service";
@@ -165,7 +167,7 @@ import { AccessViews } from "./access/access.views";
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
-    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs,
+    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, SendersService, SendersPage,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

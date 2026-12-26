@@ -14,6 +14,7 @@ import { bidWhere, rfqWhere } from "../common/scope";
 import { CatalogService } from "../common/catalog.service";
 import { decryptSecret } from "../common/crypto";
 import { NotifyService } from "../notifications/notify.service";
+import { SendersService } from "../performance/senders.service";
 import { ClientIntakeService, type CompanyIndex } from "../directory/client-intake.service";
 import { nextTry, RfqIntakeService, type IntakeResult, type IntakeRules } from "./rfq-intake.service";
 
@@ -62,7 +63,7 @@ const syncSentence = (summary: object) => Object.entries(summary).filter(([, n])
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Integrations");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private intake: ClientIntakeService, private rfqs: RfqIntakeService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private intake: ClientIntakeService, private rfqs: RfqIntakeService, private senders: SendersService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -289,7 +290,9 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const m = (c?.mapping ?? {}) as { clientMap?: FieldMap; clientRules?: MapRules }, x = readClient(item, m.clientMap, m.clientRules);
     const bad = x.problems.filter((p) => p.blocking);
     if (bad.length) throw new Error(`${bad.map((p) => p.message).join(". ")}. Complete it in SampForce, or set a default in the field mapping.`);
-    return (await this.intake.fromSampforce(tenantId, actorId, x.item, isProfile, index, { extra: x.extra })).result;
+    const r = await this.intake.fromSampforce(tenantId, actorId, x.item, isProfile, index, { extra: x.extra });
+    if (r.companyId) await this.senders.client(tenantId, r.companyId, item, r.result === "created");
+    return r.result;
   }
 
   /** How this organisation reads what SampForce sends. Connections from before these settings keep working as they did. */
