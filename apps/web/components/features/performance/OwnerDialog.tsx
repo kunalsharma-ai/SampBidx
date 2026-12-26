@@ -11,13 +11,13 @@ import { Failed } from "../ops/Work";
 import { OwnerPick } from "./OwnerPick";
 import { today } from "./kit";
 
-export type Share = { ownerId: string; share: number };
+export type CreditShare = { ownerId: string; share: number };
 export type Named = { ownerId?: string; name: string; share: number };
 export const sharesText = (l: Named[] | null | undefined) => (!l?.length ? "Nobody" : l.map((s) => `${s.name}${l.length > 1 || s.share < 100 ? ` ${s.share}%` : ""}`).join(", "));
 export const CHANGE: Record<string, string> = { FIRST: "First owner", CORRECTION: "Corrected", HANDOVER: "Handed over", SHARE: "Credit shared" };
 
 /** Names, corrects, shares or hands over the business of one or many records. */
-export function OwnerDialog({ type, ids, title, start, first, onClose, onDone }: { type: "DEAL" | "CLIENT"; ids: string[]; title: string; start?: Share[]; /** Nobody was named before */ first?: boolean; onClose: () => void; onDone: () => void }) {
+export function OwnerDialog({ type, ids, title, start, first, onClose, onDone }: { type: "DEAL" | "CLIENT"; ids: string[]; title: string; start?: CreditShare[]; /** Nobody was named before */ first?: boolean; onClose: () => void; onDone: () => void }) {
   const [l, setL] = useState<{ ownerId: string; share: string }[]>(start?.length ? start.map((s) => ({ ownerId: s.ownerId, share: String(s.share) })) : [{ ownerId: "", share: "100" }]); const [way, setWay] = useState<"HANDOVER" | "CORRECTION">("HANDOVER"); const [from, setFrom] = useState(today()); const [bids, setBids] = useState<"NONE" | "OPEN" | "ALL">("OPEN"); const [reason, setReason] = useState(""); const { act, busy } = useAct();
   const shares = l.map((s) => ({ ownerId: s.ownerId, share: Number(s.share) })); const sum = Math.round(shares.reduce((a, s) => a + (s.share || 0), 0) * 100) / 100; const wrong = l.some((s) => !s.ownerId) ? "Choose a person" : sharesProblem(shares);
   const save = async () => { if (await act("save", () => post("/performance/ownership", { type, ids, shares, way: first ? "CORRECTION" : way, from: !first && way === "HANDOVER" ? from : null, reason: reason.trim() || null, ...(type === "CLIENT" ? { bids } : {}) }), "Ownership saved")) onDone(); };
@@ -32,7 +32,7 @@ export function OwnerDialog({ type, ids, title, start, first, onClose, onDone }:
 }
 
 type History = { name: string; canChange: boolean; items: { id: string; kind: string; from: string | null; reason: string | null; byName: string | null; at: string; shares: (Named & { ownerId: string })[]; before: Named[] | null }[] };
-export function OwnerHistory({ type, id, onClose, onChange }: { type: "DEAL" | "CLIENT"; id: string; onClose: () => void; onChange?: (start: Share[], first: boolean) => void }) {
+export function OwnerHistory({ type, id, onClose, onChange }: { type: "DEAL" | "CLIENT"; id: string; onClose: () => void; onChange?: (start: CreditShare[], first: boolean) => void }) {
   const { data: d, error } = useApi<History>(`/performance/ownership/${type.toLowerCase()}/${id}`);
   return <Modal open onClose={onClose} icon={Handshake} tone="#1d4ed8" title={<span data-no-translate>{d?.name ?? "Ownership history"}</span>} footer={d?.canChange && onChange && <Button onClick={() => onChange((d.items[0]?.shares ?? []).map((s) => ({ ownerId: s.ownerId, share: s.share })), !d.items.length)}>Change the owner</Button>}>{error ? <Failed e={error} /> : !d ? <Skeleton className="h-40" /> : !d.items.length ? <p className="text-sm muted">Nobody has been named yet.</p> : <ol className="relative space-y-5 border-s-2 ps-5">{d.items.map((x) => <li key={x.id} className="relative"><span aria-hidden className="absolute -start-[27px] top-1 size-3 rounded-full bg-(--accent) ring-4 ring-(--surface-solid)" /><b className="text-sm">{CHANGE[x.kind] ?? x.kind}{x.from && ` from ${fmtDate(x.from)}`}</b><p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm" data-no-translate>{x.before && <><span className="muted">{sharesText(x.before)}</span><ArrowRight className="size-3.5 muted rtl:rotate-180" /></>}<span className="font-semibold">{sharesText(x.shares)}</span></p>{x.reason && <p className="mt-0.5 text-sm" data-no-translate>{x.reason}</p>}<p className="mt-0.5 text-xs muted">{fmtDateTime(x.at)}{x.byName && <span data-no-translate> · {x.byName}</span>}</p></li>)}</ol>}</Modal>;
 }

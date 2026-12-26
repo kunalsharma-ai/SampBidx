@@ -10,7 +10,7 @@ export type Summary = {
   value: { currency: string; missingRates: string[]; submitted: number; won: number; lost: number; open: number; months: { month: string; value: number; count: number }[]; top: { id: string; bidId: string; ref: string; title: string; client: string | null; stage: string; value: number }[] } | null;
 };
 export type Row = {
-  id: string; ref: string; bidId: string | null; title: string; contact: string | null; client: string | null; receivedAt: string; studyType: string | null; methodology: string | null; countries: string[]; audience: string | null; sample: string | null; ir: string | null; loi: string | null;
+  id: string; ref: string; bidId: string | null; title: string; contact: string | null; client: string | null; clientId: string | null; receivedAt: string; studyType: string | null; methodology: string | null; countries: string[]; audience: string | null; sample: string | null; ir: string | null; loi: string | null;
   vendorCosting: { quoted: number; total: number } | null; internalCosting: string; managers: string[]; executive: string | null; assigneeId: string | null; instructions: string | null; internalDeadline: string | null; stage: string; stageLabel: string; stageChangedAt: string; dueAt: string | null;
   submittedAt: string | null; submissionMethod: string | null; lastActivityAt: string; value?: string | null; currency?: string | null; outcome: string | null; priority: string; open: boolean;
 };

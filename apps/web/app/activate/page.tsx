@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Building2, CheckCircle2, KeyRound, LinkIcon, TimerOff } from "lucide-react";
-import { Badge, Button, Field } from "@/components/ui";
+import { Badge } from "@/components/ui";
 import { post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { Alert, PasswordInput, StrengthMeter } from "@/components/auth/forms";
+import { AuthButton } from "@/components/auth/fields";
+import { Alert, PasswordField, StrengthMeter } from "@/components/auth/forms";
 
 type Look = { valid: true; purpose: "INVITE" | "RESET"; name: string; email: string; organisation: string; role: string; expiresAt: string } | { valid: false; reason: string };
 const WHY: Record<string, [string, string]> = {
@@ -52,7 +53,7 @@ function Activate() {
               <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight"><TimerOff className="size-6 shrink-0 text-(--warn)" />{why[0]}</h1>
               <p className="text-sm muted">{why[1]}</p>
               {err && <Alert>{err}</Alert>}
-              <Link href="/login"><Button size="lg" className="w-full">Go to sign in</Button></Link>
+              <Link href="/login" className="ab"><span className="ab-in"><span>Go to sign in</span></span></Link>
             </div>
           )}
           {d?.valid && !done && (
@@ -65,18 +66,18 @@ function Activate() {
                 <Building2 className="mt-0.5 size-5 shrink-0 text-(--accent)" />
                 <div className="min-w-0 text-sm"><div className="flex flex-wrap items-center gap-2 font-bold"><span data-no-translate>{d.organisation}</span><Badge tone="accent">{d.role}</Badge></div><div data-no-translate>{d.name}</div><div className="break-all muted" data-no-translate>{d.email}</div></div>
               </div>
-              <Field required label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" autoFocus /></Field>
+              <PasswordField label="Password" value={pw} onChange={setPw} autoFocus />
               <StrengthMeter password={pw} context={[d.email, d.name]} />
-              <Field required label="Repeat the password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
+              <PasswordField label="Repeat the password" value={pw2} onChange={setPw2} error={pw2 && pw2 !== pw ? "The passwords do not match" : undefined} />
               {err && <Alert>{err}</Alert>}
-              <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} disabled={!pw || !pw2} icon={<KeyRound className="size-4" />}>{reset ? "Save new password" : "Activate my account"}</Button>
+              <AuthButton type="submit" busy={busy} disabled={!pw || !pw2} icon={<KeyRound />}>{reset ? "Save new password" : "Activate my account"}</AuthButton>
             </form>
           )}
           {done && d?.valid && (
             <div className="space-y-5 text-center">
               <motion.div initial={{ scale: 0.6, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 160, damping: 12 }} className="mx-auto grid size-24 place-items-center"><Mark size={64} animated /></motion.div>
               <div><div className="flex items-center justify-center gap-2 text-xl font-extrabold"><CheckCircle2 className="size-5 text-(--ok)" />{reset ? "Password changed" : "Your account is active"}</div><p className="mt-1 text-sm muted"><span>Sign in with</span> <b className="text-(--text)" data-no-translate>{d.email}</b> <span>and the password you just chose.</span></p></div>
-              <Link href="/login"><Button size="lg" className="w-full">Go to sign in</Button></Link>
+              <Link href="/login" className="ab"><span className="ab-in"><span>Go to sign in</span></span></Link>
             </div>
           )}
         </motion.div>

@@ -4,7 +4,7 @@
  * Two leaderboards that never mix: revenue (money that exists) and business development (clients, qualified requests, wins, conversion),
  * and one overall score with weights the organisation sets. Every score comes with its parts, so anybody can check it.
  */
-import { PERF_METRICS, STAGES, isMoney, type DaySpan, type PerfMetric, type Performance, type PerfPeriodKind } from "./performance";
+import { PERF_METRICS, STAGES, isMoneyMetric, type DaySpan, type PerfMetric, type Performance, type PerfPeriodKind } from "./performance";
 import { round } from "./bi";
 
 // ------------------------------------------------------------------ Formula
@@ -38,8 +38,8 @@ export function competitionRanks<T>(rows: T[], value: (r: T) => number | null): 
   const l = rows.filter((r) => (value(r) ?? 0) > 0).sort((a, b) => value(b)! - value(a)!); const out = new Map<T, number>();
   l.forEach((r, i) => out.set(r, i && value(l[i - 1]) === value(r) ? out.get(l[i - 1])! : i + 1)); return out;
 }
-export interface ScorePart { metric: PerfMetric; /** Weight as set */ weight: number; /** Weight used, after metrics without data gave theirs away */ used: number; value: number | null; /** What earns all points */ full: number | null; /** Revenue stages: how much of its value counts, 0 to 1 */ factor: number; points: number }
-export interface Scored { ownerId: string; score: number | null; parts: ScorePart[] }
+export interface RankPart { metric: PerfMetric; /** Weight as set */ weight: number; /** Weight used, after metrics without data gave theirs away */ used: number; value: number | null; /** What earns all points */ full: number | null; /** Revenue stages: how much of its value counts, 0 to 1 */ factor: number; points: number }
+export interface Scored { ownerId: string; score: number | null; parts: RankPart[] }
 /**
  * Points of everybody from their values.
  *
@@ -53,7 +53,7 @@ export function score(values: { ownerId: string; v: Partial<Record<PerfMetric, n
   const best = new Map(metrics.map((m) => [m, Math.max(0, ...values.map((x) => (factor.has(m) ? money(x) : x.v[m] ?? 0)))])); const live = metrics.filter((m) => best.get(m)! > 0); const all = live.reduce((a, m) => a + weights[m]!, 0);
   return values.map((x) => {
     const total = money(x), aim = stages.map((m) => x.goal?.[m]).find((g) => !!g), fullMoney = stages.length ? aim || best.get(stages[0]) || null : null; let sum = 0;
-    const parts = metrics.map((m): ScorePart => {
+    const parts = metrics.map((m): RankPart => {
       const used = live.includes(m) ? (weights[m]! / all) * 100 : 0, value = x.v[m] ?? null, own = factor.get(m); let points = 0; const full = own ? fullMoney : x.goal?.[m] || best.get(m) || null;
       // The group earns at most its own weight. Each stage shows the part it brought.
       if (own && full && total > 0) points = Math.min(1, total / full) * ((purse / all) * 100) * (((value ?? 0) * own) / total); else if (!own && full && value) points = Math.min(1, Math.max(0, value / full)) * used;
@@ -63,7 +63,7 @@ export function score(values: { ownerId: string; v: Partial<Record<PerfMetric, n
   });
 }
 export interface RankRow {
-  ownerId: string; /** Null: not ranked, and `why` says so */ rank: number | null; why: string | null; value: number | null; score: number | null; parts: ScorePart[];
+  ownerId: string; /** Null: not ranked, and `why` says so */ rank: number | null; why: string | null; value: number | null; score: number | null; parts: RankPart[];
   /** What is missing to the next rank, in the unit of the board */ gap: number | null; nextRank: number | null; /** Extra eligible business that would reach the next rank, if everybody else stays where they are */ need: { metric: PerfMetric; amount: number } | null;
 }
 export interface RankOptions { board: Board; metric?: PerfMetric; formula: RankFormula; span: DaySpan; ownerIds: string[]; /** Targets of each person for the period */ goals?: Map<string, Partial<Record<PerfMetric, number>>> }
@@ -76,7 +76,7 @@ export const conversionOf = (p: Performance, f: RankFormula, s: DaySpan, id: str
 export function ranking(p: Performance, o: RankOptions): RankRow[] {
   const { formula: f, span } = o; const deals = (id: string) => new Set((["received", "submitted", "won", "lost", "collected", "invoiced"] as const).flatMap((m) => p.within(m, span, id).map((e) => e.deal.id))).size;
   const ok = new Map(o.ownerIds.map((id) => [id, deals(id) >= f.minDeals])); const weights = o.board === "overall" ? f.overall : o.board === "development" && !o.metric ? f.development : null; const metric = weights ? null : o.metric ?? f.revenueMetric;
-  let rows: { ownerId: string; value: number | null; score: number | null; parts: ScorePart[] }[]; const eligible = o.ownerIds.filter((id) => ok.get(id));
+  let rows: { ownerId: string; value: number | null; score: number | null; parts: RankPart[] }[]; const eligible = o.ownerIds.filter((id) => ok.get(id));
   const input = weights ? eligible.map((id) => ({ ownerId: id, v: valuesFor(p, weights, f, span, id), goal: f.against === "TARGET" ? o.goals?.get(id) : undefined })) : [];
   if (weights) rows = score(input, weights).map((s) => ({ ownerId: s.ownerId, value: s.score, score: s.score, parts: s.parts }));
   else rows = eligible.map((id) => ({ ownerId: id, value: metric === "conversion" ? conversionOf(p, f, span, id) : p.value(metric!, span, id), score: null, parts: [] }));
@@ -163,7 +163,7 @@ export interface IncentiveTier { goal: number; amount: number | null; percent: n
 export interface RankReward { from: number; to: number; amount: number }
 export type IncentiveRule = { type: "GOAL"; metric: PerfMetric; tiers: IncentiveTier[] } | { type: "RANK"; board: Board; rewards: RankReward[] } | { type: "CHAMPION"; kind: ChampionKind; amount: number } | { type: "MANUAL" };
 export function incentiveProblem(r: IncentiveRule): string | null {
-  if (r.type === "GOAL") { if (!r.tiers.length) return "Add at least one goal"; if (UNVERIFIED.includes(r.metric)) return `${PERF_METRICS[r.metric].label} is not verified business and cannot earn an incentive`; for (let i = 0; i < r.tiers.length; i++) { const t = r.tiers[i]; if (!(t.goal > 0)) return "Every goal must be more than 0"; if (i && t.goal <= r.tiers[i - 1].goal) return "Each goal must be higher than the one before"; if ((t.amount === null) === (t.percent === null)) return "Every goal has either an amount or a percentage"; if (t.percent !== null && !isMoney(r.metric)) return "A percentage needs a revenue metric"; if ((t.amount ?? t.percent!) <= 0 || (t.percent ?? 0) > 100) return "A reward must be more than 0"; } }
+  if (r.type === "GOAL") { if (!r.tiers.length) return "Add at least one goal"; if (UNVERIFIED.includes(r.metric)) return `${PERF_METRICS[r.metric].label} is not verified business and cannot earn an incentive`; for (let i = 0; i < r.tiers.length; i++) { const t = r.tiers[i]; if (!(t.goal > 0)) return "Every goal must be more than 0"; if (i && t.goal <= r.tiers[i - 1].goal) return "Each goal must be higher than the one before"; if ((t.amount === null) === (t.percent === null)) return "Every goal has either an amount or a percentage"; if (t.percent !== null && !isMoneyMetric(r.metric)) return "A percentage needs a revenue metric"; if ((t.amount ?? t.percent!) <= 0 || (t.percent ?? 0) > 100) return "A reward must be more than 0"; } }
   if (r.type === "RANK") { if (!r.rewards.length) return "Add at least one rank"; for (const x of r.rewards) if (!(x.from >= 1) || x.to < x.from || !(x.amount > 0)) return "Every reward needs ranks from 1 on and an amount"; const s = [...r.rewards].sort((a, b) => a.from - b.from); for (let i = 1; i < s.length; i++) if (s[i].from <= s[i - 1].to) return "The ranks of two rewards overlap"; }
   if (r.type === "CHAMPION" && !(r.amount > 0)) return "Enter the amount of the reward"; return null;
 }

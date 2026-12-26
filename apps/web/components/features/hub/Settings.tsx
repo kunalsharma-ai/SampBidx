@@ -217,7 +217,7 @@ function ImportJson({ p, conns }: { p: PageProps; conns: Conn[] }) {
 
 interface Log { id: string; via: string; state: string; httpStatus: number | null; formRef: string | null; bytes: number; fileCount: number; attempts: number; error: string | null; submissionId: string | null; receivedAt: string; connection: string | null; canRetry: boolean; nextAttemptAt: string | null }
 const STATE: Record<string, [string, "ok" | "warn" | "bad" | "info" | "neutral"]> = { RECEIVED: ["Being stored", "info"], STORED: ["Stored", "ok"], UPDATED: ["Updated", "ok"], DUPLICATE: ["Already stored", "neutral"], FAILED: ["Failed", "bad"], REJECTED: ["Refused", "warn"], TEST: ["Test", "info"] };
-const VIA: Record<string, string> = { webhook: "Connected form", pull: "Scheduled pull", import: "JSON import", api: "API", link: "Shared link" };
+const VIA: Record<string, string> = { webhook: "Connected form", pull: "Scheduled pull", import: "JSON import", api: "API", link: "Shared link", browser: "Form on the website" };
 export function LogsPage(p: PageProps) {
   const start = useSearchParams().get("state") ?? "";
   const [state, setState] = useState(STATE[start] ? start : "");

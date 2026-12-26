@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Fragment, useState, useSyncExternalStore } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, BadgeCheck, CircleHelp, Columns2, Crown, LayoutGrid, Settings2, Table2, Scale } from "lucide-react";
-import { PERF_METRICS, type PerfMetric, type ScorePart } from "@sampbidx/core";
+import { PERF_METRICS, type PerfMetric, type RankPart } from "@sampbidx/core";
 import { Badge, Button, Modal, Select, Skeleton } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate } from "@/lib/format";
@@ -12,7 +12,7 @@ import { Medal } from "./Art";
 import { BASE, Face, figure, Hero, HubPage, hubQuery, metalOf, Move, Nothing, Notice, Part, Progress, RangeLine, RankMark, useHubQuery, type RankMove } from "./kit";
 import { ScoreModal } from "./Score";
 
-export type BoardRow = { ownerId: string; name: string; photoUrl: string | null; designation: string | null; active: boolean; me: boolean; open: boolean; rank: number | null; why: string | null; before: number | null; movement: RankMove | null; value: number | null; score: number | null; parts: ScorePart[]; generated: number | null; awarded: number | null; confirmed: number | null; collected: number | null; newClients: number | null; rfqs: number | null; won: number | null; conversion: number | null; contribution: number | null; target: number | null; targetsMet: number; gap: number | null; nextRank: number | null; need: { metric: PerfMetric; amount: number } | null; badges: { title: string; icon: string; color: string }[] };
+export type BoardRow = { ownerId: string; name: string; photoUrl: string | null; designation: string | null; active: boolean; me: boolean; open: boolean; rank: number | null; why: string | null; before: number | null; movement: RankMove | null; value: number | null; score: number | null; parts: RankPart[]; generated: number | null; awarded: number | null; confirmed: number | null; collected: number | null; newClients: number | null; rfqs: number | null; won: number | null; conversion: number | null; contribution: number | null; target: number | null; targetsMet: number; gap: number | null; nextRank: number | null; need: { metric: PerfMetric; amount: number } | null; badges: { title: string; icon: string; color: string }[] };
 export type Board = { board: "revenue" | "development" | "overall"; boardName: string; metric: PerfMetric | null; metrics: { key: PerfMetric; label: string; unit: string; def: string }[]; currency: string; label: string; range: { from: string | null; to: string | null }; compare: boolean; published: boolean; final: { at: string; by: string | null; version: number; reason: string | null } | null; formula: { version: number; against: string; minDeals: number; minDecided: number }; missingRates: string[]; baseMetric: PerfMetric; items: BoardRow[]; hiddenPeople: number; teams: { id: string; name: string; people: number; value: number | null; rank: number | null; movement: RankMove | null }[] };
 const COLS: [keyof BoardRow, string, string][] = [["generated", "Business generated", "money"], ["awarded", "Awarded", "money"], ["confirmed", "Confirmed", "money"], ["collected", "Collected", "money"], ["newClients", "New clients", "count"], ["rfqs", "RFQs", "count"], ["won", "Won", "count"], ["conversion", "Conversion", "percent"], ["contribution", "Contribution", "percent"], ["target", "Target achievement", "percent"]];
 

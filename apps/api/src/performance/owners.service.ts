@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { ownerKey, type Share } from "@sampbidx/core";
+import { ownerKey, type CreditShare } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
@@ -74,7 +74,7 @@ export class OwnersService implements OnModuleInit {
   async photo(u: AuthUser, id: string, data: string | null) { await this.one(u, id); const photoUrl = data ? await storeLogo(this.prisma, u.tenantId as string, u.id, data) : null; await this.prisma.relationshipOwner.update({ where: { id }, data: { photoUrl } }); await this.audit.log(u, "owner.photo_changed", { entityType: "relationship_owner", entityId: id }); return { photoUrl }; }
 
   // ---------------------------------------------------------------- Ownership
-  private who(h: Hub, shares: Share[]) { return shares.map((s) => ({ ...s, name: h.owner.get(s.ownerId)?.name ?? "Unknown" })); }
+  private who(h: Hub, shares: CreditShare[]) { return shares.map((s) => ({ ...s, name: h.owner.get(s.ownerId)?.name ?? "Unknown" })); }
   /** Clients and owners with their business, limited to what this person may see. */
   async overview(u: AuthUser, query: Record<string, string>) {
     const h = await this.facts.load(u, query); const p = h.mine; const all = await this.prisma.company.findMany({ where: { tenantId: h.tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true, relationshipOwnerId: true, industry: true, clientCategory: true, country: true, createdAt: true } });
@@ -87,7 +87,7 @@ export class OwnersService implements OnModuleInit {
         estimated: money(l.filter((d) => inSpan(d.received)).reduce((a, d) => a + worth(d), 0)), pending: money(open.reduce((a, d) => a + worth(d), 0)), awarded: money(by.awarded.get(c.id) ?? 0), confirmed: money(by.confirmed.get(c.id) ?? 0), collected: money(by.collected.get(c.id) ?? 0), lostValue: money(by.lost_value.get(c.id) ?? 0) };
     }).sort((a, b) => (b.awarded ?? 0) - (a.awarded ?? 0) || b.rfqs - a.rfqs || a.name.localeCompare(b.name));
     const free = h.deals.filter((d) => !d.credits.length && p.visible().includes(d)); const recent = await this.prisma.ownershipChange.findMany({ where: { tenantId: h.tenantId, kind: { not: "FIRST" } }, orderBy: { at: "desc" }, take: 200 }); const ids = new Set([...clients.map((c) => c.id), ...p.visible().map((d) => d.id)]); const named = new Map<string, string>([...all.map((c) => [c.id, c.name] as const), ...h.deals.map((d) => [d.id, `${d.ref} ${d.title}`] as const)]);
-    return { currency: h.base, label: h.label, clients, missing: { bids: free.length, clients: clients.filter((c) => !c.owner).length }, canManage: can(u, "rp_ownership", "edit"), changes: recent.filter((r) => ids.has(r.entityId)).slice(0, 25).map((r) => ({ id: r.id, type: r.entityType, record: named.get(r.entityId) ?? "", shares: this.who(h, r.shares as unknown as Share[]), kind: r.kind, from: r.from, reason: r.reason, byName: r.byName, at: r.at })) };
+    return { currency: h.base, label: h.label, clients, missing: { bids: free.length, clients: clients.filter((c) => !c.owner).length }, canManage: can(u, "rp_ownership", "edit"), changes: recent.filter((r) => ids.has(r.entityId)).slice(0, 25).map((r) => ({ id: r.id, type: r.entityType, record: named.get(r.entityId) ?? "", shares: this.who(h, r.shares as unknown as CreditShare[]), kind: r.kind, from: r.from, reason: r.reason, byName: r.byName, at: r.at })) };
   }
   /** Bids and clients nobody is named for yet. */
   async missing(u: AuthUser) {
@@ -100,9 +100,9 @@ export class OwnersService implements OnModuleInit {
   }
   async history(u: AuthUser, type: "DEAL" | "CLIENT", id: string) {
     const h = await this.facts.load(u, { period: "all" }); const r = await this.record(u, h, type, id); const rows = await this.prisma.ownershipChange.findMany({ where: { tenantId: h.tenantId, entityType: type, entityId: id }, orderBy: { at: "desc" } });
-    return { name: r.name, canChange: can(u, "rp_ownership", "edit"), items: rows.map((x, i) => ({ id: x.id, kind: x.kind, from: x.from, reason: x.reason, byName: x.byName, at: x.at, shares: this.who(h, x.shares as unknown as Share[]), before: rows[i + 1] ? this.who(h, rows[i + 1].shares as unknown as Share[]) : null })) };
+    return { name: r.name, canChange: can(u, "rp_ownership", "edit"), items: rows.map((x, i) => ({ id: x.id, kind: x.kind, from: x.from, reason: x.reason, byName: x.byName, at: x.at, shares: this.who(h, x.shares as unknown as CreditShare[]), before: rows[i + 1] ? this.who(h, rows[i + 1].shares as unknown as CreditShare[]) : null })) };
   }
-  async change(u: AuthUser, b: { type: "DEAL" | "CLIENT"; ids: string[]; shares: Share[]; way: Way; from?: string | null; reason?: string | null; /** Clients: also their bids. OPEN: without a result, ALL: every one */ bids?: "NONE" | "OPEN" | "ALL" }) {
+  async change(u: AuthUser, b: { type: "DEAL" | "CLIENT"; ids: string[]; shares: CreditShare[]; way: Way; from?: string | null; reason?: string | null; /** Clients: also their bids. OPEN: without a result, ALL: every one */ bids?: "NONE" | "OPEN" | "ALL" }) {
     if (!can(u, "rp_ownership", "edit")) throw new ForbiddenException("You cannot change the ownership of business"); const h = await this.facts.load(u, { period: "all" }); const records = [] as { type: "DEAL" | "CLIENT"; id: string; name: string; link: string; teamId: string | null }[]; const add = async (type: "DEAL" | "CLIENT", id: string) => { if (!records.some((r) => r.id === id)) records.push({ type, id, ...(await this.record(u, h, type, id)) }); };
     for (const id of new Set(b.ids)) { await add(b.type, id); if (b.type === "CLIENT" && b.bids && b.bids !== "NONE") for (const d of h.mine.visible().filter((d) => d.client.id === id && (b.bids === "ALL" || !["won", "lost", "rejected", "cancelled"].includes(d.state)))) await add("DEAL", d.id); }
     const last = new Set((await this.prisma.ownershipChange.findMany({ where: { tenantId: h.tenantId, entityId: { in: records.map((r) => r.id) } }, select: { entityId: true } })).map((x) => x.entityId)); if (records.some((r) => last.has(r.id)) && !b.reason?.trim()) throw new BadRequestException({ message: "Give a reason for changing the owner", fields: [{ path: "reason", message: "Required" }] });

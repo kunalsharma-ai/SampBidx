@@ -1,12 +1,12 @@
 "use client";
 import { Calculator } from "lucide-react";
-import { PERF_METRICS, STAGES, type ScorePart } from "@sampbidx/core";
+import { PERF_METRICS, STAGES, type RankPart } from "@sampbidx/core";
 import { Modal } from "@/components/ui";
 import { figure, Progress } from "./kit";
 
 const pts = (n: number) => n.toFixed(n % 1 ? 1 : 0);
 /** How a score comes about, line by line. Money is one line: its stages share one weight, because an amount counts once. */
-export function ScoreModal({ title, parts, score, currency, onClose }: { title: string; parts: ScorePart[]; score: number | null; currency: string; onClose: () => void }) {
+export function ScoreModal({ title, parts, score, currency, onClose }: { title: string; parts: RankPart[]; score: number | null; currency: string; onClose: () => void }) {
   const money = parts.filter((x) => STAGES.includes(x.metric)), rest = parts.filter((x) => !money.includes(x)); const sum = (k: "used" | "weight" | "points") => money.reduce((a, x) => a + x[k], 0);
   const raised = (weight: number, used: number) => (used !== 0 && Math.abs(used - weight) > 0.05 ? ` · weight ${pts(weight)} raised to ${used.toFixed(1)}` : "");
   const line = (key: string, name: string, points: number, of: number, note: React.ReactNode, below?: React.ReactNode) => <li key={key}><div className="flex items-baseline justify-between gap-3 text-sm"><b>{name}</b><span className="whitespace-nowrap tabular-nums"><b>{points.toFixed(1)}</b><span className="muted"> of {pts(of)}</span></span></div><div className="mt-1.5"><Progress thin percent={of ? (points / of) * 100 : 0} tone="var(--accent)" label={name} /></div><p className="mt-1 text-xs muted">{note}</p>{below}</li>;

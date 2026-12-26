@@ -35,7 +35,7 @@ The Dashboards section of the menu ([NAVIGATION.md](NAVIGATION.md)). The dashboa
 ## Vendors
 
 - Priority 1 Strategic, 2 Preferred, 3 Regular, 4 Backup. A priority set by hand is locked. The automatic ranking is off by default and never touches locked vendors.
-- The reliability score uses only what happened: answers, punctuality, costings, selections, finished orders and quality score. Criteria without data are left out.
+- The ranking value, which drives the automatic priority, uses only what happened: answers, punctuality, costings, selections, finished orders and quality score. Criteria without data are left out.
 - SampBidX compares costings but never selects a vendor.
 - Imports are checked row by row before anything is saved. Known vendors are skipped unless updating is chosen, and empty cells never delete anything.
 

@@ -5,6 +5,8 @@ import { ArrowRight, CalendarClock, Crown, FilePlus2, FileDown, FileUp, Eye, Loc
 import { ACTION_INFO, actionsAt, type AccessAction } from "@sampbidx/core";
 import { Badge } from "@/components/ui";
 import { cx, fmtDateTime } from "@/lib/format";
+import { StatusDot } from "@/components/ui/Avatar";
+import { pictureUrl, useFaces } from "@/lib/presence";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { ROLE_LABEL, rolesToGive, type Role, type Seats, type TeamRow } from "@/lib/people";
 import type { InvitationState } from "@/components/features/Invitation";
@@ -21,7 +23,7 @@ export type Status = "ACTIVE" | "SUSPENDED" | "INACTIVE" | "ARCHIVED";
 export interface Change { feature: string; name: string; module: string; from: State; to: State; gain: boolean }
 export interface Summary { modules: { key: string; name: string; icon: string; on: number; of: number }[]; features: { on: number; of: number }; less: number; temporary: { feature: string; name: string; until: string }[]; manager: { id: string; name: string } | null; template: { id: string; name: string; tone: string } | null }
 export interface PersonRow {
-  id: string; number: number; name: string; email: string; username: string | null; title: string | null; department: string | null; employeeCode: string | null; phone: string | null;
+  id: string; number: number; name: string; email: string; username: string | null; title: string | null; department: string | null; employeeCode: string | null; phone: string | null; /** The person entered the number themselves */ phonePrivate: boolean;
   role: Role; primary: boolean; team: { id: string; name: string; kind: string; archived: boolean } | null; status: "ACTIVE" | "INACTIVE" | "ARCHIVED"; archivedAt: string | null; suspended: boolean; statusReason: string | null; statusChangedAt: string | null;
   manageScope: "TEAMS" | "ORG"; managedTeamIds: string[]; mayManageAdmins: boolean; mayManageSuperAdmins: boolean; ownAccess: number;
   activatedAt: string | null; invitation: InvitationState | null; mfaEnabled: boolean; locked: boolean; lastLoginAt: string | null; createdAt: string; summary: Summary;
@@ -59,12 +61,15 @@ const STATUS_COLOR: Record<Status, string> = { ACTIVE: "var(--ok)", SUSPENDED: "
 export const mix = (c: string, p: number) => `color-mix(in oklab, ${c} ${p}%, transparent)`;
 export const words = (a: string) => a.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
-export function Avatar({ name, role, primary, status = "ACTIVE", pending, size = 44 }: { name: string; role: Role | null; primary?: boolean; status?: Status; pending?: boolean; size?: number }) {
+/** The dot shows whether an active person is here right now; for others it shows the state of the account. */
+export function Avatar({ id, name, role, primary, status = "ACTIVE", pending, size = 44 }: { id: string; name: string; role: Role | null; primary?: boolean; status?: Status; pending?: boolean; size?: number }) {
   const c = ROLE_COLOR[primary ? "PRIMARY" : role ?? "MEMBER"]; const off = status !== "ACTIVE";
+  const f = useFaces().byId.get(id); const live = !off && !pending ? f?.status : undefined;
   return (
     <span className="relative inline-grid shrink-0 place-items-center font-extrabold text-white" style={{ width: size, height: size, borderRadius: size * 0.34, fontSize: size * 0.34, background: `linear-gradient(140deg, ${c}, color-mix(in oklab, ${c} 55%, #1e1b4b))`, filter: off ? "grayscale(1)" : undefined, opacity: off ? 0.65 : 1 }} aria-hidden data-no-translate>
-      {name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}
-      <span className={cx("absolute -bottom-0.5 -end-0.5 rounded-full border-2 border-(--surface-solid)", !off && !pending && "access-live")} style={{ width: size * 0.3, height: size * 0.3, background: pending && !off ? "var(--warn)" : STATUS_COLOR[status] }} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {f?.photo ? <img src={pictureUrl(f.photo)} alt="" loading="lazy" className="size-full object-cover" style={{ borderRadius: size * 0.34 }} /> : name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}
+      {live ? <span className="absolute -bottom-1 -end-1 grid rounded-full bg-(--surface-solid) p-[2px]"><StatusDot status={live} size={Math.max(9, Math.round(size * 0.25))} /></span> : <span className={cx("absolute -bottom-0.5 -end-0.5 rounded-full border-2 border-(--surface-solid)", !off && !pending && "access-live")} style={{ width: size * 0.3, height: size * 0.3, background: pending && !off ? "var(--warn)" : STATUS_COLOR[status] }} />}
       {primary && <Crown className="absolute -top-2 -end-1.5 size-4 rotate-12 fill-amber-300 text-amber-500" />}
     </span>
   );

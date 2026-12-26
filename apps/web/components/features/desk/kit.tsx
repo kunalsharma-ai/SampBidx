@@ -28,7 +28,7 @@ export function Figure({ label, value, icon, tone = "var(--d1)", active, onClick
 export const FigureGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{children}</div>;
 
 /** Excel, CSV or PDF of what the filters show at this moment. */
-export function ExportMenu({ path, query, disabled, label = "Export", right = "dashboard_export" }: { right?: string; path: string; query: string; disabled?: boolean; label?: string }) {
+export function ExportMenu({ path, query, disabled, label = "Export", right = "dashboard_export" }: { path: string; query: string; disabled?: boolean; label?: string; /** The right that allows it */ right?: string }) {
   const { data: me } = useMe(); const [open, setOpen] = useState(false); const { anchor, show } = usePopover(open, () => setOpen(false), 200);
   if (!canUse(me, right)) return null;
   const url = (f: string) => { const p = new URLSearchParams(query); p.delete("page"); p.delete("pageSize"); p.set("format", f); return `/api${path}?${p}`; };

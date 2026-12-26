@@ -5,11 +5,11 @@ Every list that is worth filling in bulk uses the same engine and the same scree
 
 | Address | What it does |
 |---|---|
-| `/app/import` | Choose what the file contains |
-| `/app/import?kind=clients` (`vendors`, `bids`, `master-data`) | The wizard for that kind. `&list=industries` chooses a Master Data list |
-| `/app/import/history` | Every run: file, person, date, rows, result, report. `?kind=` narrows it, and `/app/import?run=<id>` opens one run |
+| `/app/import` | Old address. Forwards to the page of the kind |
+| `/app/clients/import`, `/app/vendors/import`, `/app/bids/import`, `/app/master-data/import` | The wizard for that kind. `&list=industries` chooses a Master Data list |
+| The same with `/history` | Every run of that kind: file, person, date, rows, result, report |
 
-The old address `/app/clients/import` leads to the wizard. Clients, Vendors, Bids and Master Data have a button that opens it.
+Each import stands beside its own list. Master Data imports only Master Data.
 
 ## The steps
 

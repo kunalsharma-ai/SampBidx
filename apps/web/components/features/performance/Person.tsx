@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Award } from "lucide-react";
-import { PERF_METRICS, type BiPage, type Drill, type PerfMetric, type ScorePart, type TargetState } from "@sampbidx/core";
+import { PERF_METRICS, type BiPage, type Drill, type PerfMetric, type RankPart, type TargetState } from "@sampbidx/core";
 import { Button, Modal } from "@/components/ui";
 import { useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime } from "@/lib/format";
@@ -14,7 +14,7 @@ import { PageNotes } from "./Overview";
 import { FIGURES, type Row } from "./People";
 import { ScoreModal } from "./Score";
 
-type Place = { kind: string; label: string; rank: number | null; why: string | null; of: number; score: number | null; nextRank: number | null; gap: number | null; need: { metric: PerfMetric; amount: number }[] | { metric: PerfMetric; amount: number } | null; revenue: number | null; development: number | null; parts: ScorePart[] };
+type Place = { kind: string; label: string; rank: number | null; why: string | null; of: number; score: number | null; nextRank: number | null; gap: number | null; need: { metric: PerfMetric; amount: number }[] | { metric: PerfMetric; amount: number } | null; revenue: number | null; development: number | null; parts: RankPart[] };
 type Profile = { linked: false } | { linked: true; currency: string; label: string; range: { from: string | null; to: string | null }; today: string; own: boolean; person: { id: string; name: string; photoUrl: string | null; designation: string | null; active: boolean }; row: Row; page: BiPage; months: { key: string; label: string; received: number | null; submitted: number | null; won: number | null; awarded: number | null; collected: number | null }[]; places: Place[]; history: { key: string; label: string; final: boolean; ranks: { overall: number | null; revenue: number | null; development: number | null }; score: number | null; people: number }[]; targets: { id: string; metricLabel: string; unit: string; goal: number | null; value: number | null; left: number | null; percent: number; state: TargetState; label: string; daysLeft: number; to: string }[]; badges: { id: string; type: string; title: string; icon: string; color: string; label: string | null; reason: string | null; byName: string | null; at: string; fresh: boolean }[];
   earnings: { statements: { id: string; label: string; ruleName: string; currency: string; eligible: string; calculated: string; adjustment: string; total: string; paid: string; open: string; status: string; paidAt: string | null }[]; running: { rule: string; period: string; currency: string; eligible: string; diff: string }[]; incentives: { id: string; title: string; periodKey: string; currency: string; total: string; status: string; paidAt: string | null }[] } | null; ownership: { id: string; type: string; record: string; kind: string; from: string | null; before: number; after: number; reason: string | null; byName: string | null; at: string }[] };
 const KIND: Record<string, string> = { MONTH: "Month", QUARTER: "Quarter", YEAR: "Financial year", ALL: "All time" };

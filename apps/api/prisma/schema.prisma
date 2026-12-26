@@ -115,7 +115,7 @@ model Tenant {
   /// When the Master Data lists were first filled
   masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int            @default(0)
+  masterListsVersion Int               @default(0)
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -205,6 +205,8 @@ model User {
   platformRole          String?
   email                 String     @unique
   name                  String
+  calculatorSetting CalculatorSetting?
+  calculatorEntries CalculatorEntry[]
   passwordHash          String
   mustChangePassword    Boolean    @default(true)
   tempPasswordExpiresAt DateTime?
@@ -269,6 +271,8 @@ model User {
   sessions   Session[]
   identities UserIdentity[]
   bidDrafts  BidDraft[]
+  personal   Profile?
+  presence   Presence?
 
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
@@ -293,8 +297,52 @@ model Session {
   method     String    @default("PASSWORD")
   expiresAt  DateTime
   revokedAt  DateTime?
+  /// Last heartbeat of an open page of this session. Null once the page was closed or before one was open.
+  beatAt     DateTime?
+  /// Last time the person did something in this session (Team Status)
+  activeAt   DateTime?
 
   @@index([userId])
+}
+
+/// Availability of one person across all their sessions. Rules: packages/core/src/presence.ts
+model Presence {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId     String?
+  /// The status colleagues were last told
+  shown        String    @default("OFFLINE")
+  since        DateTime  @default(now())
+  /// Chosen by hand. Null: worked out from activity.
+  manual       String?
+  /// Status and message end at this moment
+  until        DateTime?
+  mood         String?
+  message      String?
+  /// Who may read mood and message: ORG, TEAM, PEOPLE or ME
+  audience     String    @default("ORG")
+  audienceIds  String[]  @default([])
+  lastActiveAt DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([shown])
+}
+
+/// The personal profile. Name, designation, department, phone and e-mail stay on User. Shape: packages/core/src/profile.ts
+model Profile {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data       Json     @default("{}")
+  /// Date of birth, gender, places and second number, encrypted
+  sealed     String?
+  photoId    String?
+  bannerId   String?
+  /// The person entered the phone number themselves: administrators see it only when it is shared and cannot change it
+  ownPhone   Boolean  @default(false)
+  completion Int      @default(0)
+  version    Int      @default(1)
+  updatedAt  DateTime @updatedAt
 }
 
 /// A reusable set of permissions an administrator saved (a custom role). The ready-made ones live in packages/core.
@@ -340,26 +388,26 @@ model AccessRequest {
 
 /// Append-only history of who changed whose role, access or account. Kept when activity logs are archived.
 model AccessChange {
-  id         BigInt   @id @default(autoincrement())
-  tenantId   String
+  id       BigInt   @id @default(autoincrement())
+  tenantId String
   /// Null when the change is about a role, a template or the whole organisation
-  userId     String?
-  subject    String
+  userId   String?
+  subject  String
   /// ACCESS, CASCADE, ROLE, REACH, MANAGER, STATUS, SESSIONS, PASSWORD, TEMPLATE, ROLE_ACCESS, LIMITS, REQUEST, EXPIRED, OWNER, CREATED
-  kind       String
+  kind     String
   /// ACCESS: { feature: { own, level, actions } }; otherwise the fields that changed
-  before     Json
-  after      Json
-  features   String[]
-  reason     String?
+  before   Json
+  after    Json
+  features String[]
+  reason   String?
   /// APPLIED or REFUSED
-  result     String   @default("APPLIED")
-  byId       String?
-  byName     String
-  byRole     String
+  result   String   @default("APPLIED")
+  byId     String?
+  byName   String
+  byRole   String
   /// Changes made in one step
-  batchId    String?
-  at         DateTime @default(now())
+  batchId  String?
+  at       DateTime @default(now())
 
   @@index([tenantId, at])
   @@index([userId, at])
@@ -488,6 +536,13 @@ model Company {
   preferredChannel   String?
   /// AVAILABLE, LIMITED, UNAVAILABLE
   availability       String   @default("AVAILABLE")
+  /// When and by whom the details of this vendor were checked. Null: still waiting for verification.
+  verifiedAt         DateTime?
+  verifiedById       String?
+
+  standings   PartnerStanding[]
+  partnerEvents PartnerEvent[]
+  evaluations VendorEvaluation[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -1341,6 +1396,15 @@ model IntegrationConnection {
   lastError        String?
   lastTestedAt     DateTime?
   lastSyncAt       DateTime?
+  /// Set while a synchronisation runs, so two never run at once and the screen can say so
+  syncingSince     DateTime?
+  lastFailureAt    DateTime?
+  /// HTTP status of the last failure. 401 means the credentials no longer work.
+  lastFailureCode  Int?
+  /// Set when a person ended the connection. Records that came through it stay.
+  disconnectedAt   DateTime?
+  /// { rfqMap, rfqRules, clientMap, clientRules, eventsOff }: how this organisation reads what the application sends
+  mapping          Json      @default("{}")
   updatedById      String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -1367,6 +1431,71 @@ model IntegrationLog {
   createdAt  DateTime  @default(now())
 
   @@index([tenantId, provider, createdAt])
+}
+
+/// A request from another application, before and after it becomes a bid. One row per request of the source, so nothing is created twice.
+model IncomingRfq {
+  id            String    @id @default(uuid())
+  tenantId      String
+  /// SAMPFORCE, or API:<key id>
+  source        String
+  externalId    String
+  /// The number people know there
+  externalRef   String?
+  title         String
+  clientName    String?
+  dueAt         DateTime?
+  /// The request as it was last received
+  payload       Json
+  /// WAITING (somebody decides), TRANSFERRED, FAILED, SKIPPED
+  state         String    @default("WAITING")
+  error         String?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  rfqId         String?
+  /// Bid fields as last received: what a person changed since is recognised by it
+  taken         Json      @default("{}")
+  /// [{ name, url, state: SAVED | WAITING | FAILED, attachmentId, error }]
+  files         Json      @default("[]")
+  filesAttempts Int       @default(0)
+  filesNextAt   DateTime?
+  /// The status there, for reference only
+  sourceStatus  String?
+  /// Last bid status told to the source
+  sentStatus    String?
+  sentAt        DateTime?
+  sendError     String?
+  sendAttempts  Int       @default(0)
+  sendNextAt    DateTime?
+  receivedAt    DateTime  @default(now())
+  transferredAt DateTime?
+  transferredBy String?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, source, externalId])
+  @@index([tenantId, state, receivedAt])
+  @@index([rfqId])
+}
+
+/// A key another application uses to send records here. Only its hash is stored.
+model IntegrationApiKey {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String
+  keyHash     String    @unique
+  /// First characters, to recognise the key
+  prefix      String
+  /// clients, vendors, rfqs
+  scopes      String[]
+  enabled     Boolean   @default(true)
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  callCount   Int       @default(0)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@index([tenantId])
 }
 
 /// Whether a SampBidX user has an account in a connected application (SAMPCONNECT). Filled by the user sync and by opening a chat.
@@ -1402,8 +1531,15 @@ model ProjectTracking {
   bidId              String?
   externalId         String?
   name               String
-  /// PENDING_PUSH, PUSHED, PUSH_FAILED
+  /// PENDING_PUSH, PUSHING, PUSHED, PUSH_FAILED
   pushStatus         String    @default("PENDING_PUSH")
+  pushingSince       DateTime?
+  pushAttempts       Int       @default(0)
+  pushNextAt         DateTime?
+  pushError          String?
+  /// Who released the project for SampTrek. Null with releasedAt set: released by the organisation's automatic rule.
+  releasedById       String?
+  releasedAt         DateTime?
   /// What SampBidX sent (start date, expected completion, location, description, owner)
   sentData           Json      @default("{}")
   pushedAt           DateTime?
@@ -1563,8 +1699,14 @@ model OnboardingIntegration {
   autoMap         Boolean   @default(true)
   /// [{ path, label, count, lastSeenAt }]
   seenPaths       Json      @default("[]")
+  /// { profileField: { required, default, dates, phoneCountry, values } }
+  fieldRules      Json      @default("{}")
   /// { uploadField: category }
   docMap          Json      @default("{}")
+  /// Address part for forms that send straight from the visitor's browser. Null when that is off.
+  browserToken    String?   @unique
+  /// Websites the form may be sent from
+  browserOrigins  String[]  @default([])
   seenFileFields  String[]
   lastSuccessAt   DateTime?
   lastFailureAt   DateTime?
@@ -2767,6 +2909,30 @@ model Registration {
   @@index([email])
 }
 
+/// QuickCalc: how a person likes their calculator (CalcSettings in @sampbidx/core).
+model CalculatorSetting {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+/// QuickCalc: a person's own calculations. Private: only their author can read them.
+model CalculatorEntry {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "calc", or the business tool it came from
+  tool       String   @default("calc")
+  expression String
+  /// What the screen showed, and the same number with its full precision
+  result     String
+  full       String
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
 /// Links a SampBidX user to an external identity (SampGuard OIDC subject).
 model UserIdentity {
   id              String    @id @default(uuid())
@@ -3555,6 +3721,93 @@ model PerformanceEvent {
   @@index([tenantId, entityType, entityId, at])
 }
 
+/// The present class of a client or vendor. Worked out from records; a person can set another one with a reason.
+model PartnerStanding {
+  id             String    @id @default(uuid())
+  tenantId       String
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// CLIENT or VENDOR. A company can be both.
+  side           String
+  /// Class that counts: the one set by hand, otherwise the automatic one. Null: insufficient data.
+  classKey       String?
+  autoKey        String?
+  since          DateTime  @default(now())
+  previousKey    String?
+  /// UP, DOWN, SAME or null (first class)
+  moved          String?
+  pendingKey     String?
+  pendingSince   DateTime?
+  /// Set by hand
+  overrideKey    String?
+  overrideReason String?
+  overrideById   String?
+  overrideAt     DateTime?
+  /// Points an authorised person added to or took from the vendor score
+  adjust         Int       @default(0)
+  adjustReason   String?
+  adjustById     String?
+  adjustAt       DateTime?
+  score          Int?
+  /// Figures, reasons and the next class (packages/core partnerRules)
+  figures        Json      @default("{}")
+  verdict        Json      @default("{}")
+  computedAt     DateTime  @default(now())
+
+  @@unique([companyId, side])
+  @@index([tenantId, side, classKey])
+}
+
+/// Every change of a class or score, automatic or by a person
+model PartnerEvent {
+  id        String   @id @default(uuid())
+  tenantId  String
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  side      String
+  /// CLASS, OVERRIDE, RELEASE, ADJUST, VERIFY or OWNER
+  kind      String
+  fromKey   String?
+  toKey     String?
+  moved     String?
+  score     Int?
+  details   Json     @default("{}")
+  /// Null: automatic
+  byId      String?
+  reason    String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, companyId, side, at])
+  @@index([tenantId, side, at])
+}
+
+/// A judgement of a vendor by a person. It counts for the score only after it was approved.
+model VendorEvaluation {
+  id            String    @id @default(uuid())
+  tenantId      String
+  vendorId      String
+  vendor        Company   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  /// The purchase order that was evaluated, if any
+  orderId       String?
+  /// 1 to 5
+  quality       Int?
+  communication Int?
+  compliance    Int?
+  /// What the client said about the work of the vendor, 1 to 5
+  feedback      Int?
+  comment       String?
+  /// PENDING, APPROVED or REJECTED
+  status        String    @default("PENDING")
+  createdById   String
+  createdAt     DateTime  @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+
+  @@index([tenantId, vendorId, status])
+  @@index([tenantId, status, createdAt])
+}
+
 /// Who archived a record, when and why. One row while the record is in the archive.
 model RecordArchive {
   id           String   @id @default(uuid())
@@ -3614,37 +3867,37 @@ model SampConnectConfig {
 
 /// One client's organisation in SampConnect
 model SampConnectState {
-  tenantId          String    @id
-  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId              String    @id
+  tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   /// The Console Admin's switch for this client
-  given             Boolean   @default(true)
+  given                 Boolean   @default(true)
   /// NONE, READY, FAILED, or MANUAL (the client connected its own SampConnect organisation by hand)
-  provisionStatus   String    @default("NONE")
-  connectTenantId   String?
-  provisionedAt     DateTime?
-  provisionError    String?
-  provisionAttempts Int       @default(0)
+  provisionStatus       String    @default("NONE")
+  connectTenantId       String?
+  provisionedAt         DateTime?
+  provisionError        String?
+  provisionAttempts     Int       @default(0)
   /// When a failed one is tried again. Empty while FAILED: only by hand.
-  provisionNextAt   DateTime?
+  provisionNextAt       DateTime?
   /// What was sent last, so that nothing is sent twice
-  provisionHash     String?
-  planHash          String?
-  peopleCheckedAt   DateTime?
+  provisionHash         String?
+  planHash              String?
+  peopleCheckedAt       DateTime?
   /// One worker at a time makes or updates the organisation
-  busyUntil         DateTime?
-  lastError         String?
-  lastErrorAt       DateTime?
+  busyUntil             DateTime?
+  lastError             String?
+  lastErrorAt           DateTime?
   /// The chat of this client with the SampBidx team. It lives in SampConnect; only its number is kept here.
   supportConversationId String?
   /// People a Super Admin added to it, besides the Super Admins themselves
-  supportMemberIds  String[]  @default([])
+  supportMemberIds      String[]  @default([])
   /// Everyone who was put into it once. Nobody is put back after being removed in SampConnect.
-  supportSentIds    String[]  @default([])
+  supportSentIds        String[]  @default([])
   /// Unread messages per Console Admin: { id: number }. Counts only, never a text.
-  supportUnread     Json      @default("{}")
-  supportCheckedAt  DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  supportUnread         Json      @default("{}")
+  supportCheckedAt      DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   @@index([provisionStatus, provisionNextAt])
 }

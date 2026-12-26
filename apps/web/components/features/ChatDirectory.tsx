@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/ui/Avatar";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Building2, Crown, Download, MessageCircle, Search, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
@@ -92,7 +93,7 @@ export function ChatDirectory() {
                 const blocked = !panel && (p.account === "NO_ACCESS" || p.account === "NOT_ACTIVATED");
                 return (
                   <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-                    <span aria-hidden data-no-translate className="grid size-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-xs font-bold text-(--accent-ink)">{p.name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}</span>
+                    <Avatar id={p.id} name={p.name} size={40} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-semibold" data-no-translate>{p.name}</span><Badge tone={ROLE_TONE[p.role]}>{ROLE_LABEL[p.role]}</Badge>{p.primary && <Badge tone="warn"><Crown className="size-3" />Primary</Badge>}</div>
                       {(p.title || p.team) && <div className="truncate text-xs muted" data-no-translate>{[p.title, p.team].filter(Boolean).join(" · ")}</div>}

@@ -62,8 +62,8 @@ export function Columns({ data, color = "var(--v1)", height = 200, onPick, unit 
 }
 
 /** Change over time. One scale only. */
-export function Lines({ labels, series, height = 200, unit = "", max: top, onPick }: { labels: string[]; series: { name: string; color: string; values: (number | null)[] }[]; height?: number; unit?: string; max?: number; onPick?: (i: number) => void }) {
-  const [ref, w] = useWidth(); const id = useId(); const [on, setOn] = useState<number | null>(null); const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null); const max = top ?? nice(Math.max(...all, 0)); const L = unit ? 42 : 34, R = 12, B = 22, T = 10, h = height - B - T;
+export function Lines({ labels, series, height = 200, unit = "", max: top, onPick, fmt }: { labels: string[]; series: { name: string; color: string; values: (number | null)[] }[]; height?: number; unit?: string; max?: number; onPick?: (i: number) => void; /** How amounts are written, for example as money */ fmt?: (v: number) => string }) {
+  const [ref, w] = useWidth(); const id = useId(); const [on, setOn] = useState<number | null>(null); const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null); const max = top ?? nice(Math.max(...all, 0)); const L = fmt ? Math.max(34, fmt(max).length * 6.6 + 10) : unit ? 42 : 34, R = 12, B = 22, T = 10, h = height - B - T;
   if (!all.length || (!top && !all.some(Boolean))) return <NoData />;
   const x = (i: number) => L + ((w - L - R) * i) / Math.max(1, labels.length - 1), y = (v: number) => T + h - (v / max) * h; const every = Math.max(1, Math.ceil(48 / Math.max(1, (w - L - R) / labels.length)));
   // Months without data interrupt the line instead of pretending a value.
@@ -71,12 +71,12 @@ export function Lines({ labels, series, height = 200, unit = "", max: top, onPic
   return (
     <div><div ref={ref} className="relative" style={{ height }} onMouseLeave={() => setOn(null)}>{w > 0 && <svg width={w} height={height} role="img" aria-label={series.map((s) => `${s.name}: ${s.values.map((v, i) => `${labels[i]} ${v ?? "none"}`).join(", ")}`).join(". ")} className={onPick ? "cursor-pointer" : ""} onMouseMove={(e) => { const b = e.currentTarget.getBoundingClientRect(); setOn(Math.max(0, Math.min(labels.length - 1, Math.round(((e.clientX - b.left - L) / Math.max(1, w - L - R)) * (labels.length - 1))))); }} onClick={() => on !== null && onPick?.(on)}>
       <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={series[0].color} stopOpacity="0.16" /><stop offset="1" stopColor={series[0].color} stopOpacity="0" /></linearGradient></defs>
-      {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={w - R} y1={y(max * f)} y2={y(max * f)} stroke="var(--border)" /><text x={L - 6} y={y(max * f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{max * f}{unit}</text></g>)}
+      {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={w - R} y1={y(max * f)} y2={y(max * f)} stroke="var(--border)" /><text x={L - 6} y={y(max * f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{fmt ? fmt(max * f) : `${max * f}${unit}`}</text></g>)}
       {labels.map((l, i) => i % every === 0 && <text key={i} x={x(i)} y={height - 5} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="11" fill="var(--muted)">{l}</text>)}
       {on !== null && <line x1={x(on)} x2={x(on)} y1={T} y2={T + h} stroke="var(--muted)" strokeOpacity="0.5" />}
       {series.length === 1 && series[0].values.every((v) => v !== null) && <motion.path d={`${path(series[0].values)} L${x(labels.length - 1)},${T + h} L${x(0)},${T + h} Z`} fill={`url(#${id})`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} />}
       {series.map((s) => <g key={s.name}><motion.path d={path(s.values)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.9, ease: "easeInOut" }} />{s.values.map((v, i) => v !== null && (on === i || (s.values[i - 1] ?? null) === null && (s.values[i + 1] ?? null) === null) && <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={s.color} stroke="var(--surface-solid)" strokeWidth={2} />)}</g>)}
-    </svg>}{on !== null && w > 0 && <Tip x={x(on)} y={T + 6} w={w}><div className="font-bold">{labels[on]}</div>{series.map((s) => <div key={s.name} className="flex items-center gap-1.5"><span className="h-0.5 w-3" style={{ background: s.color }} />{s.name}<b className="ms-auto ps-2">{s.values[on] === null ? "–" : `${s.values[on]}${unit}`}</b></div>)}</Tip>}</div>
+    </svg>}{on !== null && w > 0 && <Tip x={x(on)} y={T + 6} w={w}><div className="font-bold">{labels[on]}</div>{series.map((s) => <div key={s.name} className="flex items-center gap-1.5"><span className="h-0.5 w-3" style={{ background: s.color }} />{s.name}<b className="ms-auto ps-2">{s.values[on] === null ? "–" : fmt ? fmt(s.values[on]!) : `${s.values[on]}${unit}`}</b></div>)}</Tip>}</div>
       {series.length > 1 && <Legend items={series} />}</div>
   );
 }

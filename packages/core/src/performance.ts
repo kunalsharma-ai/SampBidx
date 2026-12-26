@@ -11,11 +11,11 @@ import { fxConvert, type FxRate, type FxTable } from "./fx";
 import { bucketOfDay, percent, round, type BiState, type Grain } from "./bi";
 
 // ------------------------------------------------------------------ Credit
-export interface Share { ownerId: string; /** Percent of the credit, 0 to 100 */ share: number }
+export interface CreditShare { ownerId: string; /** Percent of the credit, 0 to 100 */ share: number }
 /** From this day on (null: from the beginning) the credit is shared like this. Later entries win over earlier ones. */
-export interface CreditSpan { from: string | null; shares: Share[] }
+export interface CreditSpan { from: string | null; shares: CreditShare[] }
 /** Null when the shares are fine, otherwise what is wrong with them. */
-export function sharesProblem(shares: Share[]): string | null {
+export function sharesProblem(shares: CreditShare[]): string | null {
   if (!shares.length) return "Choose a Business Relationship Owner";
   if (new Set(shares.map((s) => s.ownerId)).size !== shares.length) return "Each person can be named only once";
   if (shares.some((s) => !(s.share > 0) || s.share > 100)) return "Every share must be more than 0% and at most 100%";
@@ -23,7 +23,7 @@ export function sharesProblem(shares: Share[]): string | null {
   return null;
 }
 /** Who gets the credit for something that happened on `day`. */
-export function creditOn(spans: CreditSpan[], day: string): Share[] {
+export function creditOn(spans: CreditSpan[], day: string): CreditShare[] {
   for (let i = spans.length - 1; i >= 0; i--) if (spans[i].from === null || spans[i].from! <= day) return spans[i].shares;
   return [];
 }
@@ -84,7 +84,7 @@ export const PERF_METRICS = {
 } as const;
 export type PerfMetric = keyof typeof PERF_METRICS;
 export const PERF_METRIC_KEYS = Object.keys(PERF_METRICS) as PerfMetric[];
-export const isMoney = (m: PerfMetric) => PERF_METRICS[m].unit === "money";
+export const isMoneyMetric = (m: PerfMetric) => PERF_METRICS[m].unit === "money";
 type EventMetric = Exclude<PerfMetric, "conversion" | "avg_opportunity" | "avg_project">;
 export type ConfirmedBasis = "INVOICED" | "COLLECTED" | "AWARDED" | "CONFIRMED";
 export const CONFIRMED_BASES: Record<ConfirmedBasis, string> = { INVOICED: "When it is invoiced", COLLECTED: "When it is paid", AWARDED: "When the project is awarded", CONFIRMED: "When finance confirms it by hand" };
@@ -236,10 +236,10 @@ export function commissions(p: Performance, rules: CommissionRuleDef[], fy = 4):
       }
     }
   }
-  return [...groups.values()].map(settle).sort((a, b) => b.period.from.localeCompare(a.period.from) || a.ownerId.localeCompare(b.ownerId));
+  return [...groups.values()].map(settleStatement).sort((a, b) => b.period.from.localeCompare(a.period.from) || a.ownerId.localeCompare(b.ownerId));
 }
 /** Applies the rule to the eligible business of one period. The lines always add up to the total. */
-export function settle(g: CommissionResult): CommissionResult {
+export function settleStatement(g: CommissionResult): CommissionResult {
   const { rule } = g; const eligible = g.lines.reduce((a, l) => a.plus(l.eligible ?? 0), D(0)); const none = (note: string): CommissionResult => ({ ...g, eligible: eligible.toFixed(2), commission: "0.00", steps: [], note, lines: g.lines.map((l) => ({ ...l, commission: l.eligible === null ? null : "0.00" })) });
   if (rule.minimum && eligible.lt(rule.minimum)) return none(`The rule needs at least ${rule.currency} ${D(rule.minimum).toFixed(2)} in the period`);
   if (rule.kind === "FIXED_DEAL") return { ...g, eligible: eligible.toFixed(2), commission: g.lines.reduce((a, l) => a.plus(l.commission ?? 0), D(0)).toFixed(2) };
