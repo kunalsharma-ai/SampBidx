@@ -8,7 +8,7 @@ describe("outcomes", () => {
     expect(nd.ok && nd.label).toBe("Reason not disclosed");
     const r = checkOutcome("lost", { primary: "high_pricing", secondary: ["timeline_mismatch", "high_pricing"] });
     expect(r.ok && r.outcome.secondary).toEqual(["timeline_mismatch"]);
-    expect(r.ok && r.label).toBe("High pricing");
+    expect(r.ok && r.label).toBe("Price too high");
     expect(checkOutcome("won", { primary: "high_pricing" }).ok).toBe(false);
     expect(checkOutcome("lost", { primary: "custom" }).ok).toBe(false);
   });

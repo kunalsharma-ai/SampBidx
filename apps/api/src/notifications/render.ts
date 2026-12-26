@@ -66,6 +66,13 @@ const T: Record<string, string> = {
   "review.decided": "Your {kind} review on {ref}: {decision}. {reason}",
   "review.escalated": "A {kind} decision on {ref} was escalated to you",
   "review.comment": "{from} commented on the approval of {ref}",
+  "tat.reminder": "{ref}: {percent}% of the TAT is used, {left} left. {title}",
+  "tat.reached": "{ref}: the TAT has run out. {title}",
+  "tat.overdue": "{ref} is {late} past its TAT. {title}",
+  "tat.extended": "{name} extended the TAT of {ref} to {until}: {reason}",
+  "vendor.soon": "{vendor} has not answered {ref} yet, {left} left",
+  "vendor.late": "{vendor} did not answer {ref} in time",
+  "vendor.assigned": "{from} asked you to look after {ref} with {vendor}",
   "workflow.message": "{message}",
 };
 export function renderNotification(type: string, params: Record<string, unknown> = {}) {

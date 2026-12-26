@@ -15,6 +15,7 @@ import { SegmentRatesService } from "../ratecards/segment-rates.service";
 import { BidPricingService } from "../bids/bid-pricing.service";
 import { nextRef } from "../common/counters";
 import { rfqWhere, workspaceScope } from "../common/scope";
+import { applyTat } from "../dashboards/clock";
 import { assignOwner, openRfq, setRfqStage, textHash, type AssignInput } from "./flow";
 
 const txt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v === "" ? null : v));
@@ -172,6 +173,7 @@ export class RfqService {
       await this.prisma.bid.update({ where: { id: bid.id }, data: { title: fields.title, clientId: newClient ?? undefined, industry: fields.industry, dueAt: fields.dueAt } });
       if (newClient) await this.cardPrices.refresh(r.tenantId, bid.id);
     }
+    await applyTat(this.prisma, id, u.id);
     const after = Object.fromEntries(Object.keys(before).map((k) => [k, k === "sourceText" ? "(updated)" : clean[k]]));
     await this.audit.log(u, "rfq.updated", { entityType: "rfq", entityId: id, before, after, details: { fields: Object.keys(before), reason } });
     if (sensitive.some(Boolean) && r.assigneeId && r.assigneeId !== u.id) await this.notify.send([r.assigneeId], { category: "deadline", type: sensitive[1] ? "rfq.priority" : "rfq.deadline", params: { ref: r.ref, reason }, link: `/rfqs/${id}`, tenantId: r.tenantId });

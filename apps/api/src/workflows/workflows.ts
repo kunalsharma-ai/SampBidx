@@ -7,6 +7,7 @@ import {
   type BidStatus, type WorkflowStep,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { MailAutomationService } from "../design/automations";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { DocumentsService } from "../documents/documents.service";
@@ -25,7 +26,7 @@ type LogEntry = { at: string; step: number; type: string; result: string };
 export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Workflows");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private notify: NotifyService, private docs: DocumentsService, private followups: FollowUpsService, private reports: ReportsService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private notify: NotifyService, private docs: DocumentsService, private followups: FollowUpsService, private reports: ReportsService, private audit: AuditService, private automations: MailAutomationService) {}
   onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
@@ -35,6 +36,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
       const flows = await this.prisma.workflow.findMany({ where: { tenantId, trigger: event, status: "ACTIVE" } });
       for (const w of flows) await this.start(w, { tenantId, ...ctx }, false);
     } catch (e) { this.log.warn(`emit ${event}: ${String(e)}`); }
+    await this.automations.on(tenantId, event, ctx);
   }
 
   async context(tenantId: string, ctx: Ctx): Promise<Ctx> {
