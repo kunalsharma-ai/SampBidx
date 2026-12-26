@@ -25,7 +25,7 @@ describe("terms engine with the first setup", () => {
     expect(run({ industry: ["digital-marketing"], studyType: ["other"] }).templates.map((t) => t.id)).toEqual(["dm"]); expect(run({ studyType: ["other"] }).templates.map((t) => t.id)).toEqual(["general"]);
   });
   it("checks that the advance payment in the price says the same", () => {
-    const f = mr("qualitative"); expect(run(f, { advance: null }).issues.find((i) => i.code === "ADVANCE")?.block).toBe(true); expect(run(f, { advance: { type: "percent", value: "50.0" } }).issues.some((i) => i.code === "ADVANCE")).toBe(false); expect(run(f).issues.some((i) => i.code === "ADVANCE")).toBe(false);
+    const f = mr("qualitative"); expect(run(f, { advance: null }).issues.find((i) => i.code === "ADVANCE")?.block).toBe(true); expect(run(f, { advance: null, vars: {} }).issues.filter((i) => i.variables?.includes("advance_percentage"))).toEqual([]); expect(run(f, { advance: { type: "percent", value: "50.0" } }).issues.some((i) => i.code === "ADVANCE")).toBe(false); expect(run(f).issues.some((i) => i.code === "ADVANCE")).toBe(false);
     const e = [{ id: "e", clauseId: "advance", kind: "CHANGE" as const, body: "30% advance payment is required.", approvedBy: "Rita" }]; const r = run(f, { advance: { type: "percent", value: "30" }, exceptions: e }); expect(r.issues.filter((i) => i.block)).toEqual([]); expect(r.clauses.find((c) => c.id === "advance")).toMatchObject({ body: "30% advance payment is required.", exception: { by: "Rita", original: { title: "Advance payment" } } });
   });
 });

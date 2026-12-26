@@ -64,7 +64,7 @@ export async function drawTerms(c: TermsContent, o: { ref: string; version: numb
   let n = 0; const tw = W - 40;
   const need = (x: TermsContent["clauses"][number]) => (x.uploaded ? 60 : tall(x.title, "semi", 10, tw) + Math.min(tall(x.body, "body", 9.2, tw, 2), 60) + 16);
   for (const g of groups) {
-    if (doc.y + 30 + need(g.items[0]) > bottom) { doc.addPage(); move(SLIM + 24); }
+    if (doc.y + 36 + need(g.items[0]) > bottom) { doc.addPage(); move(SLIM + 24); }
     y = doc.y + 6; if (clean) doc.rect(M, y + 2, 3, 13).fill(d.accent); else { const s = doc.roundedRect(M, y, 16, 16, 5); s.fill(doc.linearGradient(M, y, M + 16, y + 16).stop(0, d.from).stop(1, d.to)); doc.roundedRect(M + 5, y + 5, 6, 6, 3).fill(WHITE); }
     line(g.name, M + (clean ? 12 : 24), y + 0.5, W - 30, "semi", 12, clean ? "#111827" : d.from); doc.moveTo(M, y + 22).lineTo(M + W, y + 22).lineWidth(0.7).strokeColor(LINE).stroke(); move(y + 30);
     for (const x of g.items) {

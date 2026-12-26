@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
-import { COUNTRIES, MAIL_PURPOSES, TERMS_FACTS, TERMS_NOT_SIGNED, TERMS_PURPOSES, TERMS_VARIABLES, VENDOR_VARIABLES, combineTerms, resolveTerms, scopeOf, termsCategoriesFor, type Facts, type TermsAudience } from "@sampbidx/core";
+import { COUNTRIES, MAIL_PURPOSES, TERMS_FACTS, TERMS_NOT_SIGNED, TERMS_PURPOSES, TERMS_VARIABLES, VENDOR_VARIABLES, advanceFrom, combineTerms, resolveTerms, scopeOf, termsCategoriesFor, type Facts, type TermsAudience } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, mayDo, type AuthUser } from "../common/context";
@@ -59,6 +59,7 @@ export class TermsController {
     return { facts: TERMS_FACTS, choices, areas, settings, variables: { CLIENT: [...TERMS_VARIABLES, ...settings.variables], VENDOR: [...VENDOR_VARIABLES, ...settings.variables] }, purposes: TERMS_PURPOSES.map((k) => o(k, MAIL_PURPOSES[k])), notice: TERMS_NOT_SIGNED, ...this.rights(u) };
   }
   @RequireFeature("terms", "full") @Put("settings") settings(@CurrentUser() u: AuthUser, @Body() body: unknown) { return this.lib.saveSettings(u, body); }
+  @Get("sample") async sample(@CurrentUser() u: AuthUser, @Query("template") template: string | undefined, @Res() res: Response) { pdf(res, await this.engine.sample(this.tid(u), template), "Terms and Conditions sample.pdf"); }
   @Get("history") history(@CurrentUser() u: AuthUser, @Query("itemId") itemId?: string, @Query("kind") kind?: string, @Query("page") page?: string) { return this.lib.history(u, { itemId, kind, page: Number(page) || 1 }); }
 
   private async waiting(tenantId: string) {
@@ -76,7 +77,7 @@ export class TermsController {
   @Post("try")
   async tryOut(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ facts: z.record(z.string().max(40), z.array(z.string().max(200)).max(50)), audience: z.enum(["CLIENT", "VENDOR"]).default("CLIENT"), drafts: z.boolean().default(false) }), body); const facts: Facts = { ...b.facts, ...(b.facts.studyType?.includes("mixed") ? { studyType: ["quantitative", "qualitative", "mixed"] } : {}) };
-    const lib = await this.engine.library(this.tid(u), b.audience as TermsAudience, b.drafts), r = resolveTerms({ ...lib, facts, values: {}, required: false }); return { ...r, issues: r.issues.filter((i) => !["MISSING_VALUE", "ADVANCE"].includes(i.code)) };
+    const lib = await this.engine.library(this.tid(u), b.audience as TermsAudience, b.drafts), r = resolveTerms({ ...lib, facts, values: { company_name: (await this.engine.company(this.tid(u))).name, advance_percentage: `${advanceFrom(lib.rules, facts) ?? "–"}%` }, required: false }); return { ...r, issues: r.issues.filter((i) => !["MISSING_VALUE", "ADVANCE"].includes(i.code)) };
   }
 
   // ---------------------------------------------------------------- templates and rules

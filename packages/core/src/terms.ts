@@ -229,7 +229,9 @@ export function resolveTerms(i: TermsInput): TermsResult {
 
   // 9. What still stands in the way.
   const live = out.filter((c) => c.on); const missing = [...new Set(live.flatMap((c) => c.missing))];
-  if (missing.length) issues.push({ code: "MISSING_VALUE", block: true, text: `These values are missing: ${missing.map((k) => labels[k] ?? k.replace(/_/g, " ")).join(", ")}.`, variables: missing, clauses: live.filter((c) => c.missing.length).map((c) => c.id) });
+  // The missing advance payment is shown once, with the rule that asks for it.
+  const gaps = advance && i.advance === null ? missing.filter((k) => k !== "advance_percentage") : missing;
+  if (gaps.length) issues.push({ code: "MISSING_VALUE", block: true, text: `These values are missing: ${gaps.map((k) => labels[k] ?? k.replace(/_/g, " ")).join(", ")}.`, variables: gaps, clauses: live.filter((c) => c.missing.length).map((c) => c.id) });
   if (!live.length) issues.push({ code: "NO_TERMS", block: i.required !== false, text: "No published terms fit this bid." });
   const freed = advance && live.every((c) => c.exception || c.topics.advance === undefined) && (i.exceptions ?? []).some((e) => e.clauseId && byId.get(e.clauseId)?.topics?.advance !== undefined);
   if (advance && i.advance !== undefined && !freed && !(i.advance?.type === "percent" && Number(i.advance.value) === Number(advance.value)))

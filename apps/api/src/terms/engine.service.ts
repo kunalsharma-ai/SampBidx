@@ -168,6 +168,16 @@ export class TermsEngine {
     return (await this.draw(b.tenantId, c, { ref: b.ref, version: 0, issued: new Date(), preview: true }, b.client.logoUrl)).pdf;
   }
 
+  /** The design with the published terms of a study, for the settings. Nothing is stored. */
+  async sample(tenantId: string, template?: string) {
+    const vendor = !!template && (await this.prisma.termsTemplate.count({ where: { id: template, tenantId, audience: "VENDOR" } })) > 0, audience = vendor ? "VENDOR" as const : "CLIENT" as const;
+    const lib = await this.library(tenantId, audience, true), settings = await termsSettings(this.prisma, tenantId), org = await this.company(tenantId); const t = lib.templates.find((x) => x.id === template);
+    const facts: Facts = { industry: ["market-research"], studyType: ["qualitative"], methodology: ["Focus group (FGD)"] }; const chosen = t ? { ...lib, templates: [{ ...t, when: null, fallback: false }], rules: [], clauses: lib.clauses.map((c) => ({ ...c, apply: "TEMPLATE" as const, when: null })) } : lib;
+    const r = resolveTerms({ ...chosen, facts, values: { company_name: org.name, ...(vendor ? { vendor_name: "Example Vendor" } : { client_name: "Example Client" }), project_name: "Example project", advance_percentage: `${advanceFrom(lib.rules, facts) ?? "50"}%`, currency: "USD" }, required: false });
+    const content: TermsContent = { audience, title: settings.pdf.title, party: vendor ? "Example Vendor" : "Example Client", project: "Example project", refs: [[vendor ? "Request" : "Bid", vendor ? "RFQ-0000" : "BID-0000"]], about: t?.name ?? "", clauses: r.clauses, templates: r.templates, rules: r.rules, facts };
+    return (await this.draw(tenantId, content, { ref: "Example", version: 0, issued: new Date(), preview: true })).pdf;
+  }
+
   /**
    * The terms PDF of an approved quotation. The same terms give the same document; other terms, for example after a revision, give the next version.
    * Null when the quotation has no terms and the organisation allows that.
