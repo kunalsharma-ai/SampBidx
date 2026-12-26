@@ -85,7 +85,8 @@ export function documentList(u: AuthUser, d: Loaded, files: Map<string, FileRow>
       if (same) { taken.add(id); if (wentOut(m)) same.reach = "shared"; } else file(id, "communication", "E-mail attachment", wentOut(m) ? "shared" : "internal", { by: m.sentById });
     } }
   for (const r of d.remarks) for (const id of r.attachmentIds) file(id, "communication", remarkLabel(r.kind), r.kind === "CLIENT_FEEDBACK" ? "from_client" : "internal", { by: r.byId });
-  for (const id of rfq?.attachmentIds ?? []) file(id, "request", "File of the request", rfq?.source === "MANUAL" ? "internal" : "from_client");
+  // Files that were there when the request was registered came with it. What the team added later is not from the client.
+  if (rfq) for (const id of rfq.attachmentIds) { const came = (files.get(id)?.createdAt ?? rfq.createdAt) <= rfq.createdAt; file(id, came ? "request" : "supporting", came ? "File of the request" : "Added by the team", came && rfq.source !== "MANUAL" ? "from_client" : "internal"); }
   if (can(u, "vendor_coordination")) for (const v of d.vendors) for (const id of v.attachmentIds) file(id, "supporting", `Vendor: ${v.company}`, "internal");
   if (d.sheet && can(u, "costing") && can(u, "view_costs")) out.push({ id: `sheet-${bid.id}`, fileId: null, group: "costing", label: "Internal cost sheet", name: `${bid.ref} costing`, mime: null, size: null, by: d.sheet.updatedById, byName: null, at: d.sheet.updatedAt, version: d.sheet.version, latest: true, reach: "internal", tab: "costing", text: null, allowed: true });
   return out.sort((a, b) => +b.at - +a.at);

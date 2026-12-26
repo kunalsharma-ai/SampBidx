@@ -99,10 +99,6 @@ export class FilesService {
     }
     if (f.scope === "client_document") {
       const d = await this.prisma.clientDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string }, select: { company: { select: { type: true } } } });
-      return !!d && ((d.company.type !== "VENDOR" && can(u, "clients", "view")) || (["VENDOR", "BOTH"].includes(d.company.type) && can(u, "vendors", "view")));
-    }
-    if (f.scope === "client_document") {
-      const d = await this.prisma.clientDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string }, select: { company: { select: { type: true } } } });
       return !!d && ((d.company.type !== "VENDOR" && can(u, "clients", "view") && can(u, "client_documents")) || (["VENDOR", "BOTH"].includes(d.company.type) && can(u, "vendors", "view") && can(u, "vendor_documents")));
     }
     if (f.scope === "asset") return true;

@@ -70,7 +70,9 @@ describe("the way of a quotation", () => {
     expect((await open(mia)).email!.quotation).toMatchObject({ bcc: [], hiddenCopies: 1 }); expect((await open(mgr)).email!.quotation!.bcc).toEqual(["quiet@r.example"]);
   });
   it("lists the papers and who has them", async () => {
+    const later = ok<{ id: string }>(await mia.post("/files").send({ scope: "rfq", name: "own-notes.txt", mime: "text/plain", dataBase64: Buffer.from("Ours").toString("base64") }), 201).id; ok(await mia.post(`/ops/rfqs/${rfqId}/attachments`).send({ ids: [later] }), 201);
     const d = ok<{ label: string; reach: string; allowed: boolean; name: string; version: number | null; text: string | null }[]>(await mia.get(`/bids/${bidId}/360/documents`));
+    expect(d.find((x) => x.name === "own-notes.txt")).toMatchObject({ reach: "internal", label: "Added by the team" });
     expect(d.find((x) => x.name === "brief.txt")).toMatchObject({ reach: "from_client", allowed: true }); expect(d.find((x) => x.label === "Quotation")).toMatchObject({ reach: "shared", allowed: true, version: expect.any(Number) }); expect(d.find((x) => x.label === "Original request")!.text).toContain("100 snack buyers");
   });
 });

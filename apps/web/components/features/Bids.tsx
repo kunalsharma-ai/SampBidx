@@ -1,4 +1,5 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
 import { Communication } from "./mail/Chain";
 import { Who } from "@/components/ui/Avatar";
 import { useEffect, useMemo, useState } from "react";
