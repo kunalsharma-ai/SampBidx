@@ -14,11 +14,11 @@ const csvDate = (d: Date) => (!companyClock.getStore() ? d.toISOString() : isPla
 const attach = (res: Response, mime: string, name: string) => { res.setHeader("Content-Type", mime); res.setHeader("Content-Disposition", `attachment; filename="${name}"`); };
 
 export interface TableSheet { name: string; header: string[]; rows: unknown[][] }
-export interface TableMeta { company?: string; by?: string; /** Figures printed above the table of a PDF */ facts?: [string, string][] }
+export interface TableMeta { company?: string; by?: string; /** Figures printed above the table of a PDF */ facts?: [string, string][]; /** Name of the first sheet, when it differs from the file */ sheet?: string }
 
 /** A list as Excel, CSV or PDF. More sheets follow in the same workbook or PDF; a CSV holds the first one. */
 export async function sendTable(res: Response, format: string, name: string, header: string[], rows: unknown[][], more: TableSheet[] = [], meta: TableMeta = {}) {
-  const sheets = [{ name, header, rows }, ...more];
+  const sheets = [{ name: meta.sheet ?? name, header, rows }, ...more];
   if (format === "csv") {
     const esc = (v: unknown) => `"${safeCell(v instanceof Date ? csvDate(v) : v).replace(/"/g, '""')}"`;
     attach(res, "text/csv; charset=utf-8", `${name}.csv`);

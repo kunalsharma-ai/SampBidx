@@ -1,3 +1,5 @@
+<img src="img/logo-sampconnect.png" alt="SampConnect" height="56">&nbsp;&nbsp;<img src="img/logo-sampbidx.png" alt="SampBidx" height="56">
+
 # SampConnect and SampBidx: Integration Specification
 
 Version 1.0 · 26 December 2026

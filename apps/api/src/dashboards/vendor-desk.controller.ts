@@ -20,6 +20,7 @@ import { FILTER, seesPartners, selectPartners } from "../partners/partners.filte
 import { PartnersService } from "../partners/partners.service";
 import { ProcurementController } from "../procurement/procurement.controller";
 import { lineTotal, VendorDeskService, type StatsFilter } from "./vendor-desk.service";
+import { withoutTerms } from "../directory/commercial";
 
 const csv = z.string().max(4000).transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)).optional();
 const LIST = z.object({
@@ -123,8 +124,8 @@ export class VendorDeskController {
     const only = asks ? selectPartners(await this.partners.snapshot(tenantId), "VENDOR", { ...k, sort: "name", page: 1, pageSize: 200 }, can(u, "view_costs")).map((x) => x.partner.id) : null; const range = await this.statsFilter(u, { ...f, methodology: undefined, country: undefined });
     const [vendors, stats] = await Promise.all([this.prisma.company.findMany({ where: { AND: [this.where(u, f), only ? { id: { in: only } } : {}] }, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1 } } }), this.desk.stats(tenantId, range)]);
     let rows = vendors.map((v) => { const s = stats.get(v.id) ?? { ...EMPTY_STATS, lastAt: null }; const c = v.contacts[0]; return {
-      id: v.id, code: v.code, name: v.name, logoUrl: v.logoUrl, website: v.website, status: v.vendorStatus, priority: v.vendorPriority, locked: v.priorityLocked, country: v.country, state: v.state, city: v.city, registeredAddress: v.registeredAddress, services: v.services, taxId: can(u, "vendors", "edit") ? v.taxId : null, registrationNo: v.registrationNo, countriesCovered: v.countriesCovered, methodologies: v.methodologies, specializations: v.specializations.length ? v.specializations : v.industry ? [v.industry] : [], audiences: v.audiences, panelSize: v.panelSize, sampleCapabilities: v.sampleCapabilities,
-      preferredChannel: v.preferredChannel, paymentTerms: v.paymentTerms, currency: v.currency, availability: v.availability, qualityScore: v.qualityScore, deliveryScore: v.deliveryScore, riskLevel: v.riskLevel, notes: v.notes, createdAt: v.createdAt, contact: c ? { name: c.name, email: c.email, phone: c.phone } : null,
+      id: v.id, code: v.code, name: v.name, logoUrl: v.logoUrl, website: v.website, status: v.vendorStatus, priority: v.vendorPriority, locked: v.priorityLocked, country: v.country, state: v.state, city: v.city, registeredAddress: v.registeredAddress, services: v.services, taxId: can(u, "vendor_terms") ? v.taxId : null, registrationNo: can(u, "vendor_terms") ? v.registrationNo : null, countriesCovered: v.countriesCovered, methodologies: v.methodologies, specializations: v.specializations.length ? v.specializations : v.industry ? [v.industry] : [], audiences: v.audiences, panelSize: v.panelSize, sampleCapabilities: v.sampleCapabilities,
+      preferredChannel: v.preferredChannel, paymentTerms: can(u, "vendor_terms") ? v.paymentTerms : null, currency: v.currency, availability: v.availability, qualityScore: v.qualityScore, deliveryScore: v.deliveryScore, riskLevel: v.riskLevel, notes: v.notes, createdAt: v.createdAt, contact: c ? { name: c.name, email: c.email, phone: c.phone } : null,
       stats: s, score: scores.get(v.id) ?? null, responseRate: pct(s.answered, s.sent),
     }; });
     if (f.group === "waiting" || f.group === "active_bids") {
@@ -352,7 +353,7 @@ export class VendorDeskController {
   async one(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const v = await this.load(u, id); const proc = can(u, "procurement"); const s = proc ? (await this.desk.stats(v.tenantId)).get(id) ?? { ...EMPTY_STATS, lastAt: null } : null;
     const { sensitiveEnc: _s, profile: _p, customFields: _c, ...rest } = v;
-    return { ...rest, countriesText: v.countriesCovered.map((c) => countryByCode(c)?.name ?? c).join(", "), stats: s, timeline: await this.timeline(u, v), can: { edit: can(u, "vendors", "edit"), archive: can(u, "vendors", "full"), send: can(u, "procurement", "edit"), rates: can(u, "vendor_rate_history") } };
+    return { ...withoutTerms(u, rest), countriesText: v.countriesCovered.map((c) => countryByCode(c)?.name ?? c).join(", "), stats: s, timeline: await this.timeline(u, v), can: { edit: can(u, "vendors", "edit"), archive: can(u, "vendors", "full"), send: can(u, "procurement", "edit"), rates: can(u, "vendor_rate_history") } };
   }
 
   /** Everything that happened with a vendor, from the records themselves. Bids that a person may not open stay without a name, prices without a figure. */

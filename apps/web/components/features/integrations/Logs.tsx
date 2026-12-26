@@ -8,6 +8,7 @@ import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/format";
 import { Pager, useAction, type Paged } from "@/components/features/hub/shared";
+import { AppName } from "@/components/brand/AppBrand";
 import { AppLogo, type AppKey } from "./kit";
 
 interface Log { id: string; at: string; app: AppKey; direction: string; action: string; status: string; message: string | null; reference: string | null; record: { type: string; id: string } | null; retriedAt: string | null; canRetry: boolean }
@@ -37,7 +38,7 @@ export function LogTable({ app: only }: { app?: AppKey }) {
       </div>
       {error ? <Empty title="The logs could not be loaded" text={errorText(error)} /> : !data ? <Skeleton className="m-4 h-64" /> : !data.items.length ? <Empty icon={<ScrollText className="size-6" />} title={filtered ? "Nothing matches" : "Nothing happened yet"} text={filtered ? "Change the filters." : "Everything that arrives or goes out is listed here."} /> : <ul className="divide-y border-t">{data.items.map((l) => { const r = RESULT[l.status] ?? [words(l.status.toLowerCase()), "neutral" as const], to = where(l.record); return (
         <li key={l.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm" data-log={l.status}>
-          {!only && <AppLogo app={l.app} size={34} />}
+          {!only && <AppLogo app={l.app} size={34} still />}
           <div className="min-w-0 flex-1 basis-60"><div className="flex items-center gap-1.5 font-semibold">{l.direction === "INBOUND" ? <ArrowDownLeft className="size-4 shrink-0 text-(--ok)" aria-label="Received" /> : <ArrowUpRight className="size-4 shrink-0 text-(--accent)" aria-label="Sent" />}<span>{words(l.action)}</span></div>{l.message && <p className="break-words text-xs muted" data-no-translate>{l.message}</p>}</div>
           <Badge tone={r[1]}>{r[0]}</Badge>{l.retriedAt && <span className="text-xs muted">Tried again</span>}
           <span className="whitespace-nowrap text-xs muted">{fmtDateTime(l.at)}</span>
@@ -50,6 +51,6 @@ export function LogTable({ app: only }: { app?: AppKey }) {
 }
 function Details({ l, onClose }: { l: Log | null; onClose: () => void }) {
   const { data, error } = useApi<{ details: unknown }>(l ? `/integration-hub/logs/${l.id}` : null);
-  return <Modal open={!!l} onClose={onClose} title={l ? words(l.action) : ""} wide footer={<Button variant="soft" onClick={onClose}>Close</Button>}>{l && <div className="space-y-4 text-sm"><dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">{([["Application", APP_LABEL[l.app]], ["Direction", l.direction === "INBOUND" ? "Received" : "Sent"], ["Time", fmtDateTime(l.at)], ["Reference", l.reference]] as [string, string | null][]).filter(([, v]) => v).map(([a, b]) => <div key={a} className="min-w-0"><dt className="text-xs muted">{a}</dt><dd className="break-words font-semibold">{b}</dd></div>)}</dl>{l.message && <p className="break-words" data-no-translate>{l.message}</p>}{error ? <p>{errorText(error)}</p> : !data ? <Skeleton className="h-32" /> : data.details ? <><pre className="scroll-thin max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-sm) bg-(--surface-2) p-3 text-xs" data-no-translate tabIndex={0}>{JSON.stringify(data.details, null, 2)}</pre><p className="text-xs muted">Keys, passwords, bank and tax numbers are hidden.</p></> : <p className="muted">There are no further details.</p>}</div>}</Modal>;
+  return <Modal open={!!l} onClose={onClose} title={l ? words(l.action) : ""} wide footer={<Button variant="soft" onClick={onClose}>Close</Button>}>{l && <div className="space-y-4 text-sm"><dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">{([["Application", APP_LABEL[l.app]], ["Direction", l.direction === "INBOUND" ? "Received" : "Sent"], ["Time", fmtDateTime(l.at)], ["Reference", l.reference]] as [string, string | null][]).filter(([, v]) => v).map(([a, b]) => <div key={a} className="min-w-0"><dt className="text-xs muted">{a}</dt><dd className="break-words font-semibold">{a === "Application" ? <AppName name={b as string} /> : b}</dd></div>)}</dl>{l.message && <p className="break-words" data-no-translate>{l.message}</p>}{error ? <p>{errorText(error)}</p> : !data ? <Skeleton className="h-32" /> : data.details ? <><pre className="scroll-thin max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-sm) bg-(--surface-2) p-3 text-xs" data-no-translate tabIndex={0}>{JSON.stringify(data.details, null, 2)}</pre><p className="text-xs muted">Keys, passwords, bank and tax numbers are hidden.</p></> : <p className="muted">There are no further details.</p>}</div>}</Modal>;
 }
 export function LogsPage() { return <div className="space-y-5"><PageHeader title="Integration Logs & Error Monitoring" subtitle="What arrived, what went out, what failed and why. Failed transfers are tried again automatically." /><LogTable /></div>; }

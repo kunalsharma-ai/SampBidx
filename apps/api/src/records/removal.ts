@@ -190,6 +190,8 @@ export class Removal {
     const papers = await tx.clientDocument.findMany({ where: theirs, select: { attachmentId: true } });
     for (const p of papers) this.file(p.attachmentId);
     this.took("documents", papers.length);
+    this.took("versions of commercial terms", await tx.companyTerms.deleteMany({ where: theirs }));
+    await tx.partnerAlert.deleteMany({ where: theirs });
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "CLIENT", entityId: { in: ids } } });
     this.took("contacts", await tx.contact.count({ where: theirs }));
     // The form can be added again as a new client or vendor.
@@ -197,8 +199,9 @@ export class Removal {
     this.left("onboarding forms", await tx.onboardingSubmission.updateMany({ where: theirs, data: { companyId: null, contactId: null } }));
     await tx.onboardingSubmission.updateMany({ where: { tenantId, duplicateOfCompanyId: { in: ids } }, data: { duplicateOfCompanyId: null } });
     this.took("turnaround rules for this client", await cleanTatRules(tx, tenantId, ids));
-    for (const c of await tx.company.findMany({ where: { id: { in: ids }, tenantId }, select: { id: true, type: true, name: true, code: true, logoUrl: true, externalSource: true, externalId: true } })) {
+    for (const c of await tx.company.findMany({ where: { id: { in: ids }, tenantId }, select: { id: true, type: true, name: true, code: true, logoUrl: true, cover: true, externalSource: true, externalId: true } })) {
       this.file(c.logoUrl?.match(/[0-9a-f]{8}-[0-9a-f-]{27}/)?.[0]);
+      this.file(c.cover?.match(/[0-9a-f]{8}-[0-9a-f-]{27}/)?.[0]);
       this.tombstones.push({ kind: c.type === "VENDOR" ? "vendor" : "client", entityId: c.id, name: c.name, ref: c.code, externalSource: c.externalSource, externalId: c.externalId });
     }
     await this.traces(ids);

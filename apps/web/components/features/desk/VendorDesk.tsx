@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,15 +35,18 @@ function useRights() {
   return { me, dash, proc, vendors, edit, sends: dash && proc && canDo(me, "procurement", "edit"), bulk: edit && canDo(me, "vendor_import", "import") };
 }
 
-/** The Vendor Dashboard: figures and charts. The work itself is done on the pages of Vendor Management. */
+const AllPapers = dynamic(() => import("../profile360/Papers").then((m) => m.AllPapers), { loading: () => <Skeleton className="h-96" /> }); const AllAlerts = dynamic(() => import("../profile360/Alerts").then((m) => m.AllAlerts), { loading: () => <Skeleton className="h-96" /> }); const Portfolio = dynamic(() => import("../profile360/Portfolio").then((m) => m.Portfolio), { loading: () => <Skeleton className="h-96" /> });
+type DeskTab = "overview" | "dependency" | "papers" | "alerts";
+/** The Vendor Dashboard: figures and charts, dependency, agreements and alerts of all vendors. The daily work is done on the pages of Vendor Management. */
 export function VendorDesk({ base }: { base: string }) {
-  const { me, vendors, proc, edit, sends } = useRights(); const router = useRouter(); const [send, setSend] = useState<string[] | null>(null);
+  const { me, vendors, proc, edit, sends } = useRights(); const { q, replace } = useQuery(); const router = useRouter(); const [send, setSend] = useState<string[] | null>(null);
   const go = (page: "vendors" | "requests", q: Record<string, string>) => router.push(`${base}/vendors${page === "requests" ? "/requests" : ""}${Object.keys(q).length ? `?${new URLSearchParams(q)}` : ""}`);
   if (!me) return <Skeleton className="h-96" />;
+  const tabs: { key: DeskTab; label: string; icon: React.ReactNode }[] = [{ key: "overview", label: "Overview", icon: <BarChart3 className="size-4" /> }, ...(canUse(me, "vendor_performance") ? [{ key: "dependency" as const, label: "Dependency", icon: <Scale className="size-4" /> }] : []), ...(canUse(me, "vendor_documents") ? [{ key: "papers" as const, label: "Agreements and compliance", icon: <ListChecks className="size-4" /> }] : []), { key: "alerts", label: "Alerts", icon: <AlarmClock className="size-4" /> }]; const tab = tabs.find((t) => t.key === q.tab)?.key ?? "overview";
   return <div className="desk-vendor space-y-6">
     <header className="relative overflow-hidden rounded-[28px] p-6 text-white md:p-8" style={{ background: "linear-gradient(110deg, #042f2e, #115e59 55%, #0f766e)" }}><svg aria-hidden viewBox="0 0 400 200" preserveAspectRatio="xMaxYMid slice" className="absolute inset-y-0 end-0 h-full w-3/5 opacity-40 rtl:-scale-x-100">{([[60, 150], [140, 60], [215, 130], [290, 45], [360, 110], [330, 175]] as const).map(([x, y], i, a) => <g key={i}>{a.slice(i + 1, i + 3).map(([x2, y2]) => <line key={x2} x1={x} y1={y} x2={x2} y2={y2} stroke="#5eead4" strokeWidth="1" strokeDasharray="4 5"><animate attributeName="stroke-dashoffset" from="18" to="0" dur="2.4s" repeatCount="indefinite" /></line>)}<circle cx={x} cy={y} r={i % 3 ? 5 : 8} fill={i % 3 ? "#5eead4" : "#fbbf24"} /></g>)}</svg>
       <div className="relative flex flex-wrap items-end justify-between gap-5"><div className="max-w-xl"><h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">Vendor Dashboard</h1><p className="mt-2 text-sm text-white/85">Your vendors, what you asked them, what they answered and how reliable they are.</p></div><div className="flex flex-wrap gap-2">{sends && <button type="button" onClick={() => setSend([])} className="relative inline-flex h-10 items-center gap-2 overflow-hidden rounded-2xl bg-amber-300 px-4 text-sm font-bold text-teal-950 transition hover:scale-[1.03]"><span className="desk-gleam" /><Send className="size-4" />Send a request</button>}{edit && <Link href={`${base}/vendors/add`} className="inline-flex h-10 items-center gap-2 rounded-2xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25"><Plus className="size-4" />Add or import vendors</Link>}<Link href={`${base}/vendors`} className="inline-flex h-10 items-center gap-2 rounded-2xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25"><Store className="size-4" />Open the directory</Link></div></div></header>
-    {!vendors ? <div className="desk-panel"><Empty icon={<Store className="size-7" />} title="Nothing to show" text="Ask your Super Admin for access to vendors." /></div> : <Overview base={base} go={go} proc={proc} />}
+    {!vendors ? <div className="desk-panel"><Empty icon={<Store className="size-7" />} title="Nothing to show" text="Ask your Super Admin for access to vendors." /></div> : <><DeskTabs tabs={tabs} value={tab} onChange={(t) => replace(t === "overview" ? {} : { tab: t })} />{tab === "dependency" ? <Portfolio side="vendors" /> : tab === "papers" ? <AllPapers side="vendors" /> : tab === "alerts" ? <AllAlerts side="vendors" /> : <Overview base={base} go={go} proc={proc} />}</>}
     {send && <SendRequest base={base} ids={send} onClose={() => setSend(null)} />}
   </div>;
 }
