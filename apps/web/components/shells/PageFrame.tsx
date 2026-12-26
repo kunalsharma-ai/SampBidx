@@ -40,7 +40,9 @@ export function RelatedPages({ place }: { place: Place | null }) {
 
 /** An address somebody may not open shows this instead of the page. The server refuses the data as well. */
 export function AccessGate({ place, home, children }: { place: Place | null; home: string; children: ReactNode }) {
-  if (!place || place.page.state === "active") return <>{children}</>;
+  // The first Analytics address leads people without the overview to the first page they may open.
+  const onward = place?.page.href === `${APP}/analytics` && place.section.entries.some((e) => e.pages.some((p) => p.state === "active"));
+  if (!place || place.page.state === "active" || onward) return <>{children}</>;
   return (
     <div className="card mx-auto max-w-2xl py-6">
       <Empty icon={<LockKeyhole className="size-7" />} title="You do not have access to this page" text={place.page.state === "locked" && place.page.reason ? `${place.page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<Link href={home}><Button variant="soft">Go to your first page</Button></Link>} />

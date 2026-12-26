@@ -30,7 +30,7 @@ export function QuickActions({ base, query, onImport, onAssign, onCosting }: { b
     <Link href={`${base}/bids`} className={tile}><Face icon={<Layers className={i} />} label="View all bids" /></Link>
     {canUse(me, "rfq_assignment", "edit") && <button type="button" className={tile} onClick={onAssign}><Face icon={<UserPlus className={i} />} label="Assign bid" /></button>}
     {canUse(me, "approvals") ? <Link href={`${base}/approvals?tab=quotations`} className={tile}><Face icon={<Calculator className={i} />} label="Review costing" /></Link> : <button type="button" className={tile} onClick={onCosting}><Face icon={<Calculator className={i} />} label="Review costing" /></button>}
-    {canUse(me, "reports") && <Link href={`${base}/reports`} className={tile}><Face icon={<BarChart3 className={i} />} label="Generate bid report" /></Link>}
+    {canUse(me, "reports") && <Link href={`${base}/analytics/reports`} className={tile}><Face icon={<BarChart3 className={i} />} label="Generate bid report" /></Link>}
     {canUse(me, "dashboard_export") && <MenuTile icon={<Download className={i} />} label="Export bid data" items={[{ icon: <FileSpreadsheet className="size-4" />, t: "Excel", href: file("xlsx"), file: true }, { icon: <FileText className="size-4" />, t: "PDF", href: file("pdf"), file: true }, { icon: <FileType2 className="size-4" />, t: "CSV", href: file("csv"), file: true }]} />}
   </nav>;
 }

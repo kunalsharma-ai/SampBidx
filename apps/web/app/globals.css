@@ -221,6 +221,68 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 @keyframes desk-gleam { 0% { transform: translateX(-120%) skewX(-18deg); } 45%, 100% { transform: translateX(320%) skewX(-18deg); } }
 .desk-gleam { position: absolute; inset-block: 0; left: 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); animation: desk-gleam 6s ease-in-out infinite; pointer-events: none; }
 
+/* Analytics & Business Intelligence: every page has its own two colours and its own ink for the header. */
+.bi-overview { --d1: #3b3fd8; --d2: #0e9bb8; --ink1: #17194f; --ink2: #0b4a63; --glow: #8f97ff; --glow2: #4fd3ea; }
+.mode-dark .bi-overview { --d1: #8f97ff; --d2: #4fd3ea; }
+.bi-bids { --d1: #6d28d9; --d2: #2563eb; --ink1: #2b1160; --ink2: #1a3479; --glow: #b794ff; --glow2: #7cb0ff; }
+.mode-dark .bi-bids { --d1: #b794ff; --d2: #7cb0ff; }
+.bi-outcomes { --d1: #0b7a55; --d2: #c2334a; --ink1: #083c33; --ink2: #5a1330; --glow: #3ddba4; --glow2: #ff8fa0; }
+.mode-dark .bi-outcomes { --d1: #3ddba4; --d2: #ff8fa0; }
+.bi-vendors { --d1: #0f766e; --d2: #a16207; --ink1: #073b3a; --ink2: #4a3208; --glow: #2dd4bf; --glow2: #fbbf24; }
+.mode-dark .bi-vendors { --d1: #2dd4bf; --d2: #fbbf24; }
+.bi-costing { --d1: #9a5b00; --d2: #0e7490; --ink1: #442503; --ink2: #0a3f50; --glow: #f5b544; --glow2: #5fd4ee; }
+.mode-dark .bi-costing { --d1: #f5b544; --d2: #5fd4ee; }
+.bi-revenue { --d1: #15803d; --d2: #0369a1; --ink1: #0a3a20; --ink2: #0a3b5c; --glow: #4ade80; --glow2: #56c0ff; }
+.mode-dark .bi-revenue { --d1: #4ade80; --d2: #56c0ff; }
+.bi-projects { --d1: #0369a1; --d2: #4f46e5; --ink1: #07304e; --ink2: #26217a; --glow: #4cc0ff; --glow2: #a5a1ff; }
+.mode-dark .bi-projects { --d1: #4cc0ff; --d2: #a5a1ff; }
+.bi-tat { --d1: #c2410c; --d2: #9f1239; --ink1: #571c06; --ink2: #4c0a24; --glow: #fb923c; --glow2: #fb7185; }
+.mode-dark .bi-tat { --d1: #fb923c; --d2: #fb7185; }
+.bi-people { --d1: #a21caf; --d2: #4f46e5; --ink1: #47094f; --ink2: #26217a; --glow: #ee7ff5; --glow2: #a5a1ff; }
+.mode-dark .bi-people { --d1: #ee7ff5; --d2: #a5a1ff; }
+.bi-clients { --d1: #be185d; --d2: #7c3aed; --ink1: #560a30; --ink2: #33166f; --glow: #ff85bb; --glow2: #c0a0ff; }
+.mode-dark .bi-clients { --d1: #ff85bb; --d2: #c0a0ff; }
+.bi-reports { --d1: #334155; --d2: #4f46e5; --ink1: #162033; --ink2: #26217a; --glow: #b6c3d6; --glow2: #a5a1ff; }
+.mode-dark .bi-reports { --d1: #b6c3d6; --d2: #a5a1ff; }
+.bi-tbl th { white-space: normal; letter-spacing: 0.03em; line-height: 1.25; vertical-align: bottom; }
+.bi-tbl th, .bi-tbl td { padding-inline: 0.5rem; }
+.bi-tbl th:first-child, .bi-tbl td:first-child { padding-inline-start: 1.25rem; }
+.bi-tbl.tight { font-size: 0.82rem; }
+.bi-tbl.tight th { font-size: 0.66rem; letter-spacing: 0; }
+.bi-tbl.tight th, .bi-tbl.tight td { padding-inline: 0.3rem; }
+.bi-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: linear-gradient(118deg, var(--ink1) 20%, var(--ink2)); }
+.bi-tile { background: color-mix(in srgb, color-mix(in srgb, var(--ink1), var(--ink2)) 72%, rgba(255, 255, 255, 0.25));  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; }
+button.bi-tile:hover { border-color: var(--glow); }
+.bi-spin { animation: desk-sweep 28s linear infinite; transform-origin: center; transform-box: view-box; }
+.bi-spin.slow { animation-duration: 60s; animation-direction: reverse; }
+@keyframes bi-rise { 0%, 100% { transform: scaleY(0.72); } 50% { transform: scaleY(1); } }
+.bi-rise { animation: bi-rise 5s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
+@keyframes bi-drift { from { transform: translateX(0); } to { transform: translateX(-200px); } }
+.bi-drift { animation: bi-drift 16s linear infinite; }
+@keyframes bi-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.bi-pulse { animation: bi-pulse 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bi-spin, .bi-rise, .bi-drift, .bi-pulse { animation: none; } }
+@media print {
+  aside, header.sticky, .no-print, [data-popover] { display: none !important; }
+  .bi { color: #0f172a; } .bi .desk-panel, .bi section { break-inside: avoid; box-shadow: none; } .bi-hero { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+/* -----------------------------------------------------------------
+   Bid Dashboard: night-indigo stage, streams of light, bright tiles
+------------------------------------------------------------------ */
+.bid-stage { background: radial-gradient(60% 120% at 92% 0%, rgba(217, 70, 239, 0.55), transparent 62%), radial-gradient(48% 110% at 60% 110%, rgba(6, 182, 212, 0.42), transparent 65%), linear-gradient(118deg, #17124a 0%, #3322a3 52%, #5b21b6 100%); }
+.bid-stage::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255, 255, 255, 0.2) 1px, transparent 1.4px); background-size: 22px 22px; mask-image: linear-gradient(100deg, transparent 30%, black); -webkit-mask-image: linear-gradient(100deg, transparent 30%, black); pointer-events: none; }
+@keyframes bid-stream { to { stroke-dashoffset: -640; } }
+.bid-stream { stroke-dasharray: 90 550; animation: bid-stream 7s linear infinite; }
+.bid-hero-card { background: linear-gradient(125deg, #4338ca, #7c3aed 55%, #c026d3); color: #fff; }
+.bid-tile { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.25s; }
+.bid-tile:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--tone, var(--d1)) 45%, var(--border)); box-shadow: 0 22px 40px -26px color-mix(in oklab, var(--tone, var(--d1)) 75%, transparent); }
+.bid-icon { color: #fff; background: linear-gradient(140deg, var(--tone), color-mix(in oklab, var(--tone) 62%, #1e1b4b)); box-shadow: 0 8px 16px -9px var(--tone); }
+.bid-title { background: linear-gradient(90deg, var(--d1), var(--d2)); }
+.bid-tbl .bid-act { position: sticky; inset-inline-end: 0; background: var(--surface-solid); box-shadow: -14px 0 14px -14px rgba(20, 20, 60, 0.22); }
+[dir="rtl"] .bid-tbl .bid-act { box-shadow: 14px 0 14px -14px rgba(20, 20, 60, 0.22); }
+.bid-tbl tbody tr:hover .bid-act { background: var(--surface-2); background: color-mix(in oklab, var(--surface-solid) 94%, var(--d1)); }
+.bid-tbl th, .bid-tbl td { padding-inline: 0.5rem; }
+.bid-tbl th:first-child, .bid-tbl td:first-child { padding-inline-start: 1rem; }
 /* -----------------------------------------------------------------
    Menu of the application: a dark rail in light and dark mode.
    --c1 and --c2 are the colours of the section.
@@ -254,24 +316,6 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .side-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--side-ink) 18%, transparent) transparent; }
 .scroll-none { scrollbar-width: none; }
 .scroll-none::-webkit-scrollbar { display: none; }
-
-/* ------------------------------------------------------------------
-   Bid Dashboard: night-indigo stage, streams of light, bright tiles
------------------------------------------------------------------- */
-.bid-stage { background: radial-gradient(60% 120% at 92% 0%, rgba(217, 70, 239, 0.55), transparent 62%), radial-gradient(48% 110% at 60% 110%, rgba(6, 182, 212, 0.42), transparent 65%), linear-gradient(118deg, #17124a 0%, #3322a3 52%, #5b21b6 100%); }
-.bid-stage::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255, 255, 255, 0.2) 1px, transparent 1.4px); background-size: 22px 22px; mask-image: linear-gradient(100deg, transparent 30%, black); -webkit-mask-image: linear-gradient(100deg, transparent 30%, black); pointer-events: none; }
-@keyframes bid-stream { to { stroke-dashoffset: -640; } }
-.bid-stream { stroke-dasharray: 90 550; animation: bid-stream 7s linear infinite; }
-.bid-hero-card { background: linear-gradient(125deg, #4338ca, #7c3aed 55%, #c026d3); color: #fff; }
-.bid-tile { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.25s; }
-.bid-tile:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--tone, var(--d1)) 45%, var(--border)); box-shadow: 0 22px 40px -26px color-mix(in oklab, var(--tone, var(--d1)) 75%, transparent); }
-.bid-icon { color: #fff; background: linear-gradient(140deg, var(--tone), color-mix(in oklab, var(--tone) 62%, #1e1b4b)); box-shadow: 0 8px 16px -9px var(--tone); }
-.bid-title { background: linear-gradient(90deg, var(--d1), var(--d2)); }
-.bid-tbl .bid-act { position: sticky; inset-inline-end: 0; background: var(--surface-solid); box-shadow: -14px 0 14px -14px rgba(20, 20, 60, 0.22); }
-[dir="rtl"] .bid-tbl .bid-act { box-shadow: 14px 0 14px -14px rgba(20, 20, 60, 0.22); }
-.bid-tbl tbody tr:hover .bid-act { background: var(--surface-2); background: color-mix(in oklab, var(--surface-solid) 94%, var(--d1)); }
-.bid-tbl th, .bid-tbl td { padding-inline: 0.5rem; }
-.bid-tbl th:first-child, .bid-tbl td:first-child { padding-inline-start: 1rem; }
 
 /* The action at the foot of a client source tile */
 .way-go { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 700; color: color-mix(in oklab, var(--pick) 72%, var(--text)); }

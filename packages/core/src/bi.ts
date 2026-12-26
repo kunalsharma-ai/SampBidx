@@ -246,7 +246,7 @@ export type BiBlock = BiChart | BiTable | BiNotice;
 export interface BiGroup { key: string; title: string; note?: string; kpis: BiKpi[]; blocks: BiBlock[] }
 export interface BiFinding { tone: "good" | "bad" | "info"; text: string; drill?: Drill }
 export interface BiPage {
-  key: string; name: string; currency: string; reportingCurrency: string; currencies: string[]; ratesMissing: string[]; range: { from: string | null; to: string | null; label: string; before: string | null }; grain: Grain; top: BiKpi[]; findings: BiFinding[]; groups: BiGroup[]; /** Figures this person may not see */ hidden: string[]; extra?: Record<string, unknown>;
+  key: string; name: string; currency: string; reportingCurrency: string; currencies: string[]; ratesMissing: string[]; range: { from: string | null; to: string | null; /** First and last day in the time zone of the organisation */ first: string | null; last: string; label: string; before: string | null }; grain: Grain; top: BiKpi[]; findings: BiFinding[]; groups: BiGroup[]; /** Figures this person may not see */ hidden: string[]; extra?: Record<string, unknown>;
 }
 const nf = (n: number, d = 0) => n.toLocaleString("en-US", { maximumFractionDigits: d });
 export function biFormat(v: number | string | null | undefined, unit: BiUnit, currency = "", short = false): string {
