@@ -5,6 +5,23 @@ const PI = Math.PI;
 
 /* ---------- One big picture per role ---------- */
 export const heroes = {
+  /** Public website: a bid climbs from the incoming request, step by step, to the won contract. */
+  site: [(s) => {
+    const steps = ["#1d3fbf", "#2459e0", "#3b7bff", "#5aa0ff", "#86c1ff"], shine = (c) => mat(c, { rough: 0.2, coat: 1 }), X = (i) => -2.5 + i * 1.22, H = (i) => 0.45 + i * 0.52;
+    cyl(s, "#ffffff", 0, 0, 0, 3.7, 0.26, 0.12); cyl(s, "#dbe7ff", 0, 0.26, 0, 3.45, 0.04, 0.015); ring(s, glow("#4f8bff", 0.9), 0, 0.31, 0, 3.28, 0.022);
+    steps.forEach((c, i) => { box(s, shine(c), X(i), 0.28, 0, 1.12, H(i), 1.7, 0.12); box(s, "#ffffff", X(i), 0.28 + H(i), 0, 0.94, 0.045, 1.5, 0.02); for (let k = 0; k < i + 1; k++) box(s, glow("#dff0ff", 0.7), X(i) - 0.36 + k * 0.18, 0.42, 0.855, 0.09, 0.09, 0.02, 0.02); });
+    const top = (i) => 0.32 + H(i);
+    const m = group(s, X(0), top(0), 0.1, [0, 0.25, 0], 0.62); box(m, "#ffffff", 0, 0.08, 0, 1.3, 0.9, 0.18, 0.09); slab(m, shine("#ff6b57"), [[-0.58, 0.36], [0.58, 0.36], [0, -0.12]], 0.05, 0.05, 0, 0.58, 0.12); ball(m, shine("#ffb02e"), 0.62, 1, 0.12, 0.18);
+    sheet(s, X(1) - 0.1, top(1), -0.16, 0.66, 0.92, { rot: [0, 0.32, 0], paper: "#e8f1ff" }); sheet(s, X(1) + 0.12, top(1), 0.18, 0.66, 0.92, { rot: [0, 0.16, 0], lines: 5 });
+    pawn(s, shine("#7c4dff"), X(2) - 0.2, -0.14, 0.86, "#ffd9bd", top(2)); pawn(s, shine("#ff8a2b"), X(2) + 0.24, 0.22, 0.72, "#e9b994", top(2));
+    const h = group(s, X(3), top(3) + 0.52, 0.05, [0, 0.18, 0]); shield(h, shine("#0fb58a"), 0, 0, 0, 0.92, 0.2); shield(h, "#d6fff1", 0, 0, 0.1, 0.7, 0.14); check(h, shine("#0fb58a"), 0, 0, 0.2, 0.44);
+    const t = group(s, X(4), top(4), 0, [0, 0.3, 0], 1.05), cup = [[0, 0], [0.32, 0], [0.3, 0.06], [0.1, 0.16], [0.09, 0.38], [0.3, 0.52], [0.5, 0.8], [0.56, 1.2], [0.5, 1.2], [0.42, 0.82], [0, 0.62]].map(([a, b]) => new T.Vector3(a, b, 0));
+    box(t, shine("#1c2f6e"), 0, 0, 0, 0.7, 0.22, 0.7, 0.06); put(t, new T.LatheGeometry(new T.CatmullRomCurve3(cup, false, "catmullrom", 0.2).getPoints(80).map((v) => new T.Vector2(Math.max(0, v.x), v.y)), 72), mat("#ffc53d", { rough: 0.18, coat: 1, side: T.DoubleSide }), 0, 0.2, 0); for (const x of [-1, 1]) ring(t, shine("#ffb520"), x * 0.6, 1.12, 0, 0.23, 0.045, [0, 0, 0]); slab(t, shine("#e11d48"), Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * PI * 2 + PI / 2, r = i % 2 ? 0.09 : 0.2; return [Math.cos(a) * r, Math.sin(a) * r]; }), 0.05, 0.02, 0, 1.12, 0.56);
+    plane(s, "#ffffff", "#c9dcff", -1.35, 3.1, 0.3, 0.78, [-0.25, 1.15, 0.25]); tube(s, glow("#9cc4ff", 0.8), [[-3.1, 2.35, 0.1], [-2.7, 2.7, 0.15], [-2.2, 2.85, 0.2], [-1.85, 2.98, 0.24]], 0.018);
+    for (const [x, z, k] of [[-2.7, -1.7, 1.1], [-1.9, 1.75, 0.8], [2.55, -1.65, 1.2], [2.9, 0.95, 0.9]]) tree(s, x, z, k, "#38c79a", 0.28);
+    for (let i = 0; i < 3; i++) cyl(s, shine("#ffc53d"), 1.3, 0.3 + i * 0.12, 1.75, 0.27, 0.1, 0.03); cyl(s, shine("#ffc53d"), 1.85, 0.3, 1.6, 0.27, 0.1, 0.03);
+    const c = group(s, -0.35, 0.75, 1.85, [0, 0.1, 0], 0.52); cyl(c, shine("#ff7a2f"), 0, 0, -0.14, 0.8, 0.28, 0.08, 0.8, [PI / 2, 0, 0]); cyl(c, "#ffffff", 0, 0, 0.1, 0.65, 0.07, 0.03, 0.65, [PI / 2, 0, 0]); box(c, "#22306b", 0, 0, 0.2, 0.08, 0.44, 0.05, 0.03); box(c, "#22306b", 0.15, -0.04, 0.2, 0.34, 0.08, 0.05, 0.03);
+  }, { ...HERO, w: 1440, h: 1160, view: 7.3, look: [0, 1.5, 0], from: [2.2, 3.6, 9] }],
   /** Console: the core of the platform, held by metal rings, with the servers around it. */
   console: [(s) => {
     const navy = mat("#14264f", { rough: 0.32, coat: 0.9 }), deep = mat("#0d1a3a", { rough: 0.3, coat: 0.9 }), blue = glow("#3b82ff", 1.5), ice = glow("#8fd0ff", 1.3);
