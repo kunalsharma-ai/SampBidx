@@ -11,6 +11,7 @@ const KEYS = [
   "menu.account", "menu.more", "menu.close", "menu.path", "menu.related",
   "menu.studio", "menu.stEmails", "menu.stText", "menu.stEditor", "menu.stThemes", "menu.stCustomizer", "menu.stFestivals", "menu.stBranding", "menu.stParts", "menu.stRules", "menu.stEffects", "menu.stDocuments", "menu.stSchedule", "menu.stAutomatic", "menu.stHistory",
   "menu.import", "menu.importHistory",
+  "menu.clientImport", "menu.vendorImport", "menu.clientIntel", "menu.vendorIntel", "menu.classRules", "menu.scoreRules", "menu.evaluations",
   "menu.usOverview", "menu.usAll", "menu.usSupers", "menu.usAdmins", "menu.usMembers", "menu.usSuspended", "menu.roTemplates", "menu.roModules", "menu.roRestrict", "menu.roRequests", "menu.roSignIns", "menu.roHistory", "menu.myAccess",
 ] as const;
 
@@ -28,6 +29,7 @@ const WORDS: Record<string, string[]> = {
     "Templates & Design Studio", "Email Template Library", "Text templates", "Email Design Studio", "Application Theme Gallery", "Application Theme Customizer", "Festival & Special Event Themes", "Organization Branding Studio", "Signatures & shared parts", "Who may do what", "Animation & Visual Effects Studio", "Document & Business Templates", "Template & Theme Scheduler", "Automatic emails", "Design History & Version Management",
     "Import", "Import history",
     "Overview", "All users", "Super Admins", "Admins", "Members", "Suspended & deactivated", "Roles & templates", "Module allocation", "Restrictions & revocation", "Access requests", "Sign-in & activity", "Permission history", "My access",
+    "Import clients", "Import vendors", "Client intelligence", "Vendor intelligence", "Classification rules", "Classes and score rules", "Evaluations",
   ],
   hi: [
     "अवलोकन", "डैशबोर्ड", "बिड प्रबंधन", "वेंडर प्रबंधन", "एनालिटिक्स और बिज़नेस इंटेलिजेंस", "प्रशासन और इंटीग्रेशन",
@@ -42,6 +44,7 @@ const WORDS: Record<string, string[]> = {
     "टेम्पलेट और डिज़ाइन स्टूडियो", "ईमेल टेम्पलेट लाइब्रेरी", "टेक्स्ट टेम्पलेट", "ईमेल डिज़ाइन स्टूडियो", "ऐप थीम गैलरी", "ऐप थीम कस्टमाइज़र", "त्योहार और विशेष अवसर थीम", "संगठन ब्रांडिंग स्टूडियो", "हस्ताक्षर और साझा भाग", "कौन क्या कर सकता है", "एनिमेशन और विज़ुअल इफ़ेक्ट स्टूडियो", "दस्तावेज़ और व्यवसाय टेम्पलेट", "टेम्पलेट और थीम शेड्यूलर", "स्वचालित ईमेल", "डिज़ाइन इतिहास और संस्करण",
     "आयात", "आयात इतिहास",
     "अवलोकन", "सभी उपयोगकर्ता", "सुपर एडमिन", "एडमिन", "सदस्य", "निलंबित और निष्क्रिय", "भूमिकाएँ और टेम्पलेट", "मॉड्यूल आवंटन", "प्रतिबंध और वापसी", "एक्सेस अनुरोध", "साइन-इन और गतिविधि", "अनुमति इतिहास", "मेरा एक्सेस",
+    "क्लाइंट आयात करें", "वेंडर आयात करें", "क्लाइंट इंटेलिजेंस", "वेंडर इंटेलिजेंस", "वर्गीकरण नियम", "वर्ग और स्कोर नियम", "मूल्यांकन",
   ],
   fr: [
     "Vue d'ensemble", "Tableaux de bord", "Gestion des offres", "Gestion des fournisseurs", "Analyses et informatique décisionnelle", "Administration et intégrations",
@@ -56,6 +59,7 @@ const WORDS: Record<string, string[]> = {
     "Modèles et studio de design", "Bibliothèque de modèles d’e-mail", "Modèles de texte", "Studio de design d’e-mails", "Galerie de thèmes", "Personnalisation du thème", "Thèmes de fêtes et d’événements", "Studio de marque", "Signatures et éléments partagés", "Qui peut faire quoi", "Animations et effets visuels", "Modèles de documents", "Planification des modèles et thèmes", "E-mails automatiques", "Historique et versions",
     "Importer", "Historique des imports",
     "Vue d'ensemble", "Tous les utilisateurs", "Super Admins", "Admins", "Membres", "Suspendus et désactivés", "Rôles et modèles", "Attribution des modules", "Restrictions et retraits", "Demandes d'accès", "Connexions et activité", "Historique des autorisations", "Mes accès",
+    "Importer des clients", "Importer des fournisseurs", "Analyse des clients", "Analyse des fournisseurs", "Règles de classement des clients", "Règles de classes et de score", "Évaluations",
   ],
   es: [
     "Resumen", "Paneles", "Gestión de ofertas", "Gestión de proveedores", "Analítica e inteligencia de negocio", "Administración e integraciones",
@@ -70,6 +74,7 @@ const WORDS: Record<string, string[]> = {
     "Plantillas y estudio de diseño", "Biblioteca de plantillas de correo", "Plantillas de texto", "Estudio de diseño de correos", "Galería de temas", "Personalizar el tema", "Temas de fiestas y eventos", "Estudio de marca", "Firmas y partes compartidas", "Quién puede hacer qué", "Animaciones y efectos visuales", "Plantillas de documentos", "Programación de plantillas y temas", "Correos automáticos", "Historial y versiones",
     "Importar", "Historial de importaciones",
     "Resumen", "Todos los usuarios", "Super Admins", "Admins", "Miembros", "Suspendidos y desactivados", "Roles y plantillas", "Asignación de módulos", "Restricciones y retiradas", "Solicitudes de acceso", "Accesos y actividad", "Historial de permisos", "Mi acceso",
+    "Importar clientes", "Importar proveedores", "Inteligencia de clientes", "Inteligencia de proveedores", "Reglas de categorías", "Reglas de categorías y puntuación", "Evaluaciones",
   ],
   ar: [
     "نظرة عامة", "لوحات المعلومات", "إدارة العروض", "إدارة الموردين", "التحليلات وذكاء الأعمال", "الإدارة والتكاملات",
@@ -84,6 +89,7 @@ const WORDS: Record<string, string[]> = {
     "القوالب واستوديو التصميم", "مكتبة قوالب البريد", "قوالب نصية", "استوديو تصميم البريد", "معرض سمات التطبيق", "تخصيص سمة التطبيق", "سمات الأعياد والمناسبات", "استوديو هوية المؤسسة", "التوقيعات والأجزاء المشتركة", "من يمكنه فعل ماذا", "استوديو الحركة والمؤثرات", "قوالب المستندات والأعمال", "جدولة القوالب والسمات", "رسائل تلقائية", "سجل التصميم والإصدارات",
     "استيراد", "سجل الاستيراد",
     "نظرة عامة", "جميع المستخدمين", "المشرفون العامون", "المشرفون", "الأعضاء", "الموقوفون والمعطلون", "الأدوار والقوالب", "توزيع الوحدات", "القيود والسحب", "طلبات الوصول", "تسجيل الدخول والنشاط", "سجل الصلاحيات", "صلاحياتي",
+    "استيراد العملاء", "استيراد الموردين", "ذكاء العملاء", "ذكاء الموردين", "قواعد التصنيف", "قواعد الفئات والدرجات", "التقييمات",
   ],
   de: [
     "Überblick", "Dashboards", "Angebotsverwaltung", "Lieferantenverwaltung", "Analysen & Business Intelligence", "Verwaltung & Integrationen",
@@ -98,6 +104,7 @@ const WORDS: Record<string, string[]> = {
     "Vorlagen & Design-Studio", "E-Mail-Vorlagen", "Textvorlagen", "E-Mail-Design-Studio", "Design-Galerie", "Design anpassen", "Fest- und Anlass-Designs", "Marken-Studio", "Signaturen & gemeinsame Teile", "Wer darf was", "Animationen & Effekte", "Dokument- und Geschäftsvorlagen", "Planer für Vorlagen & Designs", "Automatische E-Mails", "Design-Verlauf & Versionen",
     "Import", "Importverlauf",
     "Übersicht", "Alle Benutzer", "Super Admins", "Admins", "Mitglieder", "Gesperrt und deaktiviert", "Rollen und Vorlagen", "Modulzuteilung", "Einschränkungen und Entzug", "Zugriffsanfragen", "Anmeldungen und Aktivität", "Berechtigungsverlauf", "Meine Zugriffe",
+    "Kunden importieren", "Lieferanten importieren", "Kundenanalyse", "Lieferantenanalyse", "Klassenregeln", "Klassen- und Punkteregeln", "Bewertungen",
   ],
 };
 

@@ -16,6 +16,7 @@ import { fmtDate, fmtMoney } from "@/lib/format";
 import { countryByCode } from "@sampbidx/core";
 import { LogoUpload } from "./quote/LogoUpload";
 import { RecordActions, WithArchive } from "./records";
+import { ClassBadge } from "./partners/look";
 
 type Company = { id: string; code: string; type: string; name: string; website: string | null; industry: string | null; country: string | null; currency: string; clientGroup: string | null; countriesCovered: string[]; qualityScore: number | null; contactCount: number; bidCount: number };
 type FromSampforce = { archived: boolean; owner: { name?: string; email?: string } | null; differences: { field: string; label: string; value: string }[] };
@@ -76,6 +77,7 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
       footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}<RecordActions kind={c.type === "VENDOR" ? "vendor" : "client"} id={id} archived={!!c.archivedAt} onDone={async () => { await reload(); onChanged(); }} onGone={() => { onChanged(); onClose(); }} />{c.type !== "VENDOR" && canUse(me, "sampforce", "edit") && sf?.sampforce?.status === "CONNECTED" && <Button variant="soft" loading={busy === "push"} icon={<Send className="size-4" />} onClick={() => act("push", async () => { await post("/integrations/sampforce/push", { kind: "client", id }); return "Sent to SampForce"; })}>Send to SampForce</Button>}{mayEdit && <Button icon={<Pencil className="size-4" />} onClick={() => setEdit({})}>Edit details</Button>}</>}>
       {!c ? <Skeleton className="h-60" /> : (
         <>
+        <div className="mb-4 empty:hidden"><ClassBadge side={c.type === "VENDOR" ? "vendors" : "clients"} id={id} /></div>
         {c.type !== "VENDOR" && !!c.sources.length && <div className="mb-5 flex flex-wrap items-center gap-2 text-xs"><span className="muted">Came from</span>{c.sources.map((s) => <SourceBadge key={s} source={s} />)}</div>}
         {c.fromSampforce && (c.fromSampforce.archived || !!c.fromSampforce.differences.length || c.fromSampforce.owner) && <div className="mb-5 rounded-2xl border bg-(--surface-2) p-4 text-sm">
           <div className="flex flex-wrap items-center gap-2 font-bold"><Cloud className="size-4 text-(--accent)" />SampForce{c.fromSampforce.archived && <Badge tone="warn">Archived in SampForce</Badge>}{c.fromSampforce.owner && <span className="font-normal muted"><span>Owner there:</span> <span data-no-translate>{c.fromSampforce.owner.name ?? c.fromSampforce.owner.email}</span></span>}</div>
@@ -85,7 +87,7 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
           <div className="space-y-3 text-sm">
             <LogoUpload label={c.type === "VENDOR" ? "Logo" : "Logo, shown on the right of your quotations"} name={c.name} value={c.logoUrl} path={`/companies/${id}/logo`} canEdit={canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "edit")} onSaved={() => { reload(); onChanged(); }} />
             {[["Website", c.website], ["Industry", c.industry], ["Business category", c.clientCategory], ["Company type", c.entityType], ["Company size", c.companySize], ["Country", c.country ? countryByCode(c.country)?.name : null], ["State or province", c.state], ["City", c.city], ["Time zone", c.timeZone], ["Currency", c.currency], ["Tax ID", c.taxId], ["Registration number", c.registrationNo], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress], ["Notes", c.notes]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
-            {c.type !== "VENDOR" && canUse(me, "client_history") && <Link href={`${APP}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Bids, past prices and results</Link>}
+            {c.type !== "VENDOR" && <Link href={`${APP}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Open the client profile</Link>}
             {c.type !== "CLIENT" && canUse(me, "vendor_rate_history") && <Link href={`${APP}/vendors/rates?vendor=${encodeURIComponent(c.name)}`} className="flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Rate history</Link>}
             <div className="flex items-center justify-between gap-2 pt-2"><span className="font-bold">Contacts</span>{mayEdit && <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setEdit({ contact: "new" })}>Add contact</Button>}</div>
             {!c.contacts.length && <p className="muted">No contacts yet.</p>}

@@ -62,9 +62,9 @@ function useFirstLook(id: string | undefined, moved: string | null | undefined, 
   return fresh;
 }
 
-type BadgeProps = { side: Side; /** The class comes from the shared list */ id?: string; /** or is given */ of?: Pick<Standing, "classKey" | "byHand"> & Partial<Standing>; currency?: string; size?: "sm" | "md" | "lg"; /** One word instead of the full name */ short?: boolean; className?: string; /** Nothing at all instead of "Insufficient data" */ quiet?: boolean };
+type BadgeProps = { side: Side; /** The class comes from the shared list */ id?: string; /** or is given */ of?: Pick<Standing, "classKey" | "byHand"> & Partial<Standing>; currency?: string; size?: "sm" | "md" | "lg"; /** One word instead of the full name */ short?: boolean; className?: string; /** Nothing at all instead of "Insufficient data" */ quiet?: boolean; /** It stands inside a button or link, which takes the keyboard */ inside?: boolean };
 /** The animated label of a client or vendor. Pointing at it, or reaching it with the keyboard, explains it. */
-export function ClassBadge({ side, id, of, currency, size = "md", short, className, quiet }: BadgeProps) {
+export function ClassBadge({ side, id, of, currency, size = "md", short, className, quiet, inside }: BadgeProps) {
   const { data } = useBadges(); const book = data?.[sideOf(side)]; const mark = id ? book?.of[id] : undefined; const key = of ? of.classKey : mark?.[0]; const c = book?.classes.find((x) => x.key === key);
   const [open, setOpen] = useState(false); const at = useRef<HTMLSpanElement>(null); const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); const [pos, setPos] = useState<{ x: number; y: number; up: boolean; host: Element } | null>(null); const tip = useId();
   const moved = of?.fresh === false ? null : of?.moved ?? mark?.[1]; const fresh = useFirstLook(id, id ? mark?.[1] : null, mark?.[2]);
@@ -76,7 +76,7 @@ export function ClassBadge({ side, id, of, currency, size = "md", short, classNa
   const hide = () => { clearTimeout(timer.current); setOpen(false); };
   return (
     <>
-      <span ref={at} tabIndex={0} aria-describedby={open ? tip : undefined} data-tone={c?.tone ?? "none"} onMouseEnter={() => show(180)} onMouseLeave={hide} onFocus={() => show(0)} onBlur={hide} className={cx("pc-badge", `pc-${size}`, (c?.rank ?? 0) >= 8 && "pc-top", fresh && "pc-up", className)}>
+      <span ref={at} tabIndex={inside ? undefined : 0} aria-describedby={open ? tip : undefined} data-tone={c?.tone ?? "none"} onMouseEnter={() => show(180)} onMouseLeave={hide} onFocus={() => show(0)} onBlur={hide} className={cx("pc-badge", `pc-${size}`, (c?.rank ?? 0) >= 8 && "pc-top", fresh && "pc-up", className)}>
         <span aria-hidden className="pc-sheen" /><Icon aria-hidden className="pc-icon" /><span className="truncate">{c ? (short ? c.short : c.label) : short ? NO_CLASS.short : NO_CLASS.label}</span>{moved === "UP" && <ArrowUp aria-label="Moved up lately" className="pc-move" />}{moved === "DOWN" && <ArrowDown aria-label="Moved down lately" className="pc-move" />}
       </span>
       {open && pos && createPortal(<div id={tip} role="tooltip" className="card pop-in pointer-events-none fixed z-[80] w-[min(300px,calc(100vw-16px))] rounded-2xl! bg-(--surface-solid)! p-4 text-start text-(--text) shadow-2xl" style={{ left: pos.x, ...(pos.up ? { bottom: pos.y } : { top: pos.y }) }}><Why side={side} id={id} c={c ?? null} given={of?.reasons ? (of as Standing) : undefined} byHand={byHand} currency={currency} /></div>, pos.host)}
