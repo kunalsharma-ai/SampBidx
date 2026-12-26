@@ -1,9 +1,9 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
-import ExcelJS from "exceljs";
+import { readTable, sendTable } from "../common/table";
 import {
-  canMoveStage, countryByCode, DUPLICATE_AT, manualStages, NOTE_KINDS, parseCsv, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage,
+  canMoveStage, countryByCode, DUPLICATE_AT, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -21,30 +21,13 @@ import { MasterService } from "../master/master";
 import { OwnershipService, WriteRule } from "./ownership.guard";
 import { READ_TEXT, RFQ_FIELDS, RfqService, type RfqInput } from "./rfq.service";
 
+export { safeCell, sendTable } from "../common/table";
+
 const LOCK_SECONDS = 180;
 const SORTS: Record<string, (d: "asc" | "desc") => Prisma.RfqOrderByWithRelationInput> = {
   ref: (d) => ({ ref: d }), title: (d) => ({ title: d }), client: (d) => ({ client: { name: d } }), receivedAt: (d) => ({ receivedAt: d }), dueAt: (d) => ({ dueAt: { sort: d, nulls: "last" } }),
   internalDeadline: (d) => ({ internalDeadline: { sort: d, nulls: "last" } }), stage: (d) => ({ stage: d }), projectCategory: (d) => ({ projectCategory: { sort: d, nulls: "last" } }), budget: (d) => ({ budget: { sort: d, nulls: "last" } }), updatedAt: (d) => ({ updatedAt: d }),
 };
-/** Spreadsheet programs run cells that start with these characters as formulas. */
-export const safeCell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s; };
-export async function sendTable(res: Response, format: string, name: string, header: string[], rows: unknown[][]) {
-  if (format === "csv") {
-    const esc = (v: unknown) => `"${safeCell(v).replace(/"/g, '""')}"`;
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${name}.csv"`);
-    return res.send("\ufeff" + [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n"));
-  }
-  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(name.slice(0, 30));
-  ws.columns = header.map((h) => ({ header: h, width: Math.max(14, h.length + 4) }));
-  for (const r of rows) ws.addRow(r.map((v) => (typeof v === "number" ? v : v instanceof Date ? v : safeCell(v))));
-  ws.getRow(1).font = { bold: true }; ws.views = [{ state: "frozen", ySplit: 1 }];
-  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: header.length } };
-  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  res.setHeader("Content-Disposition", `attachment; filename="${name}.xlsx"`);
-  return res.send(Buffer.from(await wb.xlsx.writeBuffer()));
-}
-
 const IMPORT_COLUMNS: Record<string, string[]> = {
   title: ["title", "rfq title", "project title", "project"], client: ["client", "client name", "client company", "company"], contactName: ["contact", "contact name", "contact person"], contactEmail: ["email", "client email", "contact email", "e-mail"],
   contactPhone: ["phone", "contact number", "phone number"], countries: ["country", "countries"], industry: ["industry"], projectCategory: ["category", "project category", "type"], priority: ["priority"], receivedAt: ["received", "received date"], dueAt: ["deadline", "submission deadline", "due", "due date"],
@@ -211,19 +194,6 @@ export class OpsController {
   }
 
   // ---------------------------------------------------------------- Bulk
-  private async rows(name: string, dataBase64: string): Promise<string[][]> {
-    const buf = Buffer.from(dataBase64, "base64");
-    const ext = name.toLowerCase().split(".").pop();
-    if (ext === "csv" || ext === "txt") return parseCsv(buf.toString("utf8").replace(/^\ufeff/, ""));
-    if (ext !== "xlsx") throw new BadRequestException("Upload a CSV or Excel (.xlsx) file");
-    const wb = new ExcelJS.Workbook();
-    try { await wb.xlsx.load(buf as unknown as ArrayBuffer); } catch { throw new BadRequestException("This Excel file could not be opened. Save it as .xlsx and try again."); }
-    const ws = wb.worksheets[0];
-    const out: string[][] = [];
-    ws?.eachRow((row) => { const cells: string[] = []; for (let i = 1; i <= Math.min(row.cellCount, 60); i++) { const v = row.getCell(i).value; cells.push(v == null ? "" : v instanceof Date ? v.toISOString() : typeof v === "object" ? String((v as { text?: string; result?: unknown }).text ?? (v as { result?: unknown }).result ?? "") : String(v)); } out.push(cells); });
-    return out;
-  }
-
   /** Checks every row first (dryRun). Rows with errors are never saved and duplicates only when the person ticks them. */
   @RequireFeature("bulk_operations", "edit")
   @Post("rfqs/import")
@@ -231,7 +201,7 @@ export class OpsController {
     rateLimit(`ops-import:${u.id}`, 20, 10 * 60_000, "Too many imports. Please wait a few minutes.");
     if (!can(u, "rfqs", "edit")) throw new ForbiddenException("Your workspace cannot add bids");
     const b = parse(z.object({ name: z.string().max(200), dataBase64: z.string().min(1).max(11_500_000), dryRun: z.boolean().default(true), includeDuplicates: z.array(z.number().int()).max(1000).default([]) }), body);
-    const all = (await this.rows(b.name, b.dataBase64)).filter((r) => r.some((c) => c.trim()));
+    const all = (await readTable(b.name, b.dataBase64)).filter((r) => r.some((c) => c.trim()));
     if (all.length < 2) throw new BadRequestException("The file needs a header row and at least one bid");
     if (all.length > 1001) throw new BadRequestException("Import at most 1,000 bids at a time");
     const head = all[0].map((h) => h.trim().toLowerCase().replace(/[_*]+/g, " ").trim());
@@ -314,19 +284,18 @@ export class OpsController {
   }
 
   // ---------------------------------------------------------------- Saved filters
-  @RequireFeature("rfqs", "view")
+  /** Everybody's own filters, for every list of the application. */
   @Get("saved-filters")
   saved(@CurrentUser() u: AuthUser, @Query("view") view = "rfqs") {
     return this.prisma.savedFilter.findMany({ where: { userId: u.id, view }, orderBy: { name: "asc" } });
   }
-  @RequireFeature("rfqs", "view")
   @Post("saved-filters")
   async saveFilter(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ view: z.string().max(30).default("rfqs"), name: z.string().trim().min(1, "Give the filter a name").max(60), query: z.record(z.string(), z.string().max(2000)) }), body);
+    if (u.isPlatform) throw new ForbiddenException("Console accounts have no lists of bids");
     if ((await this.prisma.savedFilter.count({ where: { userId: u.id } })) >= 100) throw new BadRequestException("Delete a saved filter first (100 at most)");
     return this.prisma.savedFilter.upsert({ where: { userId_view_name: { userId: u.id, view: b.view, name: b.name } }, create: { ...b, userId: u.id, tenantId: u.tenantId as string }, update: { query: b.query } });
   }
-  @RequireFeature("rfqs", "view")
   @Delete("saved-filters/:id")
   async dropFilter(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     if (!(await this.prisma.savedFilter.deleteMany({ where: { id, userId: u.id } })).count) throw new NotFoundException("Filter not found");

@@ -73,6 +73,10 @@ Records stay. Lost are access for single people and role changes made since the 
 
 The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
 
+## Upgrading to the dashboards
+
+`pnpm db:migrate`, then start the new API and web together. The migration `20261226120000_dashboards_tat` adds columns, tables and indexes, lets a project exist without a bid, and keeps every record. To return to the previous version, read and run `apps/api/prisma/rollback/20261226120000_dashboards_tat.sql` after a backup. Existing bids get no turnaround time by themselves. See [DASHBOARDS.md](DASHBOARDS.md).
+
 ## Sign-in addresses
 
 - Super Admins, Admins and Members share `/login` and one application (`/app`). The menu shows what each person may use.

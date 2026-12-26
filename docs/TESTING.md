@@ -14,6 +14,7 @@ The API tests cover:
 - **Limits and inheritance:** capacity limits, grant validation, a Console disable cascading down, and a Super lock.
 - **Access control:** executives blocked from management APIs, Console accounts blocked from client data, and tenant isolation.
 - **Bid work:** RFQ extraction and assignment; multi-country apply, lock and undo; cost redaction; approvals, cancelling an approval and self-approval.
+- **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
@@ -79,3 +80,10 @@ Not tested, because it needs systems outside this repository:
 - `predefined-lists.e2e.test.ts` (14): loading once, no duplicates in another spelling, existing entries untouched, search in large lists, places added, renamed and removed by one organisation only, and what a shared onboarding form may show.
 - All 456 API tests and 208 core tests passed. In Chromium: Master Data, the client form, the bid form's client dialog and the shared onboarding form, also in dark mode, in Arabic and at phone size.
 - Not tested: Safari, Firefox, Docker on a server. The edit view of an onboarding record was covered by API tests only.
+
+## Templates & Design Studio (26 December 2026)
+
+- `design-studio.e2e.test.ts` (28) and `designStudio.test.ts` (18): designs, placeholders, publishing, versions, themes, dates and time zones, clashes, schedules, automatic e-mails against a local SMTP server, documents, rights. All 549 API tests passed with the studio; after the last changes the design, e-mail, navigation and role tests (93) and all 269 core tests passed again.
+- The migration was rolled back and applied again.
+- In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
+- Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.

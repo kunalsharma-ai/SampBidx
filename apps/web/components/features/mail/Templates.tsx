@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { APP } from "@/lib/routing";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Braces, Code2, Copy, Eye, FileText, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
@@ -9,7 +11,7 @@ import { cx, timeAgo } from "@/lib/format";
 import { RichEditor } from "./Composer";
 import type { MailLevel } from "./common";
 
-interface Template {
+interface Template { designed?: boolean;
   id: string; key?: string | null; name: string; category: string; description?: string; subject: string; html: string; active: boolean; builtIn: boolean; customised: boolean;
   scope: string; sharedWith: string[]; ownerUserId: string | null; mine?: boolean; updatedAt: string | null;
 }
@@ -82,8 +84,8 @@ export function TemplatesPanel() {
                 </div>
                 <div className="mt-auto flex gap-1 pt-4">
                   <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => open(t)}>Preview</Button>
-                  {canChange(t) && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>}
-                  {!canChange(t) && data.canCreate && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Copy</Button>}
+                  {canChange(t) && (t.designed ? <Link href={`${APP}/studio/editor/${t.id}`}><Button size="sm" variant="ghost" icon={<Pencil className="size-4" />}>Edit design</Button></Link> : <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>)}
+                  {!canChange(t) && !t.designed && data.canCreate && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Copy</Button>}
                   {canChange(t) && (t.customised || !t.builtIn) && <Button size="sm" variant="ghost" className="ms-auto" icon={t.builtIn ? <RotateCcw className="size-4" /> : <Trash2 className="size-4" />} onClick={() => remove(t)}>{t.builtIn ? "Restore" : "Delete"}</Button>}
                 </div>
                 {t.updatedAt && <div className="mt-1 text-[0.65rem] muted">Changed {timeAgo(t.updatedAt)}</div>}

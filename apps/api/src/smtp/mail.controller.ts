@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import type { EmailLog, Prisma } from "@prisma/client";
-import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, attachmentAllowed, defaultMailTemplate, extractPlaceholders, mailLayout, mailTitle, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
+import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, attachmentAllowed, defaultMailTemplate, extractPlaceholders, isCompleteMail, mailLayout, mailTitle, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { ActivationService } from "../auth/activation.service";
 import { AuditService } from "../common/audit.service";
@@ -12,7 +12,9 @@ import { SmtpService } from "./smtp.service";
 import { MailPolicyService, type EffectiveMailPolicy, type MailActor } from "./policy";
 import { mailContext } from "./smtp.controller";
 import { FilesService } from "../files/files.service";
-import { artForScreen, brandOf, designKey, frameMail } from "./frame";
+import { artForScreen, brandOf, designKey, frameMail, signMail } from "./frame";
+import { MailDataService } from "../design/mail-data";
+import { bidWhere } from "../common/scope";
 import { sanitizeMailHtml } from "./sanitize";
 
 const addressList = z.union([z.string(), z.array(z.string())]).optional().transform((v) => splitEmails(v ?? []));
@@ -40,7 +42,7 @@ const FOLDERS: Record<string, string[]> = {
 /** The composer, mailbox (sent, drafts, scheduled, failed), templates, personal settings and analytics. */
 @Controller("mail")
 export class MailController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService, private data: MailDataService) {}
 
   private tid = (u: AuthUser) => u.tenantId as string;
 
@@ -108,9 +110,23 @@ export class MailController {
     const files = await this.files.meta(m.attachmentIds);
     const sender = m.sentById ? await this.prisma.user.findUnique({ where: { id: m.sentById }, select: { name: true, email: true } }) : null;
     const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) }, select: { name: true, branding: true } });
-    const signed = m.signatureHtml ? `${m.html ?? ""}<div style="margin-top:18px">${m.signatureHtml}</div>` : m.html;
+    const signed = m.signatureHtml ? signMail(m.html ?? "", m.signatureHtml) : m.html;
     const view = m.kind === "ACCOUNT" ? null : frameMail(m, { html: signed, text: m.text }, brandOf(tenant));
     return { ...this.present(m, true), view: view && artForScreen(view), attachments: files, sender };
+  }
+
+  /** What SampBidX knows by itself: the organisation, the sender, the bid and the person the message goes to. */
+  private async known(u: AuthUser, bidId?: string | null, to: string[] = []) {
+    const bid = bidId ? await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } }) : null;
+    const { vars } = await this.data.all(this.tid(u), u.id, { bidId: bid?.id }); const out: Record<string, string> = Object.fromEntries(Object.entries(vars).filter((e): e is [string, string] => !!e[1]));
+    // The name must belong to the address the message really goes to.
+    if (to.length === 1 && out.recipient_email?.toLowerCase() !== to[0]) {
+      const c = await this.prisma.contact.findFirst({ where: { tenantId: this.tid(u), email: { equals: to[0], mode: "insensitive" } }, select: { name: true, company: { select: { type: true } } } }); const s = c ? null : await this.prisma.user.findFirst({ where: { tenantId: this.tid(u), email: to[0] }, select: { name: true } });
+      out.recipient_email = to[0]; if (c?.name ?? s?.name) out.recipient_name = (c?.name ?? s?.name) as string; else delete out.recipient_name; out.recipient_type = c ? (c.company.type === "VENDOR" ? "vendor" : "client") : s ? "employee" : out.recipient_type ?? "client";
+      // A vendor never learns who the client is or what the client pays.
+      if (out.recipient_type === "vendor") for (const k of ["client_name", "quotation_amount", "previous_amount", "payment_terms"]) delete out[k];
+    } else if (to.length > 1) { delete out.recipient_name; delete out.recipient_email; }
+    return out;
   }
 
   /** Checks recipients, attachments, placeholders and limits, and builds the stored message. */
@@ -151,7 +167,7 @@ export class MailController {
       const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) } });
       const ws = actor.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: actor.workspaceId } }) : null;
       const vars = { sender_name: me?.name, company_name: (tenant?.branding as { displayName?: string } | null)?.displayName || tenant?.name, workspace_name: ws?.name ?? tenant?.name, login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`, ...b.vars };
-      const r = renderMailTemplate(subject, html, vars);
+      const r = renderMailTemplate(subject, html, { ...(await this.known(u, b.bidId, b.to)), ...vars });
       if (r.unknown.length) throw new BadRequestException({ message: `Unknown placeholders: ${r.unknown.map((k) => `{{${k}}}`).join(", ")}`, fields: [{ path: "html", message: "Unknown placeholder" }] });
       if (r.missing.length) throw new BadRequestException({ message: `Fill in these placeholders before sending: ${r.missing.map((k) => `{{${k}}}`).join(", ")}`, fields: r.missing.map((k) => ({ path: `vars.${k}`, message: "Needs a value" })), missing: r.missing });
       subject = r.subject; html = r.html;
@@ -326,12 +342,13 @@ export class MailController {
   @Post("preview")
   @HttpCode(200)
   async preview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional(), templateId: z.string().max(100).nullable().optional(), templateKey: z.string().max(60).nullable().optional() }), body);
+    const b = parse(z.object({ bidId: z.string().uuid().nullable().optional(), to: addressList.optional(), subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional(), templateId: z.string().max(100).nullable().optional(), templateKey: z.string().max(60).nullable().optional() }), body);
     const samples = Object.fromEntries(MAIL_PLACEHOLDERS.map((p) => [p.key, p.sample]));
     if (/^INVITE_(PRIMARY|SUPER)/.test(b.templateKey ?? "")) samples.role_name = "Super Admin";
     if (b.templateKey === "INVITE_MEMBER") samples.role_name = "Member";
     const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
-    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, sender_name: me?.name, ...b.vars });
+    const known = await this.known(u, b.bidId, b.to);
+    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, organization_logo: null, ...known, sender_name: me?.name, ...b.vars });
     let signature: string | null = null;
     if (b.includeSignature) signature = (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.signatureHtml ?? (await this.smtp.resolve(this.tid(u), u.id, { source: b.source ?? null, configId: b.configId, kind: "COMPOSED" })).chain[0]?.signatureHtml ?? null;
     const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) }, select: { name: true, branding: true } });
@@ -339,11 +356,13 @@ export class MailController {
     if (!key && b.templateId) key = b.templateId.startsWith("default:") ? b.templateId.slice(8) : (await this.prisma.mailTemplate.findFirst({ where: { id: b.templateId, tenantId: this.tid(u) }, select: { key: true } }))?.key ?? null;
     const style = brandOf(tenant);
     const look = key ? defaultMailTemplate(key)?.look : undefined;
-    const signed = `${r.html}${signature ? `<div style="margin-top:18px">${signature}</div>` : ""}`;
+    const needed = renderMailTemplate(b.subject, b.html, { ...known, ...b.vars }).missing;
+    const signed = signature ? signMail(r.html, signature) : r.html;
+    if (isCompleteMail(signed)) return { subject: r.subject, html: artForScreen(signed), unknown: r.unknown, missing: needed, known };
     // Account e-mails fill the title with the person's details; messages people write themselves use the subject then.
     const vars = look && defaultMailTemplate(key as string)?.category === "ACCOUNT" ? { ...samples, company_name: style.brand, ...b.vars } : {};
     const html = mailLayout(signed, { ...style, look, title: look ? mailTitle(look, vars, r.subject) : undefined, footer: Object.keys(vars).length ? undefined : `Sent by ${style.brand}.` });
-    return { subject: r.subject, html: artForScreen(html), unknown: r.unknown, missing: extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars)) };
+    return { subject: r.subject, html: artForScreen(html), unknown: r.unknown, missing: extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars) && !known[k]), known };
   }
 
   @RequireFeature("smtp", "view")
@@ -381,12 +400,12 @@ export class MailController {
   async templates(@CurrentUser() u: AuthUser) {
     const { actor, eff } = await mailContext(this.policies, u);
     const rows = await this.prisma.mailTemplate.findMany({ where: { tenantId: this.tid(u) }, orderBy: [{ category: "asc" }, { name: "asc" }] });
-    const visible = rows.filter((t) => actor.level === "super" ? t.scope === "ORG" || t.ownerUserId === u.id : (t.scope === "ORG" && t.active && t.sharedWith.includes(actor.level)) || t.ownerUserId === u.id);
+    const visible = rows.filter((t) => ((t.doc || isCompleteMail(t.html)) && t.status !== "PUBLISHED" ? false : actor.level === "super") ? t.scope === "ORG" || t.ownerUserId === u.id : (t.scope === "ORG" && t.active && t.sharedWith.includes(actor.level)) || t.ownerUserId === u.id);
     const builtIns = DEFAULT_MAIL_TEMPLATES.map((d) => {
       const custom = rows.find((r) => r.key === d.key && r.scope === "ORG");
       return { id: custom?.id ?? `default:${d.key}`, key: d.key, category: d.category, name: d.name, description: d.description, subject: custom?.subject ?? d.subject, html: custom?.html ?? d.html, active: custom ? custom.active : true, builtIn: true, customised: !!custom, scope: "ORG", sharedWith: custom?.sharedWith ?? ["admin", "member"], ownerUserId: null, updatedAt: custom?.updatedAt ?? null };
     }).filter((t) => actor.level === "super" || (t.active && t.sharedWith.includes(actor.level) && t.category !== "ACCOUNT"));
-    const custom = visible.filter((t) => !t.key || !DEFAULT_MAIL_TEMPLATES.some((d) => d.key === t.key)).map((t) => ({ ...t, builtIn: false, customised: false, description: "", mine: t.ownerUserId === u.id }));
+    const custom = visible.filter((t) => !t.key || !DEFAULT_MAIL_TEMPLATES.some((d) => d.key === t.key)).map(({ draft: _d, doc, favoriteBy, ...t }) => ({ ...t, designed: !!doc || isCompleteMail(t.html), favorite: favoriteBy.includes(u.id), builtIn: false, customised: false, description: "", mine: t.ownerUserId === u.id }));
     return { templates: [...builtIns, ...custom], placeholders: MAIL_PLACEHOLDERS, canCreate: actor.level === "super" || eff.features.templates, level: actor.level };
   }
 
@@ -448,9 +467,10 @@ export class MailController {
   @Put("templates/:id")
   async updateTemplate(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const t = await this.templateGuard(u, id);
+    if (t.doc || isCompleteMail(t.html)) throw new BadRequestException("This template has its own design. Change it in the Email Design Studio.");
     const b = parse(this.templateSchema, body);
     this.validatePlaceholders(b.subject, b.html);
-    const saved = await this.prisma.mailTemplate.update({ where: { id }, data: { name: b.name, subject: b.subject, html: sanitizeMailHtml(b.html), ...(t.key ? {} : { category: b.category }), sharedWith: t.scope === "ORG" ? b.sharedWith : [], active: b.active, updatedById: u.id } });
+    const saved = await this.prisma.mailTemplate.update({ where: { id }, data: { name: b.name, subject: b.subject, html: sanitizeMailHtml(b.html), ...(t.key ? {} : { category: b.category }), sharedWith: t.scope === "ORG" ? b.sharedWith : [], active: b.active, status: b.active ? "PUBLISHED" : "DRAFT", updatedById: u.id } });
     await this.audit.log(u, "email.template_updated", { entityType: "MailTemplate", entityId: id, details: { name: b.name, active: b.active, sharedWith: saved.sharedWith } });
     return saved;
   }
@@ -460,6 +480,7 @@ export class MailController {
   @Delete("templates/:id")
   async deleteTemplate(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const t = await this.templateGuard(u, id);
+    if (t.doc || isCompleteMail(t.html)) throw new BadRequestException("Archive this template in the Email Template Library.");
     await this.prisma.mailTemplate.delete({ where: { id } });
     await this.audit.log(u, "email.template_deleted", { entityType: "MailTemplate", entityId: id, details: { name: t.name, key: t.key } });
     return { ok: true, restoredDefault: !!t.key };
