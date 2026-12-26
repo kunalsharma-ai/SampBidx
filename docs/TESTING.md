@@ -2,8 +2,8 @@
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 126 passed (23 December 2026) |
-| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 315 passed (23 December 2026) |
+| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 251 passed (26 December 2026) |
+| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 562 passed (26 December 2026) |
 | Type checks for API and web | `pnpm typecheck` | Clean |
 | Web production build | `pnpm --filter @sampbidx/web build` | Clean |
 
@@ -47,6 +47,13 @@ After both were combined, a production build was driven in Chromium with a fresh
 ### SAMPCONNECT (23 December 2026)
 
 `apps/api/test/sampconnect.e2e.test.ts` (23 tests) runs against a stand-in that answers like SAMPCONNECT's module API. The same flow was then driven in Chromium against the real SAMPCONNECT application (its `main` at 268710e, started locally with MongoDB and Redis, unchanged except that the web build skipped type checking, which fails there): wrong key, a key of another module, connecting, confirming private channels, user sync, opening bid, RFQ and client chats already signed in, a message logged without its text, refusal without record access or without an account, privacy for other members, the link back, and a replaced key. Not tested: a live SAMPCONNECT installation over HTTPS.
+
+### SampConnect inside SampBidX (26 December 2026)
+
+- `apps/api/test/sampconnect-partner.e2e.test.ts` (40 tests) runs against a stand-in with the partner API: the key, automatic organisations and people, failures and retries, plan dates, one-time codes, access per person, Console chat, sign-out, security headers and the read-only Team Chat.
+- In Chromium with the stand-in: sizes and positions on desktop, tablet and phone, cards, unread count, messages from wrong windows and addresses, keyboard, reduced motion, camera inside the frame, a blocked tab, direct chat and switching a person off.
+- In Chromium with the real SampConnect code (with the `sampbidx` partner product, production build, MongoDB and Redis on the test machine): both clients and all accounts were made automatically, two colleagues exchanged messages with card and count, the count cleared after reading, a chat opened from People, the Console joined as a guest, plan dates arrived, and the slow, error, dark, Arabic and locked states were checked.
+- Not tested: live servers with a live key, and calls between two people inside the frame.
 
 ## Onboarding Hub
 
