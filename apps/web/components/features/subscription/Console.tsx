@@ -4,7 +4,7 @@ import "./subscription.css";
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, CalendarPlus, Check, LockKeyhole, MessageSquareText, RefreshCw, SlidersHorizontal, Unlock } from "lucide-react";
+import { CalendarClock, CalendarPlus, Check, Hourglass, LockKeyhole, MessageSquareText, RefreshCw, SlidersHorizontal, Unlock } from "lucide-react";
 import { SUBSCRIPTION_MOMENTS, subscriptionRules, subscriptionText, subscriptionView, type SubscriptionMoment, type SubscriptionOverrides, type SubscriptionRules, type SubscriptionWording } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
@@ -18,7 +18,7 @@ interface Row {
   lockMode: "READ_ONLY" | "FULL"; nextEnd: string | null; overrides: SubscriptionOverrides; renewalTicket: string | null; quotationTicket: string | null; lastNotice: { stage: string; at: string; detail: { emails?: number; mailServer?: boolean } } | null;
 }
 interface Data { serverNow: string; rules: SubscriptionRules; items: Row[] }
-type Act = "extend" | "renew" | "unlock" | "lock" | "message" | "rules";
+type Act = "trial" | "extend" | "renew" | "unlock" | "lock" | "message" | "rules";
 
 const DAY = 86400_000;
 const PATH = "/console/subscriptions";
@@ -47,6 +47,7 @@ function ClientRow({ r, serverNow, onAct, full }: { r: Row; serverNow: string; o
         {full && r.lastNotice && <div className="mt-0.5 text-xs muted">Last sent: {NOTICE(r.lastNotice.stage)}, {timeAgo(r.lastNotice.at)}{r.lastNotice.detail.mailServer === false && <span className="text-(--warn)"> · not e-mailed, no mail server is connected</span>}</div>}
       </div>
       <div className="flex flex-wrap gap-2">
+        {r.status === "TRIAL" && <Button size="sm" variant="outline" icon={<Hourglass className="size-3.5" />} onClick={() => onAct("trial", r)}>Change trial</Button>}
         {r.endsAt && <Button size="sm" variant="outline" icon={<CalendarPlus className="size-3.5" />} onClick={() => onAct("extend", r)}>Extend</Button>}
         <Button size="sm" variant={over || r.renewalTicket ? "primary" : "outline"} icon={<RefreshCw className="size-3.5" />} onClick={() => onAct("renew", r)}>Renew</Button>
         <Button size="sm" variant="outline" icon={<Unlock className="size-3.5" />} disabled={!over} title={over ? undefined : "The workspaces are open"} onClick={() => onAct("unlock", r)}>Unlock</Button>
@@ -59,11 +60,11 @@ function ClientRow({ r, serverNow, onAct, full }: { r: Row; serverNow: string; o
   );
 }
 
-const TITLE: Record<Exclude<Act, "rules">, string> = { extend: "Extend", renew: "Renew", unlock: "Unlock", lock: "Lock now", message: "Message client" };
+const TITLE: Record<Exclude<Act, "rules">, string> = { trial: "Change trial", extend: "Extend", renew: "Renew", unlock: "Unlock", lock: "Lock now", message: "Message client" };
 
 function ActionModal({ act, r, onClose, onDone }: { act: Exclude<Act, "rules">; r: Row; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const [days, setDays] = useState("7");
+  const [days, setDays] = useState(act === "trial" ? String(Math.max(1, r.daysLeft ?? 15)) : "7");
   const [until, setUntil] = useState(r.nextEnd?.slice(0, 10) ?? "");
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState({ title: "", body: "", everyone: false });
@@ -72,7 +73,7 @@ function ActionModal({ act, r, onClose, onDone }: { act: Exclude<Act, "rules">; 
     setBusy(true);
     const why = reason.trim() || undefined;
     // An untouched date means "one more period of the plan", worked out on the server.
-    const body = act === "message" ? msg : act === "lock" ? { reason: why } : act === "unlock" ? { days: Number(days), reason: why } : act === "extend" ? { days: Number(days), seenEnd: r.endsAt, reason: why } : { until: until && until !== r.nextEnd?.slice(0, 10) ? until : undefined, seenEnd: r.endsAt, reason: why };
+    const body = act === "message" ? msg : act === "lock" ? { reason: why } : act === "unlock" ? { days: Number(days), reason: why } : act === "extend" || act === "trial" ? { days: Number(days), seenEnd: r.endsAt, reason: why } : { until: until && until !== r.nextEnd?.slice(0, 10) ? until : undefined, seenEnd: r.endsAt, reason: why };
     try {
       const res = await post<{ endsAt?: string; locksAt?: string; emails?: number; inApp?: number; mailServer?: boolean }>(`${PATH}/${r.id}/${act}`, body);
       toast({ tone: "ok", text: act === "message" ? `Sent to ${res.inApp} ${res.inApp === 1 ? "person" : "people"}${res.mailServer ? "" : ", in the app only: no mail server is connected"}` : act === "lock" ? `${r.name} is locked` : act === "unlock" ? `${r.name} is open until ${fmtDay(res.locksAt)}` : `${r.name} is valid until ${fmtDay(res.endsAt)}` });
@@ -80,12 +81,12 @@ function ActionModal({ act, r, onClose, onDone }: { act: Exclude<Act, "rules">; 
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
   }
-  const info = { extend: "Adds days to the end date, counted from today when it has passed.", renew: "Starts the next period. The workspaces open at once and everyone sees the welcome back.", unlock: "Opens the workspaces for some days. The end date stays, and they lock again by themselves.", lock: "Ends the grace period now. Nothing is deleted.", message: "Arrives as an e-mail and a notification in the app." }[act];
+  const info = { trial: "Sets how many days the trial still runs, counted from today. It can become longer or shorter.", extend: "Adds days to the end date, counted from today when it has passed.", renew: "Starts the next period. The workspaces open at once and everyone sees the welcome back.", unlock: "Opens the workspaces for some days. The end date stays, and they lock again by themselves.", lock: "Ends the grace period now. Nothing is deleted.", message: "Arrives as an e-mail and a notification in the app." }[act];
   return (
     <Modal open onClose={onClose} title={`${TITLE[act]}: ${r.name}`} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={act === "lock" ? "danger" : "primary"} loading={busy} onClick={run}>{act === "message" ? "Send message" : TITLE[act]}</Button></>}>
       <div className="space-y-4">
         <p className="text-sm muted">{info}</p>
-        {(act === "extend" || act === "unlock") && <Field label="Days"><Input type="number" min={1} max={act === "unlock" ? 365 : 3650} value={days} onChange={(e) => setDays(e.target.value)} /></Field>}
+        {(act === "extend" || act === "unlock" || act === "trial") && <Field label={act === "trial" ? "Days left from today" : "Days"}><Input type="number" min={1} max={act === "extend" ? 3650 : 365} value={days} onChange={(e) => setDays(e.target.value)} /></Field>}
         {act === "renew" && <Field label="New end date" hint={r.plan ? `Suggested: one more period of the ${r.plan.name} plan.` : "This client has no plan, so choose a date."}><Input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}
         {act === "message" ? <>
           <Field label="Title"><Input value={msg.title} maxLength={140} onChange={(e) => setMsg({ ...msg, title: e.target.value })} /></Field>

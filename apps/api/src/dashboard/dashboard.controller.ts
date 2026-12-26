@@ -40,7 +40,7 @@ export class DashboardController {
     const rfq = await rfqWhere(this.prisma, u, { archivedAt: null });
     const [stages, answers] = await Promise.all([
       can(u, "rfqs") && (want("received") || want("stage")) ? this.prisma.rfqStageHistory.findMany({ where: { rfq, ...(kind === "received" ? { from: null } : kind === "stage" ? { from: { not: null } } : {}) }, orderBy: [{ at: "desc" }, { id: "asc" }], take, include: { rfq: { select: { id: true, ref: true, title: true, bids: { where: { archivedAt: null }, select: { id: true }, take: 1 } } } } }) : [],
-      vendors && want("vendor") ? this.prisma.vendorInvite.findMany({ where: { tenantId, respondedAt: { not: null }, ...(u.level === "super" ? {} : { vendorRfq: { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } } }) }, orderBy: [{ respondedAt: "desc" }, { id: "asc" }], take, select: { id: true, vendorId: true, status: true, respondedAt: true, vendorRfq: { select: { id: true, ref: true, title: true } } } }) : [],
+      vendors && want("vendor") ? this.prisma.vendorInvite.findMany({ where: { tenantId, respondedAt: { not: null }, vendorRfq: { archivedAt: null, ...(u.level === "super" ? {} : { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } }) } }, orderBy: [{ respondedAt: "desc" }, { id: "asc" }], take, select: { id: true, vendorId: true, status: true, respondedAt: true, vendorRfq: { select: { id: true, ref: true, title: true } } } }) : [],
     ]);
     const people = new Map((await this.prisma.user.findMany({ where: { tenantId, id: { in: stages.flatMap((s) => s.byId ?? []) } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
     const names = new Map((await this.prisma.company.findMany({ where: { tenantId, id: { in: answers.map((a) => a.vendorId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
@@ -60,7 +60,7 @@ export class DashboardController {
     const clients = { tenantId, archivedAt: null, type: { in: ["CLIENT" as const, "PROSPECT" as const, "PARTNER" as const, "BOTH" as const] } }, vendors = { tenantId, archivedAt: null, type: { in: ["VENDOR" as const, "BOTH" as const] } };
     // The same limits as on the pages behind the tiles: Super Admins see everything, others what belongs to their bids.
     const mine = u.level === "super" || !(sees.requests || sees.projects) ? null : (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id);
-    const asked = { tenantId, status: { in: ["INVITED", "VIEWED"] }, respondedAt: null, vendorRfq: { status: "SENT", ...(mine ? { bidId: { in: mine } } : {}) } };
+    const asked = { tenantId, status: { in: ["INVITED", "VIEWED"] }, respondedAt: null, vendorRfq: { status: "SENT", archivedAt: null, ...(mine ? { bidId: { in: mine } } : {}) } };
     const projects = { AND: [{ tenantId, OR: [{ externalId: { not: null } }, { pushStatus: "PUSHED" }] }, mine && !can(u, "pm_dashboard", "full") ? { bidId: { in: mine } } : {}] };
     const teams = sees.people ? await workspaceScope(this.prisma, u) : null; const people = { tenantId, deletedAt: null, status: "ACTIVE" as const, ...(teams ? { workspaceId: { in: teams } } : {}) };
     const [c, cNew, last, v, waiting, running, late, lists, active, pending] = await Promise.all([

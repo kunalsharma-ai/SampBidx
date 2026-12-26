@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
 import type { Plan, Tenant } from "@prisma/client";
-import { addMonthsUtc, DEFAULT_SUBSCRIPTION_RULES, escapeHtml, isSupportChatUrl, noticeMail, renewedEnd, sanitizeSubscriptionOverrides, subscriptionMoment, subscriptionRules, subscriptionText } from "@sampbidx/core";
+import { addMonthsUtc, DEFAULT_SUBSCRIPTION_RULES, escapeHtml, isSupportChatUrl, noticeMail, renewedEnd, TRIAL_DAYS_MAX, sanitizeSubscriptionOverrides, subscriptionMoment, subscriptionRules, subscriptionText } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { AllowWhenLocked, CurrentUser, Platform } from "../common/decorators";
@@ -122,7 +122,7 @@ export class ConsoleSubscriptionsController {
         id: t.id, name: t.name, status: t.status, plan: t.plan ? { name: t.plan.name, billingCycle: t.plan.billingCycle } : null, ...view, lockMode: rules.lockMode,
         nextEnd: t.plan ? renewedEnd({ endsAt: view.endsAt, now, billingCycle: t.plan.billingCycle, customCycleDays: t.plan.customCycleDays }) : null,
         overrides: sanitizeSubscriptionOverrides(s?.overrides), renewalTicket: tickets.find((k) => k.tenantId === t.id && k.subject === RENEWAL_SUBJECT)?.id ?? null, quotationTicket: tickets.find((k) => k.tenantId === t.id && k.subject === QUOTATION_SUBJECT)?.id ?? null,
-        lastNotice: n ? { stage: n.stage.split("@")[0], at: n.at, detail: n.detail } : null,
+        lastNotice: n && !(n.detail as { skipped?: string } | null)?.skipped ? { stage: n.stage.split("@")[0], at: n.at, detail: n.detail } : null,
       };
     });
     return { serverNow: now, rules: subscriptionRules(platform), defaults: DEFAULT_SUBSCRIPTION_RULES, items: items.sort((a, b) => (a.endsAt?.getTime() ?? Infinity) - (b.endsAt?.getTime() ?? Infinity)) };
@@ -169,6 +169,21 @@ export class ConsoleSubscriptionsController {
     const to = new Date(Math.max(view.endsAt.getTime(), Date.now()) + b.days * DAY);
     await this.setEnd(t, view.endsAt, b.seenEnd, to, { extend: true });
     await this.audit.log(u, "platform.subscription_extended", { tenantId: id, entityType: "tenant", entityId: id, details: { days: b.days, reason: b.reason }, before: { endsAt: view.endsAt }, after: { endsAt: to } });
+    await this.changed(id);
+    return { endsAt: to };
+  }
+
+  /** Sets how long a trial still runs, counted from now: longer or shorter. */
+  @Post(":id/trial")
+  @HttpCode(200)
+  async trial(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ days: z.number().int("Use whole days").min(1, "Enter at least 1 day").max(TRIAL_DAYS_MAX), seenEnd, reason }), body);
+    const t = await this.client(id);
+    if (t.status !== "TRIAL") throw new BadRequestException("This client is not on a trial");
+    const { view } = await this.access.read(t);
+    const to = new Date(Date.now() + b.days * DAY);
+    await this.setEnd(t, view.endsAt, b.seenEnd, to, { extend: true });
+    await this.audit.log(u, "platform.subscription_trial_changed", { tenantId: id, entityType: "tenant", entityId: id, details: { days: b.days, reason: b.reason }, before: { endsAt: view.endsAt }, after: { endsAt: to } });
     await this.changed(id);
     return { endsAt: to };
   }

@@ -10,6 +10,7 @@
 @import "@fontsource-variable/outfit";
 @import "@fontsource-variable/lora";
 @import "./auth.css";
+@import "./portals.css";
 @import "./roles.css";
 @import "./studio.css";
 

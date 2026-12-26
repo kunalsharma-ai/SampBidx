@@ -51,6 +51,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
           </div>
         </section>
         <TwoStepSection />
+        <UsernameSection />
         {showThemes && prefs && (
           <section className="card p-6 lg:col-span-2">
             <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Display <InfoTip id="preferences.theme" /></h2>
@@ -98,6 +99,27 @@ function MfaOff({ onDone }: { onDone: () => void }) {
 }
 
 /** Two-step verification on/off for the signed-in person. Used in My Security and in Console Settings. */
+/** A short name for signing in, beside the email. The Console Admin uses it on the Console's own sign-in page. */
+function UsernameSection() {
+  const { data: me, mutate } = useMe(); const toast = useToast();
+  const [name, setName] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const value = name ?? me?.username ?? "";
+  const save = async () => {
+    setBusy(true);
+    try { await put("/auth/username", { username: value.trim().toLowerCase() }); await mutate(); setName(null); toast({ tone: "ok", text: value.trim() ? "Username saved" : "Username removed" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  return (
+    <section className="card p-6">
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Username</h2>
+      <div className="space-y-3">
+        <Field label="Username" hint="3 to 32 lowercase letters, numbers, dots, dashes or underscores. You can always sign in with your email too."><Input autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={32} value={value} onChange={(e) => setName(e.target.value)} /></Field>
+        <Button onClick={save} loading={busy} disabled={name === null || name.trim().toLowerCase() === (me?.username ?? "")}>Save username</Button>
+      </div>
+    </section>
+  );
+}
+
 export function TwoStepSection({ className = "card p-6" }: { className?: string }) {
   const { data: me, mutate } = useMe();
   const toast = useToast();

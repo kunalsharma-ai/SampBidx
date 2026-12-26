@@ -2,6 +2,7 @@
 const T: Record<string, string> = {
   "rfq.received": "New request {ref}: {title}",
   "account.signup": "New organisation request {ref} from {company}",
+  "account.free_signup": "{company} opened a free account ({plan} plan)",
   "account.joined": "{name} joined {workspace} with an invitation",
   "escalation.rule": "Escalation ({rule}): {ref} {title} needs attention ({hours} h)",
   "rfq.assigned": "Bid {ref} was assigned to you",

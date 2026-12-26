@@ -110,6 +110,10 @@ Not tested, because it needs systems outside this repository:
 - In Chromium: every menu link as Super Admin, Admin and Member; dragging sections and entries with the mouse, moving them with the keyboard, the same order on a phone, reset, another person's menu unchanged; light, glass, dark and festival themes; six languages with Arabic from right to left; phone, tablet and low screens; reduced motion; Console menu unchanged.
 - Not tested: Safari, Firefox, a real phone.
 
+## Sign-in, sign-up and trials (26 December 2026)
+- API: `apps/api/test/auth-portals.e2e.test.ts` covers separate sign-ins of the Console and the application in one browser, correct sign-ins that never count as attempts, free accounts from sign-up to the first dashboard, trial length, one client's trial, a failing mail server and refused privilege tricks.
+- Browser: `node scripts/check-sign-in.mjs` repeats the situations in which correct details used to fail (see the head of the file). It needs a running test system and Playwright.
+
 ## User & Access Management (26 December 2026)
 
 - `access-management.e2e.test.ts` (29) and `accessManagement.test.ts` (10). One case walks every address of the API and checks that it needs the right feature and action. Others cover the chain of administrators, changes reaching people below, single actions, temporary access, templates, requests, suspend, terminate, restore, forced sign-out, limits of the Console, change of owner, a history that cannot be edited, and refused attempts.
@@ -127,7 +131,7 @@ Not tested, because it needs systems outside this repository:
 
 - `integration-hub.e2e.test.ts` (24): SampForce requests to bids, chosen and automatic, a document that failed first, the status told back; won bid to SampTrek once, with approval, release and retry; both onboarding forms from submission to the client and vendor lists; keys for other systems; mapping; logs without secrets; health; disconnecting keeps every record. All 573 API tests and 284 core tests passed.
 - In Chromium: the two real form files were connected through the hub, filled in, signed, sent, approved and added to the lists. All ten pages at desktop, tablet and phone size, in German and Arabic, as Super Admin and Member.
-- After joining PR 24 to 30, 32 and 33: all 719 API tests in four parallel parts and all 313 core tests passed. New cases: a request whose bid was deleted for good is deleted with it and does not come back, and two applications may use the same request number.
+- After joining PR 24 to 30 and 32 to 34: all 736 API tests in four parallel parts and all 319 core tests passed. New cases: a request whose bid was deleted for good is deleted with it and does not come back, and two applications may use the same request number.
 - SampForce and SampTrek were simulated servers that follow the published SampForce API and the SampTrek document. Not tested: real SampForce, SampTrek or SampConnect servers, the forms on a public website, Safari, Firefox, Docker on a server.
 
 ## Team Status and My Profile (26 December 2026)
@@ -140,3 +144,9 @@ Not tested, because it needs systems outside this repository:
 ### Team Status and My Profile joined with the combined version (26 December 2026)
 
 - After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.
+
+## New sign-in portals with all of the above (26 December 2026)
+
+- PR 24 to 30, 32, 33 and 34 in one branch: all 712 API tests and 304 core tests passed.
+- In Chromium: all 16 checks of `scripts/check-sign-in.mjs`, a complete sign-up on desktop and phone, every menu page as Console Admin and Super Admin, and the sign-in pages in 77 combinations of page and screen size.
+- Not tested: Safari, Firefox, a live mail server, a real captcha, Docker on a server.

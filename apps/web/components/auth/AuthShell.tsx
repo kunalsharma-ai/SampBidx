@@ -1,32 +1,22 @@
 "use client";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Check, Laptop, Moon, Palette, Sun } from "lucide-react";
-import { PALETTES } from "@sampbidx/core";
-import { Logo, LogoIntro } from "@/components/brand/Logo";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Check, Laptop, Moon, Palette, RotateCcw, Sun, X } from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
 import { PublicLanguagePicker } from "@/components/PageTranslator";
 import { EffectsLayer } from "@/components/studio/Effects";
 import { FestivalArtwork } from "@/components/studio/Art";
-import { appearanceVars, resolveMode, usePublicLook, useSystemDark } from "@/lib/appearance";
+import { resolveMode, usePublicLook, useSystemDark } from "@/lib/appearance";
 import { cx } from "@/lib/format";
-import { HeroArt, Scene, VARIANT_COPY, type AuthVariant } from "./Scenes";
-export type { AuthVariant };
+import { ConsoleArt, ConsoleBackdrop } from "./ConsoleWorld";
+import { MarketArt, MarketBackdrop } from "./MarketWorld";
+import { ARTS, AUTH_PALETTES, CHOICES, DEFAULT_LOOK, earlyLook, lookVars, useAuthLook, type AuthLook, type Portal } from "./look";
 
-const KEY = "sbx-auth-appearance";
-export interface AuthAppearance { colorMode: "light" | "dark" | "system"; theme: string }
-
-/** Appearance chosen before signing in. Kept on this device and copied to the account after the first sign-in. */
-export function useAuthAppearance() {
-  const [a, setA] = useState<AuthAppearance>({ colorMode: "system", theme: "signature" });
-  useEffect(() => {
-    try { const s = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (s && typeof s.theme === "string") setA({ colorMode: ["light", "dark", "system"].includes(s.colorMode) ? s.colorMode : "system", theme: PALETTES.some((p) => p.key === s.theme) ? s.theme : "signature" }); } catch { /* ignore */ }
-  }, []);
-  const set = (n: AuthAppearance) => { setA(n); localStorage.setItem(KEY, JSON.stringify(n)); };
-  return [a, set] as const;
+function Group({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
+  return <div className={cx("mt-4", className)}><div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider muted">{title}</div>{children}</div>;
 }
-export const readAuthAppearance = (): AuthAppearance | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return null; } };
 
-function AppearanceMenu({ value, onChange }: { value: AuthAppearance; onChange: (a: AuthAppearance) => void }) {
+function LookMenu({ portal, value, onChange, themed }: { portal: Portal; value: AuthLook; onChange: (a: AuthLook) => void; /** The organisation's own theme colours this page */ themed: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,32 +26,30 @@ function AppearanceMenu({ value, onChange }: { value: AuthAppearance; onChange: 
     document.addEventListener("mousedown", f); document.addEventListener("keydown", k);
     return () => { document.removeEventListener("mousedown", f); document.removeEventListener("keydown", k); };
   }, [open]);
-  const palettes = PALETTES.filter((p) => p.key !== "custom");
+  const pick = (k: keyof AuthLook, list: readonly (readonly [string, string])[]) => (
+    <div className="flex gap-1.5">{list.map(([key, label]) => <button key={key} type="button" aria-pressed={value[k] === key} onClick={() => onChange({ ...value, [k]: key })} className="opt">{label}</button>)}</div>
+  );
   return (
     <div className="relative" ref={ref}>
-      <button type="button" className="auth-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Palette className="size-4" /><span className="hidden sm:inline">Theme</span></button>
+      <button type="button" className="auth-chip" aria-label="Design of this page" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Palette className="size-4" /><span className="hidden sm:inline">Design</span></button>
       <AnimatePresence>
         {open && (
-          <motion.div role="dialog" aria-label="Appearance" initial={{ opacity: 0, y: 8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.16 }}
-            className="absolute end-0 top-11 z-50 w-[19rem] rounded-(--radius-sm) border p-3 shadow-2xl" style={{ background: "var(--surface-solid)" }}>
-            <div className="mb-2 text-xs font-bold uppercase tracking-wider muted">Mode</div>
-            <div className="mb-3 grid grid-cols-3 gap-1.5">
-              {([["light", <Sun key="l" className="size-4" />, "Light"], ["dark", <Moon key="d" className="size-4" />, "Dark"], ["system", <Laptop key="s" className="size-4" />, "System"]] as const).map(([m, icon, label]) => (
-                <button key={m} type="button" aria-pressed={value.colorMode === m} onClick={() => onChange({ ...value, colorMode: m })} className="auth-chip justify-center">{icon}{label}</button>
-              ))}
-            </div>
-            <div className="mb-2 text-xs font-bold uppercase tracking-wider muted">Colour palette</div>
-            <div className="grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto pe-1 scroll-thin">
-              {palettes.map((p) => (
-                <button key={p.key} type="button" onClick={() => onChange({ ...value, theme: p.key })} aria-pressed={value.theme === p.key}
-                  className={cx("flex items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-xs font-semibold transition hover:border-(--accent)", value.theme === p.key && "border-(--accent) ring-2 ring-(--ring)")}>
-                  <span className="relative size-6 shrink-0 overflow-hidden rounded-full" style={{ background: p.accent ? `conic-gradient(${p.accent} 0 33%, ${p.accent2} 0 66%, ${p.accent3} 0)` : "conic-gradient(#fbbf24 0 33%, #f97316 0 66%, #e11d48 0)" }}>
-                    {value.theme === p.key && <Check className="absolute inset-0 m-auto size-3.5 text-white drop-shadow" />}
-                  </span>
-                  <span className="truncate">{p.key === "signature" ? "SampBidX colours" : p.name}</span>
-                </button>
-              ))}
-            </div>
+          <motion.div role="dialog" aria-label="Design of this page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.16 }} className="look-menu scroll-thin">
+            <div className="flex items-center justify-between gap-2"><b className="text-sm">Design of this page</b><button type="button" aria-label="Close" onClick={() => setOpen(false)} className="rounded p-1 muted hover:text-(--text)"><X className="size-4" /></button></div>
+            {themed && <p className="mt-2 text-xs muted">Your organisation has set the colours of this page. Your own colours show again when it removes them.</p>}
+            <Group title="Mode"><div className="flex gap-1.5">{([["light", <Sun key="l" className="size-4" />, "Light"], ["dark", <Moon key="d" className="size-4" />, "Dark"], ["system", <Laptop key="s" className="size-4" />, "System"]] as const).map(([m, icon, label]) => <button key={m} type="button" aria-pressed={value.colorMode === m} onClick={() => onChange({ ...value, colorMode: m })} className="opt">{icon}{label}</button>)}</div></Group>
+            <Group title="Colours">
+              <div className="grid grid-cols-2 gap-1.5">{AUTH_PALETTES.map((p) => (
+                <button key={p.key} type="button" aria-pressed={value.palette === p.key} onClick={() => onChange({ ...value, palette: p.key })} className="opt swatch"><i style={{ background: `conic-gradient(${p.c.map((x, i) => `${x} ${i * 25}% ${(i + 1) * 25}%`).join(",")})` }}>{value.palette === p.key && <Check />}</i><span>{p.name}</span></button>
+              ))}</div>
+            </Group>
+            <Group title="Colour strength">{pick("gradient", CHOICES.gradient)}</Group>
+            <Group title="Background"><div className="[&>div]:grid [&>div]:grid-cols-2">{pick("background", CHOICES.background)}</div></Group>
+            <Group title="Movement">{pick("motion", CHOICES.motion)}</Group>
+            <Group title="Form surface">{pick("panel", CHOICES.panel)}</Group>
+            <Group title="Illustration" className="hidden lg:block">{pick("art", ARTS[portal])}</Group>
+            <Group title="Position of the form" className="hidden lg:block">{pick("side", CHOICES.side)}</Group>
+            <button type="button" onClick={() => onChange(DEFAULT_LOOK[portal])} className="opt mt-4 w-full"><RotateCcw className="size-3.5" />Back to the original design</button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -69,64 +57,70 @@ function AppearanceMenu({ value, onChange }: { value: AuthAppearance; onChange: 
   );
 }
 
+const COPY: Record<Portal, { title: string; lead: string }> = {
+  console: { title: "The control room of SampBidx", lead: "Organisations, plans, trials, access and security, all run from one place." },
+  app: { title: "Where every bid comes together", lead: "Requests, bids, quotations, vendors and your team, in one lively workspace." },
+};
+
+/** Layers follow the pointer a little. Only for a mouse, never while motion is reduced, and at most once per frame. */
+function useParallax(on: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !on || !window.matchMedia("(pointer: fine) and (min-width: 1024px) and (prefers-reduced-motion: no-preference)").matches) return;
+    let frame = 0;
+    const move = (e: PointerEvent) => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; el.style.setProperty("--px", ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3)); el.style.setProperty("--py", ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3)); }); };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => { window.removeEventListener("pointermove", move); cancelAnimationFrame(frame); el.style.removeProperty("--px"); el.style.removeProperty("--py"); };
+  }, [on]);
+  return ref;
+}
+
 /**
- * Frame for every sign-in, sign-up and recovery page. The Console and the application each have
- * their own scene, font and colours; the person's chosen palette and mode recolour it.
+ * Frame of every sign-in, sign-up and recovery page. The Console and the application share nothing one can see:
+ * each has its own scene, panel, colours and saved design.
  */
-export function AuthShell({ variant, children, aside, wide, chips, slug }: { /** The organisation named in the address, whose look the page wears */ slug?: string;  variant: AuthVariant; children: ReactNode; aside?: ReactNode; wide?: boolean; chips?: ReactNode }) {
-  const [a, setA] = useAuthAppearance();
-  const systemDark = useSystemDark();
-  const wanted = resolveMode(variant, a.colorMode, systemDark);
-  const app = variant === "app"; const org = usePublicLook(wanted, app ? slug : "-"); const look = app ? org : null; const event = look?.event ?? null;
+export function AuthShell({ variant, children, title, lead, wide, slug }: { variant: Portal; children: ReactNode; /** Replaces the words beside the form */ title?: string; lead?: string; wide?: boolean; /** The organisation named in the address, whose look the page wears */ slug?: string }) {
+  const [v, setV] = useAuthLook(variant);
+  const app = variant === "app";
+  const wanted = resolveMode(variant, v.colorMode, useSystemDark());
+  // Only the organisations' page wears the theme or the festival of an organisation.
+  const org = usePublicLook(wanted, app ? slug : "-"); const look = app ? org : null; const event = look?.event ?? null; const themed = !!look?.themed;
   const mode = look?.mode ?? wanted;
-  const vars = { ...(look?.themed ? {} : appearanceVars({ theme: a.theme, colorMode: a.colorMode }, mode)), ...(look?.style ?? {}) };
-  const copy = VARIANT_COPY[variant];
-  const darkLogo = mode === "dark";
-  const card = (
-    <motion.div key={variant} initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 140, damping: 20 }}
-      className={cx("auth-panel card relative w-full p-6 sm:p-8", wide ? "max-w-2xl" : "max-w-md", variant === "console" && "neon-edge", variant === "app" && "rounded-[32px]!")}>
-      {variant === "app" && <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 rounded-t-[32px]" style={{ background: "linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3))" }} />}
-      {children}
-    </motion.div>
-  );
-  const festive = event && (
-    <motion.div key={event.id} initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6 }} className="auth-hero hidden max-w-lg lg:block" data-festival-login={event.key ?? "OWN"}>
-      <FestivalArtwork art={event.look.art} colors={event.look.colors} className="fest-art big" />
-      <span className="fest-chip mt-4">{event.name}</span>
-      <h2 className="mt-3 text-5xl font-extrabold leading-[1.05] tracking-tight">{event.look.greeting}</h2>
-      <p className="mt-4 text-lg text-white/85">{event.look.line}</p>
-      {aside}
-    </motion.div>
-  );
-  const hero = festive || (
-    <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.6, delay: 0.1 }} className="hidden max-w-lg lg:block">
-      {variant === "console" && <HeroArt variant="console" />}
-      <span className="auth-chip mb-5" style={{ color: "var(--accent)" }}>{copy.badge}</span>
-      <h2 className="text-5xl font-extrabold leading-[1.05] tracking-tight">
-        {variant === "console" ? <span className="font-mono text-4xl uppercase tracking-widest">{copy.title}</span> : <span className="accent-text">{copy.title}</span>}
-      </h2>
-      <p className="mt-4 text-lg muted">{copy.lead}</p>
-      <ul className="mt-6 space-y-3">{copy.points.map((p, i) => <li key={i} className="flex items-center gap-3 text-sm font-semibold"><span className="grid size-8 place-items-center rounded-xl" style={{ background: "color-mix(in srgb, var(--accent) 16%, transparent)", color: "var(--accent)" }}>{p.icon}</span>{p.text}</li>)}</ul>
-      {variant !== "console" && <HeroArt variant={variant} />}
-      {aside}
-    </motion.div>
-  );
+  const vars = { ...(themed ? { "--deep-1": "color-mix(in srgb, var(--accent) 78%, #0a1030)", "--deep-2": "color-mix(in srgb, var(--accent-2) 72%, #0a1030)", "--deep-3": "color-mix(in srgb, var(--accent-3) 72%, #0a1030)" } : lookVars(v.palette, mode)), ...(look?.style ?? {}) } as React.CSSProperties;
+  const root = useParallax(v.motion === "full");
+  const dark = mode === "dark" || !!event;
   return (
-    <div data-role={variant === "console" ? "console" : "super"} className={cx("ws auth-root", variant === "console" ? "ws-console" : "ws-app", `mode-${mode}`)} style={vars} {...(look?.attrs ?? {})}>
-      <LogoIntro dark={darkLogo} />
-      {event ? <div className="auth-fest" aria-hidden><div className="fest-pattern" /></div> : look?.themed ? <div className="look-back" style={{ zIndex: -1 }} aria-hidden><div className={`pt pt-${look.attrs["data-pattern"]}`} /></div> : <Scene variant={variant} />}
-      {look && <EffectsLayer effects={look.effects} fixed={false} />}
-      <header className="relative z-20 flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
-        <Logo dark={darkLogo || !!event} animated height={38} />
-        <div className="flex items-center gap-2">
-          {chips}
-          <div className="auth-chip px-1! py-0.5!"><PublicLanguagePicker className="bg-transparent px-1.5 py-1 text-xs font-semibold outline-none" /></div>
-          <AppearanceMenu value={a} onChange={setA} />
-        </div>
-      </header>
-      <main className="relative z-10 mx-auto grid min-h-[calc(100vh-80px)] max-w-7xl items-center gap-10 px-4 pb-10 sm:px-8 lg:grid-cols-2">
-        {hero}<div className="flex justify-center lg:justify-end">{card}</div>
-      </main>
-    </div>
+    <MotionConfig reducedMotion={v.motion === "off" ? "always" : "user"}>
+      <div ref={root} suppressHydrationWarning className={cx("ws px", app ? "ws-app mk" : "ws-console cc", `mode-${mode}`)} style={vars} {...(look?.attrs ?? {})}
+        data-background={v.background} data-gradient={v.gradient} data-art={v.art} data-motion={v.motion} data-side={v.side} data-panel={v.panel} data-event={event ? "1" : undefined} data-wide={wide || undefined}>
+        <script dangerouslySetInnerHTML={{ __html: earlyLook(variant) }} />
+        {event ? <div className="auth-fest" aria-hidden><div className="fest-pattern" /></div> : app ? <MarketBackdrop /> : <ConsoleBackdrop />}
+        {look && <EffectsLayer effects={look.effects} fixed={false} />}
+        <header className="px-head">
+          <span className="px-logo"><Logo dark={dark} height={36} /></span>
+          <div className="flex items-center gap-2">
+            <div className="auth-chip px-1! py-0.5!"><PublicLanguagePicker className="bg-transparent px-1.5 py-1 text-xs font-semibold outline-none [&>option]:text-slate-900" /></div>
+            <LookMenu portal={variant} value={v} onChange={setV} themed={themed} />
+          </div>
+        </header>
+        <main className="px-main">
+          <section className="px-hero">
+            {event ? (
+              <div className="auth-hero" data-festival-login={event.key ?? "OWN"}>
+                <FestivalArtwork art={event.look.art} colors={event.look.colors} className="fest-art big" />
+                <span className="fest-chip mt-4">{event.name}</span>
+                <h2 className="mt-3 text-5xl font-extrabold leading-[1.05] tracking-tight">{event.look.greeting}</h2>
+                <p className="mt-4 text-lg text-white/85">{event.look.line}</p>
+              </div>
+            ) : <>
+              {app ? <MarketArt art={v.art} /> : <ConsoleArt art={v.art} />}
+              <div className="px-words"><h2>{title ?? COPY[variant].title}</h2><p>{lead ?? COPY[variant].lead}</p></div>
+            </>}
+          </section>
+          <div className="px-side"><div className="px-panel">{children}</div></div>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }
