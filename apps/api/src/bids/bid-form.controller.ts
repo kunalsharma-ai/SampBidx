@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { bidWhere } from "../common/scope";
-import { countryByCode, specParts } from "@sampbidx/core";
+import { contactCategory, countryByCode, specParts } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -9,6 +9,7 @@ import { can, type AuthUser } from "../common/context";
 import { peekRef } from "../common/counters";
 import { parse, z } from "../common/zod";
 import { CompaniesService } from "../directory/companies.service";
+import { ContactsService } from "../directory/contacts.service";
 import { logoBody, storeLogo } from "../documents/logo";
 import { READ_TEXT, RfqService } from "../ops/rfq.service";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
@@ -20,7 +21,7 @@ const MAX_DRAFTS = 50, MAX_DRAFT = 600_000;
 /** What the bid form needs beside the bid itself: the next number, clients, segments and live prices. */
 @Controller("bid-form")
 export class BidFormController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private seg: SegmentRatesService, private rfqs: RfqService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private seg: SegmentRatesService, private rfqs: RfqService, private contacts: ContactsService) {}
 
   private async client(u: AuthUser, id: string) {
     const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string, type: { not: "VENDOR" }, archivedAt: null }, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] } } });
@@ -28,7 +29,7 @@ export class BidFormController {
     return c;
   }
   private brief(c: Awaited<ReturnType<BidFormController["client"]>>) {
-    return { id: c.id, code: c.code, name: c.name, logoUrl: c.logoUrl, country: c.country, currency: c.currency, industry: c.industry, contacts: c.contacts.map((x) => ({ id: x.id, name: x.name, designation: x.designation, department: x.department, email: x.email, phone: x.phone, isPrimary: x.isPrimary })) };
+    return { id: c.id, code: c.code, name: c.name, logoUrl: c.logoUrl, country: c.country, currency: c.currency, industry: c.industry, relationshipOwnerId: c.relationshipOwnerId, contacts: c.contacts.map((x) => ({ id: x.id, name: x.name, designation: x.designation, department: x.department, email: x.email, altEmail: x.altEmail, phone: x.phone, category: contactCategory(x), status: x.status, isPrimary: x.isPrimary, defaultTo: x.defaultTo, defaultCc: x.defaultCc })) };
   }
 
   /** The number the next bid gets. It is taken for good when the bid is saved, so two people never share one. */
@@ -59,16 +60,12 @@ export class BidFormController {
     return this.brief(await this.client(u, c.id));
   }
 
+  /** "+ Add New Client Contact", saved to the directory of the client. A person for one bid only is sent with the recipients of that bid. */
   @RequireFeature("bids", "edit")
   @Post("clients/:id/contacts")
   async addContact(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    this.mayAdd(u);
-    const b = parse(person, body);
-    const c = await this.client(u, id);
-    if (b.email && c.contacts.some((x) => x.email?.toLowerCase() === b.email)) throw new BadRequestException(`${b.email} is already a contact of ${c.name}`);
-    if (c.contacts.length >= 100) throw new BadRequestException("A company can have at most 100 contacts");
-    const made = await this.prisma.contact.create({ data: { ...b, email: b.email || null, companyId: id, tenantId: u.tenantId as string, isPrimary: !c.contacts.length, defaultTo: !c.contacts.length } });
-    await this.audit.log(u, "company.contact_added", { entityType: "company", entityId: id, details: { name: b.name } });
+    await this.client(u, id);
+    const made = await this.contacts.add(u, id, body);
     return { contactId: made.id, client: this.brief(await this.client(u, id)) };
   }
   /** The client's logo from the bid form. Adding a missing one is part of adding a client; replacing one needs the right to change clients. */

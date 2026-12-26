@@ -1,147 +1,147 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, AtSign, KeyRound, Mail, MailCheck, ShieldCheck, UserPlus } from "lucide-react";
-import { Button, Field, Tabs } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, AtSign, Lock, LogIn, Mail, MailCheck, ShieldCheck, UserRound } from "lucide-react";
 import { api, post, ApiError } from "@/lib/api";
-import { cx } from "@/lib/format";
-import { Alert, OtpInput, PasswordInput, finishSignIn, useCountdown } from "./forms";
+import { leaveFor, startFor } from "@/lib/routing";
+import type { Me } from "@/lib/types";
+import { AuthButton, AuthField, CapsNote, EyeButton, useAwake, useCapsLock } from "./fields";
+import { Alert, Entering, OtpInput, finishSignIn, useCountdown } from "./forms";
 
 interface Options { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; emailCodes: boolean; sso: { sampguard: boolean } }
 
-const SSO_MESSAGES: Record<string, { tone: "bad" | "info"; text: string }> = {
+const NOTICES: Record<string, { tone: "bad" | "info"; text: string }> = {
+  ended: { tone: "info", text: "Your session has ended. Sign in again to go on where you left off." },
   failed: { tone: "bad", text: "SampGuard sign-in did not complete. Please try again." },
   pending: { tone: "info", text: "Your SampGuard identity is not linked to a SampBidX account yet. We have recorded a request; you will hear from us once it is approved." },
   blocked: { tone: "bad", text: "This account cannot sign in at the moment. Contact your administrator." },
   unavailable: { tone: "bad", text: "SampGuard sign-in is not available right now." },
 };
 
-function Remember({ value, onChange, days = 30 }: { value: boolean; onChange: (v: boolean) => void; days?: number }) {
-  return (
-    <label className="flex cursor-pointer select-none items-center gap-2 text-sm">
-      <input type="checkbox" className="size-4 accent-(--accent)" checked={value} onChange={(e) => onChange(e.target.checked)} />
-      <span>Remember me</span>
-      <span className="text-xs muted">{days === 7 ? "7 days on this device" : "30 days on this device"}</span>
-    </label>
-  );
+function Remember({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return <label className="af-check"><input type="checkbox" name="remember" checked={value} onChange={(e) => onChange(e.target.checked)} /><i aria-hidden /><span>Remember me</span></label>;
 }
 
-export function LoginForm({ console: isConsole, heading, sub }: { console?: boolean; heading: string; sub: string }) {
+export function LoginForm({ console: isConsole = false, heading, sub, onSignup }: { console?: boolean; heading: string; sub: string; /** Opens the sign-up on the same page */ onSignup?: () => void }) {
   const router = useRouter();
-  const params = useSearchParams();
+  const awake = useAwake(); const caps = useCapsLock();
+  // The two fields keep their own text. A password manager may fill them before the page is ready, and that must never be lost.
+  const idRef = useRef<HTMLInputElement>(null), pwRef = useRef<HTMLInputElement>(null);
+  const running = useRef(false);
   const [opts, setOpts] = useState<Options | null>(null);
-  const [tab, setTab] = useState<"password" | "code">("password");
-  const [id, setId] = useState("");
-  const [password, setPassword] = useState("");
+  const [way, setWay] = useState<"password" | "code">("password");
+  const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState<{ n: number; text: string; field?: "id" | "pw" } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState<{ at: number; msg: string } | null>(null);
   const [code, setCode] = useState("");
   const left = useCountdown(codeSent ? 60 : 0, codeSent?.at);
-  const sso = params.get("sso");
 
-  useEffect(() => { if (!isConsole) api<Options>("/auth/options").then(setOpts).catch(() => undefined); }, [isConsole]);
-  // Until the Console Admin exists, the Console sign-in sends the visitor to first-run setup.
-  useEffect(() => { if (isConsole) api<{ required: boolean }>("/auth/console/setup").then((s) => { if (s.required) router.replace("/console/setup"); }).catch(() => undefined); }, [isConsole, router]);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    setNotice(q.get("ended") ? "ended" : q.get("sso"));
+    if (window.matchMedia("(pointer: fine)").matches && (!document.activeElement || document.activeElement === document.body)) (idRef.current?.value ? pwRef : idRef).current?.focus();
+    // Somebody who is still signed in goes straight in, and never has to type anything again.
+    let on = true;
+    const enterIfOpen = () => api<Me>("/auth/me").then((me) => { if (on && !running.current && me.stage === "FULL" && (me.level === "console") === isConsole) leaveFor(startFor(me)); }).catch(() => undefined);
+    void enterIfOpen();
+    const back = (e: PageTransitionEvent) => { if (e.persisted) { running.current = false; setBusy(false); setDone(false); void enterIfOpen(); } };
+    window.addEventListener("pageshow", back);
+    if (isConsole) api<{ required: boolean }>("/auth/console/setup").then((s) => { if (on && s.required) router.replace("/console/setup"); }).catch(() => undefined); // Until the Console Admin exists
+    else api<Options>("/auth/options").then((o) => on && setOpts(o)).catch(() => undefined);
+    return () => { on = false; window.removeEventListener("pageshow", back); };
+  }, [isConsole, router]);
 
-  const fail = (e: unknown) => { setErr(e instanceof ApiError ? e.message : "Could not sign in. Check your connection and try again."); setBusy(false); };
-
-  async function submitPassword(e: FormEvent) {
-    e.preventDefault();
-    if (!id.trim() || !password) return setErr(isConsole ? "Enter your password" : "Enter your email or username and your password");
-    setBusy(true); setErr(null);
+  const fail = (text: string, field?: "id" | "pw") => setErr((x) => ({ n: (x?.n ?? 0) + 1, text, field }));
+  /** One request at a time, however often the button or Enter is pressed. */
+  async function signIn(request: () => Promise<{ stage: string }>) {
+    if (running.current) return;
+    running.current = true; setBusy(true); setErr(null); setNotice(null);
     try {
-      const r = await post<{ stage: string }>(isConsole ? "/auth/console/login" : "/auth/login", { email: id, password, remember });
-      await finishSignIn(r.stage, !!isConsole, router.push);
-    } catch (e) { fail(e); }
+      const r = await request();
+      if (r.stage === "FULL") setDone(true);
+      await finishSignIn(r.stage, isConsole);
+    } catch (e) {
+      running.current = false; setBusy(false); setDone(false); setCode("");
+      fail(e instanceof ApiError ? (e.status === 0 && /change was saved/.test(e.message) ? "The connection was interrupted. Check your network and try again." : e.message) : "Could not sign in. Check your connection and try again.");
+      if (e instanceof ApiError && e.status === 401) pwRef.current?.select();
+    }
   }
+
+  function submitPassword(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const id = idRef.current?.value.trim() ?? "", password = pwRef.current?.value ?? "";
+    if (!id) { idRef.current?.focus(); return fail(isConsole ? "Enter your username" : "Enter your username or email", "id"); }
+    if (!password) { pwRef.current?.focus(); return fail("Enter your password", "pw"); }
+    void signIn(() => post0(isConsole ? "/auth/console/login" : "/auth/login", { email: id, password, remember }));
+  }
+  const post0 = (path: string, body: unknown) => api<{ stage: string }>(path, { method: "POST", body, timeout: 20_000 });
 
   async function sendCode(e?: FormEvent) {
     e?.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(id.trim())) return setErr("Enter the email address of your account");
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return fail("Enter the email address of your account", "id");
     setBusy(true); setErr(null);
-    try {
-      const r = await post<{ message: string }>("/auth/otp/request", { email: id.trim() });
-      setCodeSent({ at: Date.now(), msg: r.message }); setCode("");
-    } catch (e) { setErr(e instanceof ApiError ? e.message : "Could not send a code"); }
+    try { const r = await post<{ message: string }>("/auth/otp/request", { email: email.trim() }); setCodeSent({ at: Date.now(), msg: r.message }); setCode(""); }
+    catch (x) { fail(x instanceof ApiError ? x.message : "Could not send a code"); }
     setBusy(false);
   }
-
-  async function verifyCode(e?: FormEvent) {
+  function verifyCode(e?: FormEvent) {
     e?.preventDefault();
-    if (code.length !== 6) return setErr("Enter all 6 digits");
-    setBusy(true); setErr(null);
-    try {
-      const r = await post<{ stage: string }>("/auth/otp/verify", { email: id.trim(), code, remember });
-      await finishSignIn(r.stage, false, router.push);
-    } catch (e) { fail(e); setCode(""); }
+    if (code.length !== 6) return fail("Enter all 6 digits");
+    void signIn(() => post0("/auth/otp/verify", { email: email.trim(), code, remember }));
   }
-
-  const idLabel = isConsole ? "Your Console email" : opts?.usernameLogin === false ? "Email" : "Email or username";
-  const forgotHref = isConsole ? "/forgot-password?ws=console" : "/forgot-password";
+  const switchWay = (w: "password" | "code") => { if (w === "code") { const typed = idRef.current?.value ?? ""; if (typed.includes("@")) setEmail(typed); } setErr(null); setCodeSent(null); setWay(w); };
+  const n = notice ? NOTICES[notice] : null;
+  const error = err && <div key={err.n} className="px-shake"><Alert>{err.text}</Alert></div>;
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className={cx("text-2xl font-extrabold tracking-tight sm:text-3xl", isConsole && "font-mono uppercase tracking-wider")}>{heading}</h1>
-        <p className="mt-1 text-sm muted">{sub}</p>
-      </div>
-      {sso && SSO_MESSAGES[sso] && <Alert tone={SSO_MESSAGES[sso].tone}>{SSO_MESSAGES[sso].text}</Alert>}
-      {!isConsole && opts?.otpLogin && (
-        <Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); }} tabs={[{ key: "password", label: <span className="inline-flex items-center gap-1.5"><KeyRound className="size-3.5" />Password</span> }, { key: "code", label: <span className="inline-flex items-center gap-1.5"><MailCheck className="size-3.5" />Email code</span> }]} />
-      )}
-      <AnimatePresence mode="wait">
-        {tab === "password" || isConsole ? (
-          <motion.form key="pw" onSubmit={submitPassword} noValidate className="space-y-4" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }}>
-            <Field label={idLabel}>
-              <div className="relative">
-                <AtSign className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" />
-                <input className="inp w-full ps-9" type={isConsole ? "email" : "text"} autoComplete="username" autoCapitalize="none" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} autoFocus />
-              </div>
-            </Field>
-            <Field label="Password"><PasswordInput value={password} onChange={setPassword} /></Field>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Remember value={remember} onChange={setRemember} days={isConsole ? 7 : 30} />
-              <Link href={forgotHref} className="text-sm font-semibold text-(--accent) underline-offset-4 hover:underline">Forgot password?</Link>
-            </div>
-            {err && <Alert>{err}</Alert>}
-            <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<ShieldCheck className="size-4" />}>{isConsole ? "Enter Console" : "Sign in securely"}</Button>
-          </motion.form>
-        ) : !codeSent ? (
-          <motion.form key="code1" onSubmit={sendCode} noValidate className="space-y-4" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }}>
-            <p className="text-sm muted">We will e-mail you a 6-digit code. No password needed.</p>
-            {opts && !opts.emailCodes && <Alert tone="info">E-mail codes reach you only if your organisation has connected its mail server. If no code arrives, sign in with your password.</Alert>}
-            <Field label="Email">
-              <div className="relative"><Mail className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9" type="email" autoComplete="email" value={id} onChange={(e) => setId(e.target.value)} autoFocus /></div>
-            </Field>
-            {err && <Alert>{err}</Alert>}
-            <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<MailCheck className="size-4" />}>Send me a code</Button>
-          </motion.form>
-        ) : (
-          <motion.form key="code2" onSubmit={verifyCode} noValidate className="space-y-4" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }}>
-            <button type="button" onClick={() => { setCodeSent(null); setErr(null); }} className="inline-flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><ArrowLeft className="size-3.5" />Change email</button>
-            <Alert tone="info">{codeSent.msg}</Alert>
-            <OtpInput value={code} onChange={(v) => { setCode(v); setErr(null); }} invalid={!!err} />
+    <div className="px-form" data-busy={busy || undefined}>
+      <Entering on={done} title={isConsole ? "Access confirmed" : "You are signed in"} text={isConsole ? "Opening the Console" : "Opening your workspace"} />
+      <div className="px-title"><h1>{heading}</h1><p>{sub}</p></div>
+      {n && <Alert tone={n.tone}>{n.text}</Alert>}
+      {way === "password" ? (
+        <form method="post" onSubmit={submitPassword} noValidate className="space-y-4">
+          <AuthField ref={idRef} name="username" label={isConsole ? "Username" : opts?.usernameLogin === false ? "Email" : "Username or email"} icon={<UserRound />} type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={err?.field === "id" || undefined} suppressHydrationWarning />
+          <AuthField ref={pwRef} name="password" label="Password" icon={<Lock />} type={show ? "text" : "password"} autoComplete="current-password" aria-invalid={err?.field === "pw" || undefined} suppressHydrationWarning
+            note={<CapsNote on={caps.on} />} trailing={<EyeButton shown={show} onToggle={() => setShow((s) => !s)} />} {...caps.props} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Remember value={remember} onChange={setRemember} />
-            {err && <Alert>{err}</Alert>}
-            <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} disabled={code.length !== 6}>Verify and sign in</Button>
-            <button type="button" disabled={left > 0 || busy} onClick={() => sendCode()} className="w-full text-center text-xs font-semibold text-(--accent) disabled:text-(--muted)">{left > 0 ? `Send a new code in ${left}s` : "Send a new code"}</button>
-          </motion.form>
-        )}
-      </AnimatePresence>
-      {!isConsole && opts?.sso.sampguard && (
-        <>
-          <div className="flex items-center gap-3 text-xs muted"><span className="h-px flex-1 bg-(--border)" />or<span className="h-px flex-1 bg-(--border)" /></div>
-          <a href={`/api/auth/sso/sampguard/start${remember ? "?remember=1" : ""}`} className="auth-chip w-full justify-center py-2.5! text-sm"><ShieldCheck className="size-4 text-(--accent)" />Continue with SampGuard</a>
-        </>
+            <Link href={isConsole ? "/forgot-password?ws=console" : "/forgot-password"} className="px-link">Forgot password?</Link>
+          </div>
+          {error}
+          <AuthButton type="submit" disabled={!awake} busy={busy} done={done} icon={<LogIn />}>{done ? "Welcome" : busy ? "Checking your details" : "Login"}</AuthButton>
+        </form>
+      ) : !codeSent ? (
+        <form onSubmit={sendCode} noValidate className="space-y-4">
+          <p className="text-sm muted">We will e-mail you a 6-digit code. No password needed.</p>
+          {opts && !opts.emailCodes && <Alert tone="info">E-mail codes reach you only if your organisation has connected its mail server. If no code arrives, sign in with your password.</Alert>}
+          <AuthField label="Email" icon={<AtSign />} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          {error}
+          <AuthButton type="submit" busy={busy} icon={<MailCheck />}>Send me a code</AuthButton>
+        </form>
+      ) : (
+        <form onSubmit={verifyCode} noValidate className="space-y-4">
+          <button type="button" onClick={() => { setCodeSent(null); setErr(null); }} className="px-link inline-flex items-center gap-1"><ArrowLeft className="size-3.5" />Change email</button>
+          <Alert tone="info">{codeSent.msg}</Alert>
+          <OtpInput value={code} onChange={(v) => { setCode(v); setErr(null); }} invalid={!!err} />
+          <Remember value={remember} onChange={setRemember} />
+          {error}
+          <AuthButton type="submit" busy={busy} done={done} disabled={code.length !== 6}>Verify and sign in</AuthButton>
+          <button type="button" disabled={left > 0 || busy} onClick={() => sendCode()} className="px-link w-full text-center">{left > 0 ? `Send a new code in ${left}s` : "Send a new code"}</button>
+        </form>
       )}
-      {!isConsole && (
-        <p className="text-center text-sm muted">New to SampBidX? <Link href="/signup" className="inline-flex items-center gap-1 font-bold text-(--accent) underline-offset-4 hover:underline"><UserPlus className="size-3.5" />Create an account</Link></p>
-      )}
-      {isConsole && <p className="text-center text-xs muted">Remember me keeps you signed in on this device only. Two-step verification can be turned on in Console Settings.</p>}
+      {!isConsole && <>
+        <div className="flex min-h-6 flex-wrap items-center justify-center gap-x-5 gap-y-2">
+          {opts?.otpLogin && <button type="button" onClick={() => switchWay(way === "password" ? "code" : "password")} className="px-link inline-flex items-center gap-1.5">{way === "password" ? <><Mail className="size-4" />Sign in with an email code</> : <><Lock className="size-4" />Sign in with your password</>}</button>}
+          {opts?.sso.sampguard && <a href={`/api/auth/sso/sampguard/start${remember ? "?remember=1" : ""}`} className="px-link inline-flex items-center gap-1.5"><ShieldCheck className="size-4" />Continue with SampGuard</a>}
+        </div>
+        <div className="px-switch"><span>New to SampBidx?</span> {onSignup ? <a href="/signup" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onSignup(); }}>Create a free account</a> : <Link href="/signup">Create a free account</Link>}</div>
+      </>}
     </div>
   );
 }

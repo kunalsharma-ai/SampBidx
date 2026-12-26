@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Eye, EyeOff, Info, LogIn } from "lucide-react";
 import { Button, Field, Input, Modal, Select, Textarea, Toggle, errorText, useToast } from "@/components/ui";
-import { cx } from "@/lib/format";
+import { cx, numLocale } from "@/lib/format";
 import { SMTP_ENCRYPTIONS, smtpEncryption, type SmtpProviderPreset } from "@sampbidx/core";
 import type { Check, Connection } from "./common";
 
@@ -141,7 +141,7 @@ export function ConnectionForm({
           <Field label="Reply-to email" error={errors.replyTo}><Input type="email" value={f.replyTo} onChange={set("replyTo")} placeholder="Optional" /></Field>
           {!compact && <Field label="Default CC" error={errors.defaultCc} hint="Added to every email from this connection"><Input value={f.defaultCc} onChange={set("defaultCc")} placeholder="Optional" /></Field>}
           {!compact && <Field label="Default BCC" error={errors.defaultBcc}><Input value={f.defaultBcc} onChange={set("defaultBcc")} placeholder="Optional" /></Field>}
-          <Field label="Provider daily limit" hint={preset?.suggestedDailyLimit ? `${preset.name} usually allows about ${preset.suggestedDailyLimit.toLocaleString()} a day. 0: no limit set` : "What your provider allows. 0: not set"}><Input type="number" min={0} value={f.providerDailyLimit} onChange={set("providerDailyLimit")} /></Field>
+          <Field label="Provider daily limit" hint={preset?.suggestedDailyLimit ? `${preset.name} usually allows about ${preset.suggestedDailyLimit.toLocaleString(numLocale())} a day. 0: no limit set` : "What your provider allows. 0: not set"}><Input type="number" min={0} value={f.providerDailyLimit} onChange={set("providerDailyLimit")} /></Field>
           <Field label="Provider limit per minute" hint="SampBidX waits instead of going over it. 0: not set"><Input type="number" min={0} value={f.providerPerMinute} onChange={set("providerPerMinute")} /></Field>
           <Field label="Timeout (seconds)"><Input type="number" min={5} max={120} value={f.timeoutSec} onChange={set("timeoutSec")} /></Field>
           {allowScope && <Field label="Backup order" hint="Used when the default connection fails. 1 is tried first. Empty: not a backup"><Input type="number" min={1} max={99} value={f.fallbackOrder} onChange={set("fallbackOrder")} /></Field>}

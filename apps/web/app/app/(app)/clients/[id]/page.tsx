@@ -1,4 +1,4 @@
 "use client";
 import { Suspense, use } from "react";
-import { ClientHistory } from "@/components/features/ops/Insights";
-export default function P({ params }: { params: Promise<{ id: string }> }) { const { id } = use(params); return <Suspense><ClientHistory base="/app" id={id} /></Suspense>; }
+import { ClientProfile } from "@/components/features/partners/Profile";
+export default function P({ params }: { params: Promise<{ id: string }> }) { const { id } = use(params); return <Suspense><ClientProfile key={id} id={id} /></Suspense>; }
