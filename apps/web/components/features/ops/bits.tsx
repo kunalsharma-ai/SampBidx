@@ -1,5 +1,5 @@
 "use client";
-import { ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -11,6 +11,7 @@ import { del, post } from "@/lib/api";
 import { cx, fmtDateTime } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles } from "@/lib/upload";
 import { COUNTRIES, countryByCode, PRIORITY_LABELS } from "@sampbidx/core";
+import { masterLook } from "../MasterLook";
 
 /* ---------------------------------------------------------------- Shared shapes */
 export interface FileMeta { id: string; name: string; mime: string; size: number }
@@ -22,8 +23,12 @@ export interface Lookups {
 export interface Page<T> { total: number; page: number; pageSize: number; items: T[] }
 export const useLookups = () => useApi<Lookups>("/ops/lookups", { dedupingInterval: 60_000 });
 
-export type Option = { value: string; label: string; hint?: string };
+export type Option = { value: string; label: string; hint?: string; /** Heading above the first option of each group */ group?: string };
+/** Icon and colour of a list, shown on the field and in its dropdown. */
+export type PickLook = { icon: ReactNode; tone: string; title: string };
 export const COUNTRY_OPTIONS: Option[] = [...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.code, label: c.name, hint: c.code }));
+const COUNTRY_MARK = masterLook("countries");
+const COUNTRY_LOOK: PickLook = { icon: <COUNTRY_MARK.Icon className="size-4" />, tone: COUNTRY_MARK.tone, title: "Countries" };
 export const PRIORITY_OPTIONS: Option[] = ["URGENT", "HIGH", "NORMAL", "LOW"].map((p) => ({ value: p, label: PRIORITY_LABELS[p] }));
 export const countryNames = (codes: string[]) => codes.map((c) => countryByCode(c)?.name ?? c).join(", ");
 export const opts = (v: string[]): Option[] => v.map((x) => ({ value: x, label: x }));
@@ -83,7 +88,7 @@ export function usePopover(open: boolean, close: () => void, minWidth = 256) {
     const place = () => {
       const r = anchor.current?.getBoundingClientRect(); if (!r) return;
       const w = Math.min(Math.max(r.width, minWidth), window.innerWidth - 16); const below = window.innerHeight - r.bottom; const up = below < 300 && r.top > below;
-      setPos({ host: anchor.current?.closest(".ws") ?? document.body, style: { position: "fixed", zIndex: 70, width: w, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) } });
+      setPos({ host: anchor.current?.closest(".ws, .ws-public") ?? document.body, style: { position: "fixed", zIndex: 70, width: w, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) } });
     };
     place();
     const away = (e: MouseEvent) => {
@@ -100,32 +105,42 @@ export function usePopover(open: boolean, close: () => void, minWidth = 256) {
   return { anchor, show };
 }
 
-/** One or many choices from a closed list. Type to filter, arrow keys and Enter to choose. With `onAdd` a missing entry can be added on the spot. */
-export function Picker({ options, value, onChange, placeholder = "Choose", multiple, disabled, label, className, clearable = true, onAdd, small }: { options: Option[]; value: string[]; onChange: (v: string[]) => void; placeholder?: string; multiple?: boolean; disabled?: boolean; label?: string; className?: string; clearable?: boolean; onAdd?: (text: string) => Promise<string | null>; small?: boolean }) {
+/** One or many choices from a closed list. Type to filter, arrow keys and Enter to choose. With `onAdd` a missing entry can be added on the spot. With `remote` the server searches and `options` are its answer. */
+export function Picker({ options, value, onChange, placeholder = "Choose", multiple, disabled, label, className, clearable = true, onAdd, small, look = options === COUNTRY_OPTIONS ? COUNTRY_LOOK : undefined, remote, addText = "Add new" }: { look?: PickLook; remote?: { search: (q: string | null) => void; busy: boolean; total: number }; addText?: string; options: Option[]; value: string[]; onChange: (v: string[]) => void; placeholder?: string; multiple?: boolean; disabled?: boolean; label?: string; className?: string; clearable?: boolean; onAdd?: (text: string) => Promise<string | null>; small?: boolean }) {
   const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [at, setAt] = useState(0); const [adding, setAdding] = useState(false); const [ask, setAsk] = useState(false);
-  const input = useRef<HTMLInputElement>(null); const id = useId(); const { anchor, show } = usePopover(open, () => setOpen(false));
+  const input = useRef<HTMLInputElement>(null); const id = useId(); const { anchor, show } = usePopover(open, () => setOpen(false), look ? 300 : 256); const list = useRef<HTMLUListElement>(null);
+  useEffect(() => { remote?.search(open ? q : null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open, q]);
   useEffect(() => { if (open) { const t = setTimeout(() => input.current?.focus(), 0); return () => clearTimeout(t); } }, [open]);
   const text = q.trim().replace(/\s+/g, " "); const known = options.some((o) => o.label.toLowerCase() === text.toLowerCase());
-  const shown = useMemo(() => { const s = q.trim().toLowerCase(); return (s ? options.filter((o) => `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(s)) : options).slice(0, 250); }, [options, q]);
+  const far = !!remote;
+  const shown = useMemo(() => { const s = q.trim().toLowerCase(); if (!s || far) return options.slice(0, 250);
+    // "India" comes before "British Indian Ocean Territory". Groups keep their order.
+    const groups = [...new Set(options.map((o) => o.group))]; const rank = (o: Option) => { const l = o.label.toLowerCase(); return l === s ? 0 : l.startsWith(s) ? 1 : l.includes(` ${s}`) ? 2 : 3; };
+    return options.filter((o) => `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(s)).sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || rank(a) - rank(b)).slice(0, 250); }, [options, q, far]);
   const choose = (v: string) => { if (multiple) onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]); else { onChange([v]); setOpen(false); } };
   const add = async () => { if (!onAdd || !text || known) return; setAdding(true); const v = await onAdd(text); setAdding(false); if (v) { setQ(""); choose(v); } };
+  const step = (to: number) => { setAt(to); list.current?.querySelector(`[data-i="${to}"]`)?.scrollIntoView({ block: "nearest" }); };
+  const total = remote ? remote.total : options.length;
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v);
   return (
     <div ref={anchor} className={cx("relative", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} title={small && names.length ? names.join(", ") : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setAsk(false); setOpen(!open); }} className={cx("inp flex items-center gap-2 text-start disabled:opacity-60", small && "gap-1! px-2! py-1! text-sm!")}>
+      <button type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label ? `${label}: ${names.join(", ") || placeholder}` : undefined} title={small && names.length ? names.join(", ") : undefined} onClick={(e) => { e.preventDefault(); setQ(""); setAt(0); setAsk(false); setOpen(!open); }} className={cx("inp flex items-center gap-2 text-start disabled:opacity-60", small && "gap-1! px-2! py-1! text-sm!", look && !small && "ps-2!")}>
+        {look && !small && <span aria-hidden className="pick-tile grid size-6 shrink-0 place-items-center rounded-lg" style={{ "--pick": look.tone } as React.CSSProperties}>{look.icon}</span>}
         <span className={cx("min-w-0 flex-1 truncate", !names.length && "muted")}>{names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ") || placeholder}</span>
         {clearable && !!value.length && !disabled && <span role="button" tabIndex={0} aria-label="Clear" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange([]); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onChange([]); } }}><X className="size-3.5 muted" /></span>}
         <ChevronDown className="size-4 shrink-0 muted" />
       </button>
-      {show(<>
+      {show(<div style={look ? { "--pick": look.tone } as React.CSSProperties : undefined}>
+        {look && <div className="pick-head flex items-center gap-2 px-3 py-2"><span aria-hidden className="grid size-4 shrink-0 place-items-center">{look.icon}</span><b className="min-w-0 flex-1 truncate text-sm">{look.title}</b><span className="shrink-0 text-xs font-semibold tabular-nums">{total.toLocaleString("en-US")}</span></div>}
         {/* The search text, the entries and "Add new" start on one line: 0.75rem from the edge, icons and boxes in a column of their own. */}
-        <div className="flex items-center gap-2 border-b px-3"><Search className="size-4 shrink-0 muted" /><input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); setAsk(false); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={ask ? "Type the new name" : onAdd ? "Search or type new" : "Type to search"} className="bare min-w-0 flex-1 bg-transparent py-2.5 text-sm" /></div>
-        <ul id={id} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto py-1">
-          {shown.map((o, i) => <li key={o.value} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm leading-5", i === at && "bg-(--surface-2)", value.includes(o.value) && "font-semibold text-(--accent)")}><span className="grid size-4 shrink-0 translate-y-0.5 place-items-center">{multiple ? <input type="checkbox" readOnly tabIndex={-1} className="size-3.5" checked={value.includes(o.value)} /> : value.includes(o.value) && <Check className="size-4" />}</span><span className="min-w-0 flex-1 break-words">{o.label}</span>{o.hint && <span className="max-w-[45%] shrink-0 truncate text-xs leading-5 muted">{o.hint}</span>}</li>)}
-          {!shown.length && <li className="py-1.5 pe-3 ps-9 text-sm muted">Nothing found</li>}
+        <div className="flex items-center gap-2 border-b px-3"><Search className="size-4 shrink-0 muted" /><input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); setAsk(false); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); step(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); step(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (remote?.busy) return; if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={ask ? "Type the new name" : onAdd ? "Search or type new" : "Type to search"} className="bare min-w-0 flex-1 bg-transparent py-2.5 text-sm" /></div>
+        <ul id={id} ref={list} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto py-1">
+          {shown.map((o, i) => <Fragment key={o.value}>{o.group && o.group !== shown[i - 1]?.group && <li role="presentation" className="px-3 pb-1 pt-2 text-[0.7rem] font-bold uppercase tracking-wide muted">{o.group}</li>}<li data-i={i} role="option" aria-selected={value.includes(o.value)} onMouseEnter={() => setAt(i)} onClick={(e) => { e.preventDefault(); choose(o.value); }} className={cx("flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm leading-5", i === at && "bg-(--surface-2)", value.includes(o.value) && "font-semibold text-(--accent)")}><span className="grid size-4 shrink-0 translate-y-0.5 place-items-center">{multiple ? <input type="checkbox" readOnly tabIndex={-1} className="size-3.5" checked={value.includes(o.value)} /> : value.includes(o.value) && <Check className="size-4" />}</span><span className="min-w-0 flex-1 break-words">{o.label}</span>{o.hint && <span className="max-w-[45%] shrink-0 truncate text-xs leading-5 muted">{o.hint}</span>}</li></Fragment>)}
+          {!shown.length && <li className="py-1.5 pe-3 ps-9 text-sm muted">{remote?.busy ? "Searching…" : "Nothing found"}</li>}
+          {remote && total > shown.length && shown.length > 0 && <li className="py-1.5 pe-3 ps-9 text-xs muted">Type to find more</li>}
         </ul>
-        {onAdd && (known && text ? null : <button type="button" disabled={adding} onClick={() => { if (text) void add(); else { setAsk(true); input.current?.focus(); } }} className="flex w-full items-start gap-2 border-t px-3 py-2.5 text-start text-sm font-semibold leading-5 text-(--accent) hover:bg-(--surface-2) disabled:opacity-60"><Plus className="size-4 shrink-0 translate-y-0.5" /><span className="min-w-0 flex-1 break-words"><span className="whitespace-nowrap">Add new</span>{text && <>: <span className="font-normal text-(--text)" data-no-translate>{text}</span></>}</span></button>)}
-      </>, "overflow-hidden")}
+        {onAdd && (known && text ? null : <button type="button" disabled={adding} onClick={() => { if (text) void add(); else { setAsk(true); input.current?.focus(); } }} className={cx("flex w-full items-start gap-2 border-t px-3 py-2.5 text-start text-sm font-semibold leading-5 disabled:opacity-60", look ? "pick-add" : "text-(--accent) hover:bg-(--surface-2)")}><Plus className="size-4 shrink-0 translate-y-0.5" /><span className="min-w-0 flex-1 break-words"><span className="whitespace-nowrap">{addText}</span>{text && <>: <span className="font-normal text-(--text)" data-no-translate>{text}</span></>}</span></button>)}
+      </div>, "overflow-hidden")}
     </div>
   );
 }

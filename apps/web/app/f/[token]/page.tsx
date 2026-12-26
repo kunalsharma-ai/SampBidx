@@ -3,6 +3,7 @@ import { use, useState } from "react";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import type { OnboardingKind } from "@sampbidx/core";
 import { OnboardingForm } from "@/components/features/Onboarding";
+import { OpenFormLists } from "@/components/features/MasterPick";
 import { Empty, Skeleton } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -16,7 +17,7 @@ export default function PublicForm({ params }: { params: Promise<{ token: string
   const [done, setDone] = useState<string | null>(null);
   const embed = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("embed");
   return (
-    <div className="ws-public mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]" style={data?.accent ? ({ "--accent": data.accent } as React.CSSProperties) : undefined}>
+    <div className="ws ws-public mode-light min-h-screen bg-[var(--bg)] text-[var(--ink)]" style={data?.accent ? ({ "--accent": data.accent } as React.CSSProperties) : undefined}>
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
         {!embed && (
           <header className="flex items-center gap-3">
@@ -30,8 +31,8 @@ export default function PublicForm({ params }: { params: Promise<{ token: string
         {data && !done && (
           <>
             <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><ShieldCheck className="size-4 text-emerald-600" />Bank and tax details are encrypted when received and are visible only to authorised reviewers.</p>
-            <OnboardingForm kind={data.kind} allowDraft={false} uploadEndpoint={`/public/onboarding/${token}/files`}
-              onSave={async ({ data: d, documents }) => { const r = await post<{ ref: string }>(`/public/onboarding/${token}`, { data: d, documents }); setDone(r.ref); window.scrollTo({ top: 0 }); }} />
+            <OpenFormLists.Provider value={`/public/onboarding/${token}/lists`}><OnboardingForm kind={data.kind} allowDraft={false} uploadEndpoint={`/public/onboarding/${token}/files`}
+              onSave={async ({ data: d, documents }) => { const r = await post<{ ref: string }>(`/public/onboarding/${token}`, { data: d, documents }); setDone(r.ref); window.scrollTo({ top: 0 }); }} /></OpenFormLists.Provider>
           </>
         )}
         {!embed && <footer className="pt-6 text-center text-xs text-[var(--muted)]">Powered by SampBidX</footer>}

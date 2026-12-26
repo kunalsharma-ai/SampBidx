@@ -82,7 +82,7 @@ export class RfqService {
     const ex = extractRfq(head.body);
     const mail = head.senderEmail;
     const contact = mail ? await this.prisma.contact.findFirst({ where: { tenantId: u.tenantId as string, email: { equals: mail, mode: "insensitive" }, company: { type: { not: "VENDOR" }, archivedAt: null } }, select: { id: true, name: true, phone: true, company: { select: { id: true, name: true } } } }) : null;
-    const [master, segments] = await Promise.all([this.master.rows(u.tenantId as string, { active: true }), this.seg.choices(u.tenantId as string, contact?.company.id ?? null)]);
+    const [master, segments] = await Promise.all([this.master.rows(u.tenantId as string, { active: true, list: { in: ["industries", "languages", "methodologies", "audiences", "genders"] } }), this.seg.choices(u.tenantId as string, contact?.company.id ?? null)]);
     const list = (k: string) => master.filter((m) => m.list === k).map((m) => m.value);
     const more = requestDetails(head.body, ex, { industries: list("industries"), languages: list("languages"), methodologies: list("methodologies"), audiences: list("audiences"), genders: list("genders"), segments });
     return { ...head, attachments, skipped, client: contact?.company ?? null, contactId: contact?.id ?? null, contactPhone: contact?.phone ?? more.phone, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null, age: ex.ageRange?.value ?? null, category: ex.category?.value ?? null, ...more, conflicts: ex.conflicts, missing: ex.missing.filter((m) => !(m === "sample size" && Object.keys(more.countrySamples).length) && !(m === "audience" && more.segment)) };

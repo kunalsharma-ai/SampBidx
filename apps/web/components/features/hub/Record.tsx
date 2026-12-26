@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { AlertTriangle, ArrowLeft, Building2, Copy as CopyIcon, Download, Eye, GitMerge, Lock, Paperclip, Pencil, RefreshCw, Send, Upload } from "lucide-react";
-import { HUB_CATEGORIES, HUB_PICKABLE, HUB_SOURCES, HUB_TABS, asText, countryName, hubCategoryLabel, hubFields, hubStatusLabel, type HubPriority, type HubTab } from "@sampbidx/core";
+import { HUB_CATEGORIES, HUB_LISTS, HUB_PICKABLE, HUB_SOURCES, HUB_TABS, asText, countryName, hubCategoryLabel, hubFields, hubStatusLabel, toCountryCode, type HubPriority, type HubTab } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Tabs, Textarea, Toggle, errorText } from "@/components/ui";
 import { api, patch, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtSize } from "@/lib/upload";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { EditDraft } from "@/components/features/Onboarding";
+import { MasterMany, MasterOne, PlaceOne, type PlaceFields } from "../MasterPick";
 import { DocActions } from "./Lists";
 import { HubStatusBadge, PRIORITY_LABEL, PriorityBadge, PrioritySelect, RecordLink, kindOf, overdue, place, readBase64, sideUrl, useAction, type Options, type PageProps, type Paged, type Row } from "./shared";
 
@@ -112,7 +113,7 @@ function Details({ p, r, set, run, busy, reveal }: Ctx & { reveal: { on: boolean
           const e = r.edited[f.key], locked = f.sensitive && !full;
           return (
             <div key={f.key} className={`min-w-0 ${f.type === "long" ? "sm:col-span-2" : ""}`}>
-              {edit && !locked ? <Field label={f.label} hint={f.rule === "list" ? "Separate with commas" : f.sensitive && edit[f.key].includes("•") ? "Leave as it is to keep the stored value" : undefined}>{f.type === "long" ? <Textarea rows={3} value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} /> : f.key === "phone" ? <PhoneInput value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x })} /> : <Input type={f.type === "email" ? "email" : "text"} autoComplete="off" value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} />}</Field>
+              {edit && !locked ? <Field label={f.label} hint={f.rule === "list" && !HUB_LISTS[f.key] ? "Separate with commas" : f.sensitive && edit[f.key].includes("•") ? "Leave as it is to keep the stored value" : undefined}>{HUB_LISTS[f.key] ? <ListField label={f.label} at={HUB_LISTS[f.key]} edit={edit} value={edit[f.key]} onPlace={(x) => setEdit({ ...edit, ...x })} onChange={(x) => setEdit({ ...edit, [f.key]: x })} /> : f.type === "long" ? <Textarea rows={3} value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} /> : f.key === "phone" ? <PhoneInput value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x })} /> : <Input type={f.type === "email" ? "email" : "text"} autoComplete="off" value={edit[f.key]} onChange={(x) => setEdit({ ...edit, [f.key]: x.target.value })} />}</Field>
                 : <><dt className="flex items-center gap-1.5 text-xs muted"><span>{f.label}</span>{f.sensitive && <Lock className="size-3" />}{e && <Badge tone="accent" className="py-0!">Edited</Badge>}</dt><dd className="mt-0.5 whitespace-pre-wrap break-words font-medium" data-no-translate>{shown(f.key, r.profile[f.key]) || "—"}</dd></>}
               {e && <p className="mt-1 text-xs muted"><span>Form&apos;s value:</span> <span data-no-translate className="break-words">{shown(f.key, e.original) || "—"}{e.by ? ` (${e.by}, ${fmtDate(e.at)})` : ""}</span></p>}
             </div>
@@ -121,6 +122,14 @@ function Details({ p, r, set, run, busy, reveal }: Ctx & { reveal: { on: boolean
       </dl>
     </section>
   );
+}
+
+function ListField({ label, at, edit, value, onChange, onPlace }: { onPlace: (v: Record<string, string>) => void; label: string; at: (typeof HUB_LISTS)[string]; edit: Record<string, string>; value: string; onChange: (v: string) => void }) {
+  const p = { list: at.list, also: at.also, label, value, onChange, industry: at.list === "departments" ? edit.industry : undefined, department: at.list === "designations" ? edit.department : undefined };
+  const country = toCountryCode(edit.country ?? "") ?? undefined;
+  if (at.list === "states" || at.list === "cities") return <PlaceOne list={at.list} label={label} country={country} state={edit.state} value={value} onChange={({ country: c, ...v }: PlaceFields) => onPlace({ ...v, ...(c ? { country: countryName(c) } : {}) })} />;
+  if (at.list === "timeZones") return <MasterOne {...p} country={country} />;
+  return at.many ? <MasterMany {...p} /> : <MasterOne {...p} />;
 }
 
 function Answers({ list, text, empty, paths }: { list: Answer[]; text: string; empty: string; paths?: boolean }) {
@@ -241,14 +250,14 @@ function MergeDialog({ p, r, run, busy, open, onClose }: Ctx & { open: boolean; 
   );
 }
 
-interface Preview { ready: boolean; company: Record<string, Value | null>; contact: { name: string; designation: string | null; email: string | null; phone: string | null } | null; left: string[]; matches: { id: string; code: string; name: string; type: string; reason: string }[]; existingContact: { name: string } | null }
+interface Preview { ready: boolean; company: Record<string, Value | null>; contact: { name: string; designation: string | null; department: string | null; email: string | null; phone: string | null } | null; left: string[]; matches: { id: string; code: string; name: string; type: string; reason: string }[]; existingContact: { name: string } | null }
 function AddDialog({ p, run, busy, onClose }: Ctx & { onClose: () => void }) {
   const { data: d, error } = useApi<Preview>(`${url(p)}/add-preview`, { shouldRetryOnError: false });
   const [contact, setContact] = useState(true);
   const [chosen, setChosen] = useState<string | null>(null);
   const [done, setDone] = useState<{ companyId: string; code: string; name: string; linked: boolean } | null>(null);
   const list = p.side === "clients" ? "Clients" : "Vendors", match = d?.matches.find((m) => m.id === chosen) ?? d?.matches[0];
-  const rows: [string, string][] = d ? ([["Name", d.company.name], ["Website", d.company.website], ["Country", d.company.country ? place(d.company.country as string) : null], ["Industry", d.company.industry], ["Address", d.company.registeredAddress], ["Registration number", d.company.registrationNo], ["Currency", d.company.currency], ["Payment terms", d.company.paymentTerms], ["Services", d.company.services]] as [string, Value | null][]).map(([k, v]) => [k, asText(v ?? undefined)] as [string, string]).filter(([, v]) => v) : [];
+  const rows: [string, string][] = d ? ([["Name", d.company.name], ["Website", d.company.website], ["Country", d.company.country ? place(d.company.country as string) : null], ["Industry", d.company.industry], ["Business category", d.company.clientCategory], ["Company type", d.company.entityType], ["Company size", d.company.companySize], ["Address", d.company.registeredAddress], ["Registration number", d.company.registrationNo], ["Currency", d.company.currency], ["Payment terms", d.company.paymentTerms], ["Services", d.company.services]] as [string, Value | null][]).map(([k, v]) => [k, asText(v ?? undefined)] as [string, string]).filter(([, v]) => v) : [];
   const { mutate } = useSWRConfig();
   const add = () => run("add", async () => { setDone(await post(`${url(p)}/add`, { addContact: contact, ...(match ? { companyId: match.id } : {}) })); void mutate((k) => typeof k === "string" && k.startsWith("/companies")); });
   return (
@@ -259,7 +268,7 @@ function AddDialog({ p, run, busy, onClose }: Ctx & { onClose: () => void }) {
       {d && !done && <div className="space-y-4 text-sm">
         {match ? <div className="space-y-2"><p className="flex items-start gap-2 rounded-(--radius-sm) bg-(--surface-2) p-3"><CopyIcon className="mt-0.5 size-4 shrink-0 text-(--warn)" /><span>This company is already in your list. The record is linked to it, and the details there are not overwritten.</span></p>{d.matches.map((m) => <label key={m.id} className="flex items-center gap-3 rounded-(--radius-sm) border p-3"><input type="radio" name="match" checked={match.id === m.id} onChange={() => setChosen(m.id)} /><b data-no-translate className="flex-1">{m.code} {m.name}</b><Badge tone="warn">{m.reason}</Badge></label>)}</div>
           : <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-2">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="muted">{k}</dt><dd className="break-words font-medium" data-no-translate>{v}</dd></div>)}</dl>}
-        {d.contact && <div className="flex items-center gap-3 rounded-(--radius-sm) border p-3"><Toggle checked={contact} onChange={setContact} label="Add the contact person" /><div className="min-w-0"><div>{d.existingContact && match?.id === d.matches[0]?.id ? "Use the existing contact with this email" : "Add the contact person"}</div><div className="break-words text-xs muted" data-no-translate>{[d.contact.name, d.contact.designation, d.contact.email, d.contact.phone].filter(Boolean).join(" · ")}</div></div></div>}
+        {d.contact && <div className="flex items-center gap-3 rounded-(--radius-sm) border p-3"><Toggle checked={contact} onChange={setContact} label="Add the contact person" /><div className="min-w-0"><div>{d.existingContact && match?.id === d.matches[0]?.id ? "Use the existing contact with this email" : "Add the contact person"}</div><div className="break-words text-xs muted" data-no-translate>{[d.contact.name, d.contact.designation, d.contact.department, d.contact.email, d.contact.phone].filter(Boolean).join(" · ")}</div></div></div>}
         {d.left.length > 0 && !match && <p className="text-xs text-(--warn)"><span>Not carried over, because the list does not accept these values:</span> <span data-no-translate>{d.left.join(", ")}</span></p>}
         <p className="text-xs muted">No workspace and no user account is created.</p>
       </div>}

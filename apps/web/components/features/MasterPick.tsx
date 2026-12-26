@@ -1,14 +1,18 @@
 "use client";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { COUNTRIES, BIG_LISTS, PLACE_LISTS, countryByCode, masterList } from "@sampbidx/core";
 import { errorText, useToast } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
-import { Picker, opts } from "./ops/bits";
+import { Picker, type Option } from "./ops/bits";
+import { masterLook } from "./MasterLook";
 
-export type MasterEntry = { id: string; value: string; note: string | null; active: boolean; moved: boolean; data: { sku?: string; unit?: string; price?: string; currency?: string } };
-export type MasterList = { key: string; label: string; one: string; hint: string; items: MasterEntry[] };
+export type MasterEntry = { id: string; value: string; note: string | null; active: boolean; moved: boolean; data: { sku?: string; unit?: string; price?: string; currency?: string; industries?: string[]; departments?: string[]; aka?: string; utc?: string; countries?: string[]; country?: string; state?: string; timeZone?: string } };
+/** Of a `big` list only the numbers are here; its entries are searched on the server. */
+export type MasterList = { key: string; label: string; one: string; hint: string; big: boolean; /** Part of the program: shown, but not changed here */ fixed?: boolean; total: number; removed: number; items: MasterEntry[] };
 /** The closed lists of Master Data. Every dropdown and the Master Data page read the same copy, so a new entry shows everywhere at once. */
-export function useMaster() {
-  const r = useApi<{ canManage: boolean; lists: MasterList[] }>("/master", { dedupingInterval: 20_000 }); const toast = useToast();
+export function useMaster(on = true) {
+  const r = useApi<{ canManage: boolean; lists: MasterList[] }>(on ? "/master" : null, { dedupingInterval: 20_000 }); const toast = useToast();
   const list = (key: string) => r.data?.lists.find((l) => l.key === key);
   const add = async (key: string, value: string, extra: object = {}): Promise<string | null> => {
     try { const e = await post<MasterEntry>(`/master/${key}`, { value, ...extra }); await r.mutate(); toast({ tone: "ok", text: "Added to Master Data" }); return e.value; }
@@ -17,14 +21,71 @@ export function useMaster() {
   return { ...r, list, add, values: (key: string) => (list(key)?.items ?? []).filter((x) => x.active).map((x) => x.value) };
 }
 
-type P = { list: string; label: string; disabled?: boolean; placeholder?: string; small?: boolean; className?: string };
-/** A dropdown over one Master Data list, with "Add new" at the bottom. */
-export function MasterOne({ list, value, onChange, ...p }: P & { value: string; onChange: (v: string) => void }) {
-  const m = useMaster();
-  return <Picker {...p} options={opts(m.values(list))} value={value ? [value] : []} onChange={(v) => onChange(v[0] ?? "")} onAdd={(t) => m.add(list, t)} />;
+/** Set around a form that people open without signing in: the address its choices come from. A new value then stays in that form. */
+export const OpenFormLists = createContext<string | null>(null);
+
+type P = { list: string; label: string; disabled?: boolean; placeholder?: string; small?: boolean; className?: string;
+  /** A second list whose entries are offered too */
+  also?: string;
+  /** Entries that belong to this department or industry come first */
+  department?: string; industry?: string;
+  /** Country code and state: places inside them come first */
+  country?: string; state?: string };
+const COUNTRY_NAMES: Option[] = [...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.name, label: c.name, hint: c.code }));
+type Found = { total?: number; items: { value: string; fits?: boolean; aka?: string; data?: MasterEntry["data"] }[] };
+const placeHint = (d: MasterEntry["data"] | undefined, country?: string) => [d?.state, country ? null : countryByCode(d?.country ?? "")?.name].filter(Boolean).join(", ") || undefined;
+
+/** Choices, search and "Add new" of one list, from Master Data or, on a shared form, from the form's own address. */
+function useList({ list, also, department, industry, country, state }: P) {
+  const open = useContext(OpenFormLists); const m = useMaster(!open); const countries = list === "countries"; const big = BIG_LISTS.includes(list); const place = PLACE_LISTS.includes(list);
+  const [q, setQ] = useState<string | null>(null); const [asked, setAsked] = useState<string | null>(null);
+  useEffect(() => { const t = setTimeout(() => setAsked(q), q ? 200 : 0); return () => clearTimeout(t); }, [q]);
+  const find = `?${new URLSearchParams({ ...(asked?.trim() ? { q: asked.trim() } : {}), ...(department ? { department } : {}), ...(place && country ? { country } : {}), ...(place && state && list === "cities" ? { state } : {}) })}`;
+  const far = useApi<Found>(!big || asked === null ? null : open ? `${open}/${list}${find}` : `/master/${list}/items${find}`);
+  const one = useApi<Found>(open && !big && !countries ? `${open}/${list}` : null); const two = useApi<Found>(open && also ? `${open}/${also}` : null);
+  const own = m.data; const { data: farData } = far; const { data: oneData } = one; const { data: twoData } = two;
+  const options = useMemo<Option[]>(() => {
+    if (countries) return COUNTRY_NAMES;
+    if (place) return (farData?.items ?? []).map((x, i) => ({ value: `${i}`, label: x.value, hint: placeHint(x.data, country), group: state && farData?.items.some((y) => y.fits) ? (x.fits ? "In this state" : "Everything else") : undefined }));
+    if (big) return (farData?.items ?? []).map((x) => ({ value: x.value, label: x.value, hint: x.aka ?? x.data?.aka, group: department && farData?.items.some((y) => y.fits) ? (x.fits ? "For this department" : "Everything else") : undefined }));
+    const of = (k: string) => own?.lists.find((l) => l.key === k)?.items.filter((x) => x.active) ?? [];
+    if (list === "timeZones") {
+      const zones = open ? oneData?.items ?? [] : of(list); const here = (x: { data?: MasterEntry["data"] }) => !!country && !!x.data?.countries?.includes(country); const some = zones.some(here);
+      return (some ? [...zones.filter(here), ...zones.filter((x) => !here(x))] : zones).map((x) => ({ value: x.value, label: x.value, hint: x.data?.utc, group: some ? (here(x) ? "In this country" : "Everything else") : undefined }));
+    }
+    if (open) return [...new Set([...(oneData?.items ?? []), ...(twoData?.items ?? [])].map((x) => x.value))].map((v) => ({ value: v, label: v }));
+    const fits = (x: MasterEntry) => !!industry && !!x.data.industries?.includes(industry); const rows = of(list); const some = rows.some(fits);
+    const main = (some ? [...rows.filter(fits), ...rows.filter((x) => !fits(x))] : rows).map((x) => ({ value: x.value, label: x.value, group: some ? (fits(x) ? "For this industry" : "Everything else") : undefined }));
+    return also ? [...main, ...of(also).filter((x) => !main.some((y) => y.value === x.value)).map((x) => ({ value: x.value, label: x.value }))] : main;
+  }, [countries, big, farData, own, open, oneData, twoData, list, also, department, industry, place, country, state]);
+  const { Icon, tone } = masterLook(list); const local = !!open || countries;
+  return {
+    found: farData?.items, options, look: { icon: <Icon className="size-4" />, tone, title: masterList(list)?.label ?? "Countries" }, addText: local ? "Use your own" : "Add new",
+    remote: big ? { search: setQ, busy: far.isLoading || q !== asked, total: farData?.total ?? options.length } : undefined,
+    onAdd: async (t: string) => (local ? t : m.add(list, t, list === "designations" && department ? { data: { departments: [department] } } : place ? { data: { ...(country ? { country } : {}), ...(list === "cities" && state ? { state } : {}) } } : {})),
+  };
 }
+/** A dropdown over one Master Data list, with "Add new" at the bottom. */
+export function MasterOne({ value, onChange, ...p }: P & { value: string; onChange: (v: string) => void }) {
+  const { found: _f, ...l } = useList(p); const { list: _l, also: _a, department: _d, industry: _i, country: _c, state: _s, ...rest } = p;
+  return <Picker {...rest} {...l} value={value ? [value] : []} onChange={(v) => onChange(v[0] ?? "")} />;
+}
+export type PlaceFields = { country?: string; state?: string; city?: string; timeZone?: string };
+/** State or city. Choosing one also fills in what belongs to it: the state and country of a city, and the time zone. */
+export function PlaceOne({ list, value, onChange, ...p }: Omit<P, "list"> & { list: "states" | "cities"; value: string; onChange: (v: PlaceFields) => void }) {
+  const { found, ...l } = useList({ list, ...p }); const { country, state: _s, also: _a, department: _d, industry: _i, ...rest } = p; const key = list === "states" ? "state" : "city"; const open = useContext(OpenFormLists);
+  const pick = (v: string) => {
+    if (!v) { onChange({ [key]: "" }); return; }
+    const x = /^\d+$/.test(v) ? found?.[Number(v)] : undefined; const d = x?.data;
+    onChange({ [key]: x?.value ?? v, ...(d?.country && !country ? { country: d.country } : {}), ...(list === "cities" && d?.state ? { state: d.state } : {}), ...(list === "states" && (x?.value ?? v) !== value ? { city: "" } : {}), ...(d?.timeZone ? { timeZone: d.timeZone } : {}) });
+  };
+  // Without a country a new place could not be found again, so the country is asked for first.
+  return <Picker {...rest} {...l} onAdd={open || country ? l.onAdd : undefined} value={value ? [value] : []} onChange={(v) => pick(v[0] ?? "")} />;
+}
+/** Another country: its states, cities and time zones are different ones. */
+export const newCountry = (country: string): PlaceFields => ({ country, state: "", city: "", timeZone: "" });
 /** Several entries, kept as one comma-separated text. */
-export function MasterMany({ list, value, onChange, ...p }: P & { value: string; onChange: (v: string) => void }) {
-  const m = useMaster();
-  return <Picker {...p} multiple options={opts(m.values(list))} value={value.split(/\s*,\s*/).filter(Boolean)} onChange={(v) => onChange(v.join(", "))} onAdd={(t) => m.add(list, t.replace(/,/g, " "))} />;
+export function MasterMany({ value, onChange, ...p }: P & { value: string; onChange: (v: string) => void }) {
+  const { found: _f, ...l } = useList(p); const { list: _l, also: _a, department: _d, industry: _i, country: _c, state: _s, ...rest } = p;
+  return <Picker {...rest} {...l} multiple value={value.split(/\s*,\s*/).filter(Boolean)} onChange={(v) => onChange(v.join(", "))} onAdd={(t) => l.onAdd(t.replace(/,/g, " ").replace(/\s+/g, " ").trim())} />;
 }
