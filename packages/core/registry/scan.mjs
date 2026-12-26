@@ -205,7 +205,7 @@ const load = (file) => {
   vm.runInNewContext(js, { module: m, exports: m.exports, require: req, process: { env: {} }, console }); return m.exports;
 };
 const MENU = load(join(WEB, "components/shells/menu.tsx")).MENU;
-const texts = {}; for (const f of ["i18n-menu.ts", "i18n-work.ts", "i18n-extra.ts", "i18n-side.ts", "i18n.tsx"]) { try { for (const v of Object.values(load(join(WEB, "lib", f)))) if (v && typeof v === "object" && v.en) for (const [k, t] of Object.entries(v.en)) if (typeof t === "string") texts[k] ??= t; } catch { /* only files that hold data count */ } }
+const texts = {}; for (const f of ["i18n-menu.ts", "i18n-work.ts", "i18n-feedback.ts", "i18n-extra.ts", "i18n-side.ts", "i18n.tsx"]) { try { for (const v of Object.values(load(join(WEB, "lib", f)))) if (v && typeof v === "object" && v.en) for (const [k, t] of Object.entries(v.en)) if (typeof t === "string") texts[k] ??= t; } catch { /* only files that hold data count */ } }
 const say = (k) => texts[k] ?? words(String(k).replace(/^menu\.([a-z]{2}(?=[A-Z]))?/, ""));
 const list = (v) => (v === undefined ? [] : Array.isArray(v) ? [...v] : [v]);
 const menu = []; const pages = new Map();

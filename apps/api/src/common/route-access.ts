@@ -162,6 +162,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /productivity/appraisals/:id/cancel": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/reviewer": "emp_appraisals.manage", "POST /productivity/appraisals/:id/notes": "emp_appraisals.manage", "POST /productivity/people/:id/notes": "emp_appraisals.manage", "POST /productivity/appraisals/:id/confidential": "emp_confidential.create", "POST /productivity/delays/:id/decide": "emp_perf.manage",
   // Fields the Console Admin added. The handler checks the record itself
   "GET /extra-fields/:kind/:id": "own",
+  // ---------------------------------------------------------------- Feedback Centre: people reach their own submissions only, the handlers check it
+  "POST /feedback": "feedback.create", "POST /feedback/files": "feedback.view", "POST /feedback/:id/withdraw": "feedback.delete",
+  "POST /feedback-desk/items/:id/assign": "feedback_manage.manage", "POST /feedback-desk/items/:id/messages": "feedback_manage.create", "POST /feedback-desk/items/:id/files": "feedback_manage.create", "POST /feedback-desk/items/:id/restore": "feedback_manage.delete",
   "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
@@ -184,7 +187,7 @@ export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACT
  * is closed to everyone, Super Admins included. The first match counts; null: open although a wider line would close it.
  */
 const PART_OF: [RegExp, string | null][] = [
-  [/ \/calculator(\/|$)/, "quick_calc"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  [/ \/calculator(\/|$)/, "quick_calc"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
   // Bids convert with the stored rates, whoever may look after them
   [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],
 ];

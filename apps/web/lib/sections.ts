@@ -13,10 +13,10 @@ const S = {
 const APP: [RegExp, Section][] = [
   [/^\/(clients\/import|import)/, S.import], [/^\/(clients|onboarding)/, S.clients], [/^\/(vendors|procurement|vendor-rates|dashboards\/vendor)/, S.vendors], [/^\/(projects|dashboards\/pm)/, S.projects], [/^\/(schedule|tasks|activities|activity|dashboards\/tat)/, S.time],
   [/^\/(rfqs|bids|submissions|lost-bids|approvals|contracts|dashboards)/, S.bids], [/^\/rate-cards/, S.prices], [/^\/(analytics|reports)/, S.analytics], [/^\/(master-data|catalog|industries)/, S.lists], [/^\/(people|profile|teams|team-status|team|workload|invitations|chat)/, S.team],
-  [/^\/(access|account)/, S.security], [/^\/(studio|branding|templates|terms)/, S.studio], [/^\/(follow-ups|follow-up-tasks|email|settings\/inbox)/, S.mail], [/^\/integrations/, S.link], [/^\/notifications/, S.bell], [/^\/support/, S.help],
+  [/^\/(access|account)/, S.security], [/^\/(studio|branding|templates|terms)/, S.studio], [/^\/(follow-ups|follow-up-tasks|email|settings\/inbox)/, S.mail], [/^\/integrations/, S.link], [/^\/notifications/, S.bell], [/^\/(support|feedback)/, S.help],
 ];
 const CONSOLE: [RegExp, Section][] = [
-  [/^\/clients/, S.clients], [/^\/(plans|subscriptions)/, S.prices], [/^\/features/, S.link], [/^\/(registrations|users|profile|team-status)/, S.team], [/^\/email/, S.mail], [/^\/(permissions|sampguard|sign-in|account)/, S.security], [/^\/support/, S.help], [/^\/audit/, S.time], [/^\/(backups|storage)/, S.lists], [/^\/notifications/, S.bell],
+  [/^\/feedback/, S.help],  [/^\/clients/, S.clients], [/^\/(plans|subscriptions)/, S.prices], [/^\/features/, S.link], [/^\/(registrations|users|profile|team-status)/, S.team], [/^\/email/, S.mail], [/^\/(permissions|sampguard|sign-in|account)/, S.security], [/^\/support/, S.help], [/^\/audit/, S.time], [/^\/(backups|storage)/, S.lists], [/^\/notifications/, S.bell],
 ];
 
 /** Picture and colours of the section an address belongs to. */

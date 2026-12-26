@@ -313,6 +313,8 @@ export class Removal {
     for (const x of await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids }, scope: { startsWith: "profile_" } }, select: { id: true } })) this.file(x.id);
     this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
     await tx.controlRule.deleteMany({ where: { tenantId, scope: "USER", target: { in: ids } } });
+    // Feedback stays without the address of the person and without the link to the account.
+    this.left("feedback submissions", await tx.feedback.updateMany({ where: own, data: { userId: null, authorEmail: null } }));
     await tx.presence.deleteMany({ where: { userId: { in: ids } } });
     await tx.workDay.deleteMany({ where: own });
     await tx.absence.deleteMany({ where: own });

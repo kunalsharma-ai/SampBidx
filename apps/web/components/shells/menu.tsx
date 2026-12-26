@@ -1,16 +1,17 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessageSquareHeart, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MenuKey as MainKey } from "@/lib/i18n-menu";
 import type { ProductivityMenuKey } from "@/lib/i18n-productivity";
 import type { WorkMenuKey } from "@/lib/i18n-work";
+import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey;
 
 /**
  * The menu of the application: six sections, Templates & Design Studio as the seventh and the
@@ -79,6 +80,11 @@ export const MENU: SectionDef[] = [
     ] },
     one("menu.myProfile", CircleUserRound, "/profile"),
     one("menu.notifications", Bell, "/notifications", "notifications"),
+    { key: "menu.feedback", icon: MessageSquareHeart, pages: [
+      { path: "/feedback", label: "menu.feedback", feature: "feedback" },
+      { path: "/feedback/mine", label: "menu.fbMine", feature: "feedback", also: ["/feedback/*"] },
+      { path: "/feedback/desk", label: "menu.fbDesk", feature: "feedback_manage", deep: true, needs: ["feedback"] },
+    ] },
     { key: "menu.messages", icon: MessagesSquare, pages: [
       { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
       { path: "/settings/inbox", label: "menu.inbox", feature: "mail_inbox", needs: ["smtp"], superOnly: true },
