@@ -91,6 +91,9 @@ import { TatService } from "./dashboards/tat.service";
 import { BidDeskController } from "./dashboards/bid-desk.controller";
 import { VendorDeskController } from "./dashboards/vendor-desk.controller";
 import { VendorDeskService } from "./dashboards/vendor-desk.service";
+import { BiController } from "./bi/bi.controller";
+import { BiFacts } from "./bi/bi.facts";
+import { BiService } from "./bi/bi.service";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
@@ -105,14 +108,14 @@ import { ProjectSyncService } from "./dashboards/project-sync.service";
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    TatService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

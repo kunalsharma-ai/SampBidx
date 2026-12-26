@@ -1,11 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { PERIODS, PRE_SUBMISSION_STAGES, resolvePeriod, TERMINAL_STAGES, OPEN_STAGES, type Period } from "@sampbidx/core";
+import { daySpan, localToday, type Span, PERIODS, PRE_SUBMISSION_STAGES, resolvePeriod, TERMINAL_STAGES, OPEN_STAGES, type Period } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 import { withTeamsBelow } from "../common/organisation";
+import { tatConfig } from "../dashboards/clock";
 
 const csv = z.string().max(2000).transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)).optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}/, "Use YYYY-MM-DD").optional();
@@ -76,12 +77,17 @@ export const METRICS: Record<string, RfqMetric | BidMetric | TaskMetric> = {
 export class OpsQuery {
   constructor(private prisma: PrismaService) {}
 
-  async range(u: AuthUser, f: Filters): Promise<Range> {
+  /** The chosen dates as moments, in days of the organisation's time zone, and the equally long time before them. */
+  async spans(u: AuthUser, f: Pick<Filters, "period" | "from" | "to">): Promise<{ span: Span; before: Span | null; tz: string }> {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, select: { settings: true } });
-    const fy = Number((t.settings as { financialYearStart?: number }).financialYearStart ?? 4) || 4;
+    const fy = Number((t.settings as { financialYearStart?: number }).financialYearStart ?? 4) || 4; const tz = (await tatConfig(this.prisma, u.tenantId as string)).timezone;
     // A custom end date includes that whole day.
-    const p = resolvePeriod(f.period, new Date(), fy, { from: f.from ?? null, to: f.to ?? null });
-    return { ...(p.from ? { gte: p.from } : {}), ...(p.to ? { lt: p.to } : {}) };
+    const p = resolvePeriod(f.period, localToday(new Date(), tz), fy, { from: f.from ?? null, to: f.to ?? null });
+    return { span: daySpan(p.from, p.to, tz), before: p.previous ? daySpan(p.previous.from, p.previous.to, tz) : null, tz };
+  }
+  async range(u: AuthUser, f: Filters): Promise<Range> {
+    const { span } = await this.spans(u, f);
+    return { ...(span.from ? { gte: span.from } : {}), ...(span.to ? { lt: span.to } : {}) };
   }
 
   /** People matching a department or a name, as ids. */

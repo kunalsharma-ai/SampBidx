@@ -7,6 +7,8 @@ import { CurrentUser, Public, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { workspaceScope } from "../common/scope";
+import { FINANCIAL } from "../bi/bi.facts";
+import { BiService } from "../bi/bi.service";
 import { ReportsService, type ReportParams } from "./reports.service";
 
 const calc = z.object({ key: z.string().regex(/^[a-zA-Z]\w{0,30}$/), label: z.string().max(60), formula: z.string().min(1).max(300) });
@@ -15,6 +17,7 @@ const params = z.object({
   status: z.array(z.string().max(40)).max(40).optional(), category: z.array(z.string().max(20)).max(10).optional(), clientIds: z.array(z.string().uuid()).max(200).optional(), clientGroup: z.string().max(80).optional(),
   ownerIds: z.array(z.string().uuid()).max(200).optional(), workspaceIds: z.array(z.string().uuid()).max(200).optional(), industry: z.string().max(80).optional(), country: z.string().max(3).optional(), search: z.string().max(100).optional(),
   sentBefore: z.string().max(4).optional(), minRevision: z.string().max(3).optional(), hasDiscount: z.string().max(1).optional(),
+  vendorIds: z.array(z.string().uuid()).max(200).optional(), bidRef: z.string().trim().max(60).optional(), methodology: z.string().max(200).optional(), projectState: z.array(z.string().max(30)).max(20).optional(), financial: z.enum(FINANCIAL).optional(), tat: z.string().max(60).optional(), bi: z.record(z.string().max(30), z.string().max(4000)).optional(),
   columns: z.array(z.string().max(40)).max(60).optional(), groupBy: z.string().max(40).nullish(), sort: z.array(z.object({ key: z.string().max(40), dir: z.enum(["asc", "desc"]) })).max(5).optional(),
   calculated: z.array(calc).max(10).optional(), source: z.string().max(30).optional(),
 }).partial();
@@ -29,7 +32,7 @@ const scheduleBody = z.object({
 
 @Controller("reports")
 export class ReportsController {
-  constructor(private prisma: PrismaService, private svc: ReportsService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private svc: ReportsService, private audit: AuditService, private bi: BiService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("reports", "view")
@@ -43,7 +46,8 @@ export class ReportsController {
     });
     const sources = (Object.keys(SOURCE_COLUMNS) as Source[]).filter((s) => this.svc.sourceAllowed(u, s)).map((s) => ({ key: s, columns: this.svc.visibleColumns(u, s) }));
     const saved = await this.prisma.savedReport.findMany({ where: { tenantId: this.tid(u), archivedAt: null, OR: [{ ownerId: u.id }, { shared: true }] }, orderBy: [{ favorite: "desc" }, { updatedAt: "desc" }] });
-    return { reports, sources, saved: saved.map((s) => ({ ...s, mine: s.ownerId === u.id })), periods: PERIODS.map((p) => ({ key: p, label: PERIOD_LABEL[p] })), basis: BASIS_LABEL, categories: CATEGORY_LABEL, access: a, canEdit: can(u, "reports", "edit"), canFull: can(u, "reports", "full") };
+    const pages = this.bi.allowed(u).filter((s) => s.key !== "reports");
+    return { reports, sources, pages, canExportPages: can(u, "dashboard_export"), saved: saved.map((s) => ({ ...s, mine: s.ownerId === u.id })), periods: PERIODS.map((p) => ({ key: p, label: PERIOD_LABEL[p] })), basis: BASIS_LABEL, categories: CATEGORY_LABEL, access: a, canEdit: can(u, "reports", "edit"), canFull: can(u, "reports", "full") };
   }
 
   @RequireFeature("reports", "view")
@@ -97,9 +101,13 @@ export class ReportsController {
   @Post("saved")
   async save(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(savedBody, body);
+    if (b.shared && !can(u, "reports", "full")) throw new ForbiddenException("Sharing reports needs full report access");
+    if (b.source === "analytics") {
+      const page = this.bi.check(u, (b.baseKey ?? "").replace(/^bi:/, "")); const s = await this.prisma.savedReport.create({ data: { tenantId: this.tid(u), ownerId: u.id, name: b.name, description: b.description, baseKey: `bi:${page.key}`, source: "analytics", config: { bi: b.config.bi ?? {} }, shared: b.shared } });
+      await this.audit.log(u, "report.saved", { entityType: "saved_report", entityId: s.id }); return s;
+    }
     if (!SOURCE_COLUMNS[b.source as Source]) throw new BadRequestException("Unknown data source");
     if (!this.svc.sourceAllowed(u, b.source as Source)) throw new ForbiddenException("You cannot build reports on this data");
-    if (b.shared && !can(u, "reports", "full")) throw new ForbiddenException("Sharing reports needs full report access");
     await this.svc.run(u, { key: "custom", name: b.name, source: b.source as Source, params: b.config as ReportParams }, { limit: 1 });
     const s = await this.prisma.savedReport.create({ data: { tenantId: this.tid(u), ownerId: u.id, name: b.name, description: b.description, baseKey: b.baseKey, source: b.source, config: b.config as object, shared: b.shared } });
     await this.audit.log(u, "report.saved", { entityType: "saved_report", entityId: s.id });
