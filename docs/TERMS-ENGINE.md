@@ -50,5 +50,5 @@ never attached to a vendor e-mail.
 ## Setup and rollback
 
 Migration `20261229090000_terms_engine`, with a rollback beside it. The first setup is published only for an
-organisation without clauses of its own; otherwise it arrives as drafts. New industries and services are added on the
-page, without a developer.
+organisation without clauses of its own; otherwise it arrives as drafts. Industries and services come from
+the catalogue of the organisation, see [CATALOGUE.md](CATALOGUE.md).

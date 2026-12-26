@@ -11,7 +11,7 @@ export function startFor(me: Pick<Me, "level" | "tenant" | "access">) {
 }
 export const loginFor = (level?: Level) => (level === "console" ? "/console/login" : "/login");
 
-type Portal = "console" | "app";
+export type Portal = "console" | "app";
 const OPEN = (p: Portal) => `sbx-signed-in-${p}`, BACK = (p: Portal) => `sbx-return-${p}`;
 /** Leaves for another page with a full page load. Everything the browser still remembers of the person before (or of being signed out) goes with it. */
 export const leaveFor = (href: string) => window.location.replace(href);

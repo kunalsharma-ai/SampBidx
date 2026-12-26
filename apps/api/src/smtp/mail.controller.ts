@@ -12,11 +12,12 @@ import { SmtpService } from "./smtp.service";
 import { MailPolicyService, type EffectiveMailPolicy, type MailActor } from "./policy";
 import { mailContext } from "./smtp.controller";
 import { FilesService } from "../files/files.service";
-import { artForScreen, brandOf, designKey, frameMail, signMail } from "./frame";
+import { artForScreen, brandOf, designKey, frameMail, PLAIN, signMail } from "./frame";
 import { MailDataService } from "../design/mail-data";
 import { bidWhere } from "../common/scope";
 import { ConversationsService } from "../followups/conversations";
 import { may, PlansService } from "../followups/plans.service";
+import { DocumentsService } from "../documents/documents.service";
 import { sanitizeMailHtml } from "./sanitize";
 import { TermsEngine } from "../terms/engine.service";
 
@@ -33,6 +34,10 @@ const messageSchema = z.object({
   vars: z.record(z.string(), z.string().max(2000)).default({}),
   replyTo: z.string().trim().toLowerCase().email("Enter a valid reply-to address").nullable().optional().or(z.literal("")),
   includeSignature: z.boolean().default(true),
+  /** Off: a plain letter without the logo and colours of the company */
+  branding: z.boolean().default(true),
+  /** Takes the PDF of the approved quotation of the bid along */
+  attachQuotation: z.boolean().default(false),
   scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
   bidId: z.string().uuid().nullable().optional(),
   idempotencyKey: z.string().min(8).max(100).nullable().optional(),
@@ -53,7 +58,7 @@ const stored = (m: EmailLog) => { const f = (m.followUp ?? null) as MessageInput
 /** The composer, mailbox (sent, drafts, scheduled, failed), templates, personal settings and analytics. */
 @Controller("mail")
 export class MailController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService, private data: MailDataService, private chains: ConversationsService, private plans: PlansService, private terms: TermsEngine) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService, private data: MailDataService, private chains: ConversationsService, private plans: PlansService, private terms: TermsEngine, private docs: DocumentsService) {}
 
   private tid = (u: AuthUser) => u.tenantId as string;
 
@@ -149,7 +154,7 @@ export class MailController {
       const c = await this.prisma.contact.findFirst({ where: { tenantId: this.tid(u), email: { equals: to[0], mode: "insensitive" } }, select: { name: true, company: { select: { type: true } } } }); const s = c ? null : await this.prisma.user.findFirst({ where: { tenantId: this.tid(u), email: to[0] }, select: { name: true } });
       out.recipient_email = to[0]; if (c?.name ?? s?.name) out.recipient_name = (c?.name ?? s?.name) as string; else delete out.recipient_name; out.recipient_type = c ? (c.company.type === "VENDOR" ? "vendor" : "client") : s ? "employee" : out.recipient_type ?? "client";
       // A vendor never learns who the client is or what the client pays.
-      if (out.recipient_type === "vendor") for (const k of ["client_name", "quotation_amount", "previous_amount", "payment_terms"]) delete out[k];
+      if (out.recipient_type === "vendor") for (const k of ["client_name", "recipient_company", "client_contact_name", "rfq_id", "quotation_amount", "previous_amount", "payment_terms", "valid_until"]) delete out[k];
     } else if (to.length > 1) { delete out.recipient_name; delete out.recipient_email; }
     return out;
   }
@@ -208,9 +213,11 @@ export class MailController {
       if (all.length > eff.limits.maxRecipients) throw new BadRequestException({ message: `A message can have at most ${eff.limits.maxRecipients} recipients`, fields: [{ path: "to", message: "Too many recipients" }] });
     }
     if (b.attachmentIds.length && !eff.features.attachments) throw new ForbiddenException("Your organisation has not allowed attachments");
+    // A quotation PDF of the bid is no upload of this person, but it may travel again.
+    const quotes = b.bidId && b.attachmentIds.length && can(u, "view_selling") ? (await this.prisma.quoteDocument.findMany({ where: { tenantId: this.tid(u), bidId: b.bidId, attachmentId: { in: b.attachmentIds } }, select: { attachmentId: true } })).map((d) => d.attachmentId) : [];
     // A terms PDF from an earlier copy of this mail is not taken over: the one that fits now is added below.
     const old = new Set((await this.prisma.termsDocument.findMany({ where: { tenantId: this.tid(u), attachmentId: { in: b.attachmentIds } }, select: { attachmentId: true } })).map((d) => d.attachmentId));
-    const ids = await this.files.ownIds(u, "email", b.attachmentIds.filter((x) => !old.has(x)));
+    const ids = [...(await this.files.ownIds(u, "email", b.attachmentIds.filter((x) => !quotes.includes(x) && !old.has(x)))), ...quotes];
     const files = ids.length ? await this.prisma.attachment.findMany({ where: { id: { in: ids } }, select: { name: true, size: true } }) : [];
     const platform = await this.policies.platform();
     const blocked = files.filter((f) => !attachmentAllowed(f.name, platform.blockedExtensions));
@@ -230,6 +237,7 @@ export class MailController {
       templateId = t.id && !t.id.startsWith("default:") ? t.id : null;
       templateKey = t.key ?? null;
     }
+    if (!b.branding) templateKey = PLAIN;
     if (mode !== "draft") {
       if (!subject) throw new BadRequestException({ message: "Add a subject", fields: [{ path: "subject", message: "Required" }] });
       const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
@@ -241,6 +249,7 @@ export class MailController {
       if (r.missing.length) throw new BadRequestException({ message: `Fill in these placeholders before sending: ${r.missing.map((k) => `{{${k}}}`).join(", ")}`, fields: r.missing.map((k) => ({ path: `vars.${k}`, message: "Needs a value" })), missing: r.missing });
       subject = r.subject; html = r.html;
     }
+    if (b.attachQuotation && b.bidId && mode !== "draft") { const pdf = await this.docs.approvedPdf(u, b.bidId); if (!ids.includes(pdf.id)) ids.push(pdf.id); }
     let signatureHtml: string | null = null;
     if (b.includeSignature) {
       const s = await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } });
@@ -431,7 +440,7 @@ export class MailController {
   @Post("preview")
   @HttpCode(200)
   async preview(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ bidId: z.string().uuid().nullable().optional(), to: addressList.optional(), subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional(), templateId: z.string().max(100).nullable().optional(), templateKey: z.string().max(60).nullable().optional() }), body);
+    const b = parse(z.object({ bidId: z.string().uuid().nullable().optional(), to: addressList.optional(), subject: z.string().max(300).default(""), html: z.string().max(500_000).default(""), vars: z.record(z.string(), z.string().max(2000)).default({}), includeSignature: z.boolean().default(true), source: z.enum(["ORG", "PERSONAL"]).nullable().optional(), configId: z.string().uuid().nullable().optional(), templateId: z.string().max(100).nullable().optional(), templateKey: z.string().max(60).nullable().optional(), branding: z.boolean().default(true) }), body);
     const samples = Object.fromEntries(MAIL_PLACEHOLDERS.map((p) => [p.key, p.sample]));
     if (/^INVITE_(PRIMARY|SUPER)/.test(b.templateKey ?? "")) samples.role_name = "Super Admin";
     if (b.templateKey === "INVITE_MEMBER") samples.role_name = "Member";
@@ -450,6 +459,7 @@ export class MailController {
     const style = brandOf(tenant);
     const look = key ? defaultMailTemplate(key)?.look : undefined;
     const signed = signature ? signMail(r.html, signature) : r.html;
+    if (!b.branding) return { subject: r.subject, html: artForScreen(frameMail({ kind: "COMPOSED", templateKey: PLAIN, subject: r.subject }, { html: signed, text: null }, style) ?? ""), unknown: r.unknown, missing: needed, known };
     if (isCompleteMail(signed)) return { subject: r.subject, html: artForScreen(signed), unknown: r.unknown, missing: needed, known };
     // Account e-mails fill the title with the person's details; messages people write themselves use the subject then.
     const vars = look && defaultMailTemplate(key as string)?.category === "ACCOUNT" ? { ...samples, company_name: style.brand, ...b.vars } : {};
@@ -515,7 +525,7 @@ export class MailController {
   }
 
   private templateSchema = z.object({
-    name: z.string().trim().min(2, "Name the template").max(120), category: z.enum(["ACCOUNT", "RFQ", "BIDDING", "INTERNAL", "GENERAL"]).default("GENERAL"),
+    name: z.string().trim().min(2, "Name the template").max(120), /** One of the usual groups, or the name of a group of its own */ category: z.string().trim().min(2, "Name the category").max(40).regex(/^[\p{L}\p{N} _&-]+$/u, "Use letters and numbers").refine((v) => v.toUpperCase() !== "FOLLOW_UP", "Follow-up templates are changed in the Follow-Up Center").default("GENERAL"),
     subject: z.string().trim().min(1, "Add a subject").max(300), html: z.string().min(1, "Write the template").max(200_000),
     key: z.string().max(60).nullable().optional(), sharedWith: z.array(z.enum(["admin", "member"])).default([]), active: z.boolean().default(true),
   });

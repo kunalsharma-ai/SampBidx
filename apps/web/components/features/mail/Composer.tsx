@@ -6,18 +6,19 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   AlertTriangle, Bold, CalendarClock, Eraser, Eye, FileText, Heading2, ImagePlus, Italic, Link2, List, ListOrdered, Paperclip, Quote, Save, Send, Strikethrough, Underline, Upload, X,
 } from "lucide-react";
-import { Button, Empty, Field, Input, Modal, Select, Toggle, errorText, useToast } from "@/components/ui";
+import { Button, Empty, Field, Input, Modal, Select, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { api, del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime, fromField, toField, dayOf, zoneHint } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ConnectionStatus, QuotaBar, newKey, splitList, type Message, type Overview } from "./common";
 import { APP } from "@/lib/routing";
-import { MailFrame } from "@/components/studio/shared";
-import { MAIL_PURPOSES, type MailPurpose } from "@sampbidx/core";
+import { DeviceSwitch, MailFrame, type Device } from "@/components/studio/shared";
+import { MAIL_PURPOSES, namesPrice, WRITE_HERE, type MailPurpose } from "@sampbidx/core";
 import { ChainChoice, type ChainKind, type ComposeInfo } from "./Chain";
 import { FollowUpPanel, NO_FOLLOW_UP, type FollowUpPick } from "./FollowUpPanel";
 import { One } from "@/components/features/ops/bits";
+import { CATS, catOf } from "./Templates";
 
 
 interface Template { designed?: boolean; id: string; key?: string | null; name: string; category: string; stage?: string | null; subject: string; html: string; active: boolean; builtIn: boolean }
@@ -139,7 +140,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const draftId = params.get("draft");
   const wanted = params.get("template");
   const { data: tpl } = useApi<TemplatesResp>("/mail/templates");
-  const [f, setF] = useState({ to: "", cc: "", bcc: "", subject: "", html: "", replyTo: ov.settings.replyTo ?? "", includeSignature: true, source: (ov.settings.source ?? "ORG") as "ORG" | "PERSONAL", configId: "", templateId: "", bidId: params.get("bid") ?? "", purpose: (params.get("purpose") && (params.get("purpose") as string) in MAIL_PURPOSES ? params.get("purpose") : "INITIAL_BID") as MailPurpose, chain: "continue" as ChainKind, conversationId: null as string | null });
+  const [f, setF] = useState({ to: "", cc: "", bcc: "", subject: "", html: "", replyTo: ov.settings.replyTo ?? "", includeSignature: true, branding: true, quotation: null as boolean | null, source: (ov.settings.source ?? "ORG") as "ORG" | "PERSONAL", configId: "", templateId: "", bidId: params.get("bid") ?? "", purpose: (params.get("purpose") && (params.get("purpose") as string) in MAIL_PURPOSES ? params.get("purpose") : "INITIAL_BID") as MailPurpose, chain: "continue" as ChainKind, conversationId: null as string | null });
   const [follow, setFollow] = useState<FollowUpPick>(NO_FOLLOW_UP);
   const { data: bids } = useApi<{ id: string; ref?: string | null; title: string; client?: { name: string } }[]>("/bids");
   const { data: info, mutate: reloadInfo } = useApi<ComposeInfo>(f.bidId ? `/bids/${f.bidId}/compose?purpose=${f.purpose}` : null);
@@ -154,7 +155,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const [preview, setPreview] = useState<{ subject: string; html: string; missing: string[]; unknown: string[] } | null>(null);
   const [confirm, setConfirm] = useState<"send" | "schedule" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [drag, setDrag] = useState(false);
+  const [device, setDevice] = useState<Device>("desktop"); const [drag, setDrag] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadedDraft, setLoadedDraft] = useState<string | null>(null);
   const key = useRef(newKey());
@@ -169,7 +170,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
     if (!draftId || loadedDraft === draftId) return;
     setLoadedDraft(draftId);
     api<Message>(`/mail/messages/${draftId}`).then((m) => {
-      setF((x) => ({ ...x, to: m.to.join(", "), cc: m.cc.join(", "), bcc: m.bcc.join(", "), subject: m.subject, html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), replyTo: m.replyTo ?? x.replyTo, source: (m.source as "ORG" | "PERSONAL") ?? x.source, configId: m.configId ?? "", bidId: m.bidId ?? "", purpose: m.purpose ?? x.purpose, chain: m.followUp?.chain ?? "continue", conversationId: m.conversationId ?? null }));
+      setF((x) => ({ ...x, to: m.to.join(", "), cc: m.cc.join(", "), bcc: m.bcc.join(", "), subject: m.subject, html: m.html ?? (m.text ? `<p>${m.text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p>` : ""), replyTo: m.replyTo ?? x.replyTo, branding: m.templateKey !== "PLAIN", templateId: m.templateId ?? x.templateId, source: (m.source as "ORG" | "PERSONAL") ?? x.source, configId: m.configId ?? "", bidId: m.bidId ?? "", purpose: m.purpose ?? x.purpose, chain: m.followUp?.chain ?? "continue", conversationId: m.conversationId ?? null }));
       setFollow({ ...NO_FOLLOW_UP, ...(m.followUp ? { on: m.followUp.on ?? null, at: m.followUp.at ?? null, template: m.followUp.template ?? null, assigneeId: m.followUp.assigneeId ?? null } : {}) });
       setShowCc(!!(m.cc.length || m.bcc.length));
       setFiles(m.attachments ?? []);
@@ -214,18 +215,21 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   // A template chosen in the design studio opens here ready to send.
   useEffect(() => { if (wanted && tpl) useTemplate(wanted); }, [wanted, !!tpl]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/rules-of-hooks
   /** A designed e-mail keeps its layout; people fill in its values and see the finished message. */
+  const chosen = tpl?.templates.find((t) => t.id === f.templateId);
+  // Every e-mail with a price takes the quotation along, unless the person switches it off.
+  const pricing = !!f.bidId && !!info?.quotation && (namesPrice(f.subject, f.html) || chosen?.category === "CLIENT" || ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "NEGOTIATION"].includes(f.purpose)); const attachQuotation = !!info?.quotation && !!f.bidId && (f.quotation ?? pricing);
   const byServer = !!f.bidId; // with a bid chosen the server fills its values and knows what is still missing
   const designed = !!tpl?.templates.find((t) => t.id === f.templateId)?.designed || /<!doctype|<html/i.test(f.html.slice(0, 200));
   useEffect(() => {
     if (!designed && !byServer) return;
-    const t = setTimeout(() => { post<{ html: string; missing: string[]; known: Record<string, string> }>("/mail/preview", { subject: f.subject, html: f.html, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())), includeSignature: f.includeSignature, templateId: f.templateId || null, bidId: f.bidId || null, to: splitList(f.to).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) }).then(setLive).catch(() => setLive(null)); }, 400);
+    const t = setTimeout(() => { post<{ html: string; missing: string[]; known: Record<string, string> }>("/mail/preview", { subject: f.subject, html: f.html, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())), includeSignature: f.includeSignature, branding: f.branding, templateId: f.templateId || null, bidId: f.bidId || null, to: splitList(f.to).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) }).then(setLive).catch(() => setLive(null)); }, 400);
     return () => clearTimeout(t);
-  }, [designed, byServer, f.subject, f.html, f.includeSignature, f.templateId, f.bidId, f.to, vars]);
+  }, [designed, byServer, f.subject, f.html, f.includeSignature, f.branding, f.templateId, f.bidId, f.to, vars]);
 
   const body = (action?: string) => ({
     to: splitList(f.to), cc: splitList(f.cc), bcc: splitList(f.bcc), subject, html: f.html, attachmentIds: files.map((x) => x.id),
     source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
-    replyTo: f.replyTo || null, includeSignature: f.includeSignature, idempotencyKey: key.current,
+    replyTo: f.replyTo || null, includeSignature: f.includeSignature, branding: f.branding, attachQuotation, idempotencyKey: key.current,
     ...(f.bidId ? { purpose: f.purpose, chain: f.chain, conversationId: f.chain === "continue" ? f.conversationId : null, followUp: follow } : {}),
     ...(action ? { action } : {}), ...(action === "schedule" && when ? { scheduledAt: fromField(when).toISOString() } : {}),
   });
@@ -264,7 +268,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
 
   const showPreview = async () => {
     setBusy("preview");
-    try { setPreview(await post("/mail/preview", { subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null })); }
+    try { setPreview(await post("/mail/preview", { subject, html: f.html, vars, includeSignature: f.includeSignature, branding: f.branding, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null })); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
@@ -273,7 +277,8 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   if (!p.features.compose) return <Empty icon={<Send className="size-6" />} title="Composing is switched off for you" text="A Super Admin has not allowed sending email from SampBidX. You can still see your history if it is shared with you." />;
 
   const ready = !!sending && sending.status === "CONNECTED" && sending.active;
-  const canSend = !!f.to.trim() && !!subject.trim() && !!f.html.replace(/<[^>]+>/g, "").trim() && !p.suspended;
+  const unwritten = f.html.includes(WRITE_HERE);
+  const canSend = !unwritten && !!f.to.trim() && !!subject.trim() && !!f.html.replace(/<[^>]+>/g, "").trim() && !p.suspended;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -295,6 +300,10 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
         )}
         {draftId && <div className="mb-3 text-xs font-semibold text-(--accent)">Editing a draft</div>}
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          {tpl && <Field label="Template" hint={chosen?.category === "FOLLOW_UP" || !chosen ? undefined : "Change the text below as you like. The template stays as it is."} className="sm:col-span-2"><Select aria-label="Template" value={f.templateId} onChange={(e) => useTemplate(e.target.value)}>
+            <option value="">No template: an empty e-mail</option>
+            {[...new Set([...Object.keys(CATS), ...tpl.templates.map((t) => t.category)])].map((k) => [k, tpl.templates.filter((t) => t.active && t.category === k && k !== "ACCOUNT")] as const).filter(([, l]) => l.length).map(([k, l]) => <optgroup key={k} label={catOf(k).label}>{l.map((t) => <option key={t.id} value={t.id}>{t.name}{t.designed ? " (design)" : ""}</option>)}</optgroup>)}
+          </Select></Field>}
           <Field label="About this bid" hint={f.bidId ? undefined : "Choose a bid to use its e-mail chain and follow-ups"}><One label="Bid" placeholder="No bid: a separate e-mail" options={(bids ?? []).map((b) => ({ value: b.id, label: [b.ref, b.title].filter(Boolean).join(" · "), hint: b.client?.name }))} value={f.bidId} onChange={(bidId) => { setF((x) => ({ ...x, bidId, conversationId: null })); setFollow(NO_FOLLOW_UP); }} /></Field>
           {f.bidId && <Field label="What is this e-mail?"><Select value={f.purpose} onChange={(e) => { setF((x) => ({ ...x, purpose: e.target.value as MailPurpose })); setFollow(NO_FOLLOW_UP); }}>{Object.entries(MAIL_PURPOSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
         </div>
@@ -318,6 +327,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
         ) : <div className="mt-4"><RichEditor html={f.html} onChange={(h) => setF((x) => ({ ...x, html: h }))} onImage={uploadImage} /></div>}
         {errors.html && <p className="mt-1 text-xs text-(--bad)">{errors.html}</p>}
 
+        {unwritten && <p className="mt-1 text-xs text-(--warn)">Write your message in place of the sample sentence.</p>}
         {asked.length > 0 && (
           <div className="mt-4 rounded-(--radius-sm) border border-dashed p-4">
             <div className="mb-2 text-sm font-bold">Placeholders</div>
@@ -339,6 +349,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           </label>
           <span className="text-xs muted">or drag files here · {fmtSize(totalSize)} of {limits.maxAttachmentMb} MB</span>
         </div>
+        {f.bidId && info?.quotation && <div className="mt-3 rounded-(--radius-sm) border p-3"><ToggleRow checked={attachQuotation} onChange={(v) => setF({ ...f, quotation: v })} label="Attach quotation PDF" /><p className="mt-1.5 text-xs muted">The approved quotation in your company design, with every price the client may see.</p></div>}
         {files.length > 0 && (
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {files.map((x) => (
@@ -386,20 +397,9 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
             </Field>
           )}
           <Field label="Reply-to" className="mt-3"><Input type="email" value={f.replyTo} onChange={(e) => setF({ ...f, replyTo: e.target.value })} placeholder="Optional" /></Field>
+          <div className="mt-3 flex items-center justify-between gap-3 text-sm"><span>Logo and company design</span><Toggle checked={f.branding} onChange={(v) => setF({ ...f, branding: v })} label="Logo and company design" /></div>
           <div className="mt-3 flex items-center justify-between gap-3 text-sm"><span>Add my signature</span><Toggle checked={f.includeSignature} onChange={(v) => setF({ ...f, includeSignature: v })} label="Add my signature" /></div>
         </div>
-        {tpl && (
-          <div className="card p-5">
-            <div className="mb-3 flex items-center gap-2 text-sm font-bold"><FileText className="size-4 text-(--accent)" />Templates</div>
-            <Select value={f.templateId} onChange={(e) => useTemplate(e.target.value)}>
-              <option value="">Start from a template…</option>
-              {Object.entries(tpl.templates.filter((t) => t.active && t.category !== "ACCOUNT").reduce<Record<string, Template[]>>((a, t) => { (a[t.category] ??= []).push(t); return a; }, {})).map(([cat, ts]) => (
-                <optgroup key={cat} label={cat[0] + cat.slice(1).toLowerCase().replace("_", " ")}>{ts.map((t) => <option key={t.id} value={t.id}>{t.name}{t.designed ? " (design)" : ""}</option>)}</optgroup>
-              ))}
-            </Select>
-            <p className="mt-2 text-xs muted">Placeholders such as {"{{rfq_title}}"} become fields to fill in.</p>
-          </div>
-        )}
         <div className="card space-y-3 p-5">
           <div className="text-sm font-bold">Your limits</div>
           {limits.perUserDaily > 0 && <QuotaBar label="Today (you)" used={ov.usage.mineToday} limit={limits.perUserDaily} />}
@@ -432,7 +432,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           {info && <><div className="flex gap-3"><dt className="w-20 shrink-0 muted">Bid</dt><dd className="flex-1" data-no-translate>{info.bid.ref} · {info.client.name}</dd></div>
             <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Chain</dt><dd className="flex-1 font-semibold">{f.chain === "continue" && conversation ? "Continues the existing conversation" : "Starts a new conversation"}</dd></div>
             <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Follow-up</dt><dd className="flex-1">{info.bid.closed || !(follow.on ?? (info.followUp.on || !!info.followUp.open)) ? "None" : follow.at || info.followUp.next ? <><b data-no-translate>{fmtDateTime(follow.at ?? info.followUp.next)}</b> · <span>{info.followUp.modeLabel}</span></> : "By the company policy"}</dd></div></>}
-          <div className="flex gap-3"><dt className="w-20 muted">Files</dt><dd className="flex-1">{files.length ? `${files.length} (${fmtSize(totalSize)})` : "None"}</dd></div>
+          <div className="flex gap-3"><dt className="w-20 muted">Files</dt><dd className="flex-1">{attachQuotation && <span>Quotation PDF{files.length ? ", " : ""}</span>}{files.length ? `${files.length} (${fmtSize(totalSize)})` : attachQuotation ? "" : "None"}</dd></div>
           {confirm === "schedule" && <div className="flex gap-3"><dt className="w-20 muted">When</dt><dd className="flex-1">{fmtDateTime(when)}</dd></div>}
           <div className="flex gap-3"><dt className="w-20 muted">From</dt><dd className="flex-1" data-no-translate>{sending ? sending.fromEmail : "—"}</dd></div>
         </dl>
@@ -444,7 +444,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <div>
             {(preview.missing.length > 0 || preview.unknown.length > 0) && <p className="mb-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-xs">Sample values are shown for: {[...preview.missing, ...preview.unknown].map((k) => `{{${k}}}`).join(", ")}. {preview.unknown.length ? "Unknown placeholders will stop the email from sending." : ""}</p>}
             <div className="mb-3 text-lg font-bold" data-no-translate>{preview.subject || "(no subject)"}</div>
-            <iframe title="Email preview" sandbox="allow-same-origin" className="h-[60vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={preview.html} />
+            <div className="mb-3"><DeviceSwitch value={device} onChange={setDevice} /></div><MailFrame html={preview.html} device={device} className="h-[60vh]" />
             {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((x) => <a key={x.id} href={fileUrl(x.id)} target="_blank" rel="noreferrer" className="rounded-full bg-(--surface-2) px-3 py-1 text-xs"><Paperclip className="me-1 inline size-3" />{x.name}</a>)}</div>}
           </div>
         )}

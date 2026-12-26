@@ -43,7 +43,7 @@ export function useDialog(open: boolean, onClose: () => void) {
     const me = Symbol(); const before = document.activeElement as HTMLElement | null; stack.push(me); if (stack.length === 1) undo = lockPage();
     const first = requestAnimationFrame(() => { if (box.current && !box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true }); });
     const keys = (e: KeyboardEvent) => {
-      if (stack.at(-1) !== me) return; if (e.key === "Escape") return close.current(); const d = box.current; if (e.key !== "Tab" || !d || !d.contains(document.activeElement)) return;
+      if (stack.at(-1) !== me || e.defaultPrevented) return; if (e.key === "Escape") return close.current(); const d = box.current; if (e.key !== "Tab" || !d || !d.contains(document.activeElement)) return;
       const all = [...d.querySelectorAll<HTMLElement>(FOCUS)].filter((x) => x.offsetParent !== null); if (!all.length) return e.preventDefault(); const now = document.activeElement;
       if (e.shiftKey && (now === all[0] || now === d)) { e.preventDefault(); all.at(-1)!.focus(); } else if (!e.shiftKey && now === all.at(-1)) { e.preventDefault(); all[0].focus(); }
     };

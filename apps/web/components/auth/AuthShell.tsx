@@ -98,7 +98,7 @@ export function AuthShell({ variant, children, title, lead, wide, slug }: { vari
         {event ? <div className="auth-fest" aria-hidden><div className="fest-pattern" /></div> : app ? <MarketBackdrop /> : <ConsoleBackdrop />}
         {look && <EffectsLayer effects={look.effects} fixed={false} />}
         <header className="px-head">
-          <span className="px-logo"><Logo dark={dark} height={36} /></span>
+          {app ? <a className="px-logo" href="/" aria-label="SampBidx homepage"><Logo dark={dark} height={36} /></a> : <span className="px-logo"><Logo dark={dark} height={36} /></span>}
           <div className="flex items-center gap-2">
             <div className="auth-chip px-1! py-0.5!"><PublicLanguagePicker className="bg-transparent px-1.5 py-1 text-xs font-semibold outline-none [&>option]:text-slate-900" /></div>
             <LookMenu portal={variant} value={v} onChange={setV} themed={themed} />

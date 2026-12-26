@@ -107,6 +107,7 @@ async function deleteOrganisation(tx: Prisma.TransactionClient, tenantId: string
     for (const t of free) { await run(t, orphans.get(t) ?? `"tenantId" = $1`); left.delete(t); }
   }
   // The organisation's own history goes with it. What the Console did, this deletion included, stays on record.
+  await run("CatalogueEntry", `"ownerTenantId" = $1`);
   await run("AuditLog", `"tenantId" = $1 AND action NOT LIKE 'platform.%'`);
   await tx.$executeRaw`UPDATE "Tenant" SET "primaryAdminId" = NULL WHERE id = ${tenantId}`;
   await run("User", `"tenantId" = $1`);

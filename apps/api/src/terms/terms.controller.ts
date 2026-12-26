@@ -12,7 +12,7 @@ import { OwnershipService } from "../ops/ownership.guard";
 import { TermsEngine, clauseWhen, type TermsPicks } from "./engine.service";
 import { TermsExceptions } from "./exceptions.service";
 import { KINDS, TermsLibraryService, type TermsDraft, type TermsKind } from "./library.service";
-import { termsAreas, termsSettings } from "./areas";
+import { termsAreas, termsProducts, termsSettings } from "./areas";
 import { ensureTerms } from "./seed";
 
 const pdf = (res: Response, data: Buffer, name: string) => { res.setHeader("Content-Type", "application/pdf"); res.setHeader("Content-Disposition", `inline; filename="${name.replace(/[^\w .-]/g, "_")}"`); res.setHeader("Cache-Control", "no-store"); res.end(data); };
@@ -55,7 +55,7 @@ export class TermsController {
     const lists = ["projectCategories", "methodologies", "industries", "currencies", "paymentTerms", "pricingMethods", "sampleTypes", "clauseSections"];
     const [items, areas, settings, companies] = await Promise.all([Promise.all(lists.map((l) => this.master.search(tenantId, l, { size: 100 }))), termsAreas(this.prisma, tenantId), termsSettings(this.prisma, tenantId), this.prisma.company.findMany({ where: { tenantId, archivedAt: null }, select: { id: true, name: true, type: true }, orderBy: { name: "asc" }, take: 5000 })]);
     const o = (value: string, label = value) => ({ value, label });
-    const choices: Record<string, { value: string; label: string }[]> = { ...Object.fromEntries(lists.map((l, i) => [l, items[i].rows.map((r) => o(r.value))])), areas: areas.filter((a) => a.active !== false).map((a) => o(a.key, a.name)), services: areas.flatMap((a) => a.services.filter((s) => s.active !== false).map((s) => o(s.key, `${s.name} (${a.name})`))), products: [], countries: COUNTRIES.map((c) => o(c.code, c.name)), clients: companies.filter((c) => c.type !== "VENDOR").map((c) => o(c.id, c.name)), vendors: companies.filter((c) => c.type !== "CLIENT").map((c) => o(c.id, c.name)) };
+    const choices: Record<string, { value: string; label: string }[]> = { ...Object.fromEntries(lists.map((l, i) => [l, items[i].rows.map((r) => o(r.value))])), areas: areas.filter((a) => a.active !== false).map((a) => o(a.key, a.name)), services: [...new Map(areas.flatMap((a) => a.services.map((s) => [s.key, o(s.key, `${s.name} (${a.name})`)] as const))).values()], products: (await termsProducts(this.prisma, tenantId)).map((p) => o(p.key, p.name)), countries: COUNTRIES.map((c) => o(c.code, c.name)), clients: companies.filter((c) => c.type !== "VENDOR").map((c) => o(c.id, c.name)), vendors: companies.filter((c) => c.type !== "CLIENT").map((c) => o(c.id, c.name)) };
     return { facts: TERMS_FACTS, choices, areas, settings, variables: { CLIENT: [...TERMS_VARIABLES, ...settings.variables], VENDOR: [...VENDOR_VARIABLES, ...settings.variables] }, purposes: TERMS_PURPOSES.map((k) => o(k, MAIL_PURPOSES[k])), notice: TERMS_NOT_SIGNED, ...this.rights(u) };
   }
   @RequireFeature("terms", "full") @Put("settings") settings(@CurrentUser() u: AuthUser, @Body() body: unknown) { return this.lib.saveSettings(u, body); }
@@ -118,7 +118,7 @@ export class TermsController {
     const hide = (t: string) => (sell || !s.values.quotation_amount ? t : t.split(s.values.quotation_amount).join("***"));
     return {
       status: bid.status, revisionNumber: bid.revision, frozen: s.frozen, automatic: !picks.termIds, clauses: s.clauses.map((c) => ({ ...c, body: hide(c.body) })), templates: s.templates, rules: s.rules, trace: s.trace, issues: s.issues, facts: { ...s.facts, ...(sell ? {} : { amount: [] }) }, advancePercent: s.advancePercent, revision: s.revision,
-      picks: { termIds: picks.termIds ?? null, termTemplates: picks.termTemplates ?? [], termsFacts: picks.termsFacts ?? {}, termValues: picks.termValues ?? {} }, others: lib.templates.filter((t) => !s.templates.some((x) => x.id === t.id)).map((t) => ({ id: t.id, ref: t.ref, name: t.name })), areas: areas.filter((a) => a.active !== false),
+      picks: { termIds: picks.termIds ?? null, termTemplates: picks.termTemplates ?? [], termsFacts: picks.termsFacts ?? {}, termValues: picks.termValues ?? {} }, others: lib.templates.filter((t) => !s.templates.some((x) => x.id === t.id)).map((t) => ({ id: t.id, ref: t.ref, name: t.name })), areas: areas.filter((a) => a.active !== false), chosen: !!bid.scope,
       exceptions, documents, notice: TERMS_NOT_SIGNED, attaches: s.settings.attachFor.includes(bid.revision > 1 ? "REVISED_QUOTATION" : "QUOTATION"), mayRemove: s.settings.mayRemove && mayDo(u, "terms", "manage"),
       editable: open && can(u, "bids", "edit") && (await this.own.mayWrite(u, { rfqId: bid.rfqId, ownerId: bid.ownerId })), canDecide: mayDo(u, "terms", "approve"),
     };

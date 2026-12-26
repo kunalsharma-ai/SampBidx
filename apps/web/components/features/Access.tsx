@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, KeyRound, Mail, MailWarning, PartyPopper, Rocket, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
+import { ArrowRight, Check, Copy, KeyRound, Mail, MailWarning, PartyPopper, Rocket, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
 import { REGISTRATION_FIELDS, type FieldRule } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
@@ -37,10 +37,9 @@ export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<str
 
 interface AuthSettings {
   usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; invitationDays: number; autoApprove: boolean; trialEnabled: boolean; trialDays: number; freePlanId: string | null; blockDisposable: boolean; rules: Record<string, FieldRule>; mailServer: boolean; consoleRestricted: boolean; consoleHost: string | null;
-  greeting: { enabled: boolean; durationSeconds: number; messages: Record<string, string> };
 }
 
-/** Console: sign-in methods, public sign-up, sign-up fields and the welcome greeting. */
+/** Console: sign-in methods, public sign-up, and sign-up fields. */
 export function SignInSettings() {
   const toast = useToast();
   const { data, mutate } = useApi<AuthSettings>("/console/auth-settings");
@@ -51,16 +50,15 @@ export function SignInSettings() {
   const cur = d ?? data;
   const save = async () => {
     setBusy(true);
-    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, autoApprove: cur.autoApprove, trialEnabled: cur.trialEnabled, ...(cur.trialEnabled ? { trialDays: cur.trialDays } : {}), blockDisposable: cur.blockDisposable, ...(cur.freePlanId ? { freePlanId: cur.freePlanId } : {}), invitationDays: cur.invitationDays, fieldRules: cur.rules, greeting: cur.greeting }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, autoApprove: cur.autoApprove, trialEnabled: cur.trialEnabled, ...(cur.trialEnabled ? { trialDays: cur.trialDays } : {}), blockDisposable: cur.blockDisposable, ...(cur.freePlanId ? { freePlanId: cur.freePlanId } : {}), invitationDays: cur.invitationDays, fieldRules: cur.rules }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
   };
   const row = (label: string, text: string, k: "usernameLogin" | "otpLogin" | "publicSignup" | "autoApprove" | "trialEnabled" | "blockDisposable") => (
     <div className="flex items-start gap-3 py-2"><Toggle checked={cur[k]} onChange={(v) => setD({ ...cur, [k]: v })} label={label} /><div><div className="text-sm font-bold">{label}</div><div className="text-xs muted">{text}</div></div></div>
   );
-  const levels: [string, string][] = [["console", "Console Admin"], ["super", "Super Admin"], ["admin", "Admin"], ["member", "Member"]];
   return (
     <div className="space-y-5">
-      <PageHeader title="Sign-in and sign-up" subtitle="How people sign in, who can create accounts, and the welcome they see." actions={<Button loading={busy} disabled={!d} onClick={save} icon={<Check className="size-4" />}>Save changes</Button>} />
+      <PageHeader title="Sign-in and sign-up" subtitle="How people sign in, and who can create accounts." actions={<Button loading={busy} disabled={!d} onClick={save} icon={<Check className="size-4" />}>Save changes</Button>} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="card p-4"><div className="text-xs muted">Sign-in address for clients</div><div className="font-mono text-sm font-bold">/login</div><div className="text-xs muted">Super Admins, Admins and Members</div></div>
         <div className="card p-4"><div className="text-xs muted">Console sign-in address</div><div className="font-mono text-sm font-bold">{cur.consoleHost ? `${cur.consoleHost}/console/login` : "/console/login"}</div><div className="text-xs muted">{cur.consoleHost ? "Only served on the Console host" : "Not linked anywhere. Set CONSOLE_HOST for a separate domain."}</div></div>
@@ -90,14 +88,7 @@ export function SignInSettings() {
             </>}
           </>}
         </div>
-        <div className="card space-y-3 p-5 lg:col-span-2">
-          <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><ToggleRow checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
-          <Field label="Shown for (seconds)" hint="1.5 to 10. People can always close it sooner."><Input type="number" min={1.5} max={10} step={0.5} value={cur.greeting.durationSeconds} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, durationSeconds: Number(e.target.value) } })} /></Field>
-          {levels.map(([k, label]) => (
-            <Field key={k} label={`${label} message`}><Textarea rows={2} maxLength={240} value={cur.greeting.messages[k] ?? ""} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, messages: { ...cur.greeting.messages, [k]: e.target.value } } })} /></Field>
-          ))}
-          <p className="text-xs muted">The headline is chosen from the person's local time (Good morning, Good afternoon, Good evening) with their first name.</p>
-        </div>
+        <Link href="/console/welcome" className="card flex items-center gap-3 p-5 transition hover:border-(--accent) lg:col-span-2"><PartyPopper className="size-5 text-(--accent)" /><span className="min-w-0 flex-1"><b className="block">Welcome experience</b><span className="text-sm muted">Greetings, messages, animation and preview have a page of their own.</span></span><ArrowRight className="size-5 muted rtl:rotate-180" /></Link>
       </div>
       <div className="card p-5">
         <div className="mb-1 font-bold">Sign-up fields</div>

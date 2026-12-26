@@ -197,8 +197,10 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
 
   // ---------------------------------------------------------------- What someone is doing
   /** Links and numbers only of bids this viewer may open. Everything else stays without a name. */
-  async refs(u: AuthUser, ids: string[]) {
+  async refs(u: AuthUser, ids: string[]): Promise<Map<string, { ref: string; title: string; link: string }>> {
     const list = [...new Set(ids)]; if (!list.length) return new Map<string, { ref: string; title: string; link: string }>();
+    // The database takes a limited number of values in one question.
+    if (list.length > 10_000) { const all = new Map<string, { ref: string; title: string; link: string }>(); for (let i = 0; i < list.length; i += 10_000) for (const [k, v] of await this.refs(u, list.slice(i, i + 10_000))) all.set(k, v); return all; }
     const [r, b] = await Promise.all([
       can(u, "rfqs") ? this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u, { AND: [{ id: { in: list } }] }), select: { id: true, ref: true, title: true, archivedAt: true, bids: { where: { archivedAt: null }, select: { id: true, ref: true }, take: 1, orderBy: { createdAt: "asc" } } } }) : [],
       can(u, "bids") ? this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { AND: [{ id: { in: list } }] }), select: { id: true, ref: true, title: true } }) : [],

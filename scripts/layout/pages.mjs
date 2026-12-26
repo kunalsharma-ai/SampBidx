@@ -27,7 +27,7 @@ export const start = async () => { browser ??= await chromium.launch(); }; expor
 export async function session(user, password, login, home) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", colorScheme: SCHEME });
   // The language belongs to the account. It is only changed in the answer this browser gets.
-  if (LANG_CODE) await context.route("**/api/auth/me", async (r) => { const a = await r.fetch(); if (!a.ok()) return r.fulfill({ response: a }); const me = await a.json(); me.preferences = { ...me.preferences, language: LANG_CODE }; await r.fulfill({ response: a, json: me }); });
+  if (LANG_CODE) await context.route("**/api/auth/me", async (r) => { const a = await r.fetch().catch(() => null); if (!a) return r.abort().catch(() => {}); if (!a.ok()) return r.fulfill({ response: a }); const me = await a.json(); me.preferences = { ...me.preferences, language: LANG_CODE }; await r.fulfill({ response: a, json: me }); });
   if (!user) return context;
   const page = await context.newPage();
   await page.goto(WEB + login); await page.locator('input[name="username"]').fill(user); await page.locator('input[name="password"]').fill(password); await page.locator("button[type=submit]").click();

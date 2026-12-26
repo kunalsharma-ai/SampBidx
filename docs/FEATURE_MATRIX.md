@@ -28,6 +28,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | RFQ inbox, paste and extract (sample, LOI, IR, countries, age, gender, methods, category, deadline, budget) with source snippets and confidence | Built | Rule-based, runs inside SampBidX. No external AI service is called |
 | RFQ duplicate detection, priority, deadline, status, assignment to workspaces and people | Built | |
 | Bids in four categories, created from RFQs with extracted values carried over | Built | |
+| Bids for every industry: industry, products, services and project questions from a catalogue the Console shares per client, rate cards per service | Built | See docs/CATALOGUE.md |
 | Multi-country specification: master spec, apply to all, empty fields, ticked countries or a region, per-country overrides, locks, undo last bulk apply | Built | |
 | Sample split across countries | Built | Equal split in the screen; weighted, minimum, maximum and fixed splits are in the API and engine |
 | Pricing: markup, margin, profit per unit, manual price; discounts, extra charges, taxes, minimum charge; live preview; warnings | Built | Costs and margins are removed by the server for people who may not see them |
@@ -103,7 +104,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Email and password, username and password, email code sign-in, Remember me, forgot password | Built | Codes need a mail server (`SYSTEM_SMTP_*` or the organisation's own) |
 | Full sign-up with configurable fields (required, optional, hidden) | Built | Console sets platform defaults; each Super Admin sets its invitation form |
 | Super Admin requests with Console approval; invitations for Admins and Executives | Built | |
-| Welcome greeting after every sign-in in all four workspaces | Built | Time of day, first name, date, time zone, workspace; configurable text and duration |
+| Animated welcome after signing in, in all four workspaces | Built | Logo, story of a bid by rights, personal greeting; Console page with draft, preview and publish; own choice. See WELCOME.md |
 | SampGuard OIDC single sign-on | Built, waiting | Tested against a local standards-compliant OIDC provider; needs SampGuard's issuer, client ID and secret to go live |
 | Sampledge enquiries and registrations through SampGuard; SampGuard Console section | Built, waiting | Signed events, duplicates ignored, records, logs, CSV export; needs SampGuard to start sending |
 | Integration documents | Done | `docs/integrations/SampGuard-SampBidX-OIDC-Integration-Specification.docx`, `docs/integrations/Sampledge-SampGuard-Website-Integration-Specification.docx` |
@@ -226,3 +227,15 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | Summary as PDF, Excel or CSV | Built | Holds only what the person may see |
 | Each part switched by Console, role and person | Built | |
 | Research and finance contact, contribution per person | Not in this part | Comes with the performance system |
+
+## Public website
+
+| Feature | State | Note |
+|---|---|---|
+| Homepage, features, solutions, workflow, product tour, plans, contact, legal texts | Built | Real screens with an invented company. English only. See [WEBSITE.md](WEBSITE.md) |
+| Help & Support from published answers, FAQs, Help Centre, knowledge base, search | Built | Says that it is automatic; no live agent |
+| Enquiries with files, number, notification and mail to the support address | Built | Mail needs the platform mail server and an address |
+| Everything on the website managed in the Console, with drafts, preview, order and archive | Built | Console > Public website |
+| Seven themes, light, dark and like the device | Built | |
+| Guided demos of real screens | Built | A video replaces a demo when its address is entered |
+| Recorded product videos | Not in this part | None exist yet |

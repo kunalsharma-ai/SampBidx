@@ -50,9 +50,11 @@ export class BidPricingService {
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: bidId }, include: { countries: { orderBy: { country: "asc" } } } });
     if (LOCKED_PRICING.includes(bid.status as BidStatus)) return { priced: 0 };
     const prev = bid.pricingInput as QuoteInput | null;
+    // Prices that come from the costing of the bid change there, where a person sees the difference first.
+    if (prev?.costing) return { priced: 0 };
     const old = prev?.lines ?? [];
     // One priced part for each target group of each country.
-    const parts = bid.countries.flatMap((c) => specParts(c.country, c.values as Record<string, unknown>, bid.category)).map((p) => ({ ...p, q: priceQuery(p) }));
+    const parts = bid.countries.flatMap((c) => specParts(c.country, c.values as Record<string, unknown>, bid.category)).map((p) => ({ ...p, q: { ...priceQuery(p), facts: { methodology: String(p.values.methodology ?? "") || null } } }));
     const keyOf = (l: LineInput) => (l.country ? priceKey(l.country, l.group) : undefined);
     const rows = parts.map((p) => p.q).filter((q) => q.segment || q.service);
     if (!rows.length && !old.length && !Object.values(prices).some(Boolean)) return { priced: 0 };

@@ -6,6 +6,7 @@ import { sendTable } from "../common/table";
 import {
   canMoveStage, countryByCode, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, type RfqStage,
 } from "@sampbidx/core";
+import { DEFAULT_CARD_ORDER, type CardCriterion } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
@@ -79,6 +80,7 @@ export class OpsController {
         taxes: z.array(z.object({ country: z.string().length(2).toUpperCase().refine((c) => !!countryByCode(c), "Choose a country"), label: z.string().trim().min(1, "Give the tax a name, such as GST or VAT").max(60), rate: percent })).max(500),
         pmf: fee.extend({ per: z.enum(["project", "country"]) }).nullable(), setupFee: fee.nullable(), advancePercent: percent.nullable(),
       }).optional(),
+      costing: z.object({ maxRateChange: percent.nullable(), approveChanges: z.boolean(), cardOrder: z.array(z.enum(DEFAULT_CARD_ORDER as [CardCriterion, ...CardCriterion[]])).max(12).transform((v) => [...new Set(v)]) }).optional(),
       sharing: z.array(z.object({ id: z.string().uuid(), shareRecords: z.boolean() })).max(500).optional(),
     }), body);
     for (const [k, v] of Object.entries(b.stages ?? {})) if (v?.enabled === false && !OPTIONAL_STAGES.includes(k as RfqStage)) throw new BadRequestException(`"${stageLabel(k)}" is always part of the lifecycle and cannot be switched off`);

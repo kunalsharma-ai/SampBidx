@@ -1,4 +1,5 @@
 "use client";
+import { flagWelcome } from "@/lib/welcome";
 import { ClipboardEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Check, Lock, X } from "lucide-react";
@@ -84,12 +85,6 @@ export function Alert({ tone = "bad", children }: { tone?: "bad" | "ok" | "info"
   return <motion.div role={tone === "bad" ? "alert" : "status"} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="rounded-(--radius-sm) border px-3 py-2 text-sm" style={{ borderColor: `color-mix(in srgb, ${c} 45%, transparent)`, background: `color-mix(in srgb, ${c} 10%, transparent)`, color: c }}>{children}</motion.div>;
 }
 
-export const GREET_FLAG = "sbx-greet";
-
-/**
- * After the first factor succeeds: mark that a welcome greeting is due, carry the appearance
- * chosen on the sign-in page over to the account if the person has not set one, and open the application.
- */
 /** What the browser says when the server accepted the details but the sign-in did not stay. */
 const NOT_KEPT = "Your details are correct, but this browser did not keep the sign-in. Allow cookies for this site, open it with https, and try again.";
 
@@ -103,7 +98,7 @@ export async function finishSignIn(stage: string, isConsole: boolean) {
   if (stage === "MFA") return leaveFor(`/verify${q}`);
   const me = await api<Me>("/auth/me", { timeout: 15_000 }).catch((e) => { throw e instanceof ApiError && e.status === 401 ? new ApiError(0, NOT_KEPT) : e; });
   if ((me.level === "console") !== isConsole) throw new ApiError(0, NOT_KEPT);
-  try { sessionStorage.setItem(GREET_FLAG, String(Date.now())); } catch { /* private window */ }
+  flagWelcome(me.welcome);
   markSignedIn(portal, true);
   // Colours chosen on the sign-in page become the person's own the first time, unless the organisation decides them.
   const a = readLook(portal), theme = AUTH_PALETTES.find((x) => x.key === a?.palette)?.theme;

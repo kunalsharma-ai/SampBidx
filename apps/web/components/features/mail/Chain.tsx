@@ -14,6 +14,7 @@ import { MessageStatus } from "./common";
 export type ChainKind = "continue" | "new";
 export interface ChainCard { id: string; subject: string; source: string; fromEmail: string | null; fromName: string | null; to: string[]; cc: string[]; sentAt: string | null; createdAt: string; bidId: string | null; rfqId: string | null; active: boolean }
 export interface ComposeInfo {
+  /** The approved quotation can be attached */ quotation: boolean;
   bid: { id: string; ref: string; title: string; status: string; closed: string | null }; client: { id: string; name: string }; rfq: { id: string; ref: string } | null; owner: { id: string; name: string } | null;
   conversation: (ChainCard & { replySubject: string }) | null; conversations: ChainCard[];
   recipients: { chain: { to: string[]; cc: string[] } | null; fresh: { to: string[]; cc: string[] } };
