@@ -434,7 +434,10 @@ export class MailController {
     const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
     // Other names of one value are filled first, so that a sample never stands where the real value is known.
     const known = withAliases({ ...(await this.known(u, b.bidId, b.to)), sender_name: me?.name ?? undefined }) as Record<string, string>;
-    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, organization_logo: null, ...withAliases({ ...known, ...b.vars }) });
+    const needed = renderMailTemplate(b.subject, b.html, { ...known, ...b.vars }).missing;
+    // With a bid the preview is the real e-mail: a sample stands only where a value is still needed, not where a text for "empty" exists.
+    const fill = b.bidId ? Object.fromEntries(Object.entries(samples).filter(([k]) => needed.includes(k))) : samples;
+    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...fill, organization_logo: null, ...withAliases({ ...known, ...b.vars }) });
     let signature: string | null = null;
     if (b.includeSignature) signature = (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.signatureHtml ?? (await this.smtp.resolve(this.tid(u), u.id, { source: b.source ?? null, configId: b.configId, kind: "COMPOSED" })).chain[0]?.signatureHtml ?? null;
     const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) }, select: { name: true, branding: true } });
@@ -442,13 +445,12 @@ export class MailController {
     if (!key && b.templateId) key = b.templateId.startsWith("default:") ? b.templateId.slice(8) : (await this.prisma.mailTemplate.findFirst({ where: { id: b.templateId, tenantId: this.tid(u) }, select: { key: true } }))?.key ?? null;
     const style = brandOf(tenant);
     const look = key ? defaultMailTemplate(key)?.look : undefined;
-    const needed = renderMailTemplate(b.subject, b.html, { ...known, ...b.vars }).missing;
     const signed = signature ? signMail(r.html, signature) : r.html;
     if (isCompleteMail(signed)) return { subject: r.subject, html: artForScreen(signed), unknown: r.unknown, missing: needed, known };
     // Account e-mails fill the title with the person's details; messages people write themselves use the subject then.
     const vars = look && defaultMailTemplate(key as string)?.category === "ACCOUNT" ? { ...samples, company_name: style.brand, ...b.vars } : {};
     const html = mailLayout(signed, { ...style, look, title: look ? mailTitle(look, vars, r.subject) : undefined, footer: Object.keys(vars).length ? undefined : `Sent by ${style.brand}.` });
-    return { subject: r.subject, html: artForScreen(html), unknown: r.unknown, missing: extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars) && !known[k]), known };
+    return { subject: r.subject, html: artForScreen(html), unknown: r.unknown, missing: b.bidId ? needed : extractPlaceholders(b.subject, b.html).filter((k) => !(k in b.vars) && !known[k]), known };
   }
 
   @RequireFeature("smtp", "view")

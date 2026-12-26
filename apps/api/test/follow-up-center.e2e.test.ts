@@ -211,7 +211,7 @@ describe("Working with follow-ups", () => {
     const far = new Date(Date.now() + 9 * 86400_000); await prisma.followUpTask.update({ where: { id: t.id }, data: { dueAt: far } }); expect((await ex.patch(`/follow-up-center/items/${t.id}`).send({ action: "send" })).status).toBe(200);
     const on = async (from: Date, to: Date) => (await ex.get(`/follow-up-center/items?from=${day(from)}&to=${day(to)}`)).body.items.some((i: { id: string }) => i.id === t.id); const ago = (n: number) => new Date(Date.now() + n * 86400_000);
     expect(await on(ago(-1), ago(1))).toBe(true); expect(await on(ago(8), ago(10))).toBe(false);
-    const p = (await ex.post("/mail/preview").send({ subject: "S", html: "<p>{{Project_Name}} {{Employee_Name}}</p>", bidId: x.id })).body; expect(p.html).toContain("Request only"); expect(p.html).not.toContain("UK brand tracker"); expect(p.missing).toEqual([]);
+    const p = (await ex.post("/mail/preview").send({ subject: "S", html: "<p>{{Project_Name}} {{Employee_Name}} {{Company_Contact_Details|no phone}}</p>", bidId: x.id })).body; expect(p.html).toContain("Request only"); expect(p.html).not.toContain("UK brand tracker"); expect(p.missing).toEqual([]); expect(p.html).toContain("no phone");
   });
   it("reminds the person once and reports a late one to the people above", async () => {
     const x = await bid("Late study"); await send(ex, x.id); const t = (await openTasks(x.id))[0]; const late = new Date(+t.dueAt + 3 * 86400_000); const count = (userId: string, type: string) => prisma.notification.count({ where: { userId, type } });
