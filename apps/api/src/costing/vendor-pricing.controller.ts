@@ -95,7 +95,9 @@ export class VendorPricingController {
   /** The vendor directory, searched and filtered inside the bid. */
   @Get("vendors")
   async vendors(@CurrentUser() u: AuthUser, @Param("id") id: string, @Query() q: Record<string, string>) {
-    await this.load(u, id); if (!can(u, "vendors")) throw new ForbiddenException("You cannot open the vendor directory"); return this.desk.list(this.buyer(u), { status: "ACTIVE", ...q, pageSize: String(Math.min(60, Number(q.pageSize) || 24)) });
+    await this.load(u, id); if (!can(u, "vendors")) throw new ForbiddenException("You cannot open the vendor directory"); const r = await this.desk.list(this.buyer(u), { status: "ACTIVE", ...q, pageSize: String(Math.min(60, Number(q.pageSize) || 24)) });
+    // How vendors perform belongs to the comparison, and so to the people who may compare.
+    return can(u, "vendor_compare") ? r : { ...r, items: r.items.map((x) => ({ ...x, stats: null, score: null, responseRate: null })) };
   }
   @Get("vendors/:vendorId")
   async vendor(@CurrentUser() u: AuthUser, @Param("id") id: string, @Param("vendorId") vendorId: string) {
@@ -142,10 +144,10 @@ export class VendorPricingController {
   // ---------------------------------------------------------------- E-mails, one for each vendor
   /** Templates and what this person may do in the composer. */
   @Get("mail")
-  async templates(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const bid = await this.load(u, id); const { actor, eff } = await mailContext(this.policies, u); const rows = await this.prisma.mailTemplate.findMany({ where: { tenantId: bid.tenantId, active: true, OR: [{ ownerUserId: u.id }, { scope: "ORG" }] } });
+  async templates(@CurrentUser() u: AuthUser, @Param("id") id: string, @Query("inviteId") inviteId?: string) {
+    const bid = await this.load(u, id); const mailId = inviteId ? (await this.invite(bid.tenantId, id, inviteId)).mailId : null; const draft = mailId ? await this.prisma.emailLog.findFirst({ where: { id: mailId, status: "DRAFT", sentById: u.id }, select: { id: true, subject: true, html: true, cc: true, bcc: true, attachmentIds: true, templateKey: true } }) : null; const { actor, eff } = await mailContext(this.policies, u); const rows = await this.prisma.mailTemplate.findMany({ where: { tenantId: bid.tenantId, active: true, OR: [{ ownerUserId: u.id }, { scope: "ORG" }] } });
     const mine = rows.filter((t) => t.ownerUserId === u.id || actor.level === "super" || t.sharedWith.includes(actor.level)); const ready = VENDOR_TEMPLATES.map((t) => { const own = rows.find((r) => r.key === t.key && r.scope === "ORG"); return { key: t.key, id: own?.id ?? `default:${t.key}`, name: t.name, description: t.description, subject: own?.subject ?? t.subject, html: own?.html ?? t.html }; });
-    return { templates: [...ready, ...mine.filter((t) => !t.key && t.category === "VENDOR").map((t) => ({ key: null, id: t.id, name: t.name, description: "Your own template", subject: t.subject, html: t.html }))], connected: await this.portal.smtpReady(bid.tenantId), allowed: eff.features.compose && !eff.suspended && mayDo(u, "vendor_pricing", "manage"), attachments: eff.features.attachments, maxMb: eff.limits.maxAttachmentMb, from: u.email };
+    return { templates: [...ready, ...mine.filter((t) => !t.key && t.category === "VENDOR").map((t) => ({ key: null, id: t.id, name: t.name, description: "Your own template", subject: t.subject, html: t.html }))], connected: await this.portal.smtpReady(bid.tenantId), allowed: eff.features.compose && !eff.suspended && mayDo(u, "vendor_pricing", "manage"), attachments: eff.features.attachments, maxMb: eff.limits.maxAttachmentMb, from: u.email, draft: draft ? { subject: draft.subject, html: draft.html, cc: draft.cc, bcc: draft.bcc, templateKey: draft.templateKey, files: await this.files.meta(draft.attachmentIds) } : null };
   }
 
   /** One finished message for one vendor. Everything is checked for this vendor alone. */

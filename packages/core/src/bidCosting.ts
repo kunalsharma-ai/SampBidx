@@ -96,7 +96,7 @@ export interface HandSource { type: "HAND"; note: string }
 export type RowSource = CardSource | VendorSource | HandSource;
 export interface CostRow {
   key: string; /** What the client may read: never a vendor's name */ label: string; country?: string; group?: string; component?: "quantitative" | "qualitative" | "other"; service?: string | null; unit?: string;
-  loi?: number | null; ir?: number | null; quantity: string; rate: string; source: RowSource;
+  methodology?: string | null; loi?: number | null; ir?: number | null; quantity: string; rate: string; source: RowSource;
 }
 /** A change by hand on what the card or quotation says. Kept with the original value, the reason and the person. */
 export interface Adjustment { key: string; field: "rate" | "quantity"; value: string; reason: string; original?: string | null; byId?: string; by?: string; at?: string; approval?: "NOT_NEEDED" | "NEEDED" }

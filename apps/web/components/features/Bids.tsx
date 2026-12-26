@@ -17,7 +17,7 @@ import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { FeasibilityPanel } from "./Feasibility";
 import { useMaster } from "./MasterPick";
 import { BidDrafts, Restored, useKept } from "./bids/Drafts";
-import { PricingPanel } from "./bids/Pricing";
+import { PriceStep } from "./bids/costing/PriceStep";
 import { NextStep, type Bar } from "./bids/Steps";
 import { TargetGroups, useGroups } from "./bids/TargetGroups";
 import { useCardPrices, type OwnPrices, type Spec } from "./bids/SpecTable";
@@ -40,8 +40,8 @@ import { CompanyMark, CompanyName } from "@/components/features/logos/Mark";
 
 type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 export type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
-export type Line = { id?: string; label: string; component?: string; country?: string; group?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean; ownPrice?: string; cardFeasibility?: string };
-export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[] };
+export type Line = { id?: string; label: string; component?: string; country?: string; group?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean; ownPrice?: string; cardFeasibility?: string; /** Comes from the costing of the bid: its price is changed there */ fromCosting?: boolean };
+export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[]; costing?: { number: number; method: "MANUAL" | "VENDOR" } | null };
 export type Result = QuoteResult & { hidden?: boolean; message?: string };
 export type ChargeDefaults = { country: string | null; countryName: string | null; taxes: { label: string; rate: string }[]; pmf: { amount: string; per: "project" | "country" } | null; setupFee: { label: string; amount: string; taxable?: boolean } | null; advance: { type: string; value: string } | null; missingRates: string[] };
 export type Bid = BidRow & { archivedAt: string | null;
@@ -169,7 +169,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {tab === "feasibility" && <FeasibilityPanel bidId={id} />}
       {tab === "portal" && <BidPortalPanel bidId={id} canEdit={canUse(me, "client_portal", "edit")} />}
       {tab === "changes" && <ChangeOrdersPanel bidId={id} bidStatus={bid.status} currency={bid.currency} />}
-      {tab === "pricing" && <PricingPanel bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={mutate} />}
+      {tab === "pricing" && <PriceStep bid={bid} editable={canEdit && !bid.pricingLocked} onSaved={() => void mutate()} />}
       {tab === "costing" && <CostingPanel bidId={id} currency={bid.currency} blocked={blocked} onSaved={() => void mutate()} />}
       {tab === "submission" && <SubmissionPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} />}
       {tab === "followups" && <FollowUpTasks base={base} bidId={id} rfqId={bid.rfqId ?? undefined} embedded />}

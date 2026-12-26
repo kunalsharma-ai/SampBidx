@@ -55,7 +55,7 @@ export class CostingService {
       const wish = plan.cards[p.key] ?? plan.cards["*"] ?? null; const wished = wish ? ranked.find((r) => r.card.id === wish) : undefined; const best = wish ? wished : ranked.find((r) => r.hit);
       const hand = plan.adjustments.find((a) => a.key === p.key && a.field === "rate");
       parts.push({ key: p.key, label, quantity: q.qty, card: best?.hit ? best.card.id : null, byHand: !best?.hit && !!hand, missing: [...new Set(ranked.flatMap((r) => [...r.missing, ...r.asks]))], cards: ranked.map((r) => ({ id: r.card.id, name: r.card.name, version: r.card.version, scope: r.card.scope, basis: r.card.basis, fits: r.fits, hasRate: !!r.hit, reasons: r.reasons })) });
-      const row = { key: p.key, label, country: p.country, ...(p.group ? { group: p.group } : {}), component: (bid.category === "other" ? "other" : q.component) as CostRow["component"], service: q.service, loi: q.loi, ir: q.ir, quantity: String(q.qty ?? 0) };
+      const row = { key: p.key, label, country: p.country, ...(p.group ? { group: p.group } : {}), component: (bid.category === "other" ? "other" : q.component) as CostRow["component"], service: q.service, methodology: q.facts.methodology, loi: q.loi, ir: q.ir, quantity: String(q.qty ?? 0) };
       if (!q.qty && !plan.adjustments.some((a) => a.key === p.key && a.field === "quantity")) problems.push({ key: p.key, label, code: "NO_QUANTITY", text: `${label}: the quantity is missing` });
       if (best?.hit) {
         const c = best.card; const one = c.currency === bid.currency ? "1" : fxConvert("1", c.currency, bid.currency, table); const rate = c.currency === bid.currency ? best.hit.rate : fxConvert(best.hit.rate, c.currency, bid.currency, table);

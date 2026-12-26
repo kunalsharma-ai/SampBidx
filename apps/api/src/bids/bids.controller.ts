@@ -519,7 +519,7 @@ export class BidsController {
     const bid = await this.load(u, id);
     const prev = new Map(((bid.pricingInput as QuoteInput | null)?.lines ?? []).map((l) => [l.id, l]));
     const lines = can(u, "view_costs") ? b.lines : b.lines.map((l) => ({ ...l, unitCost: l.id ? prev.get(l.id)?.unitCost ?? null : null }));
-    return this.present(u, calculateQuote({ currency: bid.currency, ...b, lines: withFeasibility(lines, bid.countries) }));
+    const costing = this.keepCosting(bid.pricingInput as QuoteInput | null, lines); return this.present(u, calculateQuote({ currency: bid.currency, ...b, lines: withFeasibility(costing.lines, bid.countries), ...costing.marks }));
   }
 
   /** Tax, fees and advance payment from the bidding rules that fit this bid, offered on the Pricing tab. */

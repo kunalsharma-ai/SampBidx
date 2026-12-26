@@ -23,7 +23,7 @@ import { lineTotal, VendorDeskService, type StatsFilter } from "./vendor-desk.se
 
 const csv = z.string().max(4000).transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)).optional();
 const LIST = z.object({
-  q: z.string().trim().max(200).optional(), country: csv, methodology: csv, industry: csv, audience: csv, priority: csv, status: z.enum(["ACTIVE", "INACTIVE"]).optional(), availability: csv, vendorId: csv, group: z.enum(["new", "priority", "active_bids", "waiting", "locked", "unranked"]).optional(), basedIn: csv, minQuality: z.coerce.number().int().min(0).max(100).optional(),
+  q: z.string().trim().max(200).optional(), country: csv, methodology: csv, industry: csv, audience: csv, services: csv, priority: csv, status: z.enum(["ACTIVE", "INACTIVE"]).optional(), availability: csv, vendorId: csv, group: z.enum(["new", "priority", "active_bids", "waiting", "locked", "unranked"]).optional(), basedIn: csv, minQuality: z.coerce.number().int().min(0).max(100).optional(),
   period: z.enum(PERIODS as unknown as [Period, ...Period[]]).default("all"), from: z.string().max(30).optional(), to: z.string().max(30).optional(),
   sort: z.enum(["name", "code", "priority", "score", "response", "speed", "sent", "quoted", "selected", "completed", "last", "created", "country"]).default("priority"), dir: z.enum(["asc", "desc"]).default("asc"), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });
@@ -59,6 +59,7 @@ export class VendorDeskController {
     if (codes?.length) and.push({ OR: [{ countriesCovered: { hasSome: codes } }, { countriesCovered: { isEmpty: true }, country: { in: codes } }] });
     if (f.basedIn?.length) and.push({ country: { in: f.basedIn.map((x) => x.toUpperCase()) } });
     if (f.methodology?.length) and.push({ methodologies: { hasSome: f.methodology } });
+    if (f.services?.length) and.push({ services: { hasSome: f.services } });
     if (f.industry?.length) and.push({ OR: [{ specializations: { hasSome: f.industry } }, { industry: { in: f.industry } }] });
     if (f.audience?.length) and.push({ audiences: { hasSome: f.audience } });
     if (f.priority?.length) and.push({ OR: [{ vendorPriority: { in: f.priority.map(Number).filter((n) => n >= 1 && n <= 4) } }, ...(f.priority.includes("0") ? [{ vendorPriority: null }] : [])] });
@@ -337,7 +338,7 @@ export class VendorDeskController {
   @Post()
   async create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.need(u, "vendors", "edit", "You cannot add vendors");
-    const { priority: p, status, contact, ...rest } = (body ?? {}) as Record<string, unknown>; const own = parse(z.object({ priority: priority.optional(), status: z.enum(["ACTIVE", "INACTIVE"]).optional(), contact: z.object({ name: z.string().trim().min(1, "Enter the contact person").max(120), email: z.string().trim().toLowerCase().email("Enter a valid e-mail address"), phone: z.string().trim().max(40).optional().nullable() }) }), { priority: p, status, contact });
+    const { priority: p, status, contact, ...rest } = (body ?? {}) as Record<string, unknown>; const own = parse(z.object({ priority: priority.optional(), status: z.enum(["ACTIVE", "INACTIVE"]).optional(), contact: z.object({ name: z.string().trim().min(1, "Enter the contact person").max(120), email: z.string().trim().toLowerCase().email("Enter a valid e-mail address"), phone: z.string().trim().max(40).optional().nullable(), designation: z.string().trim().max(120).optional().nullable() }) }), { priority: p, status, contact });
     const twin = await this.prisma.contact.findFirst({ where: { tenantId: this.tid(u), email: { equals: own.contact.email, mode: "insensitive" }, company: { type: VENDOR_TYPES, archivedAt: null } }, include: { company: { select: { id: true, code: true, name: true } } } });
     if (twin && !(rest as { confirmDuplicate?: boolean }).confirmDuplicate) throw new BadRequestException({ message: "A vendor with this e-mail address already exists", duplicates: [twin.company] });
     const c = await this.companies.create(u, { ...rest, type: "VENDOR", contacts: [{ ...own.contact, isPrimary: true }] });

@@ -14,7 +14,7 @@ import { DesignGallery } from "../quote/DesignGallery";
 import { LockBanner, useAct, useLock, useQuery } from "../ops/bits";
 import { RequestDetails, type RequestRow, type RequestSpace } from "../ops/RfqDetail";
 import { TermsChoice, type QuoteTerms } from "../ops/Commercial";
-import { PricingPanel } from "./Pricing";
+import { PriceStep } from "./costing/PriceStep";
 import { PdfView } from "./PdfView";
 import { STEPS, StepBar, Steps, openStep, stepIndex, type Bar, type StepKey } from "./Steps";
 import { CompanyName } from "@/components/features/logos/Mark";
@@ -53,7 +53,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 4.</p>}
       {at === "details" && (rfq ? r && w ? <RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && edit} reload={reload} bar={bar("countries")} /> : <Skeleton className="h-96" /> : <StepBar label="Next" onNext={() => go("countries")} />)}
       {at === "countries" && <CountriesPanel key={bid.countries.length} bid={bid} editable={edit} onChange={mutate} bar={bar("pricing", "details")} />}
-      {at === "pricing" && (sell ? <PricingPanel key={JSON.stringify(bid.countries.map((c) => c.values))} bid={bid} editable={edit} onSaved={() => void mutate()} bar={bar("pdf", "countries", !bid.pricingInput || ["draft", "under_analysis", "procurement_pending"].includes(bid.status))} /> : <NoPrices />)}
+      {at === "pricing" && (sell ? <PriceStep key={JSON.stringify(bid.countries.map((c) => c.values))} bid={bid} editable={edit} onSaved={() => void mutate()} bar={bar("pdf", "countries", !bid.pricingInput || ["draft", "under_analysis", "procurement_pending"].includes(bid.status))} /> : <NoPrices />)}
       {at === "pdf" && (sell ? <PdfStep bid={bid} edit={edit} theme={theme} setTheme={setTheme} reload={reload} go={go} /> : <NoPrices />)}
       {at === "email" && (bid.status === "approved" ? <EmailStep bid={bid} edit={edit} theme={theme} contact={(r?.contactEmail as string | null | undefined) || null} reload={reload} go={go} /> : <SentCard base={base} bid={bid} />)}
     </div>
