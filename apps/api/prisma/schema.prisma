@@ -89,6 +89,8 @@ model Tenant {
   settings            Json          @default("{}")
   /// The Super Admins' changes to what a role starts with: { admin: { feature: { level, visibility } }, member: {...} }
   roleAccess          Json          @default("{}")
+  /// How far the Console lets single features go for this organisation: { feature: { level, actions } }
+  featureLimits       Json          @default("{}")
   /// Owner of the organisation. Always an active Super Admin; the database refuses to demote, deactivate or remove this account.
   primaryAdminId      String?       @unique
   /// Last user number given out (see User.userNo)
@@ -102,16 +104,18 @@ model Tenant {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  users      User[]
-  workspaces Workspace[]
-  companies  Company[]
-  rfqs       Rfq[]
-  bids       Bid[]
-  bidDrafts  BidDraft[]
+  users              User[]
+  sampconnect        SampConnectState?
+  workspaces         Workspace[]
+  companies          Company[]
+  rfqs               Rfq[]
+  bids               Bid[]
+  bidDrafts          BidDraft[]
+  importRuns         ImportRun[]
   /// When the Master Data lists were first filled
-  masterSeededAt DateTime?
+  masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int @default(0)
+  masterListsVersion Int               @default(0)
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -216,6 +220,15 @@ model User {
   role                  OrgRole?
   /// This person's own changes on top of their role's access: { feature: { level, visibility } }
   access                Json       @default("{}")
+  /// The administrator this person's access comes from: they never have more than that person. Null: the organisation itself.
+  managedById           String?
+  /// The role template last applied: "builtin:<key>" or the id of an AccessTemplate
+  accessTemplate        String?
+  /// Set while an INACTIVE account is suspended, so it can be told from a deactivated one
+  suspendedAt           DateTime?
+  statusReason          String?
+  statusChangedAt       DateTime?
+  statusChangedById     String?
   /// Admins only. TEAMS: their own team, managedTeamIds and every team below. ORG: the whole organisation.
   manageScope           String     @default("TEAMS")
   managedTeamIds        String[]   @default([])
@@ -244,18 +257,25 @@ model User {
   responsibilities      String?
   /// Work points this person can carry at once (workload balancing). Null uses the organisation default.
   capacity              Int?
+  /// A Super Admin switched SampConnect (chat, calls, meetings) off for this person
+  sampconnectOff        Boolean    @default(false)
   createdById           String?
   lastLoginAt           DateTime?
+  /// Permanently deleted. The row stays without personal data so that past work still shows who did it.
+  deletedAt             DateTime?
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
   sessions   Session[]
   identities UserIdentity[]
   bidDrafts  BidDraft[]
+  personal   Profile?
+  presence   Presence?
 
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
   @@index([tenantId, role])
+  @@index([managedById])
 }
 
 model Session {
@@ -275,8 +295,120 @@ model Session {
   method     String    @default("PASSWORD")
   expiresAt  DateTime
   revokedAt  DateTime?
+  /// Last heartbeat of an open page of this session. Null once the page was closed or before one was open.
+  beatAt     DateTime?
+  /// Last time the person did something in this session (Team Status)
+  activeAt   DateTime?
 
   @@index([userId])
+}
+
+/// Availability of one person across all their sessions. Rules: packages/core/src/presence.ts
+model Presence {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId     String?
+  /// The status colleagues were last told
+  shown        String    @default("OFFLINE")
+  since        DateTime  @default(now())
+  /// Chosen by hand. Null: worked out from activity.
+  manual       String?
+  /// Status and message end at this moment
+  until        DateTime?
+  mood         String?
+  message      String?
+  /// Who may read mood and message: ORG, TEAM, PEOPLE or ME
+  audience     String    @default("ORG")
+  audienceIds  String[]  @default([])
+  lastActiveAt DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([shown])
+}
+
+/// The personal profile. Name, designation, department, phone and e-mail stay on User. Shape: packages/core/src/profile.ts
+model Profile {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data       Json     @default("{}")
+  /// Date of birth, gender, places and second number, encrypted
+  sealed     String?
+  photoId    String?
+  bannerId   String?
+  /// The person entered the phone number themselves: administrators see it only when it is shared and cannot change it
+  ownPhone   Boolean  @default(false)
+  completion Int      @default(0)
+  version    Int      @default(1)
+  updatedAt  DateTime @updatedAt
+}
+
+/// A reusable set of permissions an administrator saved (a custom role). The ready-made ones live in packages/core.
+model AccessTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String   @default("")
+  icon        String   @default("shield")
+  tone        String   @default("#6366f1")
+  /// The role it is made for
+  role        OrgRole
+  access      Json
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, name])
+}
+
+/// Somebody asks an administrator for more access.
+model AccessRequest {
+  id           String    @id @default(uuid())
+  tenantId     String
+  userId       String
+  feature      String
+  level        String
+  actions      String[]
+  reason       String    @default("")
+  /// Asked for until this day only
+  until        DateTime?
+  /// PENDING, APPROVED, DECLINED or CANCELLED
+  status       String    @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, status, createdAt])
+  @@index([userId, status])
+}
+
+/// Append-only history of who changed whose role, access or account. Kept when activity logs are archived.
+model AccessChange {
+  id       BigInt   @id @default(autoincrement())
+  tenantId String
+  /// Null when the change is about a role, a template or the whole organisation
+  userId   String?
+  subject  String
+  /// ACCESS, CASCADE, ROLE, REACH, MANAGER, STATUS, SESSIONS, PASSWORD, TEMPLATE, ROLE_ACCESS, LIMITS, REQUEST, EXPIRED, OWNER, CREATED
+  kind     String
+  /// ACCESS: { feature: { own, level, actions } }; otherwise the fields that changed
+  before   Json
+  after    Json
+  features String[]
+  reason   String?
+  /// APPLIED or REFUSED
+  result   String   @default("APPLIED")
+  byId     String?
+  byName   String
+  byRole   String
+  /// Changes made in one step
+  batchId  String?
+  at       DateTime @default(now())
+
+  @@index([tenantId, at])
+  @@index([userId, at])
 }
 
 model LoginEvent {
@@ -371,6 +503,10 @@ model Company {
   sensitiveEnc      String?
   externalSource    String?
   externalId        String?
+  /// Where this client was seen: SAMPFORCE, IMPORT, FORM, MANUAL, BID. The first one is where it came from.
+  sources           String[]    @default([])
+  /// What another application last sent: { sampforce: { values, archived, at } }. Tells its changes from those made here.
+  sourceData        Json        @default("{}")
   archivedAt        DateTime?
   createdById       String?
   createdAt         DateTime    @default(now())
@@ -381,9 +517,59 @@ model Company {
   bids      Bid[]
   documents ClientDocument[]
 
+  // Vendor Dashboard
+  /// ACTIVE or INACTIVE. Inactive vendors stay in every list and history but get no new requests.
+  vendorStatus       String   @default("ACTIVE")
+  /// 1 Strategic, 2 Preferred, 3 Regular, 4 Backup. Null: not set yet.
+  vendorPriority     Int?
+  /// Set by hand and protected from the automatic ranking
+  priorityLocked     Boolean  @default(false)
+  /// B2B, B2C, HCP
+  audiences          String[] @default([])
+  specializations    String[] @default([])
+  panelSize          Int?
+  sampleCapabilities String?
+  preferredChannel   String?
+  /// AVAILABLE, LIMITED, UNAVAILABLE
+  availability       String   @default("AVAILABLE")
+
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, name])
+  @@index([tenantId, type, vendorStatus, vendorPriority])
+}
+
+/// One file that was read in, of any kind. `report` lists the rows that were not simply added.
+model ImportRun {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// clients, vendors, bids or master-data (packages/core IMPORT_KINDS)
+  kind        String
+  /// The list, for Master Data
+  list        String?
+  fileName    String
+  /// SHA-256 of the file: the same file is not imported twice by accident
+  fileHash    String    @default("")
+  /// RUNNING, DONE or FAILED. A run is saved completely or not at all.
+  status      String    @default("DONE")
+  /// Rows written so far while it runs
+  progress    Int       @default(0)
+  rows        Int
+  added       Int       @default(0)
+  updated     Int       @default(0)
+  contacts    Int       @default(0)
+  skipped     Int       @default(0)
+  failed      Int       @default(0)
+  error       String?
+  report      Json      @default("{}")
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  finishedAt  DateTime?
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, kind, fileHash])
 }
 
 model Contact {
@@ -472,6 +658,24 @@ model Rfq {
   followUps    FollowUpTask[]
   bids         Bid[]
 
+  // Turnaround time. The clock starts once and is never reset; only an extension moves the deadline.
+  tatStartedAt  DateTime?
+  tatRuleId     String?
+  tatRuleName   String?
+  tatMinutes    Int?
+  /// elapsed or working
+  tatBasis      String?
+  /// First deadline; stays when the time is extended
+  tatOriginalAt DateTime?
+  tatDeadline   DateTime?
+  /// From this moment on the bid counts as close to its deadline (75% used)
+  tatWarnAt     DateTime?
+  /// Set by a person instead of by a rule
+  tatManual     Boolean   @default(false)
+  tatEndedAt    DateTime?
+  /// MET, MISSED or STOPPED (closed without a quotation). Null while the clock runs.
+  tatResult     String?
+
   @@unique([tenantId, ref])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, stage])
@@ -481,6 +685,7 @@ model Rfq {
   @@index([tenantId, textHash])
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
+  @@index([tenantId, tatResult, tatDeadline])
 }
 
 /// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
@@ -904,28 +1109,235 @@ model EmailPolicy {
 
 /// Account, notification and business e-mail templates with {{placeholders}}.
 model MailTemplate {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   tenantId    String
   /// Built-in template this replaces (FORGOT_PASSWORD, BID_ASSIGNMENT...), or null for a custom one
   key         String?
   /// ACCOUNT, RFQ, BIDDING, INTERNAL or GENERAL
-  category    String   @default("GENERAL")
+  category    String    @default("GENERAL")
   name        String
   subject     String
   html        String
   /// ORG (made by a Super Admin) or USER (a person's own)
-  scope       String   @default("ORG")
+  scope       String    @default("ORG")
   ownerUserId String?
   workspaceId String?
   /// Roles an ORG template is shared with: admin, member
-  sharedWith  String[] @default([])
-  active      Boolean  @default(true)
+  sharedWith  String[]  @default([])
+  active      Boolean   @default(true)
   createdById String
   updatedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  /// Design Studio: the blocks (EmailDoc) the html was made from. Null for templates written as text.
+  doc         Json?
+  design      String?
+  /// Business activity (EMAIL_ACTIVITIES)
+  activity    String?
+  /// Folder in the library: CLIENT, VENDOR, INTERNAL, SYSTEM, BUSINESS, BRANDING, CUSTOM
+  folder      String?
+  tags        String[]  @default([])
+  favoriteBy  String[]  @default([])
+  /// People below Super Admin who may change this organisation template
+  editorIds   String[]  @default([])
+  /// DRAFT, PREVIEW, TESTING, SCHEDULED, PUBLISHED or ARCHIVED. Only published templates are active.
+  status      String    @default("PUBLISHED")
+  /// Changes that are not published yet: { name, subject, doc, html }
+  draft       Json?
+  version     Int       @default(1)
+  publishAt   DateTime?
+  publishedAt DateTime?
+  testedAt    DateTime?
+  archivedAt  DateTime?
+
+  @@index([tenantId, key])
+  @@index([tenantId, activity])
+  @@index([status, publishAt])
+}
+
+/// Design Studio settings of an organisation (DesignSettings in apps/api/src/design/settings.ts).
+model DesignSettings {
+  tenantId    String   @id
+  data        Json     @default("{}")
+  version     Int      @default(1)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Themes made by the organisation or, with ownerId, by one person.
+model AppTheme {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String?
+  name        String
+  baseKey     String
+  spec        Json
+  /// DRAFT or PUBLISHED (people may choose it)
+  status      String    @default("DRAFT")
+  version     Int       @default(1)
+  usedAt      DateTime?
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, ownerId])
+}
+
+/// Festivals and occasions. A library event has a key and one row per organisation; own events have none.
+model DesignEvent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  key         String?
+  name        String
+  /// ORGANISATION, NATIONAL, REGIONAL or INTERNATIONAL
+  category    String
+  region      String   @default("WORLD")
+  enabled     Boolean  @default(false)
+  annual      Boolean  @default(true)
+  /// Dates entered by the organisation: { "2027": "2027-03-11" }
+  dates       Json     @default("{}")
+  before      Int      @default(0)
+  after       Int      @default(0)
+  startTime   String   @default("00:00")
+  endTime     String   @default("00:00")
+  priority    Int      @default(100)
+  effect      String   @default("")
+  animation   Boolean  @default(true)
+  look        Json
+  version     Int      @default(1)
+  createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@index([tenantId, key])
+  @@unique([tenantId, key])
+}
+
+/// Planned changes: a theme for a period, or the publication of a template.
+model DesignSchedule {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// THEME or EMAIL_DEFAULT (another default template for an activity)
+  kind        String
+  name        String
+  /// Theme key or template id
+  targetId    String
+  activity    String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  /// Comes back every year on the same days
+  yearly      Boolean   @default(false)
+  priority    Int       @default(100)
+  enabled     Boolean   @default(true)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Shared parts of e-mails and documents, and the standard signatures.
+model DesignComponent {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// HEADER, FOOTER, BUTTON, CTA, INFO_CARD, PRICING_TABLE, QUOTE_TABLE, SIGNATURE_BLOCK, BADGE, BANNER, DOC_HEADER or SIGNATURE
+  kind        String
+  name        String
+  data        Json
+  version     Int       @default(1)
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Letters, forms and other business documents (DocSpec).
+model DesignDocument {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String?
+  kind        String
+  name        String
+  spec        Json
+  /// DRAFT, PUBLISHED or ARCHIVED
+  status      String    @default("DRAFT")
+  version     Int       @default(1)
+  favoriteBy  String[]  @default([])
+  uses        Int       @default(0)
+  usedAt      DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Sends a template by itself when something happens. Nothing is sent unless a Super Admin switched the rule on.
+model MailAutomation {
+  id           String    @id @default(uuid())
+  tenantId     String
+  name         String
+  trigger      String
+  activity     String?
+  templateId   String
+  /// CLIENT, VENDORS, OWNER, MANAGERS, SUPER_ADMINS or ADDRESS
+  recipient    String
+  address      String?
+  /// [{ field, op, value }]
+  conditions   Json      @default("[]")
+  delayMinutes Int       @default(0)
+  /// One message per bid or vendor request
+  once         Boolean   @default(true)
+  active       Boolean   @default(false)
+  lastRunAt    DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId, trigger, active])
+}
+
+/// What an automatic e-mail rule did, with the reason when nothing was sent.
+model MailAutomationRun {
+  id           String   @id @default(uuid())
+  tenantId     String
+  automationId String
+  /// The record and recipient, so that a rule never writes twice about the same thing
+  subject      String
+  context      Json
+  /// WAITING, SENT, QUEUED, SKIPPED or FAILED
+  status       String
+  detail       String?
+  recipient    String?
+  emailLogId   String?
+  runAt        DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([status, runAt])
+  @@index([automationId, subject])
+}
+
+/// Every saved state of templates, themes, events, components, documents, settings and branding.
+model DesignVersion {
+  id       String   @id @default(uuid())
+  tenantId String
+  /// EMAIL, THEME, EVENT, COMPONENT, DOCUMENT, SETTINGS or BRANDING
+  entity   String
+  entityId String
+  version  Int
+  name     String
+  /// CREATED, SAVED, PUBLISHED, RESTORED, ARCHIVED...
+  action   String
+  note     String?
+  data     Json
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([tenantId, entity, entityId, version])
+  @@index([tenantId, at])
 }
 
 /// A person's own e-mail preferences.
@@ -947,9 +1359,9 @@ model IntegrationConnection {
   provider         String
   enabled          Boolean   @default(true)
   baseUrl          String?
-  /// API_KEY, BEARER or BASIC
+  /// API_KEY, BEARER, BASIC or OAUTH2 (client credentials)
   authType         String    @default("API_KEY")
-  /// Encrypted JSON { apiKey } / { token } / { username, password }
+  /// Encrypted JSON { apiKey } / { token } / { username, password } / { clientId, clientSecret, scope }
   credentialsEnc   String?
   /// Shared secret used to verify signed webhooks from the provider (encrypted)
   webhookSecretEnc String?
@@ -962,6 +1374,15 @@ model IntegrationConnection {
   lastError        String?
   lastTestedAt     DateTime?
   lastSyncAt       DateTime?
+  /// Set while a synchronisation runs, so two never run at once and the screen can say so
+  syncingSince     DateTime?
+  lastFailureAt    DateTime?
+  /// HTTP status of the last failure. 401 means the credentials no longer work.
+  lastFailureCode  Int?
+  /// Set when a person ended the connection. Records that came through it stay.
+  disconnectedAt   DateTime?
+  /// { rfqMap, rfqRules, clientMap, clientRules, eventsOff }: how this organisation reads what the application sends
+  mapping          Json      @default("{}")
   updatedById      String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -988,6 +1409,71 @@ model IntegrationLog {
   createdAt  DateTime  @default(now())
 
   @@index([tenantId, provider, createdAt])
+}
+
+/// A request from another application, before and after it becomes a bid. One row per request of the source, so nothing is created twice.
+model IncomingRfq {
+  id            String    @id @default(uuid())
+  tenantId      String
+  /// SAMPFORCE, or API:<key id>
+  source        String
+  externalId    String
+  /// The number people know there
+  externalRef   String?
+  title         String
+  clientName    String?
+  dueAt         DateTime?
+  /// The request as it was last received
+  payload       Json
+  /// WAITING (somebody decides), TRANSFERRED, FAILED, SKIPPED
+  state         String    @default("WAITING")
+  error         String?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  rfqId         String?
+  /// Bid fields as last received: what a person changed since is recognised by it
+  taken         Json      @default("{}")
+  /// [{ name, url, state: SAVED | WAITING | FAILED, attachmentId, error }]
+  files         Json      @default("[]")
+  filesAttempts Int       @default(0)
+  filesNextAt   DateTime?
+  /// The status there, for reference only
+  sourceStatus  String?
+  /// Last bid status told to the source
+  sentStatus    String?
+  sentAt        DateTime?
+  sendError     String?
+  sendAttempts  Int       @default(0)
+  sendNextAt    DateTime?
+  receivedAt    DateTime  @default(now())
+  transferredAt DateTime?
+  transferredBy String?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, source, externalId])
+  @@index([tenantId, state, receivedAt])
+  @@index([rfqId])
+}
+
+/// A key another application uses to send records here. Only its hash is stored.
+model IntegrationApiKey {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String
+  keyHash     String    @unique
+  /// First characters, to recognise the key
+  prefix      String
+  /// clients, vendors, rfqs
+  scopes      String[]
+  enabled     Boolean   @default(true)
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  callCount   Int       @default(0)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@index([tenantId])
 }
 
 /// Whether a SampBidX user has an account in a connected application (SAMPCONNECT). Filled by the user sync and by opening a chat.
@@ -1019,11 +1505,19 @@ model WebhookEvent {
 model ProjectTracking {
   id                 String    @id @default(uuid())
   tenantId           String
-  bidId              String
+  /// Null for projects that SAMPTREK started without a bid from here
+  bidId              String?
   externalId         String?
   name               String
-  /// PENDING_PUSH, PUSHED, PUSH_FAILED
+  /// PENDING_PUSH, PUSHING, PUSHED, PUSH_FAILED
   pushStatus         String    @default("PENDING_PUSH")
+  pushingSince       DateTime?
+  pushAttempts       Int       @default(0)
+  pushNextAt         DateTime?
+  pushError          String?
+  /// Who released the project for SampTrek. Null with releasedAt set: released by the organisation's automatic rule.
+  releasedById       String?
+  releasedAt         DateTime?
   /// What SampBidX sent (start date, expected completion, location, description, owner)
   sentData           Json      @default("{}")
   pushedAt           DateTime?
@@ -1047,8 +1541,24 @@ model ProjectTracking {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
+  /// One row per SAMPTREK project: the database refuses a second one
+  externalKey       String?
+  /// The project number people know, when it differs from externalId
+  externalRef       String?
+  externalUrl       String?
+  /// NEW, IN_PROGRESS, ON_HOLD, AWAITING_ACTION, COMPLETED, CLOSED or CANCELLED (packages/core projectState)
+  state             String    @default("NEW")
+  clientName        String?
+  bidRef            String?
+  projectManager    String?
+  externalCreatedAt DateTime?
+  externalUpdatedAt DateTime?
+  lastSyncAt        DateTime?
+
   @@unique([tenantId, bidId])
+  @@unique([tenantId, externalKey])
   @@index([tenantId, projectStatus])
+  @@index([tenantId, state, expectedCompletion])
 }
 
 /// Shareable intake form per tenant and kind (CLIENT or VENDOR)
@@ -1130,6 +1640,7 @@ model OnboardingSubmission {
   approvedAt           DateTime?
   addedAt              DateTime?
   history              Json      @default("[]")
+  archivedAt           DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -1166,8 +1677,14 @@ model OnboardingIntegration {
   autoMap         Boolean   @default(true)
   /// [{ path, label, count, lastSeenAt }]
   seenPaths       Json      @default("[]")
+  /// { profileField: { required, default, dates, phoneCountry, values } }
+  fieldRules      Json      @default("{}")
   /// { uploadField: category }
   docMap          Json      @default("{}")
+  /// Address part for forms that send straight from the visitor's browser. Null when that is off.
+  browserToken    String?   @unique
+  /// Websites the form may be sent from
+  browserOrigins  String[]  @default([])
   seenFileFields  String[]
   lastSuccessAt   DateTime?
   lastFailureAt   DateTime?
@@ -1276,26 +1793,30 @@ model OnboardingActivity {
 
 /// A sanitised request for quotation sent to vendors for one bid.
 model VendorRfq {
-  id            String         @id @default(uuid())
-  tenantId      String
-  ref           String
-  bidId         String
-  title         String
+  id               String         @id @default(uuid())
+  tenantId         String
+  ref              String
+  bidId            String
+  title            String
   /// Sanitised brief that vendors see. The client's original RFQ stays on the bid.
-  brief         String
+  brief            String
   /// Per-country requirements: [{country, sampleSize, loi, ir, audience, notes}]
-  requirements  Json           @default("[]")
-  attachmentIds String[]
-  deadline      DateTime
+  requirements     Json           @default("[]")
+  attachmentIds    String[]
+  deadline         DateTime
   /// Vendors see their price rank per country (reverse auction feedback). Prices of others are never shown.
-  rankFeedback  Boolean        @default(false)
-  status        String         @default("DRAFT")
-  createdById   String
-  sentAt        DateTime?
-  closedAt      DateTime?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  invites       VendorInvite[]
+  rankFeedback     Boolean        @default(false)
+  status           String         @default("DRAFT")
+  createdById      String
+  sentAt           DateTime?
+  closedAt         DateTime?
+  archivedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  invites          VendorInvite[]
+  /// What the vendor is asked to price, for example "CPI and set-up fee"
+  requestedCosting String?
+  methodology      String?
 
   @@unique([tenantId, ref])
   @@index([tenantId, bidId])
@@ -1324,28 +1845,43 @@ model VendorInvite {
   declineReason  String?
   createdAt      DateTime      @default(now())
   quotes         VendorQuote[]
+  /// Step set by hand (acknowledged, under review, clarification, negotiation, approved, rejected)
+  phase          String?
+  phaseAt        DateTime?
+  /// EMAIL, PHONE, WHATSAPP, PORTAL or OTHER
+  channel        String        @default("EMAIL")
+  /// The employee who looks after this request
+  assignedToId   String?
+  /// This vendor's own deadline. Null: the deadline of the request. It has nothing to do with the client's TAT.
+  dueAt          DateTime?
 
   @@unique([vendorRfqId, vendorId])
   @@index([tenantId, vendorId])
 }
 
 model VendorQuote {
-  id            String       @id @default(uuid())
-  tenantId      String
-  inviteId      String
-  invite        VendorInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
-  version       Int
-  currency      String
+  id                String       @id @default(uuid())
+  tenantId          String
+  inviteId          String
+  invite            VendorInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  version           Int
+  currency          String
   /// [{country, feasible, cpi, setupFee, note}]
-  lines         Json
-  timelineDays  Int?
-  paymentTerms  String?
-  validUntil    DateTime?
-  notes         String?
-  attachmentIds String[]
-  source        String       @default("PORTAL")
-  enteredById   String?
-  createdAt     DateTime     @default(now())
+  lines             Json
+  timelineDays      Int?
+  paymentTerms      String?
+  validUntil        DateTime?
+  notes             String?
+  attachmentIds     String[]
+  source            String       @default("PORTAL")
+  enteredById       String?
+  createdAt         DateTime     @default(now())
+  /// Whole project, when the vendor gives one figure instead of prices per country
+  totalCost         Decimal?     @db.Decimal(18, 2)
+  additionalCharges Decimal?     @db.Decimal(18, 2)
+  taxes             Decimal?     @db.Decimal(18, 2)
+  sampleAvailable   Int?
+  feasibilityNote   String?
 
   @@unique([inviteId, version])
 }
@@ -1392,6 +1928,7 @@ model PurchaseOrder {
   /// [{at, delivered, note, byVendor}]
   deliveries  Json            @default("[]")
   history     Json            @default("[]")
+  archivedAt  DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   invoices    VendorInvoice[]
@@ -2001,6 +2538,7 @@ model Contract {
   acceptedAt    DateTime?
   acceptedIp    String?
   lastAlertAt   DateTime?
+  archivedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -2269,23 +2807,23 @@ model AuthCode {
 /// One-time links sent by e-mail: to activate a new account, or to choose a new password after an administrator reset it.
 /// Only a hash of the link's secret is stored. A newer link of the same account retires the older ones.
 model ActivationLink {
-  id                String    @id @default(uuid())
-  tenantId          String?
-  userId            String
+  id               String    @id @default(uuid())
+  tenantId         String?
+  userId           String
   /// INVITE or RESET
-  purpose           String    @default("INVITE")
-  tokenHash         String    @unique
-  createdById       String?
-  createdAt         DateTime  @default(now())
-  expiresAt         DateTime
-  usedAt            DateTime?
-  revokedAt         DateTime?
-  revokedById       String?
+  purpose          String    @default("INVITE")
+  tokenHash        String    @unique
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  expiresAt        DateTime
+  usedAt           DateTime?
+  revokedAt        DateTime?
+  revokedById      String?
   /// How many times the invitation was sent again before this link
-  resends           Int       @default(0)
+  resends          Int       @default(0)
   /// The person was told that the link ran out
-  expiryNotifiedAt  DateTime?
-  emailLogId        String?
+  expiryNotifiedAt DateTime?
+  emailLogId       String?
 
   @@index([userId, createdAt])
   @@index([purpose, expiresAt])
@@ -2746,4 +3284,217 @@ model SubscriptionNotice {
   at       DateTime @default(now())
 
   @@unique([tenantId, endsAt, stage])
+}
+
+// ------------------------------------------------------------------ dashboards: turnaround time, vendor history, project sync
+
+/// Everything that ever happened to the clock of a bid. Append-only (database trigger).
+model TatEvent {
+  id           String    @id @default(uuid())
+  tenantId     String
+  rfqId        String
+  /// STARTED, RULE (another rule fitted once the bid was filled in), SET (by hand) or EXTENDED
+  kind         String
+  fromDeadline DateTime?
+  toDeadline   DateTime
+  minutes      Int
+  ruleName     String?
+  reason       String?
+  /// Who did it. Only people with the right to extend can, so this is also who approved it.
+  byId         String?
+  at           DateTime  @default(now())
+
+  @@index([rfqId, at])
+  @@index([tenantId, at])
+}
+
+/// One row per reminder and deadline, so nobody is told twice and a moved deadline starts afresh.
+model TatNotice {
+  id       String   @id @default(uuid())
+  tenantId String
+  /// BID (an Rfq) or VENDOR (a VendorInvite)
+  scope    String
+  targetId String
+  deadline DateTime
+  /// 50, 75, 90, 100, +1, +2 …
+  key      String
+  at       DateTime @default(now())
+
+  @@unique([scope, targetId, deadline, key])
+}
+
+/// What happened with a vendor beyond requests, quotations and orders, which have their own records. Append-only (database trigger).
+model VendorActivity {
+  id       String   @id @default(uuid())
+  tenantId String
+  vendorId String
+  /// REGISTERED, UPDATED, STATUS, PRIORITY, PHASE, FOLLOW_UP, REMARK, ISSUE, ISSUE_CLOSED
+  kind     String
+  text     String?
+  details  Json     @default("{}")
+  bidId    String?
+  inviteId String?
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([tenantId, vendorId, at])
+}
+
+/// One run of a project sync with SAMPTREK.
+model SyncRun {
+  id          String    @id @default(uuid())
+  tenantId    String
+  provider    String
+  /// INITIAL, SCHEDULED, MANUAL or RETRY
+  kind        String
+  /// RUNNING, SUCCESS, PARTIAL or FAILED
+  status      String    @default("RUNNING")
+  since       DateTime?
+  fetched     Int       @default(0)
+  created     Int       @default(0)
+  updated     Int       @default(0)
+  unchanged   Int       @default(0)
+  failed      Int       @default(0)
+  error       String?
+  startedById String?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([tenantId, provider, startedAt])
+}
+
+/// Who archived a record, when and why. One row while the record is in the archive.
+model RecordArchive {
+  id           String   @id @default(uuid())
+  tenantId     String
+  /// packages/core records.ts: client, vendor, bid, user...
+  kind         String
+  entityId     String
+  name         String
+  reason       String?
+  archivedById String?
+  archivedAt   DateTime @default(now())
+
+  @@unique([kind, entityId])
+  @@index([tenantId, kind])
+}
+
+/// What was deleted permanently. Append-only. Also tells the integrations not to bring a record back.
+model DeletedRecord {
+  id             String   @id @default(uuid())
+  tenantId       String
+  kind           String
+  entityId       String
+  name           String
+  ref            String?
+  externalSource String?
+  externalId     String?
+  reason         String
+  /// How many records of each sort went with it, and how many were kept
+  removed        Json     @default("{}")
+  kept           Json     @default("{}")
+  deletedById    String?
+  deletedByName  String?
+  deletedAt      DateTime @default(now())
+
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, externalSource, externalId])
+}
+
+/// The platform's one link to SampConnect, set by the Console Admin. The partner key makes organisations and accounts.
+model SampConnectConfig {
+  id            Int       @id @default(1)
+  url           String?
+  partnerKeyEnc String?
+  /// Off: no chat anywhere and no calls to SampConnect. Nothing is changed there.
+  enabled       Boolean   @default(true)
+  /// SampConnect's web address, the only one that may be shown inside our pages
+  webOrigin     String?
+  /// NOT_CONFIGURED, CONNECTED (last test passed), ERROR
+  status        String    @default("NOT_CONFIGURED")
+  /// What to put right although the key works, e.g. our address is missing in SampConnect
+  warning       String?
+  lastError     String?
+  lastTestedAt  DateTime?
+  updatedById   String?
+  updatedAt     DateTime  @updatedAt
+}
+
+/// One client's organisation in SampConnect
+model SampConnectState {
+  tenantId              String    @id
+  tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// The Console Admin's switch for this client
+  given                 Boolean   @default(true)
+  /// NONE, READY, FAILED, or MANUAL (the client connected its own SampConnect organisation by hand)
+  provisionStatus       String    @default("NONE")
+  connectTenantId       String?
+  provisionedAt         DateTime?
+  provisionError        String?
+  provisionAttempts     Int       @default(0)
+  /// When a failed one is tried again. Empty while FAILED: only by hand.
+  provisionNextAt       DateTime?
+  /// What was sent last, so that nothing is sent twice
+  provisionHash         String?
+  planHash              String?
+  peopleCheckedAt       DateTime?
+  /// One worker at a time makes or updates the organisation
+  busyUntil             DateTime?
+  lastError             String?
+  lastErrorAt           DateTime?
+  /// The chat of this client with the SampBidx team. It lives in SampConnect; only its number is kept here.
+  supportConversationId String?
+  /// People a Super Admin added to it, besides the Super Admins themselves
+  supportMemberIds      String[]  @default([])
+  /// Everyone who was put into it once. Nobody is put back after being removed in SampConnect.
+  supportSentIds        String[]  @default([])
+  /// Unread messages per Console Admin: { id: number }. Counts only, never a text.
+  supportUnread         Json      @default("{}")
+  supportCheckedAt      DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([provisionStatus, provisionNextAt])
+}
+
+/// One person's account in SampConnect. userId is a SampBidX user, or "operator:<id>" for a Console Admin (guest).
+model SampConnectLink {
+  id            String    @id @default(uuid())
+  tenantId      String
+  userId        String
+  connectUserId String?
+  connectEmail  String
+  displayName   String
+  /// LINKED, or ERROR with the reason
+  status        String
+  error         String?
+  linkedAt      DateTime?
+  provisionHash String?
+  deactivated   Boolean   @default(false)
+  /// Set when a chat was opened and cleared at sign-out, so only people with an open session are signed out there
+  lastLaunchAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+/// What was sent to SampConnect, in plain words. Kept 90 days. Never message content.
+model SampConnectLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  /// CONNECTION or PEOPLE
+  area      String
+  /// OUT or IN
+  direction String   @default("OUT")
+  /// organization, accounts, plan, launch
+  action    String
+  /// OK, FAILED, SKIPPED
+  status    String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([createdAt])
 }

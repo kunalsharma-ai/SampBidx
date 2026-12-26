@@ -23,6 +23,13 @@ async function sharesRecords(prisma: PrismaService, u: AuthUser) {
   return !!(await prisma.workspace.findFirst({ where: { id: u.workspaceId, shareRecords: true }, select: { id: true } }));
 }
 
+/** Bids in the archive and their requests, for records that point at a bid without being part of it. */
+export async function archivedBids(prisma: PrismaService, tenantId: string): Promise<{ bids: string[]; rfqs: string[] }> {
+  const where = { tenantId, archivedAt: { not: null } }, select = { id: true };
+  const [bids, rfqs] = await Promise.all([prisma.bid.findMany({ where, select }), prisma.rfq.findMany({ where, select })]);
+  return { bids: bids.map((x) => x.id), rfqs: rfqs.map((x) => x.id) };
+}
+
 const onTeam = (userId: string): Prisma.RfqWhereInput => ({ assignments: { some: { userId, endedAt: null } } });
 
 export async function bidWhere(prisma: PrismaService, u: AuthUser, extra: Prisma.BidWhereInput = {}): Promise<Prisma.BidWhereInput> {

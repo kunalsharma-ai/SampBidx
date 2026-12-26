@@ -39,23 +39,29 @@ const guardedLookup: LookupFunction = (host, options, cb) => {
   });
 };
 
-/** GET that returns JSON. No redirects, 30 seconds in total, and a size limit. */
-export function fetchJson(raw: string, headers: Record<string, string>, maxBytes: number, timeoutMs = 30_000): Promise<unknown> {
+/** GET with every protection: no redirects, a time limit and a size limit. `who` names the other side in messages. */
+export function fetchBytes(raw: string, headers: Record<string, string>, maxBytes: number, timeoutMs = 30_000, who = "The server"): Promise<{ data: Buffer; mime: string | null }> {
   const url = checkPullUrl(raw);
   return new Promise((resolve, reject) => {
-    const req = (url.protocol === "https:" ? https : http).request(url, { method: "GET", headers: { accept: "application/json", "user-agent": "SampBidX", ...headers }, lookup: guardedLookup, agent: false }, (res) => {
+    const req = (url.protocol === "https:" ? https : http).request(url, { method: "GET", headers: { accept: "*/*", "user-agent": "SampBidX", ...headers }, lookup: guardedLookup, agent: false }, (res) => {
       const status = res.statusCode ?? 0;
       const stop = (m: string) => { req.destroy(); reject(new Error(m)); };
       if (status >= 300 && status < 400) return stop("The address redirects elsewhere. Enter the final address.");
-      if (status !== 200) return stop(`The form's server answered HTTP ${status}`);
+      if (status !== 200) return stop(`${who} answered HTTP ${status}`);
       const chunks: Buffer[] = []; let size = 0;
       res.on("data", (c: Buffer) => { size += c.length; if (size > maxBytes) stop("The answer is too large"); else chunks.push(c); });
       res.on("error", reject);
-      res.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); } catch { reject(new Error("The form's server did not answer with JSON")); } });
+      res.on("end", () => resolve({ data: Buffer.concat(chunks), mime: res.headers["content-type"]?.split(";")[0].trim() || null }));
     });
-    const timer = setTimeout(() => { req.destroy(); reject(new Error("The form's server did not answer within 30 seconds")); }, timeoutMs);
+    const timer = setTimeout(() => { req.destroy(); reject(new Error(`${who} did not answer within ${Math.round(timeoutMs / 1000)} seconds`)); }, timeoutMs);
     req.on("close", () => clearTimeout(timer));
     req.on("error", reject);
     req.end();
   });
+}
+
+/** The same for an address that answers with JSON. */
+export async function fetchJson(raw: string, headers: Record<string, string>, maxBytes: number, timeoutMs = 30_000): Promise<unknown> {
+  const { data } = await fetchBytes(raw, { accept: "application/json", ...headers }, maxBytes, timeoutMs, "The form's server");
+  try { return JSON.parse(data.toString("utf8")); } catch { throw new Error("The form's server did not answer with JSON"); }
 }
