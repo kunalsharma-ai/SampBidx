@@ -79,7 +79,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
             <tbody>{data.map((b) => (
               <tr key={b.id} className="cursor-pointer" onClick={() => (window.location.href = `${base}/bids/${b.id}`)}>
                 <td><Link href={`${base}/bids/${b.id}`} className="font-semibold hover:text-(--accent)">{b.title}</Link><div className="text-xs muted"><span className="font-mono">{b.ref}</span>{b.revision > 0 ? ` · rev ${b.revision}` : ""} · updated {timeAgo(b.updatedAt)}</div></td>
-                <td><CompanyName id={b.client.id} name={b.client.name} /><span className="mt-1 block empty:hidden"><ClassBadge side="clients" id={b.client.id} size="sm" quiet /></span></td><td className="text-xs">{b.industryKey && b.industryKey !== RESEARCH ? b.bidIndustry : BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES]?.split(" ")[0]}</td><td>{b.countryCount}</td>
+                <td className="min-w-44"><CompanyName id={b.client.id} name={b.client.name} /><span className="mt-1 block empty:hidden"><ClassBadge side="clients" id={b.client.id} size="sm" quiet /></span></td><td className="text-xs">{b.industryKey && b.industryKey !== RESEARCH ? b.bidIndustry : BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES]?.split(" ")[0]}</td><td>{b.countryCount}</td>
                 <td className="font-semibold tabular-nums">{b.quotedValue ? fmtMoney(b.quotedValue, b.currency) : <span className="muted">—</span>}</td><td className="text-xs"><Who name={b.owner} size={22} /></td><td><StatusBadge status={b.status} label={BID_STATUS_LABELS[b.status as BidStatus]} /></td>
               </tr>
             ))}</tbody>

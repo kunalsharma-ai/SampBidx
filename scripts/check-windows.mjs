@@ -38,6 +38,8 @@ const placed = (over) => {
 const count = (over) => [...document.querySelectorAll(over)].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 4).length;
 const press = ([key, scope]) => { const root = scope ? [...document.querySelectorAll(scope)].filter((e) => e.checkVisibility()).at(-1) : document; const b = [...(root ?? document).querySelectorAll("[data-cw]")].find((x) => x.dataset.cw === key && x.isConnected && x.checkVisibility() && !x.disabled); if (!b) return false; b.scrollIntoView({ block: "center" }); b.focus?.(); b.click(); return true; };
 
+/** Windows whose inside was tried already: the same one opens from many pages. */
+const tried = new Set();
 async function check(context, route, address) {
   for (const [width, height] of SIZES) {
     const page = await context.newPage(); page.setDefaultTimeout(8000); const size = `${width}x${height}`;
@@ -52,14 +54,14 @@ async function check(context, route, address) {
     try {
       await page.setViewportSize({ width, height }); await load(); const path = new URL(page.url()).pathname; const known = new Set((await page.evaluate(inspect, null)).map((f) => f.kind + f.el));
       for (const b of await page.evaluate(buttons, null)) {
-        if (SKIP.test(b.raw)) continue; if (b.header) { const k = size + route.split("/")[1] + b.key; if (headerDone.has(k)) continue; headerDone.add(k); }
+        if (SKIP.test(b.raw)) continue; if (b.header) { if (process.env.HEADER === "0") continue; const k = size + route.split("/")[1] + b.key; if (headerDone.has(k)) continue; headerDone.add(k); }
         const before = await page.evaluate(count, OVER); const text = await page.evaluate(() => document.body.innerText.length); await page.evaluate(buttons, null); if (!(await page.evaluate(press, [b.key, null]))) continue; pressed++; await page.waitForTimeout(340);
         if (new URL(page.url()).pathname !== path) { await load(); continue; }
         const step = `press "${b.raw}"`; const w = await look(step, before);
         if (!w) { if (Math.abs((await page.evaluate(() => document.body.innerText.length)) - text) > 12) { await settled(page, 2500); note(step, (await page.evaluate(inspect, null)).filter((f) => !known.has(f.kind + f.el))); } continue; }
         await settled(page, 2000);
         // Dropdowns, date fields and tabs inside the window, then the empty form
-        const inner = (await page.evaluate(buttons, OVER)).slice(0, 14); const send = inner.filter((x) => /^(save|add|create|send|continue|submit|next|invite|request|apply|start|update|upload)/i.test(x.raw)).at(-1);
+        const all = (await page.evaluate(buttons, OVER)).slice(0, 14), same = size + w.name + all.map((x) => x.key).join(); const inner = tried.has(same) ? [] : all; tried.add(same); const send = inner.filter((x) => /^(save|add|create|send|continue|submit|next|invite|request|apply|start|update|upload)/i.test(x.raw)).at(-1);
         for (const x of inner) {
           if (x === send || SKIP.test(x.raw) || /^(close|cancel|back|remove|delete)/i.test(x.raw)) continue; const n = await page.evaluate(count, OVER); await page.evaluate(buttons, OVER); if (!(await page.evaluate(press, [x.key, OVER]))) continue; pressed++; await page.waitForTimeout(340);
           if (new URL(page.url()).pathname !== path) break; if (await look(`${step}, then "${x.raw}"`, n)) { await page.keyboard.press("Escape"); await page.waitForTimeout(260); const now = await page.evaluate(count, OVER); if (now < n && x.raw.indexOf("QuickCalc") < 0) { note(`${step}, then "${x.raw}"`, [{ kind: "escape", el: w.name, detail: "Escape closed more than the newest part" }]); break; } if (now > n) { await page.mouse.click(2, 2); break; } }

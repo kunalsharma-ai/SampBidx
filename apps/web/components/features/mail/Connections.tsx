@@ -5,6 +5,7 @@ import {
   Activity, Building2, CheckCircle2, Copy, History, Link2, LogIn, MoreHorizontal, Pencil, PlugZap, Plus, Power, PowerOff, Send, ServerCog, ShieldCheck, Star, Trash2, Unplug, User, Webhook,
 } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, Skeleton, errorText, useToast, CardTitle } from "@/components/ui";
+import { usePopover } from "@/components/ui/popover";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
@@ -89,6 +90,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
   const [hook, setHook] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
   const [more, setMore] = useState(false);
+  const menu = usePopover(more, () => setMore(false), 240);
   const hidden = !!c.hidden;
   const ownedByOther = mode === "super" && c.scope === "USER";
   const run = async (k: string, fn: () => Promise<unknown>, ok?: string) => {
@@ -144,10 +146,9 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
             {canEdit && onEdit && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={onEdit}>Edit</Button>}
           </>
         )}
-        <div className="relative ms-auto">
+        <div ref={menu.anchor} className="ms-auto">
           <Button size="sm" variant="ghost" icon={<MoreHorizontal className="size-4" />} onClick={() => setMore(!more)} aria-label="More actions">More</Button>
-          {more && (
-            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="absolute end-0 bottom-full z-20 mb-2 w-60 overflow-hidden rounded-(--radius-sm) border bg-(--surface-solid) py-1 text-sm shadow-xl">
+          {menu.show(<>
               {!c.isDefault && !ownedByOther && canEdit && <MenuItem icon={<Star className="size-4" />} label="Make default" onClick={() => run("def", () => post(`/smtp/configs/${c.id}/default`), "Now the default connection")} />}
               {(canEdit || ownedByOther) && (c.active
                 ? <MenuItem icon={<PowerOff className="size-4" />} label={ownedByOther ? "Switch off (revoke)" : "Deactivate"} onClick={() => run("off", () => post(`/smtp/configs/${c.id}/deactivate`), "Switched off")} />
@@ -156,8 +157,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
               {!ownedByOther && !hidden && canEdit && <MenuItem icon={<Webhook className="size-4" />} label="Delivery events" onClick={() => { setMore(false); setHook(c.eventsUrl ?? ""); }} />}
               {!ownedByOther && canEdit && c.status !== "DISCONNECTED" && <MenuItem icon={<Unplug className="size-4" />} label="Disconnect (remove password)" onClick={() => run("disc", () => post(`/smtp/configs/${c.id}/disconnect`), "Disconnected. The stored password or sign-in was removed.")} />}
               {(canDelete || ownedByOther) && <MenuItem danger icon={<Trash2 className="size-4" />} label="Delete" onClick={() => { setMore(false); setConfirmDel(true); }} />}
-            </motion.div>
-          )}
+          </>, "overflow-hidden rounded-(--radius-sm)! border py-1 text-sm")}
         </div>
       </div>
 

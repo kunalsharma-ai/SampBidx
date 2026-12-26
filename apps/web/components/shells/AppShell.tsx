@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
-    <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-(--below) ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
+    <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-(--below) md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
       <WelcomeExperience portal="app" me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
       {dress.event && <div className="look-back" aria-hidden><div className="pt fest-wash" /></div>}

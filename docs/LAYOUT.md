@@ -11,6 +11,9 @@ How the pages keep their shape on every screen, which shared parts take care of 
 5. A shortened text (`truncate`, `line-clamp-*`) needs nothing else: the whole text appears on hover, on keyboard focus and on a long press.
 6. No fixed heights around text. Use `min-h-*`.
 7. A bar that stays at the bottom gets the class `dock-aware`, one that stays below the header gets `stick-top`. Never a number of your own.
+8. A shortcut that floats on every page lies in the page margin (32px, on a phone 16px), like the feedback button, and never on the page.
+9. Boxes with figures use `grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]` instead of a fixed number of columns, so that they also fit beside a menu, in another language, and when the Console switches one off.
+10. White text is only for grounds that are always dark. On the accent colour use `text-(--accent-ink)`: some themes have a light accent.
 
 ## Shared parts
 
@@ -27,14 +30,18 @@ Words are split with a hyphen (`hyphens-auto`) only on small tiles.
 
 ## Checking it
 
-Both checks need a running web and API with a test account and test data, and Playwright. They save nothing.
+The checks need a running web and API with a test account and test data, and Playwright. They save nothing.
 
 ```
 WEB=http://localhost:3000 APP_USER=… APP_PASSWORD=… CONSOLE_USER=… CONSOLE_PASSWORD=… node scripts/check-layout.mjs
 … node scripts/check-windows.mjs
+… node scripts/check-themes.mjs
 ```
 
 - `check-layout.mjs` opens every page of `apps/web/app` in ten screen sizes and reports pages wider than the screen, texts and controls on each other, texts outside their box, cut texts, split words and controls that a floating bar covers. New pages are found by themselves.
 - `check-windows.mjs` presses each different button of every page on a phone and on a desktop, opens every list and date field inside the windows, sends the empty form, and closes everything with Escape. All requests except reading are stopped in the browser.
+- `check-themes.mjs` puts every colour theme of the header menu and of the studio on, light and dark, and measures the contrast of every text with its ground. Below 3:1 is reported as unreadable, below 4.5:1 as weak.
 - `ONLY=/app/bids,/console/*` checks some pages, `SIZES=320x568`, `SCHEME=dark` and `LANG_CODE=de` choose the screen, dark and the language, `SHOTS=folder` keeps pictures.
 - Something that is meant to be so is marked with `data-layout-ok`.
+- Addresses with an id in them are found through links. `PARAMS='{"/app/bids/[id]":"/app/bids/…"}'` names the ones nothing links to. A page that could not be opened is listed at the end and makes the check fail.
+- The checks see boxes and colours, not beauty. Look at pictures of what you changed, on a phone and on a computer.
