@@ -54,7 +54,7 @@ export function ClientsHub() {
   if (error && !data) return <Empty title="Clients are not available" text={errorText(error)} />;
   return (
     <div>
-      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={mayEdit && <>{mayImport && <Link href={`${APP}/import?kind=clients`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link>}<Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link></>} />
+      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={mayEdit && <>{mayImport && <Link href={`${APP}/clients/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link>}<Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link></>} />
       <Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
       {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}
 
@@ -111,7 +111,7 @@ function Ways({ o, mayImport, mayEdit, busy, sync, source, onSource }: { o?: Ove
         text={on ? (s.lastSyncAt ? <><span>Last read</span> <span>{timeAgo(s.lastSyncAt)}</span></> : <span>Ready for the first read</span>) : <span>Clients won in SampForce arrive here by themselves.</span>}
         action={on ? s.canSync && <button type="button" disabled={busy} onClick={sync} className="way-go"><RefreshCw className={cx("size-4", busy && "animate-spin")} />Read now</button> : <Link href={`${APP}/clients/sources`} className="way-go">{s.canSetUp ? "Set up" : "See how"}<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />}
       <Way k="IMPORT" Icon={FileSpreadsheet} n={o.bySource.IMPORT} on={source === "IMPORT"} pick={onSource} state={<Badge>Excel or CSV</Badge>}
-        text={o.lastImport ? <><span>Last file</span> <span>{timeAgo(o.lastImport.createdAt)}</span></> : <span>Bring a whole list at once, checked before it is saved.</span>} action={mayImport && <Link href={`${APP}/import?kind=clients`} className="way-go">Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />
+        text={o.lastImport ? <><span>Last file</span> <span>{timeAgo(o.lastImport.createdAt)}</span></> : <span>Bring a whole list at once, checked before it is saved.</span>} action={mayImport && <Link href={`${APP}/clients/import`} className="way-go">Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />
       {o.form && <Way k="FORM" Icon={ClipboardSignature} n={o.bySource.FORM} on={source === "FORM"} pick={onSource} state={<Badge tone={o.form.open ? "ok" : "neutral"}>{o.form.open ? "Form is open" : "Form is closed"}</Badge>}
         text={o.form.waiting ? <><b className="tabular-nums text-(--text)">{o.form.waiting}</b> <span>waiting for your review</span></> : <span>Clients fill in their own details. You approve them.</span>} action={<Link href={`${APP}/clients/sources`} className="way-go">{o.form.canShare ? "Share the form" : "Open"}<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />}
     </Stagger>

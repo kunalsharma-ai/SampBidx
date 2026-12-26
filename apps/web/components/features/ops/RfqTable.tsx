@@ -40,7 +40,7 @@ export function RfqTable({ base, title, subtitle, incoming }: { base: string; ti
   return (
     <div>
       <PageHeader title={title} subtitle={subtitle} actions={<>
-        {canUse(me, "bid_import", "edit") && edit && <Link href={`${base}/import?kind=bids`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}
+        {canUse(me, "bid_import", "edit") && edit && <Link href={`${base}/bids/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}
         {canUse(me, "bulk_operations") && <ExportButton search={search} total={d?.total ?? 0} ids={pick} />}
         {canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>}</>} />
       {!incoming && canUse(me, "bids", "edit") && <BidDrafts base={base} />}

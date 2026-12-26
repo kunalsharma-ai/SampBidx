@@ -33,7 +33,7 @@ export function ClientSources() {
         </Panel>}
         <Panel k="IMPORT" Icon={FileSpreadsheet} title="File import" text="Bring a list from Excel, another CRM or an old database." state={<Badge>Excel or CSV</Badge>} n={o.bySource.IMPORT}>
           <ul className="space-y-2 text-sm">{["Any order of columns, any headings", "Duplicates are found before saving", "A report for the rows that need work"].map((t) => <li key={t} className="flex items-center gap-2.5"><CheckCircle2 className="size-4 shrink-0 text-(--pick)" />{t}</li>)}</ul>
-          <div className="flex flex-wrap gap-2">{mayImport && <Link href={`${APP}/import?kind=clients`}><Button>Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Button></Link>}{mayImport && <a href="/api/imports/clients/template?format=xlsx" download><Button variant="soft" tabIndex={-1}>Download the template</Button></a>}</div>
+          <div className="flex flex-wrap gap-2">{mayImport && <Link href={`${APP}/clients/import`}><Button>Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Button></Link>}{mayImport && <a href="/api/imports/clients/template?format=xlsx" download><Button variant="soft" tabIndex={-1}>Download the template</Button></a>}</div>
         </Panel>
         {o.form && <Panel k="FORM" Icon={ClipboardSignature} title="Client form" text="Send one link. New clients enter their own details, you approve them." state={<Badge tone={o.form.open ? "ok" : "neutral"}>{o.form.open ? "Form is open" : "Form is closed"}</Badge>} n={o.bySource.FORM}>
           {o.form.canShare ? !form ? <Skeleton className="h-32" /> : <>

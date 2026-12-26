@@ -64,13 +64,13 @@ export function VendorPages({ base, view }: { base: string; view: VendorView }) 
   const add = <Button icon={<Plus className="size-4" />} onClick={() => setForm(true)}>Add a vendor</Button>;
   const ask = sends && <Button variant={view === "requests" ? undefined : "outline"} icon={<Send className="size-4" />} onClick={() => setSend([])}>Send a request</Button>;
   return <div className="desk-vendor">
-    <PageHeader title={title} subtitle={subtitle} actions={view === "directory" ? <>{ask}{bulk && <Link href={`${base}/import?kind=vendors`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}{edit && add}</> : view === "requests" ? ask : undefined} />
+    <PageHeader title={title} subtitle={subtitle} actions={view === "directory" ? <>{ask}{bulk && <Link href={`${base}/vendors/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}{edit && add}</> : view === "requests" ? ask : undefined} />
     {!may ? <div className="desk-panel"><Empty icon={<Store className="size-7" />} title="Nothing to show" text="Ask your Super Admin for access to vendors." /></div> : <>
       {view === "directory" && <List key={stamp} base={base} edit={edit} bulk={bulk} proc={proc} onSend={sends ? setSend : undefined} onAdd={edit ? () => setForm(true) : undefined} />}
       {view === "performance" && <List key={stamp} base={base} edit={edit} bulk={false} proc={proc} perf />}
       {view === "add" && <div className="grid gap-5 lg:grid-cols-2">
         <Way icon={<Store className="size-6" />} title="One vendor" text="Company, contact, countries, methods, payment terms and priority. SampBidX warns you when the company may already exist.">{add}</Way>
-        {bulk && <Way icon={<FileSpreadsheet className="size-6" />} title="A list from Excel or CSV" text="Up to 10,000 vendors at once. You match the columns and see every row checked before anything is saved."><Link href={`${base}/import?kind=vendors`}><Button tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link></Way>}
+        {bulk && <Way icon={<FileSpreadsheet className="size-6" />} title="A list from Excel or CSV" text="Up to 10,000 vendors at once. You match the columns and see every row checked before anything is saved."><Link href={`${base}/vendors/import`}><Button tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link></Way>}
       </div>}
       {view === "requests" && (dash ? <RequestsTab base={base} /> : <RequestList base={base} />)}{view === "compare" && <CompareTab base={base} />}{view === "orders" && <PoList base={base} />}{view === "rates" && <VendorRates base={base} embedded />}{view === "ranking" && <Ranking base={base} />}</>}
     {form && <VendorForm onClose={() => setForm(false)} onSaved={() => { setForm(false); again(); }} />}{send && <SendRequest base={base} ids={send} onClose={() => setSend(null)} />}
