@@ -104,7 +104,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /org/access/templates": "users.configure", "PUT /org/access/templates/:id": "users.configure", "DELETE /org/access/templates/:id": "users.configure",
   // ---------------------------------------------------------------- open to every signed-in person
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",
-  "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own",
+  "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own", "PUT /auth/preferences/menu": "own",
   "POST /files": "own", "GET /files/:id": "own", "GET /meta/reference": "own", "GET /meta/help": "own", "GET /events": "own",
   "GET /subscription": "own", "POST /subscription/request": "own", "POST /subscription/ask": "own",
 };

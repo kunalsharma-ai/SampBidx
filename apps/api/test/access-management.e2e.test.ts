@@ -273,6 +273,17 @@ describe("Console Admin", () => {
     for (const p of ["overview", "users", `users/${sup.id}`, `users/${sup.id}/activity`, "features", "holders", "restrictions", "history", "sign-ins", "templates", "limits"]) expect((await owner.get(at(p))).status, p).toBe(200);
     expect((await owner.get("/bids")).status).toBe(403);
   });
+  it("changes a person of an organisation, and shows a move or a new role default before it is saved", async () => {
+    expect((await owner.patch(at(`users/${member.id}`)).send({ title: "Bid coordinator" })).status).toBe(200); expect((await prisma.user.findUnique({ where: { id: member.id } }))?.title).toBe("Bid coordinator");
+    expect((await owner.post(at(`users/${member.id}/unlock`)).send({})).status).toBe(200);
+    expect((await owner.patch(`/console/access/${other.id}/users/${member.id}`).send({ title: "X" })).status).toBe(404);
+    const before = await prisma.user.findUnique({ where: { id: member.id } });
+    const move = await org.s.post(`/org/access/people/${member.id}/manager/plan`).send({ managerId: null }); expect(move.status).toBe(200); expect(move.body).toMatchObject({ changes: expect.any(Array), below: expect.any(Array) });
+    expect((await prisma.user.findUnique({ where: { id: member.id } }))?.managedById).toBe(before?.managedById);
+    expect((await owner.post(at(`people/${member.id}/manager/plan`)).send({ managerId: null })).status).toBe(200);
+    const was = (await prisma.tenant.findUnique({ where: { id: org.id } }))?.roleAccess; const role = await org.s.post("/org/role-access/member/plan").send({ access: { bids: off } }); expect(role.status).toBe(200); expect(role.body.people).toBeInstanceOf(Array);
+    expect((await prisma.tenant.findUnique({ where: { id: org.id } }))?.roleAccess).toEqual(was); expect((await member.s.post("/org/role-access/member/plan").send({ access: {} })).status).toBe(403);
+  });
   it("limits what the primary Super Admin has and can pass on", async () => {
     const plan = await owner.post(at("limits/plan")).send({ limits: { reports: { level: "view", actions: ["view"] }, procurement: { level: "none" } } }); expect(plan.status).toBe(200); expect(await lvl(org, "procurement")).toBe("full");
     expect((await owner.put(at("limits")).send({ limits: { reports: { level: "view", actions: ["view"] }, procurement: { level: "none" } }, reason: "Contract" })).status).toBe(200);
