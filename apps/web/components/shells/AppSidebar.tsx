@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Lock, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useHubAccess } from "@/components/features/hub/shared";
@@ -29,9 +29,9 @@ function EntryLink({ e, active, unread, onNavigate }: { e: MenuEntry; active: bo
   return <Link href={e.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="side-entry" data-active={active || undefined}>{body}</Link>;
 }
 
-/** The six sections. One is open at a time, and the one the person is in opens by itself. */
+/** The sections. One is open at a time, and the one the person is in opens by itself. */
 function Sections({ sections, place, unread, onNavigate }: { sections: MenuSection[]; place: Place | null; unread: Unread; onNavigate?: () => void }) {
-  const here = place?.section.key ?? null; const pathname = usePathname();
+  const here = place?.section.key ?? null; const pathname = usePathname(); const router = useRouter();
   const [open, setOpen] = useState<string | null>(here);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (here) setOpen(here); }, [here, pathname]);
@@ -43,7 +43,7 @@ function Sections({ sections, place, unread, onNavigate }: { sections: MenuSecti
           const n = s.entries.reduce((x, e) => x + (e.badge ? unread[e.badge] : 0), 0);
           return (
             <li key={s.key} style={tone(s)}>
-              <button type="button" className="side-section" data-menu={s.key} data-active={active || undefined} data-open={on || undefined} aria-expanded={on} aria-controls={id} onClick={() => setOpen(on ? null : s.key)}>
+              <button type="button" className="side-section" data-menu={s.key} data-active={active || undefined} data-open={on || undefined} aria-expanded={on} aria-controls={id} onClick={() => { const go = s.home?.state === "active" && pathname !== s.home.href; if (go) { setOpen(s.key); router.push(s.home!.href); onNavigate?.(); } else setOpen(on ? null : s.key); }}>
                 <span className="side-tile"><Icon className="size-[18px]" /></span>
                 <span className="min-w-0 flex-1 leading-snug">{s.text}</span>
                 {!on && n > 0 && <UnreadCount n={n} />}
@@ -89,7 +89,7 @@ function Rail({ sections, place, unread }: { sections: MenuSection[]; place: Pla
               </button>
               {s?.key === x.key && (
                 <div ref={box} className="side-fly" style={{ top }} onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={hide}>
-                  <div className="px-3 pb-2 pt-1 text-sm font-bold text-(--side-ink)">{x.text}</div>
+                  {x.home?.state === "active" ? <Link href={x.home.href} onClick={() => setFly(null)} className="block px-3 pb-2 pt-1 text-sm font-bold text-(--side-ink) hover:underline">{x.text}</Link> : <div className="px-3 pb-2 pt-1 text-sm font-bold text-(--side-ink)">{x.text}</div>}
                   <ul className="space-y-0.5">{x.entries.map((e) => <li key={e.key}><EntryLink e={e} active={place?.entry.key === e.key} unread={unread} onNavigate={() => setFly(null)} /></li>)}</ul>
                 </div>
               )}
@@ -102,11 +102,11 @@ function Rail({ sections, place, unread }: { sections: MenuSection[]; place: Pla
 }
 
 /** The left menu of the application: a dark rail in every theme, wide or icons only (remembered), and a drawer on small screens. */
-export function AppSidebar({ sections, place, brand, footer, mobileOpen, setMobileOpen }: { sections: MenuSection[]; place: Place | null; brand: (collapsed: boolean) => ReactNode; footer?: ReactNode; mobileOpen: boolean; setMobileOpen: (v: boolean) => void }) {
+export function AppSidebar({ sections, place, brand, footer, narrow, mobileOpen, setMobileOpen }: { sections: MenuSection[]; place: Place | null; brand: (collapsed: boolean) => ReactNode; footer?: ReactNode; /** The theme starts with icons only; the person's own choice wins */ narrow?: boolean; mobileOpen: boolean; setMobileOpen: (v: boolean) => void }) {
   const t = useT(); const pathname = usePathname(); const unread = useUnread(sections.some((s) => s.entries.some((e) => e.badge)));
   const [collapsed, setCollapsed] = useState(false); const [moving, setMoving] = useState(false); const drawer = useRef<HTMLElement>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useLayoutEffect(() => { try { setCollapsed(localStorage.getItem(RAIL) === "1"); } catch { /* private mode */ } }, []);
+  useLayoutEffect(() => { try { const own = localStorage.getItem(RAIL); setCollapsed(own === null ? !!narrow : own === "1"); } catch { /* private mode */ } }, [narrow]);
   const toggle = () => { setMoving(true); setCollapsed(!collapsed); try { localStorage.setItem(RAIL, collapsed ? "0" : "1"); } catch { /* private mode */ } };
   useEffect(() => { setMobileOpen(false); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

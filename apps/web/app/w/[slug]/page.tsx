@@ -9,7 +9,7 @@ export default function BrandedLogin({ params }: { params: Promise<{ slug: strin
   const { slug } = use(params);
   const { data } = useApi<{ name?: string; logoUrl?: string; notFound?: boolean }>(`/meta/workspace-brand?slug=${encodeURIComponent(slug)}`);
   return (
-    <AuthShell variant="app">
+    <AuthShell variant="app" slug={slug}>
       {data?.logoUrl && (/* eslint-disable-next-line @next/next/no-img-element */ <img src={data.logoUrl} alt="" className="mb-4 h-10 w-auto" />)}
       <Suspense><LoginForm heading={data?.name ? `${data.name}` : "Sign in"} sub={data?.notFound ? "This link is not recognised. You can still sign in with your email." : "Sign in to your organisation on SampBidX."} /></Suspense>
     </AuthShell>

@@ -36,7 +36,7 @@ function SuperHome() {
   const roles = [["Super Admins", d.people.superAdmins, "super_admins"], ["Admins", d.people.admins, "admins"], ["Members", d.people.members, "members"]] as const;
   return (
     <Stagger className="space-y-6">
-      <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-[28px] bg-[linear-gradient(120deg,#6d4aff_0%,#9b4dff_45%,#ff5c8a_100%)] p-7 text-white shadow-[0_30px_60px_-30px_#6d4aff]">
+      <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="stage-wear relative overflow-hidden rounded-[28px] bg-[linear-gradient(120deg,#6d4aff_0%,#9b4dff_45%,#ff5c8a_100%)] p-7 text-white shadow-[0_30px_60px_-30px_#6d4aff]">
         <div className="pointer-events-none absolute -right-20 -top-24 size-80 rounded-full bg-white/15 blur-2xl" />
         <div className="pointer-events-none absolute bottom-[-120px] left-1/3 size-72 rounded-full bg-[#ffb020]/30 blur-3xl" />
         <div className="relative flex flex-wrap items-end justify-between gap-6">
