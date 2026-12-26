@@ -118,6 +118,6 @@ Not tested, because it needs systems outside this repository:
 
 ## All open work together (26 December 2026)
 
-- PR 24 to 30 in one branch: all 659 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
-- In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel against a stand-in server.
+- PR 24 to 30 in one branch: all 661 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
+- In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
