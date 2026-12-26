@@ -1,8 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { defaultMailTemplate, mailLayout, mailPreheader, mailTitle, renderMailTemplate } from "@sampbidx/core";
+import { defaultMailTemplate, escapeHtml, mailLayout, mailPreheader, mailTitle, renderMailTemplate } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { brandOf } from "../smtp/frame";
+import { DesignService } from "../design/design.service";
+import { MailDataService } from "../design/mail-data";
 
 export interface SystemMail { to: string; subject: string; text: string; html?: string }
 
@@ -22,7 +24,7 @@ const webOrigin = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
 @Injectable()
 export class SystemMailer {
   private log = new Logger("SystemMailer");
-  constructor(private prisma: PrismaService, private smtp: SmtpService) {}
+  constructor(private prisma: PrismaService, private smtp: SmtpService, private design: DesignService, private data: MailDataService) {}
 
   /** A platform route exists (Console connection or server settings). */
   async platformConfigured() {
@@ -41,6 +43,13 @@ export class SystemMailer {
     const tenant = opts.tenantId ? await this.prisma.tenant.findUnique({ where: { id: opts.tenantId } }) : null;
     const custom = tenant ? await this.prisma.mailTemplate.findFirst({ where: { tenantId: tenant.id, key, scope: "ORG", active: true }, orderBy: { updatedAt: "desc" } }) : null;
     const base = defaultMailTemplate(key);
+    // A design the organisation chose in the studio comes first. When a value is missing in it, the built-in version goes out instead.
+    const chosen = tenant ? await this.design.systemTemplate(tenant.id, key) : null;
+    if (chosen?.template) {
+      const m = renderMailTemplate(chosen.template.subject, chosen.template.html, { ...(await this.data.organisation(tenant!.id)), support_contact: "your administrator", ...vars });
+      const must = chosen.activity.must ?? []; const secret = must.filter((k) => vars[k] !== undefined && vars[k] !== null);
+      if (!m.unknown.length && !m.missing.length && (!must.length || secret.some((k) => m.html.includes(escapeHtml(String(vars[k])))))) return this.send({ to, subject: m.subject, text: m.text, html: m.html }, { tenantId: tenant!.id, userId: opts.userId ?? null, templateId: chosen.template.id, templateKey: key, queue: opts.queue, platform: opts.platform });
+    }
     if (!base && !custom) throw new Error(`Unknown e-mail template ${key}`);
     const style = brandOf(tenant);
     const brand = style.brand;

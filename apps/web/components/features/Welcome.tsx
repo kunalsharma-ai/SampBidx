@@ -5,6 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CalendarDays, Clock, Crown, LayoutDashboard, Sparkles, Users, X, Zap } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { GREET_FLAG } from "@/components/auth/forms";
+import { FestivalArtwork } from "@/components/studio/Art";
+import type { LookEvent } from "@/lib/look";
 import type { Level, Me } from "@/lib/types";
 
 export { greetingWord } from "@sampbidx/core";
@@ -21,7 +23,7 @@ const PLACE: Record<Level, string> = { console: "Console Admin", super: "Super A
  * The sign-in pages set a one-time flag; this reads and clears it on mount, so re-renders and
  * page changes cannot show it twice. It uses the device's local time and time zone.
  */
-export function WelcomeGreeting({ me, level, dark }: { me: Me | undefined; level: Level; dark: boolean }) {
+export function WelcomeGreeting({ me, level, dark, event }: { me: Me | undefined; level: Level; dark: boolean; event?: LookEvent | null }) {
   const [due, setDue] = useState(false);
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
@@ -36,7 +38,7 @@ export function WelcomeGreeting({ me, level, dark }: { me: Me | undefined; level
   }, []);
   useEffect(() => {
     if (!due || !me || me.stage !== "FULL") return;
-    if (me.greeting && !me.greeting.enabled) { setDue(false); return; }
+    if ((me.greeting && !me.greeting.enabled) || me.look?.effects.welcome.on === false) { setDue(false); return; }
     now.current = new Date();
     setOpen(true);
     setDue(false);
@@ -60,24 +62,26 @@ export function WelcomeGreeting({ me, level, dark }: { me: Me | undefined; level
   const headline = name ? `${hello}, ${name}!` : `${hello}!`;
   const where = level === "console" ? "SampBidX platform" : level === "super" ? me?.tenant?.name ?? PLACE.super : me?.team ? `${me.team.name} · ${me?.tenant?.name ?? ""}`.replace(/ · $/, "") : me?.tenant?.name ?? PLACE[level];
   const message = me?.greeting?.message ?? "";
-  const confetti = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ left: `${(i * 37) % 100}%`, delay: `${(i % 7) * 0.12}s`, dur: `${2.2 + (i % 5) * 0.35}s`, dx: `${((i % 9) - 4) * 18}px`, c: ["var(--accent)", "var(--accent-2)", "var(--accent-3)"][i % 3] })), []);
+  const confetti = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ left: `${(i * 37) % 100}%`, delay: `${(i % 7) * 0.12}s`, dur: `${2.2 + (i % 5) * 0.35}s`, dx: `${((i % 9) - 4) * 18}px`, c: (event?.look.colors ?? ["var(--accent)", "var(--accent-2)", "var(--accent-3)"])[i % 3] })), [event]);
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div key="greet" role="dialog" aria-modal="true" aria-label={headline} className="greet-root fixed inset-0 z-[95] grid place-items-center overflow-hidden px-4"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.45 } }} onClick={() => setOpen(false)}
-          style={{ background: `radial-gradient(900px 600px at 50% 40%, color-mix(in srgb, var(--accent) ${dark ? 22 : 16}%, transparent), transparent 70%), color-mix(in srgb, var(--bg) 94%, transparent)`, backdropFilter: "blur(10px)" }}>
+          data-greet={event?.key ?? undefined} style={{ background: event ? "linear-gradient(118deg, var(--fest-s1), var(--fest-s2))" : `radial-gradient(900px 600px at 50% 40%, color-mix(in srgb, var(--accent) ${dark ? 22 : 16}%, transparent), transparent 70%), color-mix(in srgb, var(--bg) 94%, transparent)`, backdropFilter: "blur(10px)" }}>
           {!reduce && confetti.map((c, i) => <span key={i} className="confetti" style={{ left: c.left, background: c.c, animationDelay: c.delay, animationDuration: c.dur, ["--dx" as string]: c.dx }} />)}
           {!reduce && [0, 1, 2].map((i) => (
             <motion.span key={i} className="pointer-events-none absolute rounded-full" style={{ width: 280 + i * 160, height: 280 + i * 160, border: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)" }}
               initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: [0, 0.8, 0.2] }} transition={{ duration: 1.6, delay: 0.1 + i * 0.15 }} />
           ))}
-          <motion.div className="relative w-full max-w-xl text-center" initial={{ y: 24, scale: 0.96 }} animate={{ y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 130, damping: 16 }} onClick={(e) => e.stopPropagation()}>
+          {event && <div className="fest-pattern" aria-hidden />}
+          <motion.div className={`relative w-full max-w-xl text-center${event ? " greet-fest text-white" : ""}`} initial={{ y: 24, scale: 0.96 }} animate={{ y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 130, damping: 16 }} onClick={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close welcome" className="absolute -top-2 end-0 grid size-9 place-items-center rounded-full border bg-(--surface-solid) muted transition hover:text-(--text)"><X className="size-4" /></button>
             <motion.div initial={{ opacity: 0, scale: 0.7, filter: "blur(8px)" }} animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }} transition={{ duration: 0.6 }} className="mx-auto mb-6 w-fit">
-              <Logo dark={dark} animated height={54} />
+              <Logo dark={dark || !!event} animated height={54} />
             </motion.div>
+            {event && <div className="mb-3"><FestivalArtwork art={event.look.art} colors={event.look.colors} className="mx-auto h-36 w-44" /><p className="text-xl font-extrabold">{event.look.greeting}</p></div>}
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent)", background: "color-mix(in srgb, var(--surface-solid) 70%, transparent)" }}>
               {ICON[level]}{PLACE[level]}
             </motion.div>

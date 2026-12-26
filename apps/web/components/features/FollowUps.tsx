@@ -1,4 +1,5 @@
 "use client";
+import { Who } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
@@ -6,7 +7,7 @@ import { Lock, AlertTriangle, CheckCircle2, Clock, Eye, Flag, History, Inbox, Me
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { FOLLOW_UP_TEXTS, VISUAL_STYLES, addToLetter } from "@sampbidx/core";
 import { patch, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { ReadyTexts } from "./quote/ReadyTexts";
 import { EmailPreview } from "./Templates";
@@ -98,7 +99,7 @@ export function FollowUpCenter({ base }: { base: string }) {
   const [status, setStatus] = useState("");
   const { data, mutate, error } = useApi<ListRes>(`/followups${status ? `?status=${status}` : ""}`);
   const [open, setOpen] = useState<Seq | null>(null);
-  const canEdit = canUse(me, "follow_ups", "edit");
+  const canEdit = canDo(me, "follow_ups", "edit");
   const act = async (s: Seq, action: string, extra: object = {}) => { try { await patch(`/followups/${s.id}`, { action, ...extra }); toast({ tone: "ok", text: action === "send_now" || action === "approve" ? "Follow-up processed" : "Updated" }); mutate(); setOpen(null); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const client = data?.rows.filter((r) => r.target === "CLIENT") ?? [];
   const other = data?.rows.filter((r) => r.target !== "CLIENT") ?? [];
@@ -286,7 +287,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
   const [editing, setEditing] = useState<Remark | null>(null);
   const add = async () => { try { await post(`/bids/${bidId}/remarks`, { kind, text, tags: tags.split(",").map((t) => t.trim()).filter(Boolean), priority, nextActionAt: next || null, mentions }); setText(""); setTags(""); setNext(""); setMentions([]); mutate(); toast({ tone: "ok", text: "Remark added" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const active = data?.followUps.find((f) => ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"].includes(f.status));
-  const canFollow = canUse(me, "follow_ups", "edit") && ["quotation_sent", "awaiting_response", "negotiation", "revised"].includes(bidStatus);
+  const canFollow = canDo(me, "follow_ups", "edit") && ["quotation_sent", "awaiting_response", "negotiation", "revised"].includes(bidStatus);
   const kinds = Object.entries(data?.kinds ?? {}).filter(([k]) => k !== "CLIENT_FEEDBACK" && (k !== "MANAGER" || me?.level !== "member"));
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
@@ -318,7 +319,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
                   {r.classificationLabel && <Badge tone={r.needsReview ? "warn" : "info"}>{r.classificationLabel}{r.needsReview ? " · needs review" : ""}</Badge>}
                   {r.priority !== "NORMAL" && <Badge tone={["HIGH", "URGENT"].includes(r.priority) ? "bad" : "neutral"}><Flag className="me-1 size-3" />{human(r.priority)}</Badge>}
                   {r.tags.filter((t) => t !== r.classificationLabel).map((t) => <Badge key={t}>#{t}</Badge>)}
-                  <span className="muted">{r.by} · {timeAgo(r.createdAt)}{r.editedAt ? ` · edited (${r.history.filter((h) => h.text).length} earlier version${r.history.length > 1 ? "s" : ""})` : ""}</span>
+                  <span className="flex min-w-0 items-center gap-1 muted"><Who name={r.by} size={20} /> · {timeAgo(r.createdAt)}{r.editedAt ? ` · edited (${r.history.filter((h) => h.text).length} earlier version${r.history.length > 1 ? "s" : ""})` : ""}</span>
                   {r.nextActionAt && <span className="ms-auto font-medium">Next action {r.nextActionAt.slice(0, 10)}</span>}
                 </div>
                 <p data-no-translate className="whitespace-pre-wrap text-sm">{r.text}</p>

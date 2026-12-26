@@ -196,7 +196,7 @@ function present(c: MailboxConfig | null) {
   return { ...rest, hasPassword: !!passwordEnc };
 }
 
-/** Settings > Communication > Inbox. Super Admins connect the mailbox and work the unmatched queue. */
+/** Overview > Messages > Inbox replies. Super Admins connect the mailbox and work the unmatched queue. */
 @SuperOnly()
 @RequireFeature("smtp", "full")
 @Controller("inbox")

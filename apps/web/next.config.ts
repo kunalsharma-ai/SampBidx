@@ -20,13 +20,15 @@ const nextConfig: NextConfig = {
     ]);
   },
   async headers() {
-    return [{
+    return [
+      // Only the shared onboarding form may stand inside another website (its embed code). It has no signed-in session to abuse.
+      { source: "/((?!f/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      {
       source: "/:path*",
       headers: [
-        { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        // Permissions-Policy and frame-src are set in proxy.ts, in one place
       ],
     }];
   },

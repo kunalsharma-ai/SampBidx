@@ -1,9 +1,10 @@
 "use client";
+import { Who } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { useState } from "react";
 import { BellRing, CheckCircle2, Plus, Search, Send } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { patch, post } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { FOLLOWUP_TASK_TYPES } from "@sampbidx/core";
@@ -55,7 +56,7 @@ export function Submissions({ base }: { base: string }) {
       {!!d?.counts.length && <div className="mb-4 flex flex-wrap gap-1.5"><Chip on={!q.status} onClick={() => set({ status: undefined })}>All</Chip>{d.counts.map((c) => <Chip key={c.status} on={q.status === c.status} onClick={() => set({ status: c.status, metric: undefined })}>{c.label} <b>{c.count}</b></Chip>)}</div>}
       {error && !d ? <Failed e={error} /> : !d ? <Skeleton className="h-72" /> : !d.items.length ? <div className="card"><Empty icon={<Send className="size-7" />} title="No bids match" text="Bids appear here as soon as they are created." /></div> : (
         <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Bid</th><th>Client</th><th>Version</th><th>Status</th><th>Deadline</th><th>Submitted</th><th>Method</th><th>By</th><th>Client response</th><th>Outcome</th>{canUse(me, "view_selling") && <th className="text-right!">Value</th>}</tr></thead>
-          <tbody>{d.items.map((r) => <tr key={r.id}><td><Link href={`${base}/bids/${r.id}?tab=submission`} className="font-semibold hover:text-(--accent)" data-no-translate>{r.title}</Link><div className="whitespace-nowrap font-mono text-xs muted">{r.ref}</div></td><td data-no-translate>{r.client}</td><td>rev {r.version}</td><td><Badge tone={SUB_TONE(r.status)}>{r.statusLabel}</Badge></td><td><Countdown at={r.dueAt} done={!!r.submittedAt} compact /></td><td className="whitespace-nowrap text-xs">{r.submittedAt ? fmtDateTime(r.submittedAt) : "Not yet"}</td><td className="text-xs">{r.method}{r.confirmationRef && <div className="muted" data-no-translate>{r.confirmationRef}</div>}</td><td className="text-xs" data-no-translate>{r.submittedBy ?? r.owner}</td><td className="max-w-48 truncate text-xs" data-no-translate>{r.clientResponse}</td><td className="max-w-40 truncate text-xs" data-no-translate>{r.outcome}</td>{canUse(me, "view_selling") && <td className="whitespace-nowrap text-right tabular-nums">{r.value ? fmtMoney(r.value, r.currency) : "–"}</td>}</tr>)}</tbody></table></div>
+          <tbody>{d.items.map((r) => <tr key={r.id}><td><Link href={`${base}/bids/${r.id}?tab=submission`} className="font-semibold hover:text-(--accent)" data-no-translate>{r.title}</Link><div className="whitespace-nowrap font-mono text-xs muted">{r.ref}</div></td><td data-no-translate>{r.client}</td><td>rev {r.version}</td><td><Badge tone={SUB_TONE(r.status)}>{r.statusLabel}</Badge></td><td><Countdown at={r.dueAt} done={!!r.submittedAt} compact /></td><td className="whitespace-nowrap text-xs">{r.submittedAt ? fmtDateTime(r.submittedAt) : "Not yet"}</td><td className="text-xs">{r.method}{r.confirmationRef && <div className="muted" data-no-translate>{r.confirmationRef}</div>}</td><td className="text-xs"><Who name={r.submittedBy ?? r.owner} size={22} /></td><td className="max-w-48 truncate text-xs" data-no-translate>{r.clientResponse}</td><td className="max-w-40 truncate text-xs" data-no-translate>{r.outcome}</td>{canUse(me, "view_selling") && <td className="whitespace-nowrap text-right tabular-nums">{r.value ? fmtMoney(r.value, r.currency) : "–"}</td>}</tr>)}</tbody></table></div>
           <Pager {...d} onPage={(p) => set({ page: String(p) }, true)} onSize={(n) => set({ pageSize: String(n) })} /></div>
       )}
     </div>
@@ -73,7 +74,7 @@ export function FollowUpTasks({ base, rfqId, bidId, embedded }: { base: string; 
   const qs = new URLSearchParams({ ...(embedded ? local : nav.q), ...(rfqId ? { rfqId } : {}), ...(bidId ? { bidId } : {}) }).toString();
   const { data: d, mutate, error } = useApi<Page<Follow>>(`/ops/follow-ups?${qs}`);
   const [form, setForm] = useState<Partial<Follow> | null>(null); const [done, setDone] = useState<Follow | null>(null); const [move, setMove] = useState<Follow | null>(null); const [stop, setStop] = useState<Follow | null>(null); const { act, busy } = useAct();
-  const edit = canUse(me, "follow_up_tasks", "edit");
+  const edit = canDo(me, "follow_up_tasks", "edit");
   const add = edit && <Button icon={<Plus className="size-4" />} size={embedded ? "sm" : "md"} onClick={() => setForm({})}>Plan follow-up</Button>;
   return (
     <div data-nolock>
@@ -97,7 +98,7 @@ export function FollowUpTasks({ base, rfqId, bidId, embedded }: { base: string; 
 }
 function MoveModal({ f, onClose, onDone }: { f: Follow; onClose: () => void; onDone: () => Promise<void> }) {
   const [at, setAt] = useState(""); const { act, busy } = useAct();
-  return <Modal open onClose={onClose} title="Reschedule follow-up" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!at} loading={!!busy} onClick={() => act("m", async () => { await patch(`/ops/follow-ups/${f.id}`, { action: "reschedule", dueAt: fromLocal(at) }); await onDone(); }, "Rescheduled")}>Save</Button></>}><Field label="New date and time"><Input type="datetime-local" min={toLocal(new Date().toISOString())} value={at} onChange={(e) => setAt(e.target.value)} /></Field></Modal>;
+  return <Modal open onClose={onClose} title="Reschedule follow-up" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!at} loading={!!busy} onClick={() => act("m", async () => { await patch(`/ops/follow-ups/${f.id}`, { action: "reschedule", dueAt: fromLocal(at) }); await onDone(); }, "Rescheduled")}>Save</Button></>}><Field required label="New date and time"><Input type="datetime-local" min={toLocal(new Date().toISOString())} value={at} onChange={(e) => setAt(e.target.value)} /></Field></Modal>;
 }
 function FollowUpForm({ f: init, rfqId, bidId, onClose, onDone }: { f: Partial<Follow>; rfqId?: string; bidId?: string; onClose: () => void; onDone: () => Promise<void> }) {
   const { data: l } = useLookups(); const { data: me } = useMe(); const toast = useToast();
@@ -110,10 +111,10 @@ function FollowUpForm({ f: init, rfqId, bidId, onClose, onDone }: { f: Partial<F
       <div className="grid gap-4 sm:grid-cols-2">
         {rfqs && <Field label="Bid" className="sm:col-span-2"><One options={rfqs.items.map((r) => ({ value: r.id, label: `${r.ref} ${r.title}` }))} value={f.rfqId} onChange={(v) => { const r = rfqs.items.find((x) => x.id === v); setF({ ...f, rfqId: v, contactName: f.contactName || r?.contactName || "", contactEmail: f.contactEmail || r?.contactEmail || "" }); }} placeholder="Choose the bid" /></Field>}
         {!init.id && <Field label="Type"><Select value={f.type} onChange={s("type")}>{Object.entries(FOLLOWUP_TASK_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
-        <Field label="Date and time"><Input type="datetime-local" value={f.dueAt} onChange={s("dueAt")} /></Field>
+        <Field required label="Date and time"><Input type="datetime-local" value={f.dueAt} onChange={s("dueAt")} /></Field>
         <Field label="Client contact"><Input value={f.contactName} onChange={s("contactName")} /></Field>
         {!init.id && <Field label="Contact e-mail"><Input type="email" value={f.contactEmail} onChange={s("contactEmail")} /></Field>}
-        <Field label="Next action" className="sm:col-span-2"><Input value={f.nextAction} onChange={s("nextAction")} placeholder="Call to confirm the sample split" /></Field>
+        <Field required label="Next action" className="sm:col-span-2"><Input value={f.nextAction} onChange={s("nextAction")} placeholder="Call to confirm the sample split" /></Field>
         {!init.id && <Field label="Previous communication" className="sm:col-span-2"><Textarea className="min-h-16" value={f.previous} onChange={s("previous")} /></Field>}
         <Field label="Remarks" className="sm:col-span-2"><Textarea className="min-h-16" value={f.remarks} onChange={s("remarks")} /></Field>
         {me?.level !== "member" && <Field label="Assigned to" hint="Empty: the owner of the bid"><One options={(l?.people ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.workspace }))} value={f.assigneeId} onChange={(v) => setF({ ...f, assigneeId: v })} placeholder="Owner of the bid" /></Field>}

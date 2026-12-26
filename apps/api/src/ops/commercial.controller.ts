@@ -12,7 +12,7 @@ import { WorkflowService } from "../workflows/workflows";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { notBackdated, parse, z } from "../common/zod";
-import { bidWhere, rfqWhere } from "../common/scope";
+import { archivedBids, bidWhere, rfqWhere } from "../common/scope";
 import { approvalEvent, recordBidStatus, saveQuoteVersion, setRfqStage, snapshotHash } from "./flow";
 import { OwnershipService, WriteRule } from "./ownership.guard";
 import { OpsQuery, parseFilters } from "./query";
@@ -282,10 +282,12 @@ export class CommercialController {
 
   // ---------------------------------------------------------------- Reviews and approval centre
   private async reviewScope(u: AuthUser): Promise<Prisma.ReviewRequestWhereInput> {
-    if (u.level === "super") return { tenantId: u.tenantId as string };
-    if (u.level === "member") return { tenantId: u.tenantId as string, requestedById: u.id };
+    const old = await archivedBids(this.prisma, u.tenantId as string);
+    const open: Prisma.ReviewRequestWhereInput = { tenantId: u.tenantId as string, AND: [{ OR: [{ rfqId: null }, { rfqId: { notIn: old.rfqs } }] }, { OR: [{ bidId: null }, { bidId: { notIn: old.bids } }] }] };
+    if (u.level === "super") return open;
+    if (u.level === "member") return { ...open, requestedById: u.id };
     const [r, b] = await Promise.all([this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u), select: { id: true } }), this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })]);
-    return { tenantId: u.tenantId as string, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
+    return { ...open, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
   }
   @RequireFeature("rfqs", "edit")
   @Post("reviews")

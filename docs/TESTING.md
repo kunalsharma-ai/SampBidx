@@ -2,8 +2,8 @@
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 126 passed (23 December 2026) |
-| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 315 passed (23 December 2026) |
+| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 269 passed (26 December 2026) |
+| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 590 passed (26 December 2026) |
 | Type checks for API and web | `pnpm typecheck` | Clean |
 | Web production build | `pnpm --filter @sampbidx/web build` | Clean |
 
@@ -14,6 +14,8 @@ The API tests cover:
 - **Limits and inheritance:** capacity limits, grant validation, a Console disable cascading down, and a Super lock.
 - **Access control:** executives blocked from management APIs, Console accounts blocked from client data, and tenant isolation.
 - **Bid work:** RFQ extraction and assignment; multi-country apply, lock and undo; cost redaction; approvals, cancelling an approval and self-approval.
+- **Imports** (`imports.e2e.test.ts`, 15 tests): the four kinds, columns, duplicates, corrections, rights, history, reports, the same file twice and saving all or nothing.
+- **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
@@ -39,13 +41,20 @@ After both were combined, a production build was driven in Chromium with a fresh
 - Console setup, first sign-in of every level, and every menu link clicked in all four workspaces (98 links), the remaining pages opened by address, and the main pages at phone width.
 - Pasted e-mail to Won between a Bid Manager and a Bid Executive, including reserved editing, approval and submission.
 - A signed form delivery to approved client, then the client's window (registered address and history) and a new RFQ for that client.
-- Chat, support, client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
+- Client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
 - Fifteen main screens in dark mode, checked by eye and for text contrast.
 - Databases filled by the previous version were upgraded with both migrations: no rows lost and no schema drift. A backup was created and restored.
 
 ### SAMPCONNECT (23 December 2026)
 
 `apps/api/test/sampconnect.e2e.test.ts` (23 tests) runs against a stand-in that answers like SAMPCONNECT's module API. The same flow was then driven in Chromium against the real SAMPCONNECT application (its `main` at 268710e, started locally with MongoDB and Redis, unchanged except that the web build skipped type checking, which fails there): wrong key, a key of another module, connecting, confirming private channels, user sync, opening bid, RFQ and client chats already signed in, a message logged without its text, refusal without record access or without an account, privacy for other members, the link back, and a replaced key. Not tested: a live SAMPCONNECT installation over HTTPS.
+
+### SampConnect inside SampBidX (26 December 2026)
+
+- `apps/api/test/sampconnect-partner.e2e.test.ts` (45 tests) runs against a stand-in with the partner API: the key, automatic organisations and people, failures and retries, plan dates, one-time codes, access per person, Console chat, sign-out, security headers, and Help and support as one chat per client.
+- In Chromium with the stand-in: sizes and positions on desktop, tablet and phone, cards, unread count, messages from wrong windows and addresses, keyboard, reduced motion, camera inside the frame, a blocked tab, direct chat and switching a person off.
+- In Chromium with the real SampConnect code (with the `sampbidx` partner product, production build, MongoDB and Redis on the test machine): both clients and all accounts were made automatically, two colleagues exchanged messages with card and count, the count cleared after reading, a chat opened from People, the Console joined as a guest, plan dates arrived, and the slow, error, dark, Arabic and locked states were checked.
+- Not tested: live servers with a live key, and calls between two people inside the frame.
 
 ## Onboarding Hub
 
@@ -79,3 +88,47 @@ Not tested, because it needs systems outside this repository:
 - `predefined-lists.e2e.test.ts` (14): loading once, no duplicates in another spelling, existing entries untouched, search in large lists, places added, renamed and removed by one organisation only, and what a shared onboarding form may show.
 - All 456 API tests and 208 core tests passed. In Chromium: Master Data, the client form, the bid form's client dialog and the shared onboarding form, also in dark mode, in Arabic and at phone size.
 - Not tested: Safari, Firefox, Docker on a server. The edit view of an onboarding record was covered by API tests only.
+
+## Templates & Design Studio (26 December 2026)
+
+- `design-studio.e2e.test.ts` (28) and `designStudio.test.ts` (18): designs, placeholders, publishing, versions, themes, dates and time zones, clashes, schedules, automatic e-mails against a local SMTP server, documents, rights. All 549 API tests passed with the studio; after the last changes the design, e-mail, navigation and role tests (93) and all 269 core tests passed again.
+- The migration was rolled back and applied again.
+- In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
+- Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.
+
+## Archive and permanent deletion (26 December 2026)
+
+- `records.e2e.test.ts` (17) and `records.test.ts`: archive, restore, preview and deletion of every kind of record, rights and hierarchy, nothing left behind in any table, traces that survive, refused deletions, and no return of deleted records by a SampForce sync.
+- All 567 API tests and 272 core tests passed. With three test runs at the same time on a small machine, one long test of the bid lists went over its 30 seconds; alone it passes.
+- In Chromium: archive, restore and delete for clients, vendors, bids, people, teams, rate cards, contracts, forms and Master Data, several at once, as Super Admin and as an Admin without the right, dark mode, Hindi and phone size.
+- Not tested: Safari, Firefox, a real phone, a real SampForce connection, Docker on a server.
+
+## Open menu (26 December 2026)
+
+- `menuArrange.test.ts` (3) and three new cases in `navigation.e2e.test.ts`: own order saved per person, wrong input refused, other settings kept. All 553 API tests and 272 core tests passed.
+- In Chromium: every menu link as Super Admin, Admin and Member; dragging sections and entries with the mouse, moving them with the keyboard, the same order on a phone, reset, another person's menu unchanged; light, glass, dark and festival themes; six languages with Arabic from right to left; phone, tablet and low screens; reduced motion; Console menu unchanged.
+- Not tested: Safari, Firefox, a real phone.
+
+## User & Access Management (26 December 2026)
+
+- `access-management.e2e.test.ts` (29) and `accessManagement.test.ts` (10). One case walks every address of the API and checks that it needs the right feature and action. Others cover the chain of administrators, changes reaching people below, single actions, temporary access, templates, requests, suspend, terminate, restore, forced sign-out, limits of the Console, change of owner, a history that cannot be edited, and refused attempts.
+- All 582 API tests passed, together with the open menu. The migration was rolled back and applied again on data with a second Super Admin.
+- In Chromium with a sample organisation: menu clicks, changing one person's modules with the check before saving (the open session of that person got a 403 at once), restoring from the history, selecting several people, the Console's pages, phone (390) and tablet (820) widths.
+- Not tested: Safari, Firefox, a real phone, organisations with thousands of people.
+
+## All open work together (26 December 2026)
+
+- PR 24 to 30 in one branch: all 661 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
+- In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
+- Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
+
+## Team Status and My Profile (26 December 2026)
+
+- `team-status-profile.e2e.test.ts` (23) and `profile.test.ts`: online, away and offline from real sessions, several sessions, status by hand with an end time, numbers per role, limits per team, other organisations refused, pictures and certificates checked by content, private lines never sent, e-mail change by code, phone change by password, two editors at once. The whole API suite passed (575); the one test added afterwards passes with its file. All 282 core tests passed.
+- The migration was rolled back and applied again.
+- In Chromium with 24 invented people: two browsers side by side (one signs in, turns busy, writes a message, changes the name, leaves), a second tab, search and filters, cropping pictures, the whole editor with preview and publishing, a colleague who sees no private line, the page while the server is stopped and after it is back, dark mode, Arabic from right to left, German, phone width 390.
+- Not tested: Safari, Firefox, a real phone, a live mailbox for the e-mail code.
+
+### Team Status and My Profile joined with the combined version (26 December 2026)
+
+- After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.

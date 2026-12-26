@@ -145,8 +145,12 @@ export function attachmentAllowed(name: string, blocked: string[] = []): boolean
 
 // ------------------------------------------------------------------ placeholders and templates
 
-export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[] = [
+export type PlaceholderGroup = "organisation" | "recipient" | "bid" | "commercial" | "vendor" | "sender" | "meeting" | "account" | "other";
+export const PLACEHOLDER_GROUPS: Record<PlaceholderGroup, string> = { organisation: "Your organisation", recipient: "Recipient", bid: "Bid and project", commercial: "Prices and payment", vendor: "Vendor", sender: "Sender", meeting: "Meetings", account: "Account and security", other: "Other" };
+export interface MailPlaceholder { key: string; label: string; sample: string; group?: PlaceholderGroup }
+export const MAIL_PLACEHOLDERS: MailPlaceholder[] = [
   { key: "user_name", label: "Recipient's name", sample: "Asha Verma" },
+  { key: "new_email", label: "New e-mail address of an account", sample: "asha@example.com" },
   { key: "company_name", label: "Organisation name", sample: "Northwind Research" },
   { key: "workspace_name", label: "Team name", sample: "EMEA Bids" },
   { key: "bid_id", label: "Bid reference", sample: "BID-2026-0142" },
@@ -181,14 +185,99 @@ export const MAIL_PLACEHOLDERS: { key: string; label: string; sample: string }[]
   { key: "device", label: "Browser and device", sample: "Chrome on Windows" },
   { key: "sign_in_time", label: "Sign-in time", sample: "21 Dec 2026, 09:14 UTC" },
   { key: "reference", label: "Request reference", sample: "REG-M3K2A9" },
+  { key: "organization_name", label: "Your organisation's name", sample: "Northwind Research", group: "organisation" },
+  { key: "organization_logo", label: "Address of your logo", sample: "", group: "organisation" },
+  { key: "organization_website", label: "Your website", sample: "https://www.northwind.example", group: "organisation" },
+  { key: "organization_address", label: "Your address", sample: "14 Harbour Street, London", group: "organisation" },
+  { key: "organization_phone", label: "Your phone number", sample: "+44 20 5550 0142", group: "organisation" },
+  { key: "organization_email", label: "Your general e-mail address", sample: "hello@northwind.example", group: "organisation" },
+  { key: "recipient_name", label: "Recipient's name", sample: "Asha Verma", group: "recipient" },
+  { key: "recipient_email", label: "Recipient's e-mail address", sample: "asha@orbitfoods.example", group: "recipient" },
+  { key: "recipient_type", label: "client, vendor or employee (for conditions)", sample: "client", group: "recipient" },
+  { key: "vendor_name", label: "Vendor name", sample: "Meridian Fieldwork", group: "vendor" },
+  { key: "vendor_reference", label: "Vendor request reference", sample: "VRQ-2026-0088", group: "vendor" },
+  { key: "vendor_deadline", label: "Vendor answer needed by", sample: "14 Jan 2027, 17:00 UTC", group: "vendor" },
+  { key: "portal_link", label: "Link to the client or vendor portal", sample: "https://app.example.com/portal", group: "vendor" },
+  { key: "study_type", label: "Study type", sample: "Quantitative online survey", group: "bid" },
+  { key: "country", label: "Country or countries", sample: "United Kingdom, Germany", group: "bid" },
+  { key: "sample_size", label: "Sample size", sample: "1,200", group: "bid" },
+  { key: "target_audience", label: "Target audience", sample: "Adults 18 to 65, main grocery buyers", group: "bid" },
+  { key: "interview_length", label: "Interview length", sample: "15 minutes", group: "bid" },
+  { key: "submission_date", label: "Submission date", sample: "12 Jan 2027", group: "bid" },
+  { key: "start_date", label: "Start date", sample: "18 Jan 2027", group: "bid" },
+  { key: "end_date", label: "End date", sample: "26 Feb 2027", group: "bid" },
+  { key: "project_status", label: "Project status", sample: "Fieldwork 60% complete", group: "bid" },
+  { key: "assigned_executive", label: "Assigned person", sample: "Dev Kapoor", group: "bid" },
+  { key: "quotation_amount", label: "Quotation amount", sample: "USD 24,500", group: "commercial" },
+  { key: "previous_amount", label: "Earlier quotation amount", sample: "USD 26,800", group: "commercial" },
+  { key: "currency", label: "Currency", sample: "USD", group: "commercial" },
+  { key: "valid_until", label: "Quotation valid until", sample: "11 Feb 2027", group: "commercial" },
+  { key: "payment_terms", label: "Payment terms", sample: "50% on start, 50% on delivery", group: "commercial" },
+  { key: "invoice_number", label: "Invoice number", sample: "INV-2027-0031", group: "commercial" },
+  { key: "invoice_amount", label: "Invoice amount", sample: "USD 12,250", group: "commercial" },
+  { key: "due_date", label: "Payment due date", sample: "28 Feb 2027", group: "commercial" },
+  { key: "payment_date", label: "Payment date", sample: "20 Feb 2027", group: "commercial" },
+  { key: "contract_name", label: "Contract or agreement", sample: "Master services agreement 2027", group: "commercial" },
+  { key: "meeting_date", label: "Meeting date and time", sample: "15 Jan 2027, 14:00 UTC", group: "meeting" },
+  { key: "meeting_link", label: "Meeting link", sample: "https://meet.example.com/orbit", group: "meeting" },
+  { key: "meeting_location", label: "Meeting place", sample: "Video call", group: "meeting" },
+  { key: "sender_designation", label: "Sender's job title", sample: "Bid Manager", group: "sender" },
+  { key: "sender_email", label: "Sender's e-mail address", sample: "rita@northwind.example", group: "sender" },
+  { key: "sender_phone", label: "Sender's phone number", sample: "+44 20 5550 0177", group: "sender" },
+  { key: "today", label: "Today's date", sample: "12 Jan 2027", group: "other" },
+  { key: "period", label: "Period", sample: "January 2027", group: "other" },
+  { key: "score", label: "Score or result", sample: "94%", group: "other" },
 ];
+const GROUP_OF: Record<string, PlaceholderGroup> = { user_name: "recipient", user_email: "recipient", new_email: "recipient", company_name: "organisation", workspace_name: "organisation", bid_id: "bid", bid_title: "bid", bid_status: "bid", rfq_id: "bid", rfq_title: "bid", rfq_status: "bid", client_name: "bid", assigned_manager: "bid", assigned_by: "bid", deadline: "bid", decision: "bid", decision_note: "bid", sender_name: "sender", message: "other", link: "other" };
+for (const p of MAIL_PLACEHOLDERS) p.group ??= GROUP_OF[p.key] ?? "account";
+/** Two names for the same thing: whichever has a value fills the other. */
+const ALIASES: [string, string][] = [["organization_name", "company_name"], ["recipient_name", "user_name"], ["recipient_email", "user_email"], ["vendor_deadline", "deadline"]];
 export const MAIL_PLACEHOLDER_KEYS = new Set(MAIL_PLACEHOLDERS.map((p) => p.key));
 
-const PH = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
+/** {{key}} or {{key|text to use when it is empty}} */
+const PH = /\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|([^{}]*))?\}\}/g;
+const IF = /\{\{\s*#if\s+([a-zA-Z0-9_.]+)(?:\s+(is|not)\s+([^{}]*?))?\s*\}\}/;
+const IF_ALL = new RegExp(IF.source, "g");
+/** Every placeholder in the texts, also those inside conditions and those with a fallback. */
 export function extractPlaceholders(...parts: (string | null | undefined)[]): string[] {
   const out = new Set<string>();
-  for (const p of parts) for (const m of (p ?? "").matchAll(PH)) out.add(m[1]);
+  for (const p of parts) { for (const m of (p ?? "").matchAll(PH)) if (m[1] !== "else") out.add(m[1]); for (const m of (p ?? "").matchAll(IF_ALL)) out.add(m[1]); }
   return [...out];
+}
+type MailVars = Record<string, string | number | null | undefined>;
+const filled = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== "";
+/** Fills in the second name of values that have two. */
+export function withAliases(vars: MailVars): MailVars {
+  const out = { ...vars };
+  for (const [a, b] of ALIASES) { if (!filled(out[a]) && filled(out[b])) out[a] = out[b]; else if (!filled(out[b]) && filled(out[a])) out[b] = out[a]; }
+  return out;
+}
+/**
+ * Conditional content: {{#if client_name}}..{{else}}..{{/if}}, {{#if recipient_type is vendor}}..{{/if}} and "not".
+ * Works from the innermost condition outwards. What is left over is a mistake in the template and is reported.
+ */
+export function resolveConditions(text: string, vars: MailVars): string {
+  const inner = new RegExp(`${IF.source}((?:(?!\\{\\{\\s*(?:#if|/if))[\\s\\S])*?)\\{\\{\\s*/if\\s*\\}\\}`);
+  let s = text;
+  for (let i = 0; i < 2000; i++) {
+    const m = inner.exec(s); if (!m) break;
+    const [all, key, op, value, body] = m; const v = vars[key]; const same = String(v ?? "").trim().toLowerCase() === (value ?? "").trim().toLowerCase();
+    const [yes, no = ""] = body.split(/\{\{\s*else\s*\}\}/);
+    s = s.slice(0, m.index) + ((op === "is" ? same : op === "not" ? !same : filled(v)) ? yes : no) + s.slice(m.index + all.length);
+  }
+  return s;
+}
+/** Mistakes in placeholders and conditions that would show up in a sent message. */
+export function templateProblems(subject: string, html: string, extraKeys: string[] = []): string[] {
+  const known = new Set([...MAIL_PLACEHOLDER_KEYS, ...extraKeys]); const out: string[] = [];
+  for (const k of extractPlaceholders(subject, html)) if (!known.has(k)) out.push(`{{${k}}} is not a known placeholder`);
+  for (const [where, s] of [["The subject", subject], ["The message", html]] as const) {
+    const opens = (s.match(IF_ALL) ?? []).length, closes = (s.match(/\{\{\s*\/if\s*\}\}/g) ?? []).length;
+    if (opens !== closes) out.push(`${where} has ${opens} condition${opens === 1 ? "" : "s"} but ${closes} closing {{/if}}`);
+    const rest = s.replace(IF_ALL, "").replace(/\{\{\s*(?:\/if|else)\s*\}\}/g, "").replace(PH, "");
+    const odd = /\{\{[^}]{0,60}\}{0,2}/.exec(rest); if (odd) out.push(`${where} has an unreadable placeholder: ${odd[0]}`);
+  }
+  return out;
 }
 
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
@@ -214,15 +303,17 @@ export interface RenderedMail { subject: string; html: string; text: string; unk
  * library are reported as unknown; known ones without a value are reported as missing. Callers refuse to send
  * while either list is not empty.
  */
-export function renderMailTemplate(subject: string, html: string, vars: Record<string, string | number | null | undefined>, extraKeys: string[] = []): RenderedMail {
-  const allowed = new Set([...MAIL_PLACEHOLDER_KEYS, ...extraKeys]);
-  const used = extractPlaceholders(subject, html);
-  const unknown = used.filter((k) => !allowed.has(k));
-  const missing = used.filter((k) => allowed.has(k) && (vars[k] === undefined || vars[k] === null || String(vars[k]).trim() === ""));
-  const fill = (s: string, escape: boolean) => s.replace(PH, (whole, k: string) => {
-    const v = vars[k];
-    if (v === undefined || v === null || String(v) === "") return whole;
-    return escape ? escapeHtml(String(v)) : String(v).replace(/[\r\n]+/g, " ");
+export function renderMailTemplate(subject: string, html: string, values: MailVars, extraKeys: string[] = []): RenderedMail {
+  const allowed = new Set([...MAIL_PLACEHOLDER_KEYS, ...extraKeys]); const vars = withAliases(values);
+  const unknown = extractPlaceholders(subject, html).filter((k) => !allowed.has(k));
+  subject = resolveConditions(subject, vars); html = resolveConditions(html, vars);
+  // Something that is neither a placeholder nor a finished condition must never reach a recipient.
+  for (const s of [subject, html]) for (const m of s.replace(PH, "").matchAll(/\{\{\s*([^{}\s]{1,40})[^{}]*\}\}/g)) unknown.push(m[1]);
+  const missing = [...new Set([...`${subject}\n${html}`.matchAll(PH)].filter((m) => allowed.has(m[1]) && !filled(vars[m[1]]) && m[2] === undefined).map((m) => m[1]))];
+  const fill = (s: string, escape: boolean) => s.replace(PH, (whole, k: string, other?: string) => {
+    const v = filled(vars[k]) ? vars[k] : other?.trim();
+    if (v === undefined || v === null) return whole;
+    return escape ? (filled(vars[k]) ? escapeHtml(String(v)) : String(v)) : String(v).replace(/[\r\n]+/g, " ");
   });
   const outHtml = fill(html, true);
   return { subject: fill(subject, false), html: outHtml, text: htmlToText(outHtml), unknown, missing };
@@ -246,6 +337,8 @@ export const DEFAULT_MAIL_TEMPLATES: DefaultMailTemplate[] = [
   { key: "EMAIL_VERIFICATION", category: "ACCOUNT", name: "Email verification", description: "One-time code that confirms a new account's e-mail address.", subject: "{{verification_code}} is your SampBidX verification code", look: look("mailcheck", "teal", "Email verification", "Confirm your e-mail address"), html: `<p>Hello,</p><p>Enter this code to confirm your e-mail address and finish creating your SampBidX account.</p>${mailCode("{{verification_code}}")}${small("The code expires in {{expiry_minutes}} minutes. If you did not ask for it, ignore this e-mail.")}` },
   { key: "OTP_LOGIN", category: "ACCOUNT", name: "Sign-in code (OTP)", description: "One-time code for signing in by e-mail.", subject: "{{verification_code}} is your SampBidX sign-in code", look: look("key", "indigo", "Sign-in code", "Here is your key"), html: `${hello}<p>Use this code to sign in to SampBidX.</p>${mailCode("{{verification_code}}")}${small("The code expires in {{expiry_minutes}} minutes. Nobody can sign in without it. If you did not ask for it, ignore this e-mail.")}` },
   { key: "FORGOT_PASSWORD", category: "ACCOUNT", name: "Password reset", description: "Password reset link and code, sent when someone uses Forgot password.", subject: "Reset your SampBidX password", look: look("lock", "indigo", "Password reset", "Forgot your password?"), html: `${hello}<p>No problem. Press the button to choose a new password for your SampBidX account.</p>${btn("{{reset_password_url}}", "Reset my password")}<p>Or enter this code on the reset page:</p>${mailCode("{{verification_code}}")}${small("The link and the code work once and expire in {{expiry_minutes}} minutes. If you did not ask for this, ignore this e-mail: your password stays the same.")}` },
+  { key: "EMAIL_CHANGE", category: "ACCOUNT", name: "Confirm a new e-mail address", description: "One-time code sent to a new address before it replaces the old one.", subject: "{{verification_code}} confirms your new e-mail address", look: look("mailcheck", "teal", "New e-mail address", "Confirm your new e-mail address"), html: `${hello}<p>You asked to use this address for your SampBidX account. Enter this code in your profile to confirm it.</p>${mailCode("{{verification_code}}")}${small("The code expires in {{expiry_minutes}} minutes. If you did not ask for it, ignore this e-mail and nothing changes.")}` },
+  { key: "EMAIL_CHANGED", category: "ACCOUNT", name: "E-mail address changed", description: "Tells the former address that the account now uses another one.", subject: "The e-mail address of your SampBidX account was changed", look: look("shield", "green", "Security", "Your e-mail address was changed"), html: `${hello}<p>Your SampBidX account now uses <b>{{new_email}}</b> to sign in. This address no longer works for signing in.</p>${note("<b>Was this not you?</b> Contact your administrator straight away.")}` },
   { key: "PASSWORD_CHANGED", category: "ACCOUNT", name: "Password reset confirmation", description: "Confirms that the password was changed.", subject: "Your SampBidX password was changed", look: look("shield", "green", "Security", "Your password was changed"), html: `${hello}<p>The password of your SampBidX account was changed on <b>{{sign_in_time}}</b>, and every signed-in device was signed out.</p>${btn("{{login_url}}", "Go to SampBidX")}${note("<b>Was this not you?</b> Reset your password straight away and contact your administrator.")}` },
   { key: "INVITATION", category: "ACCOUNT", name: "Invitation code", description: "A code with which someone signs up by themselves.", subject: "{{inviter_name}} invited you to {{company_name}} on SampBidX", look: look("ticket", "violet", "You are invited", "Join {{company_name}}"), html: `<p>Hello,</p><p>{{inviter_name}} invited you to join <b>{{company_name}}</b> on SampBidX.</p>${mailCode(`<span style="font-size:24px;letter-spacing:2px">{{invitation_code}}</span>`, "Invitation code")}${btn("{{invitation_url}}", "Create my account")}${small("The invitation expires on {{expires_on}}.")}` },
   { key: "ACCOUNT_ACTIVATED", category: "ACCOUNT", name: "Organisation approved", description: "Sent when a request for a new organisation is approved.", subject: "Your SampBidX account is ready", look: look("building", "green", "Approved", "{{company_name}} is ready to go"), html: `${hello}<p>Your SampBidX organisation account for <b>{{company_name}}</b> has been approved.</p>${note("{{message}}")}${btn("{{login_url}}", "Sign in")}` },
