@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, ChevronDown, FileStack, Lock, Mail, MessagesSquare, Plus, Search, Send, Trash2, UserCheck, Users } from "lucide-react";
-import { useOpenContextChat } from "@/components/features/Chat";
+import { openConnect, useConnect } from "@/lib/connect";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -40,7 +40,7 @@ export type ChargeDefaults = { country: string | null; countryName: string | nul
 export type Bid = BidRow & {
   /** This person may confirm their own quotation without a second one. */
   approvesOwn: boolean;
-  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
+  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; ownerId?: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
   approvals: { id: string; status: string; level: string; reason: string | null; requestedById: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
@@ -95,7 +95,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const [approve, setApprove] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const toast = useToast();
-  const openChat = useOpenContextChat(base);
+  const { on: chatOn } = useConnect();
   if (!bid) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const blocked = lock.other;
   const canEdit = own && !blocked;
@@ -120,7 +120,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       <PageHeader title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} />{r && r.priority !== "NORMAL" && <PriorityBadge p={r.priority} />}</span>}
         subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>
-          {canUse(me, "workspace_chat", "edit") && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} onClick={() => openChat("BID", id)}>Discuss</Button>}
+          {chatOn && <Button variant="ghost" icon={<MessagesSquare className="size-4" />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
           <SampConnectButton type="bid" id={id} />
           {w?.rights.claim && running && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${rfq}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
           {w?.rights.assign && running && r?.assigneeId && r.assigneeId !== me?.id && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${rfq}`), "Reminder sent")}>Remind</Button>}

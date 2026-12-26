@@ -4,13 +4,13 @@ SampConnect is the chat of SampBidX. A launcher at the bottom right of every pag
 
 ## Set it up (once, by the Console Admin)
 
-SampConnect must know the `sampbidx` partner product (sampledge-connect PR 419).
+SampConnect must know the `sampbidx` partner product (sampledge-connect PR 419) and one chat per company across the Samp apps (PR 420). SampBidX has no chat of its own any more, so do these steps right after the update: until then there is no chat and no support chat.
 
 1. **SampConnect Console**, partner links: add **SampBidx**. Enter the public SampBidX address, for example `https://bidx.example.com`, as an address that may show SampConnect. Copy the partner key (`pk_sampbidx_...`); it is shown once.
 2. **SampBidX Console > Feature & Integration Permissions > SampConnect**: enter the SampConnect address and the key, then **Save and test**. A warning appears when SampConnect does not list this SampBidX address yet.
-3. Wait about a minute. Each client shows **Ready**, and the launcher appears for its people.
+3. Wait about a minute. Each client shows **Ready**, and the launcher appears for its people. **Same company?** means that another Samp app already has a company that looks the same: confirm it once in the SampConnect Console, partner links, and the client becomes Ready within two minutes.
 
-No new environment variable is needed. `WEB_ORIGIN` (API) must be the public SampBidX address, and `API_URL` (web) must reach the API, as before. Run the migration `20261226200000_sampconnect_partner`; its rollback is in `apps/api/prisma/rollback`. The web server adds the SampConnect address to its security headers itself, within five minutes of a change.
+No new environment variable is needed. `WEB_ORIGIN` (API) must be the public SampBidX address, and `API_URL` (web) must reach the API, as before. Run the migrations `20261226200000_sampconnect_partner` and `20261227110000_support_chat`; their rollbacks are in `apps/api/prisma/rollback`. The web server adds the SampConnect address to its security headers itself, within five minutes of a change.
 
 ## How it behaves
 
@@ -21,7 +21,9 @@ No new environment variable is needed. `WEB_ORIGIN` (API) must be the public Sam
 - **Chat with a person:** buttons in People, on a person's page and in the Chat directory open a direct chat.
 - **Plan dates:** plan name, end date and end of grace go to SampConnect. The launcher stays while a workspace is locked, so people can reach support.
 - **Console chat:** the Console Admin joins a client's SampConnect as a guest and sees only their own conversations. The Console page shows counts and errors, never messages.
-- **Old Team Chat:** read-only once SampConnect is ready for the client. Help and support and client messages stay as they are.
+- **Help and support:** each client has one chat with the SampBidx team, made the first time somebody opens it. In it are all Super Admins, all Console Admins, people with the Help and Support feature, and anybody a Super Admin adds under **Messages > Help and support**. The primary Super Admin owns it. It stays open when the plan has ended. The Console opens it under **Help & Support**, with unread counts and one notification per client until it is read.
+- **Removing somebody from the support chat:** remove them in Help and support, so that they can no longer open it from SampBidX, and in the member list of the chat in SampConnect.
+- **What was there before:** Team Chat and the ticket desk are gone. Their messages stay in the database (`Conversation`, `ConversationMember`, `ChatMessage`, `SupportTicket`, `SupportMessage`, `Attachment`). Each person can download their own old conversations in the Chat directory; Super Admins can download the old tickets of their organisation, and the Console all tickets, in Help and support. Client messages in the client portal and remarks on records are not chat and stay.
 - **Signing out** of SampBidX also ends the SampConnect sessions that were opened from it.
 
 ## When something is wrong
@@ -66,7 +68,7 @@ For notices of new messages (optional): in SAMPCONNECT, under **Webhooks**, add 
 
 | Chat | Who can open it | Who is in it |
 |---|---|---|
-| One-to-one | Follows the rules under Team Chat > Chat rules | The two people. It is SAMPCONNECT's own direct message |
+| One-to-one | Follows the rules under Chat directory > Chat rules | The two people. It is SAMPCONNECT's own direct message |
 | Everyone in the organisation | Everybody, after a Super Admin opened it once | Everybody with the SAMPCONNECT feature (Edit) and an activated account |
 | Super Admins and Admins | Super Admins and Admins | The same |
 | Team | Its Members, the Admins who look after it, Super Admins | The team and its Admins; a Super Admin joins when opening it |

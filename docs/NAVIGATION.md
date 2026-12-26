@@ -17,7 +17,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
 | | Notifications | `/app/notifications` |
-| | Messages | Email, Inbox replies, Team chat, Chat directory, Help & support |
+| | Messages | Email, Inbox replies, Chat directory, Help & support |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` |
 | | Vendor Dashboard | `/app/dashboards/vendors` |
 | | PM Dashboard | Project status `/app/dashboards/projects`, Won bids in SAMPTREK `/app/projects` |
@@ -80,7 +80,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | People, Teams, Sign-up codes | `/app/people`, `/app/teams`, `/app/invitations` | Administration > Users & members |
 | Access | `/app/access` | Administration > Roles & permissions |
 | Team, Workload | `/app/team`, `/app/workload` | Bidding Management > Bid assignment |
-| Chat, Chat directory, Support | `/app/chat`, `/app/chat-directory`, `/app/support` | Overview > Messages |
+| Chat directory, Support | `/app/chat-directory`, `/app/support` (the old `/app/chat` leads to the Chat directory) | Overview > Messages |
 | Email, Inbox | `/app/email`, `/app/settings/inbox` | Overview > Messages |
 | Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
 | Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |

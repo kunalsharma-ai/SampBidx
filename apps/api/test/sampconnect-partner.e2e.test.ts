@@ -33,7 +33,7 @@ beforeAll(async () => {
   sc = app.get(SampConnectService);
   con = await setupConsole(app, made.setupCode as string, "Qz7#Rv!kT2m-Lp9");
   // A plan without the SampConnect feature: the chat must work without it
-  planId = (await con.post("/console/plans").send({ name: "Pro", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 300, storageGb: 5 }, features: ["dashboard", "workspace_chat"] })).body.id;
+  planId = (await con.post("/console/plans").send({ name: "Pro", price: 1, currency: "USD", billingCycle: "MONTHLY", limits: { users: 300, storageGb: 5 }, features: ["dashboard", "notifications"] })).body.id;
   const c1 = await client("Acme Research", "acme", "sue@acme.example"), c2 = await client("Beta Insights", "beta", "ola@beta.example");
   t1 = c1.client.id; t2 = c2.client.id;
   sue = await signIn(app, c1.admin.username, null);
@@ -55,17 +55,13 @@ afterAll(async () => {
 });
 
 describe("Before the Console sets it up", () => {
-  it("is off everywhere and Team Chat works", async () => {
-    expect(await status(max)).toMatchObject({ state: "OFF", teamChatOpen: true });
+  it("is off everywhere", async () => {
+    expect(await status(max)).toMatchObject({ state: "OFF" });
     const r = await launch(max);
     expect([r.status, r.body.code]).toEqual([503, "SAMPCONNECT_OFF"]);
     expect((await agent(app).get("/public/sampconnect-frame")).body).toEqual({ origin: null });
     await sc.tick();
     expect(mock.hits).toHaveLength(0);
-    const c = await sue.post("/chat/conversations").send({ kind: "DIRECT", userId: ids.Max });
-    expect(c.status).toBe(201);
-    ids.chat = c.body.id;
-    expect((await sue.post(`/chat/conversations/${c.body.id}/messages`).send({ body: "Old message" })).status).toBe(201);
   });
 });
 
@@ -117,7 +113,7 @@ describe("Console settings", () => {
 
 describe("Organisations", () => {
   it("opens at the first click, before the worker has run", async () => {
-    expect(await status(max)).toMatchObject({ state: "PENDING", account: "NONE", teamChatOpen: true });
+    expect(await status(max)).toMatchObject({ state: "PENDING", account: "NONE" });
     const r = await launch(max);
     expect(r.status).toBe(200);
     expect(r.body.origin).toBe(mock.url);
@@ -125,7 +121,7 @@ describe("Organisations", () => {
     expect(Object.keys(r.body).sort()).toEqual(["origin", "url"]);
     const body = mock.of(/integration\/launch$/).at(-1)!.body;
     expect(body).toMatchObject({ user: { externalUserId: ids.Max }, view: "embed", mode: "communication" });
-    expect(await status(max)).toMatchObject({ state: "READY", account: "READY", message: null, teamChatOpen: false });
+    expect(await status(max)).toMatchObject({ state: "READY", account: "READY", message: null });
     const org = mock.orgs.get(t1)!;
     expect(org).toMatchObject({ name: "Acme Research", status: "active", owner: ids.Sue });
     // Only the person who clicked so far
@@ -381,7 +377,7 @@ describe("Switches", () => {
     const r = await sue.put("/sampconnect/access").send({ off: true, teamId: team });
     expect(r.body.find((x: { id: string }) => x.id === ids.Max)).toMatchObject({ off: true, account: "OFF" });
     expect(mock.orgs.get(t1)!.people.get(ids.Max)!.status).toBe("deactivated");
-    expect(await status(max)).toMatchObject({ state: "OFF", message: "Your Super Admin has turned SampConnect off for you.", teamChatOpen: false });
+    expect(await status(max)).toMatchObject({ state: "OFF", message: "Your Super Admin has turned SampConnect off for you." });
     const x = await launch(max);
     expect([x.status, x.body.code]).toEqual([403, "SAMPCONNECT_OFF_FOR_YOU"]);
     expect((await launch(sue, { withUserId: ids.Max })).body.code).toBe("SAMPCONNECT_PERSON_UNAVAILABLE");
@@ -393,7 +389,7 @@ describe("Switches", () => {
   it("the Console takes a client away and gives it back", async () => {
     await con.put(`/console/sampconnect/${t1}`).send({ given: false });
     expect(mock.orgs.get(t1)!.status).toBe("suspended");
-    expect(await status(max)).toMatchObject({ state: "OFF", teamChatOpen: true });
+    expect(await status(max)).toMatchObject({ state: "OFF" });
     expect((await launch(max)).body.code).toBe("SAMPCONNECT_NOT_GIVEN");
     expect((await con.post(`/console/sampconnect/${t1}/chat`)).body.code).toBe("SAMPCONNECT_NOT_GIVEN");
     await con.put(`/console/sampconnect/${t1}`).send({ given: true });
@@ -421,7 +417,7 @@ describe("Switches", () => {
     await con.put("/console/sampconnect").send({ enabled: false });
     const n = mock.hits.length;
     await tick();
-    expect(await status(max)).toMatchObject({ state: "OFF", teamChatOpen: true });
+    expect(await status(max)).toMatchObject({ state: "OFF" });
     expect((await launch(max)).body.code).toBe("SAMPCONNECT_OFF");
     expect((await agent(app).get("/public/sampconnect-frame")).body.origin).toBeNull();
     expect(mock.hits.length).toBe(n);
@@ -445,7 +441,7 @@ describe("Console chat", () => {
     expect(Object.keys(o).sort()).toEqual(["clients", "counts", "enabled", "errors", "hasKey", "lastError", "lastTestedAt", "ourOrigin", "status", "url", "warning", "webOrigin"]);
     expect(o.errors.length).toBeGreaterThan(0);
     expect(o.errors.length).toBeLessThanOrEqual(30);
-    expect(JSON.stringify(o)).not.toMatch(/sk_|pk_|code=|Old message/);
+    expect(JSON.stringify(o)).not.toMatch(/sk_|pk_|code=/);
   });
 });
 
@@ -482,15 +478,88 @@ describe("Plan dates", () => {
   });
 });
 
-describe("Old Team Chat", () => {
-  it("can be read, but not written to any more", async () => {
-    const list = (await sue.get("/chat/conversations")).body;
-    expect(list.map((c: { id: string }) => c.id)).toContain(ids.chat);
-    expect((await sue.get(`/chat/conversations/${ids.chat}/messages`)).body.messages[0].body).toBe("Old message");
-    for (const r of [await sue.post(`/chat/conversations/${ids.chat}/messages`).send({ body: "New" }), await sue.post("/chat/conversations").send({ kind: "DIRECT", userId: ids.Ena }), await sue.post("/chat/conversations").send({ kind: "GROUP", title: "Team", userIds: [ids.Ena] })]) {
-      expect([r.status, r.body.code]).toEqual([409, "TEAM_CHAT_MOVED"]);
-    }
-    expect(await prisma.chatMessage.count()).toBe(1);
+describe("Help and support", () => {
+  const chat = () => mock.orgs.get(t1)!.support!;
+  const info = async (who: A) => (await who.get("/support/chat")).body;
+  const look = async () => { await prisma.sampConnectState.updateMany({ data: { supportCheckedAt: null } }); await tick(); };
+  let op = "";
+
+  it("a Super Admin opens one chat with the SampBidx team; other people are not in it", async () => {
+    op = (await prisma.user.findFirstOrThrow({ where: { isPlatform: true, status: "ACTIVE" } })).id;
+    expect(await info(max)).toMatchObject({ allowed: false, canAdd: false, people: [], oldTickets: 0 });
+    const no = await launch(max, { support: true });
+    expect([no.status, no.body.code]).toEqual([403, "SUPPORT_NOT_INVITED"]);
+    expect(mock.orgs.get(t1)!.support).toBeUndefined();
+    const both = await Promise.all([launch(sue, { support: true }), launch(sue, { support: true })]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(chat()).toMatchObject({ title: "SampBidx Support · Acme Research", owner: ids.Sue });
+    expect([...chat().members].sort()).toEqual([ids.Sue, `operator:${op}`].sort());
+    expect(mock.of(/launch$/).at(-1)!.body).toMatchObject({ user: { externalUserId: ids.Sue }, view: "embed", conversationId: chat().id });
+    expect((await launch(sue, { support: true, withUserId: ids.Max })).status).toBe(400);
+  });
+
+  it("the Super Admin adds an Admin, who then can open it; nobody else can add", async () => {
+    expect((await max.post("/support/chat/people").send({ userIds: [ids.Max] })).status).toBe(403);
+    expect((await sue.get("/support/chat/candidates")).body.map((p: { id: string }) => p.id)).toContain(ids.Max);
+    expect((await sue.post("/support/chat/people").send({ userIds: [ids.Ola] })).status).toBe(400);
+    const r = await sue.post("/support/chat/people").send({ userIds: [ids.Max] });
+    expect(r.body.people.map((p: { id: string }) => p.id).sort()).toEqual([ids.Max, ids.Sue].sort());
+    expect(chat().members.has(ids.Max)).toBe(true);
+    expect(await prisma.notification.count({ where: { userId: ids.Max, type: "support.added" } })).toBe(1);
+    expect(await info(max)).toMatchObject({ allowed: true, canAdd: false });
+    expect((await launch(max, { support: true })).status).toBe(200);
+  });
+
+  it("does not put back somebody who was removed in SampConnect, and a removed person cannot open it", async () => {
+    chat().members.delete(ids.Max);
+    await launch(sue, { support: true });
+    await look();
+    expect(chat().members.has(ids.Max)).toBe(false);
+    expect((await sue.delete(`/support/chat/people/${ids.Max}`)).status).toBe(200);
+    expect((await launch(max, { support: true })).body.code).toBe("SUPPORT_NOT_INVITED");
+    await sue.post("/support/chat/people").send({ userIds: [ids.Max] });
+    expect(chat().members.has(ids.Max)).toBe(true);
+  });
+
+  it("the Console sees who is waiting, hears it once, and opens the same chat", async () => {
+    const heard = () => prisma.notification.count({ where: { userId: op, type: "support.waiting" } });
+    chat().unread[`operator:${op}`] = 2;
+    await look(); await look();
+    expect(await heard()).toBe(1);
+    const row = async () => (await con.get("/console/support/chats")).body.clients.find((c: { id: string }) => c.id === t1);
+    expect(await row()).toMatchObject({ unread: 2, started: true, added: 1, state: "READY" });
+    expect((await con.post(`/console/support/${t1}/open`)).status).toBe(200);
+    expect(mock.of(/launch$/).at(-1)!.body).toMatchObject({ user: { externalUserId: `operator:${op}` }, view: "tab", conversationId: chat().id });
+    expect((await row()).unread).toBe(0);
+    expect((await sue.get("/console/support/chats")).status).toBe(403);
+    expect((await sue.post(`/console/support/${t1}/open`)).status).toBe(403);
+  });
+
+  it("works while the workspace is locked, and a renewal request is written into it", async () => {
+    await prisma.tenant.update({ where: { id: t2 }, data: { validUntil: new Date(Date.now() - 30 * 86_400_000) } });
+    expect((await ola.get("/org/users")).status).toBe(402);
+    expect((await ola.get("/subscription")).body.helpDesk).toBe(true);
+    expect((await ola.post("/subscription/request").send({ kind: "QUOTATION" })).status).toBe(200);
+    await vi.waitFor(() => expect(mock.orgs.get(t2)!.support?.messages).toHaveLength(1));
+    const m = mock.orgs.get(t2)!.support!.messages[0];
+    expect(m).toMatchObject({ externalUserId: ids.Ola, text: expect.stringContaining("asks for a quotation") });
+    expect((await launch(ola, { support: true })).status).toBe(200);
+    expect((await con.post(`/console/subscriptions/requests/${m.clientMessageId}/done`)).status).toBe(200);
+    expect((await con.post(`/console/subscriptions/requests/${m.clientMessageId}/done`)).status).toBe(404);
+    expect((await ola.get("/subscription")).body.quotation).toBeNull();
+    await prisma.tenant.update({ where: { id: t2 }, data: { validUntil: null } });
+  });
+
+  it("a company that another Samp app may already have waits for a yes", async () => {
+    mock.orgProblem = { status: 409, code: "CONFLICT", message: "hold", details: { reason: "company_confirmation" } };
+    const c = await client("Iota", "iota", "io@iota.example"), id = c.client.id;
+    await tick();
+    const row = async () => (await con.get("/console/sampconnect")).body.clients.find((x: { id: string }) => x.id === id);
+    expect(await row()).toMatchObject({ state: "CONFIRM", error: expect.stringContaining("Same company?") });
+    mock.orgProblem = null;
+    await prisma.sampConnectState.update({ where: { tenantId: id }, data: { provisionNextAt: new Date() } });
+    await tick();
+    expect((await row()).state).toBe("READY");
   });
 });
 
@@ -503,7 +572,7 @@ describe("Connections made by hand", () => {
     expect(mock.orgs.has(id)).toBe(false);
     expect((await prisma.integrationConnection.findFirstOrThrow({ where: { tenantId: id } })).credentialsEnc).toBe("v1:own");
     const tea = await signIn(app, c.admin.username, null);
-    expect(await status(tea)).toMatchObject({ state: "MANUAL", teamChatOpen: false });
+    expect(await status(tea)).toMatchObject({ state: "MANUAL" });
     expect((await launch(tea)).body.code).toBe("SAMPCONNECT_OTHER_ADDRESS");
     // Once the client removes it, the platform takes over
     await prisma.integrationConnection.updateMany({ where: { tenantId: id }, data: { credentialsEnc: null } });

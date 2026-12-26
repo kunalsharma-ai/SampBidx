@@ -46,6 +46,8 @@ export interface PartnerPerson {
   externalUserId: string; email: string; name: string; title: string | null; phone: string | null;
   role: "admin" | "member" | "guest"; status: "active" | "deactivated" | "removed"; dmWith?: string[];
 }
+export interface PartnerSupportChat { conversationId: string; created: boolean; missing: string[] }
+export interface PartnerActivity { chats?: { conversationId: string; unread: number }[] }
 export interface PartnerPersonResult { externalUserId: string; userId: string | null; outcome: string; error: string | null }
 
 /** The partner API: organisations and people of our clients. */
@@ -57,6 +59,11 @@ export class PartnerClient {
   putOrg = (id: string, body: object) => connectRequest<PartnerOrg>(this.base, this.key, "PUT", this.org(id), body);
   putPeople = (id: string, people: PartnerPerson[]) => connectRequest<{ results: PartnerPersonResult[] }>(this.base, this.key, "PUT", `${this.org(id)}/people`, { people });
   putPlan = (id: string, plan: { planName: string; endsAt: string | null; graceEndsAt?: string }) => connectRequest<unknown>(this.base, this.key, "PUT", `${this.org(id)}/plan`, plan);
+  /** Makes the chat, or adds people who are not in it. It never removes anybody. */
+  putSupportChat = (id: string, ref: string, chat: { title: string; topic: string; ownerExternalUserId: string; memberExternalUserIds: string[] }) => connectRequest<PartnerSupportChat>(this.base, this.key, "PUT", `${this.org(id)}/support-conversations/${ref}`, chat);
+  postSupport = (id: string, ref: string, m: { clientMessageId: string; externalUserId: string; text: string }) => connectRequest<unknown>(this.base, this.key, "POST", `${this.org(id)}/support-conversations/${ref}/messages`, m);
+  /** Unread counts per chat of one person, without any text. */
+  activity = (id: string, person: string) => connectRequest<PartnerActivity>(this.base, this.key, "GET", `${this.org(id)}/people/${encodeURIComponent(person)}/workplace-activity`);
   signOut = (id: string, person: string) => connectRequest<unknown>(this.base, this.key, "POST", `${this.org(id)}/people/${encodeURIComponent(person)}/sign-out`);
 }
 

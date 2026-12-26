@@ -64,7 +64,7 @@ export function PeopleDirectory() {
   const onPage = (data?.items ?? []).filter(selectable).map((p) => p.id);
   return (
     <div>
-      <PageHeader title="People" subtitle={isSuper || me?.manageScope === "ORG" ? "Everyone in your organisation, in one directory." : "The people of the teams you look after."} actions={<>{isSuper && chat?.teamChatOpen === false && <Button variant="soft" icon={<MessagesSquare className="size-4" />} onClick={() => setConnect(true)}>SampConnect access</Button>}{canEdit && <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add person</Button>}</>} />
+      <PageHeader title="People" subtitle={isSuper || me?.manageScope === "ORG" ? "Everyone in your organisation, in one directory." : "The people of the teams you look after."} actions={<>{isSuper && chat?.given && <Button variant="soft" icon={<MessagesSquare className="size-4" />} onClick={() => setConnect(true)}>SampConnect access</Button>}{canEdit && <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add person</Button>}</>} />
       {cap ? <SeatsLine seats={cap.seats} /> : <Skeleton className="h-32" />}
       <div role="tablist" aria-label="People" className="scroll-thin mt-5 mb-4 flex gap-1 overflow-x-auto border-b">
         {VIEWS.map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} onClick={() => go(k)} className={cx("-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold", view === k ? "border-(--accent) text-(--accent)" : "border-transparent muted hover:text-(--text)")}><span>{l}</span><span className="tabular-nums text-xs font-normal">{count(k) ?? ""}</span></button>)}

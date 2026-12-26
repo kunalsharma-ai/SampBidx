@@ -3,12 +3,13 @@ import type { IntegrationConnection, Prisma, SampConnectConfig, SampConnectLink,
 import { providerByKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { decryptSecret, encryptSecret, sha256 } from "../common/crypto";
-import type { AuthUser } from "../common/context";
+import { can, type AuthUser } from "../common/context";
 import { backgroundJobs } from "../common/jobs";
 import { CLOSED_STATUSES, isClosed } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
 import { IntegrationsService } from "../integrations/integrations.service";
 import { SubscriptionAccess } from "../subscription/access";
+import { NotifyService } from "../notifications/notify.service";
 import { connectRequest, ConnectError, originOf, PartnerClient, type PartnerPerson } from "./partner.client";
 
 /** Marks the connection of a client that the platform made itself. Anything else was set up by hand and is never replaced. */
@@ -26,8 +27,14 @@ const hash = (x: unknown) => sha256(JSON.stringify(x));
 /** SampConnect's Console closed this organisation: only SampConnect can open it again. */
 const closedThere = (e: unknown) => e instanceof ConnectError && e.status === 409 && (e.reason === "archived" || e.reason === "closed_by_sampconnect");
 
+/** Another Samp app already made what looks like the same company there. A person decides that once, in the SampConnect Console. */
+const CONFIRM = "Waiting for a yes in the SampConnect Console: another Samp app has a company that looks the same (Partner links, Same company?).";
+const toConfirm = (e: unknown) => e instanceof ConnectError && e.reason === "company_confirmation";
+
 type Ready = { cfg: SampConnectConfig; base: string; partner: PartnerClient };
 type Launch = { view: "embed" | "tab"; conversationId?: string; withUserId?: string };
+/** SampConnect keeps one chat per client under this name. */
+const SUPPORT_REF = "support", SUPPORT_PEOPLE = 50, SUPPORT_LOOK_MS = 3 * MINUTE;
 
 /**
  * SampConnect as the chat of every client: keeps organisations, people and plan dates there in line with SampBidX and
@@ -42,7 +49,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
   private cleanedAt = 0;
   private frame: { at: number; origin: Promise<string | null> } | null = null;
 
-  constructor(private prisma: PrismaService, private integrations: IntegrationsService, private subscription: SubscriptionAccess, private people: PeopleService) {}
+  constructor(private prisma: PrismaService, private integrations: IntegrationsService, private subscription: SubscriptionAccess, private people: PeopleService, private notify: NotifyService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -203,9 +210,9 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       if (!(e instanceof HttpException || e instanceof ConnectError)) throw e;
       const refused = await this.keyRefused(e);
-      const attempts = state.provisionAttempts + 1, message = e.message;
+      const attempts = state.provisionAttempts + 1, message = toConfirm(e) ? CONFIRM : e.message;
       // An existing organisation stays usable when only an update failed
-      const data = { provisionError: message, provisionAttempts: attempts, provisionNextAt: closedThere(e) ? null : new Date(Date.now() + Math.min(60, 2 ** Math.min(attempts - 1, 6)) * MINUTE) };
+      const data = { provisionError: message, provisionAttempts: attempts, provisionNextAt: closedThere(e) ? null : new Date(Date.now() + (toConfirm(e) ? 2 : Math.min(60, 2 ** Math.min(attempts - 1, 6))) * MINUTE) };
       const keep = state.provisionStatus === "READY" && !closedThere(e);
       await set(refused ? { provisionError: message } : keep ? data : { ...data, provisionStatus: "FAILED" });
       await this.problem(state, "CONNECTION", "organization", message);
@@ -373,6 +380,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.sendPlan(state, r);
       await this.syncPeople(tenantId, r);
+      if (state.supportConversationId) await this.lookAfterSupport(state, r);
       if (state.lastError && !state.provisionError) await this.prisma.sampConnectState.update({ where: { tenantId }, data: { lastError: null, lastErrorAt: null } });
     } catch (e) {
       if (!(e instanceof ConnectError || e instanceof HttpException)) throw e;
@@ -404,33 +412,22 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ for people
 
-  async teamChatOpen(tenantId: string) {
-    if (!(await this.ready())) return true;
-    const s = await this.prisma.sampConnectState.findUnique({ where: { tenantId }, select: { given: true, provisionStatus: true } });
-    return !(s?.given && (s.provisionStatus === "READY" || s.provisionStatus === "MANUAL"));
-  }
-
-  /** Once SampConnect is the client's chat, the old one can only be read. */
-  async assertTeamChatOpen(tenantId: string) {
-    if (!(await this.teamChatOpen(tenantId))) throw refuse(409, "TEAM_CHAT_MOVED", "Team Chat has moved to SampConnect. Old messages stay here to read.");
-  }
-
   async status(u: AuthUser) {
-    const off = (message: string, teamChatOpen = true) => ({ state: "OFF", account: "NONE", message, teamChatOpen });
+    const off = (message: string, personal = false) => ({ state: "OFF", account: "NONE", message, given: personal });
     if (u.isPlatform || !u.tenantId) return off("SampConnect opens from a client in the Console.");
     if (!(await this.ready())) return off("SampConnect is not set up on this SampBidX yet.");
-    const [s, me, link, teamChatOpen] = await Promise.all([
+    const [s, me, link] = await Promise.all([
       this.state(u.tenantId), this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { sampconnectOff: true } }),
-      this.prisma.sampConnectLink.findUnique({ where: { tenantId_userId: { tenantId: u.tenantId, userId: u.id } } }), this.teamChatOpen(u.tenantId),
+      this.prisma.sampConnectLink.findUnique({ where: { tenantId_userId: { tenantId: u.tenantId, userId: u.id } } }),
     ]);
     if (!s.given) return off("SampConnect is not turned on for your organisation.");
-    if (me.sampconnectOff) return off("Your Super Admin has turned SampConnect off for you.", teamChatOpen);
+    if (me.sampconnectOff) return off("Your Super Admin has turned SampConnect off for you.", true);
     const state = s.provisionStatus === "NONE" ? "PENDING" : s.provisionStatus;
     const account = !link ? (state === "READY" ? "PENDING" : "NONE") : link.status === "LINKED" ? "READY" : "FAILED";
-    return { state, account, message: state === "FAILED" ? s.provisionError : account === "FAILED" ? link!.error : null, teamChatOpen };
+    return { state, account, message: state === "FAILED" ? s.provisionError : account === "FAILED" ? link!.error : null, given: true };
   }
 
-  async launch(u: AuthUser, b: Launch): Promise<{ url: string; origin: string }> {
+  async launch(u: AuthUser, b: Launch & { support?: boolean }): Promise<{ url: string; origin: string }> {
     const r = await this.ready();
     if (!r) throw refuse(503, "SAMPCONNECT_OFF", "SampConnect is not set up on this SampBidX yet. Ask the Console to add it.");
     if (u.isPlatform || !u.tenantId) throw refuse(403, "SAMPCONNECT_NOT_GIVEN", "SampConnect opens from a client in the Console.");
@@ -441,26 +438,38 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     if (!state.given) throw refuse(403, "SAMPCONNECT_NOT_GIVEN", "SampConnect is not turned on for your organisation.");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     if (me.sampconnectOff) throw refuse(403, "SAMPCONNECT_OFF_FOR_YOU", "Your Super Admin has turned SampConnect off for you.");
+    if (b.support) {
+      if (!this.inSupport(u, state)) throw refuse(403, "SUPPORT_NOT_INVITED", "Ask your Super Admin to add you to the chat with the SampBidx team.");
+      return this.open(r, tenantId, me.id, { view: b.view, conversationId: await this.supportChat(tenantId, r, u.level === "super" ? undefined : me.id) }, null);
+    }
     return this.open(r, tenantId, me.id, b, other);
   }
 
-  /** A Console Admin opens SampConnect as a guest of this client. */
-  async consoleChat(tenantId: string, operatorId: string) {
+  /** A Console Admin opens SampConnect as a guest of this client: their chats there, or the support chat. */
+  async consoleChat(tenantId: string, operatorId: string, support = false) {
     const r = await this.ready();
     if (!r) throw refuse(503, "SAMPCONNECT_OFF", "SampConnect is not set up or is turned off for everyone.");
     const state = await this.state(tenantId);
     if (!state.given) throw refuse(403, "SAMPCONNECT_NOT_GIVEN", "SampConnect is taken away from this client. Give it back first.");
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { status: true } });
     if (isClosed(t.status)) throw refuse(403, "SAMPCONNECT_NOT_GIVEN", "This client is closed, so its chat is closed too.");
-    return this.open(r, tenantId, `${OPERATOR}${operatorId}`, { view: "tab" }, null);
+    const opened = await this.open(r, tenantId, `${OPERATOR}${operatorId}`, { view: "tab", ...(support ? { conversationId: await this.supportChat(tenantId, r) } : {}) }, null);
+    if (support) await this.saveUnread(tenantId, { [operatorId]: 0 });
+    return opened;
   }
 
-  private async open(r: Ready, tenantId: string, person: string, b: Launch, other: User | null): Promise<{ url: string; origin: string }> {
-    const guest = person.startsWith(OPERATOR);
+  /** The organisation, ready to be used. Says why when it is not. */
+  private async prepared(r: Ready, tenantId: string, guest: boolean) {
     let state = await this.state(tenantId);
     if (state.provisionStatus !== "READY") state = await this.provision(tenantId, r);
     if (state.provisionStatus !== "READY" && state.provisionStatus !== "MANUAL") throw refuse(503, "SAMPCONNECT_NOT_READY", state.provisionError ?? "SampConnect is still being prepared for your organisation. Try again in a minute.");
     if (state.provisionStatus === "MANUAL" && guest) throw refuse(409, "SAMPCONNECT_MANUAL", "This client connected its own SampConnect organisation, so the Console has no chat there.");
+    return state;
+  }
+
+  private async open(r: Ready, tenantId: string, person: string, b: Launch, other: User | null): Promise<{ url: string; origin: string }> {
+    const guest = person.startsWith(OPERATOR);
+    const state = await this.prepared(r, tenantId, guest);
     if (b.view === "embed") {
       const conn = await this.integrations.conn(tenantId, "sampconnect");
       if (state.provisionStatus === "MANUAL" && new URL(conn!.baseUrl!).origin !== new URL(r.base).origin) throw refuse(409, "SAMPCONNECT_OTHER_ADDRESS", "Your organisation uses its own SampConnect. Open it with Open full SampConnect.");
@@ -529,6 +538,147 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // ------------------------------------------------------------------ Help & Support: one chat per client with the SampBidx team
+
+  /** Every Super Admin, people with the Help and Support right, and people a Super Admin added. */
+  inSupport(u: AuthUser, state: Pick<SampConnectState, "supportMemberIds">) { return u.level === "super" || can(u, "support_chat", "view") || state.supportMemberIds.includes(u.id); }
+
+  /** Who belongs in the chat: every Super Admin, the SampBidx team, and the people who were added. The owner comes first. */
+  private async supportPeople(tenantId: string, added: string[]) {
+    const [t, users, team] = await Promise.all([
+      this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, primaryAdminId: true } }),
+      this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", sampconnectOff: false, OR: [{ role: "SUPER_ADMIN" }, { id: { in: added } }] }, select: { id: true, role: true }, orderBy: { createdAt: "asc" } }),
+      this.prisma.user.findMany({ where: { isPlatform: true, status: "ACTIVE" }, select: { id: true }, orderBy: { createdAt: "asc" } }),
+    ]);
+    const supers = users.filter((x) => x.role === "SUPER_ADMIN").map((x) => x.id);
+    const owner = supers.find((x) => x === t.primaryAdminId) ?? supers[0];
+    if (!owner) throw refuse(503, "SAMPCONNECT_NOT_READY", "No Super Admin of this organisation can use SampConnect, so the support chat has no owner.");
+    const ids = [...new Set([owner, ...team.map((o) => `${OPERATOR}${o.id}`), ...supers, ...users.map((x) => x.id)])].slice(0, SUPPORT_PEOPLE);
+    return { name: t.name, owner, ids };
+  }
+
+  /** The number of the support chat. Makes it the first time and adds whoever is missing, also `joining`, who is about to open it. */
+  private async supportChat(tenantId: string, r: Ready, joining?: string): Promise<string> {
+    let state = await this.prepared(r, tenantId, false);
+    if (state.provisionStatus === "MANUAL") throw refuse(409, "SAMPCONNECT_MANUAL", "This organisation uses its own SampConnect, so the SampBidx team has no chat there.");
+    if (joining && !state.supportMemberIds.includes(joining)) state = await this.prisma.sampConnectState.update({ where: { tenantId }, data: { supportMemberIds: { push: joining } } });
+    const p = await this.supportPeople(tenantId, state.supportMemberIds);
+    const fresh = p.ids.filter((x) => !state.supportSentIds.includes(x));
+    if (state.supportConversationId && !fresh.length) return state.supportConversationId;
+    const put = async (ids: string[]) => {
+      const body = { title: `SampBidx Support · ${p.name.trim()}`.slice(0, 80), topic: "Your questions to the SampBidx team", ownerExternalUserId: p.owner, memberExternalUserIds: ids.filter((x) => x !== p.owner) };
+      return r.partner.putSupportChat(tenantId, SUPPORT_REF, body).catch(async (e) => {
+        // Two people opened it for the first time at the same moment
+        if (!(e instanceof ConnectError && e.status === 409)) throw e;
+        await wait(1000);
+        return r.partner.putSupportChat(tenantId, SUPPORT_REF, body);
+      });
+    };
+    try {
+      await this.syncPeople(tenantId, r, p.ids);
+      let chat = await put(fresh), sent = [...state.supportSentIds, ...fresh];
+      // The old chat is gone in SampConnect and a new one was made: everybody belongs in it
+      if (chat.created && fresh.length < p.ids.length) { chat = await put(p.ids); sent = p.ids; }
+      await this.prisma.sampConnectState.update({ where: { tenantId }, data: { supportConversationId: chat.conversationId, supportSentIds: sent.filter((x) => !chat.missing.includes(x)) } });
+      return chat.conversationId;
+    } catch (e) {
+      if (!(e instanceof ConnectError)) throw e;
+      await this.keyRefused(e);
+      // An existing chat still opens when only adding somebody failed
+      if (state.supportConversationId && joining === undefined) { this.log.warn(`support chat of ${tenantId}: ${e.message}`); return state.supportConversationId; }
+      throw refuse(503, "SAMPCONNECT_NOT_READY", e.message);
+    }
+  }
+
+  private async saveUnread(tenantId: string, counts: Record<string, number>) {
+    const s = await this.state(tenantId);
+    await this.prisma.sampConnectState.update({ where: { tenantId }, data: { supportUnread: { ...(s.supportUnread as object), ...counts } } });
+  }
+
+  /** New Super Admins and Console Admins join the chat; Console Admins hear once that something is waiting. Reads counts, never a text. */
+  private async lookAfterSupport(state: SampConnectState, r: Ready) {
+    if (state.supportCheckedAt && Date.now() - state.supportCheckedAt.getTime() < SUPPORT_LOOK_MS) return;
+    await this.prisma.sampConnectState.update({ where: { tenantId: state.tenantId }, data: { supportCheckedAt: new Date() } });
+    const chat = await this.supportChat(state.tenantId, r);
+    const team = await this.prisma.sampConnectLink.findMany({ where: { tenantId: state.tenantId, userId: { startsWith: OPERATOR }, status: "LINKED", deactivated: false }, select: { userId: true } });
+    const before = state.supportUnread as Record<string, number>, now: Record<string, number> = {};
+    for (const { userId } of team) {
+      const a = await r.partner.activity(state.tenantId, userId).catch((e) => { if (e instanceof ConnectError && e.status === 404) return null; throw e; });
+      if (a) now[userId.slice(OPERATOR.length)] = a.chats?.find((c) => c.conversationId === chat)?.unread ?? 0;
+    }
+    await this.saveUnread(state.tenantId, now);
+    const tell = Object.keys(now).filter((id) => now[id] > 0 && !(before[id] > 0));
+    if (!tell.length) return;
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: state.tenantId }, select: { name: true } });
+    await this.notify.send(tell, { category: "support_message", type: "support.waiting", params: { tenant: t.name }, link: "/console/support", tenantId: null });
+  }
+
+  /** What the Help & Support page shows to a person of a client. */
+  async support(u: AuthUser) {
+    const tenantId = u.tenantId as string, status = await this.status(u);
+    const state = await this.state(tenantId), allowed = this.inSupport(u, state);
+    const [t, users, sys, old] = await Promise.all([
+      this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { primaryAdminId: true } }),
+      allowed ? this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", OR: [{ role: "SUPER_ADMIN" }, { id: { in: state.supportMemberIds } }] }, select: { id: true, name: true, role: true, title: true, sampconnectOff: true }, orderBy: { createdAt: "asc" } }) : [],
+      this.prisma.systemState.findUnique({ where: { id: 1 }, select: { settings: true } }),
+      u.level === "super" || can(u, "support_chat", "view") ? this.prisma.supportTicket.count({ where: { tenantId } }) : 0,
+    ]);
+    return {
+      state: status.state === "MANUAL" ? "OFF" : status.state, message: status.state === "MANUAL" ? "Your organisation uses its own SampConnect, so the SampBidx team has no chat there." : status.message, allowed, canAdd: u.level === "super",
+      people: users.map((x) => ({ id: x.id, name: x.name, title: x.title, role: x.role, primary: x.id === t.primaryAdminId, off: x.sampconnectOff })), supportEmail: (sys?.settings as { supportEmail?: string } | null)?.supportEmail || null, oldTickets: old,
+    };
+  }
+
+  /** People who can still be added: active, and not in the chat yet. */
+  async supportCandidates(tenantId: string) {
+    const { supportMemberIds } = await this.state(tenantId);
+    return this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", sampconnectOff: false, role: { not: "SUPER_ADMIN" }, id: { notIn: supportMemberIds } }, select: { id: true, name: true, title: true, role: true }, orderBy: [{ role: "asc" }, { name: "asc" }] });
+  }
+
+  /** Puts people into the support chat. Returns who is new. */
+  async addToSupport(tenantId: string, userIds: string[]): Promise<string[]> {
+    const state = await this.state(tenantId);
+    const people = await this.supportCandidates(tenantId), fresh = [...new Set(userIds)].filter((id) => !state.supportMemberIds.includes(id));
+    if (fresh.some((id) => !people.some((p) => p.id === id))) throw refuse(400, "SAMPCONNECT_PERSON_UNAVAILABLE", "One of these people cannot be added. They need an active account with SampConnect turned on.");
+    if ((await this.supportPeople(tenantId, [...state.supportMemberIds, ...fresh])).ids.length >= SUPPORT_PEOPLE) throw refuse(400, "SUPPORT_CHAT_FULL", `The support chat can have ${SUPPORT_PEOPLE} people.`);
+    if (!fresh.length) return [];
+    await this.prisma.sampConnectState.update({ where: { tenantId }, data: { supportMemberIds: { push: fresh }, supportSentIds: state.supportSentIds.filter((id) => !fresh.includes(id)) } });
+    // Added at once when the chat is there; otherwise when somebody opens it for the first time
+    const r = await this.ready();
+    if (r && state.given && state.supportConversationId) await this.supportChat(tenantId, r).catch((e) => this.log.warn(`support chat of ${tenantId}: ${(e as Error).message}`));
+    return fresh;
+  }
+
+  /** From now on this person cannot open the support chat from SampBidX. SampConnect's own member list is changed there. */
+  async removeFromSupport(tenantId: string, userId: string) {
+    const state = await this.state(tenantId);
+    if (!state.supportMemberIds.includes(userId)) return false;
+    await this.prisma.sampConnectState.update({ where: { tenantId }, data: { supportMemberIds: state.supportMemberIds.filter((id) => id !== userId) } });
+    return true;
+  }
+
+  /** Writes a line in the support chat as this person. Never holds up or breaks what it reports. */
+  sayInSupport(tenantId: string, userId: string, id: string, text: string) {
+    void (async () => {
+      const r = await this.ready();
+      if (!r || !(await this.state(tenantId)).given) return;
+      await this.supportChat(tenantId, r);
+      await r.partner.postSupport(tenantId, SUPPORT_REF, { clientMessageId: id, externalUserId: userId, text });
+    })().catch((e) => this.log.warn(`support chat of ${tenantId}: ${(e as Error).message}`));
+  }
+
+  /** The support chats of all clients for one Console Admin: counts and states only. */
+  async supportInbox(operatorId: string) {
+    const [on, tenants] = await Promise.all([
+      this.ready(), this.prisma.tenant.findMany({ where: { status: { notIn: [...CLOSED_STATUSES] } }, select: { id: true, name: true, sampconnect: true }, orderBy: { name: "asc" } }),
+    ]);
+    const clients = tenants.map(({ id, name, sampconnect: s }) => ({
+      id, name, started: !!s?.supportConversationId, unread: Number((s?.supportUnread as Record<string, number> | undefined)?.[operatorId] ?? 0), added: s?.supportMemberIds.length ?? 0,
+      state: s?.given === false ? "OFF" : s?.provisionStatus === "MANUAL" ? "OWN" : s?.provisionStatus === "FAILED" ? "FAILED" : "READY", error: s?.provisionStatus === "FAILED" ? s.provisionError : null,
+    }));
+    return { on: !!on, clients: clients.sort((a, b) => b.unread - a.unread || Number(b.started) - Number(a.started) || a.name.localeCompare(b.name)) };
+  }
+
   /** Signing out of SampBidX ends the SampConnect sessions that were opened from here. Never holds up the sign-out. */
   signOut(u: Pick<AuthUser, "id" | "isPlatform">) {
     void (async () => {
@@ -579,7 +729,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     const clients = tenants.map((t) => {
       const s = t.sampconnect, given = s?.given ?? true, state = s?.provisionStatus ?? "NONE";
       return {
-        id: t.id, name: t.name, closed: isClosed(t.status), given, state: !given || isClosed(t.status) ? "OFF" : state === "NONE" ? "PENDING" : state, error: s?.provisionError ?? s?.lastError ?? null, nextTryAt: s?.provisionStatus === "FAILED" ? s.provisionNextAt : null,
+        id: t.id, name: t.name, closed: isClosed(t.status), given, state: !given || isClosed(t.status) ? "OFF" : state === "NONE" ? "PENDING" : state === "FAILED" && s?.provisionError === CONFIRM ? "CONFIRM" : state, error: s?.provisionError ?? s?.lastError ?? null, nextTryAt: s?.provisionStatus === "FAILED" ? s.provisionNextAt : null,
         accounts: count((l) => l.tenantId === t.id && l.status === "LINKED" && !l.deactivated), failed: count((l) => l.tenantId === t.id && l.status === "ERROR"),
       };
     });
@@ -588,7 +738,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     return {
       url: cfg?.url ?? null, hasKey: !!cfg?.partnerKeyEnc, enabled: cfg?.enabled ?? true, status: cfg?.status ?? "NOT_CONFIGURED", webOrigin: cfg?.webOrigin ?? null, warning: cfg?.warning ?? null, lastError: cfg?.lastError ?? null, lastTestedAt: cfg?.lastTestedAt ?? null,
       ourOrigin: originOf(process.env.WEB_ORIGIN),
-      counts: { clients: { ready: n("READY") + n("MANUAL"), waiting: n("PENDING"), failed: n("FAILED"), off: n("OFF") }, accounts: { ready: count((l) => l.status === "LINKED" && !l.deactivated), failed: count((l) => l.status === "ERROR"), off: offPeople } },
+      counts: { clients: { ready: n("READY") + n("MANUAL"), waiting: n("PENDING") + n("CONFIRM"), failed: n("FAILED"), off: n("OFF") }, accounts: { ready: count((l) => l.status === "LINKED" && !l.deactivated), failed: count((l) => l.status === "ERROR"), off: offPeople } },
       clients, errors: errors.map((e) => ({ id: e.id, at: e.createdAt, client: names.get(e.tenantId) ?? null, area: e.area, message: e.message })),
     };
   }

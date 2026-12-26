@@ -7,7 +7,7 @@ import { post, put } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
-type State = "READY" | "MANUAL" | "PENDING" | "FAILED" | "OFF";
+type State = "READY" | "MANUAL" | "PENDING" | "CONFIRM" | "FAILED" | "OFF";
 interface Client { id: string; name: string; closed: boolean; given: boolean; state: State; error: string | null; nextTryAt: string | null; accounts: number; failed: number }
 interface Overview {
   url: string | null; hasKey: boolean; enabled: boolean; status: "NOT_CONFIGURED" | "CONNECTED" | "ERROR"; webOrigin: string | null; warning: string | null; lastError: string | null; lastTestedAt: string | null; ourOrigin: string | null;
@@ -16,7 +16,7 @@ interface Overview {
 }
 const PATH = "/console/sampconnect";
 const STATE: Record<State, { text: string; tone: "ok" | "bad" | "neutral" | "warn" }> = {
-  READY: { text: "Ready", tone: "ok" }, MANUAL: { text: "Own connection", tone: "ok" }, PENDING: { text: "Waiting", tone: "neutral" }, FAILED: { text: "Failed", tone: "bad" }, OFF: { text: "Off", tone: "neutral" },
+  READY: { text: "Ready", tone: "ok" }, MANUAL: { text: "Own connection", tone: "ok" }, PENDING: { text: "Waiting", tone: "neutral" }, CONFIRM: { text: "Same company?", tone: "warn" }, FAILED: { text: "Failed", tone: "bad" }, OFF: { text: "Off", tone: "neutral" },
 };
 
 /** Console > Feature & Integration Permissions > SampConnect: connected once for the whole platform. Counts and errors only, never messages. */
@@ -86,7 +86,7 @@ export function ConsoleSampConnect() {
                   {x.error && x.state !== "OFF" && <div className="mt-1 text-xs text-(--bad)">{x.error}</div>}
                 </div>
                 <Badge tone={STATE[x.state].tone}>{STATE[x.state].text}</Badge>
-                {(x.state === "FAILED" || x.failed > 0) && <Button size="sm" variant="outline" icon={<RotateCcw className="size-3.5" />} loading={busy === `r${x.id}`} onClick={() => run(`r${x.id}`, () => post(`${PATH}/${x.id}/retry`), () => null)}>Retry</Button>}
+                {(x.state === "FAILED" || x.state === "CONFIRM" || x.failed > 0) && <Button size="sm" variant="outline" icon={<RotateCcw className="size-3.5" />} loading={busy === `r${x.id}`} onClick={() => run(`r${x.id}`, () => post(`${PATH}/${x.id}/retry`), () => null)}>Retry</Button>}
                 {x.state !== "MANUAL" && <Button size="sm" variant="soft" icon={<MessagesSquare className="size-3.5" />} aria-label={`Chat with ${x.name}`} disabled={x.state === "OFF" || !o.enabled || o.status === "NOT_CONFIGURED" || (!!opening && opening !== x.id)} loading={opening === x.id} onClick={() => void go(x.id, `${PATH}/${x.id}/chat`, {})}>Chat</Button>}
                 <Toggle checked={x.given} disabled={!!busy || x.closed} label={`SampConnect for ${x.name}`} onChange={(v) => run(`g${x.id}`, () => put(`${PATH}/${x.id}`, { given: v }), () => (v ? "SampConnect given to this client" : "SampConnect taken away from this client"))} />
               </li>
