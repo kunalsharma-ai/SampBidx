@@ -54,6 +54,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
   "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
+  // What the Console shares with the organisation. "own": the handler answers whoever writes bids, rate cards or lists
+  "GET /catalogue": "own", "POST /catalogue/similar": "own", "GET /catalogue/manage": "master_data.edit", "POST /catalogue": "master_data.create", "PATCH /catalogue/:key": "master_data.edit", "DELETE /catalogue/:key": "master_data.delete",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
   // ---------------------------------------------------------------- classes of clients and vendors. "own": the feature depends on the side in the address, the handler checks it
   "GET /partners/badges": "own", "GET /partners/:side/list": "own", "GET /partners/:side/choices": "own", "GET /partners/:side/overview": "own", "GET /partners/:side/compare": "own", "GET /partners/:side/:id": "own", "GET /partners/:side/export/columns": "own", "GET /partners/:side/export/file": "own",

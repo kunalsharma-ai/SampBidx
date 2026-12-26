@@ -27,6 +27,7 @@ export * from "./rateSegments";
 export * from "./masterData";
 export * from "./documents";
 export * from "./amountWords";
+export * from "./catalogue";
 export * from "./bidFormats";
 export * from "./serviceRates";
 export * from "./scheduling";

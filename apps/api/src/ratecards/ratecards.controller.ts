@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
-import { formatOf, countryByCode, detectConflicts, formatByKey, listColumns, parseRateCsv, priceQuery, specParts, rowsToLines, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { formatOf, countryByCode, detectConflicts, formatByKey, listColumns, parseRateCsv, priceQuery, specParts, rowsToLines, segmentId, segmentLabel, readRateKey, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -9,6 +9,7 @@ import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, parseChanges, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
+import { CatalogueService } from "../catalogue/catalogue.service";
 import { activeLines, RateCardService } from "./ratecards.service";
 import { SegmentRatesService } from "./segment-rates.service";
 
@@ -30,12 +31,12 @@ const card = z.object({
   companyId: z.string().nullable().optional(), bidId: z.string().nullable().optional(), currency: z.string().length(3).transform((s) => s.toUpperCase()),
   validFrom: z.coerce.date().nullable().optional(), validTo: z.coerce.date().nullable().optional(), minimumCharge: z.string().regex(/^\d+(\.\d+)?$/).nullable().optional(),
   terms: z.string().max(5000).nullable().optional(), lines: z.array(line).max(5000).default([]), segments: segments.default([]), markets: markets.default([]), missingRule: z.enum(["exact", "nearest", "round_up", "round_down", "interpolate", "manual"]).default("nearest"),
-  service: z.string().trim().max(110).refine((v) => !!formatByKey(v) || /^own:./.test(v), "Unknown service").nullable().optional(), syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).default("LINKED"), sourceFileId: z.string().nullable().optional(),
+  service: z.string().trim().max(260).refine((v) => !!formatByKey(v) || /^own:./.test(v) || !!readRateKey(v), "Unknown service").nullable().optional(), syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).default("LINKED"), sourceFileId: z.string().nullable().optional(),
 });
 @RequireFeature("rate_cards", "view")
 @Controller("rate-cards")
 export class RateCardsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService, private records: RecordsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService, private records: RecordsService, private cat: CatalogueService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   /** Client selling cards need selling visibility; vendor purchase cards need cost visibility. They are never mixed. */
@@ -63,7 +64,7 @@ export class RateCardsController {
   @Get("template.xlsx")
   async template(@CurrentUser() u: AuthUser, @Query("service") raw: string | undefined, @Query("name") name: string | undefined, @Res() res: Response) {
     if (!can(u, "view_selling") && !can(u, "view_costs")) throw new ForbiddenException("Your workspace cannot work with prices");
-    const service = parse(z.string().max(110), raw ?? ""); const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet("Rates");
+    const service = parse(z.string().max(260), raw ?? ""); const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet("Rates");
     const survey = formatByKey(service)?.card; const cols = survey ? ["Panel", "Segment", "LOI", "75-100%", "50-74%", "30-49%", "20-29%", "10-19%", "5-9%", "1-4%"] : listColumns(service).map((c) => c.label);
     ws.addRow(cols); ws.getRow(1).font = { bold: true }; ws.views = [{ state: "frozen", ySplit: 1 }]; ws.columns.forEach((c, i) => { c.width = Math.max(14, cols[i].length + 4); });
     const help = wb.addWorksheet("How to fill"); help.getColumn(1).width = 110;
@@ -77,7 +78,7 @@ export class RateCardsController {
   /** Reads the price list of one service. Nothing is saved until the person has seen it. */
   @Post("service/read")
   async readService(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(110), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000) }), body);
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(260), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000) }), body);
     this.edit(u, b.kind);
     const empty = { segments: [], markets: [], lines: [], errors: [] as { row: number; message: string }[], ignored: [] as string[], source: b.name };
     if (formatByKey(b.service)?.card) { const s = await this.seg.read(b.name, b.dataBase64); if (s.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments"); if (s.segments.length) return { ...empty, ...s, errors: s.errors.slice(0, 200) }; const l = await this.seg.readList(b.name, b.dataBase64, b.service); return l.lines.length ? { ...empty, ...l } : { ...empty, errors: s.errors }; }
@@ -102,7 +103,12 @@ export class RateCardsController {
     return c;
   }
 
-  private async checkRefs(u: AuthUser, b: { kind: string; scope?: string; companyId?: string | null; bidId?: string | null }) {
+  private async checkRefs(u: AuthUser, b: { kind: string; scope?: string; companyId?: string | null; bidId?: string | null; service?: string | null; lines?: { unit?: string }[] }) {
+    const own = readRateKey(b.service);
+    if (own) {
+      const on = await this.cat.enabled(this.tid(u)); if (!on.some((e) => e.key === own.service && e.kind === "SERVICE") || (own.product && !on.some((e) => e.key === own.product && e.kind === "PRODUCT"))) throw new BadRequestException("Choose a service of your catalogue");
+      if (b.lines?.some((l) => !l.unit?.trim())) throw new BadRequestException("Every price needs a unit, for example Month, Hour or Project");
+    }
     if (b.companyId) {
       const co = await this.prisma.company.findFirst({ where: { id: b.companyId, tenantId: this.tid(u) } });
       if (!co) throw new BadRequestException("Company not found");
@@ -119,7 +125,7 @@ export class RateCardsController {
     const c = await this.card(u, id);
     this.edit(u, c.kind);
     const b = parseChanges(card.omit({ kind: true }).partial(), body);
-    await this.checkRefs(u, { kind: c.kind, scope: b.scope ?? c.scope, companyId: b.companyId !== undefined ? b.companyId : c.companyId, bidId: b.bidId !== undefined ? b.bidId : c.bidId });
+    await this.checkRefs(u, { kind: c.kind, scope: b.scope ?? c.scope, companyId: b.companyId !== undefined ? b.companyId : c.companyId, bidId: b.bidId !== undefined ? b.bidId : c.bidId, service: b.service !== undefined ? b.service : b.lines ? c.service : null, lines: b.lines });
     const newVersion = c.status === "APPROVED" || c.status === "EXPIRED";
     const updated = await this.prisma.rateCard.update({ where: { id }, data: { ...b, ...(b.lines ? { lines: b.lines as object } : {}), ...(b.segments ? { segments: b.segments as object } : {}), ...(b.markets ? { markets: b.markets as object } : {}), ...(b.scope ? { shared: ["SHARED", "GROUP"].includes(b.scope) } : {}), ...(newVersion ? { status: "DRAFT", version: c.version + 1, approvedAt: null, approvedById: null } : c.status === "PENDING" ? { status: "DRAFT" } : {}) } });
     await this.audit.log(u, "ratecard.updated", { entityType: "RateCard", entityId: id, details: { version: updated.version, fields: Object.keys(b) } });

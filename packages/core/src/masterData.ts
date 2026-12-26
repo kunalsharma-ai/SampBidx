@@ -1,5 +1,6 @@
 import { DEFAULT_PROJECT_CATEGORIES } from "./bidOps";
 import { COUNTRIES } from "./countries";
+import { PRICING_UNITS } from "./catalogue";
 
 /** The closed lists behind every dropdown. Each organisation starts with these entries and keeps its own copy in Master Data. */
 export interface MasterListDef { key: string; label: string; one: string; hint: string; defaults: string[] }
@@ -45,6 +46,10 @@ export const MASTER_LISTS: MasterListDef[] = [
   l("timelines", "Fieldwork timelines", "fieldwork timeline", "Days in field", ["3 days", "5 days", "7 days", "10 days", "14 days", "21 days", "30 days", "45 days"]),
   l("designations", "Contact designations", "designation", "Job title of contact persons", ["Bid Manager", "Project Manager", "Research Manager", "Research Director", "Procurement Manager", "Sales Manager", "Account Manager", "Operations Manager", "Finance Manager", "Director", "CEO", "Founder"]),
   l("products", "Products and services", "product or service", "Lines you sell apart from completes", ["Survey programming", "Translation", "Data processing", "Coding", "Report writing", "Project management", "Moderation", "Transcription"]),
+  l("units", "Units", "unit", "What a price is for: a month, an hour, a project", PRICING_UNITS),
+  l("pricingModels", "Pricing models", "pricing model", "How a service is charged", ["Fixed price", "Per unit", "Hourly", "Monthly retainer", "Per project", "Milestone based", "Subscription", "Volume based"]),
+  l("taxCategories", "Tax categories", "tax category", "Kinds of tax on a quotation", ["GST", "VAT", "Sales tax", "Withholding tax", "Zero-rated", "Exempt"]),
+  l("regions", "Regions", "region", "Parts of the world, for plans and reports", ["North America", "Latin America", "Western Europe", "Eastern Europe", "Nordics", "Middle East", "Africa", "South Asia", "South-East Asia", "East Asia", "Oceania"]),
 ];
 /** Lists that came after the first release of Master Data. Organisations that already had their lists get these with the predefined entries. */
 export const NEWER_LISTS = ["businessCategories", "companyTypes", "companySizes", "departments", "timeZones", "emailPatterns", "paymentTerms", "engagementTypes", "vendorTypes"];
@@ -52,6 +57,9 @@ export type MasterItem = { id: string; value: string; note?: string | null; acti
 export const masterList = (key: string) => MASTER_LISTS.find((x) => x.key === key);
 /** Added with the second edition. Organisations that had their lists before get it once. */
 export const SECOND_EDITION = ["currencies"];
+/** Added with the third edition, together with the sectors of the company website that were not in the list of industries. */
+export const THIRD_EDITION = ["units", "pricingModels", "taxCategories", "regions"];
+export const SECTORS = ["Agriculture", "Fishing", "Horticulture", "Tobacco", "Wood and Timber", "Mining", "Pulp and Paper", "Water", "Manufacturing", "Aerospace", "Automotive", "Chemical", "Pharmaceutical", "Construction", "Steel", "Shipbuilding", "Textile", "Industrial Robots and Automation", "Electronics", "Semiconductor", "Electric Power", "Energy", "Petroleum, Oil and Gas", "Defence", "Arms and Security Equipment", "Government", "Information Technology", "Software", "Telecommunications", "Internet Services", "Information Services", "Food and Beverage", "Meat and Poultry", "Retail", "Fashion", "Floral", "Hospitality", "Leisure", "Sport", "Real Estate", "Transport and Logistics", "Creative Services", "Advertising", "Culture and Heritage", "Education", "Entertainment", "Film", "Gaming and Betting", "Music", "Video Games", "Mass Media", "Broadcasting", "News Media", "Publishing", "Financial Services", "Insurance", "Healthcare", "Professional Services"];
 /** An entry as the list writes it. Currency codes are capitals. */
 export const masterTidy = (list: string, v: string) => (list === "currencies" ? v.trim().toUpperCase() : v.trim());
 /** Why an entry does not fit its list, or null. */
