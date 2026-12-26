@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
 import {
-  countryByCode, formatMinutes, MANUAL_AFTER_QUOTE, MANUAL_BEFORE_QUOTE, OPEN_RESPONSES, priceSpread, reliability, EMPTY_STATS, vendorResponse, VENDOR_CHANNELS, VENDOR_COLUMNS, VENDOR_PRIORITIES, VENDOR_RESPONSES, VENDOR_STATUSES,
+  countryByCode, formatMinutes, MANUAL_AFTER_QUOTE, MANUAL_BEFORE_QUOTE, OPEN_RESPONSES, priceSpread, EMPTY_STATS, vendorResponse, VENDOR_CHANNELS, VENDOR_COLUMNS, VENDOR_PRIORITIES, VENDOR_RESPONSES, VENDOR_STATUSES,
   type VendorResponse, PERIODS, resolvePeriod, type Period,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -16,6 +16,8 @@ import { bidWhere } from "../common/scope";
 import { CompaniesService } from "../directory/companies.service";
 import { NotifyService } from "../notifications/notify.service";
 import { OwnershipService } from "../ops/ownership.guard";
+import { FILTER, seesPartners, selectPartners } from "../partners/partners.filter";
+import { PartnersService } from "../partners/partners.service";
 import { ProcurementController } from "../procurement/procurement.controller";
 import { lineTotal, VendorDeskService, type StatsFilter } from "./vendor-desk.service";
 
@@ -26,6 +28,8 @@ const LIST = z.object({
   sort: z.enum(["name", "code", "priority", "score", "response", "speed", "sent", "quoted", "selected", "completed", "last", "created", "country"]).default("priority"), dir: z.enum(["asc", "desc"]).default("asc"), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });
 type ListFilter = z.infer<typeof LIST>;
+/** Filters on what the records say about a vendor. They need Vendor Performance Intelligence. */
+const KNOWN = FILTER.pick({ class: true, minRequests: true, maxRequests: true, minValue: true, maxValue: true, minScore: true, maxScore: true, region: true, service: true });
 const VENDOR_TYPES = { in: ["VENDOR", "BOTH"] as ("VENDOR" | "BOTH")[] };
 const priority = z.number().int().min(1).max(4).nullable();
 const TO = z.object({ mode: z.enum(["ids", "all", "priority"]), ids: z.array(z.string().uuid()).max(2000).optional(), priorities: z.array(z.number().int().min(1).max(4)).max(4).optional(), filter: z.record(z.string(), z.string().max(2000)).optional() });
@@ -39,7 +43,7 @@ const byName = (() => { const m = new Map<string, string>([["uk", "GB"], ["engla
 @RequireFeature("vendor_dashboard", "view")
 @Controller("desk/vendors")
 export class VendorDeskController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private desk: VendorDeskService, private procurement: ProcurementController, private notify: NotifyService, private own: OwnershipService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private desk: VendorDeskService, private procurement: ProcurementController, private notify: NotifyService, private own: OwnershipService, private partners: PartnersService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
   private need(u: AuthUser, key: string, level: "view" | "edit" | "full", text: string) { if (!can(u, "vendor_dashboard") || !can(u, key, level)) throw new ForbiddenException(text); }
   private seen(u: AuthUser) { this.need(u, "vendors", "view", "You cannot open vendors"); }
@@ -68,6 +72,8 @@ export class VendorDeskController {
     if (f.group === "unranked") and.push({ vendorPriority: null });
     return { tenantId: this.tid(u), type: VENDOR_TYPES, archivedAt: null, AND: and };
   }
+  /** Performance scores, for people who may see them. */
+  private async scores(u: AuthUser): Promise<Map<string, number | null>> { return seesPartners(u, "VENDOR") ? new Map([...(await this.partners.snapshot(this.tid(u))).VENDOR].map(([id, k]) => [id, k.standing.score])) : new Map(); }
   /** Requests at vendors that belong to bids this person may open. */
   private async inviteScope(u: AuthUser): Promise<Prisma.VendorInviteWhereInput> {
     if (u.level === "super") return { tenantId: this.tid(u) };
@@ -79,7 +85,7 @@ export class VendorDeskController {
   @Get("summary")
   async summary(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>) {
     this.seen(u); const f = parse(LIST, clean(query)); const tenantId = this.tid(u); const now = new Date(); const proc = can(u, "procurement");
-    const range = await this.statsFilter(u, f); const ranking = await this.desk.ranking(tenantId);
+    const range = await this.statsFilter(u, f); const ranking = await this.desk.ranking(tenantId); const scores = await this.scores(u);
     const [vendors, stats, activeInvites] = await Promise.all([
       this.prisma.company.findMany({ where: this.where(u, { ...f, group: undefined, status: undefined }), select: { id: true, code: true, name: true, logoUrl: true, vendorStatus: true, vendorPriority: true, priorityLocked: true, createdAt: true, qualityScore: true, countriesCovered: true, country: true, methodologies: true, specializations: true, availability: true } }),
       this.desk.stats(tenantId, range),
@@ -89,7 +95,7 @@ export class VendorDeskController {
     const inv = activeInvites.filter((i) => ids.has(i.vendorId) && inRange(i.sentAt) && (!range.methodology || (i.vendorRfq.methodology ?? "").toLowerCase().includes(range.methodology.toLowerCase())) && (!range.country || ((i.vendorRfq.requirements as { country: string }[]).some((r) => r.country === range.country) && (!i.countries.length || i.countries.includes(range.country)))));
     const openBids = new Set((await this.prisma.bid.findMany({ where: { tenantId, id: { in: [...new Set(inv.map((i) => i.vendorRfq.bidId))] }, archivedAt: null, status: { notIn: ["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"] } }, select: { id: true } })).map((b) => b.id));
     const due = (i: (typeof inv)[number]) => i.dueAt ?? i.vendorRfq.deadline; const waiting = inv.filter((i) => i.vendorRfq.status === "SENT" && ["INVITED", "VIEWED"].includes(i.status));
-    const rows = vendors.map((v) => { const s = stats.get(v.id) ?? { ...EMPTY_STATS, lastAt: null }; const r = reliability(s, v.qualityScore, ranking); return { ...v, stats: s, score: r.score, responseRate: pct(s.answered, s.sent) }; });
+    const rows = vendors.map((v) => { const s = stats.get(v.id) ?? { ...EMPTY_STATS, lastAt: null }; return { ...v, stats: s, score: scores.get(v.id) ?? null, responseRate: pct(s.answered, s.sent) }; });
     const used = rows.filter((r) => r.stats.sent > 0); const sum = (k: "sent" | "answered" | "quoted" | "declined" | "selected" | "orders" | "completed" | "cancelledOrders") => used.concat(rows.filter((r) => !r.stats.sent && r.stats.orders)).reduce((a, r) => a + r.stats[k], 0);
     const brief = (r: (typeof rows)[number]) => ({ id: r.id, code: r.code, name: r.name, logoUrl: r.logoUrl, priority: r.vendorPriority, score: r.score, responseRate: r.responseRate, sent: r.stats.sent, quoted: r.stats.quoted, selected: r.stats.selected, completed: r.stats.completed, avgResponseMinutes: r.stats.avgResponseMinutes });
     const answered = inv.filter((i) => i.respondedAt); const minutes = answered.map((i) => (+i.respondedAt! - +i.sentAt) / 60_000);
@@ -110,13 +116,14 @@ export class VendorDeskController {
   }
 
   // ---------------------------------------------------------------- List
-  private async rows(u: AuthUser, f: ListFilter) {
-    const tenantId = this.tid(u); const ranking = await this.desk.ranking(tenantId); const range = await this.statsFilter(u, { ...f, methodology: undefined, country: undefined });
-    const [vendors, stats] = await Promise.all([this.prisma.company.findMany({ where: this.where(u, f), include: { contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1 } } }), this.desk.stats(tenantId, range)]);
+  private async rows(u: AuthUser, f: ListFilter, raw: Record<string, string> = {}) {
+    const tenantId = this.tid(u); const scores = await this.scores(u); const k = parse(KNOWN, clean(raw)); const asks = Object.values(k).some((v) => v !== undefined); if (asks && !seesPartners(u, "VENDOR")) throw new ForbiddenException("You cannot open Vendor Performance Intelligence");
+    const only = asks ? selectPartners(await this.partners.snapshot(tenantId), "VENDOR", { ...k, sort: "name", page: 1, pageSize: 200 }, can(u, "view_costs")).map((x) => x.partner.id) : null; const range = await this.statsFilter(u, { ...f, methodology: undefined, country: undefined });
+    const [vendors, stats] = await Promise.all([this.prisma.company.findMany({ where: { AND: [this.where(u, f), only ? { id: { in: only } } : {}] }, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1 } } }), this.desk.stats(tenantId, range)]);
     let rows = vendors.map((v) => { const s = stats.get(v.id) ?? { ...EMPTY_STATS, lastAt: null }; const c = v.contacts[0]; return {
       id: v.id, code: v.code, name: v.name, logoUrl: v.logoUrl, website: v.website, status: v.vendorStatus, priority: v.vendorPriority, locked: v.priorityLocked, country: v.country, state: v.state, city: v.city, registeredAddress: v.registeredAddress, services: v.services, taxId: can(u, "vendors", "edit") ? v.taxId : null, registrationNo: v.registrationNo, countriesCovered: v.countriesCovered, methodologies: v.methodologies, specializations: v.specializations.length ? v.specializations : v.industry ? [v.industry] : [], audiences: v.audiences, panelSize: v.panelSize, sampleCapabilities: v.sampleCapabilities,
       preferredChannel: v.preferredChannel, paymentTerms: v.paymentTerms, currency: v.currency, availability: v.availability, qualityScore: v.qualityScore, deliveryScore: v.deliveryScore, riskLevel: v.riskLevel, notes: v.notes, createdAt: v.createdAt, contact: c ? { name: c.name, email: c.email, phone: c.phone } : null,
-      stats: s, score: reliability(s, v.qualityScore, ranking).score, responseRate: pct(s.answered, s.sent),
+      stats: s, score: scores.get(v.id) ?? null, responseRate: pct(s.answered, s.sent),
     }; });
     if (f.group === "waiting" || f.group === "active_bids") {
       const now = new Set((await this.prisma.vendorInvite.findMany({ where: f.group === "waiting" ? { tenantId, status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT" } } : { tenantId, status: { not: "DECLINED" }, vendorRfq: { status: { not: "DRAFT" }, bidId: { in: (await this.prisma.bid.findMany({ where: { tenantId, archivedAt: null, status: { notIn: ["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"] } }, select: { id: true } })).map((b) => b.id) } } }, select: { vendorId: true } })).map((i) => i.vendorId));
@@ -130,19 +137,19 @@ export class VendorDeskController {
 
   @Get()
   async list(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>) {
-    this.seen(u); const f = parse(LIST, clean(query)); const rows = await this.rows(u, f); const proc = can(u, "procurement");
+    this.seen(u); const f = parse(LIST, clean(query)); const rows = await this.rows(u, f, query); const proc = can(u, "procurement");
     return { total: rows.length, page: f.page, pageSize: f.pageSize, items: rows.slice((f.page - 1) * f.pageSize, f.page * f.pageSize).map((r) => (proc ? r : { ...r, stats: null, score: null, responseRate: null })) };
   }
 
-  @RequireFeature("dashboard_export", "view")
+  @RequireFeature("vendor_export", "view")
   @Get("export")
   async export(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>, @Res() res: Response) {
     this.seen(u); rateLimit(`desk-export:${u.id}`, 30, 10 * 60_000, "Too many exports. Please wait a few minutes.");
-    const { format = "xlsx", report = "database", ...rest } = clean(query); const rows = await this.rows(u, parse(LIST, rest)); const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: this.tid(u) }, select: { name: true } });
+    const { format = "xlsx", report = "database", ...rest } = clean(query); const rows = await this.rows(u, parse(LIST, rest), rest); const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: this.tid(u) }, select: { name: true } });
     if (report === "performance") this.need(u, "procurement", "view", "You cannot open vendor performance");
     await this.audit.log(u, "vendors.exported", { entityType: "company", details: { report, format, rows: rows.length, filters: rest } });
     const day = new Date().toISOString().slice(0, 10); const names = (c: string[]) => c.map((x) => countryByCode(x)?.name ?? x).join(", "); const prio = (p: number | null) => (p ? `${p} ${VENDOR_PRIORITIES[p].name}` : "");
-    if (report === "performance") return sendTable(res, format, `Vendor performance ${day}`, ["Vendor ID", "Vendor", "Priority", "Reliability score", "Requests received", "Answered", "Response rate", "Average response", "In time", "Costings", "Declined", "Selected", "Orders", "Completed", "Open issues", "Last interaction"],
+    if (report === "performance") return sendTable(res, format, `Vendor performance ${day}`, ["Vendor ID", "Vendor", "Priority", "Performance score", "Requests received", "Answered", "Response rate", "Average response", "In time", "Costings", "Declined", "Selected", "Orders", "Completed", "Open issues", "Last interaction"],
       rows.map((r) => [r.code, r.name, prio(r.priority), r.score ?? "", r.stats.sent, r.stats.answered, r.responseRate === null ? "" : `${r.responseRate}%`, r.stats.avgResponseMinutes === null ? "" : formatMinutes(r.stats.avgResponseMinutes), r.stats.onTime, r.stats.quoted, r.stats.declined, r.stats.selected, r.stats.orders, r.stats.completed, r.stats.issues, r.stats.lastAt ?? ""]), [], { company: t.name, by: u.name });
     // The same columns as the import, so an exported list can be changed and read back in.
     const cell = (r: (typeof rows)[number], k: string): unknown => ({ code: r.code, name: r.name, contactName: r.contact?.name, email: r.contact?.email, phone: r.contact?.phone, country: r.country ? names([r.country]) : "", state: r.state, city: r.city, registeredAddress: r.registeredAddress, services: r.services.join(", "), taxId: r.taxId, registrationNo: r.registrationNo, website: r.website, countriesCovered: names(r.countriesCovered), methodologies: r.methodologies.join(", "), specializations: r.specializations.join(", "), audiences: r.audiences.join(", "), panelSize: r.panelSize ?? "", sampleCapabilities: r.sampleCapabilities, preferredChannel: r.preferredChannel ? VENDOR_CHANNELS[r.preferredChannel as keyof typeof VENDOR_CHANNELS] : "", paymentTerms: r.paymentTerms, currency: r.currency, status: VENDOR_STATUSES[r.status as keyof typeof VENDOR_STATUSES] ?? r.status, priority: r.priority ?? "", notes: r.notes })[k];
@@ -160,7 +167,7 @@ export class VendorDeskController {
       ids: z.array(z.string().uuid()).max(10_000).optional(), /** Everything the present filters show */ filter: z.record(z.string(), z.string().max(4000)).optional(),
       set: z.object({ vendorStatus: z.enum(["ACTIVE", "INACTIVE"]).optional(), priority: priority.optional(), locked: z.boolean().optional(), availability: z.enum(["AVAILABLE", "LIMITED", "UNAVAILABLE"]).optional(), currency: z.string().length(3).toUpperCase().optional(), paymentTerms: z.string().trim().max(200).optional(), preferredChannel: z.enum(["EMAIL", "PHONE", "WHATSAPP", "PORTAL", "OTHER"]).optional(), addMethodologies: words, addSpecializations: words, addCountries: z.array(z.string().length(2).toUpperCase()).max(250).optional() }).refine((v) => Object.values(v).some((x) => x !== undefined), "Choose what to change"),
     }).refine((v) => !!v.ids?.length || !!v.filter, "Choose at least one vendor"), body);
-    const ids = b.ids?.length ? b.ids : (await this.rows(u, parse(LIST, clean(b.filter!)))).map((r) => r.id);
+    const ids = b.ids?.length ? b.ids : (await this.rows(u, parse(LIST, clean(b.filter!)), b.filter!)).map((r) => r.id);
     const list = await this.prisma.company.findMany({ where: { tenantId, id: { in: ids }, type: VENDOR_TYPES, archivedAt: null }, select: { id: true, vendorStatus: true, vendorPriority: true, priorityLocked: true, methodologies: true, specializations: true, countriesCovered: true } });
     if (!list.length) throw new BadRequestException("Choose at least one vendor");
     const s = b.set; const same: Prisma.CompanyUpdateManyMutationInput = { vendorStatus: s.vendorStatus, vendorPriority: s.priority, priorityLocked: s.locked ?? (s.priority !== undefined ? true : undefined), availability: s.availability, currency: s.currency, paymentTerms: s.paymentTerms, preferredChannel: s.preferredChannel };
@@ -253,7 +260,7 @@ export class VendorDeskController {
   /** Who would receive a request, before anything is sent. */
   private async choose(u: AuthUser, to: z.infer<typeof TO>) {
     const f: Record<string, string> = to.mode === "ids" ? { vendorId: (to.ids ?? []).join(",") || "-" } : to.mode === "priority" ? { priority: (to.priorities ?? []).join(",") || "-" } : {};
-    const rows = await this.rows(u, parse(LIST, clean({ ...(to.filter ?? {}), ...f, status: "ACTIVE" })));
+    const rows = await this.rows(u, parse(LIST, clean({ ...(to.filter ?? {}), ...f, status: "ACTIVE" })), to.filter ?? {});
     return { ready: rows.filter((r) => r.contact?.email && r.availability !== "UNAVAILABLE"), without: rows.filter((r) => !r.contact?.email), away: rows.filter((r) => r.contact?.email && r.availability === "UNAVAILABLE") };
   }
   @Post("eligible")
@@ -296,16 +303,16 @@ export class VendorDeskController {
     this.need(u, "procurement", "view", "You cannot open vendor requests"); if (!can(u, "view_costs")) throw new ForbiddenException("You cannot see purchase costs"); const tenantId = this.tid(u);
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true, ref: true, title: true, currency: true } }); if (!bid) throw new NotFoundException("Bid not found");
     const inv = await this.prisma.vendorInvite.findMany({ where: { tenantId, vendorRfq: { bidId } }, include: { vendorRfq: true, quotes: { orderBy: { version: "desc" } } }, orderBy: { sentAt: "asc" } }); const ids = inv.map((i) => i.vendorId);
-    const [vendors, stats, past, ranking] = await Promise.all([
-      this.prisma.company.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, code: true, vendorPriority: true, qualityScore: true, logoUrl: true } }), this.desk.stats(tenantId),
-      this.prisma.vendorQuote.findMany({ where: { tenantId, invite: { vendorId: { in: ids }, vendorRfq: { bidId: { not: bidId } } } }, select: { currency: true, lines: true, invite: { select: { vendorId: true } } }, orderBy: { createdAt: "desc" }, take: 5000 }), this.desk.ranking(tenantId),
+    const [vendors, past, scores] = await Promise.all([
+      this.prisma.company.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, code: true, vendorPriority: true, logoUrl: true } }),
+      this.prisma.vendorQuote.findMany({ where: { tenantId, invite: { vendorId: { in: ids }, vendorRfq: { bidId: { not: bidId } } } }, select: { currency: true, lines: true, invite: { select: { vendorId: true } } }, orderBy: { createdAt: "desc" }, take: 5000 }), this.scores(u),
     ]);
     const vm = new Map(vendors.map((v) => [v.id, v])); const now = new Date();
     const rows = inv.map((i) => {
       const q = i.quotes[0]; const v = vm.get(i.vendorId); const needs = i.vendorRfq.requirements as { country: string; sampleSize: number }[]; const need = needs.filter((n) => !i.countries.length || i.countries.includes(n.country)).reduce((a, n) => a + (n.sampleSize || 0), 0); const lines = (q?.lines ?? []) as { country: string; cpi?: string | null; setupFee?: string | null; feasible?: number | null; note?: string }[]; const feasible = q ? q.sampleAvailable ?? (lines.some((l) => l.feasible != null) ? lines.reduce((a, l) => a + (l.feasible ?? 0), 0) : null) : null;
       const before = past.filter((p) => p.invite.vendorId === i.vendorId && q && p.currency === q.currency).flatMap((p) => (p.lines as typeof lines).filter((l) => l.cpi && lines.some((x) => x.country === l.country)).map((l) => Number(l.cpi)));
       return {
-        inviteId: i.id, requestId: i.vendorRfqId, ref: i.vendorRfq.ref, vendorId: i.vendorId, vendor: v?.name ?? "Vendor", logoUrl: v?.logoUrl ?? null, priority: v?.vendorPriority ?? null, score: reliability(stats.get(i.vendorId) ?? EMPTY_STATS, v?.qualityScore, ranking).score, response: vendorResponse({ status: i.status, phase: i.phase, viewedAt: i.viewedAt, quoted: !!q, dueAt: i.dueAt ?? i.vendorRfq.deadline }, i.vendorRfq.status, now), responseMinutes: i.respondedAt ? Math.round((+i.respondedAt - +i.sentAt) / 60_000) : null,
+        inviteId: i.id, requestId: i.vendorRfqId, ref: i.vendorRfq.ref, vendorId: i.vendorId, vendor: v?.name ?? "Vendor", logoUrl: v?.logoUrl ?? null, priority: v?.vendorPriority ?? null, score: scores.get(i.vendorId) ?? null, response: vendorResponse({ status: i.status, phase: i.phase, viewedAt: i.viewedAt, quoted: !!q, dueAt: i.dueAt ?? i.vendorRfq.deadline }, i.vendorRfq.status, now), responseMinutes: i.respondedAt ? Math.round((+i.respondedAt - +i.sentAt) / 60_000) : null,
         quote: q ? { version: q.version, versions: i.quotes.length, currency: q.currency, total: lineTotal(q, needs), first: i.quotes.length > 1 ? lineTotal(i.quotes[i.quotes.length - 1], needs) : null, lines, additionalCharges: q.additionalCharges?.toString() ?? null, taxes: q.taxes?.toString() ?? null, totalCost: q.totalCost?.toString() ?? null, timelineDays: q.timelineDays, feasible, need, coverage: feasible === null || !need ? null : Math.min(100, Math.round((feasible / need) * 100)), feasibilityNote: q.feasibilityNote, paymentTerms: q.paymentTerms, validUntil: q.validUntil, notes: q.notes, attachments: q.attachmentIds.length, receivedAt: q.createdAt } : null,
         history: before.length ? { quotes: before.length, average: Math.round((before.reduce((a, b) => a + b, 0) / before.length) * 100) / 100 } : null,
       };
@@ -319,7 +326,7 @@ export class VendorDeskController {
   @Get("costings/:bidId/export")
   async exportCostings(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string, @Query("format") format = "xlsx", @Res() res: Response) {
     const c = await this.compare(u, bidId); const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: this.tid(u) }, select: { name: true } }); await this.audit.log(u, "vendor_costings.exported", { entityType: "bid", entityId: bidId, details: { format } });
-    return sendTable(res, format, `Vendor costings ${c.bid.ref}`, ["Vendor", "Priority", "Status", "Currency", "Total", "Additional charges", "Taxes", "Sample available", "Coverage", "Fieldwork days", "Response time", "Earlier average CPI", "Reliability score", "Received", "Remarks"],
+    return sendTable(res, format, `Vendor costings ${c.bid.ref}`, ["Vendor", "Priority", "Status", "Currency", "Total", "Additional charges", "Taxes", "Sample available", "Coverage", "Fieldwork days", "Response time", "Earlier average CPI", "Performance score", "Received", "Remarks"],
       c.rows.map((r) => [r.vendor, r.priority ?? "", VENDOR_RESPONSES[r.response], r.quote?.currency, r.quote?.total ? Number(r.quote.total) : "", r.quote?.additionalCharges ? Number(r.quote.additionalCharges) : "", r.quote?.taxes ? Number(r.quote.taxes) : "", r.quote?.feasible ?? "", r.quote?.coverage == null ? "" : `${r.quote.coverage}%`, r.quote?.timelineDays ?? "", r.responseMinutes === null ? "" : formatMinutes(r.responseMinutes), r.history?.average ?? "", r.score ?? "", r.quote?.receivedAt ?? "", r.quote?.notes ?? ""]),
       [{ name: "Prices per country", header: ["Vendor", "Country", "CPI", "Set-up fee", "Feasible", "Currency", "Note"], rows: c.rows.flatMap((r) => (r.quote?.lines ?? []).map((l) => [r.vendor, countryByCode(l.country)?.name ?? l.country, l.cpi ? Number(l.cpi) : "", l.setupFee ? Number(l.setupFee) : "", l.feasible ?? "", r.quote!.currency, l.note ?? ""])) }],
       { company: t.name, by: u.name, facts: c.spread.flatMap((s) => [[`Lowest (${s.currency})`, s.lowest], [`Average (${s.currency})`, s.average], [`Highest (${s.currency})`, s.highest]] as [string, string][]).slice(0, 6) });
@@ -341,9 +348,9 @@ export class VendorDeskController {
 
   @Get(":id")
   async one(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const v = await this.load(u, id); const proc = can(u, "procurement"); const ranking = await this.desk.ranking(v.tenantId); const s = proc ? (await this.desk.stats(v.tenantId)).get(id) ?? { ...EMPTY_STATS, lastAt: null } : null;
+    const v = await this.load(u, id); const proc = can(u, "procurement"); const s = proc ? (await this.desk.stats(v.tenantId)).get(id) ?? { ...EMPTY_STATS, lastAt: null } : null;
     const { sensitiveEnc: _s, profile: _p, customFields: _c, ...rest } = v;
-    return { ...rest, countriesText: v.countriesCovered.map((c) => countryByCode(c)?.name ?? c).join(", "), stats: s, reliability: s ? reliability(s, v.qualityScore, ranking) : null, weights: ranking.weights, timeline: await this.timeline(u, v), can: { edit: can(u, "vendors", "edit"), archive: can(u, "vendors", "full"), send: can(u, "procurement", "edit"), rates: can(u, "vendor_rate_history") } };
+    return { ...rest, countriesText: v.countriesCovered.map((c) => countryByCode(c)?.name ?? c).join(", "), stats: s, timeline: await this.timeline(u, v), can: { edit: can(u, "vendors", "edit"), archive: can(u, "vendors", "full"), send: can(u, "procurement", "edit"), rates: can(u, "vendor_rate_history") } };
   }
 
   /** Everything that happened with a vendor, from the records themselves. Bids that a person may not open stay without a name, prices without a figure. */

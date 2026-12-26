@@ -51,3 +51,5 @@ export * from "./emailLibrary";
 export * from "./appThemes";
 export * from "./festivals";
 export * from "./designDocs";
+export * from "./partnerRules";
+export * from "./partnerFacts";

@@ -401,6 +401,13 @@ model Company {
   preferredChannel   String?
   /// AVAILABLE, LIMITED, UNAVAILABLE
   availability       String   @default("AVAILABLE")
+  /// When and by whom the details of this vendor were checked. Null: still waiting for verification.
+  verifiedAt         DateTime?
+  verifiedById       String?
+
+  standings   PartnerStanding[]
+  partnerEvents PartnerEvent[]
+  evaluations VendorEvaluation[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -3139,4 +3146,91 @@ model SyncRun {
   finishedAt  DateTime?
 
   @@index([tenantId, provider, startedAt])
+}
+
+/// The present class of a client or vendor. Worked out from records; a person can set another one with a reason.
+model PartnerStanding {
+  id             String    @id @default(uuid())
+  tenantId       String
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// CLIENT or VENDOR. A company can be both.
+  side           String
+  /// Class that counts: the one set by hand, otherwise the automatic one. Null: insufficient data.
+  classKey       String?
+  autoKey        String?
+  since          DateTime  @default(now())
+  previousKey    String?
+  /// UP, DOWN, SAME or null (first class)
+  moved          String?
+  pendingKey     String?
+  pendingSince   DateTime?
+  /// Set by hand
+  overrideKey    String?
+  overrideReason String?
+  overrideById   String?
+  overrideAt     DateTime?
+  /// Points an authorised person added to or took from the vendor score
+  adjust         Int       @default(0)
+  adjustReason   String?
+  adjustById     String?
+  adjustAt       DateTime?
+  score          Int?
+  /// Figures, reasons and the next class (packages/core partnerRules)
+  figures        Json      @default("{}")
+  verdict        Json      @default("{}")
+  computedAt     DateTime  @default(now())
+
+  @@unique([companyId, side])
+  @@index([tenantId, side, classKey])
+}
+
+/// Every change of a class or score, automatic or by a person
+model PartnerEvent {
+  id        String   @id @default(uuid())
+  tenantId  String
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  side      String
+  /// CLASS, OVERRIDE, RELEASE, ADJUST, VERIFY or OWNER
+  kind      String
+  fromKey   String?
+  toKey     String?
+  moved     String?
+  score     Int?
+  details   Json     @default("{}")
+  /// Null: automatic
+  byId      String?
+  reason    String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, companyId, side, at])
+  @@index([tenantId, side, at])
+}
+
+/// A judgement of a vendor by a person. It counts for the score only after it was approved.
+model VendorEvaluation {
+  id            String    @id @default(uuid())
+  tenantId      String
+  vendorId      String
+  vendor        Company   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  /// The purchase order that was evaluated, if any
+  orderId       String?
+  /// 1 to 5
+  quality       Int?
+  communication Int?
+  compliance    Int?
+  /// What the client said about the work of the vendor, 1 to 5
+  feedback      Int?
+  comment       String?
+  /// PENDING, APPROVED or REJECTED
+  status        String    @default("PENDING")
+  createdById   String
+  createdAt     DateTime  @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+
+  @@index([tenantId, vendorId, status])
+  @@index([tenantId, status, createdAt])
 }

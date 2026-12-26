@@ -1,38 +1,51 @@
-import { Controller, Get, Query } from "@nestjs/common";
+import { Controller, ForbiddenException, Get, Query } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { CLIENT_SOURCES, integrationStatus } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
+import { FILTER, seesMoney, seesPartners, selectPartners } from "../partners/partners.filter";
+import { PartnersService } from "../partners/partners.service";
 import { HubService } from "../onboarding/hub.service";
 
 const TYPES = ["CLIENT", "PROSPECT", "PARTNER", "BOTH"] as const;
 const query = z.object({
   q: z.string().trim().max(200).default(""), source: z.enum(CLIENT_SOURCES.map((s) => s.key) as [string, ...string[]]).optional(), type: z.enum(TYPES).optional(), industry: z.string().max(200).optional(), country: z.string().length(2).optional(),
-  view: z.enum(["active", "archived"]).default("active"), missing: z.enum(["contact"]).optional(), sort: z.enum(["name", "newest", "bids"]).default("name"), page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(24),
+  view: z.enum(["active", "archived"]).default("active"), missing: z.enum(["contact"]).optional(), sort: z.enum(["name", "newest", "bids", "class", "requests", "won", "awardedValue", "last"]).default("name"), page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(24),
 });
+/** Filters on what the records say about a client. They need Client Relationship Intelligence. */
+const known = FILTER.pick({ class: true, group: true, owner: true, region: true, category: true, minRequests: true, maxRequests: true, minValue: true, maxValue: true, from: true, to: true });
 
 /** The one client list with its sources. A single client is read and changed through CompaniesController. */
 @Controller("clients")
 export class ClientsController {
-  constructor(private prisma: PrismaService, private hub: HubService) {}
+  constructor(private prisma: PrismaService, private hub: HubService, private partners: PartnersService) {}
 
   @RequireFeature("clients", "view")
   @Get()
   async list(@CurrentUser() u: AuthUser, @Query() raw: Record<string, string>) {
     const f = parse(query, Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== ""))), has = { contains: f.q, mode: "insensitive" as const };
+    const k = parse(known, Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== ""))), byRecords = Object.values(k).some((v) => v !== undefined), figure = ["class", "requests", "won", "awardedValue", "last"].includes(f.sort), sees = seesPartners(u, "CLIENT"), money = seesMoney(u, "CLIENT");
+    if ((byRecords || figure) && !sees) throw new ForbiddenException("You cannot open Client Relationship Intelligence");
+    // Archived clients keep their last class but are not worked out any more.
+    const snap = sees ? await this.partners.snapshot(u.tenantId as string) : null; const order = snap && (byRecords || figure) && f.view === "active" ? selectPartners(snap, "CLIENT", { ...k, sort: figure ? f.sort : "name", page: 1, pageSize: 200 }, money).map((x) => x.partner.id) : null;
     const where: Prisma.CompanyWhereInput = {
-      tenantId: u.tenantId as string, type: f.type ?? { in: [...TYPES] }, archivedAt: f.view === "archived" ? { not: null } : null,
+      tenantId: u.tenantId as string, type: f.type ?? { in: [...TYPES] }, archivedAt: f.view === "archived" ? { not: null } : null, ...(order ? { id: { in: order } } : {}),
       ...(f.source ? { sources: { has: f.source } } : {}), ...(f.industry ? { industry: f.industry } : {}), ...(f.country ? { country: f.country } : {}), ...(f.missing ? { contacts: { none: {} } } : {}),
       ...(f.q ? { OR: [{ name: has }, { code: has }, { website: has }, { city: has }, { contacts: { some: { OR: [{ name: has }, { email: has }] } } }] } : {}),
     };
     const orderBy: Prisma.CompanyOrderByWithRelationInput[] = [...(f.sort === "newest" ? [{ createdAt: "desc" as const }] : f.sort === "bids" ? [{ bids: { _count: "desc" as const } }] : []), { name: "asc" }, { id: "asc" }];
-    const [total, rows] = await Promise.all([
+    // A list sorted by recorded figures: first the order of all matches, then the details of one page.
+    const sorted = order && figure ? await this.prisma.company.findMany({ where, select: { id: true } }).then((l) => { const at = new Map(order.map((id, i) => [id, i])); return l.map((x) => x.id).sort((a, b) => at.get(a)! - at.get(b)!).slice((f.page - 1) * f.pageSize, f.page * f.pageSize); }) : null;
+    const [total, found, people] = await Promise.all([
       this.prisma.company.count({ where }),
-      this.prisma.company.findMany({ where, orderBy, skip: (f.page - 1) * f.pageSize, take: f.pageSize, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: true, bids: true } } } }),
+      this.prisma.company.findMany({ where: sorted ? { AND: [where, { id: { in: sorted } }] } : where, orderBy, ...(sorted ? {} : { skip: (f.page - 1) * f.pageSize, take: f.pageSize }), include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: true, bids: true } } } }),
+      this.prisma.user.findMany({ where: { tenantId: u.tenantId }, select: { id: true, name: true } }),
     ]);
-    return { total, page: f.page, pageSize: f.pageSize, items: rows.map((c) => ({
+    const rows = sorted ? found.sort((a, b) => sorted.indexOf(a.id) - sorted.indexOf(b.id)) : found; const names = new Map(people.map((p) => [p.id, p.name])); const facts = (id: string) => { const x = snap?.CLIENT.get(id); return x ? { requests: x.figures.requests, won: x.figures.won, awardedValue: money ? x.figures.awardedValue : null, lastAt: this.partners.lastAt(x, snap!.now) } : null; };
+    return { total, page: f.page, pageSize: f.pageSize, base: snap?.base ?? null, items: rows.map((c) => ({
+      facts: facts(c.id), owner: c.salesOwnerId ? { id: c.salesOwnerId, name: names.get(c.salesOwnerId) ?? "Former user" } : null,
       id: c.id, code: c.code, type: c.type, name: c.name, website: c.website, logoUrl: c.logoUrl, industry: c.industry, country: c.country, city: c.city, currency: c.currency, sources: c.sources, createdAt: c.createdAt, archivedAt: c.archivedAt,
       sampforceArchived: !!(c.sourceData as { sampforce?: { archived?: boolean } }).sampforce?.archived, contacts: c._count.contacts, bids: c._count.bids, contact: c.contacts[0] ? { name: c.contacts[0].name, email: c.contacts[0].email, designation: c.contacts[0].designation } : null,
     })) };
