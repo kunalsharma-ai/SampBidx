@@ -67,6 +67,12 @@ export const METRICS: Record<string, RfqMetric | BidMetric | TaskMetric> = {
   tat_approaching: { on: "rfq", group: "now", where: ({ now }) => ({ tatResult: null, tatWarnAt: { lte: now }, tatDeadline: { gte: now } }) },
   tat_overdue: { on: "rfq", group: "now", where: ({ now }) => ({ tatResult: null, tatDeadline: { lt: now } }) },
   desk_overdue: { on: "rfq", group: "now", where: ({ now }) => ({ stage: { in: PRE_SUBMISSION_STAGES }, OR: [{ dueAt: { lt: now } }, { internalDeadline: { lt: now } }, { tatResult: null, tatDeadline: { lt: now } }] }) },
+  pending: { on: "rfq", group: "now", where: () => ({ stage: { in: OPEN_STAGES } }) },
+  awaiting_costing: { on: "rfq", group: "now", where: () => ({ stage: { in: ["VENDOR_COORDINATION", "AWAITING_VENDOR", "COSTING", "QUOTATION_PREP"] } }) },
+  high_priority: { on: "rfq", group: "now", where: () => ({ priority: { in: ["URGENT", "HIGH"] }, stage: { in: OPEN_STAGES } }) },
+  /** Nobody works on it, or a deadline has passed or ends within a day */
+  attention: { on: "rfq", group: "now", where: ({ now }) => ({ stage: { in: PRE_SUBMISSION_STAGES }, OR: [{ assigneeId: null }, { dueAt: { lt: new Date(+now + D) } }, { internalDeadline: { lt: now } }] }) },
+  waiting_update: { on: "rfq", group: "now", where: () => ({ stage: { in: ["AWAITING_VENDOR", "SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION"] } }) },
   upcoming: { on: "rfq", group: "now", where: ({ now }) => ({ stage: { in: PRE_SUBMISSION_STAGES }, dueAt: { gte: now, lt: new Date(+now + 7 * D) } }) },
   followups_pending: { on: "followup", group: "now", where: () => ({ status: { in: ["PENDING", "RESCHEDULED"] } }) },
   followups_today: { on: "followup", group: "now", where: ({ now }) => { const s = new Date(now.toISOString().slice(0, 10)); return { status: { in: ["PENDING", "RESCHEDULED"] }, dueAt: { gte: s, lt: new Date(+s + D) } }; } },

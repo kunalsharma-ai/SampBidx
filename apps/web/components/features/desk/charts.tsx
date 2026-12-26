@@ -18,7 +18,7 @@ export function ChartCard({ title, note, action, children, table, className }: {
   const [t, setT] = useState(false);
   return (
     <section className={cx("desk-panel flex min-w-0 flex-col p-5", className)}>
-      <div className="mb-4 flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><h3 className="font-bold leading-tight">{title}</h3>{note && <p className="mt-0.5 text-xs muted">{note}</p>}</div>{action}
+      <div className="mb-4 flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><h3 className="font-bold leading-tight">{title}</h3>{note && <p className="mt-0.5 text-xs muted">{note}</p>}</div>{action && <div className="order-last w-full sm:order-none sm:w-auto">{action}</div>}
         {table && <button type="button" aria-pressed={t} aria-label={t ? `Show ${title} as a chart` : `Show ${title} as a table`} title={t ? "Show as a chart" : "Show as a table"} className="grid size-7 place-items-center rounded-lg muted hover:bg-(--surface-2) hover:text-(--text)" onClick={() => setT(!t)}>{t ? <ChartNoAxesColumn className="size-4" /> : <Table2 className="size-4" />}</button>}</div>
       <div className="min-w-0 flex-1">{t && table ? <div className="scroll-thin max-h-72 overflow-auto"><table className="tbl text-xs"><thead><tr>{table.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? "tabular-nums" : ""}>{c ?? "–"}</td>)}</tr>)}</tbody></table></div> : children}</div>
     </section>
@@ -28,13 +28,13 @@ export const NoData = ({ text = "Nothing to show for this choice yet" }) => <div
 
 export type Slice = { key: string; label: string; value: number; color: string };
 /** Shares of a whole. Slices and names both open the list behind them. */
-export function Pie({ data, onPick, center, picked }: { data: Slice[]; onPick?: (key: string) => void; center?: string; picked?: string[] }) {
+export function Pie({ data, onPick, center, picked, large }: { data: Slice[]; onPick?: (key: string) => void; center?: string; picked?: string[]; large?: boolean }) {
   const total = data.reduce((a, d) => a + d.value, 0); const [on, setOn] = useState<string | null>(null); const R = 66, W = 24, c = 2 * Math.PI * R; let at = 0;
   if (!total) return <NoData />;
   const cur = data.find((d) => d.key === on); const dim = (k: string) => (on && on !== k) || (!on && picked?.length && !picked.includes(k));
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
-      <div className="relative size-40 shrink-0"><svg viewBox="0 0 160 160" className="size-40 -rotate-90" role="img" aria-label={data.map((d) => `${d.label} ${d.value}`).join(", ")}>
+      <div className={cx("relative shrink-0", large ? "size-44 2xl:size-52" : "size-40")}><svg viewBox="0 0 160 160" className="size-full -rotate-90" role="img" aria-label={data.map((d) => `${d.label} ${d.value}`).join(", ")}>
         {data.filter((d) => d.value).map((d, i, all) => { const len = (d.value / total) * c, gap = all.length > 1 ? Math.min(2, len / 3) : 0, off = at; at += len; return <motion.circle key={d.key} cx={80} cy={80} r={R} fill="none" stroke={d.color} strokeWidth={on === d.key ? W + 5 : W} strokeDasharray={`${len - gap} ${c - len + gap}`} initial={{ strokeDashoffset: c / 4, opacity: 0 }} animate={{ strokeDashoffset: -off, opacity: dim(d.key) ? 0.3 : 1 }} transition={{ duration: 0.7, delay: i * 0.04, ease: "easeOut", opacity: { duration: 0.2 } }} className={onPick ? "cursor-pointer" : ""} onMouseEnter={() => setOn(d.key)} onMouseLeave={() => setOn(null)} onClick={() => onPick?.(d.key)} />; })}
       </svg><div className="pointer-events-none absolute inset-0 grid place-items-center text-center"><div className="max-w-20"><div className="text-2xl font-extrabold tabular-nums leading-none">{cur ? cur.value : total}</div><div className="mt-1 text-[0.68rem] leading-tight muted">{cur ? `${cur.label}, ${Math.round((cur.value / total) * 100)}%` : center ?? "in total"}</div></div></div></div>
       <ul className="min-w-44 flex-1 space-y-0.5 text-sm">{data.map((d) => <li key={d.key}><button type="button" disabled={!onPick || !d.value} onClick={() => onPick?.(d.key)} onMouseEnter={() => setOn(d.key)} onMouseLeave={() => setOn(null)} onFocus={() => setOn(d.key)} onBlur={() => setOn(null)} className={cx("flex w-full items-center gap-2 rounded-lg px-2 py-1 text-start enabled:hover:bg-(--surface-2)", !d.value && "opacity-50", picked?.includes(d.key) && "bg-(--surface-2) font-bold")}><span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: d.color }} /><span className="min-w-0 flex-1 truncate" title={d.label}>{d.label}</span><b className="tabular-nums">{d.value}</b></button></li>)}</ul>
@@ -44,20 +44,20 @@ export function Pie({ data, onPick, center, picked }: { data: Slice[]; onPick?: 
 
 export type Column = { key: string; label: string; value: number; title?: string; parts?: { name: string; value: number; color: string }[] };
 /** Amounts over time or side by side. Each column opens its records. */
-export function Columns({ data, color = "var(--v1)", height = 200, onPick, unit = "" }: { data: Column[]; color?: string; height?: number; onPick?: (c: Column) => void; unit?: string }) {
-  const [ref, w] = useWidth(); const [on, setOn] = useState<number | null>(null); const max = nice(Math.max(...data.map((d) => d.value), 0)); const L = 30, B = 22, T = 8, h = height - B - T; const step = w ? (w - L) / Math.max(1, data.length) : 0; const bar = Math.min(28, Math.max(5, step * 0.62)); const every = Math.max(1, Math.ceil(46 / Math.max(step, 1)));
+export function Columns({ data, color = "var(--v1)", height = 200, onPick, unit = "", fmt = String }: { data: Column[]; color?: string; height?: number; onPick?: (c: Column) => void; unit?: string; /** How amounts are written, for example as money */ fmt?: (v: number) => string }) {
+  const [ref, w] = useWidth(); const [on, setOn] = useState<number | null>(null); const max = nice(Math.max(...data.map((d) => d.value), 0)); const L = Math.max(30, ...[max, max / 2].map((v) => fmt(v).length * 6.6 + 10)), B = 22, T = 8, h = height - B - T; const step = w ? (w - L) / Math.max(1, data.length) : 0; const bar = Math.min(28, Math.max(5, step * 0.62)); const every = Math.max(1, Math.ceil(46 / Math.max(step, 1)));
   if (!data.some((d) => d.value)) return <NoData />;
   const y = (v: number) => T + h - (v / max) * h; const cur = on === null ? null : data[on];
   return (
     <div ref={ref} className="relative" style={{ height }} onMouseLeave={() => setOn(null)}>{w > 0 && <svg width={w} height={height} role="img" aria-label={data.map((d) => `${d.title ?? d.label}: ${d.value}${unit}`).join(", ")}>
-      {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={w} y1={y(max * f)} y2={y(max * f)} stroke="var(--border)" /><text x={L - 6} y={y(max * f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{max * f}</text></g>)}
+      {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={w} y1={y(max * f)} y2={y(max * f)} stroke="var(--border)" /><text x={L - 6} y={y(max * f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{fmt(max * f)}</text></g>)}
       {data.map((d, i) => { const x = L + step * i + (step - bar) / 2; let base = T + h; const parts = d.parts?.filter((p) => p.value) ?? (d.value ? [{ name: "", value: d.value, color }] : []); return (
         <g key={d.key} opacity={on === null || on === i ? 1 : 0.45} className={onPick && d.value ? "cursor-pointer outline-none" : "outline-none"} tabIndex={onPick && d.value ? 0 : undefined} role={onPick && d.value ? "button" : undefined} aria-label={onPick && d.value ? `${d.title ?? d.label}: ${d.value}. Show the records` : undefined} onFocus={() => setOn(i)} onBlur={() => setOn(null)} onMouseEnter={() => setOn(i)} onClick={() => d.value && onPick?.(d)} onKeyDown={(e) => { if (e.key === "Enter" && d.value) onPick?.(d); }}>
           <rect x={L + step * i} y={0} width={step} height={height} fill="transparent" />
           {parts.map((p, n) => { const ph = (p.value / max) * h; const last = n === parts.length - 1; const top = base - ph; base = top; const hh = Math.max(1.5, ph - (last ? 0 : 0) - (n ? 2 : 0)); const r = last ? Math.min(4, bar / 2, hh) : 0; return <motion.path key={n} d={`M${x},${top + hh} V${top + r} Q${x},${top} ${x + r},${top} H${x + bar - r} Q${x + bar},${top} ${x + bar},${top + r} V${top + hh} Z`} fill={p.color} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} style={{ transformOrigin: `${x}px ${T + h}px`, transformBox: "view-box" }} transition={{ duration: 0.5, delay: Math.min(0.4, i * 0.025), ease: [0.2, 0.8, 0.2, 1] }} />; })}
           {i % every === 0 && <text x={L + step * (i + 0.5)} y={height - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">{d.label}</text>}
         </g>); })}
-    </svg>}{cur && w > 0 && <Tip x={L + step * (on! + 0.5)} y={y(cur.value)} w={w}><div className="font-bold">{cur.title ?? cur.label}</div>{cur.parts ? cur.parts.map((p) => <div key={p.name} className="flex items-center gap-1.5"><span className="size-2 rounded-[2px]" style={{ background: p.color }} />{p.name} <b className="ms-auto ps-2">{p.value}</b></div>) : <div>{cur.value}{unit}</div>}{onPick && cur.value > 0 && <div className="muted">Click to see them</div>}</Tip>}</div>
+    </svg>}{cur && w > 0 && <Tip x={L + step * (on! + 0.5)} y={y(cur.value)} w={w}><div className="font-bold">{cur.title ?? cur.label}</div>{cur.parts ? cur.parts.map((p) => <div key={p.name} className="flex items-center gap-1.5"><span className="size-2 rounded-[2px]" style={{ background: p.color }} />{p.name} <b className="ms-auto ps-2">{p.value}</b></div>) : <div>{fmt(cur.value)}{unit}</div>}{onPick && cur.value > 0 && <div className="muted">Click to see them</div>}</Tip>}</div>
   );
 }
 
