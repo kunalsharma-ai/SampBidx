@@ -53,6 +53,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Employee performance | `/app/performance/people`, one person `/app/performance/people/:id` |
 | | Business ownership | `/app/performance/ownership` |
 | | Relationship Owner Directory | `/app/performance/directory` |
+| | SampForce activity | `/app/performance/sampforce` |
 | | Revenue & business tracking | `/app/performance/revenue` |
 | | Commission management | `/app/performance/commissions` |
 | | Incentives & rewards | `/app/performance/incentives` |

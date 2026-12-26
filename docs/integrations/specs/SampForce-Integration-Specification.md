@@ -1,6 +1,6 @@
 # SampForce and SampBidx: Integration Specification
 
-Version 1.0 · 26 December 2026
+Version 1.1 · 26 December 2026. New: the work of salespeople (items 7 to 10, part 8 and tests 11 to 16)
 
 For the SampForce development team. SampForce already offers an API for SampBidx, and SampBidx uses it as published. This document describes the whole connection and marks the few things SampForce still has to build.
 
@@ -14,6 +14,10 @@ For the SampForce development team. SampForce already offers an API for SampBidx
 | 4 | `estimated_budget` and `currency`, if the client named one | It is always empty today |
 | 5 | `POST /api/v1/sampbidx/rfqs/{id}/status` | Sales sees the state of the bid in SampForce |
 | 6 | All active clients in the client list, not only won ones | Otherwise clients are missing in SampBidx |
+| 7 | `id` inside `sales_rep`: the number of the user, which never changes | SampBidx recognises the salesperson, also after a new name or e-mail address |
+| 8 | The same `sales_rep` on each client | A shared client counts for the person who brought it |
+| 9 | `sent_at`, and `sent_by` if somebody else pressed Send | The work appears on the right day and under the right name |
+| 10 | The new message `activity.upserted` | Calls, meetings, notes, follow-ups and documents appear in SampBidx too |
 
 Until these exist, SampBidx works without them: the fields stay empty, and the bid status travels with the quotation. The connection was tested against a simulated server that follows your published API. It has not been tested with a real SampForce yet.
 
@@ -31,6 +35,7 @@ A new request in SampForce becomes exactly one bid in SampBidx, with its own Bid
 | Request, files, deadline | SampForce | SampBidx may correct the bid. Changed fields stay, all others follow SampForce |
 | Request status in the CRM | SampForce | Shown in SampBidx for information. It never moves a bid |
 | Bid status | SampBidx | SampForce shows it and does not change it |
+| Salespeople and what they did | SampForce | SampBidx shows it on their performance page. Who gets the credit for a bid is decided in SampBidx |
 | Prices, costs, margins, vendors | SampBidx | Costs, margins and vendors are never sent. A price goes out only when a person sends an approved quotation |
 
 ## 3. Data flow diagrams
@@ -46,8 +51,8 @@ All paths start with the address of the client's SampForce.
 | Purpose | Method and path | State |
 |---|---|---|
 | Connection test | `GET /api/v1/sampbidx/health` | **Built** |
-| Requests changed since | `GET /api/v1/sampbidx/rfqs?updated_since=…` | **Built**, fields 1 to 4 to add |
-| Clients changed since | `GET /api/v1/sampbidx/clients?updated_since=…` | **Built**, item 6 to change |
+| Requests changed since | `GET /api/v1/sampbidx/rfqs?updated_since=…` | **Built**, fields 1 to 4, 7 and 9 to add |
+| Clients changed since | `GET /api/v1/sampbidx/clients?updated_since=…` | **Built**, items 6 and 8 to change |
 | Company profiles changed since | `GET /api/v1/sampbidx/company-profiles?updated_since=…` | **Built** |
 | Create or update a client | `POST /api/v1/sampbidx/clients` | **Built** |
 | Create or update a company profile | `POST /api/v1/sampbidx/company-profiles` | **Built** |
@@ -71,6 +76,7 @@ SampBidx shows Connected only when the health call answers with status `ok` and 
 | `rfq.updated` | Any field or file of it changes | The whole request |
 | `client.upserted` | A client is created or changed | The whole client |
 | `company_profile.upserted` | A profile is created or changed | The whole profile |
+| `activity.upserted` | A salesperson adds, changes or deletes a call, meeting, note, follow-up, e-mail or document of a shared request or client | One activity, see part 7. **To build** |
 | `sampforce.ping` | Somebody presses Send a test | Anything. Nothing is stored |
 
 Every message is a `POST` with the JSON body `{"event": "...", "data": {...}}` and three headers.
@@ -120,9 +126,16 @@ await fetch(process.env.SAMPBIDX_WEBHOOK_URL, { method: "POST", body, headers: {
     "phone": "+49 30 0000000"
   },
   "sales_rep": {
+    "id": "u-118",
     "name": "Sam Example",
     "email": "sam@example.com"
   },
+  "sent_by": {
+    "id": "u-207",
+    "name": "Hal Helper",
+    "email": "hal@example.com"
+  },
+  "sent_at": "2027-01-04T09:20:00Z",
   "received_at": "2027-01-04T09:00:00Z",
   "due_at": "2027-01-08T17:00:00Z",
   "status": "RECEIVED",
@@ -155,6 +168,27 @@ await fetch(process.env.SAMPBIDX_WEBHOOK_URL, { method: "POST", body, headers: {
   "updated_at": "2027-01-04T09:00:00Z"
 }
 ```
+
+**One activity** (`data` of `activity.upserted`, to build)
+
+```json
+{
+  "id": "a77c1e02-0000-4000-8000-000000000009",
+  "type": "call",
+  "title": "Call about the sample size",
+  "text": "400 completes per country are enough.",
+  "at": "2027-01-04T14:05:00Z",
+  "sales_rep": {
+    "id": "u-118",
+    "name": "Sam Example",
+    "email": "sam@example.com"
+  },
+  "rfq_id": "5b0e3c1a-0000-4000-8000-000000000042",
+  "client_id": "c1f0…"
+}
+```
+
+`type` is `call`, `meeting`, `note`, `follow_up`, `email` or `document`. Any other word is shown as "Other activity". `id`, `type`, `title`, `at` and `sales_rep` are required; `text` (up to 2,000 characters), `rfq_id` and `client_id` are optional. Send the same `id` again after a change. After a deletion send `{"id": "…", "archived": true}`. Send only activities of requests and clients that are shared with SampBidx, and nothing private.
 
 **Status of a request** (to build). SampBidx sends:
 
@@ -273,6 +307,19 @@ Every other field you send is kept and shown on the bid as additional informatio
 
 `contacts` may hold a list of people with `name`, `email`, `phone` and `designation`.
 
+**Salesperson**
+
+| SampForce field | What SampBidx does with it |
+|---|---|
+| `sales_rep.id` | Recognises the person. It must never be given to anybody else |
+| `sales_rep.email` | Proposes the person of the Relationship Owner Directory with the same address. Used to recognise the person only while no `id` is sent |
+| `sales_rep.name` | Shown. SampBidx never matches people by name |
+| `owner` | Used in place of `sales_rep`, if that is missing |
+| `sent_by` | Shown as "Entered by". Gets no credit, unless neither `sales_rep` nor `owner` is there |
+| `sent_at` | The day of the activity. Without it: `created_at`, then `received_at`, then the day of arrival |
+
+A person in SampBidx links each SampForce user with the directory once. New bids of a linked user then belong to that Business Relationship Owner. Requests of a user nobody has linked still become bids and wait without an owner. If `sales_rep` changes later, the credit stays and SampBidx shows the change to a person, who decides.
+
 ## 9. Database references
 
 No application reads the database of the other. These identifiers connect the records and must never change or be used again.
@@ -282,6 +329,8 @@ No application reads the database of the other. These identifiers connect the re
 | Request `id` | `IncomingRfq.externalId`, `Rfq.externalId`, unique within an organisation and source |
 | Request `reference_number` | `IncomingRfq.externalRef` |
 | Client `id` | `Company.externalId` with `externalSource = SAMPFORCE` |
+| User `id` | `SalesSender.externalId` |
+| Activity `id` | `SenderActivity.externalId`, unique for each kind |
 | Bid received | `Bid.id` (`sampbidx_bid_id`) and `Bid.ref` (`BID-…`) |
 
 ## 10. Synchronization frequency
@@ -318,6 +367,8 @@ Answer errors in this form:
 |---|---|
 | Request without a title | Keeps it under "Not usable yet" with the reason, and creates no bid |
 | Unknown country or unclear date | Creates the bid, leaves the field empty and shows the value as it was sent |
+| Salesperson nobody has linked | Creates the bid without an owner and tells the Super Admin |
+| Activity without an `id` or `sales_rep` | Answers 400 with the reason and stores nothing |
 | A file cannot be fetched | Creates the bid and tries the file again |
 | 401 or 403 | Shows Connection expired or Connection error and tells the Super Admin |
 | 404 on the status address | Takes it as "not offered yet" and sends the status with the quotation |
@@ -358,6 +409,12 @@ SampBidx waits 15 seconds for an answer. After 429 it waits as long as `Retry-Af
 | 8 | Wrong signature, and a message 10 minutes old | 403, nothing stored |
 | 9 | Switch SampForce off for 10 minutes | Everything arrives afterwards, nothing twice |
 | 10 | Disconnect in SampBidx | All bids and clients stay |
+| 11 | A user nobody has linked sends a request | One bid without an owner, and the user appears under SampForce activity, Accounts |
+| 12 | Link the user, then send another request and a client | Both belong to that Business Relationship Owner |
+| 13 | An assistant sends a request for a salesperson | It counts for the salesperson and shows who entered it |
+| 14 | Change the e-mail address of a user | Still the same person in SampBidx |
+| 15 | Add, change and delete a call | It appears once, changes, and disappears |
+| 16 | Give a sent request to another salesperson | The credit stays, and the change waits under Accounts |
 
 ## 16. Go-live checklist
 

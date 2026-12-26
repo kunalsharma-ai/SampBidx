@@ -7,6 +7,8 @@
 .mode-dark .hub-people { --d1: #3fdcc8; --d2: #7fb0ff; }
 .hub-ownership { --d1: #0e7490; --d2: #4338ca; --ink1: #07384f; --ink2: #221f73; --glow: #4bd6f2; --glow2: #a3a0ff; }
 .mode-dark .hub-ownership { --d1: #4bd6f2; --d2: #a3a0ff; }
+.hub-sampforce { --d1: #c2410c; --d2: #1d4ed8; --ink1: #762508; --ink2: #14256e; --glow: #ffa35c; --glow2: #7eb2ff; }
+.mode-dark .hub-sampforce { --d1: #ffa35c; --d2: #7eb2ff; }
 .hub-money { --d1: #047857; --d2: #0369a1; --ink1: #053f33; --ink2: #08365c; --glow: #45e0a5; --glow2: #5cc2ff; }
 .mode-dark .hub-money { --d1: #45e0a5; --d2: #5cc2ff; }
 .hub-commission { --d1: #0b6b5c; --d2: #a16207; --ink1: #06363b; --ink2: #3b2c0a; --glow: #46dcc0; --glow2: #f5c451; }
@@ -51,6 +53,25 @@
 .hub-silver { --m0: #ffffff; --m1: #dfe6f1; --m2: #9fadc2; --m3: #5b6a82; --mt: #1e293b; }
 .hub-bronze { --m0: #ffe2c9; --m1: #eaa773; --m2: #b9672f; --m3: #6f3712; --mt: #3c1a05; }
 .hub-ring { background: conic-gradient(from 210deg, var(--m0), var(--m2), var(--m1), var(--m3), var(--m0)); }
+/* SampForce: light runs from step to step, columns grow, a line joins what happened on a day */
+.sf-way { --late: 0s; position: absolute; border-radius: 9px; overflow: hidden; background: rgba(255, 255, 255, 0.18); inset-inline-start: calc(2.3rem - 2px); top: -1.55rem; width: 4px; height: 1.35rem; }
+.sf-way::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent, #fff, transparent); animation: sf-down 2.4s var(--late) linear infinite; }
+@keyframes sf-down { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@media (min-width: 48rem) {
+  .sf-way { top: calc(3rem - 2px); inset-inline-start: calc(-50% + 3.1rem); width: calc(100% - 5.7rem); height: 4px; }
+  .sf-way::after { background: linear-gradient(90deg, transparent, #fff, transparent); animation-name: sf-along; }
+  [dir="rtl"] .sf-way::after { animation-direction: reverse; }
+}
+@keyframes sf-along { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.sf-off { opacity: 0.4; } .sf-off::after { display: none; }
+.sf-ring { animation: sf-ring 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+@keyframes sf-ring { from { stroke-dasharray: 0 200; } }
+.sf-column { transform-origin: bottom; animation: sf-up 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+@keyframes sf-up { from { transform: scaleY(0); } }
+.sf-day + .sf-day { margin-top: 0.75rem; }
+.sf-item:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(1.25rem - 1px); top: 2.5rem; bottom: -0.25rem; width: 2px; background: var(--border); }
+.sf-item:last-child { padding-bottom: 0.5rem; }
+@media (prefers-reduced-motion: reduce) { .sf-way::after, .sf-ring, .sf-column { animation: none; } .sf-way::after { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hub-float, .hub-grow, .hub-shine::after, .hub-unlock { animation: none; } .hub-shine::after { display: none; } .hub-card:hover { transform: none; } }
 /* Nothing moves in the picture while somebody fills in a form */
 :root:has(:is(input, textarea, select):focus) .hub-art *, :root:has([role="dialog"]) .hub-art * { animation-play-state: paused; }
