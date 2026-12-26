@@ -1,4 +1,4 @@
-import { COUNTRIES, COUNTRY_GROUPS } from "./countries";
+import { COUNTRIES, COUNTRY_GROUPS, UNCLEAR_COUNTRIES } from "./countries";
 
 /**
  * Private, rule-based RFQ requirement extraction (spec sections 14 and 24).
@@ -85,6 +85,7 @@ export function extractRfq(text: string): ExtractionResult {
   }
   const aliases: Record<string, string> = { UK: "GB", USA: "US", US: "US", "U.S.": "US", "U.K.": "GB", UAE: "AE", KSA: "SA", Holland: "NL", "South Korea": "KR", Korea: "KR" };
   for (const c of COUNTRIES) {
+    if (UNCLEAR_COUNTRIES.includes(c.code)) continue;
     const m = new RegExp(`\\b${c.name.replace(/\s+/g, "\\s+")}\\b`, "i").exec(t);
     if (m && !seen.has(c.code)) { seen.add(c.code); r.countries.push({ value: c.code, confidence: "high", source: snippet(t, m.index, m[0].length), start: m.index }); }
   }

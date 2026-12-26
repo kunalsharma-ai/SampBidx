@@ -477,12 +477,12 @@ export class HubController {
     const list = (k: string) => (Array.isArray(p[k]) ? (p[k] as string[]) : []);
     const address = [t("address1", 400), t("address2", 200), t("city", 100), t("state", 100), t("postalCode", 40), country].filter(Boolean).join(", ") || null;
     const company = {
-      type: kind, name: (t("companyName", 200) ?? t("registeredName", 200) ?? "") as string, website: t("website", 300), industry: t("industry", 120), country: code, registeredAddress: address, billingAddress: t("billingAddress", 1000), registrationNo: t("registrationNumber", 80), currency: cur ?? "USD", paymentTerms: t("paymentTerms", 200),
+      type: kind, name: (t("companyName", 200) ?? t("registeredName", 200) ?? "") as string, website: t("website", 300), industry: t("industry", 200), entityType: t("entityType", 200), companySize: t("companySize", 200), state: t("state", 200), city: t("city", 200), timeZone: t("timeZone", 200), clientCategory: t("businessCategory", 200), country: code, registeredAddress: address, billingAddress: t("billingAddress", 1000), registrationNo: t("registrationNumber", 80), currency: cur ?? "USD", paymentTerms: t("paymentTerms", 200),
       countriesCovered: kind === "VENDOR" ? [...new Set(list("countriesCovered").map(toCountryCode).filter(Boolean))] as string[] : [], services: kind === "VENDOR" ? list("servicesOffered").map((x) => x.slice(0, 80)).slice(0, 50) : [],
     };
     const email = t("email", 200)?.toLowerCase() ?? null, valid = email && z.string().email().safeParse(email).success ? email : null;
     if (email && !valid) left.push(`Email "${email}"`);
-    const contact = t("contactName", 120) ? { name: t("contactName", 120) as string, designation: t("designation", 120), email: valid, phone: t("phone", 40) } : null;
+    const contact = t("contactName", 120) ? { name: t("contactName", 120) as string, designation: t("designation", 200), department: t("department", 200), email: valid, phone: t("phone", 40) } : null;
     return { company, contact, left };
   }
 

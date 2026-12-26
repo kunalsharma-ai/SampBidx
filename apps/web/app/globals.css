@@ -177,6 +177,12 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 [dir="rtl"] select.inp { background-position: 16px 55%, 11px 55%; padding-right: 0.8rem; padding-left: 2rem; }
 
 /* Chat */
+/* Dropdowns over Master Data: each list has a colour of its own (--pick). */
+.pick-tile { background: color-mix(in oklab, var(--pick) 16%, transparent); color: color-mix(in oklab, var(--pick) 72%, var(--text)); }
+.pick-solid { background: linear-gradient(135deg, var(--pick), color-mix(in oklab, var(--pick) 70%, #0f172a)); color: #ffffff; }
+.pick-head { background: linear-gradient(90deg, color-mix(in oklab, var(--pick) 20%, transparent), color-mix(in oklab, var(--pick) 5%, transparent)); color: color-mix(in oklab, var(--pick) 60%, var(--text)); }
+.pick-add { background: color-mix(in oklab, var(--pick) 12%, transparent); color: color-mix(in oklab, var(--pick) 60%, var(--text)); }
+.pick-add:hover { background: color-mix(in oklab, var(--pick) 22%, transparent); }
 .bubble-me { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
 .bubble-them { background: var(--surface-2); }
 @keyframes typing { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }

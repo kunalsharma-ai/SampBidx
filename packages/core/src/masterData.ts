@@ -2,6 +2,10 @@ import { DEFAULT_PROJECT_CATEGORIES } from "./bidOps";
 
 /** The closed lists behind every dropdown. Each organisation starts with these entries and keeps its own copy in Master Data. */
 export interface MasterListDef { key: string; label: string; one: string; hint: string; defaults: string[] }
+/** Lists with thousands of entries. They are searched on the server instead of being sent to the browser. */
+export const BIG_LISTS = ["designations", "states", "cities"];
+/** States and cities are one shared directory for all organisations. An organisation only stores what it adds, renames or removes. */
+export const PLACE_LISTS = ["states", "cities"];
 const l = (key: string, label: string, one: string, hint: string, defaults: string[]): MasterListDef => ({ key, label, one, hint, defaults });
 
 export const MASTER_LISTS: MasterListDef[] = [
@@ -10,6 +14,17 @@ export const MASTER_LISTS: MasterListDef[] = [
     "Fashion and Apparel", "FMCG", "Food and Beverages", "Gaming", "Government and Public Sector", "Healthcare", "Hospitality", "Insurance", "Logistics and Transportation", "Luxury Goods", "Manufacturing", "Non-profit",
     "Pharmaceuticals", "Professional Services", "Retail and E-commerce", "Sports and Fitness", "Technology and Software", "Telecommunications", "Tobacco and Nicotine", "Travel and Tourism",
   ]),
+  l("businessCategories", "Business categories", "business category", "Who a company sells to and what kind of business it is", []),
+  l("companyTypes", "Company types", "company type", "Legal form of a client or vendor", []),
+  l("companySizes", "Company sizes", "company size", "Number of employees", []),
+  l("departments", "Departments", "department", "Where a contact person works", []),
+  l("states", "States and provinces", "state or province", "States, provinces and regions, each with its country and time zone", []),
+  l("cities", "Cities", "city", "Cities, each with its state, country and time zone", []),
+  l("timeZones", "Time zones", "time zone", "Time zones with their distance from UTC in January", []),
+  l("emailPatterns", "Email patterns", "email pattern", "How a company builds the e-mail addresses of its people", []),
+  l("paymentTerms", "Payment terms", "payment term", "When invoices are paid", ["Advance", "Net 15", "Net 30", "Net 45", "Net 60", "Net 90", "Milestone based", "50% advance, 50% on delivery"]),
+  l("engagementTypes", "Engagement types", "engagement type", "How a client wants to work with you", ["One-time project", "Recurring projects", "Annual contract", "Framework agreement", "Not sure yet"]),
+  l("vendorTypes", "Vendor types", "vendor type", "What a vendor does", ["Panel provider", "Fieldwork agency", "Recruitment", "Translation", "Data processing", "Technology", "Consultant", "Other"]),
   l("languages", "Languages", "language", "Survey and interview languages", [
     "Arabic", "Bengali", "Bulgarian", "Chinese (Simplified)", "Chinese (Traditional)", "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian", "Finnish", "French", "French (Canada)", "German", "Greek", "Gujarati", "Hebrew", "Hindi", "Hungarian",
     "Indonesian", "Italian", "Japanese", "Kannada", "Korean", "Latvian", "Lithuanian", "Malay", "Malayalam", "Marathi", "Norwegian", "Polish", "Portuguese", "Portuguese (Brazil)", "Punjabi", "Romanian", "Russian", "Serbian", "Sinhala", "Slovak",
@@ -29,7 +44,17 @@ export const MASTER_LISTS: MasterListDef[] = [
   l("designations", "Contact designations", "designation", "Job title of contact persons", ["Bid Manager", "Project Manager", "Research Manager", "Research Director", "Procurement Manager", "Sales Manager", "Account Manager", "Operations Manager", "Finance Manager", "Director", "CEO", "Founder"]),
   l("products", "Products and services", "product or service", "Lines you sell apart from completes", ["Survey programming", "Translation", "Data processing", "Coding", "Report writing", "Project management", "Moderation", "Transcription"]),
 ];
+/** Lists that came after the first release of Master Data. Organisations that already had their lists get these with the predefined entries. */
+export const NEWER_LISTS = ["businessCategories", "companyTypes", "companySizes", "departments", "timeZones", "emailPatterns", "paymentTerms", "engagementTypes", "vendorTypes"];
 export type MasterItem = { id: string; value: string; note?: string | null; active: boolean };
 export const masterList = (key: string) => MASTER_LISTS.find((x) => x.key === key);
 /** Same entry apart from capitals and spaces. */
 export const masterKey = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ");
+/** Same entry in another spelling: "Food & Beverage" and "Food and Beverages". */
+export const masterLooseKey = (v: string) => v.toLowerCase().replace(/&/g, "and").replace(/[^\p{L}\p{N}+#]/gu, "").replace(/s$/, "");
+const first = (v: string) => Number(/\d[\d,]*/.exec(v)?.[0].replace(/,/g, "") ?? NaN);
+/** The order people expect: company sizes by number, "3 days" before "10 days", "Other" at the end. */
+export function sortMaster<T extends { value: string }>(list: string, rows: T[]): T[] {
+  const last = (v: string) => /^others?\b/i.test(v);
+  return [...rows].sort((a, b) => Number(last(a.value)) - Number(last(b.value)) || (list === "companySizes" && first(a.value) - first(b.value)) || a.value.localeCompare(b.value, "en", { numeric: true, sensitivity: "base" }));
+}

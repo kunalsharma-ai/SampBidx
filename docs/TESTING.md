@@ -74,3 +74,8 @@ Not tested, because it needs systems outside this repository:
 ### Everything together (24 December 2026)
 
 - After joining roles, email design, subscription end and the chat directory: 390 API tests in 17 suites and 149 core tests pass, type checks and the web build pass, and all 105 menu pages of the four roles open from the menu without errors.
+
+## Predefined lists
+- `predefined-lists.e2e.test.ts` (14): loading once, no duplicates in another spelling, existing entries untouched, search in large lists, places added, renamed and removed by one organisation only, and what a shared onboarding form may show.
+- All 456 API tests and 208 core tests passed. In Chromium: Master Data, the client form, the bid form's client dialog and the shared onboarding form, also in dark mode, in Arabic and at phone size.
+- Not tested: Safari, Firefox, Docker on a server. The edit view of an onboarding record was covered by API tests only.

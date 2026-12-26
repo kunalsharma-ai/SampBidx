@@ -13,7 +13,7 @@ import { logoBody, storeLogo } from "../documents/logo";
 import { READ_TEXT, RfqService } from "../ops/rfq.service";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
 
-const person = z.object({ name: z.string().trim().min(1, "Enter the contact person").max(120), designation: z.string().trim().max(120).nullish(), email: z.string().trim().toLowerCase().email("Enter a valid e-mail").nullish().or(z.literal("")), phone: z.string().trim().max(40).nullish() });
+const person = z.object({ name: z.string().trim().min(1, "Enter the contact person").max(120), designation: z.string().trim().max(200).nullish(), department: z.string().trim().max(200).nullish(), email: z.string().trim().toLowerCase().email("Enter a valid e-mail").nullish().or(z.literal("")), phone: z.string().trim().max(40).nullish() });
 const currency = z.string().length(3).toUpperCase();
 
 const MAX_DRAFTS = 50, MAX_DRAFT = 600_000;
@@ -28,7 +28,7 @@ export class BidFormController {
     return c;
   }
   private brief(c: Awaited<ReturnType<BidFormController["client"]>>) {
-    return { id: c.id, code: c.code, name: c.name, logoUrl: c.logoUrl, country: c.country, currency: c.currency, industry: c.industry, contacts: c.contacts.map((x) => ({ id: x.id, name: x.name, designation: x.designation, email: x.email, phone: x.phone, isPrimary: x.isPrimary })) };
+    return { id: c.id, code: c.code, name: c.name, logoUrl: c.logoUrl, country: c.country, currency: c.currency, industry: c.industry, contacts: c.contacts.map((x) => ({ id: x.id, name: x.name, designation: x.designation, department: x.department, email: x.email, phone: x.phone, isPrimary: x.isPrimary })) };
   }
 
   /** The number the next bid gets. It is taken for good when the bid is saved, so two people never share one. */
@@ -53,7 +53,7 @@ export class BidFormController {
   @Post("clients")
   async addClient(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.mayAdd(u);
-    const b = parse(z.object({ name: z.string().trim().min(2, "Enter the company name").max(200), website: z.string().trim().max(300).nullish(), country: z.string().length(2).toUpperCase().nullish(), industry: z.string().trim().max(120).nullish(), currency: currency.default("USD"), contact: person.nullish(), confirmDuplicate: z.boolean().default(false) }), body);
+    const b = parse(z.object({ name: z.string().trim().min(2, "Enter the company name").max(200), website: z.string().trim().max(300).nullish(), country: z.string().length(2).toUpperCase().nullish(), industry: z.string().trim().max(200).nullish(), entityType: z.string().trim().max(200).nullish(), companySize: z.string().trim().max(200).nullish(), state: z.string().trim().max(200).nullish(), city: z.string().trim().max(200).nullish(), timeZone: z.string().trim().max(200).nullish(), clientCategory: z.string().trim().max(200).nullish(), currency: currency.default("USD"), contact: person.nullish(), confirmDuplicate: z.boolean().default(false) }), body);
     const { contact, ...rest } = b;
     const c = await this.companies.create(u, { ...rest, type: "CLIENT", contacts: contact ? [{ ...contact, isPrimary: true, defaultTo: true }] : [] }, undefined, { fromBid: true });
     return this.brief(await this.client(u, c.id));

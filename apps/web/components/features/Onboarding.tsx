@@ -10,6 +10,8 @@ import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { uploadFiles, fmtSize, type UploadedFile } from "@/lib/upload";
 import { cx } from "@/lib/format";
+import { MasterMany, MasterOne, PlaceOne, newCountry, type PlaceFields } from "./MasterPick";
+import { COUNTRY_OPTIONS, One, opts } from "./ops/bits";
 
 type Docs = Record<string, UploadedFile[]>;
 const featureOf = (k: OnboardingKind) => (k === "CLIENT" ? "client_onboarding" : "vendor_onboarding");
@@ -17,9 +19,11 @@ const featureOf = (k: OnboardingKind) => (k === "CLIENT" ? "client_onboarding" :
 // --------------------------------------------------------------- form
 
 const CURRENCY_LIST = [...new Set(["USD", "EUR", "GBP", "INR", "AED", "SGD", "AUD", "CAD", "JPY", ...COUNTRIES.map((c) => c.currency)])];
-function FieldInput({ f, value, onChange, invalid }: { f: OnboardingField; value: string; onChange: (v: string) => void; invalid?: boolean }) {
-  if (f.type === "country") return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{[...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select>;
-  if (f.type === "currency") return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{CURRENCY_LIST.map((c) => <option key={c}>{c}</option>)}</Select>;
+function FieldInput({ f, value, onChange, invalid, all, onPlace }: { onPlace: (v: PlaceFields) => void; f: OnboardingField; value: string; onChange: (v: string) => void; invalid?: boolean; all: Record<string, string> }) {
+  if (f.list === "states" || f.list === "cities") return <PlaceOne list={f.list} label={f.label} country={all.country} state={all.state} value={value} onChange={onPlace} className={cx(invalid && "rounded-(--radius-sm) ring-1 ring-(--bad)")} />;
+  if (f.list) { const p = { list: f.list, country: all.country, also: f.also, label: f.label, value, onChange, industry: f.list === "departments" ? all.industry : undefined, department: f.list === "designations" ? all.department : undefined, className: cx(invalid && "rounded-(--radius-sm) ring-1 ring-(--bad)") }; return f.many ? <MasterMany {...p} /> : <MasterOne {...p} />; }
+  if (f.type === "country") return <One label={f.label} options={COUNTRY_OPTIONS} value={value} onChange={(v) => onPlace(newCountry(v))} />;
+  if (f.type === "currency") return <One label={f.label} options={opts(CURRENCY_LIST)} value={value} onChange={onChange} />;
   if (f.type === "select") return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</Select>;
   if (f.type === "textarea") return <Textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} />;
   if (f.type === "tel") return <PhoneInput invalid={invalid} value={value} onChange={onChange} />;
@@ -87,7 +91,7 @@ export function OnboardingForm({ kind, initial = {}, initialDocs = {}, submitLab
               {sections[step].fields.map((f) => (
                 <Field key={f.key} label={`${f.label}${f.required ? " *" : ""}`} error={errors[f.key]} className={f.type === "textarea" ? "md:col-span-2" : undefined}
                   info={f.sensitive ? <Lock className="size-3.5" /> : undefined}>
-                  <FieldInput f={f} value={d[f.key] ?? ""} invalid={!!errors[f.key]} onChange={(v) => setD({ ...d, [f.key]: v })} />
+                  <FieldInput f={f} all={d} onPlace={(v) => setD({ ...d, ...v })} value={d[f.key] ?? ""} invalid={!!errors[f.key]} onChange={(v) => setD({ ...d, [f.key]: v })} />
                 </Field>
               ))}
             </div>

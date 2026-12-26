@@ -110,6 +110,8 @@ model Tenant {
   bidDrafts      BidDraft[]
   /// When the Master Data lists were first filled
   masterSeededAt DateTime?
+  /// Which edition of the predefined lists was added (apps/api/assets/master)
+  masterListsVersion Int @default(0)
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -340,7 +342,15 @@ model Company {
   registrationNo    String?
   taxId             String?
   currency          String      @default("USD")
+  /// Business category, for example B2B or Agency
   clientCategory    String?
+  /// Legal form, for example Private Limited Company
+  entityType        String?
+  companySize       String?
+  state             String?
+  city              String?
+  /// For example Asia/Kolkata
+  timeZone          String?
   clientGroup       String?
   paymentTerms      String?
   creditTerms       String?
@@ -401,6 +411,7 @@ model Contact {
   company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name        String
   designation String?
+  department  String?
   email       String?
   phone       String?
   kind        String   @default("GENERAL")
@@ -1867,17 +1878,34 @@ model MasterItem {
   /// Lower-case value: the same entry cannot be added twice
   valueKey    String
   note        String?
-  /// Products and services: {sku, unit, price, currency}
+  /// Products and services: {sku, unit, price, currency}. Departments: {ref, industries}. Designations: {departments, aka}. States and cities: {country, state, timeZone}
   data        Json     @default("{}")
   /// Removed entries stay stored and can be restored
   active      Boolean  @default(true)
-  /// DEFAULT, MOVED (from the earlier Industries and Catalog pages or existing records) or ADDED
+  /// DEFAULT, PREDEFINED (the lists in assets/master), MOVED (from the earlier Industries and Catalog pages or existing records) or ADDED
   origin      String   @default("ADDED")
   createdById String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@unique([tenantId, list, valueKey])
+}
+
+/// States and cities of all countries, shared by every organisation. What an organisation adds, renames or removes is a MasterItem whose valueKey is the id.
+model Place {
+  /// list|country|state|name in lower case
+  id         String @id
+  /// states or cities
+  list       String
+  country    String
+  state      String @default("")
+  name       String
+  /// Lower-case name without accents
+  search     String
+  timeZone   String
+  population Int    @default(0)
+
+  @@index([list, country])
 }
 
 /// Earlier Industry studio. No longer shown; names moved to MasterItem and saved bid values refer to it.
