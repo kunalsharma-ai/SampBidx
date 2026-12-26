@@ -41,3 +41,5 @@ export * from "./requestDetails";
 export * from "./tat";
 export * from "./vendorDesk";
 export * from "./projectDesk";
+export * from "./bi";
+export * from "./biDraw";
