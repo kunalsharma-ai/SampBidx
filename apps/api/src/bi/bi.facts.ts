@@ -23,6 +23,8 @@ export function biFilters(q: Record<string, unknown>): BiFilters {
   return { ...parseFilters({ period: "this_year", ...rest }), ...parse(EXTRA, v) } as BiFilters;
 }
 /** Filters that describe a bid. When one is set, projects and vendor requests are limited to those bids as well. */
+/** The words on the date button; the reports spell some of them out. */
+const NAMES: Record<string, string> = { this_year: "This year", last_year: "Previous year", last_month: "Previous month", last_quarter: "Previous quarter", all: "All time" };
 const NARROW: (keyof BiFilters)[] = ["executiveId", "department", "projectCategory", "industry", "country", "clientId", "priority", "source", "methodology", "category", "teamId", "managerId", "vendorId", "bidRef", "tat", "financial", "currency", "q", "status"];
 export const narrowed = (f: BiFilters) => NARROW.some((k) => { const v = f[k]; return Array.isArray(v) ? v.length > 0 : !!v; });
 
@@ -116,7 +118,7 @@ export class BiFacts {
     }; });
     const pick = <T>(rows: T[], sets: Record<string, Parameters<typeof inSet<T>>[0]>) => (set: string, sp: Span = span) => rows.filter(inSet(sets[set], sp, now));
     return {
-      u, f, now, tz, span, before, label: f.period === "custom" ? `${f.from?.slice(0, 10) ?? "start"} to ${f.to?.slice(0, 10) ?? "today"}` : PERIOD_LABEL[(PERIODS as readonly string[]).includes(f.period) ? (f.period as Period) : "all"], grain: f.grain, x, reporting: table.base, see, bids, requests, projects,
+      u, f, now, tz, span, before, label: f.period === "custom" ? `${f.from?.slice(0, 10) ?? "start"} to ${f.to?.slice(0, 10) ?? "today"}` : NAMES[f.period ?? ""] ?? NAMES[f.period] ?? PERIOD_LABEL[(PERIODS as readonly string[]).includes(f.period) ? (f.period as Period) : "all"], grain: f.grain, x, reporting: table.base, see, bids, requests, projects,
       vendors: vendors.filter((v) => !f.vendorId?.length || f.vendorId.includes(v.id)).map((v) => ({ id: v.id, name: v.name, code: v.code, status: v.vendorStatus, priority: v.vendorPriority, quality: v.qualityScore, country: v.country })), orders: orders.filter((o) => mine(o.bidId) && (!f.vendorId?.length || f.vendorId.includes(o.vendorId))).map((o) => ({ ...o, total: s(o.total)! })), currencies,
       bidsIn: pick(bids, BID_SETS), requestsIn: pick(requests, REQUEST_SETS), projectsIn: pick(projects, PROJECT_SETS),
     };

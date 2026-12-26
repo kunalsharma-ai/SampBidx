@@ -244,9 +244,15 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .mode-dark .bi-clients { --d1: #ff85bb; --d2: #c0a0ff; }
 .bi-reports { --d1: #334155; --d2: #4f46e5; --ink1: #162033; --ink2: #26217a; --glow: #b6c3d6; --glow2: #a5a1ff; }
 .mode-dark .bi-reports { --d1: #b6c3d6; --d2: #a5a1ff; }
+.bi-tbl th { white-space: normal; letter-spacing: 0.03em; line-height: 1.25; vertical-align: bottom; }
+.bi-tbl th, .bi-tbl td { padding-inline: 0.5rem; }
+.bi-tbl th:first-child, .bi-tbl td:first-child { padding-inline-start: 1.25rem; }
+.bi-tbl.tight { font-size: 0.82rem; }
+.bi-tbl.tight th { font-size: 0.66rem; letter-spacing: 0; }
+.bi-tbl.tight th, .bi-tbl.tight td { padding-inline: 0.3rem; }
 .bi-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: linear-gradient(118deg, var(--ink1) 20%, var(--ink2)); }
-.bi-tile { background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; }
-button.bi-tile:hover { background: rgba(255, 255, 255, 0.16); }
+.bi-tile { background: color-mix(in srgb, color-mix(in srgb, var(--ink1), var(--ink2)) 72%, rgba(255, 255, 255, 0.25));  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; }
+button.bi-tile:hover { border-color: var(--glow); }
 .bi-spin { animation: desk-sweep 28s linear infinite; transform-origin: center; transform-box: view-box; }
 .bi-spin.slow { animation-duration: 60s; animation-direction: reverse; }
 @keyframes bi-rise { 0%, 100% { transform: scaleY(0.72); } 50% { transform: scaleY(1); } }

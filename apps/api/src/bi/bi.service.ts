@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { BI_SECTIONS, BI_STATES, BID_DIMS, BID_SETS, biFormat, biSection, biState, bucketLabel, bucketOf, countryByCode, grainOf, isBucket, PROJECT_DIMS, PROJECT_SETS, PROJECT_STATES, REQUEST_DIMS, REQUEST_SETS, STUDY_TYPES, VENDOR_SETS, vendorResponse, VENDOR_RESPONSES, type BiBid, type BiColumn, type BiPage, type BiProject, type BiRequest, type BiSet, type BiState } from "@sampbidx/core";
+import { BI_SECTIONS, BI_STATES, BID_DIMS, BID_SETS, biFormat, biSection, biState, bucketLabel, bucketOf, countryByCode, grainOf, isBucket, PROJECT_DIMS, PROJECT_SETS, PROJECT_STATES, REQUEST_DIMS, REQUEST_SETS, STUDY_TYPES, VENDOR_SETS, vendorResponse, VENDOR_RESPONSES, type BiBid, type BiColumn, type BiPage, type BiProject, type BiRequest, type BiSet, type BiState, localDay } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
@@ -26,8 +26,8 @@ export class BiService {
   async page(u: AuthUser, key: string, query: Record<string, unknown>): Promise<BiPage> {
     const s = this.check(u, key); const d = await this.facts.load(u, query); const b = new Build(d);
     const made = key === "overview" ? pages.overview(b) : key === "bids" ? pages.bids(b) : key === "outcomes" ? pages.outcomes(b) : key === "vendors" ? pages.vendors(b) : key === "costing" ? pages.costing(b) : key === "revenue" ? pages.revenue(b) : key === "projects" ? pages.projects(b) : key === "tat" ? pages.tat(b, await this.steps(d)) : key === "people" ? pages.people(b, await this.follow(d)) : pages.clients(b, ...(await this.clientBase(u, d)));
-    const day = (x: Date | null) => x?.toISOString() ?? null;
-    return { key: s.key, name: s.name, currency: d.x.currency, reportingCurrency: d.reporting, currencies: d.currencies, ratesMissing: [...d.x.missing].sort(), range: { from: day(d.span.from), to: day(d.span.to), label: d.label, before: d.before ? `${day(d.before.from)!.slice(0, 10)}` : null }, grain: b.grain, top: made.top, findings: b.findings.slice(0, 6), groups: made.groups.filter((g) => g.kpis.length || g.blocks.length), hidden: [...b.hidden], extra: made.extra };
+    const day = (x: Date | null) => x?.toISOString() ?? null; const last = d.span.to && d.span.to <= d.now ? new Date(+d.span.to - 1) : d.now;
+    return { key: s.key, name: s.name, currency: d.x.currency, reportingCurrency: d.reporting, currencies: d.currencies, ratesMissing: [...d.x.missing].sort(), range: { from: day(d.span.from), to: day(d.span.to), first: d.span.from && localDay(d.span.from, d.tz), last: localDay(last, d.tz), label: d.label, before: d.before ? `${day(d.before.from)!.slice(0, 10)}` : null }, grain: b.grain, top: made.top, findings: b.findings.slice(0, 6), groups: made.groups.filter((g) => g.kpis.length || g.blocks.length), hidden: [...b.hidden], extra: made.extra };
   }
 
   /** Opening a page with money or people is recorded, at most once an hour for each page and person. */
@@ -71,7 +71,7 @@ export class BiService {
       return { rows: l, title: [s.label, ...labels, bucket ? bucketLabel(bucket, true) : ""].filter(Boolean).join(" · "), def: s.def };
     };
     // A chart may look beyond the chosen dates (this year against last year); its list then does the same.
-    const wide = { from: null, to: null }; const span = bucket && query.wide === "1" ? wide : d.span; const day = (x: Date | null) => x?.toISOString() ?? null; const money = (v: string | null, c: string | null) => (v === null ? null : biFormat(Number(v), "money", c ?? ""));
+    const wide = { from: null, to: null }; const span = bucket && query.wide === "1" ? wide : d.span; const day = (x: Date | null) => x?.toISOString() ?? null; const last = d.span.to && d.span.to <= d.now ? new Date(+d.span.to - 1) : d.now; const money = (v: string | null, c: string | null) => (v === null ? null : biFormat(Number(v), "money", c ?? ""));
     if (of === "bids") {
       if (!can(u, "rfqs") && !can(u, "bids")) throw new ForbiddenException("You cannot open bids"); const r = choose<BiBid>(() => d.bidsIn(set, span), BID_SETS, BID_DIMS); r.rows.sort((a, b) => +(BID_SETS[set].on(b) ?? 0) - +(BID_SETS[set].on(a) ?? 0)); const lost = r.rows.some((b) => ["won", "lost"].includes(b.state)), sell = d.see.sell, cost = d.see.cost;
       return { title: r.title, def: r.def, currency: d.x.currency, total: r.rows.length, page, pageSize: size, columns: [col("ref", "Bid", "text"), col("t", "Title", "text"), col("c", "Client", "text"), col("co", "Countries", "text"), col("m", "Methodology", "text"), col("st", "Study type", "text"), col("o", "Bid Executive", "text"), col("s", "Status", "text"), col("rec", "Received", "text"), col("sub", "Submitted", "text"), col("dec", "Decided", "text"), ...(sell ? [col("q", "Quoted", "text"), col("a", "Awarded", "text")] : []), ...(cost ? [col("e", "Estimated cost", "text")] : []), ...(lost ? [col("r", "Reason", "text")] : [])],
