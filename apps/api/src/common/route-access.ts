@@ -25,8 +25,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /ops/saved-filters": "own", "POST /ops/saved-filters": "own", "DELETE /ops/saved-filters/:id": "own",
   "GET /ops/settings": "bids.view", "PUT /ops/settings": "bids.configure", "PATCH /ops/team/:id": "rfq_assignment.configure", "POST /ops/remind/:rfqId": "rfq_assignment.manage",
   "GET /bid-form/next": "bids.view", "POST /bid-form/read": "bids.view", "POST /bid-form/rates": "bids.view", "GET /bid-form/drafts": "bids.view", "GET /bid-form/drafts/:id": "bids.view", "PUT /bid-form/drafts/:id": "bids.view", "DELETE /bid-form/drafts/:id": "bids.view",
-  "POST /bid-form/clients": "bids.view clients.create", "POST /bid-form/clients/:id/contacts": "bids.view clients.edit", "PUT /bid-form/clients/:id/logo": "bids.view clients.edit",
-  "POST /bids": "bids.create", "POST /bids/:id/assign": "rfq_assignment.manage", "POST /bids/:id/allocate": "bids.edit", "POST /bids/:id/costs": "bids.edit", "POST /bids/:id/pricing/preview": "bids.view", "POST /bids/:id/submit": "bids.manage", "POST /bids/:id/status": "bids.manage",
+  "POST /bid-form/clients": "bids.view clients.create", "POST /bid-form/clients/:id/contacts": "bids.view client_contacts.create", "PUT /bid-form/clients/:id/logo": "bids.view clients.edit",
+  "POST /bids": "bids.create", "GET /bids/:id/recipients": "bids.view", "PUT /bids/:id/recipients": "bids.edit", "POST /bids/:id/assign": "rfq_assignment.manage", "POST /bids/:id/allocate": "bids.edit", "POST /bids/:id/costs": "bids.edit", "POST /bids/:id/pricing/preview": "bids.view", "POST /bids/:id/submit": "bids.manage", "POST /bids/:id/status": "bids.manage",
   "POST /bids/:id/approve": "approvals.approve bids.approve", "POST /bids/:id/return": "approvals.approve bids.approve", "POST /bids/:id/email": "mailer.manage",
   "POST /ops/reviews": "rfqs.edit", "POST /ops/reviews/:id/decide": "approvals.approve", "POST /ops/bids/:id/escalate": "approvals.approve", "POST /ops/bids/:id/approval-comment": "approvals.view",
   "POST /ops/rfqs/:id/vendors": "vendor_coordination.create", "POST /ops/bids/:id/submissions": "submissions.create", "POST /ops/follow-ups": "follow_up_tasks.create",
@@ -48,6 +48,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /procurement/negotiations/bid/:bidId": "bids.view", "POST /procurement/negotiations/bid/:bidId": "bids.edit",
   // ---------------------------------------------------------------- clients, vendors and their papers
   "GET /companies": "own", "GET /companies/:id": "$company.view", "POST /companies/check-duplicates": "own", "POST /companies": "$company.create", "PUT /companies/:id/logo": "$company.edit", "PATCH /companies/:id": "$company.edit", "POST /companies/:id/archive": "$company.delete",
+  "GET /companies/:companyId/contacts": "client_contacts.view", "POST /companies/:companyId/contacts": "client_contacts.create", "GET /companies/:companyId/contacts/:id/history": "client_contacts.view", "PATCH /companies/:companyId/contacts/:id": "client_contacts.edit",
+  "POST /companies/:companyId/contacts/:id/primary": "client_contacts.manage", "POST /companies/:companyId/contacts/:id/status": "client_contacts.delete", "DELETE /companies/:companyId/contacts/:id": "client_contacts.delete",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
   // ---------------------------------------------------------------- archive, permanent deletion and imports: the feature depends on the kind of record, see CHECKED_INSIDE

@@ -30,7 +30,7 @@ export class ClientsController {
     const orderBy: Prisma.CompanyOrderByWithRelationInput[] = [...(f.sort === "newest" ? [{ createdAt: "desc" as const }] : f.sort === "bids" ? [{ bids: { _count: "desc" as const } }] : []), { name: "asc" }, { id: "asc" }];
     const [total, rows] = await Promise.all([
       this.prisma.company.count({ where }),
-      this.prisma.company.findMany({ where, orderBy, skip: (f.page - 1) * f.pageSize, take: f.pageSize, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: true, bids: true } } } }),
+      this.prisma.company.findMany({ where, orderBy, skip: (f.page - 1) * f.pageSize, take: f.pageSize, include: { contacts: { where: { status: "ACTIVE" }, orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: { where: { status: "ACTIVE" } }, bids: true } } } }),
     ]);
     return { total, page: f.page, pageSize: f.pageSize, items: rows.map((c) => ({
       id: c.id, code: c.code, type: c.type, name: c.name, website: c.website, logoUrl: c.logoUrl, industry: c.industry, country: c.country, city: c.city, currency: c.currency, sources: c.sources, createdAt: c.createdAt, archivedAt: c.archivedAt,

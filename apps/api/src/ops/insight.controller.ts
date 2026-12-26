@@ -344,7 +344,7 @@ export class InsightController {
   @RequireFeature("client_history", "view")
   @Get("clients/:id/history")
   async client(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string, type: { not: "VENDOR" } }, select: { id: true, name: true, industry: true, country: true, currency: true, contacts: { select: { name: true, email: true, designation: true } } } });
+    const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string, type: { not: "VENDOR" } }, select: { id: true, name: true, industry: true, country: true, currency: true, contacts: { where: { status: "ACTIVE" }, orderBy: [{ isPrimary: "desc" }, { name: "asc" }], select: { name: true, email: true, designation: true } } } });
     if (!c) throw new NotFoundException("Client not found");
     const fx = await this.fx.table(u.tenantId as string); const sell = can(u, "view_selling"); const s = await opsSettings(this.prisma, u.tenantId as string);
     const [rfqs, bids, counts, rfqTotal] = await Promise.all([

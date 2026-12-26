@@ -1,8 +1,8 @@
 "use client";
-import { Recipients, inLine, startRoles, type MailContact, type Roles } from "./Recipients";
+import { Recipients, inLine, savedRoles, startRoles, type MailContact, type Roles } from "./Recipients";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Palette, Paperclip, X, Send, ShieldCheck } from "lucide-react";
-import { fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampbidx/core";
+import { type RecipientLists, fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
@@ -101,7 +101,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const [when, setWhen] = useState<"now" | "at" | "auto">("now");
   const [sendAt, setSendAt] = useState("");
   const [rec, setRec] = useState("");
-  const [preview, setPreview] = useState<{ html: string; contacts: MailContact[]; withoutEmail: string[]; latestDocument: Doc | null; values: Record<string, string> } | null>(null);
+  const [preview, setPreview] = useState<{ html: string; contacts: MailContact[]; recipients?: RecipientLists & { saved: boolean }; withoutEmail: string[]; latestDocument: Doc | null; values: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState("");
   const fill = (s: string) => s.replace(/\{\{\s*bid_ref\s*\}\}/g, bid.ref).replace(/\{\{\s*project_name\s*\}\}/g, bid.title).replace(/\{\{\s*client_name\s*\}\}/g, bid.client.name).replace(/\{\{\s*\w+\s*\}\}/g, "").trim();
   useEffect(() => {
@@ -122,7 +122,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
       try {
         const p = await post<NonNullable<typeof preview>>(`/mailer/quotation/${bid.id}/preview`, body);
         setPreview(p);
-        if (!started.current) { started.current = true; setRoles(startRoles(p.contacts, guided?.contact)); }
+        if (!started.current) { started.current = true; setRoles(p.recipients?.saved ? savedRoles(p.recipients) : startRoles(p.contacts, guided?.contact)); }
       } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     }, 300);
     return () => clearTimeout(h);

@@ -43,6 +43,9 @@ import { ConsoleExtrasController } from "./console/console-extras.controller";
 import { OrganisationController } from "./organisation/organisation.controller";
 import { OrganisationLifecycle } from "./console/organisations.service";
 import { PeopleService } from "./organisation/people.service";
+import { ContactsController } from "./directory/contacts.controller";
+import { ContactsService } from "./directory/contacts.service";
+import { RecipientsController, RecipientsService } from "./bids/recipients";
 import { CompaniesController } from "./directory/companies.controller";
 import { ClientDocumentsController } from "./directory/client-documents.controller";
 import { RfqsController } from "./rfqs/rfqs.controller";
@@ -132,7 +135,7 @@ import { AccessViews } from "./access/access.views";
   controllers: [
     AccessController, MyAccessController, ConsoleAccessController, ImportsController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
@@ -147,7 +150,7 @@ import { AccessViews } from "./access/access.views";
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService,

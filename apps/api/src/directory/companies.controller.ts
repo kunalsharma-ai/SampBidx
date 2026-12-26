@@ -7,11 +7,12 @@ import { can, type AuthUser } from "../common/context";
 import { parse, parseChanges, z } from "../common/zod";
 import { logoBody, storeLogo } from "../documents/logo";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
+import { ContactsService } from "./contacts.service";
 import { sampforceView } from "./client-intake.service";
 
 @Controller("companies")
 export class CompaniesController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService, private contacts: ContactsService) {}
 
   private assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     this.companies.assertAccess(u, type, action);
@@ -53,7 +54,7 @@ export class CompaniesController {
     this.assertAccess(u, c.type, "view");
     const history = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, entityType: "company", entityId: id }, orderBy: { at: "desc" }, take: 50 });
     const { sensitiveEnc: _secret, sourceData, ...open } = c;
-    return { ...open, fromSampforce: sampforceView(open, sourceData), bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
+    return { ...open, contacts: this.contacts.mayRead(u, c.type) ? c.contacts.map((x) => this.contacts.view(x)) : [], fromSampforce: sampforceView(open, sourceData), bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
   }
 
   @Post("check-duplicates")
@@ -92,14 +93,7 @@ export class CompaniesController {
     await this.prisma.$transaction(async (tx) => {
       await tx.company.update({ where: { id }, data: { ...data, logoUrl: data.logoUrl === "" ? null : data.logoUrl } });
       if (contacts) {
-        if (contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");
-        const keep = contacts.filter((c) => c.id).map((c) => c.id as string);
-        await tx.contact.deleteMany({ where: { companyId: id, id: removedContactIds ? { in: removedContactIds, notIn: keep } : { notIn: keep } } });
-        for (const { id: cid, ...ct } of contacts) {
-          const d = { ...ct, email: ct.email || null };
-          if (cid) await tx.contact.updateMany({ where: { id: cid, companyId: id }, data: d });
-          else await tx.contact.create({ data: { ...d, companyId: id, tenantId: u.tenantId as string } });
-        }
+        await this.contacts.sync(tx, u, { id, tenantId: existing.tenantId, type: b.type ?? existing.type, name: b.name ?? existing.name }, contacts, removedContactIds);
       }
     });
     if (["VENDOR", "BOTH"].includes(b.type ?? existing.type)) {

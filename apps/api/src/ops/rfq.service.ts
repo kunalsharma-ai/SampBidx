@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { simpleParser } from "mailparser";
 import { Prisma, type Rfq } from "@prisma/client";
 import { DUPLICATE_AT, duplicateScore, extractRfq, parsePastedEmail, PRIORITIES, requestDetails, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
+import { followContact } from "../bids/recipients";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { FilesService } from "../files/files.service";
@@ -88,7 +89,7 @@ export class RfqService {
     }
     const ex = extractRfq(head.body);
     const mail = head.senderEmail;
-    const contact = mail ? await this.prisma.contact.findFirst({ where: { tenantId: u.tenantId as string, email: { equals: mail, mode: "insensitive" }, company: { type: { not: "VENDOR" }, archivedAt: null } }, select: { id: true, name: true, phone: true, company: { select: { id: true, name: true } } } }) : null;
+    const contact = mail ? await this.prisma.contact.findFirst({ where: { tenantId: u.tenantId as string, OR: [{ email: { equals: mail, mode: "insensitive" } }, { altEmail: { equals: mail, mode: "insensitive" } }], company: { type: { not: "VENDOR" }, archivedAt: null } }, orderBy: { status: "asc" }, select: { id: true, name: true, phone: true, company: { select: { id: true, name: true } } } }) : null;
     const [master, segments] = await Promise.all([this.master.rows(u.tenantId as string, { active: true, list: { in: ["industries", "languages", "methodologies", "audiences", "genders"] } }), this.seg.choices(u.tenantId as string, contact?.company.id ?? null)]);
     const list = (k: string) => master.filter((m) => m.list === k).map((m) => m.value);
     const more = requestDetails(head.body, ex, { industries: list("industries"), languages: list("languages"), methodologies: list("methodologies"), audiences: list("audiences"), genders: list("genders"), segments });
@@ -192,6 +193,9 @@ export class RfqService {
     if (bid) {
       await this.prisma.bid.update({ where: { id: bid.id }, data: { title: fields.title, clientId: newClient ?? undefined, industry: fields.industry, dueAt: fields.dueAt } });
       if (newClient) await this.cardPrices.refresh(r.tenantId, bid.id);
+      // People of the former client never stay on the e-mails of the bid.
+      if (newClient) await this.prisma.bidRecipient.deleteMany({ where: { bidId: bid.id } });
+      else if (fields.contactEmail !== undefined) { const now = await this.prisma.rfq.findUniqueOrThrow({ where: { id }, select: { contactName: true, contactEmail: true, contactPhone: true } }); await followContact(this.prisma, bid.id, r.tenantId, bid.clientId, now); }
     }
     await applyTat(this.prisma, id, u.id);
     const after = Object.fromEntries(Object.keys(before).map((k) => [k, k === "sourceText" ? "(updated)" : clean[k]]));

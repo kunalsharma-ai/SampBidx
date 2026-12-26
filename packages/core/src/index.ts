@@ -50,6 +50,7 @@ export * from "./projectDesk";
 export * from "./bi";
 export * from "./biDraw";
 export * from "./clients";
+export * from "./contacts";
 export * from "./imports";
 export * from "./colors";
 export * from "./emailDesigns";

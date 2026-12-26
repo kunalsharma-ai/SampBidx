@@ -149,7 +149,7 @@ export class PublicPortalController {
   }
 
   private async contactCheck(tenantId: string, companyId: string, email: string) {
-    const c = await this.prisma.contact.findFirst({ where: { tenantId, companyId, email: { equals: email.trim(), mode: "insensitive" } } });
+    const c = await this.prisma.contact.findFirst({ where: { tenantId, companyId, status: "ACTIVE", email: { equals: email.trim(), mode: "insensitive" } } });
     if (!c) throw new ForbiddenException("Use the e-mail address your account team has on file for you");
     return c;
   }

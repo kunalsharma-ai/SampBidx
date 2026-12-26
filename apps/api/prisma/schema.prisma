@@ -512,10 +512,11 @@ model Company {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
-  contacts  Contact[]
-  rfqs      Rfq[]
-  bids      Bid[]
-  documents ClientDocument[]
+  contacts       Contact[]
+  contactChanges ContactChange[]
+  rfqs           Rfq[]
+  bids           Bid[]
+  documents      ClientDocument[]
 
   // Vendor Dashboard
   /// ACTIVE or INACTIVE. Inactive vendors stay in every list and history but get no new requests.
@@ -573,22 +574,87 @@ model ImportRun {
 }
 
 model Contact {
-  id          String   @id @default(uuid())
-  tenantId    String
-  companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name        String
-  designation String?
-  department  String?
-  email       String?
-  phone       String?
-  kind        String   @default("GENERAL")
-  isPrimary   Boolean  @default(false)
-  defaultTo   Boolean  @default(false)
-  defaultCc   Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id             String    @id @default(uuid())
+  tenantId       String
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name           String
+  designation    String?
+  department     String?
+  email          String?
+  altEmail       String?
+  /// With the country code in front, for example "+91 98765 43210"
+  phone          String?
+  altPhone       String?
+  whatsapp       String?
+  location       String?
+  notes          String?
+  kind           String    @default("GENERAL")
+  /// PRIMARY, CONTACT, CC or REPRESENTATIVE (packages/core contacts.ts). Several people can be PRIMARY.
+  category       String    @default("CONTACT")
+  /// The default primary contact. At most one for each company, and always an active one.
+  isPrimary      Boolean   @default(false)
+  defaultTo      Boolean   @default(false)
+  defaultCc      Boolean   @default(false)
+  /// ACTIVE or INACTIVE. An inactive person stays in every history and is never chosen automatically.
+  status         String    @default("ACTIVE")
+  inactiveAt     DateTime?
+  inactiveReason String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
 
   @@index([tenantId, companyId])
+  @@index([tenantId, email])
+}
+
+/// What happened to a client contact. Stays when the contact itself is removed.
+model ContactChange {
+  id        String   @id @default(uuid())
+  tenantId  String
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId String
+  name      String
+  /// ADDED, UPDATED, PRIMARY, DEACTIVATED, REACTIVATED or REMOVED
+  action    String
+  /// [{ field, from, to }]
+  changes   Json     @default("[]")
+  reason    String?
+  byId      String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, companyId, at])
+  @@index([contactId, at])
+}
+
+/// Who the e-mails of one bid go to. A copy of the person as chosen for this bid: the client's directory is not changed by it, nor it by the directory.
+model BidRecipient {
+  id          String   @id @default(uuid())
+  tenantId    String
+  bidId       String
+  bid         Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  /// TO, CC or BCC
+  line        String
+  /// 0 on the TO line is the main recipient
+  position    Int      @default(0)
+  email       String
+  name        String?
+  designation String?
+  department  String?
+  phone       String?
+  notes       String?
+  category    String?
+  /// DIRECTORY, BID_ONLY (a person for this bid only) or TYPED (an address without a person)
+  source      String   @default("DIRECTORY")
+  /// The contact it was taken from. Not a relation: the entry stays when the contact is removed.
+  contactId   String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([bidId, email])
+  @@index([tenantId, email])
+  @@index([contactId])
 }
 
 model Rfq {
@@ -750,6 +816,7 @@ model Bid {
   versions    QuoteVersion[]
   submissions BidSubmission[]
   approvals   Approval[]
+  recipients  BidRecipient[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])

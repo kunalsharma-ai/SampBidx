@@ -309,7 +309,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const idem = (body: Record<string, unknown>) => { const { external_id: _x, ...rest } = body; return `sbx-${kind}-${id}-${createHash("sha256").update(JSON.stringify(rest)).digest("hex").slice(0, 24)}`; };
     const meta: CallMeta = {};
     if (kind === "client" || kind === "profile") {
-      const co = await this.prisma.company.findFirst({ where: { id, tenantId }, include: { contacts: true } });
+      const co = await this.prisma.company.findFirst({ where: { id, tenantId }, include: { contacts: { where: { status: "ACTIVE" } } } });
       if (!co) throw new BadRequestException("Company not found");
       const cf = (co.customFields ?? {}) as Record<string, unknown>;
       const body = {

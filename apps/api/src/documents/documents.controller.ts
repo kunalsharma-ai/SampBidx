@@ -1,11 +1,13 @@
 import { recordBidStatus } from "../ops/flow";
 import { OwnershipService } from "../ops/ownership.guard";
+import { RecipientsService, savedRecipients } from "../bids/recipients";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import QRCode from "qrcode";
 import {
   BLOCK_TYPES, DEFAULT_RULES, DOCUMENT_TYPES, EMAIL_STYLES, PDF_LAYOUTS, PDF_THEMES, PLACEHOLDERS, SIGNATURE_LAYOUTS, SIGNATURE_SCOPES, TERMS_CATEGORIES, TERMS_LIBRARY, VISUAL_STYLES,
   combineTerms, nextWorkingSlot, renderBlocksHtml, renderSignatureHtml, termsCategoriesFor, themeByKey, withIds, type Block, type SignatureData, type SignatureLayout, type WorkingRules,
+  addressesOf, contactCategory,
 } from "@sampbidx/core";
 import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
@@ -348,7 +350,7 @@ export class TermsController {
 // ---------------------------------------------------------------------------------- PDFs, mailer, scheduling
 @Controller()
 export class MailerController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private own: OwnershipService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private own: OwnershipService, private recipients: RecipientsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("pdf_documents", "view")
@@ -397,7 +399,9 @@ export class MailerController {
     if (!can(u, "view_selling")) throw new ForbiddenException("Quotations need access to selling prices");
     const b = parse(z.object({ blocks: z.array(blockSchema).max(80), visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional() }), body);
     const r = await this.docs.render(u, bidId, b);
-    return { html: r.html, text: r.text, signatureId: r.signatureId, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
+    // `recipients` is what was chosen for this bid, or the suggestion from the directory. The composer starts from it.
+    const recipients = await this.recipients.read(u, bidId, can(u, "bids", "edit"));
+    return { html: r.html, text: r.text, signatureId: r.signatureId, recipients, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, status: c.status, category: contactCategory(c), defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
   }
 
   /** Send now, at a chosen time, or automatically at the next working slot. */
@@ -513,10 +517,10 @@ export class MailerController {
     for (const bidId of b.bidIds) {
       try {
         const { snapshot, contacts } = await this.docs.snapshot(u, bidId);
-        const to = contacts.filter((c) => c.email && (c.defaultTo || c.isPrimary)).map((c) => c.email as string);
+        const chosen = await savedRecipients(this.prisma, bidId), r = chosen ? addressesOf(chosen) : { to: contacts.filter((c) => c.email && c.status !== "INACTIVE" && (c.defaultTo || c.isPrimary)).map((c) => c.email as string), cc: [], bcc: [] }, to = r.to;
         if (!to.length) throw new BadRequestException("The client has no primary contact e-mail");
         const subj = subject.replace(/\{\{\s*bid_ref\s*\}\}/g, snapshot.ref).replace(/\{\{\s*project_name\s*\}\}/g, snapshot.title).replace(/\{\{\s*\w+\s*\}\}/g, "").slice(0, 300);
-        await this.send(u, bidId, { to, cc: [], bcc: [], subject: subj, blocks, visual: b.visual, when: b.when, sendAt: b.sendAt });
+        await this.send(u, bidId, { ...r, subject: subj, blocks, visual: b.visual, when: b.when, sendAt: b.sendAt });
         out.push({ bidId, ok: true });
       } catch (e) { out.push({ bidId, ok: false, error: (e as Error).message }); }
     }

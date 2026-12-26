@@ -23,11 +23,11 @@ export class MailDataService {
     return s ? { sender_name: s.name, sender_designation: s.title, sender_email: s.email, sender_phone: s.phone, workspace_name: s.workspace?.name } : {};
   }
   async client(tenantId: string, clientId: string): Promise<Vars> {
-    const c = await this.prisma.company.findFirst({ where: { id: clientId, tenantId }, include: { contacts: true } }); if (!c) return {}; const p = c.contacts.find((x) => x.defaultTo) ?? c.contacts.find((x) => x.isPrimary) ?? c.contacts[0]; const vendor = c.type === "VENDOR";
+    const c = await this.prisma.company.findFirst({ where: { id: clientId, tenantId }, include: { contacts: { where: { status: "ACTIVE" } } } }); if (!c) return {}; const p = c.contacts.find((x) => x.defaultTo) ?? c.contacts.find((x) => x.isPrimary) ?? c.contacts[0]; const vendor = c.type === "VENDOR";
     return { [vendor ? "vendor_name" : "client_name"]: c.name, recipient_name: p?.name, recipient_email: p?.email, recipient_type: vendor ? "vendor" : "client", payment_terms: c.paymentTerms };
   }
   async bid(tenantId: string, bidId: string): Promise<{ vars: Vars; countries: string[][] }> {
-    const b = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, include: { client: { include: { contacts: true } }, countries: { orderBy: { country: "asc" } } } }); if (!b) return { vars: {}, countries: [] };
+    const b = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, include: { client: { include: { contacts: { where: { status: "ACTIVE" } } } }, countries: { orderBy: { country: "asc" } } } }); if (!b) return { vars: {}, countries: [] };
     const spec = (b.masterSpec ?? {}) as Record<string, unknown>, q = (b.quoteDetails ?? {}) as Record<string, unknown>; const at = (v: unknown, k: string) => (v as Record<string, unknown> | null)?.[k];
     const owner = await this.prisma.user.findUnique({ where: { id: b.ownerId }, select: { name: true, workspace: { select: { name: true } } } });
     const manager = b.workspaceId ? await this.prisma.user.findFirst({ where: { tenantId, role: "ADMIN", status: "ACTIVE", OR: [{ workspaceId: b.workspaceId }, { managedTeamIds: { has: b.workspaceId } }] }, select: { name: true } }) : null;

@@ -2,7 +2,7 @@
 import { CurrencyOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, BarChart3, Download, History, ThumbsDown, TrendingDown, TrendingUp, Truck } from "lucide-react";
+import { ArrowLeft, BarChart3, Download, History, ThumbsDown, TrendingDown, TrendingUp, Truck, Users } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, PageHeader, Skeleton, StatusBadge, Tabs } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { AreaTrend, HBars, Sparkline } from "@/components/charts";
@@ -19,6 +19,7 @@ const Missing = ({ codes }: { codes: string[] }) => (codes.length ? <p className
 type Client = { client: { id: string; name: string; industry: string | null; country: string | null; currency: string; contacts: { name: string; email: string | null; designation: string | null }[] }; base: string; limited: boolean; totals: { rfqs: number; bids: number; won: number; lost: number; winRate: number | null; quotedValue: string | null; wonValue: string | null };
   rfqs: { id: string; ref: string; title: string; stage: string; stageLabel: string; receivedAt: string; projectCategory: string | null; countries: string[] }[]; bids: { id: string; ref: string; title: string; status: string; currency: string; quotedValue: string | null; awardedValue: string | null; submittedAt: string | null; outcomeReason: string | null; createdAt: string; countries: string[] }[]; rates: { bidId: string; ref: string; label: string; country: string | null; quantity: string; unitPrice: string; currency: string; status: string; at: string }[]; discussions: { id: string; kind: string; text: string; at: string; by: string | null; ref: string; bidId: string | null; rfqId: string | null }[] };
 export function ClientHistory({ base, id }: { base: string; id: string }) {
+  const { data: me } = useMe();
   const { data: d, error } = useApi<Client>(`/ops/clients/${id}/history`); const [tab, setTab] = useState<"rfqs" | "bids" | "rates" | "talk">("rfqs");
   if (error && !d) return <Failed e={error} />;
   if (!d) return <Skeleton className="h-96" />;
@@ -26,7 +27,7 @@ export function ClientHistory({ base, id }: { base: string; id: string }) {
   return (
     <div>
       <Link href={`${base}/clients`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Clients</Link>
-      <PageHeader title={<span data-no-translate>{c.name}</span>} subtitle={[c.industry, c.country && countryNames([c.country])].filter(Boolean).join(" · ") || "Client history"} actions={<SampConnectButton type="client" id={id} />} />
+      <PageHeader title={<span data-no-translate>{c.name}</span>} subtitle={[c.industry, c.country && countryNames([c.country])].filter(Boolean).join(" · ") || "Client history"} actions={<>{canUse(me, "client_contacts") && <Link href={`${base}/clients/${id}/contacts`}><Button variant="soft" icon={<Users className="size-4" />}>Contact Directory</Button></Link>}<SampConnectButton type="client" id={id} /></>} />
       {d.limited && <p className="mb-4 rounded-xl bg-(--surface-2) px-4 py-2 text-xs muted">Counts cover the whole organisation. The lists show only the bids you can open.</p>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><Metric label="Requests received" value={t.rfqs} /><Metric label="Bids" value={t.bids} tone="#6366f1" /><Metric label="Won / lost" text={`${t.won} / ${t.lost}`} tone="#16a34a" /><Metric label="Win rate" text={t.winRate === null ? "–" : `${t.winRate}%`} sub={t.winRate === null ? "No decisions yet" : undefined} tone="#0d9488" />{t.quotedValue !== null && <><Metric label="Total quoted value" text={fmtMoney(t.quotedValue, d.base)} tone="#2563eb" /><Metric label="Total won value" text={fmtMoney(t.wonValue, d.base)} tone="#16a34a" /></>}</div>
       <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ key: "rfqs", label: `Requests (${d.rfqs.length})` }, { key: "bids", label: `Bids (${d.bids.length})` }, ...(d.rates.length ? [{ key: "rates" as const, label: "Past prices" }] : []), { key: "talk", label: "Discussions and follow-ups" }]} /></div>

@@ -1,5 +1,6 @@
 /** The one client list: where clients come from, how a second copy is recognised, and how a file is read. */
 import { COUNTRIES } from "./countries";
+import type { ContactCategory } from "./contacts";
 import { normDomain, toCountryCode } from "./onboardingHub";
 
 export type ClientSource = "SAMPFORCE" | "IMPORT" | "FORM" | "MANUAL" | "BID";
@@ -69,7 +70,14 @@ export const CLIENT_COLUMNS: ClientColumn[] = [
   { key: "contactPhone", label: "Contact phone", max: 40, group: "Contact", example: "+44 20 7946 0123", aliases: ["phone", "mobile", "telephone", "phone number", "mobile number", "contact number", "contact no", "tel", "cell"] },
   { key: "department", label: "Department", max: 200, group: "Contact", example: "Insights", aliases: ["dept", "contact department", "team"] },
   { key: "designation", label: "Designation", max: 200, group: "Contact", example: "Research Director", aliases: ["job title", "title", "position", "role", "contact designation", "job role"] },
+  { key: "contactCategory", label: "Contact type", max: 60, group: "Contact", example: "Primary", aliases: ["contact category", "recipient type", "to or cc"] },
+  { key: "altEmail", label: "Alternative email", max: 200, group: "Contact", example: "", aliases: ["alternate email", "second email", "secondary email", "email 2", "other email", "personal email"] },
+  { key: "altPhone", label: "Alternative phone", max: 40, group: "Contact", example: "", aliases: ["alternate phone", "second phone", "secondary phone", "phone 2", "other phone", "alternate number", "alternative number"] },
+  { key: "whatsapp", label: "WhatsApp", max: 40, group: "Contact", example: "", aliases: ["whatsapp number", "whats app", "whatsapp no"] },
+  { key: "contactLocation", label: "Contact location", max: 200, group: "Contact", example: "", aliases: ["contact city", "office location", "contact office"] },
+  { key: "contactNotes", label: "Contact notes", max: 2000, group: "Contact", example: "", aliases: ["contact remarks", "notes on contact"] },
 ];
+const CATEGORY_WORDS: Record<string, ContactCategory> = { primary: "PRIMARY", "primary contact": "PRIMARY", main: "PRIMARY", to: "PRIMARY", cc: "CC", "cc contact": "CC", copy: "CC", contact: "CONTACT", additional: "CONTACT", "additional contact": "CONTACT", other: "CONTACT", secondary: "CONTACT", representative: "REPRESENTATIVE", "authorised representative": "REPRESENTATIVE", "authorized representative": "REPRESENTATIVE", signatory: "REPRESENTATIVE" };
 const headKey = (h: string) => h.toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Which column of the file belongs to which field. Exact names first, so "Name" is the company only when nothing better is there. */
 export function guessClientColumns(headers: string[]): Record<string, number> {
@@ -98,7 +106,7 @@ export const countryOf = (v: string) => { const k = v.toLowerCase(); if (!codes.
 
 export type ClientType = "CLIENT" | "PROSPECT" | "PARTNER" | "BOTH";
 const TYPES: Record<string, ClientType> = { client: "CLIENT", customer: "CLIENT", active: "CLIENT", "active client": "CLIENT", won: "CLIENT", prospect: "PROSPECT", lead: "PROSPECT", potential: "PROSPECT", opportunity: "PROSPECT", partner: "PARTNER", reseller: "PARTNER", both: "BOTH", "client and vendor": "BOTH", "vendor and client": "BOTH", "client vendor": "BOTH" };
-export interface ContactInput { name: string; email: string | null; phone: string | null; designation: string | null; department: string | null }
+export interface ContactInput { name: string; email: string | null; phone: string | null; designation: string | null; department: string | null; altEmail?: string; altPhone?: string; whatsapp?: string; location?: string; notes?: string; category?: ContactCategory }
 export interface ClientRow { company: Record<string, string | null> & { name: string; type: ClientType }; contact: ContactInput | null; /** The row cannot be imported */ errors: string[]; /** Imported, but without this value */ notes: string[]; /** Fields the errors and notes are about */ bad: string[] }
 
 /** One row of the file. A value SampBidX cannot use is left out and named; nothing is guessed. */
@@ -114,16 +122,22 @@ export function readClientRow(cells: string[], map: Record<string, number>): Cli
   const site = v("website"); company.website = null; if (site) { if (normDomain(site)) company.website = site; else { bad.push("website"); notes.push(`Website "${site.slice(0, 60)}" is not a web address, left out`); } }
   const country = v("country"), code = country ? countryOf(country) : null; company.country = code; if (country && !code) { bad.push("country"); notes.push(`Country "${country.slice(0, 60)}" is not known, left out`); }
   const cur = v("currency"), cc = cur ? currencyOf(cur) : null; company.currency = cc; if (cur && !cc) { bad.push("currency"); notes.push(`Currency "${cur.slice(0, 40)}" is not known, saved as USD`); }
-  const mail = v("contactEmail").replace(/^mailto:/i, "").toLowerCase(), first = mail.split(/[;,\s]+/).filter(Boolean)[0] ?? "", okMail = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>".]{2,}$/.test(first);
+  const address = (k: string) => { const mail = v(k).replace(/^mailto:/i, "").toLowerCase(), first = mail.split(/[;,\s]+/).filter(Boolean)[0] ?? ""; return { mail, first, okMail: /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>".]{2,}$/.test(first) }; };
+  const { mail, first, okMail } = address("contactEmail"), other = address("altEmail");
   if (mail && !okMail) { bad.push("contactEmail"); notes.push(`Email "${mail.slice(0, 60)}" is not valid, left out`); } else if (first && first !== mail) notes.push(`Only the first email address (${first}) is used`);
   const email = okMail ? first : null, phone = v("contactPhone") || null, person = v("contactName");
-  const contact = person || email || phone ? { name: person || email || company.name.slice(0, 120), email, phone, designation: v("designation") || null, department: v("department") || null } : null;
+  if (other.mail && !other.okMail) { bad.push("altEmail"); notes.push(`Email "${other.mail.slice(0, 60)}" is not valid, left out`); }
+  const kind = v("contactCategory"), category = kind ? CATEGORY_WORDS[headKey(kind)] : undefined; if (kind && !category) { bad.push("contactCategory"); notes.push(`Contact type "${kind.slice(0, 60)}" is not known, saved as additional contact`); }
+  const more = Object.fromEntries(Object.entries({ altEmail: other.okMail && other.first !== email ? other.first : "", altPhone: v("altPhone"), whatsapp: v("whatsapp"), location: v("contactLocation"), notes: v("contactNotes"), category }).filter(([, x]) => x)) as Partial<ContactInput>;
+  const contact = person || email || phone ? { name: person || email || company.name.slice(0, 120), email, phone, designation: v("designation") || null, department: v("department") || null, ...more } : null;
   return { company, contact, errors, notes, bad };
 }
 
 /** The same person: the same email, or the same name where one of the two has no email. */
-export function sameContact(a: { name: string; email?: string | null }, b: { name: string; email?: string | null }) {
-  if (a.email && b.email) return a.email.trim().toLowerCase() === b.email.trim().toLowerCase();
+export function sameContact(a: { name: string; email?: string | null; altEmail?: string | null }, b: { name: string; email?: string | null; altEmail?: string | null }) {
+  const mails = (c: typeof a) => [c.email, c.altEmail].map((m) => (m ?? "").trim().toLowerCase()).filter(Boolean), of = mails(b);
+  if (mails(a).some((m) => of.includes(m))) return true;
+  if (a.email && b.email) return false;
   return a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
 }
 

@@ -18,6 +18,8 @@ import { BidDrafts, DraftState, useBidDraft } from "./Drafts";
 import { StepBar, Steps } from "./Steps";
 import { ServicePick } from "./ServicePick";
 import { TargetGroups, useGroups } from "./TargetGroups";
+import { RecipientBoard } from "../contacts/RecipientBoard";
+import { useBidRecipients, type KeptRecipients } from "../contacts/useBidRecipients";
 
 type Read = {
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
@@ -43,7 +45,7 @@ export function NewBid({ base }: { base: string }) {
   return <BidForm key={n} base={base} draft={own} onSaved={setOwn} />;
 }
 
-type Kept = { f: Form; client: ClientValue; rows: Spec[]; own: OwnPrices; groups: ReturnType<typeof useGroups>["pending"]; files: FileMeta[]; paste: string; step?: number };
+type Kept = { f: Form; client: ClientValue; rows: Spec[]; own: OwnPrices; groups: ReturnType<typeof useGroups>["pending"]; files: FileMeta[]; paste: string; step?: number; mail?: KeptRecipients | null };
 /** The one form for a new bid: number, client, project, countries with live card prices. A request that came in from outside opens here filled in (?from=). What is typed is kept as a draft all the time. */
 function BidForm({ base, draft, onSaved }: { base: string; draft: string | null; onSaved: (id: string) => void }) {
   const from = useSearchParams().get("from"); const router = useRouter(); const toast = useToast(); const { data: me } = useMe();
@@ -56,11 +58,12 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   const [own, setOwn] = useState<OwnPrices>({}); const { data: names } = useApi<{ id: string; name: string }[]>("/companies?kind=clients");
   const prices = useCardPrices(rows, { clientId: client.clientId || null, currency: f.currency, category: f.category });
   const groups = useGroups(rows, setRows, f.category);
-  const kept: Kept = { f, client, rows, own, groups: groups.pending, files, paste, step };
+  const mail = useBidRecipients(client, setClient);
+  const kept: Kept = { f, client, rows, own, groups: groups.pending, files, paste, step, mail: mail.kept };
   const [opened] = useState(draft);
   const saver = useBidDraft<Kept>({ id: opened, from, ready: !from || !!rq, value: kept, title: f.title, client: client.clientId ? names?.find((x) => x.id === client.clientId)?.name ?? null : null, onSaved, onOpen: (k) => {
     // A draft from an earlier day gets today's date where its own has passed.
-    setF({ ...EMPTY, ...k.f, ...(from ? {} : { receivedAt: isPastDay(k.f.receivedAt) ? nowLocal() : k.f.receivedAt }), dueAt: isPastDay(k.f.dueAt) ? dayEnd() : k.f.dueAt }); setClient(k.client); setRows(k.rows); setOwn(k.own); groups.restore(k.groups); setFiles(k.files); setPaste(k.paste); setStep(k.step ?? 1); 
+    setF({ ...EMPTY, ...k.f, ...(from ? {} : { receivedAt: isPastDay(k.f.receivedAt) ? nowLocal() : k.f.receivedAt }), dueAt: isPastDay(k.f.dueAt) ? dayEnd() : k.f.dueAt }); setClient(k.client); setRows(k.rows); setOwn(k.own); groups.restore(k.groups); setFiles(k.files); setPaste(k.paste); setStep(k.step ?? 1); mail.restore(k.mail ?? null);
   } });
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value })); const put = (k: keyof Form) => (v: string) => setF((o) => ({ ...o, [k]: v }));
 
@@ -107,6 +110,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
       const b = await post<{ id: string; ref: string }>("/bids", { draftId: saver.id,
         title: f.title, clientId: client.clientId, category: f.category, ...(Number(f.tat) > 0 ? { tatMinutes: Number(f.tat) } : {}), industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
         specs: rows.map(({ country, values, overridden, locked }) => ({ country, overridden, locked, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "" && v !== null)) })),
+        ...(mail.value.to.length ? { recipients: mail.value } : {}),
         ...(typed.length ? { prices: Object.fromEntries(typed) } : {}),
         request: {
           ...(from ? {} : { source: read ? "PASTE" : "MANUAL", sourceText: paste || null, emailSubject: read?.subject ?? null, senderName: read?.senderName ?? null, senderEmail: read?.senderEmail ?? null }),
@@ -154,6 +158,8 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
           <ClientPick value={client} onChange={setClient} start={start} onClient={(c) => setF((o) => ({ ...o, currency: read?.currency || c.currency, industry: o.industry || c.industry || "" }))} />
           {!client.clientId && start.name && <p className="mt-3 text-sm"><span className="muted">Not in your list yet:</span> <b data-no-translate>{start.name}</b>. <span className="muted">Press + to add it with the details found.</span></p>}
         </Part>
+        {mail.client && <RecipientBoard client={mail.client} people={mail.people} value={mail.value} onChange={mail.change} onCreate={mail.create} mayAdd={canDo(me, "client_contacts", "create")} mayManage={canDo(me, "client_contacts", "manage")}
+          note={mail.chosen || !mail.value.to.length ? undefined : <span className="muted">Suggested from the contact directory. Change it when somebody else should get the e-mails.</span>} />}
         <Part title="Project" done={f.title.trim().length > 2}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field required label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>

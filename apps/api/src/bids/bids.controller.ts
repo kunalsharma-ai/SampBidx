@@ -16,6 +16,7 @@ import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 import { approvalEvent, assignOwner, recordBidStatus, saveQuoteVersion, snapshotHash } from "../ops/flow";
 import { opsSettings } from "../ops/settings";
 import { OwnershipService, WriteRule } from "../ops/ownership.guard";
+import { RECIPIENTS, RecipientsService } from "./recipients";
 import { FxService } from "../fx/fx";
 import { FilesService } from "../files/files.service";
 import { RFQ_FIELDS, RfqService, type RfqInput } from "../ops/rfq.service";
@@ -54,7 +55,7 @@ const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase()
 
 @Controller("bids")
 export class BidsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService, private recipients: RecipientsService) {}
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
@@ -162,6 +163,8 @@ export class BidsController {
       request: REQUEST.optional(),
       specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
       draftId: z.string().uuid().optional(),
+      /** Who the e-mails of this bid go to. Without it the client's directory is suggested */
+      recipients: RECIPIENTS.optional(),
       /** Another TAT than the rule gives */
       tatMinutes: z.number().int().min(5).max(525_600).optional(),
     }), body);
@@ -173,6 +176,7 @@ export class BidsController {
     const tenantId = u.tenantId as string;
     const client = await this.prisma.company.findFirst({ where: { id: b.clientId, tenantId, type: { not: "VENDOR" }, archivedAt: null } });
     if (!client) throw new BadRequestException("Client not found");
+    const recipients = b.recipients ? await this.recipients.check(u, client.id, b.recipients) : null;
     let countries = [...new Set(b.countries)];
     let master = { ...b.masterSpec };
     let workspaceId = u.workspaceId;
@@ -220,6 +224,10 @@ export class BidsController {
       await recordBidStatus(tx, { bidId: created.id, to: "draft", byId: u.id, note: fresh || rfq.ref === ref ? "Created" : `Created from ${rfq.ref}` });
       if (b.specs || Object.keys(master).length) await this.syncRequest(tx, created.id);
       await applyTat(tx, rfq.id, u.id); // the study type is known now
+      if (recipients) {
+        await this.recipients.store(tx, u, created.id, recipients); const main = recipients.to[0];
+        if (main) await tx.rfq.update({ where: { id: rfq.id }, data: { contactEmail: main.email, contactName: main.name, contactPhone: main.phone } });
+      }
       if (b.tatMinutes) await customTat(tx, rfq.id, b.tatMinutes, u.id, "Chosen on the bid form");
       bid = created;
     };
