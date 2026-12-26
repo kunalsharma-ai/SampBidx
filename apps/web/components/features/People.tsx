@@ -2,7 +2,7 @@
 import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Crown, KeyRound, Search, Ticket, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Crown, KeyRound, MessagesSquare, Search, Ticket, UserPlus, Users } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, errorText, useToast } from "@/components/ui";
 import { post } from "@/lib/api";
 import { cx, timeAgo } from "@/lib/format";
@@ -14,6 +14,9 @@ import { InvitationBadge, MailOutcome, type InvitationState } from "./Invitation
 import { PersonDialog } from "./Person";
 import { SeatsLine } from "./SeatsLine";
 import { ArchivedList, BulkRemove } from "./records";
+import { ChatWith } from "./sampconnect/ChatWith";
+import { ConnectAccess } from "./sampconnect/ConnectAccess";
+import { useConnect } from "@/lib/connect";
 
 export interface PersonRow {
   id: string; number: number; name: string; email: string; username: string | null; title: string | null; department: string | null; employeeCode: string | null; phone: string | null;
@@ -43,6 +46,8 @@ export function PeopleDirectory() {
   const [open, setOpen] = useState<string | null>(params.get("id"));
   const [adding, setAdding] = useState(params.get("new") === "1");
   const [bulk, setBulk] = useState(false);
+  const [connect, setConnect] = useState(false);
+  const { status: chat } = useConnect();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   useEffect(() => { const t = setTimeout(() => { setQ(text.trim()); setPage(1); }, 250); return () => clearTimeout(t); }, [text]);
   useEffect(() => setPicked([]), [view, team, q, page]);
@@ -62,7 +67,7 @@ export function PeopleDirectory() {
   const onPage = (data?.items ?? []).filter(selectable).map((p) => p.id);
   return (
     <div>
-      <PageHeader title="People" subtitle={isSuper || me?.manageScope === "ORG" ? "Everyone in your organisation, in one directory." : "The people of the teams you look after."} actions={canEdit && <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add person</Button>} />
+      <PageHeader title="People" subtitle={isSuper || me?.manageScope === "ORG" ? "Everyone in your organisation, in one directory." : "The people of the teams you look after."} actions={<>{isSuper && chat?.teamChatOpen === false && <Button variant="soft" icon={<MessagesSquare className="size-4" />} onClick={() => setConnect(true)}>SampConnect access</Button>}{canEdit && <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add person</Button>}</>} />
       {cap ? <SeatsLine seats={cap.seats} /> : <Skeleton className="h-32" />}
       <div role="tablist" aria-label="People" className="scroll-thin mt-5 mb-4 flex gap-1 overflow-x-auto border-b">
         {VIEWS.map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} onClick={() => go(k)} className={cx("-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold", view === k ? "border-(--accent) text-(--accent)" : "border-transparent muted hover:text-(--text)")}><span>{l}</span><span className="tabular-nums text-xs font-normal">{count(k) ?? ""}</span></button>)}
@@ -84,7 +89,7 @@ export function PeopleDirectory() {
                 <tbody>{data.items.map((p) => (
                   <tr key={p.id} className="cursor-pointer" onClick={() => setOpen(p.id)}>
                     {canEdit && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${p.name}`} className="size-4 accent-(--accent)" disabled={!selectable(p)} checked={picked.includes(p.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((x) => x !== p.id))} /></td>}
-                    <td><button className="text-start font-semibold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }} data-no-translate>{p.name}</button><div className="text-xs muted" data-no-translate>{p.email}{p.title ? ` · ${p.title}` : ""}</div></td>
+                    <td><div className="flex items-center justify-between gap-2"><div className="min-w-0"><button className="text-start font-semibold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }} data-no-translate>{p.name}</button><div className="text-xs muted" data-no-translate>{p.email}{p.title ? ` · ${p.title}` : ""}</div></div><ChatWith person={p} compact /></div></td>
                     <td><RoleBadge p={p} />{p.ownAccess > 0 && <div className="mt-1 text-xs muted">Individual access</div>}</td>
                     <td>{p.role === "SUPER_ADMIN" ? <span className="muted">Whole organisation</span> : p.team && !p.team.archived ? <span data-no-translate>{p.team.name}</span> : <span className="muted">No team</span>}</td>
                     <td><PersonStatus p={p} /></td>
@@ -98,6 +103,7 @@ export function PeopleDirectory() {
           {data && data.total > PAGE && <div className="flex items-center justify-end gap-3 border-t px-4 py-2.5 text-sm"><span className="muted tabular-nums">{(page - 1) * PAGE + 1}–{Math.min(page * PAGE, data.total)} / {data.total}</span><Button size="sm" variant="ghost" aria-label="Previous page" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-4" /></Button><Button size="sm" variant="ghost" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="size-4" /></Button></div>}
         </div>
       )}
+      {connect && <ConnectAccess teams={teams ?? []} onClose={() => setConnect(false)} />}
       {adding && <AddPerson teams={teams ?? []} seats={cap?.seats} onClose={() => setAdding(false)} onInvite={() => { setAdding(false); go("invitations"); }} onCreated={(o) => { setAdding(false); setOutcome(o); reload(); }} />}
       {open && <PersonDialog id={open} teams={teams ?? []} onClose={() => setOpen(null)} onChanged={reload} onMail={setOutcome} />}
       {bulk && <BulkAccess ids={changeable} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setPicked([]); reload(); }} />}

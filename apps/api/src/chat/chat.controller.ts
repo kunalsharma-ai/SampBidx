@@ -9,6 +9,7 @@ import { NotifyService } from "../notifications/notify.service";
 import { EventsService } from "../realtime/events.service";
 import { FilesService } from "../files/files.service";
 import { PeersService } from "./peers.service";
+import { SampConnectService } from "../sampconnect/sampconnect.service";
 
 type Peer = { id: string; name: string; title: string | null; role: string; workspaceId: string | null };
 
@@ -20,7 +21,7 @@ type Peer = { id: string; name: string; title: string | null; role: string; work
 @RequireFeature("workspace_chat", "view")
 @Controller("chat")
 export class ChatController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private rules: PeersService, private notify: NotifyService, private events: EventsService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private rules: PeersService, private notify: NotifyService, private events: EventsService, private files: FilesService, private sampconnect: SampConnectService) {}
 
   private policy(tenantId: string) { return this.rules.policy(tenantId); }
 
@@ -85,6 +86,7 @@ export class ChatController {
   @RequireFeature("workspace_chat", "edit")
   @Post("conversations")
   async create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    await this.sampconnect.assertTeamChatOpen(u.tenantId as string);
     const b = parse(z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("DIRECT"), userId: z.string() }),
       z.object({ kind: z.literal("GROUP"), title: z.string().trim().min(2, "Name the group").max(80), userIds: z.array(z.string()).min(1, "Add at least one person").max(100) }),
@@ -117,6 +119,7 @@ export class ChatController {
     audience.add(u.id);
     let c = await this.prisma.conversation.findFirst({ where: { tenantId, kind: b.kind, bidId: bid.id }, include: { members: true } });
     if (!c) {
+      await this.sampconnect.assertTeamChatOpen(tenantId);
       c = await this.prisma.conversation.create({ data: { tenantId, kind: b.kind, bidId: bid.id, title: `${b.kind === "BID" ? "Bid" : "Project"} ${bid.ref}: ${bid.title}`.slice(0, 120), createdById: u.id, members: { create: [...audience].map((userId) => ({ userId })) } }, include: { members: true } });
     } else {
       const have = new Set(c.members.map((m) => m.userId));
@@ -154,6 +157,7 @@ export class ChatController {
   @RequireFeature("workspace_chat", "edit")
   @Post("conversations/:id/messages")
   async send(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    await this.sampconnect.assertTeamChatOpen(u.tenantId as string);
     const b = parse(z.object({ body: z.string().max(8000).default(""), replyToId: z.string().optional(), attachmentIds: z.array(z.string()).max(10).optional() }), body);
     const c = await this.member(u, id);
     const attachmentIds = await this.files.ownIds(u, "chat", b.attachmentIds);
@@ -178,6 +182,7 @@ export class ChatController {
   @RequireFeature("workspace_chat", "edit")
   @Post("messages/:id/forward")
   async forward(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    await this.sampconnect.assertTeamChatOpen(u.tenantId as string);
     const b = parse(z.object({ conversationId: z.string() }), body);
     const src = await this.prisma.chatMessage.findFirst({ where: { id, tenantId: u.tenantId as string, deletedAt: null } });
     if (!src) throw new NotFoundException("Message not found");
@@ -214,6 +219,7 @@ export class ChatController {
   @RequireFeature("workspace_chat", "edit")
   @Post("conversations/:id/members")
   async addMembers(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    await this.sampconnect.assertTeamChatOpen(u.tenantId as string);
     const b = parse(z.object({ userIds: z.array(z.string()).min(1).max(100) }), body);
     const c = await this.member(u, id);
     if (c.kind !== "GROUP") throw new BadRequestException("People can only be added to group conversations");

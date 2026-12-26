@@ -8,6 +8,7 @@ import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
 import { ROLE_LEVEL, teamTree, type TeamRow } from "@/lib/people";
 import { AccessMatrix, sameGrant, useCapabilities, type Grants } from "./AccessMatrix";
+import { ChatWith } from "./sampconnect/ChatWith";
 import { PersonStatus, RoleBadge, RoleFields, roleBody, type Outcome, type PersonRow, type RoleForm } from "./People";
 import { InvitationPanel, type InvitationState } from "./Invitation";
 import { RecordActions } from "./records";
@@ -38,6 +39,7 @@ export function PersonDialog({ id, teams, onClose, onChanged, onMail }: { id: st
   return (
     <Modal open wide onClose={onClose} title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{p.name}</span><RoleBadge p={p} /><PersonStatus p={p} /></span>}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <ChatWith person={p} onOpen={onClose} />
         {manage && p.status !== "ARCHIVED" && <>
           <Button size="sm" variant="outline" icon={<Power className="size-3.5" />} loading={busy === "status"} onClick={() => run("status", () => post(`/org/users/${id}/status`, { active: p.status !== "ACTIVE" }), p.status === "ACTIVE" ? "Deactivated and signed out. The place is free again." : "Activated")}>{p.status === "ACTIVE" ? "Deactivate" : "Activate"}</Button>
           {p.activatedAt && p.status === "ACTIVE" && <Button size="sm" variant="outline" icon={<KeyRound className="size-3.5" />} onClick={() => setAsk("password")}>Reset password</Button>}

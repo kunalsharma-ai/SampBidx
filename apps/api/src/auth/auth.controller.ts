@@ -13,6 +13,7 @@ import { rateLimit } from "../common/ratelimit";
 import { consoleIpAllowed } from "../common/console-access";
 import { AccountService } from "./account.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
+import { SampConnectService } from "../sampconnect/sampconnect.service";
 import { ConsoleSetupService } from "./console-setup.service";
 
 const setupSchema = z.object({
@@ -54,7 +55,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService, private design: DesignService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService) {}
 
 
   @Public()
@@ -160,6 +161,7 @@ export class AuthController {
   async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(u);
     await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
+    this.sampconnect.signOut(u);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true };
   }

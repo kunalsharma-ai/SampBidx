@@ -8,6 +8,7 @@ import { useApi, useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { ROLE_LABEL, ROLE_TONE, type Role } from "@/lib/people";
 import { APP } from "@/lib/routing";
+import { openConnect, useConnect } from "@/lib/connect";
 import { useChatTab } from "./SampConnect";
 
 type Account = "LINKED" | "NO_ACCOUNT" | "NOT_CHECKED" | "NO_ACCESS" | "NOT_ACTIVATED";
@@ -31,13 +32,15 @@ export function ChatDirectory() {
   const { data: me } = useMe();
   const { data, mutate, error } = useApi<Directory>(PATH);
   const { go, busy } = useChatTab();
+  // With SampConnect in every page, accounts are made automatically and a chat opens in the panel.
+  const { on: panel } = useConnect();
   const [role, setRole] = useState<Role | null>(null);
   const [text, setText] = useState("");
   const q = text.trim().toLowerCase();
   const found = useMemo(() => (data?.people ?? []).filter((p) => !q || `${p.name} ${p.title ?? ""} ${p.team ?? ""}`.toLowerCase().includes(q)), [data, q]);
   const open = (key: string, body: object) => void go(key, `${PATH}/open`, body, () => void mutate());
   const isSuper = me?.level === "super";
-  const header = <PageHeader title={t("nav.chatDirectory")} subtitle="Message the people of your organisation in SAMPCONNECT. Chats open in a new tab, already signed in." />;
+  const header = <PageHeader title={t("nav.chatDirectory")} subtitle={panel ? "Message the people of your organisation in SampConnect, without leaving the page." : "Message the people of your organisation in SAMPCONNECT. Chats open in a new tab, already signed in."} />;
 
   if (error) return <div>{header}<div className="card"><Empty icon={<MessageCircle className="size-7" />} title="The chat directory is not available" text="Try again in a moment." /></div></div>;
   if (!data) return <div>{header}<div className="space-y-3"><Skeleton className="h-28" /><Skeleton className="h-64" /></div></div>;
@@ -45,9 +48,9 @@ export function ChatDirectory() {
   return (
     <div>
       {header}
-      {!data.connected && <Notice text={isSuper ? "SAMPCONNECT is not connected. Connect it to open chats from here." : "SAMPCONNECT is not connected yet. Ask a Super Admin to connect it."} link={isSuper} />}
-      {data.connected && !data.canOpen && <Notice text="You can see the directory but not open chats. Ask an administrator for edit access to SAMPCONNECT." />}
-      {usable && data.myAccount === "NO_ACCOUNT" && <Notice text="You have no SAMPCONNECT account with the same email. Ask the SAMPCONNECT administrator to invite you." />}
+      {!data.connected && !panel && <Notice text={isSuper ? "SAMPCONNECT is not connected. Connect it to open chats from here." : "SAMPCONNECT is not connected yet. Ask a Super Admin to connect it."} link={isSuper} />}
+      {data.connected && !data.canOpen && !panel && <Notice text="You can see the directory but not open chats. Ask an administrator for edit access to SAMPCONNECT." />}
+      {usable && !panel && data.myAccount === "NO_ACCOUNT" && <Notice text="You have no SAMPCONNECT account with the same email. Ask the SAMPCONNECT administrator to invite you." />}
       {usable && !data.groupsReady && <Notice text={isSuper ? "Group chats are off until you confirm, in the SAMPCONNECT settings, that new record channels are private." : "Group chats are off until a Super Admin confirms in the SAMPCONNECT settings that they are private."} link={isSuper} />}
 
       <h2 className="mb-3 mt-2 font-bold">Group chats</h2>
@@ -82,16 +85,16 @@ export function ChatDirectory() {
             <h3 className="border-b bg-(--surface-2) px-4 py-2 text-xs font-bold uppercase tracking-wider muted">{label}</h3>
             <ul className="divide-y">
               {found.filter((p) => p.role === r).map((p) => {
-                const blocked = p.account === "NO_ACCESS" || p.account === "NOT_ACTIVATED";
+                const blocked = !panel && (p.account === "NO_ACCESS" || p.account === "NOT_ACTIVATED");
                 return (
                   <li key={p.id} className="flex items-center gap-3 px-4 py-3">
                     <span aria-hidden data-no-translate className="grid size-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-xs font-bold text-(--accent-ink)">{p.name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-semibold" data-no-translate>{p.name}</span><Badge tone={ROLE_TONE[p.role]}>{ROLE_LABEL[p.role]}</Badge>{p.primary && <Badge tone="warn"><Crown className="size-3" />Primary</Badge>}</div>
                       {(p.title || p.team) && <div className="truncate text-xs muted" data-no-translate>{[p.title, p.team].filter(Boolean).join(" · ")}</div>}
-                      {NOTE[p.account] && <div className="text-xs text-(--warn)">{NOTE[p.account]}</div>}
+                      {!panel && NOTE[p.account] && <div className="text-xs text-(--warn)">{NOTE[p.account]}</div>}
                     </div>
-                    <Button size="sm" icon={<MessageCircle className="size-4" />} aria-label={`Chat with ${p.name}`} disabled={!usable || blocked || (!!busy && busy !== p.id)} loading={busy === p.id} onClick={() => open(p.id, { kind: "person", id: p.id })}>Chat</Button>
+                    <Button size="sm" icon={<MessageCircle className="size-4" />} aria-label={`Chat with ${p.name}`} disabled={(!panel && !usable) || blocked || (!!busy && busy !== p.id)} loading={busy === p.id} onClick={() => (panel ? openConnect({ withUserId: p.id }) : open(p.id, { kind: "person", id: p.id }))}>Chat</Button>
                   </li>
                 );
               })}

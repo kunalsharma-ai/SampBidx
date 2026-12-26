@@ -67,6 +67,8 @@ import { ConsoleEmailController } from "./console/console-email.controller";
 import { IntegrationsService } from "./integrations/integrations.service";
 import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
+import { SampConnectService } from "./sampconnect/sampconnect.service";
+import { ConsoleSampConnectController, SampConnectController } from "./sampconnect/sampconnect.controller";
 import { ProcurementService } from "./procurement/procurement.service";
 import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
 import { RateCardsController } from "./ratecards/ratecards.controller";
@@ -123,6 +125,7 @@ import { MailDataService } from "./design/mail-data";
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
     RecordsController,
+    SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
   providers: [
@@ -130,8 +133,8 @@ import { MailDataService } from "./design/mail-data";
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientImportService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
     RecordKinds, RecordsService,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
     DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

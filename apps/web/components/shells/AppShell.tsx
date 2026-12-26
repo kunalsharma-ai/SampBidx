@@ -6,6 +6,7 @@ import { Menu, Plus } from "lucide-react";
 import { EffectsLayer } from "@/components/studio/Effects";
 import { FestivalBanner, FestivalSide, PreviewBar, placeOf } from "@/components/studio/Festive";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { ConnectDock } from "@/components/features/sampconnect/ConnectDock";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
@@ -87,6 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {quick.map((e) => { const Icon = e.icon; const on = place?.entry.key === e.key; return <Link key={e.key} href={e.href} aria-current={on ? "page" : undefined} className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold", on ? "text-(--accent)" : "muted")}><Icon className="size-[18px]" /><span className="line-clamp-2 text-center leading-tight">{e.text}</span></Link>; })}
         <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold muted"><Menu className="size-[18px]" />{t("menu.more")}</button>
       </nav>
+      <ConnectDock key={me?.id} />
     </div>
   );
 }
