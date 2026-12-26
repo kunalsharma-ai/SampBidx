@@ -116,7 +116,7 @@ export function themeLook(spec: ThemeSpec, wanted: "light" | "dark"): ThemeLook 
     "--sidebar-bg": sidebarBg, "--sidebar-ink": sideText, "--sidebar-solid": sideBase, "--menu-active": c.menuActive ?? c.primary, "--button-bg": spec.button === "gradient" || spec.button === "glow" ? `linear-gradient(135deg, ${btn}, ${btn2})` : btn, "--button-ink": btnInk, "--button-solid": btn, "--glow": glow,
     "--header-bg": own("header") ?? { blur: `color-mix(in srgb, ${surface} 76%, transparent)`, solid: surface, brand: surface, gradient: `linear-gradient(90deg, color-mix(in srgb, ${c.primary} 16%, ${surface}), color-mix(in srgb, ${c.secondary} 16%, ${surface}))` }[spec.header],
     "--theme-1": c.primary, "--theme-2": c.secondary, "--theme-3": c.accent, "--hero-1": underWhite(mixHex(c.primary, "#070a18", 0.45), 8), "--hero-2": underWhite(mixHex(c.secondary, "#070a18", 0.4), 7), "--side-width": { narrow: "256px", standard: "292px", wide: "324px" }[spec.sidebarSize],
-    ...Object.fromEntries(charts.map((x, i) => [`--v${i + 1}`, x])), "color-scheme": mode,
+    ...Object.fromEntries(charts.map((x, i) => [`--v${i + 1}`, x])), colorScheme: mode,
   };
   return { mode, vars, attrs: { "data-look": "theme", "data-card": spec.card, "data-side": spec.sidebar, "data-head": spec.header, "data-pattern": spec.pattern, "data-btn": spec.button, "data-nav": spec.nav, "data-space": spec.spacing } };
 }

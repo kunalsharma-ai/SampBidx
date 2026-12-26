@@ -8,6 +8,7 @@ import { RfqService } from "./ops/rfq.service";
 import { OwnershipGuard, OwnershipService } from "./ops/ownership.guard";
 import { AccountController } from "./auth/account.controller";
 import { ActivationService } from "./auth/activation.service";
+import { FreeSignupService } from "./auth/free-signup.service";
 import { AccountService } from "./auth/account.service";
 import { SystemMailer } from "./auth/mailer";
 import { ConsoleRegistrationsController, InvitationsController } from "./auth/registrations.controller";
@@ -66,6 +67,9 @@ import { MailController } from "./smtp/mail.controller";
 import { MailEventsController, MailEventsService } from "./smtp/events";
 import { ConsoleEmailController } from "./console/console-email.controller";
 import { IntegrationsService } from "./integrations/integrations.service";
+import { InboundApiController, InboundApiService, IntegrationHubController } from "./integrations/integration-hub.controller";
+import { IntegrationJobs } from "./integrations/integration-jobs.service";
+import { RfqIntakeService } from "./integrations/rfq-intake.service";
 import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { SampConnectService } from "./sampconnect/sampconnect.service";
@@ -118,6 +122,9 @@ import { DesignDocumentsController } from "./design/documents.controller";
 import { AutomationsController, MailAutomationService } from "./design/automations";
 import { DesignJob } from "./design/design.job";
 import { MailDataService } from "./design/mail-data";
+import { PresenceService } from "./people/presence.service";
+import { ConsoleTeamStatusController, PresenceController, TeamStatusController } from "./people/team.controller";
+import { ProfileController } from "./people/profile.controller";
 import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
 import { AccessService } from "./access/access.service";
 import { AccessViews } from "./access/access.views";
@@ -128,7 +135,7 @@ import { AccessViews } from "./access/access.views";
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
-    IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
+    IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     CalculatorController,
     MailController, MailEventsController, ConsoleEmailController,
@@ -138,15 +145,16 @@ import { AccessViews } from "./access/access.views";
     RecordsController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
+    PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
-    DesignService, MailDataService, MailAutomationService, DesignJob,
+    DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, use } from "react";
+import { use } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { useApi } from "@/lib/hooks";
@@ -11,7 +11,7 @@ export default function BrandedLogin({ params }: { params: Promise<{ slug: strin
   return (
     <AuthShell variant="app" slug={slug}>
       {data?.logoUrl && (/* eslint-disable-next-line @next/next/no-img-element */ <img src={data.logoUrl} alt="" className="mb-4 h-10 w-auto" />)}
-      <Suspense><LoginForm heading={data?.name ? `${data.name}` : "Sign in"} sub={data?.notFound ? "This link is not recognised. You can still sign in with your email." : "Sign in to your organisation on SampBidX."} /></Suspense>
+      <LoginForm heading={data?.name ? `${data.name}` : "Sign in"} sub={data?.notFound ? "This link is not recognised. You can still sign in with your email." : "Sign in to your organisation on SampBidX."} />
     </AuthShell>
   );
 }

@@ -9,7 +9,8 @@ export function useApi<T>(path: string | null, cfg?: SWRConfiguration) {
 }
 
 export function useMe() {
-  return useApi<Me>("/auth/me", { shouldRetryOnError: false });
+  // "Not signed in" is an answer. A short interruption is not, so it is asked again instead of leaving the page empty.
+  return useApi<Me>("/auth/me", { shouldRetryOnError: (e: { status?: number }) => ![401, 402, 403].includes(e?.status ?? 0), errorRetryInterval: 1500, errorRetryCount: 6 });
 }
 
 export function canUse(me: Me | undefined, feature: string, level: "view" | "edit" | "full" = "view") {

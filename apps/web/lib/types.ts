@@ -2,7 +2,7 @@ export type Level = "console" | "super" | "admin" | "member";
 export interface Access { key: string; level: "none" | "view" | "edit" | "full"; state: "active" | "locked" | "hidden" | "not_live"; reason?: string; actions?: import("@sampbidx/core").AccessAction[]; until?: string }
 export interface Me {
   greeting?: { enabled: boolean; durationSeconds: number; message: string };
-  username?: string | null; phone?: string | null;
+  username?: string | null; phone?: string | null; photo?: string | null; profileCompletion?: number;
   id: string; email: string; name: string; title?: string | null; isPlatform: boolean; level: Level; stage: string;
   mustChangePassword: boolean; mfaEnabled: boolean;
   tenant: { id: string; name: string; slug?: string; branding: { displayName?: string; logoUrl?: string; accent?: string } } | null;
@@ -10,7 +10,7 @@ export interface Me {
   team: { id: string; name: string; kind: string; theme?: string | null } | null;
   access: Record<string, Access>;
   features: { key: string; module: string; name: string; description: string; icon: string; implemented: boolean }[];
-  preferences: { theme: string; colorMode: string; animation: "full" | "subtle" | "off"; density: string; highContrast: boolean; experience: string; fontScale: number; language: string; custom?: Record<string, string>; notifications: { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: string[]; quiet?: { enabled: boolean; start: string; end: string; timeZone: string; allowUrgent: boolean } }; dashboard?: Record<string, { order: string[]; hidden: string[] }>; menu?: { sections: string[]; entries: Record<string, string[]> } };
+  preferences: { theme: string; colorMode: string; animation: "full" | "subtle" | "off"; density: string; highContrast: boolean; experience: string; fontScale: number; language: string; custom?: Record<string, string>; notifications: { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: string[]; quiet?: { enabled: boolean; start: string; end: string; timeZone: string; allowUrgent: boolean } }; dashboard?: Record<string, import("@sampbidx/core").DashboardLayout>; menu?: { sections: string[]; entries: Record<string, string[]> } };
   /** Theme and event of this moment, worked out by the server */
   look?: import("./look").Look | null;
   appearancePolicy: { allowCustomization: boolean; allowCustomTheme: boolean; palettes: string[]; languages: string[]; defaultLanguage: string; canCustomise: boolean; canChooseLanguage: boolean; notificationsEnabled: boolean };

@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import type { OnboardingIntegration, Prisma } from "@prisma/client";
 import { createHmac, randomBytes } from "crypto";
-import { autoMapField, categoryFor, developerBrief, FR_SIGNATURE_HEADER, HUB_CATEGORIES, hubFields, KEEP_EXTRA, sampleSubmission, type HubAuthMode, type HubProvider, type OnboardingKind } from "@sampbidx/core";
+import { autoMapField, categoryFor, developerBrief, frDocCategory, frField, isExtra, applyProfileRules, asText, mapAnswers, FR_SIGNATURE_HEADER, HUB_CATEGORIES, hubFields, KEEP_EXTRA, sampleSubmission, type HubAuthMode, type HubProvider, type OnboardingKind } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser } from "../common/decorators";
@@ -9,7 +9,7 @@ import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { decryptSecret, encryptSecret } from "../common/crypto";
 import { rateLimit } from "../common/ratelimit";
-import { HubService, type PullConfig } from "./hub.service";
+import { featureFor, HubService, unseal, type PullConfig } from "./hub.service";
 import { HooksService } from "./hooks.controller";
 import { checkPullUrl } from "./safe-fetch";
 
@@ -17,6 +17,10 @@ const FORBIDDEN_HEADERS = /^(host|content-.*|transfer-encoding|connection|cookie
 const header = z.string().trim().regex(/^[A-Za-z0-9-]{2,60}$/, "Letters, numbers and hyphens only").refine((h) => !FORBIDDEN_HEADERS.test(h), "This header cannot be used");
 const formUrl = z.string().trim().max(500).refine((v) => !v || /^https?:\/\/\S+$/.test(v), "Enter a full web address").nullable().optional();
 const authMode = z.enum(["HMAC_TIMESTAMP", "HMAC_BODY", "TOKEN"]);
+/** Only the start of an address counts: https://www.example.com. "null" is what browsers send for a form opened as a file. */
+const browserOrigin = z.string().trim().transform((v, ctx) => { if (v === "null") return v; try { const x = new URL(v); if (x.protocol === "https:" || x.hostname === "localhost" || x.hostname === "127.0.0.1") return x.origin.toLowerCase(); } catch { /* below */ } ctx.addIssue({ code: "custom", message: "Enter the website as https://www.example.com" }); return z.NEVER; });
+/** Rules for single fields: mandatory, default, date order, country of phone numbers, words of lists. */
+export const mapRules = z.record(z.string().max(60), z.object({ required: z.boolean().optional(), default: z.string().trim().max(500).optional(), dates: z.enum(["DMY", "MDY"]).optional(), phoneCountry: z.string().regex(/^[A-Z]{2}$/).optional(), values: z.record(z.string().max(200), z.string().max(200)).optional() }));
 const newSecret = () => `obs_${randomBytes(32).toString("hex")}`;
 
 /** Form settings and Logs. Everything here needs the permission to manage connections. */
@@ -31,15 +35,16 @@ export class HubConnectionsController {
     return i;
   }
   private url(id: string) { return `${process.env.PUBLIC_API_URL ?? `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api`}/v1/hooks/onboarding/${id}`; }
+  private browserUrl(kind: OnboardingKind, token: string) { return this.url(`${kind === "CLIENT" ? "client" : "vendor"}-form/${token}`); }
   /** What the browser may see: never the secret or the pull key. */
   private show(i: OnboardingIntegration) {
-    const { secretEnc: _s, pull, tenantId: _t, deletedAt: _d, ...rest } = i;
+    const { secretEnc: _s, browserToken, pull, tenantId: _t, deletedAt: _d, ...rest } = i;
     const { keyEnc: _k, ...p } = pull as PullConfig;
     const kind = i.kind as OnboardingKind, url = this.url(i.id);
     return {
-      ...rest, url, pull: p, brief: developerBrief({ kind, provider: i.provider as HubProvider, authMode: i.authMode as HubAuthMode, header: i.signatureHeader, url }),
-      seenPaths: (i.seenPaths as unknown as { path: string; label: string }[]).map((x) => ({ ...x, suggested: i.autoMap ? autoMapField(x.path, x.label, kind) : null })),
-      fileFields: i.seenFileFields.map((f) => ({ field: f, suggested: categoryFor(f, "") })),
+      ...rest, url, browserUrl: browserToken ? this.browserUrl(kind, browserToken) : null, pull: p, brief: developerBrief({ kind, provider: i.provider as HubProvider, authMode: i.authMode as HubAuthMode, header: i.signatureHeader, url }),
+      seenPaths: (i.seenPaths as unknown as { path: string; label: string }[]).map((x) => ({ ...x, suggested: i.autoMap ? frField(kind, x.path) ?? autoMapField(x.path, x.label, kind) : null })),
+      fileFields: i.seenFileFields.map((f) => ({ field: f, suggested: frDocCategory(f) ?? categoryFor(f, "") })),
     };
   }
 
@@ -69,14 +74,14 @@ export class HubConnectionsController {
     const kind = this.open(u, side), i = await this.find(u, kind, id);
     const b = parse(z.object({
       name: z.string().trim().min(2).max(120).optional(), formUrl, enabled: z.boolean().optional(), authMode: authMode.optional(), signatureHeader: header.optional(), autoMap: z.boolean().optional(),
-      fieldMap: z.record(z.string().max(500), z.string().max(60)).optional(), docMap: z.record(z.string().max(120), z.string().max(40)).optional(),
+      fieldMap: z.record(z.string().max(500), z.string().max(120)).optional(), fieldRules: mapRules.optional(), browserOrigins: z.array(browserOrigin).max(20).optional(), docMap: z.record(z.string().max(120), z.string().max(40)).optional(),
       pull: z.object({ enabled: z.boolean(), url: z.string().trim().max(1000), keyHeader: header.or(z.literal("")).optional(), key: z.string().max(2000).optional(), clearKey: z.boolean().optional(), itemsPath: z.string().trim().max(200).optional(), idPath: z.string().trim().max(200).optional(), intervalMinutes: z.number().int().min(5, "5 minutes or more").max(1440, "1440 minutes (one day) or less") }).optional(),
     }), body);
     if (i.provider === "FR_PORTAL" && (b.authMode || b.signatureHeader)) throw new BadRequestException("The portal's signature method is fixed");
     const keys = new Set([KEEP_EXTRA, ...hubFields(kind).map((f) => f.key)]), cats = new Set<string>(HUB_CATEGORIES.map((c) => c.key));
-    const wrong = Object.values(b.fieldMap ?? {}).find((v) => !keys.has(v)) ?? Object.values(b.docMap ?? {}).find((v) => !cats.has(v));
+    const wrong = Object.values(b.fieldMap ?? {}).find((v) => !keys.has(v) && !isExtra(v)) ?? Object.keys(b.fieldRules ?? {}).find((k) => !keys.has(k)) ?? Object.values(b.docMap ?? {}).find((v) => !cats.has(v));
     if (wrong) throw new BadRequestException(`Unknown mapping target "${wrong}"`);
-    const data: Prisma.OnboardingIntegrationUpdateInput = { name: b.name, formUrl: b.formUrl === undefined ? undefined : b.formUrl || null, enabled: b.enabled, authMode: b.authMode, signatureHeader: b.signatureHeader, autoMap: b.autoMap, fieldMap: b.fieldMap, docMap: b.docMap };
+    const data: Prisma.OnboardingIntegrationUpdateInput = { name: b.name, formUrl: b.formUrl === undefined ? undefined : b.formUrl || null, enabled: b.enabled, authMode: b.authMode, signatureHeader: b.signatureHeader, autoMap: b.autoMap, fieldMap: b.fieldMap, fieldRules: b.fieldRules as object | undefined, docMap: b.docMap, browserOrigins: b.browserOrigins ? [...new Set(b.browserOrigins)] : undefined };
     if (b.pull) {
       const { key, clearKey, ...p } = b.pull;
       if (p.enabled || p.url) checkPullUrl(p.url);
@@ -101,12 +106,37 @@ export class HubConnectionsController {
     return { secret };
   }
 
+  /** Lets the form send straight from the visitor's browser. Calling it again makes a new address; the old one stops working. */
+  @Post(":side/connections/:id/browser")
+  @HttpCode(200)
+  async browser(@CurrentUser() u: AuthUser, @Param("side") side: string, @Param("id") id: string, @Body() body: unknown) {
+    const kind = this.open(u, side), i = await this.find(u, kind, id);
+    const b = parse(z.object({ enabled: z.boolean(), origins: z.array(browserOrigin).max(20).optional() }), body), origins = [...new Set(b.origins ?? i.browserOrigins)];
+    if (b.enabled && !origins.length) throw new BadRequestException({ message: "Enter the website the form is on", fields: [{ path: "origins", message: "Required" }] });
+    const up = await this.prisma.onboardingIntegration.update({ where: { id }, data: { browserToken: b.enabled ? randomBytes(30).toString("base64url") : null, browserOrigins: origins } });
+    await this.audit.log(u, b.enabled ? "onboarding.browser_address_created" : "onboarding.browser_address_removed", { entityType: "OnboardingIntegration", entityId: id, details: { origins } });
+    return this.show(up);
+  }
+
+  /** What the last submission, or a sample, becomes with the mapping on the screen. Nothing is stored. */
+  @Post(":side/connections/:id/preview")
+  @HttpCode(200)
+  async preview(@CurrentUser() u: AuthUser, @Param("side") side: string, @Param("id") id: string, @Body() body: unknown) {
+    const kind = this.open(u, side), i = await this.find(u, kind, id);
+    const b = parse(z.object({ fieldMap: z.record(z.string().max(500), z.string().max(120)).default({}), fieldRules: mapRules.default({}), autoMap: z.boolean().default(true) }), body);
+    const last = await this.prisma.onboardingSubmission.findFirst({ where: { tenantId: i.tenantId, kind, integrationId: id, originalEnc: { not: null } }, orderBy: { receivedAt: "desc" } });
+    const sample = last ? (unseal<Record<string, unknown>>(last.originalEnc, {})) : sampleSubmission(kind);
+    const p = this.hub.prepare(kind, sample), m = mapAnswers(kind, p.answers, { ...p.map, ...b.fieldMap }, b.autoMap), r = applyProfileRules(m.profile, b.fieldRules);
+    const reveal = u.access[featureFor(kind)]?.level === "full";
+    return { from: last ? last.ref : null, fields: hubFields(kind).filter((f) => r.profile[f.key] !== undefined).map((f) => ({ key: f.key, label: f.label, value: asText(this.hub.maskField(f.key, r.profile[f.key], reveal)) })), extra: this.hub.showAnswers(kind, m.extra, reveal).map((a) => ({ path: a.path, label: a.label, value: asText(a.value) })), problems: r.problems };
+  }
+
   /** Stops the connection. Everything it received stays. */
   @Delete(":side/connections/:id")
   async remove(@CurrentUser() u: AuthUser, @Param("side") side: string, @Param("id") id: string) {
     const kind = this.open(u, side);
     await this.find(u, kind, id);
-    await this.prisma.onboardingIntegration.update({ where: { id }, data: { deletedAt: new Date(), enabled: false, pull: {} } });
+    await this.prisma.onboardingIntegration.update({ where: { id }, data: { deletedAt: new Date(), enabled: false, pull: {}, browserToken: null } });
     await this.audit.log(u, "onboarding.connection_deleted", { entityType: "OnboardingIntegration", entityId: id });
     return { ok: true };
   }

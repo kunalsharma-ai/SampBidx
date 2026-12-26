@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/ui/Avatar";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Globe2, History, Inbox, LayoutGrid, MoreHorizontal, Pencil, ReceiptText, Rows3, UserPlus, Users } from "lucide-react";
@@ -20,7 +21,7 @@ export const COLS: Col[] = [
 const STEP: Record<string, number> = { RECEIVED: 1, REGISTERED: 1, UNASSIGNED: 1, ASSIGNED: 1, INITIAL_REVIEW: 2, REQUIREMENT_ANALYSIS: 2, VENDOR_COORDINATION: 3, AWAITING_VENDOR: 3, COSTING: 3, QUOTATION_PREP: 3, AWAITING_APPROVAL: 4, APPROVED: 4, SUBMITTED: 5, AWAITING_CLIENT: 5, NEGOTIATION: 5, WON: 6, LOST: 6 };
 const tone = (s: string) => (s === "WON" ? "var(--win)" : s === "LOST" ? "var(--loss)" : ["NO_BID", "CANCELLED", "ON_HOLD"].includes(s) ? "var(--v0)" : ["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION"].includes(s) ? "var(--v7)" : "var(--v1)");
 function Status({ r }: { r: Row }) { const n = STEP[r.stage] ?? 0; return <span className="block w-29"><span className="flex items-center gap-2 text-xs font-bold leading-tight"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: tone(r.stage) }} />{r.stageLabel}</span><span aria-hidden className="mt-1.5 flex gap-[3px]">{[1, 2, 3, 4, 5, 6].map((i) => <span key={i} className="h-1 flex-1 rounded-full" style={{ background: i <= n ? tone(r.stage) : "var(--surface-2)" }} />)}</span></span>; }
-const Person = ({ name, sub }: { name: string; sub: string }) => <span className="flex items-center gap-2"><Initials name={name} className="size-6 text-[0.58rem]" /><span className="min-w-0 leading-tight"><span className="block max-w-26 truncate text-xs font-semibold" data-no-translate>{name}</span><span className="text-[0.68rem] muted">{sub}</span></span></span>;
+const Person = ({ name, sub }: { name: string; sub: string }) => <span className="flex items-center gap-2"><Avatar find name={name} size={26} /><span className="min-w-0 leading-tight"><span className="block max-w-26 truncate text-xs font-semibold" data-no-translate>{name}</span><span className="text-[0.68rem] muted">{sub}</span></span></span>;
 const Countries = ({ r }: { r: Row }) => <span className="block"><span className="flex items-center gap-1" title={countryNames(r.countries)}>{r.countries.slice(0, 4).map((c) => <Flag key={c} code={c} />)}{r.countries.length > 4 && <span className="text-xs muted">+{r.countries.length - 4}</span>}{!r.countries.length && <span className="text-xs muted">No country yet</span>}{r.countries.length === 1 && <span className="ms-0.5 max-w-24 truncate text-xs">{countryNames(r.countries)}</span>}</span>{r.sample && <span className="mt-0.5 block text-xs tabular-nums muted"><span>Sample</span> <b className="font-semibold">{Number(r.sample) ? Number(r.sample).toLocaleString() : r.sample}</b></span>}</span>;
 
 function cell(r: Row, k: string) {

@@ -2,7 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode
 import type { Request, Response } from "express";
 import { SIGNUP_LEVELS, USERNAME_RE } from "@sampbidx/core";
 import { AccountService } from "./account.service";
-import { setSessionCookie } from "./auth.controller";
+import { setSessionCookie } from "../common/session-token";
+import { checkHuman } from "./human-check";
 import { AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
@@ -104,14 +105,39 @@ export class AccountController {
   }
 
   @Public()
+  @Get("signup/username")
+  async usernameFree(@Query("u") u: string | undefined, @Req() req: Request) {
+    rateLimit(`signup-username:${clientIp(req)}`, 80, 10 * 60_000);
+    return this.account.usernameFree(String(u ?? "").slice(0, 40));
+  }
+
+  @Public()
+  @Get("signup/places")
+  async places(@Query("list") list: string | undefined, @Query("country") country: string | undefined, @Query("state") state: string | undefined, @Query("q") q: string | undefined, @Req() req: Request) {
+    rateLimit(`signup-places:${clientIp(req)}`, 300, 10 * 60_000);
+    const l = parse(z.enum(["states", "cities"]), list), c = parse(z.string().regex(/^[A-Z]{2}$/), country);
+    return this.account.places(l, { country: c, state: String(state ?? "").slice(0, 100), q: String(q ?? "").slice(0, 60) });
+  }
+
+  /** The Terms and the Privacy Policy that people accept, as written in Global Settings. */
+  @Public()
+  @Get("legal")
+  legal() { return this.account.legal(); }
+
+  @Public()
   @Post("signup")
   @HttpCode(200)
   async signup(@Body() body: unknown, @Req() req: Request) {
     const b = parse(z.object({
       level: z.enum(SIGNUP_LEVELS), invitationCode: z.string().trim().max(40).optional().or(z.literal("")).transform((v) => v || undefined),
       values: z.record(z.string(), z.union([z.string().max(500), z.boolean()])), password: z.string().max(256), confirmPassword: z.string().max(256),
+      captcha: z.string().max(4000).optional(),
+      /** A field people never see. Only programs fill it in. */
+      website2: z.string().max(200).optional(),
     }), body);
+    if (b.website2) throw new BadRequestException("This sign-up could not be accepted");
     rateLimit(`signup:${clientIp(req)}`, 10, 3600_000);
+    if (!b.invitationCode) await checkHuman(b.captcha);
     return this.account.startSignup(b, clientIp(req));
   }
 
@@ -130,7 +156,7 @@ export class AccountController {
     const b = parse(z.object({ code, remember: z.boolean().default(false) }), body);
     rateLimit(`otp-verify:${clientIp(req)}`, 30, 15 * 60_000);
     const r = await this.account.verifySignup(parse(z.string().uuid(), id), b.code, b.remember, clientIp(req), req.headers["user-agent"]);
-    if (r.status === "ACTIVE") { setSessionCookie(res, r.token, r.remember, r.maxAgeMs); return { status: r.status, stage: r.stage }; }
+    if (r.status === "ACTIVE") { setSessionCookie(res, r.token, r.remember, r.maxAgeMs); const { token: _token, maxAgeMs: _age, remember: _r, ...rest } = r; return rest; }
     return r;
   }
 
@@ -138,7 +164,6 @@ export class AccountController {
   @Put("username")
   async setUsername(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({ username: z.string().trim().toLowerCase().regex(USERNAME_RE, "Use 3 to 32 lowercase letters, numbers, dots, dashes or underscores").or(z.literal("")) }), body);
-    if (u.isPlatform) return { username: null };
     if (b.username && (await this.prisma.user.findFirst({ where: { username: b.username, id: { not: u.id } } }))) throw new ConflictException({ message: "This username is taken", fields: [{ path: "username", message: "Taken" }] });
     await this.prisma.user.update({ where: { id: u.id }, data: { username: b.username || null } });
     await this.audit.log(u, "user.username_changed", { details: { username: b.username || null } });

@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -40,6 +40,7 @@ const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | st
 };
 const REQUESTS = ["bids", "rfqs"];
 const STUDIO = "design_studio";
+const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 export const MENU: SectionDef[] = [
   { key: "menu.overview", icon: LayoutDashboard, tone: ["#a5a1ff", "#5b8cff"], entries: [
@@ -49,6 +50,8 @@ export const MENU: SectionDef[] = [
       { path: "/activities", label: "menu.recent", feature: "dashboard" },
       { path: "/access/mine", label: "menu.myAccess" },
     ] },
+    one("menu.teamStatus", Radio, "/team-status", "team_status", { also: ["/profile/*"] }),
+    one("menu.myProfile", CircleUserRound, "/profile"),
     one("menu.notifications", Bell, "/notifications", "notifications"),
     { key: "menu.messages", icon: MessagesSquare, pages: [
       { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
@@ -167,7 +170,18 @@ export const MENU: SectionDef[] = [
       { path: "/access/history", label: "menu.roHistory", feature: "users" },
     ] },
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
-    one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
+    { key: "menu.integrations", icon: Plug, pages: [
+      { path: "/integrations", label: "menu.inOverview", feature: CONNECTED },
+      { path: "/integrations/apps", label: "menu.inApps", feature: CONNECTED },
+      { path: "/integrations/sampforce", label: "menu.inForce", feature: "sampforce" },
+      { path: "/integrations/samptrek", label: "menu.inTrek", feature: "samptrek" },
+      { path: "/integrations/sampconnect", label: "menu.inConnect", feature: "sampconnect" },
+      { path: "/integrations/client-form", label: "menu.inClientForm", feature: "client_onboarding" },
+      { path: "/integrations/vendor-form", label: "menu.inVendorForm", feature: "vendor_onboarding" },
+      { path: "/integrations/data", label: "menu.inData", feature: CONNECTED },
+      { path: "/integrations/api", label: "menu.inApi", superOnly: true },
+      { path: "/integrations/logs", label: "menu.inLogs", feature: CONNECTED },
+    ] },
     { key: "menu.masterData", icon: Database, pages: [
       { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
       { path: "/import", label: "menu.import", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },

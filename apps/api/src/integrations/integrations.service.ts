@@ -1,22 +1,20 @@
 import { isClosed } from "../common/organisation";
-import { openRfq, textHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
-import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { lookup } from "dns/promises";
 import { isIP } from "net";
 import { createHash, randomUUID } from "crypto";
 import type { IntegrationConnection, Prisma } from "@prisma/client";
-import { projectState, joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
-import { wasDeleted } from "../records/deleted";
+import { readClient, projectState, joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type FieldMap, type MapRules, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { bidWhere, rfqWhere } from "../common/scope";
 import { CatalogService } from "../common/catalog.service";
 import { decryptSecret } from "../common/crypto";
-import { nextRef } from "../common/counters";
 import { NotifyService } from "../notifications/notify.service";
 import { ClientIntakeService, type CompanyIndex } from "../directory/client-intake.service";
+import { nextTry, RfqIntakeService, type IntakeResult, type IntakeRules } from "./rfq-intake.service";
 
 export class IntegrationError extends Error {
   constructor(message: string, public retryable = true, public httpStatus?: number) { super(message); }
@@ -24,7 +22,7 @@ export class IntegrationError extends Error {
 
 const PRIVATE = [/^10\./, /^127\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^0\./, /^::1$/, /^f[cd][0-9a-f]{2}:/i, /^fe80:/i, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
 
-/** Checks a base URL before SampBidX calls it: HTTPS only and no internal addresses (prevents SSRF). */
+/** Checks a base URL before SampBidx calls it: HTTPS only and no internal addresses (prevents SSRF). */
 export async function assertSafeBaseUrl(raw: string) {
   let url: URL;
   try { url = new URL(raw); } catch { throw new BadRequestException({ message: "Enter a valid base URL", fields: [{ path: "baseUrl", message: "Not a valid URL" }] }); }
@@ -53,11 +51,17 @@ const SYNC_SPACING_MS = 110;
 type SyncPoint = { since: string; done: string };
 type Creds = { apiKey?: string; token?: string; username?: string; password?: string; clientId?: string; clientSecret?: string; scope?: string };
 
+/** What people read in a notification */
+const ACTION_WORDS: Record<string, string> = { health_check: "the automatic connection check", push_won_bid: "sending a won bid", push_status: "sending a bid status", sync: "the synchronization", sync_users: "sending people" };
+
+/** What a synchronization did, in words: "9 new, 2 updated". */
+const syncSentence = (summary: object) => Object.entries(summary).filter(([, n]) => typeof n === "number" && n > 0).map(([k, n]) => `${n} ${({ created: "new", duplicates: "possible duplicates" } as Record<string, string>)[k] ?? k}`).join(", ") || "Nothing had changed";
+
 @Injectable()
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Integrations");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private intake: ClientIntakeService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private intake: ClientIntakeService, private rfqs: RfqIntakeService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -90,7 +94,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     await assertSafeBaseUrl(url.origin);
     const res = await fetch(url, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
-      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "SampBidX-Integration/1.0", Authorization: `Basic ${Buffer.from(`${encodeURIComponent(creds.clientId ?? "")}:${encodeURIComponent(creds.clientSecret ?? "")}`).toString("base64")}` },
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "SampBidx-Integration/1.0", Authorization: `Basic ${Buffer.from(`${encodeURIComponent(creds.clientId ?? "")}:${encodeURIComponent(creds.clientSecret ?? "")}`).toString("base64")}` },
       body: new URLSearchParams({ grant_type: "client_credentials", ...(creds.scope ? { scope: creds.scope } : {}) }).toString(),
     });
     const text = await res.text();
@@ -108,7 +112,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
    * `bearer` replaces the stored credentials for this one call.
    * `expect` lists HTTP errors that are a normal answer (such as "no such person"): they are thrown but not reported as a failure.
    */
-  async call(c: IntegrationConnection, endpointKey: string, opts: { body?: unknown; params?: Record<string, string>; query?: Record<string, string>; idempotencyKey?: string; action?: string; entity?: { type: string; id: string }; log?: boolean; meta?: CallMeta; expect?: number[]; retryable?: boolean; bearer?: string } = {}) {
+  async call(c: IntegrationConnection, endpointKey: string, opts: { body?: unknown; params?: Record<string, string>; query?: Record<string, string>; idempotencyKey?: string; action?: string; entity?: { type: string; id: string }; log?: boolean; meta?: CallMeta; expect?: number[]; retryable?: boolean; bearer?: string; quiet?: boolean } = {}) {
     const def = providerByKey(c.provider);
     const ep = def?.endpoints.find((e) => e.key === endpointKey);
     if (!def || !ep || !c.baseUrl) throw new IntegrationError("Integration is not configured", false);
@@ -120,7 +124,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (url.origin !== new URL(c.baseUrl).origin) throw new IntegrationError("Endpoint path must stay on the configured base URL", false);
     for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
     await assertSafeBaseUrl(url.origin);
-    const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "SampBidX-Integration/1.0", "X-Samp-Source": "sampbidx", "Idempotency-Key": opts.idempotencyKey ?? randomUUID() };
+    const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "SampBidx-Integration/1.0", "X-Samp-Source": "sampbidx", "Idempotency-Key": opts.idempotencyKey ?? randomUUID() };
     const creds: Creds = c.credentialsEnc ? JSON.parse(decryptSecret(c.credentialsEnc)) : {};
     if (c.authType === "API_KEY" && creds.apiKey) headers["X-API-Key"] = creds.apiKey;
     if (c.authType === "BEARER" && creds.token) headers.Authorization = `Bearer ${creds.token}`;
@@ -163,8 +167,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       const err = e instanceof IntegrationError ? e : new IntegrationError(e instanceof Error ? (e.name === "TimeoutError" ? `${def.name} did not answer within 15 seconds` : e.message) : String(e), true);
       if (err.httpStatus && opts.expect?.includes(err.httpStatus)) throw err;
-      await this.writeLog(c, { direction: "OUTBOUND", action, status: "FAILED", entityType: opts.entity?.type, entityId: opts.entity?.id, message: err.message, retryable: err.retryable && opts.retryable !== false, payload: opts.body !== undefined ? ({ endpointKey, body: opts.body, idempotencyKey: headers["Idempotency-Key"] } as object) : ({ endpointKey, query: opts.query ?? {} } as object) });
-      await this.failed(c, action, err.message);
+      if (!opts.quiet) await this.writeLog(c, { direction: "OUTBOUND", action, status: "FAILED", entityType: opts.entity?.type, entityId: opts.entity?.id, message: err.message, retryable: err.retryable && opts.retryable !== false, payload: opts.body !== undefined ? ({ endpointKey, body: opts.body, idempotencyKey: headers["Idempotency-Key"] } as object) : ({ endpointKey, query: opts.query ?? {} } as object) });
+      if (!opts.quiet) await this.failed(c, action, err.message, err.httpStatus);
       throw err;
     }
   }
@@ -173,29 +177,32 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.integrationLog.create({ data: { tenantId: c.tenantId, provider: c.provider, ...d } });
   }
 
-  private async failed(c: IntegrationConnection, action: string, message: string) {
-    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastError: message } });
+  private async failed(c: IntegrationConnection, action: string, message: string, code?: number) {
+    // Refused credentials end the connection's good standing at once: it must not go on showing Connected
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastError: message, lastFailureAt: new Date(), lastFailureCode: code ?? null, ...(code === 401 && c.status === "CONNECTED" ? { status: "ERROR" } : {}) } });
+    // Whoever presses Test sees the answer on the screen
+    if (action === "test_connection") return;
     const name = providerByKey(c.provider)?.name ?? c.provider;
-    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action, error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
+    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action: ACTION_WORDS[action] ?? action.replace(/_/g, " "), error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
   }
 
   /** Real test: calls the provider's health endpoint with the stored credentials. Connected only on HTTP 2xx. */
-  async test(c: IntegrationConnection) {
+  async test(c: IntegrationConnection, quiet = false) {
     try {
-      const h = (await this.call(c, "health", { action: "test_connection" })) as Record<string, unknown> | null;
+      const h = (await this.call(c, "health", { action: "test_connection", quiet, ...(quiet ? { log: false } : {}) })) as Record<string, unknown> | null;
       let health: Record<string, unknown> | undefined;
       if (c.provider === "sampforce") {
         // SampForce's health check names itself and the organisation the key belongs to. Anything else is not SampForce.
-        if (!h || h.status !== "ok" || h.service !== "SampForce") throw new IntegrationError("The address answered, but not as the SampForce SampBidX API (expected status ok and service SampForce)", false);
+        if (!h || h.status !== "ok" || h.service !== "SampForce") throw new IntegrationError("The address answered, but not as the SampForce SampBidx API (expected status ok and service SampForce)", false);
         const org = (h.organisation ?? {}) as { id?: string; name?: string }, key = (h.key ?? {}) as { name?: string; prefix?: string };
         health = { sandbox: h.sandbox === true, apiVersion: h.api_version ?? null, organisation: { id: org.id ?? null, name: org.name ?? null }, key: { name: key.name ?? null, prefix: key.prefix ?? null }, serverTime: h.server_time ?? null, checkedAt: new Date().toISOString() };
       }
       if (c.provider === "sampconnect") {
         // Its /me names the organisation and the module the key belongs to, so a page that merely answers, or a key of another application, never counts.
-        if (!h || typeof h.tenantId !== "string" || !h.tenantId || typeof h.module !== "string") throw new IntegrationError("The address answered, but not as the SAMPCONNECT integration API", false);
-        if (h.module !== "sampbidx") throw new IntegrationError(`This key belongs to ${str(h.moduleName) ?? h.module}. Create one for SampBidX in SAMPCONNECT, under Integrations, Sampledge modules, SampBidX`, false);
+        if (!h || typeof h.tenantId !== "string" || !h.tenantId || typeof h.module !== "string") throw new IntegrationError("The address answered, but not as the SampConnect integration API", false);
+        if (h.module !== "sampbidx") throw new IntegrationError(`This key belongs to ${str(h.moduleName) ?? h.module}. Create one for SampBidx in SampConnect, under Integrations, Sampledge modules, SampBidx`, false);
         const before = (c.options as { organisationId?: string }).organisationId;
-        // Links and the confirmation that channels are private belong to one SAMPCONNECT organisation
+        // Links and the confirmation that channels are private belong to one SampConnect organisation
         if (before && before !== h.tenantId) {
           await this.prisma.integrationUserLink.deleteMany({ where: { tenantId: c.tenantId, provider: c.provider } });
           c = { ...c, options: { ...(c.options as object), privateChats: false } };
@@ -203,10 +210,10 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         c = { ...c, options: { ...(c.options as object), organisationId: h.tenantId } };
         health = { organisation: { id: h.tenantId, name: str(h.tenantName) }, checkedAt: new Date().toISOString() };
       }
-      return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "CONNECTED", lastError: null, lastTestedAt: new Date(), ...(health ? { options: { ...(c.options as object), health } as object } : {}) } });
+      return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "CONNECTED", lastError: null, lastFailureCode: null, disconnectedAt: null, lastTestedAt: new Date(), ...(health ? { options: { ...(c.options as object), health } as object } : {}) } });
     } catch (e) {
-      if (e instanceof IntegrationError && !e.httpStatus) await this.writeLog(c, { direction: "OUTBOUND", action: "test_connection", status: "FAILED", message: e.message });
-      return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "ERROR", lastError: (e as Error).message, lastTestedAt: new Date() } });
+      if (!quiet && e instanceof IntegrationError && !e.httpStatus) await this.writeLog(c, { direction: "OUTBOUND", action: "test_connection", status: "FAILED", message: e.message });
+      return this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "ERROR", lastError: (e as Error).message, lastFailureAt: new Date(), lastFailureCode: (e as IntegrationError).httpStatus ?? null, lastTestedAt: new Date() } });
     }
   }
 
@@ -216,19 +223,31 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (c.status !== "CONNECTED") throw new BadRequestException("Test the connection successfully before syncing");
   }
 
-  // ---------------------------------------------------------------- SAMPFORCE
+  // ---------------------------------------------------------------- SampForce
   /** Pulls RFQs, clients and profiles changed since the last sync. */
   async sampforcePull(tenantId: string, actorId: string | null, what: ("rfqs" | "clients" | "profiles")[] = ["clients", "profiles", "rfqs"]) {
     const c = await this.conn(tenantId, "sampforce");
     this.requireConnected(c);
+    if (!this.rulesOf(c).clients) what = what.filter((k) => k === "rfqs");
+    await this.beginSync(c.id);
+    try { return await this.pullAll(tenantId, actorId, c, what); } finally { await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { syncingSince: null } }); }
+  }
+
+  /** One synchronisation at a time. A run that was interrupted stops counting after half an hour. */
+  private async beginSync(id: string) {
+    const n = await this.prisma.integrationConnection.updateMany({ where: { id, OR: [{ syncingSince: null }, { syncingSince: { lt: new Date(Date.now() - 30 * 60_000) } }] }, data: { syncingSince: new Date() } });
+    if (!n.count) throw new ConflictException("A synchronization is already running");
+  }
+
+  private async pullAll(tenantId: string, actorId: string | null, c: IntegrationConnection, what: ("rfqs" | "clients" | "profiles")[]) {
     const started = new Date();
-    const summary = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, deleted: 0, failed: 0 };
+    const summary: Record<IntakeResult, number> = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, deleted: 0, waiting: 0, failed: 0 };
     // Each kind has its own starting point, so reading only clients never skips requests. Saving the connection clears them: another key may belong to another organisation.
     const sync = { ...((c.options as { sync?: Record<string, SyncPoint> }).sync ?? {}) };
     let index: CompanyIndex | undefined;
     const listOf = (d: unknown) => (Array.isArray(d) ? d : Array.isArray((d as { data?: unknown[] })?.data) ? (d as { data: unknown[] }).data : []) as Record<string, unknown>[];
     for (const kind of what) {
-      const since = sync[kind]?.since ?? "1970-01-01T00:00:00Z", done = sync[kind] ? new Date(sync[kind].done) : c.lastSyncAt;
+      const since = sync[kind]?.since ?? "1970-01-01T00:00:00Z";
       if (kind !== "rfqs") index ??= await this.intake.index(tenantId);
       // Cursor pagination: keep the same updated_since and follow next_cursor until has_more is false.
       let cursor: string | null = null, pages = 0;
@@ -236,8 +255,9 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         const data = (await this.call(c, kind === "rfqs" ? "listRfqs" : kind === "clients" ? "listClients" : "listProfiles", { params: { since }, query: { limit: "500", ...(cursor ? { cursor } : {}) }, action: `pull_${kind}` })) as { next_cursor?: string | null; has_more?: boolean } | unknown[] | null;
         for (const item of listOf(data)) {
           try {
-            const r = kind === "rfqs" ? await this.upsertRfq(tenantId, actorId, item, done, index) : await this.upsertCompany(tenantId, actorId, item, kind === "profiles", null, index);
+            const r = kind === "rfqs" ? await this.upsertRfq(tenantId, actorId, item, c, index) : await this.upsertCompany(tenantId, actorId, item, kind === "profiles", c, index);
             summary[r]++;
+            if (kind === "rfqs" && r === "failed") await this.writeLog(c, { direction: "INBOUND", action: "pull_rfqs", status: "FAILED", externalId: String(item.id ?? ""), message: "The request could not become a bid. It waits under Incoming requests with the reason." });
           } catch (e) {
             summary.failed++;
             await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: (e as Error).message, payload: item as Prisma.InputJsonValue, retryable: false });
@@ -253,64 +273,36 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     // Another address or key was saved while this ran: its own first sync has to read everything.
     const same = now.baseUrl === c.baseUrl && now.credentialsEnc === c.credentialsEnc;
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastSyncAt: new Date(), ...(same ? { options: { ...(now.options as object), sync } as object } : {}) } });
-    await this.writeLog(c, { direction: "INBOUND", action: "sync", status: summary.failed ? "FAILED" : "SUCCESS", message: JSON.stringify(summary) });
+    await this.writeLog(c, { direction: "INBOUND", action: "sync", status: summary.failed ? "FAILED" : "SUCCESS", message: syncSentence(summary) });
     return summary;
   }
 
-  /** Create or update a client from SAMPFORCE. The rules are in ClientIntakeService: values people wrote here always stay. */
-  async upsertCompany(tenantId: string, actorId: string | null, item: Record<string, unknown>, isProfile: boolean, _lastSyncAt: Date | null, index?: CompanyIndex) {
-    return (await this.intake.fromSampforce(tenantId, actorId, item, isProfile, index)).result;
+  /** Says a failure once, when a working connection stops working. */
+  async reportDown(c: IntegrationConnection, message: string) {
+    await this.writeLog(c, { direction: "OUTBOUND", action: "health_check", status: "FAILED", message });
+    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: providerByKey(c.provider)?.name ?? c.provider, action: ACTION_WORDS.health_check, error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
   }
 
-  async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, lastSyncAt: Date | null, index?: CompanyIndex): Promise<"created" | "updated" | "duplicates" | "conflicts" | "deleted"> {
-    const externalId = String(item.id ?? "").trim();
-    const title = String(item.title ?? "").trim();
-    if (!externalId || !title) throw new Error("Request needs id and title");
-    if (await wasDeleted(this.prisma, tenantId, "SAMPFORCE", externalId, "bid")) return "deleted";
-    let clientId: string | null = null;
-    const client = (item.client ?? (item.client_id ? { id: item.client_id, name: item.client_name } : undefined)) as Record<string, unknown> | undefined;
-    if (client?.id) {
-      clientId = (await this.intake.fromSampforce(tenantId, actorId, client, false, index, { wanted: true }).catch(() => null))?.companyId ?? null;
-    }
-    const due = item.due_at ? new Date(String(item.due_at)) : null;
-    const fields = {
-      title: title.slice(0, 300), clientId, dueAt: due && !isNaN(due.getTime()) ? due : null,
-      priority: ["LOW", "NORMAL", "HIGH", "URGENT"].includes(String(item.priority).toUpperCase()) ? String(item.priority).toUpperCase() : "NORMAL",
-      sourceText: str(item.description)?.slice(0, 50000) ?? null,
-      extracted: { sampforce: {
-        referenceNumber: item.reference_number ?? null, scopeOfWork: item.scope_of_work ?? null, industry: item.industry ?? null, serviceCategory: item.service_category ?? null,
-        estimatedBudget: item.estimated_budget ?? null, publicationDate: item.publication_date ?? null, projectLocation: item.project_location ?? null,
-        requiredDocuments: item.required_documents ?? [], attachments: item.attachments ?? [], status: item.status ?? null,
-        countries: item.countries ?? [], sampleSize: item.sample_size ?? null, methodology: item.methodology ?? null,
-      } } as object,
-    };
-    const existing = await this.prisma.rfq.findFirst({ where: { tenantId, externalSource: "SAMPFORCE", externalId } });
-    if (existing) {
-      if (lastSyncAt && existing.updatedAt > lastSyncAt) {
-        await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "conflict", status: "CONFLICT", entityType: "Rfq", entityId: existing.id, externalId, message: "Request changed in both systems since the last sync. SampBidX kept its version.", payload: item as Prisma.InputJsonValue });
-        return "conflicts";
-      }
-      await this.prisma.rfq.update({ where: { id: existing.id }, data: fields });
-      return "updated";
-    }
-    const dup = await this.prisma.rfq.findFirst({ where: { tenantId, title: { equals: fields.title, mode: "insensitive" }, clientId, archivedAt: null, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } } });
-    const rfq = await this.prisma.$transaction(async (tx) => {
-      const ref = await nextRef(tx, tenantId, "bid", "BID");
-      const f = fields.extracted as { sampforce: { industry: unknown; countries: unknown; estimatedBudget: unknown } };
-      const made = await tx.rfq.create({ data: { tenantId, ref, source: "SAMPFORCE", status: "NEW", ...fields, description: fields.sourceText, textHash: textHash(fields.sourceText), industry: typeof f.sampforce.industry === "string" ? f.sampforce.industry.slice(0, 80) : null, countries: Array.isArray(f.sampforce.countries) ? f.sampforce.countries.filter((c): c is string => typeof c === "string" && /^[A-Z]{2}$/.test(c)) : [], duplicateOf: dup?.id ?? null, externalSource: "SAMPFORCE", externalId, createdById: actorId } });
-      await openRfq(tx, made, actorId, "Received from SAMPFORCE");
-      return made;
-    });
-    await this.notify.send(await this.notify.superAdmins(tenantId), { category: "rfq_received", type: "rfq.received", params: { ref: rfq.ref, title: rfq.title, source: "SAMPFORCE" }, link: `/rfqs/${rfq.id}`, tenantId });
-    if (dup) {
-      await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "duplicate", status: "DUPLICATE", entityType: "Rfq", entityId: rfq.id, externalId, message: `Possible duplicate of ${dup.ref}. Created and flagged for review.` });
-      return "duplicates";
-    }
-    return "created";
+  /** Create or update a client from SampForce. The rules are in ClientIntakeService: values people wrote here always stay. */
+  async upsertCompany(tenantId: string, actorId: string | null, item: Record<string, unknown>, isProfile: boolean, c: IntegrationConnection | null, index?: CompanyIndex) {
+    const m = (c?.mapping ?? {}) as { clientMap?: FieldMap; clientRules?: MapRules }, x = readClient(item, m.clientMap, m.clientRules);
+    const bad = x.problems.filter((p) => p.blocking);
+    if (bad.length) throw new Error(`${bad.map((p) => p.message).join(". ")}. Complete it in SampForce, or set a default in the field mapping.`);
+    return (await this.intake.fromSampforce(tenantId, actorId, x.item, isProfile, index, { extra: x.extra })).result;
   }
 
-  /** Sends one SampBidX record to SAMPFORCE. Create-or-update; the Idempotency-Key is derived from the content, so a retry of the same send is answered once. */
-  async sampforcePush(tenantId: string, kind: "client" | "profile" | "bid" | "document", id: string, visibility: { selling: boolean }) {
+  /** How this organisation reads what SampForce sends. Connections from before these settings keep working as they did. */
+  rulesOf(c: Pick<IntegrationConnection, "options" | "mapping"> | null): IntakeRules {
+    const o = (c?.options ?? {}) as { autoRfqs?: boolean; clientSync?: boolean }, m = (c?.mapping ?? {}) as { rfqMap?: FieldMap; rfqRules?: MapRules };
+    return { rfqMap: m.rfqMap ?? {}, rfqRules: m.rfqRules ?? {}, auto: o.autoRfqs ?? true, clients: o.clientSync ?? true };
+  }
+
+  async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, c: IntegrationConnection | null, index?: CompanyIndex): Promise<IntakeResult> {
+    return (await this.rfqs.receive(tenantId, "SAMPFORCE", item, this.rulesOf(c), { actorId, index })).result;
+  }
+
+  /** Sends one SampBidx record to SampForce. Create-or-update; the Idempotency-Key is derived from the content, so a retry of the same send is answered once. */
+  async sampforcePush(tenantId: string, kind: "client" | "profile" | "bid" | "document", id: string, visibility: { selling: boolean; statusOnly?: boolean }) {
     const c = await this.conn(tenantId, "sampforce");
     this.requireConnected(c);
     // The key follows the content we send, not the SampForce id we learn back, so a resend of the same data replays
@@ -329,7 +321,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       if (r?.id && co.externalId !== String(r.id)) await this.prisma.company.update({ where: { id }, data: { externalSource: "SAMPFORCE", externalId: String(r.id) } });
       const kept = Array.isArray(r?.kept) ? r!.kept : [];
       // SampForce never overwrites its own values; differences come back under "kept" so people can see them.
-      if (kept.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "KEPT", entityType: "Company", entityId: id, externalId: r?.id, message: `SAMPFORCE kept its own value for ${kept.map((k) => k.field).join(", ")}`, payload: { kept } as object });
+      if (kept.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "KEPT", entityType: "Company", entityId: id, externalId: r?.id, message: `SampForce kept its own value for ${kept.map((k) => k.field).join(", ")}`, payload: { kept } as object });
       return { ok: true, externalId: r?.id ?? co.externalId, created: r?.created ?? null, matchedBy: r?.matched_by ?? null, filled: r?.filled ?? [], kept, contactsAdded: r?.contacts_added ?? 0, replayed: !!meta.replayed };
     }
     const bid = await this.prisma.bid.findFirst({ where: { id, tenantId }, include: { client: true, rfq: true } });
@@ -343,43 +335,57 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       sampbidx_bid_id: bid.id, ref: bid.ref, title: bid.title, status: bid.status, category: bid.category, currency: bid.currency,
       client: { sampbidx_id: bid.clientId, external_id: bid.client.externalSource === "SAMPFORCE" ? bid.client.externalId : null, name: bid.client.name },
       rfq: bid.rfq ? { ref: bid.rfq.ref, external_id: bid.rfq.externalSource === "SAMPFORCE" ? bid.rfq.externalId : null } : null,
-      // Only client-facing values; costs and margins never leave SampBidX
-      quoted_value: visibility.selling ? bid.quotedValue?.toString() ?? null : null,
-      awarded_value: visibility.selling ? bid.awardedValue?.toString() ?? null : null,
+      // Only client-facing values; costs and margins never leave SampBidx
+      ...(visibility.statusOnly ? {} : { quoted_value: visibility.selling ? bid.quotedValue?.toString() ?? null : null, awarded_value: visibility.selling ? bid.awardedValue?.toString() ?? null : null }),
       ...(kind === "document" ? { document: { type: "quotation", reference: doc?.ref ?? null, approved_at: bid.approvedAt, total: snap?.result?.grandTotal ?? null, currency: bid.currency, url: doc ? `${web}/d/${encodeURIComponent(doc.ref)}` : `${web}/bids/${bid.id}` } } : {}),
     };
     const r = (await this.call(c, kind === "bid" ? "pushBid" : "pushDocument", { body, idempotencyKey: idem(body), action: `push_${kind}`, entity: { type: "Bid", id }, meta })) as { id?: string; created?: boolean; client_id?: string | null; rfq_id?: string | null; quotation_id?: string | null } | null;
     const unmatched = [r && r.client_id === null ? "client" : null, r && body.rfq && r.rfq_id === null ? "request" : null].filter(Boolean);
-    if (unmatched.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "WARNING", entityType: "Bid", entityId: id, externalId: r?.id, message: `Kept in SAMPFORCE, but no matching ${unmatched.join(" or ")} was found there. Send the client first, or sync requests.` });
+    if (unmatched.length) await this.writeLog(c, { direction: "OUTBOUND", action: `push_${kind}`, status: "WARNING", entityType: "Bid", entityId: id, externalId: r?.id, message: `Kept in SampForce, but no matching ${unmatched.join(" or ")} was found there. Send the client first, or sync requests.` });
     return { ok: true, externalId: r?.id ?? null, created: r?.created ?? null, clientLinked: r?.client_id != null, rfqLinked: r?.rfq_id != null, quotationId: r?.quotation_id ?? null, replayed: !!meta.replayed };
   }
 
-  // ---------------------------------------------------------------- SAMPTREK
-  /** Called when a bid is won. Creates the tracking row and sends it if SAMPTREK is connected and auto-send is on. */
+  // ---------------------------------------------------------------- SampTrek
+  /**
+   * Called when a bid is won. The bid is listed for SampTrek and, unless the organisation asks for a release first, released by its rule:
+   * won bids with an approved quotation go over by themselves. Without a connection it waits and goes over once there is one.
+   */
   async onBidWon(tenantId: string, bidId: string) {
     if (!(await this.allocated(tenantId, "samptrek"))) return;
     const bid = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId } });
     if (!bid) return;
-    await this.prisma.projectTracking.upsert({ where: { tenantId_bidId: { tenantId, bidId } }, create: { tenantId, bidId, name: `${bid.ref} ${bid.title}`.slice(0, 200), currency: bid.currency }, update: {} });
-    const c = await this.conn(tenantId, "samptrek");
-    const auto = (c?.options as { autoPushWonBids?: boolean } | undefined)?.autoPushWonBids ?? true;
-    if (c?.status === "CONNECTED" && c.enabled && auto) await this.samptrekPush(tenantId, bidId).catch(() => undefined);
+    const c = await this.conn(tenantId, "samptrek"), o = (c?.options ?? {}) as { autoPushWonBids?: boolean; needsRelease?: boolean };
+    const released = (o.autoPushWonBids ?? true) && !o.needsRelease && !!bid.approvedAt && !!c?.baseUrl;
+    await this.prisma.projectTracking.upsert({ where: { tenantId_bidId: { tenantId, bidId } }, create: { tenantId, bidId, name: `${bid.ref} ${bid.title}`.slice(0, 200), currency: bid.currency, ...(released ? { releasedAt: new Date() } : {}) }, update: {} });
+    if (released) await this.prisma.projectTracking.updateMany({ where: { tenantId, bidId, releasedAt: null }, data: { releasedAt: new Date() } });
+    if (released && c?.status === "CONNECTED" && c.enabled) await this.samptrekPush(tenantId, bidId).catch(() => undefined);
   }
 
-  async samptrekPush(tenantId: string, bidId: string, extra: SamptrekExtra = {}, idempotencyKey?: string) {
+  /**
+   * Creates the project in SampTrek, once. A project that exists is never created again: the row is claimed first, and the
+   * Idempotency-Key belongs to the bid, so SampTrek recognises a repeat even when its first answer was lost.
+   */
+  async samptrekPush(tenantId: string, bidId: string, extra: SamptrekExtra = {}, o: { idempotencyKey?: string; byId?: string } = {}) {
     const c = await this.conn(tenantId, "samptrek");
     this.requireConnected(c);
     const bid = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, include: { client: true, countries: true, rfq: true } });
     if (!bid) throw new BadRequestException("Bid not found");
-    if (!["won", "partially_won", "converted_to_project"].includes(bid.status)) throw new BadRequestException("Only won bids can be sent to SAMPTREK");
+    if (bid.archivedAt) throw new BadRequestException("Restore the bid from the archive first");
+    if (!["won", "partially_won", "converted_to_project"].includes(bid.status)) throw new BadRequestException("Only won bids can be sent to SampTrek");
     const existing = await this.prisma.projectTracking.findUnique({ where: { tenantId_bidId: { tenantId, bidId } } });
+    if (existing?.externalId) throw new ConflictException(`${bid.ref} is project ${existing.externalRef ?? existing.externalId} in SampTrek already. No second project was created.`);
     const owner = await this.prisma.user.findUnique({ where: { id: bid.ownerId }, select: { id: true, name: true, email: true } });
     const sent = { ...((existing?.sentData as SamptrekExtra) ?? {}), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== "")) } as SamptrekExtra;
-    const tracking = existing ?? (await this.prisma.projectTracking.create({ data: { tenantId, bidId, name: `${bid.ref} ${bid.title}`.slice(0, 200), currency: bid.currency } }));
+    const tracking = await this.prisma.projectTracking.upsert({ where: { tenantId_bidId: { tenantId, bidId } }, create: { tenantId, bidId, name: `${bid.ref} ${bid.title}`.slice(0, 200), currency: bid.currency }, update: {} });
+    if (o.byId) await this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { releasedById: o.byId, releasedAt: new Date() } });
+    else if (!tracking.releasedAt) throw new BadRequestException(`${bid.ref} has not been released for SampTrek yet`);
+    const idempotencyKey = o.idempotencyKey ?? `sbx-project-${bid.id}`, stale = new Date(Date.now() - 3 * 60_000);
+    const claim = await this.prisma.projectTracking.updateMany({ where: { id: tracking.id, externalId: null, OR: [{ pushStatus: { not: "PUSHING" } }, { pushingSince: { lt: stale } }] }, data: { pushStatus: "PUSHING", pushingSince: new Date(), pushAttempts: { increment: 1 }, sentData: sent as object } });
+    if (!claim.count) throw new ConflictException(`${bid.ref} is being sent to SampTrek at this moment`);
     const base = process.env.WEB_ORIGIN ?? "";
     const body = {
       sampbidx_bid_id: bid.id, bid_ref: bid.ref,
-      rfq_id: bid.rfqId, rfq_ref: bid.rfq?.ref ?? null, rfq_external_id: bid.rfq?.externalId ?? null,
+      rfq_id: bid.rfqId, rfq_ref: bid.rfq?.ref ?? null, rfq_external_id: bid.rfq?.externalSource === "SAMPFORCE" ? bid.rfq.externalId : null,
       client_id: bid.clientId, client_name: bid.client.name, client_external_id: bid.client.externalId,
       project_name: sent.projectName || bid.title, project_description: sent.description ?? null,
       awarded_contract_value: bid.awardedValue?.toString() ?? null, currency: bid.currency,
@@ -392,21 +398,23 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       quotation_url: `${base}/bids/${bid.id}`,
     };
     try {
-      const r = (await this.call(c, "createProject", { body, idempotencyKey, action: "push_won_bid", entity: { type: "Bid", id: bidId } })) as { id?: string; project_id?: string } | null;
-      const externalId = String(r?.project_id ?? r?.id ?? tracking.externalId ?? "") || null;
+      const r = (await this.call(c, "createProject", { body, idempotencyKey, action: "push_won_bid", entity: { type: "Bid", id: bidId } })) as { id?: string; project_id?: string; project_code?: string; project_url?: string } | null;
+      const externalId = str(r?.project_id ?? r?.id), link = str(r?.project_url);
+      if (!externalId) throw new IntegrationError("SampTrek accepted the bid without naming a project ID", false);
       return await this.prisma.$transaction(async (tx) => {
         // The sync may have read this project a moment earlier, without knowing its bid. Both are one project: keep one row.
         if (externalId) await tx.projectTracking.deleteMany({ where: { tenantId, externalKey: externalId, bidId: null, id: { not: tracking.id } } });
         const taken = externalId ? await tx.projectTracking.findFirst({ where: { tenantId, externalKey: externalId, id: { not: tracking.id } }, select: { id: true } }) : null;
-        return tx.projectTracking.update({ where: { id: tracking.id }, data: { externalKey: taken ? null : externalId, pushStatus: "PUSHED", pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId } });
+        return tx.projectTracking.update({ where: { id: tracking.id }, data: { externalKey: taken ? null : externalId, pushStatus: "PUSHED", pushingSince: null, pushNextAt: null, pushError: null, pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId, externalRef: str(r?.project_code)?.slice(0, 100) ?? undefined, externalUrl: link && /^https:\/\//i.test(link) ? link.slice(0, 1000) : undefined } });
       });
     } catch (e) {
-      await this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { pushStatus: "PUSH_FAILED", sentData: sent as object } });
+      const again = e instanceof IntegrationError ? e.retryable : true;
+      await this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { pushStatus: "PUSH_FAILED", pushingSince: null, pushError: (e as Error).message.slice(0, 500), pushNextAt: again ? nextTry(tracking.pushAttempts + 1) : null, sentData: sent as object } });
       throw new BadRequestException((e as Error).message);
     }
   }
 
-  /** Applies a SAMPTREK webhook. Only status, progress, payment and closure are stored. */
+  /** Applies a SampTrek webhook. Only status, progress, payment and closure are stored. */
   async samptrekEvent(tenantId: string, event: string, d: Record<string, unknown>) {
     const bidId = str(d.sampbidx_bid_id);
     const externalId = str(d.project_id);
@@ -442,7 +450,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     return updated;
   }
 
-  // ---------------------------------------------------------------- SAMPCONNECT
+  // ---------------------------------------------------------------- SampConnect
   /** The chat buttons work only after a passed test and once an administrator confirmed that new record channels are private. */
   chatReady(c: IntegrationConnection | null) {
     return !!c && c.enabled && c.status === "CONNECTED" && (c.options as { privateChats?: boolean }).privateChats === true;
@@ -458,13 +466,13 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Links one SampBidX user to the SAMPCONNECT account with the same email and returns that account's id. SAMPCONNECT never creates an account for this. */
+  /** Links one SampBidx user to the SampConnect account with the same email and returns that account's id. SampConnect never creates an account for this. */
   async sampconnectLinkUser(c: IntegrationConnection, user: { id: string; email: string }): Promise<string | null> {
     let externalId: string | null = null;
     try {
       const r = (await this.connectCall(c, "linkUser", { body: { externalUserId: user.id, email: user.email }, action: "link_user", entity: { type: "User", id: user.id }, log: false, expect: [404], retryable: false })) as { userId?: string } | null;
       externalId = str(r?.userId);
-      if (!externalId) throw new IntegrationError("SAMPCONNECT did not confirm the account link", false);
+      if (!externalId) throw new IntegrationError("SampConnect did not confirm the account link", false);
     } catch (e) {
       if (!(e instanceof IntegrationError && e.httpStatus === 404)) throw e;
     }
@@ -472,11 +480,11 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const before = await this.prisma.integrationUserLink.findUnique({ where: { tenantId_provider_userId: key } });
     const data = { status: externalId ? "LINKED" : "NO_ACCOUNT", externalId, checkedAt: new Date() };
     await this.prisma.integrationUserLink.upsert({ where: { tenantId_provider_userId: key }, create: { ...key, ...data }, update: data });
-    if (externalId && before?.externalId !== externalId) await this.writeLog(c, { direction: "OUTBOUND", action: "user_linked", status: "SUCCESS", entityType: "User", entityId: user.id, externalId, message: "Linked to the SAMPCONNECT account with the same email" });
+    if (externalId && before?.externalId !== externalId) await this.writeLog(c, { direction: "OUTBOUND", action: "user_linked", status: "SUCCESS", entityType: "User", entityId: user.id, externalId, message: "Linked to the SampConnect account with the same email" });
     return externalId;
   }
 
-  /** The record behind a chat, only if this person may open it in SampBidX, with the people who work on it. */
+  /** The record behind a chat, only if this person may open it in SampBidx, with the people who work on it. */
   private async chatRecord(u: AuthUser, type: ChatRecordType, id: string) {
     const tenantId = u.tenantId as string;
     if (type === "client") {
@@ -493,44 +501,44 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Opens the SAMPCONNECT chat of a bid, RFQ or client for the person who clicked. The returned address holds a code
+   * Opens the SampConnect chat of a bid, RFQ or client for the person who clicked. The returned address holds a code
    * that signs in that one person, works once and lasts a minute, so it is never logged or stored.
    */
   async sampconnectOpen(u: AuthUser, type: ChatRecordType, id: string): Promise<{ url: string }> {
     const tenantId = u.tenantId as string;
     const c = await this.conn(tenantId, "sampconnect");
     this.requireConnected(c);
-    if (!this.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SAMPCONNECT settings that new record channels are private");
+    if (!this.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SampConnect settings that new record channels are private");
     const rec = await this.chatRecord(u, type, id);
     if (!rec) throw new NotFoundException(type === "bid" ? "Bid not found" : type === "rfq" ? "Request not found" : "Client not found");
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { id: true, name: true, email: true } });
-    if (!(await this.sampconnectLinkUser(c, me))) throw new BadRequestException(`SAMPCONNECT has no active account for ${me.email}. Ask its administrator to invite you, then try again.`);
+    if (!(await this.sampconnectLinkUser(c, me))) throw new BadRequestException(`SampConnect has no active account for ${me.email}. Ask its administrator to invite you, then try again.`);
     const team = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE", id: { in: rec.team.filter((x) => x !== me.id) } }, select: { id: true, name: true, email: true }, take: 99 });
     const entity = { type: { bid: "Bid", rfq: "Rfq", client: "Company" }[type], id };
     const chat = (await this.connectCall(c, "openRecord", {
       body: {
         record: { type, id, title: `${rec.ref} ${rec.title}`.slice(0, 160), ...(process.env.WEB_ORIGIN ? { url: `${process.env.WEB_ORIGIN}/${rec.path}/${id}` } : {}) },
-        // People without a SAMPCONNECT account are left out by SAMPCONNECT
+        // People without a SampConnect account are left out by SampConnect
         members: [me, ...team].map((x) => ({ externalUserId: x.id, email: x.email, name: x.name.slice(0, 120) })),
-        topic: `SampBidX ${type === "rfq" ? "request" : type} ${rec.ref}`,
+        topic: `SampBidx ${type === "rfq" ? "request" : type} ${rec.ref}`,
       },
       action: "open_chat", entity, retryable: false,
     })) as { conversationId?: string | null } | null;
     const conversationId = str(chat?.conversationId);
-    if (!conversationId) throw new BadRequestException("SAMPCONNECT did not open a chat for this record");
+    if (!conversationId) throw new BadRequestException("SampConnect did not open a chat for this record");
     return this.sampconnectLaunch(c, me.id, conversationId, entity);
   }
 
-  /** A one-time address that opens one conversation with this person signed in. SAMPCONNECT refuses it for anyone who is not in the conversation. */
+  /** A one-time address that opens one conversation with this person signed in. SampConnect refuses it for anyone who is not in the conversation. */
   async sampconnectLaunch(c: IntegrationConnection, userId: string, conversationId: string, entity: { type: string; id: string }): Promise<{ url: string }> {
-    const ticket = (await this.connectCall(c, "launch", { body: { user: { externalUserId: userId }, conversationId, view: "tab", deviceName: "SampBidX" }, action: "launch", entity, log: false, retryable: false })) as { url?: string } | null;
+    const ticket = (await this.connectCall(c, "launch", { body: { user: { externalUserId: userId }, conversationId, view: "tab", deviceName: "SampBidx" }, action: "launch", entity, log: false, retryable: false })) as { url?: string } | null;
     const url = URL.canParse(ticket?.url ?? "") ? new URL(ticket!.url as string) : null;
-    if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && process.env.INTEGRATIONS_ALLOW_HTTP === "true"))) throw new BadRequestException("SAMPCONNECT did not return a valid https address. Its administrator must set its public web address.");
+    if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && process.env.INTEGRATIONS_ALLOW_HTTP === "true"))) throw new BadRequestException("SampConnect did not return a valid https address. Its administrator must set its public web address.");
     return { url: url.toString() };
   }
 
   /**
-   * Links every active user to the SAMPCONNECT account with the same email. SAMPCONNECT takes one person per call and
+   * Links every active user to the SampConnect account with the same email. SampConnect takes one person per call and
    * 600 calls a minute, so a large organisation is done in parts: those never checked first, then the oldest checks.
    */
   async sampconnectSyncUsers(tenantId: string) {
@@ -552,7 +560,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       if (rest > 0 && n < users.length - 1) await new Promise((r) => setTimeout(r, rest));
     }
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastSyncAt: new Date() } });
-    await this.writeLog(c, { direction: "OUTBOUND", action: "sync_users", status: "SUCCESS", message: `${sum.linked} linked, ${sum.noAccount} without a SAMPCONNECT account${sum.remaining ? `, ${sum.remaining} not checked yet` : ""}` });
+    await this.writeLog(c, { direction: "OUTBOUND", action: "sync_users", status: "SUCCESS", message: `${sum.linked} linked, ${sum.noAccount} without a SampConnect account${sum.remaining ? `, ${sum.remaining} not checked yet` : ""}` });
     return sum;
   }
 
@@ -566,11 +574,11 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     return users.map((u) => ({ id: u.id, name: u.name, email: u.email, workspace: u.workspace?.name ?? null, status: by.get(u.id)?.status ?? "NOT_CHECKED", checkedAt: by.get(u.id)?.checkedAt ?? null }));
   }
 
-  /** A new message in the chat of one of our records. Only the fact is logged: the text, sender and files stay in SAMPCONNECT. */
+  /** A new message in the chat of one of our records. Only the fact is logged: the text, sender and files stay in SampConnect. */
   async sampconnectEvent(c: IntegrationConnection, eventId: string, sender: string | null, d: Record<string, unknown>) {
     const log = (status: string, message: string, more: object = {}) => this.writeLog(c, { direction: "INBOUND", action: "webhook:message.created", status, externalId: eventId, message, ...more });
     const org = (c.options as { organisationId?: string }).organisationId;
-    if (org && sender !== org) return log("SKIPPED", "Sent by another SAMPCONNECT organisation than the one connected");
+    if (org && sender !== org) return log("SKIPPED", "Sent by another SampConnect organisation than the one connected");
     if (d.test === true) return log("SUCCESS", "Test message received and signature verified. Nothing stored.");
     const r = (d.record ?? {}) as { module?: unknown; recordType?: unknown; externalId?: unknown };
     const id = str(r.externalId), where = { id: id ?? "", tenantId: c.tenantId };
@@ -585,14 +593,14 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Re-runs a failed outbound call from the log, with its original Idempotency-Key: if the first try did arrive, nothing is created twice. */
-  async retry(tenantId: string, logId: string) {
+  async retry(tenantId: string, logId: string, byId: string | null = null) {
     const l = await this.prisma.integrationLog.findFirst({ where: { id: logId, tenantId, status: "FAILED", retryable: true, retriedAt: null } });
     if (!l) throw new BadRequestException("This entry cannot be retried");
     const c = await this.conn(tenantId, l.provider as ProviderKey);
     this.requireConnected(c);
     const p = (l.payload ?? {}) as { endpointKey?: string; body?: unknown; idempotencyKey?: string };
     await this.prisma.integrationLog.update({ where: { id: l.id }, data: { retriedAt: new Date() } });
-    if (l.provider === "samptrek" && l.action === "push_won_bid" && l.entityId) return this.samptrekPush(tenantId, l.entityId, {}, p.idempotencyKey);
+    if (l.provider === "samptrek" && l.action === "push_won_bid" && l.entityId) return this.samptrekPush(tenantId, l.entityId, {}, { byId: byId ?? undefined });
     if (l.provider === "sampforce" && l.action.startsWith("pull_")) return this.sampforcePull(tenantId, null);
     if (!p.endpointKey) throw new BadRequestException("This entry cannot be retried");
     await this.call(c, p.endpointKey, { body: p.body, idempotencyKey: p.idempotencyKey, action: l.action.replace(/(_retry)*$/, "_retry"), entity: l.entityType && l.entityId ? { type: l.entityType, id: l.entityId } : undefined });

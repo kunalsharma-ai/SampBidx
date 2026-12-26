@@ -27,6 +27,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 |---|---|---|
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
+| | Team Status | `/app/team-status`, a colleague's profile `/app/profile/:id` |
+| | My Profile | `/app/profile` |
 | | Notifications | `/app/notifications` |
 | | Messages | Email, Inbox replies, Chat directory, Help & support |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` |
@@ -60,7 +62,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Administration & Integrations | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
 | | Roles & permissions | Roles & templates `/app/access`, Module allocation, Restrictions & revocation, Access requests, Sign-in & activity, Permission history (`/app/access/...`) |
 | | TAT configuration | `/app/dashboards/tat` |
-| | SAMPTREK & integrations | `/app/integrations` |
+| | Integrations & Connected Applications | `/app/integrations`, with ten pages: Overview, Connected Applications `/apps`, SampForce, SampTrek, SampConnect, `/client-form`, `/vendor-form`, `/data`, `/api`, `/logs` |
 | | Master Data | Lists `/app/master-data`, Import `/app/import`, Import history `/app/import/history` |
 | | System configuration | Bidding rules, Currency, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
@@ -96,7 +98,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
 | Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
 | Escalations, Workflows | `/app/settings/escalations`, `/app/workflows` | Administration > System configuration |
-| Integrations | `/app/integrations` | Administration > SAMPTREK & integrations |
+| Integrations | `/app/integrations` | Administration > Integrations & Connected Applications |
 | Currency, Bidding rules, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/system/storage` | Administration > System configuration |
 | Branding | `/app/branding` | Templates & Design Studio > Organization Branding Studio |
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
