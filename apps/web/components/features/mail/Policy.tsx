@@ -5,7 +5,7 @@ import { Building2, Gauge, KeyRound, Lock, PauseCircle, Search, ShieldCheck, Sli
 import { Badge, Button, Field, Input, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx } from "@/lib/format";
+import { cx, toField, fromField } from "@/lib/format";
 import { DEFAULT_EMAIL_FEATURES, EMAIL_FEATURE_KEYS, type EmailFeatureFlags, type EmailMode } from "@sampbidx/core";
 import { TEAM_KIND } from "@/lib/people";
 import { QuotaBar, type Usage } from "./common";
@@ -118,7 +118,7 @@ export function PolicyPanel() {
           <Row label="Sending paused" checked={p.suspended} onChange={(v) => setP({ ...p, suspended: v })} />
           {p.suspended && (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label="Until" hint="Empty: until you switch it back on"><Input type="datetime-local" value={p.suspendedUntil ? new Date(new Date(p.suspendedUntil).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""} onChange={(e) => setP({ ...p, suspendedUntil: e.target.value ? new Date(e.target.value).toISOString() : null })} /></Field>
+              <Field label="Until" hint="Empty: until you switch it back on"><Input type="datetime-local" value={p.suspendedUntil ? toField(p.suspendedUntil) : ""} onChange={(e) => setP({ ...p, suspendedUntil: e.target.value ? fromField(e.target.value).toISOString() : null })} /></Field>
               <Field label="Reason shown to people"><Input value={p.suspendReason ?? ""} onChange={(e) => setP({ ...p, suspendReason: e.target.value })} placeholder="Mailbox migration" /></Field>
             </div>
           )}

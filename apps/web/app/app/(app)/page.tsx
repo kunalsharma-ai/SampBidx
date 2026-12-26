@@ -7,6 +7,7 @@ import { AreaTrend, Donut, IsoBars, Ring } from "@/components/charts";
 import { Recommendations, WidgetBoard, recommend } from "@/components/features/WidgetBoard";
 import { Dash, Deadlines, Feed, Kpi, Panel, firstMoney, monthLabel } from "@/components/features/DashboardBits";
 import { AdminDashboard, MemberDashboard } from "@/components/features/ops/Dashboards";
+import { SetupReminder } from "@/components/features/company/views";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import type { Seats } from "@/lib/people";
 import { fmtDate } from "@/lib/format";
@@ -53,6 +54,7 @@ function SuperHome() {
           </div>
         </div>
       </motion.section>
+      <SetupReminder />
       <WidgetBoard level="super" widgets={[
         { id: "kpis", title: "Key figures", span: "full", node: (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

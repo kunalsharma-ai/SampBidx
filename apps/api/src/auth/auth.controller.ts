@@ -1,6 +1,7 @@
+import { companyFormat } from "../company/limits";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
+import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy, type LanguageCode } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { DesignService } from "../design/design.service";
 import { PrismaService } from "../common/prisma.service";
@@ -126,15 +127,17 @@ export class AuthController {
     const features = u.isPlatform ? [] : await this.catalog.features();
     const pol = await this.policyFor(u);
     const sys = await this.prisma.systemState.findUnique({ where: { id: 1 } });
+    // Until somebody picks a language, the one of the company applies.
+    const companyLanguage = (user.tenant?.settings as { regional?: { language?: LanguageCode } } | undefined)?.regional?.language;
     return {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.mayManageAdmins, mayManageSuperAdmins: u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
-      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding } : null,
+      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding, regional: companyFormat(user.tenant.settings), startPage: (user.tenant.settings as { startPage?: Record<string, string> }).startPage?.[u.level] ?? null } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
-      preferences: this.applyPolicy(sanitizePreferences(user.preferences as object), pol),
+      preferences: this.applyPolicy(sanitizePreferences({ ...(companyLanguage ? { language: companyLanguage } : {}), ...(user.preferences as object) }), pol),
       appearancePolicy: pol,
       look: user.tenantId ? await this.design.look(user.tenantId, user) : null,
     };

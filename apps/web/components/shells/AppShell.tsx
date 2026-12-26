@@ -16,7 +16,7 @@ import { rememberOrganisation } from "@/lib/look";
 import { useRealtime } from "@/lib/realtime";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
-import { cx } from "@/lib/format";
+import { cx, setRegional } from "@/lib/format";
 import { CommandPalette, PageTransition, Ready, UserChip, useGuard } from "./common";
 import { MenuButton, SectionRibbon } from "./Sidebar";
 import { AppSidebar } from "./AppSidebar";
@@ -31,6 +31,7 @@ const WIDTH = "mx-auto w-full max-w-[1880px] px-4 md:px-8";
 /** The application for everyone in an organisation: Super Admins, Admins and Members. One menu, see menu.tsx. */
 export function AppShell({ children }: { children: ReactNode }) {
   const { me, ready } = useGuard(["super", "admin", "member"]);
+  setRegional(me?.tenant?.regional);
   const pathname = usePathname();
   const { sections, locate } = useMenu(me);
   const place = locate(pathname);
@@ -45,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const brandAccent = brand?.accent && !dress.themed && (!me?.preferences?.theme || me.preferences.theme === "signature") ? { ["--accent" as string]: brand.accent } : {};
   // A client's own logo may be dark, so it stands on a light plate in the dark menu.
   // eslint-disable-next-line @next/next/no-img-element
-  const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-white px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark={!dress.themed || !!dress.event || inkFor(String((dress.style as Record<string, string>)["--sidebar-solid"] ?? "#0a0e1c")) === "#ffffff"} className="-ms-1" />;
+  const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-[#fff] px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark={!dress.themed || !!dress.event || inkFor(String((dress.style as Record<string, string>)["--sidebar-solid"] ?? "#0a0e1c")) === "#ffffff"} className="-ms-1" />;
   const quick = sections.flatMap((s) => s.entries).filter((e) => e.quick && e.state === "active").slice(0, 4);
   const home = sections.flatMap((s) => s.entries).find((e) => e.state === "active")?.href ?? `${APP}/account`;
   // The lists of bids have a New bid button of their own.

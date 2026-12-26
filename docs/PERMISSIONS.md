@@ -34,7 +34,7 @@ Every address names the feature and the single action it needs (`apps/api/src/co
 | Inactive, archived | No |
 | A sign-up code nobody has used | No |
 
-There is one number for the whole organisation. When it is reached, adding, reactivating and restoring people is refused until someone is deactivated or the plan grows. A smaller plan never signs anyone out.
+There is one number for the whole organisation. When it is reached, adding, reactivating and restoring people is refused until someone is deactivated or the plan grows. A smaller plan never signs anyone out. The Console can also set a maximum for Super Admins and Admins inside that number; both are empty unless somebody sets them ([COMPANY-SETUP.md](COMPANY-SETUP.md)).
 
 ## Archive
 
@@ -83,3 +83,7 @@ The section (`bi`) and each of its pages are separate rights. Money, purchase co
 ## Templates & Design Studio
 
 Feature `design_studio`: Admins edit, Members view by default. Eight rights for Admins and Members (see, use, create personal templates, change assigned ones, send tests, fill in fields, personal theme, personal signature) are set by a Super Admin. Organisation themes, events, schedules, automatic e-mails and shared parts are for Super Admins only, and the API checks it.
+
+## Company Setup
+
+`company_setup`: View opens the pages, Edit changes the profile, Full changes regional settings and preferences and shows prices and invoices. Super Admins have Full, Admins View, Members nothing.

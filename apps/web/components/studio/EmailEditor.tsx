@@ -7,7 +7,7 @@ import { EMAIL_BLOCKS, EMAIL_CATEGORIES, MAIL_PLACEHOLDERS, PLACEHOLDER_GROUPS, 
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, fromField, zoneHint } from "@/lib/format";
 import { Canvas, type Dragged } from "./Canvas";
 import { BlockInspector, MessageInspector, type Part } from "./Inspector";
 import { BidPicker, DEVICES, DeviceSwitch, IconButton, MailFrame, STUDIO, StateBadge, fillSample, localInput, mailHtml, type Device, type MailWorld, type Vars } from "./shared";
@@ -166,7 +166,7 @@ function PublishModal({ t, errors, superAdmin, onClose, reload, onTest, onStamp 
         {t.problems.notes.map((n) => <p key={n} className="flex gap-2"><Info className="mt-0.5 size-4 shrink-0 text-(--accent)" />{n}</p>)}
         {t.testedAt ? <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-(--ok)" />Tested {timeAgo(t.testedAt)}</p> : <div className="rounded-xl border p-3"><p>Nobody has sent a test of this version yet.</p><div className="mt-2 flex flex-wrap items-center gap-4">{t.testSend && <Button size="sm" variant="soft" onClick={onTest}>Send a test first</Button>}<label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--accent)" checked={untested} onChange={(e) => setUntested(e.target.checked)} />Publish without a test</label></div></div>}
         {superAdmin && a && t.scope === "ORG" && (t.defaultFor.includes(a.key) ? <p className="muted">This is the default for {a.name}.</p> : <ToggleRow label={`Use it as the default for "${a.name}"`} checked={def} onChange={setDef} />)}
-        <Field label="Or publish at a set time" hint="In your own time zone"><span className="flex gap-2"><Input type="datetime-local" min={localInput(new Date(Date.now() + 60_000))} value={when} onChange={(e) => setWhen(e.target.value)} /><Button variant="soft" disabled={!when || !ready} loading={busy === "schedule"} icon={<CalendarClock className="size-4" />} onClick={() => act("schedule", { publishAt: new Date(when).toISOString() })}>Plan</Button></span></Field>
+        <Field label="Or publish at a set time" hint={zoneHint()}><span className="flex gap-2"><Input type="datetime-local" min={localInput(new Date(Date.now() + 60_000))} value={when} onChange={(e) => setWhen(e.target.value)} /><Button variant="soft" disabled={!when || !ready} loading={busy === "schedule"} icon={<CalendarClock className="size-4" />} onClick={() => act("schedule", { publishAt: fromField(when).toISOString() })}>Plan</Button></span></Field>
       </div>
     </Modal>
   );

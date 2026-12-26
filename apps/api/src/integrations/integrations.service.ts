@@ -1,3 +1,4 @@
+import { reasonOf } from "../company/limits";
 import { isClosed } from "../common/organisation";
 import { openRfq, textHash } from "../ops/flow";
 import { backgroundJobs } from "../common/jobs";
@@ -240,7 +241,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
             summary[r]++;
           } catch (e) {
             summary.failed++;
-            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: (e as Error).message, payload: item as Prisma.InputJsonValue, retryable: false });
+            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: reasonOf(e), payload: item as Prisma.InputJsonValue, retryable: false });
           }
         }
         const page = !Array.isArray(data) && data ? data : null;

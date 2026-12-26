@@ -57,7 +57,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Document & Business Templates | `/app/studio/documents`, Terms `/app/terms` |
 | | Template & Theme Scheduler | `/app/studio/schedule`, Automatic emails `/app/studio/automatic-emails` |
 | | Design History & Version Management | `/app/studio/history` |
-| Administration & Integrations | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
+| Administration & Integrations | Company Setup | Overview `/app/company`, Guided setup, Company profile, Plan and payments, Features and limits, Usage, People and hierarchy, Regional settings, Preferences, Notices, History (`/app/company/...`) |
+| | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
 | | Roles & permissions | Roles & templates `/app/access`, Module allocation, Restrictions & revocation, Access requests, Sign-in & activity, Permission history (`/app/access/...`) |
 | | TAT configuration | `/app/dashboards/tat` |
 | | SAMPTREK & integrations | `/app/integrations` |

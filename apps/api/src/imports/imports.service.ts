@@ -1,3 +1,4 @@
+import { limitRefusal } from "../company/limits";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { ImportRun, Prisma } from "@prisma/client";
 import { allowsAction, guessImportColumns, importFields, importHeaderRow, IMPORTS, isImportKind, masterKey, masterList, type ImportKind } from "@sampbidx/core";
@@ -151,7 +152,7 @@ export class ImportsService {
     } catch (e) {
       this.log.error(`${p.kind} ${run.id}: ${(e as Error).stack ?? e}`);
       // The database's own words do not help anybody who uploads a list.
-      const error = e instanceof HttpException ? e.message : "The import was interrupted by a technical problem. Nothing was saved. Please try again.";
+      const error = e instanceof HttpException ? e.message : limitRefusal(e)?.message ?? "The import was interrupted by a technical problem. Nothing was saved. Please try again.";
       await this.prisma.importRun.updateMany({ where: { id: run.id, status: "RUNNING" }, data: { status: "FAILED", error, failed: run.rows, finishedAt: new Date() } }).catch(() => undefined);
     }
   }

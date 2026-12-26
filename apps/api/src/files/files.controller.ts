@@ -43,6 +43,7 @@ export class FilesController {
     if (f.scope === "onboarding_hub") return false;
     if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
     // Papers of a client follow the rights for that client, also for the person who uploaded them.
+    if (f.scope === "company_file") return !u.isPlatform && u.tenantId === f.tenantId && can(u, "company_setup", "view");
     if (f.ownerId === u.id && f.scope !== "client_document") return true;
     // Files of old support tickets and of the old Team Chat stay available to the people who had them.
     if (f.scope === "support") {

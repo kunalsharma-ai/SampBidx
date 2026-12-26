@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -148,6 +148,19 @@ export const MENU: SectionDef[] = [
     one("menu.stHistory", History, "/studio/history", STUDIO),
   ] },
   { key: "menu.admin", icon: Settings2, tone: ["#bbe35a", "#65a30d"], entries: [
+    { key: "menu.company", icon: Building, pages: [
+      { path: "/company", label: "menu.coOverview", feature: "company_setup" },
+      { path: "/company/setup", label: "menu.coSetup", feature: "company_setup", does: "configure" },
+      { path: "/company/profile", label: "menu.coProfile", feature: "company_setup" },
+      { path: "/company/plan", label: "menu.coPlan", feature: "company_setup" },
+      { path: "/company/features", label: "menu.coFeatures", feature: "company_setup" },
+      { path: "/company/usage", label: "menu.coUsage", feature: "company_setup" },
+      { path: "/company/people", label: "menu.coPeople", feature: "company_setup" },
+      { path: "/company/regional", label: "menu.coRegional", feature: "company_setup" },
+      { path: "/company/preferences", label: "menu.coPreferences", feature: "company_setup" },
+      { path: "/company/notices", label: "menu.coNotices", feature: "company_setup" },
+      { path: "/company/history", label: "menu.coHistory", feature: "company_setup", does: "configure" },
+    ] },
     { key: "menu.users", icon: Users, pages: [
       { path: "/people/overview", label: "menu.usOverview", feature: "users" },
       { path: "/people", label: "menu.usAll", feature: "users" },

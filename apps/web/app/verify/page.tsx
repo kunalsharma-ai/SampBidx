@@ -5,7 +5,7 @@ import { Smartphone } from "lucide-react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button, Field, Input } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
-import { homeFor } from "@/lib/routing";
+import { startFor } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
 function Verify() {
@@ -20,7 +20,7 @@ function Verify() {
     try {
       await post("/auth/mfa/verify", { code });
       const me = await api<Me>("/auth/me");
-      router.push(homeFor(me.level));
+      router.push(startFor(me));
     } catch (e) {
       setErr((e as ApiError).message);
       setBusy(false);

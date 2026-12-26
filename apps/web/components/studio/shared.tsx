@@ -7,7 +7,7 @@ import { Badge, Button, Field, Input, errorText, useToast } from "@/components/u
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
-import { cx } from "@/lib/format";
+import { cx, toField } from "@/lib/format";
 
 export const STUDIO = `${APP}/studio`;
 export type Vars = Record<string, string | number | null | undefined>;
@@ -102,4 +102,4 @@ const docs = new Map<string, EmailDoc>();
 /** The ready e-mail of an activity in a design; made once. */
 export const readyDoc = (activity: string, design: string) => { const k = `${activity}:${design}`; let d = docs.get(k); if (!d) { d = buildEmailDoc(emailActivity(activity) ?? EMAIL_ACTIVITIES[0], design); docs.set(k, d); } return d; };
 export const Back = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="text-sm font-semibold muted hover:text-(--text)">{children}</Link>;
-export const localInput = (d: string | Date | null | undefined) => { if (!d) return ""; const x = new Date(d); return new Date(+x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+export const localInput = (d: string | Date | null | undefined) => toField(d);

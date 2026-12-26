@@ -2,7 +2,8 @@
 import { PhoneInput } from "@/components/features/PhoneInput";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ClientCompany } from "@/components/console/ClientCompany";
 import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarPlus, KeyRound, Play, Power, Trash2 } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { InvitationBadge, InvitationPanel, MailOutcome, type InvitationState } from "@/components/features/Invitation";
@@ -24,12 +25,12 @@ type Client = {
   loginsLast30d: number; activity: { id: string; action: string; actorEmail: string | null; at: string; details: Record<string, unknown> }[];
 };
 type Plan = { id: string; name: string; status: string; price: string; currency: string; billingCycle: string; features: string[]; limits: Limits; forTenantId: string | null };
-type TabKey = "subscription" | "capacity" | "features" | "owner" | "activity";
+type TabKey = "company" | "subscription" | "capacity" | "features" | "owner" | "activity";
 
 export default function ClientDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: c, mutate } = useApi<Client>(`/console/clients/${id}`);
-  const [tab, setTab] = useState<TabKey>("subscription");
+  const [tab, setTab] = useState<TabKey>(useSearchParams().get("tab") === "company" ? "company" : "subscription");
   const [statusTo, setStatusTo] = useState<string | null>(null);
   const [ask, setAsk] = useState<"archive" | "delete" | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -59,10 +60,11 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
         <div className="card p-4"><div className="text-xs muted">Plan</div><div className="text-lg font-bold">{c.plan?.name ?? "None"}</div><div className="text-xs muted">{c.allocation.length} features allocated</div></div>
         <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-amber-300" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
       </div>
-      <div className="mb-5"><Tabs<TabKey> value={tab} onChange={setTab} tabs={[{ key: "subscription", label: "Subscription" }, { key: "capacity", label: "Capacity" }, { key: "features", label: "Feature allocation" }, { key: "owner", label: "Primary Super Admin" }, { key: "activity", label: "Activity" }]} /></div>
+      <div className="mb-5"><Tabs<TabKey> value={tab} onChange={setTab} tabs={[{ key: "subscription", label: "Subscription" }, { key: "capacity", label: "Capacity" }, { key: "features", label: "Feature allocation" }, { key: "company", label: "Company, billing and usage" }, { key: "owner", label: "Primary Super Admin" }, { key: "activity", label: "Activity" }]} /></div>
       {tab === "subscription" && <Subscription c={c} onSaved={mutate} />}
       {tab === "capacity" && <Capacity c={c} onSaved={mutate} />}
       {tab === "features" && <Allocation c={c} onSaved={mutate} />}
+      {tab === "company" && <ClientCompany id={id} onSaved={mutate} />}
       {tab === "owner" && <Owner c={c} onSaved={mutate} />}
       {tab === "activity" && (
         <div className="card divide-y divide-white/5">
@@ -147,7 +149,7 @@ function Capacity({ c, onSaved }: { c: Client; onSaved: () => void }) {
       <p className="mb-5 text-sm muted">Leave a field blank to use the plan limit. This is one number for the whole organisation; the client decides how many are Super Admins, Admins and Members. Lowering it never removes anyone: the client just cannot add people until it is under the limit.</p>
       <div className="grid gap-5 sm:grid-cols-2">
         {keys.map(({ k, label }) => (
-          <Field key={k} label={label} hint={`Plan: ${c.plan?.limits?.[k] ?? "—"} · In effect: ${c.limits[k]}${k === "storageGb" ? " (usage not metered yet)" : ""}`}>
+          <Field key={k} label={label} hint={`Plan: ${c.plan?.limits?.[k] ?? "—"} · In effect: ${c.limits[k]}`}>
             <Input type="number" min={0} value={o[k]} placeholder={String(c.plan?.limits?.[k] ?? "")} onChange={(e) => setO({ ...o, [k]: e.target.value })} />
           </Field>
         ))}

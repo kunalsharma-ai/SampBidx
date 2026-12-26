@@ -49,6 +49,7 @@ const TABLE: Record<string, Need> = {
   rate_cards: need({ export: "view", create: "edit", edit: "edit", delete: "edit", import: "edit", approve: "full" }),
   terms: need({ create: "edit", edit: "edit", delete: "edit", approve: "full", import: "full" }),
   contracts: need({ create: "edit", edit: "edit", delete: "full", approve: "edit" }),
+  company_setup: need({ edit: "edit", configure: "full" }),
   users: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),
   reports: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit" }),
   mailer: need({ manage: "edit", configure: "full" }),

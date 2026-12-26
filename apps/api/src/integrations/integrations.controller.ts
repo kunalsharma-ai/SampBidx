@@ -1,3 +1,4 @@
+import { reasonOf } from "../company/limits";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Request } from "express";
@@ -19,7 +20,7 @@ const BY_PLATFORM = "The Console prepares this connection, so there is nothing t
 const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
 
 /** Keeps an answer such as "not found" as it is; a problem with the other application becomes a readable 400. */
-const asHttp = (e: unknown): never => { throw e instanceof HttpException ? e : new BadRequestException((e as Error).message); };
+const asHttp = (e: unknown): never => { throw e instanceof HttpException ? e : new BadRequestException(reasonOf(e)); };
 
 function webhookUrl(provider: string, slug: string) {
   return `${process.env.PUBLIC_API_URL ?? `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api`}/hooks/${provider}/${slug}`;
@@ -394,10 +395,10 @@ export class WebhooksController {
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "SUCCESS", externalId: eventId, message: String(result) });
       return { ok: true };
     } catch (e) {
-      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "FAILED", externalId: eventId, message: (e as Error).message, ...(p.key === "sampconnect" ? {} : { payload: body as object }) }); // a chat message is never stored
+      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "FAILED", externalId: eventId, message: reasonOf(e), ...(p.key === "sampconnect" ? {} : { payload: body as object }) }); // a chat message is never stored
       // Allow the sender to retry with the same event id
       await this.prisma.webhookEvent.deleteMany({ where: { tenantId: tenant.id, provider: p.key, eventId } });
-      throw new BadRequestException((e as Error).message);
+      throw new BadRequestException(reasonOf(e));
     }
   }
 }

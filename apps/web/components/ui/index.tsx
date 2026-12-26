@@ -2,7 +2,7 @@
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, forwardRef, isValidElement, useEffect, useState, createContext, useContext, useCallback } from "react";
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Download, Info, Loader2, Plus, RotateCcw, Send, Trash2, X, type LucideIcon } from "lucide-react";
-import { cx } from "@/lib/format";
+import { cx, numLocale } from "@/lib/format";
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { helpForPath } from "@sampbidx/core";
@@ -103,7 +103,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 export function AnimatedNumber({ value, decimals = 0, prefix = "", suffix = "", className }: { value: number; decimals?: number; prefix?: string; suffix?: string; className?: string }) {
   const mv = useMotionValue(0);
   const spring = useSpring(mv, { stiffness: 90, damping: 22 });
-  const text = useTransform(spring, (v) => `${prefix}${v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${suffix}`);
+  const text = useTransform(spring, (v) => `${prefix}${v.toLocaleString(numLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${suffix}`);
   useEffect(() => { mv.set(value); }, [value, mv]);
   return <motion.span className={cx("tabular-nums", className)}>{text}</motion.span>;
 }

@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Check, Eye, EyeOff, Lock, X } from "lucide-react";
 import { passwordProblems } from "@sampbidx/core";
 import { api, put } from "@/lib/api";
-import { homeFor, takeTarget } from "@/lib/routing";
+import { startFor, takeTarget } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import type { Me } from "@/lib/types";
 import { readAuthAppearance } from "./AuthShell";
@@ -105,5 +105,5 @@ export async function finishSignIn(stage: string, isConsole: boolean, push: (hre
   if (a && me.appearancePolicy?.canCustomise && me.preferences.theme === "signature" && me.preferences.colorMode === "system" && (a.theme !== "signature" || a.colorMode !== "system")) {
     await put("/auth/preferences", { ...me.preferences, theme: a.theme, colorMode: a.colorMode }).catch(() => undefined);
   }
-  push((me.level !== "console" && takeTarget()) || homeFor(me.level));
+  push((me.level !== "console" && takeTarget()) || startFor(me));
 }

@@ -6,7 +6,7 @@ import { fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampb
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, fromField, zoneHint } from "@/lib/format";
 import { DesignGallery } from "./quote/DesignGallery";
 import { LogoUpload } from "./quote/LogoUpload";
 import { ReadyTexts } from "./quote/ReadyTexts";
@@ -144,7 +144,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const send = async () => {
     setBusy(true); setFailed("");
     try {
-      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc, bcc, subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? new Date(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
+      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc, bcc, subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? fromField(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
       toast({ tone: "ok", text: r.scheduled ? `Scheduled for ${fmtDateTime(r.sendAt)}` : "Accepted by your mail server for delivery" });
       onSent(); onClose();
     } catch (e) { setFailed(errorText(e)); if (guided) window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -170,7 +170,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
           <div className="rounded-xl border p-3"><ToggleRow checked={prices} onChange={(v) => { setPrices(v); setBlocks(withPriceTable(blocks, v)); }} label="Show the price table in the e-mail" /></div>
           <div className="space-y-2 rounded-xl border p-3"><ToggleRow checked={attachPdf} onChange={setAttachPdf} label="Attach quotation PDF" />{attachPdf && <><DesignGallery small value={pdfTheme} onChange={setDesign} /><div className="flex items-center gap-2 text-xs"><Paperclip className="size-3.5 shrink-0" />{ready ? `${ready.ref} v${ready.version}` : "A new PDF in this design is made when you send."}</div></>}</div>
           <Field label="When"><Select value={when} onChange={(e) => setWhen(e.target.value as typeof when)}><option value="now">Send now</option>{canSchedule && <option value="at">At a chosen time</option>}{canSchedule && <option value="auto">Automatically, next working slot</option>}</Select></Field>
-          {when === "at" && <Field label="Send at (your local time)"><Input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} /></Field>}
+          {when === "at" && <Field label="Send at" hint={zoneHint()}><Input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} /></Field>}
           {when !== "now" && <Field label="Repeat"><Select value={rec} onChange={(e) => setRec(e.target.value)}><option value="">Do not repeat</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></Select></Field>}
           </div></details>
           <p className="flex items-start gap-1.5 text-xs muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />The tables in the e-mail and the PDF come from the same approved figures. If the quotation changes before a scheduled send, it is blocked.</p>

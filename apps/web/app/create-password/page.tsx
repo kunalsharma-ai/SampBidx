@@ -7,7 +7,7 @@ import { passwordProblems } from "@sampbidx/core";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button, Field, Input } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
-import { homeFor } from "@/lib/routing";
+import { startFor } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
 const RULES = ["Use at least 12 characters", "Add an uppercase letter", "Add a lowercase letter", "Add a number", "Add a symbol"];
@@ -32,7 +32,7 @@ function CreatePassword() {
       const r = await post<{ stage: string }>("/auth/change-password", { currentPassword: current, newPassword: next });
       if (r.stage === "MFA") return router.push(`/verify${isConsole ? "?console=1" : ""}`);
       const me = await api<Me>("/auth/me");
-      router.push(homeFor(me.level));
+      router.push(startFor(me));
     } catch (e) {
       const ae = e as ApiError;
       setErr(ae.fields?.length ? ae.fields.map((f) => f.message).join(". ") : ae.message);

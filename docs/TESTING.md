@@ -121,3 +121,10 @@ Not tested, because it needs systems outside this repository:
 - PR 24 to 30 in one branch: all 661 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
 - In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
+
+## Company Setup (26 December 2026)
+
+- `company-setup.e2e.test.ts` (24) and `companySetup.test.ts`: rights of the four roles, separation of companies, every limit kept by the database, own limits of one company, warnings, invoices and receipts, requests and answers, time zone in pages and files, setup steps, history.
+- All 685 API tests and 300 core tests passed on top of PR 24 to 30. The migration was rolled back and applied again.
+- In Chromium with invented data: the eight steps from start to finish with logo, banner, office and time zone, the first page after signing in, a new invoice, payment, limits, answering a request, editing a plan and the warning levels in the Console. Desktop, tablet (820) and phone (390), light and dark, Arabic from right to left.
+- Not tested: Safari, Firefox, a real phone, Docker on a server.

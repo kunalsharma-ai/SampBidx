@@ -7,7 +7,7 @@ import { Badge, Button, Field, Input, Modal, Select, Textarea, errorText, usePop
 import { AnimatedNumber } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { del, post } from "@/lib/api";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, toField, fromField } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles } from "@/lib/upload";
 import { COUNTRIES, countryByCode, PRIORITY_LABELS } from "@sampbidx/core";
 import { masterLook } from "../MasterLook";
@@ -32,14 +32,14 @@ const COUNTRY_LOOK: PickLook = { icon: <COUNTRY_MARK.Icon className="size-4" />,
 export const PRIORITY_OPTIONS: Option[] = ["URGENT", "HIGH", "NORMAL", "LOW"].map((p) => ({ value: p, label: PRIORITY_LABELS[p] }));
 export const countryNames = (codes: string[]) => codes.map((c) => countryByCode(c)?.name ?? c).join(", ");
 export const opts = (v: string[]): Option[] => v.map((x) => ({ value: x, label: x }));
-export const toLocal = (d?: string | null) => { if (!d) return ""; const x = new Date(d); return new Date(+x - x.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+export const toLocal = (d?: string | null) => toField(d);
 /** The moment now, the first and the last minute of today, as date fields write them. */
 export const nowLocal = () => toLocal(new Date().toISOString());
 export const dayStart = () => `${nowLocal().slice(0, 10)}T00:00`;
 export const dayEnd = () => `${nowLocal().slice(0, 10)}T23:59`;
 /** A day before today. Bids are never dated back. */
 export const isPastDay = (v: string) => !!v && v < dayStart();
-export const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
+export const fromLocal = (v: string) => (v ? fromField(v).toISOString() : null);
 export const hours = (h: number | null | undefined) => (h === null || h === undefined ? "No data yet" : h < 48 ? `${h} h` : `${(h / 24).toFixed(1)} days`);
 export const pct = (v: number | null | undefined) => (v === null || v === undefined ? "No decisions yet" : `${v}%`);
 

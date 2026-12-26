@@ -161,12 +161,16 @@ model Plan {
   trialDays       Int      @default(0)
   discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   features        String[]
-  /// users (total active users, whatever their role), storageGb
+  /// users (total active users, whatever their role), storageGb and the optional limits of core/companySetup.ts
   limits          Json     @default("{}")
   /// ACTIVE, INACTIVE or ARCHIVED
   status          String   @default("ACTIVE")
   /// Custom plan made for one client
   forTenantId     String?
+  /// Free text of the Console, for example "Enterprise"
+  category        String   @default("")
+  /// Clients see this plan as a possible upgrade in Company Setup
+  listed          Boolean  @default(false)
   version         Int      @default(1)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -3364,4 +3368,108 @@ model SampConnectLog {
 
   @@index([tenantId, createdAt])
   @@index([createdAt])
+}
+
+/// The parts of a company profile that Tenant does not hold (name, contact, country, tax id and logo stay there)
+model CompanyProfile {
+  tenantId    String   @id
+  /// coverUrl, altPhone, registrationNo, industry, description, established, companySize, employees, contactTitle, representative
+  data        Json     @default("{}")
+  /// Progress of the setup, see SetupState in core/companySetup.ts
+  setup       Json     @default("{}")
+  /// Set by the Console: price, currency, note the client sees, purchasedAt
+  commercial  Json     @default("{}")
+  /// What the Super Admins were last told about plan, features and limits
+  announced   Json?
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
+model CompanyOffice {
+  id         String    @id @default(uuid())
+  tenantId   String
+  /// REGISTERED, OPERATIONAL or BRANCH
+  kind       String
+  name       String
+  address    String    @default("")
+  country    String?
+  state      String?
+  city       String?
+  postal     String?
+  phone      String?
+  timeZone   String?
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([tenantId])
+}
+
+/// Papers of the organisation itself, for example its tax registration
+model CompanyFile {
+  id           String    @id @default(uuid())
+  tenantId     String
+  attachmentId String    @unique
+  kind         String
+  title        String
+  note         String?
+  expiresAt    DateTime?
+  uploadedById String
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId])
+}
+
+/// What an organisation owes and paid for SampBidx itself, written by the Console
+model SubscriptionPayment {
+  id          String    @id @default(uuid())
+  tenantId    String
+  number      String    @unique
+  /// The plan and period as they were called then
+  planName    String
+  description String    @default("")
+  periodFrom  DateTime?
+  periodTo    DateTime?
+  amount      Decimal   @db.Decimal(14, 2)
+  taxLabel    String    @default("")
+  taxAmount   Decimal   @default(0) @db.Decimal(14, 2)
+  total       Decimal   @db.Decimal(14, 2)
+  currency    String
+  /// DUE, PAID, VOID or REFUNDED
+  status      String    @default("DUE")
+  issuedAt    DateTime  @default(now())
+  dueAt       DateTime?
+  paidAt      DateTime?
+  method      String?
+  reference   String?
+  /// Name and address of the client as they stand on the invoice
+  billTo      Json      @default("{}")
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, issuedAt])
+}
+
+/// Counted per calendar month of the organisation. Written by database triggers and never lowered.
+model UsageCounter {
+  tenantId String
+  key      String
+  month    String
+  used     Int    @default(0)
+
+  @@id([tenantId, key, month])
+}
+
+/// Which usage warnings were sent, so that each level is told once
+model UsageNotice {
+  tenantId  String
+  key       String
+  /// The month, or "now" for limits that are not monthly
+  period    String
+  level     String
+  createdAt DateTime @default(now())
+
+  @@id([tenantId, key, period])
 }

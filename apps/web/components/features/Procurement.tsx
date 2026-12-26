@@ -9,7 +9,7 @@ import { DEFAULT_WEIGHTS, PO_TRANSITIONS, countryByCode, type CountryComparison,
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo, fromField, toField } from "@/lib/format";
 import { fileUrl, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ArchivedBanner, RecordActions } from "./records";
 
@@ -121,7 +121,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
   const { data: bids } = useApi<{ id: string; ref: string; title: string; status: string }[]>(fixedBid ? null : "/bids");
   const [bidId, setBidId] = useState(fixedBid ?? "");
   const [draft, setDraft] = useState<{ title: string; brief: string; removed: { kind: string; value: string }[]; requirements: Req[]; original: string } | null>(null);
-  const [deadline, setDeadline] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
+  const [deadline, setDeadline] = useState(() => toField(new Date(Date.now() + 3 * 86400000)));
   const [rank, setRank] = useState(false);
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -132,7 +132,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
     if (!draft) return;
     setBusy(true);
     try {
-      const r = await post<{ id: string; removed: unknown[] }>("/procurement/rfqs", { bidId, title: draft.title, brief: draft.brief, requirements: draft.requirements.map((r) => ({ ...r, loi: r.loi ?? null, ir: r.ir ?? null })), deadline: new Date(deadline).toISOString(), rankFeedback: rank, attachmentIds: files.map((f) => f.id) });
+      const r = await post<{ id: string; removed: unknown[] }>("/procurement/rfqs", { bidId, title: draft.title, brief: draft.brief, requirements: draft.requirements.map((r) => ({ ...r, loi: r.loi ?? null, ir: r.ir ?? null })), deadline: fromField(deadline).toISOString(), rankFeedback: rank, attachmentIds: files.map((f) => f.id) });
       toast({ tone: "ok", text: r.removed.length ? `Saved. ${r.removed.length} more client details were removed.` : "Vendor request saved as a draft" });
       router.push(`${base}/procurement/${r.id}`);
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
@@ -278,7 +278,7 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
   const submit = async () => {
     setBusy(true);
     try {
-      await onSubmit({ totalCost: more.totalCost || null, additionalCharges: more.additionalCharges || null, taxes: more.taxes || null, sampleAvailable: more.sampleAvailable ? Math.round(Number(more.sampleAvailable)) : null, feasibilityNote: more.feasibilityNote || null, ...(!inline && more.receivedAt ? { receivedAt: new Date(more.receivedAt).toISOString() } : {}), currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
+      await onSubmit({ totalCost: more.totalCost || null, additionalCharges: more.additionalCharges || null, taxes: more.taxes || null, sampleAvailable: more.sampleAvailable ? Math.round(Number(more.sampleAvailable)) : null, feasibilityNote: more.feasibilityNote || null, ...(!inline && more.receivedAt ? { receivedAt: fromField(more.receivedAt).toISOString() } : {}), currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
       toast({ tone: "ok", text: "Quotation saved" });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);

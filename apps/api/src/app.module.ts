@@ -28,7 +28,7 @@ import { BackupService, BackupController } from "./backup/backup";
 import { InsightsController } from "./insights/insights";
 import { InboxService, InboxController } from "./inbox/inbox";
 import { Module } from "@nestjs/common";
-import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { PrismaService } from "./common/prisma.service";
 import { AuditService } from "./common/audit.service";
 import { CatalogService } from "./common/catalog.service";
@@ -120,6 +120,10 @@ import { MailDataService } from "./design/mail-data";
 import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
 import { AccessService } from "./access/access.service";
 import { AccessViews } from "./access/access.views";
+import { CompanyController } from "./company/company.controller";
+import { CompanyService } from "./company/company.service";
+import { ConsoleCompanyController } from "./company/console-company.controller";
+import { UsageInterceptor } from "./company/usage.interceptor";
 
 @Module({
   controllers: [
@@ -133,7 +137,7 @@ import { AccessViews } from "./access/access.views";
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
-    RecordsController,
+    RecordsController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
@@ -142,11 +146,12 @@ import { AccessViews } from "./access/access.views";
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    RecordKinds, RecordsService,
+    RecordKinds, RecordsService, CompanyService, CompanyController,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
     DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
+    { provide: APP_INTERCEPTOR, useClass: UsageInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

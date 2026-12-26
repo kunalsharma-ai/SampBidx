@@ -1,3 +1,4 @@
+import { momentText } from "../company/clock";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
@@ -148,7 +149,7 @@ export class OpsController {
     const where = await this.q.rfqs(u, f, f.metric);
     const rows = await this.prisma.rfq.findMany({ where: ids ? { AND: [where, { id: { in: ids.split(",").slice(0, 5000) } }] } : where, include: this.include, orderBy: { receivedAt: "desc" }, take: 10_000 });
     const items = await this.present(u, rows);
-    const d = (x: Date | null) => x?.toISOString().slice(0, 16).replace("T", " ") ?? "";
+    const d = (x: Date | null) => (x ? momentText(x) : "");
     await this.audit.log(u, "rfq.exported", { entityType: "rfq", details: { rows: items.length, format, filters: rest } });
     return sendTable(res, format, `Bids ${new Date().toISOString().slice(0, 10)}`, ["Bid", "Title", "Client", "Contact", "Contact e-mail", "Countries", "Industry", "Project category", "Priority", "Stage", "Assigned to", "Received", "Submission deadline", "Internal deadline", "Budget", "Currency", "Bid", ...(can(u, "view_selling") ? ["Quoted value"] : [])],
       items.map((r) => [r.ref, r.title, r.client, r.contactName, r.contactEmail, r.countries.join(", "), r.industry, r.projectCategory, PRIORITY_LABELS[r.priority], r.stageLabel, r.assignee, d(r.receivedAt), d(r.dueAt), d(r.internalDeadline), r.budget ? Number(r.budget) : "", r.currency, r.bid?.ref, ...(can(u, "view_selling") ? [r.bid?.value ? Number(r.bid.value) : ""] : [])]));
