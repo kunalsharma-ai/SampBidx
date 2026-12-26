@@ -1,4 +1,6 @@
 "use client";
+import { AppName } from "@/components/brand/AppBrand";
+import { APP_BRANDS, sampApp } from "@/lib/apps";
 import { useEffect, useState } from "react";
 import { Ban, CheckCircle2, Megaphone, Palette, PlugZap, ScrollText, ShieldCheck } from "lucide-react";
 import { LANGUAGES, PALETTES, type AppearancePolicy } from "@sampbidx/core";
@@ -45,7 +47,7 @@ function Matrix() {
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {feats.map((f) => (
           <div key={f.key} className={cx("card flex items-start gap-3 p-4", !f.enabled && "opacity-70")}>
-            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]"><FeatureIcon name={f.icon ?? "box"} className="size-4" /></div>
+            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent)]"><FeatureIcon name={f.icon ?? "box"} feature={f.key} className="size-4" /></div>
             <div className="min-w-0 flex-1"><div className="font-medium">{f.name}</div><div className="line-clamp-2 text-xs text-[var(--muted)]">{f.description}</div></div>
             <Toggle checked={f.enabled} disabled={busy === f.key} onChange={(v) => run(f.key, () => put(`/console/permissions/global/${f.key}`, { enabled: v }), `${f.name} ${v ? "enabled" : "disabled"} for all clients`)} />
           </div>
@@ -97,7 +99,7 @@ function Health() {
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-xs text-[var(--muted)]"><tr><th className="p-3 text-start font-medium">Client</th><th className="p-3 text-start font-medium">SAMPFORCE</th><th className="p-3 text-start font-medium">SAMPTREK</th><th className="p-3 text-start font-medium">SAMPCONNECT</th><th className="p-3 text-start font-medium">SMTP</th></tr></thead>
+          <thead className="text-xs text-[var(--muted)]"><tr><th className="p-3 text-start font-medium">Client</th><th className="p-3 text-start text-sm font-semibold text-(--text)"><AppName name="SampForce" size={26} /></th><th className="p-3 text-start text-sm font-semibold text-(--text)"><AppName name="SampTrek" size={26} /></th><th className="p-3 text-start text-sm font-semibold text-(--text)"><AppName name="SampConnect" size={26} /></th><th className="p-3 text-start font-medium">SMTP</th></tr></thead>
           <tbody>{data.map((t) => (
             <tr key={t.id} className="border-t border-[var(--line)] align-top">
               <td className="p-3 font-medium">{t.name}</td>
@@ -119,14 +121,14 @@ function Logs() {
   return (
     <div className="card overflow-hidden">
       <div className="flex flex-wrap gap-2 border-b border-[var(--line)] p-3">
-        <Select className="w-44" value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })}><option value="">All integrations</option><option value="sampforce">SAMPFORCE</option><option value="samptrek">SAMPTREK</option><option value="sampconnect">SAMPCONNECT</option><option value="onboarding">Onboarding intake</option></Select>
+        <Select className="w-44" value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })}><option value="">All integrations</option><option value="sampforce">SampForce</option><option value="samptrek">SampTrek</option><option value="sampconnect">SampConnect</option><option value="onboarding">Onboarding intake</option></Select>
         <Select className="w-40" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">All results</option>{["SUCCESS", "FAILED", "CONFLICT", "DUPLICATE", "SKIPPED"].map((s) => <option key={s} value={s}>{s.toLowerCase()}</option>)}</Select>
       </div>
       {!data && <Skeleton className="h-40" />}
       {data?.length === 0 && <Empty icon={<ScrollText className="size-6" />} title="No integration activity yet" />}
       <div className="scroll-thin overflow-x-auto"><table className="w-full text-sm"><tbody>{data?.map((l) => (
         <tr key={l.id} className="border-b border-[var(--line)] last:border-0">
-          <td className="p-3 whitespace-nowrap text-xs text-[var(--muted)]">{fmtDateTime(l.createdAt)}</td><td className="p-3">{l.tenant}</td><td className="p-3 uppercase text-xs">{l.provider}</td><td className="p-3">{l.action}</td>
+          <td className="p-3 whitespace-nowrap text-xs text-[var(--muted)]">{fmtDateTime(l.createdAt)}</td><td className="p-3">{l.tenant}</td><td className="p-3 text-xs">{sampApp(l.provider) ? <AppName name={APP_BRANDS[sampApp(l.provider)!].name} still /> : <span className="uppercase">{l.provider}</span>}</td><td className="p-3">{l.action}</td>
           <td className="p-3"><Badge tone={l.status === "SUCCESS" ? "ok" : l.status === "FAILED" ? "bad" : "neutral"}>{l.status.toLowerCase()}</Badge></td><td className="p-3 text-xs">{l.message}</td>
         </tr>
       ))}</tbody></table></div>

@@ -244,7 +244,7 @@ export class PlansService implements OnModuleInit {
 
   /** Reminder before or at the due time, and one report to the people above when a follow-up stays late. */
   private async remind(now: Date) {
-    const skip = await closedTenantIds(this.prisma); const cache = new Map<string, PolicyNow>();
+    const skip = await closedTenantIds(this.prisma, "follow_ups"); const cache = new Map<string, PolicyNow>();
     const get = async (t: string) => { let p = cache.get(t); if (!p) cache.set(t, (p = await this.policy(t, now))); return p; };
     const soon = await this.prisma.followUpTask.findMany({ where: { tenantId: { notIn: skip }, sequenceId: { not: null }, status: { in: ["PENDING", "RESCHEDULED"] }, remindedAt: null, dueAt: { lte: new Date(+now + 72 * 3600_000) }, sequence: { status: "ACTIVE" } }, include: { sequence: true }, take: 500, orderBy: { dueAt: "asc" } });
     for (const t of soon) {

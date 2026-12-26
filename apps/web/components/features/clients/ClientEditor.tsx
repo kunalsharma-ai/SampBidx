@@ -1,4 +1,5 @@
 "use client";
+import { ExtraInputs, useExtraFields } from "../ExtraFields";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +39,7 @@ export function ClientEditor() {
 
 function Editor({ company: c0, contact }: { company?: Full; contact: string | null }) {
   const { data: me } = useMe(); const mayPeople = canDo(me, "client_contacts", "create") || canDo(me, "client_contacts", "edit"), mayKind = canDo(me, "client_contacts", "manage");
+  const extra = useExtraFields("client", c0?.id);
   const router = useRouter(); const toast = useToast(); const calm = useReducedMotion(); const top = useRef<HTMLDivElement>(null);
   const start = (): Values => ({ ...(Object.fromEntries(TEXT.map((k) => [k, c0?.[k] ?? ""])) as Record<(typeof TEXT)[number], string>), type: c0?.type ?? "CLIENT", currency: c0?.currency ?? "" });
   const [f, setF] = useState<Values>(start); const [people, setPeople] = useState<Person[]>(() => { const had = activePeople(c0).map((x) => ({ ...x, uid: x.id ?? uid() })); return !c0 || !had.length || contact === "new" ? [...had, blank(!had.length)] : had; });
@@ -70,13 +72,14 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
   async function save() {
     setTouched(true);
     if (name.trim().length < 2) { go(0); toast({ tone: "bad", text: "Enter the company name" }); return; }
+    if (extra.missing) { go(2); toast({ tone: "bad", text: extra.missing }); return; }
     if (nameless) { go(3); toast({ tone: "bad", text: "Enter a name for every contact, or remove the empty one." }); return; }
     if (!c0 && dups.length && !sure) { go(0); toast({ tone: "info", text: "This client may already be in your list" }); return; }
     setBusy(true);
     try {
       const contacts = real.map(({ uid: _u, ...p }) => ({ ...p, email: p.email || null, phone: p.phone || null, designation: p.designation || null, department: p.department || null }));
       if (contacts.length && !contacts.some((p) => p.isPrimary)) contacts[0].isPrimary = true;
-      const body = { ...Object.fromEntries(TEXT.map((k) => [k, f[k].trim() || null])), type: f.type, currency: f.currency || "USD", ...(!c0 && owner ? { relationshipOwnerId: owner } : {}), ...(mayPeople ? { contacts } : {}), confirmDuplicate: sure || !!c0 };
+      const body = { ...Object.fromEntries(TEXT.map((k) => [k, f[k].trim() || null])), type: f.type, currency: f.currency || "USD", ...(!c0 && owner ? { relationshipOwnerId: owner } : {}), ...(mayPeople ? { contacts } : {}), confirmDuplicate: sure || !!c0, ...extra.body };
       const r = c0 ? await patch<Full>(`/companies/${c0.id}`, { ...body, ...(mayPeople ? { removedContactIds: activePeople(c0).filter((x) => !contacts.some((y) => y.id === x.id)).map((x) => x.id) } : {}) }) : await post<Full>("/companies", body);
       changed.current = false;
       if (c0) { toast({ tone: "ok", text: "Changes saved" }); router.push(`${APP}/clients?open=${c0.id}`); return; }
@@ -144,6 +147,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
                     <Field label="Tax ID"><Input value={f.taxId} maxLength={80} onChange={set("taxId")} /></Field>
                     <Field label="Registration number"><Input value={f.registrationNo} maxLength={80} onChange={set("registrationNo")} /></Field>
                     <Field label="Notes" hint="Only for your team." className="sm:col-span-2"><Textarea className="min-h-24" value={f.notes} onChange={set("notes")} /></Field>
+                    <ExtraInputs x={extra} />
                   </Grid>
                 </>}
                 {at === 3 && <>

@@ -45,10 +45,16 @@ const TABLE: Record<string, Need> = {
   change_orders: need({ create: "edit", edit: "edit", approve: "edit" }),
   vendor_coordination: need({ create: "edit", edit: "edit", delete: "edit" }),
   costing: need({ edit: "edit" }),
+  bid_360_summary: need({ export: "view" }),
   submissions: need({ create: "edit", edit: "edit" }),
   clients: need({ create: "edit", edit: "edit", delete: "full" }),
   // Edit adds people, as whoever writes bids may do. Full also changes them, chooses primary and CC contacts and deactivates.
   client_contacts: need({ create: "edit", edit: "full", manage: "full", delete: "full" }),
+  client_terms: need({ edit: "edit" }),
+  client_documents: need({ create: "edit", edit: "edit", delete: "edit" }),
+  vendor_terms: need({ edit: "edit" }),
+  vendor_documents: need({ create: "edit", edit: "edit", delete: "edit" }),
+  vendor_bank: need({ edit: "edit" }),
   vendors: need({ export: "view", create: "edit", edit: "edit", delete: "full", configure: "full" }),
   client_import: need({ import: "edit" }),
   bid_import: need({ import: "edit" }),
@@ -63,7 +69,8 @@ const TABLE: Record<string, Need> = {
   partner_classes: need({ edit: "edit" }),
   partner_rules: need({ configure: "edit" }),
   rate_cards: need({ export: "view", create: "edit", edit: "edit", delete: "edit", import: "edit", approve: "full" }),
-  terms: need({ create: "edit", edit: "edit", delete: "edit", approve: "full", import: "full" }),
+  // Edit prepares clauses, templates and rules. Full publishes them, decides about exceptions, sends without terms (manage) and sets the engine up (configure).
+  terms: need({ create: "edit", edit: "edit", delete: "edit", approve: "full", import: "full", manage: "full", configure: "full" }),
   contracts: need({ create: "edit", edit: "edit", delete: "full", approve: "edit" }),
   company_setup: need({ edit: "edit", configure: "full" }),
   users: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),
@@ -104,6 +111,7 @@ const TABLE: Record<string, Need> = {
   rp_ranking: need({ manage: "edit", configure: "full" }),
   rp_export: need({ export: "view" }),
   rp_export_money: need({ export: "view" }),
+  api_access: need({ create: "edit", edit: "edit", delete: "edit" }),
 };
 const LOOK: Need = { view: "view" };
 

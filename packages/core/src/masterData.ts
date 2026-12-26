@@ -1,5 +1,7 @@
 import { DEFAULT_PROJECT_CATEGORIES } from "./bidOps";
 import { COUNTRIES } from "./countries";
+import { CLAUSE_SECTIONS } from "./terms";
+import { PRICING_METHODS, SAMPLE_TYPES } from "./termsSeeds";
 
 /** The closed lists behind every dropdown. Each organisation starts with these entries and keeps its own copy in Master Data. */
 export interface MasterListDef { key: string; label: string; one: string; hint: string; defaults: string[] }
@@ -32,6 +34,9 @@ export const MASTER_LISTS: MasterListDef[] = [
     "Indonesian", "Italian", "Japanese", "Kannada", "Korean", "Latvian", "Lithuanian", "Malay", "Malayalam", "Marathi", "Norwegian", "Polish", "Portuguese", "Portuguese (Brazil)", "Punjabi", "Romanian", "Russian", "Serbian", "Sinhala", "Slovak",
     "Slovenian", "Spanish", "Spanish (Latin America)", "Swahili", "Swedish", "Tagalog", "Tamil", "Telugu", "Thai", "Turkish", "Ukrainian", "Urdu", "Vietnamese",
   ]),
+  l("pricingMethods", "Pricing methods", "pricing method", "How a project is priced", PRICING_METHODS),
+  l("sampleTypes", "Sample types", "sample type", "Kind of sample a client asks for", SAMPLE_TYPES),
+  l("clauseSections", "Clause categories", "clause category", "Headings of the terms and conditions", CLAUSE_SECTIONS),
   l("projectCategories", "Project categories", "project category", "Type of project, also used to match people and in filters", DEFAULT_PROJECT_CATEGORIES),
   l("methodologies", "Methodologies", "methodology", "How the data is collected", ["Online survey (CAWI)", "Telephone survey (CATI)", "Face-to-face survey (CAPI)", "Paper survey (PAPI)", "In-depth interview (IDI)", "Focus group (FGD)", "Online community", "Diary study", "Ethnography", "Mystery shopping", "Product test (IHUT)", "Central location test (CLT)", "Recruitment only", "Sample only", "Programming and hosting", "Data processing"]),
   l("audiences", "Target audiences", "target audience", "Who takes part", ["General population", "Nationally representative", "Main grocery shoppers", "Parents with children", "Students", "Employed adults", "Seniors 60+", "High income households", "B2B decision makers", "C-level executives", "IT decision makers", "HR decision makers", "Finance decision makers", "Small business owners", "Physicians", "Nurses", "Pharmacists", "Patients", "Caregivers", "Smokers", "Car owners", "Smartphone users"]),
@@ -52,6 +57,8 @@ export type MasterItem = { id: string; value: string; note?: string | null; acti
 export const masterList = (key: string) => MASTER_LISTS.find((x) => x.key === key);
 /** Added with the second edition. Organisations that had their lists before get it once. */
 export const SECOND_EDITION = ["currencies"];
+/** Lists of the terms engine. */
+export const THIRD_EDITION = ["pricingMethods", "sampleTypes", "clauseSections"];
 /** An entry as the list writes it. Currency codes are capitals. */
 export const masterTidy = (list: string, v: string) => (list === "currencies" ? v.trim().toUpperCase() : v.trim());
 /** Why an entry does not fit its list, or null. */

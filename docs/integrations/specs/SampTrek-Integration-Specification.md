@@ -1,3 +1,5 @@
+<img src="img/logo-samptrek.png" alt="SampTrek" height="56">&nbsp;&nbsp;<img src="img/logo-sampbidx.png" alt="SampBidx" height="56">
+
 # SampTrek and SampBidx: Integration Specification
 
 Version 1.0 · 26 December 2026

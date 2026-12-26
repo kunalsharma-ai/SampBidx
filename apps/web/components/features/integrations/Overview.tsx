@@ -9,7 +9,9 @@ import { cx, timeAgo } from "@/lib/format";
 import { useAction } from "@/components/features/hub/shared";
 import type { Integration } from "@/components/features/Integrations";
 import { ConnectFlow } from "./ConnectFlow";
-import { ABOUT, AppLogo, Explain, FlowBoard, HUB, Metric, OnTop, StateBadge, hrefOf, useOverview, type Card, type OverviewData } from "./kit";
+import { AppName, AppWordmark, glowOf } from "@/components/brand/AppBrand";
+import { sampApp } from "@/lib/apps";
+import { ABOUT, AppFamily, AppLogo, Explain, FlowBoard, HUB, Metric, OnTop, StateBadge, hrefOf, useOverview, type Card, type OverviewData } from "./kit";
 
 interface SyncResult { created?: number; updated?: number; waiting?: number; failed?: number }
 /** The buttons every application has. All of them do real work and say how it went. */
@@ -37,10 +39,11 @@ export function DisconnectButton({ c, a, size = "sm" }: { c: Card; a: ReturnType
 }
 
 function AppCard({ c, changed, full }: { c: Card; changed: () => void; full?: boolean }) {
-  const a = useConnection(c, changed), app = c.kind === "app", on = ["CONNECTED", "SYNCED", "SYNCING", "ATTENTION"].includes(c.state);
+  const a = useConnection(c, changed), app = c.kind === "app", on = ["CONNECTED", "SYNCED", "SYNCING", "ATTENTION"].includes(c.state), brand = sampApp(c.key);
   return (
-    <article className="card ih-card flex h-full flex-col p-5" data-app={c.key} data-state={c.state}>
-      <div className="flex items-start gap-3"><AppLogo app={c.key} size={52} /><div className="min-w-0 flex-1"><h2 className="font-bold leading-tight"><Link href={hrefOf(c.key)} className="hover:underline">{c.name}</Link></h2><div className="mt-1.5"><StateBadge state={c.state} /></div></div></div>
+    <article className={cx("card ih-card flex h-full flex-col p-5", brand && "app-stage")} style={brand ? glowOf(brand) : undefined} data-app={c.key} data-state={c.state}>
+      {brand ? <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h2 className="min-w-0"><Link href={hrefOf(c.key)} className="block"><AppWordmark app={brand} height={full ? 66 : 58} /></Link></h2><StateBadge state={c.state} /></div>
+        : <div className="flex items-start gap-3"><AppLogo app={c.key} size={52} /><div className="min-w-0 flex-1"><h2 className="font-bold leading-tight"><Link href={hrefOf(c.key)} className="hover:underline">{c.name}</Link></h2><div className="mt-1.5"><StateBadge state={c.state} /></div></div></div>}
       {!full && <p className="mt-3 text-sm muted">{ABOUT[c.key].purpose}</p>}
       {full && <div className="mt-4 border-t pt-4"><Explain app={c.key} /></div>}
       {c.sandbox && on && <p className="mt-2 text-xs font-semibold text-(--warn)">This is a test environment, not the live data.</p>}
@@ -82,6 +85,7 @@ export function IntegrationOverview() {
         <FlowBoard cards={data.cards} />
         <Summary t={data.totals} />
         <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{data.cards.map((c) => <Item key={c.key} className="h-full"><AppCard c={c} changed={changed} /></Item>)}</Stagger>
+        <AppFamily cards={data.cards} />
         <DataOwners />
       </>}
     </div>
@@ -108,7 +112,7 @@ export function DataOwners() {
   return (
     <details className="card group overflow-hidden">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5"><span><b className="block">Who owns which data</b><span className="text-sm muted">One application owns each kind of data, so nothing is overwritten by accident.</span></span><ArrowRight className="size-5 shrink-0 transition-transform group-open:rotate-90" /></summary>
-      <div className="overflow-x-auto border-t"><table className="tbl text-sm"><thead><tr>{["Data", "Owner", "Direction", "Who may edit", "If both differ", "Last synchronization"].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{data.map((o) => <tr key={o.data}><td className="min-w-44 font-semibold">{o.data}</td><td className="whitespace-nowrap">{o.owner}</td><td className="min-w-48">{o.direction}</td><td className="min-w-40">{o.edit}</td><td className="min-w-56">{o.conflict}</td><td className="whitespace-nowrap">{o.lastSyncAt ? timeAgo(o.lastSyncAt) : "—"}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto border-t"><table className="tbl text-sm"><thead><tr>{["Data", "Owner", "Direction", "Who may edit", "If both differ", "Last synchronization"].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{data.map((o) => <tr key={o.data}><td className="min-w-44 font-semibold">{o.data}</td><td className="whitespace-nowrap"><AppName name={o.owner} /></td><td className="min-w-48">{o.direction}</td><td className="min-w-40">{o.edit}</td><td className="min-w-56">{o.conflict}</td><td className="whitespace-nowrap">{o.lastSyncAt ? timeAgo(o.lastSyncAt) : "—"}</td></tr>)}</tbody></table></div>
     </details>
   );
 }

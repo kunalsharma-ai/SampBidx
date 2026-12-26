@@ -101,9 +101,9 @@ function MoveModal({ f, onClose, onDone }: { f: Follow; onClose: () => void; onD
   const [at, setAt] = useState(""); const { act, busy } = useAct();
   return <Modal open onClose={onClose} title="Reschedule follow-up" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!at} loading={!!busy} onClick={() => act("m", async () => { await patch(`/ops/follow-ups/${f.id}`, { action: "reschedule", dueAt: fromLocal(at) }); await onDone(); }, "Rescheduled")}>Save</Button></>}><Field required label="New date and time"><Input type="datetime-local" min={toLocal(new Date().toISOString())} value={at} onChange={(e) => setAt(e.target.value)} /></Field></Modal>;
 }
-export function FollowUpForm({ f: init, rfqId, bidId, onClose, onDone }: { f: Partial<Follow>; rfqId?: string; bidId?: string; onClose: () => void; onDone: () => Promise<void> }) {
+export function FollowUpForm({ f: init, rfqId, bidId, clientId, onClose, onDone }: { f: Partial<Follow>; rfqId?: string; bidId?: string; /** Offers only the requests of this client */ clientId?: string; onClose: () => void; onDone: () => Promise<void> }) {
   const { data: l } = useLookups(); const { data: me } = useMe(); const toast = useToast();
-  const { data: rfqs } = useApi<Page<{ id: string; ref: string; title: string; contactName: string | null; contactEmail: string | null }>>(rfqId || bidId || init.id ? null : "/ops/rfqs?pageSize=200");
+  const { data: rfqs } = useApi<Page<{ id: string; ref: string; title: string; contactName: string | null; contactEmail: string | null }>>(rfqId || bidId || init.id ? null : `/ops/rfqs?pageSize=200${clientId ? `&clientId=${clientId}` : ""}`);
   const [f, setF] = useState({ rfqId: rfqId ?? "", type: init.type ?? "QUOTATION", contactName: init.contactName ?? "", contactEmail: init.contactEmail ?? "", dueAt: toLocal(init.dueAt), previous: init.previous ?? "", nextAction: init.nextAction ?? "", remarks: init.remarks ?? "", assigneeId: init.assigneeId ?? "" }); const [busy, setBusy] = useState(false);
   const s = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const [planned, setPlanned] = useState<{ id: string; dueAt: string } | null>(null);

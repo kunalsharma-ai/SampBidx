@@ -1,4 +1,5 @@
 "use client";
+import { ExtraInputs, useExtraFields } from "../ExtraFields";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TatChoice } from "../desk/TatPanel";
@@ -61,7 +62,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   const [own, setOwn] = useState<OwnPrices>({}); const owners = useOwners(f.relationshipOwnerId); const { data: names } = useApi<{ id: string; name: string }[]>("/companies?kind=clients");
   const prices = useCardPrices(rows, { clientId: client.clientId || null, currency: f.currency, category: f.category });
   const groups = useGroups(rows, setRows, f.category);
-  const mail = useBidRecipients(client, setClient);
+  const mail = useBidRecipients(client, setClient); const extra = useExtraFields("bid");
   const [chain, setChain] = useState<ClientMail | null>(null);
   const kept: Kept = { chain, f, client, rows, own, groups: groups.pending, files, paste, step, mail: mail.kept };
   const [opened] = useState(draft);
@@ -81,6 +82,10 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     setRows(codes.map((c) => ({ country: c, values: { ...v, ...(codes.length === 1 && sp.sampleSize ? { sampleSize: sp.sampleSize } : {}) }, overridden: [], locked: false })));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [rq]);
+
+  // "New bid" on the page of a client: that client is chosen already
+  const pre = useSearchParams().get("client"); const taken = useRef(false);
+  useEffect(() => { if (!pre || from || opened || taken.current) return; taken.current = true; void api<Client>(`/bid-form/clients/${encodeURIComponent(pre)}`).then((c) => { const now = c.contacts.filter((x) => x.status !== "INACTIVE"); setClient({ clientId: c.id, ...fromContact(now.find((x) => x.isPrimary) ?? now[0]) }); setF((o) => ({ ...o, currency: c.currency || o.currency, industry: o.industry || (c.industry ?? ""), relationshipOwnerId: c.relationshipOwnerId ?? o.relationshipOwnerId })); }).catch((e) => toast({ tone: "bad", text: errorText(e) })); }, [pre, from, opened, toast]);
 
   const take = async (body: object, text: string) => {
     setBusy("read");
@@ -111,7 +116,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     setBusy("save"); setDups(null); setSecond(null); await saver.pause();
     const typed = Object.entries(own).filter(([c, v]) => Number(v) > 0 && parts.some((p) => p.key === c));
     try {
-      const b = await post<{ id: string; ref: string }>("/bids", { draftId: saver.id,
+      const b = await post<{ id: string; ref: string }>("/bids", { draftId: saver.id, ...extra.body,
         title: f.title, clientId: client.clientId, category: f.category, ...(Number(f.tat) > 0 ? { tatMinutes: Number(f.tat) } : {}), industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
         specs: rows.map(({ country, values, overridden, locked }) => ({ country, overridden, locked, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "" && v !== null)) })),
         ...(mail.value.to.length ? { recipients: mail.value } : {}),
@@ -132,7 +137,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   if (from && !rq) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const total = totalAt(rows, prices.q, own, null, f.category);
   const empty = parts.filter((p) => !formatQuantity(p.values, p.part) && !isPassed(p.values.feasibility)).map((p) => countryByCode(p.country)?.name ?? p.country);
-  const missing = [!client.clientId && "Choose the company", !f.relationshipOwnerId && (owners.items.length > 0 || owners.canAdd) && "Choose the Business Relationship Owner", f.title.trim().length < 3 && "Enter a title", isPastDay(f.dueAt) && "The submission deadline has passed", !from && isPastDay(f.receivedAt) && "The received date is in the past"].filter(Boolean) as string[]; const ready = !missing.length;
+  const missing = [!client.clientId && "Choose the company", !f.relationshipOwnerId && (owners.items.length > 0 || owners.canAdd) && "Choose the Business Relationship Owner", f.title.trim().length < 3 && "Enter a title", isPastDay(f.dueAt) && "The submission deadline has passed", !from && isPastDay(f.receivedAt) && "The received date is in the past", extra.missing].filter(Boolean) as string[]; const ready = !missing.length;
   const start: NewClientStart = { name: s(rq?.clientCompany) || companyFrom(read?.senderEmail ?? s(rq?.contactEmail)), person: read?.senderName ?? s(rq?.contactName), email: read?.senderEmail ?? s(rq?.contactEmail), phone: read?.contactPhone ?? s(rq?.contactPhone) };
   const ref = rq?.ref?.startsWith("BID-") || !rq ? rq?.ref ?? next?.ref : null;
   return (
@@ -185,6 +190,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             <Field label="Client's budget" hint="Only for your team, never in the PDF."><Input inputMode="decimal" value={f.budget} onChange={(e) => put("budget")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Estimated project value" hint="Potential business until the quotation is ready."><Input inputMode="decimal" value={f.estimatedValue} onChange={(e) => put("estimatedValue")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Expected revenue" hint="What you expect to bill. Never counted as revenue."><Input inputMode="decimal" value={f.expectedRevenue} onChange={(e) => put("expectedRevenue")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Target completes per group"><Input value={f.targetCompletes} onChange={set("targetCompletes")} /></Field>
             <Field label="Project description" className="sm:col-span-2" hint={paste && f.description && paste.replace(/\s+/g, " ").includes(f.description.replace(/\s+/g, " ").trim()) ? "This is the client's own text, so it is not printed. Write your own words to have it in the PDF." : "Printed in the PDF."}><Textarea value={f.description} onChange={set("description")} /></Field><Field label="Other requirements" className="sm:col-span-2" hint="Printed in the PDF."><Textarea value={f.notes} onChange={set("notes")} /></Field></div></details>
         </Part>
+        {extra.fields.length > 0 && <Part title="Additional details"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><ExtraInputs x={extra} /></div></Part>}
         {canDo(me, "rfqs", "edit") && !from && <Part title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Part>}
       </div>}
       {step === 2 && <Part title="Target groups and countries" done={parts.length > 0 && parts.every((p) => formatQuantity(p.values, p.part) || isPassed(p.values.feasibility))} hint="The columns fit the service you choose. Use “Apply to…” under a column name to set one value for all or for selected countries.">

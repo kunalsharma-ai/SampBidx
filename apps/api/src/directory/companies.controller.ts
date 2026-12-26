@@ -10,6 +10,7 @@ import { LogosService } from "../logos/logos.service";
 import { CompaniesService, companySchema, contactSchema } from "./companies.service";
 import { ContactsService } from "./contacts.service";
 import { sampforceView } from "./client-intake.service";
+import { editsTerms, TERMS_KEYS, withoutTerms } from "./commercial";
 
 @Controller("companies")
 export class CompaniesController {
@@ -54,7 +55,7 @@ export class CompaniesController {
     if (!c) throw new NotFoundException("Not found");
     this.assertAccess(u, c.type, "view");
     const history = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, entityType: "company", entityId: id }, orderBy: { at: "desc" }, take: 50 });
-    const { sensitiveEnc: _secret, sourceData, ...open } = c;
+    const { sensitiveEnc: _secret, sourceData, ...all } = c; const open = withoutTerms(u, all);
     return { ...open, contacts: this.contacts.mayRead(u, c.type) ? c.contacts.map((x) => this.contacts.view(x)) : [], fromSampforce: sampforceView(open, sourceData), bids: c.bids.map((b) => ({ ...b, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() ?? null : null })), history: history.map((h) => ({ action: h.action, actorEmail: h.actorEmail, at: h.at })) };
   }
 
@@ -92,6 +93,8 @@ export class CompaniesController {
     const b = parseChanges(companySchema.partial().extend({ contacts: z.array(contactSchema).max(100).optional(), /** Contacts to delete. Without it every contact that is not in the list is deleted */ removedContactIds: z.array(z.string().uuid()).max(100).optional() }), body);
     if (b.type) this.assertAccess(u, b.type, "edit");
     const { contacts, confirmDuplicate, removedContactIds, ...data } = b;
+    // A form that never showed these fields sends them empty. Without the right to change them they stay as they are.
+    if (!editsTerms(u, existing.type)) for (const k of TERMS_KEYS) delete data[k];
     await this.prisma.$transaction(async (tx) => {
       await tx.company.update({ where: { id }, data: { ...data, logoUrl: data.logoUrl === "" ? null : data.logoUrl } });
       if (contacts) {

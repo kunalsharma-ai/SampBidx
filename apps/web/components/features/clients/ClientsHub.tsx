@@ -17,7 +17,8 @@ import type { Q, SetQ } from "../desk/kit";
 import { ExportButton } from "../partners/ExportDialog";
 import { FilterChips, FilterFields, filterQuery, useChoices } from "../partners/filters";
 import { ClassBadge, shortMoney } from "../partners/look";
-import { Avatar, RELATIONS, SOURCE_LOOK, SourceBadge, relationLabel, tint, toneOf } from "./bits";
+import { AppMark } from "@/components/brand/AppBrand";
+import { Avatar, RELATIONS, SOURCE_LOOK, SourceBadge, SourceIcon, relationLabel, tint, toneOf } from "./bits";
 import { ArchivedList, BulkRemove, mayRemove } from "../records";
 import { CompanyMark } from "@/components/features/logos/Mark";
 import { LogosButton } from "../logos/LogosDialog";
@@ -45,7 +46,7 @@ export const sampforceState = (s: string): [string, "ok" | "warn" | "bad" | "neu
 
 /** Filters that come from recorded business, also as part of the address: ?class=platinum, ?owner=… */
 const FACTS = ["class", "group", "owner", "region", "category", "minRequests", "maxRequests", "minValue", "maxValue", "from", "to"];
-export function ClientsHub() {
+export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, which shows the figures, the submissions and the ways in elsewhere */ embedded?: boolean }) {
   const { data: me } = useMe(); const router = useRouter(); const params = useSearchParams();
   const [q, setQ] = useState(""); const [asked, setAsked] = useState(""); const [source, setSource] = useState<ClientSource | "">(""); const [type, setType] = useState(""); const [industry, setIndustry] = useState(""); const [country, setCountry] = useState(""); const [sort, setSort] = useState("name"); const [missing, setMissing] = useState(false); const [archived, setArchived] = useState(false);
   const [facts, setFacts] = useState<Q>(() => Object.fromEntries(FACTS.filter((k) => params.get(k)).map((k) => [k, params.get(k)!]))); const setFact: SetQ = (n) => setFacts((p) => Object.fromEntries(Object.entries({ ...p, ...n }).filter(([, v]) => v)) as Q); const { data: ch } = useChoices("clients", canUse(me, "client_intelligence") || canUse(me, "client_export")); const sees = !!ch?.sees; const factsKey = filterQuery(facts);
@@ -56,7 +57,7 @@ export function ClientsHub() {
   const find = new URLSearchParams({ page: String(page), pageSize: "24", sort, ...(asked ? { q: asked } : {}), ...(source ? { source } : {}), ...(type ? { type } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}), ...(missing ? { missing: "contact" } : {}), ...(archived ? { view: "archived" } : facts) });
   const { data, error, mutate } = useApi<Page<Row> & { base?: string }>(`/clients?${find}`); const goto = (id: string) => router.push(`${APP}/clients/${id}`); const { data: o, mutate: reload } = useOverview();
   // The Onboarding Hub and other pages link to a client with ?open=<id>
-  const open = params.get("open"); const show = (id: string | null) => router.replace(id ? `${APP}/clients?open=${id}` : `${APP}/clients`, { scroll: false });
+  const open = params.get("open"); const show = (id: string | null) => router.replace(`${APP}/dashboards/clients?tab=clients${id ? `&open=${id}` : ""}`, { scroll: false });
   const changed = () => { void mutate(); void reload(); }; const { busy, sync } = useSampforceSync(changed);
   const mayEdit = canDo(me, "clients", "edit") || canDo(me, "clients", "create"), mayImport = canDo(me, "client_import", "import"), filtered = !!(asked || source || type || industry || country || missing || factsKey); const count = [type, industry, country, missing].filter(Boolean).length + Object.keys(facts).length;
   const clear = () => { setQ(""); setAsked(""); setSource(""); setType(""); setIndustry(""); setCountry(""); setMissing(false); setFacts({}); };
@@ -67,8 +68,8 @@ export function ClientsHub() {
   return (
     <div>
       <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={<>{sees && <Link href={`${APP}/clients/intelligence`}><Button variant="outline" tabIndex={-1} icon={<ChartNoAxesCombined className="size-4" />}>Client intelligence</Button></Link>}<LogosButton side="clients" onChanged={changed} /><ExportButton side="clients" q={{ ...facts, ...(asked ? { q: asked } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}) }} />{mayImport && <Link href={`${APP}/clients/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import clients</Button></Link>}{mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link>}</>} />
-      <Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
-      {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}
+      {!embedded && <><Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
+      {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}</>}
 
       <div className="card mb-5 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +87,7 @@ export function ClientsHub() {
         {!!factsKey && !archived && <div className="mt-3"><FilterChips side="clients" q={facts} set={setFact} c={ch} /></div>}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <Chip on={!source && !missing && !archived} onClick={() => { setSource(""); setMissing(false); setArchived(false); }}>All<Count n={o?.total} /></Chip>
-          {CLIENT_SOURCES.filter((s) => o?.bySource[s.key] || source === s.key).map((s) => { const l = SOURCE_LOOK[s.key]; return <Chip key={s.key} tone={l.tone} on={source === s.key} onClick={() => { setArchived(false); setSource(source === s.key ? "" : s.key); }}><l.Icon className="size-3.5" /><span>{s.label}</span><Count n={o?.bySource[s.key]} /></Chip>; })}
+          {CLIENT_SOURCES.filter((s) => o?.bySource[s.key] || source === s.key).map((s) => { const l = SOURCE_LOOK[s.key]; return <Chip key={s.key} tone={l.tone} on={source === s.key} onClick={() => { setArchived(false); setSource(source === s.key ? "" : s.key); }}><SourceIcon source={s.key} /><span>{s.label}</span><Count n={o?.bySource[s.key]} /></Chip>; })}
           {(!!o?.noContact || missing) && <Chip tone="#d97706" on={missing} onClick={() => setMissing(!missing)}><UserX className="size-3.5" /><span>No contact yet</span><Count n={o?.noContact} /></Chip>}
           {(!!o?.archived || archived || mayDrop) && <Chip tone="#64748b" on={archived} onClick={() => setArchived(!archived)}><Archive className="size-3.5" /><span>Archived</span><Count n={o?.archived} /></Chip>}
           {filtered && <button type="button" onClick={clear} className="ms-auto text-xs font-semibold text-(--accent) hover:underline">Clear filters</button>}
@@ -107,6 +108,15 @@ export function ClientsHub() {
   );
 }
 
+/** The ways clients arrive, as a part of another page. */
+export function ClientWays({ onPick, onSources }: { onPick: () => void; onSources: () => void }) {
+  const { data: me } = useMe(); const { data: o, mutate } = useOverview(); const { busy, sync } = useSampforceSync(() => mutate());
+  return <Ways o={o} mayImport={canDo(me, "client_import", "import")} mayEdit={canDo(me, "clients", "edit") || canDo(me, "clients", "create")} busy={busy} sync={sync} source="" onSource={(s) => (s === "MANUAL" ? onPick : onSources)()} />;
+}
+/** Submissions of the client form that wait for somebody. Nothing when there are none. */
+export function ClientWaiting({ onDone }: { onDone: () => void }) {
+  const router = useRouter(); const { data: o, mutate } = useOverview(); if (!o?.form?.waiting) return null; return <WaitingForms o={o} onDone={() => { void mutate(); onDone(); }} onOpen={(id) => router.push(`${APP}/clients/${id}`)} />;
+}
 const Count = ({ n }: { n?: number }) => <span className="text-xs tabular-nums opacity-75">{(n ?? 0).toLocaleString(numLocale())}</span>;
 function Chip({ on, tone = "var(--accent)", onClick, children }: { on: boolean; tone?: string; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" aria-pressed={on} onClick={onClick} style={tint(tone)} className={cx("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[0.8rem] font-semibold transition", on ? "pick-solid border-transparent!" : "bg-(--surface-solid) hover:border-(--pick)!")}>{children}</button>;
@@ -136,7 +146,7 @@ function Way({ k, Icon, n, on, pick, state, text, action }: { k: ClientSource; I
   return (
     <Item className="h-full"><motion.div whileHover={{ y: -3 }} style={tint(SOURCE_LOOK[k].tone)} className={cx("card relative flex h-full min-h-44 flex-col overflow-hidden p-5", on && "border-(--pick)! ring-2 ring-(--pick)")}>
       <span aria-hidden className="absolute -end-6 -top-8 size-28 rounded-full bg-(--pick) opacity-10" />
-      <div className="relative flex items-start justify-between gap-2"><span className="pick-solid grid size-11 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>{state}</div>
+      <div className="relative flex items-start justify-between gap-2">{k === "SAMPFORCE" ? <AppMark app="sampforce" size={52} tile /> : <span className="pick-solid grid size-11 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>}{state}</div>
       <button type="button" aria-pressed={on} onClick={() => pick(k)} className="relative mt-3 flex items-baseline gap-2 text-start"><AnimatedNumber value={n} className="text-2xl font-extrabold" /><b className="text-sm">{clientSourceLabel(k)}</b></button>
       <p className="relative mb-3 mt-0.5 text-xs leading-relaxed muted">{text}</p><div className="relative mt-auto">{action}</div>
     </motion.div></Item>

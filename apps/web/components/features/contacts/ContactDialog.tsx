@@ -1,4 +1,5 @@
 "use client";
+import { ExtraInputs, useExtraFields } from "../ExtraFields";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, BookUser, FileText, IdCard, Mail, UserRoundPlus } from "lucide-react";
@@ -25,7 +26,7 @@ export function ContactDialog({ title, client, start, people, edit, mayManage, m
   /** Set on the bid form: the line of the e-mail the person goes to */ line?: RecipientLine;
   onClose: () => void; onSave: (b: PersonBody, line?: RecipientLine) => Promise<void>; onBidOnly?: (b: PersonBody, line?: RecipientLine) => void; onExisting?: (p: Existing, line?: RecipientLine) => void;
 }) {
-  const toast = useToast(); const [f, setF] = useState(() => ({ ...(Object.fromEntries(TEXTS.map((k) => [k, start?.[k] ?? ""])) as Record<(typeof TEXTS)[number], string>), category: start?.category ?? ("CONTACT" as ContactCategory) }));
+  const extra = useExtraFields("contact", edit); const toast = useToast(); const [f, setF] = useState(() => ({ ...(Object.fromEntries(TEXTS.map((k) => [k, start?.[k] ?? ""])) as Record<(typeof TEXTS)[number], string>), category: start?.category ?? ("CONTACT" as ContactCategory) }));
   const [line, setLine] = useState(line0); const [busy, setBusy] = useState(false); const [tried, setTried] = useState(false); const [found, setFound] = useState<Existing | null>(null); const bid = !!onBidOnly;
   const put = (p: Partial<typeof f>) => { setFound(null); setF((x) => ({ ...x, ...p })); };
   const twin = found ?? contactWithMail(people, [isMail(f.email) ? f.email : null, isMail(f.altEmail) ? f.altEmail : null], edit) ?? null;
@@ -35,7 +36,7 @@ export function ContactDialog({ title, client, start, people, edit, mayManage, m
   const check = () => { setTried(true); return !bad && !twin; };
   const save = async () => {
     if (!check()) return; setBusy(true);
-    try { await onSave(body(), line); } catch (e) { const x = (e as { body?: { existing?: Existing } }).body?.existing; if (x) setFound(x); else toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
+    try { await onSave({ ...body(), ...extra.body }, line); } catch (e) { const x = (e as { body?: { existing?: Existing } }).body?.existing; if (x) setFound(x); else toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
   };
   const err = (k: keyof typeof wrong) => (tried ? wrong[k] : undefined);
   const text = (k: "location", label: string) => <Field label={label}><Input value={f[k]} maxLength={200} onChange={(e) => put({ [k]: e.target.value })} /></Field>;
@@ -62,6 +63,7 @@ export function ContactDialog({ title, client, start, people, edit, mayManage, m
         </FormSection>
         <div><div className="mb-1.5 text-[0.8rem] font-semibold">Contact category</div><CategoryPick value={f.category} onChange={(category) => put({ category })} locked={!mayManage} /></div>
         <Field label="Notes" hint="Only for your team."><Textarea className="min-h-20" value={f.notes} maxLength={2000} onChange={(e) => put({ notes: e.target.value })} /></Field>
+        {extra.fields.length > 0 && <div className="grid gap-4 sm:grid-cols-2"><ExtraInputs x={extra} /></div>}
         {bid && <p className="rounded-xl bg-(--surface-2) px-4 py-3 text-xs muted">“Save to Client Contact Directory” keeps the person for every future bid. “Use for This Bid Only” adds them to this bid and leaves the directory as it is.</p>}
       </div>
     </Modal>

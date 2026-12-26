@@ -14,7 +14,7 @@ import { SystemMailer } from "./auth/mailer";
 import { ConsoleRegistrationsController, InvitationsController } from "./auth/registrations.controller";
 import { SampGuardService } from "./sampguard/sampguard.service";
 import { ConsoleSampGuardController, SampGuardEventsController, SampGuardSsoController } from "./sampguard/sampguard.controller";
-import { TemplatesController, PublicDocsController, TermsController, MailerController } from "./documents/documents.controller";
+import { TemplatesController, PublicDocsController, MailerController } from "./documents/documents.controller";
 import { DocumentsService } from "./documents/documents.service";
 import { ReportsService } from "./reports/reports.service";
 import { ReportsController, PublicReportsController } from "./reports/reports.controller";
@@ -56,6 +56,8 @@ import { CompaniesController } from "./directory/companies.controller";
 import { ClientDocumentsController } from "./directory/client-documents.controller";
 import { RfqsController } from "./rfqs/rfqs.controller";
 import { BidsController } from "./bids/bids.controller";
+import { Bid360Controller } from "./bids/bid-360.controller";
+import { Bid360Service } from "./bids/bid-360.service";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { MetaController } from "./meta/meta.controller";
 import { HealthController } from "./meta/health.controller";
@@ -103,6 +105,10 @@ import { ImportsService } from "./imports/imports.service";
 import { ClientsAdapter } from "./imports/clients.adapter";
 import { VendorsAdapter } from "./imports/vendors.adapter";
 import { BidsAdapter } from "./imports/bids.adapter";
+import { ControlController } from "./controls/control.controller";
+import { ControlService } from "./controls/control.service";
+import { ControlInterceptor, CustomFieldsController, CustomFieldsService } from "./controls/custom";
+import { ControlStore } from "./common/control.store";
 import { MasterAdapter } from "./imports/master.adapter";
 import { ClientsController } from "./directory/clients.controller";
 import { SubscriptionAccess } from "./subscription/access";
@@ -128,6 +134,14 @@ import { BiService } from "./bi/bi.service";
 import { PartnersController } from "./partners/partners.controller";
 import { PartnersService } from "./partners/partners.service";
 import { PartnersJob } from "./partners/partners.job";
+import { Profile360Controller } from "./profile360/profile360.controller";
+import { Profile360Facts } from "./profile360/facts";
+import { Profile360Service } from "./profile360/profile360.service";
+import { PapersService } from "./profile360/papers.service";
+import { Activity360 } from "./profile360/activity.service";
+import { Alerts360 } from "./profile360/alerts.service";
+import { Portfolio360 } from "./profile360/portfolio.service";
+import { Report360 } from "./profile360/report.service";
 import { LogosController, CompanyLogoController } from "./logos/logos.controller";
 import { LogosService } from "./logos/logos.service";
 import { RankingJob } from "./dashboards/ranking.job";
@@ -158,36 +172,42 @@ import { ConsoleWorkController } from "./work/work.console";
 import { WorkController } from "./work/work.controller";
 import { WorkJobs } from "./work/work.jobs";
 import { WorkService } from "./work/work.service";
+import { TermsController } from "./terms/terms.controller";
+import { TermsEngine } from "./terms/engine.service";
+import { TermsExceptions } from "./terms/exceptions.service";
+import { TermsLibraryService } from "./terms/library.service";
 
 @Module({
   controllers: [
     AccessController, MyAccessController, ConsoleAccessController, ImportsController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, FollowUpCenterController, ConversationsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, Bid360Controller, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
-    CalculatorController,
+    CalculatorController, ControlController, CustomFieldsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, LogosController, CompanyLogoController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, Profile360Controller, LogosController, CompanyLogoController,
     RecordsController, WorkController, ConsoleWorkController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
+    TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, Bid360Service, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, CompanyService, CompanyController,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
+    { provide: APP_INTERCEPTOR, useClass: ControlInterceptor },
     { provide: APP_INTERCEPTOR, useClass: UsageInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],

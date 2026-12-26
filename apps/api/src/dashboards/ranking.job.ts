@@ -13,7 +13,7 @@ export class RankingJob implements OnModuleInit, OnModuleDestroy {
   onModuleInit() { if (backgroundJobs()) this.timer = setInterval(() => { this.run().catch((e) => this.log.warn(String(e))); }, 24 * 3600_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   async run() {
-    const closed = await closedTenantIds(this.prisma);
+    const closed = await closedTenantIds(this.prisma, "vendors");
     for (const t of await this.prisma.tenant.findMany({ where: { id: { notIn: closed }, settings: { path: ["vendorRanking", "enabled"], equals: true } }, select: { id: true } })) await this.desk.rank(t.id, null).catch((e) => this.log.warn(`${t.id}: ${e}`));
   }
 }

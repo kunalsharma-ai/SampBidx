@@ -32,7 +32,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /ops/rfqs/:id/vendors": "vendor_coordination.create", "POST /ops/bids/:id/submissions": "submissions.create", "POST /ops/follow-ups": "follow_up_tasks.create",
   "PATCH /bi/bids/:id/reason": "bids.edit", "GET /bi/records/export": "dashboard_export.view", "GET /bi/pages/:key/export": "dashboard_export.view",
   "GET /desk/bids/export": "dashboard_export.view bids.export", "GET /ops/analytics/export": "rfqs.view bids.export",
-  "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
+  "GET /bids/:id/360/summary": "bid_360_summary.export", "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
   "POST /bids/:id/change-orders": "change_orders.create", "POST /change-orders/:id/:step": "change_orders.approve",
   "POST /bids/:id/remarks": "bids.edit", "POST /bids/:id/client-reply": "bids.edit", "GET /bids/:id/mentionable": "bids.view",
   // ---------------------------------------------------------------- TAT, projects, vendors
@@ -53,7 +53,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /companies/:id/logo": "$company.view", "POST /companies/:id/logo/fetch": "$company.edit", "POST /companies/:id/logo/site": "$company.edit",
   // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
   "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
-  "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
+  "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.view", "PATCH /companies/:id/documents/:docId": "$company.view", "POST /companies/:id/documents/:docId/archive": "$company.view",
+  // ---------------------------------------------------------------- Client 360 and Vendor 360. "own": the rights depend on the side in the address and on what is asked for, the handlers check them (profile360/facts.ts)
+  "GET /partner360/:side/alerts": "own", "POST /partner360/:side/alerts/:id/seen": "own", "GET /partner360/:side/alert-rules": "partner_rules.view", "PUT /partner360/:side/alert-rules": "partner_rules.configure", "GET /partner360/:side/portfolio": "own", "GET /partner360/:side/papers": "own", "GET /partner360/clients/people": "client_contacts.view",
+  "GET /partner360/:side/:id": "own", "GET /partner360/:side/:id/analytics": "own", "GET /partner360/:side/:id/records": "own", "GET /partner360/:side/:id/records/export": "own", "GET /partner360/:side/:id/report": "own", "GET /partner360/:side/:id/timeline": "own", "PUT /partner360/:side/:id/cover": "own",
+  "GET /partner360/:side/:id/terms": "own", "POST /partner360/:side/:id/terms": "own", "GET /partner360/:side/:id/papers": "own", "POST /partner360/:side/:id/papers": "own", "PATCH /partner360/:side/:id/papers/:paper": "own", "POST /partner360/:side/:id/papers/:paper/version": "own", "POST /partner360/:side/:id/papers/:paper/archive": "own",
+  "GET /partner360/vendors/:id/prices": "vendor_rate_history.view", "POST /partner360/vendors/:id/bank/reveal": "vendor_bank.view", "PUT /partner360/vendors/:id/bank": "vendor_bank.edit",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
   // ---------------------------------------------------------------- classes of clients and vendors. "own": the feature depends on the side in the address, the handler checks it
   "GET /partners/badges": "own", "GET /partners/:side/list": "own", "GET /partners/:side/choices": "own", "GET /partners/:side/overview": "own", "GET /partners/:side/compare": "own", "GET /partners/:side/:id": "own", "GET /partners/:side/export/columns": "own", "GET /partners/:side/export/file": "own",
@@ -65,7 +70,10 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /imports/kinds": "own", "GET /imports": "own", "GET /imports/runs/:id": "own", "GET /imports/runs/:id/report": "own", "GET /imports/:kind/template": "own", "POST /imports/:kind/check": "own", "POST /imports/:kind/report": "own", "POST /imports/:kind/run": "own",
   // ---------------------------------------------------------------- rate cards, terms, contracts, portal
   "GET /rate-cards/template.xlsx": "rate_cards.view", "POST /rate-cards/service/read": "rate_cards.view", "POST /rate-cards": "rate_cards.create", "POST /rate-cards/:id/duplicate": "rate_cards.create", "POST /rate-cards/:id/rollback": "rate_cards.approve", "POST /rate-cards/:id/override": "rate_cards.edit", "POST /rate-cards/:id/assign": "rate_cards.edit", "POST /rate-cards/import-segments": "rate_cards.import", "GET /rate-cards/:id/segments.xlsx": "rate_cards.export", "GET /rate-cards/:id/export.xlsx": "rate_cards.export",
-  "POST /terms": "terms.create", "POST /terms/load-library": "terms.import", "PUT /terms/:id": "terms.edit",
+  "POST /terms": "terms.create", "POST /terms/load-library": "terms.import", "PUT /terms/:id": "terms.edit", "POST /terms/sort": "terms.edit", "PUT /terms/settings": "terms.configure", "POST /terms/try": "terms.view",
+  "POST /terms/templates": "terms.create", "PUT /terms/templates/:id": "terms.edit", "POST /terms/rules": "terms.create", "PUT /terms/rules/:id": "terms.edit",
+  "POST /terms/items/:kind/:id/ask": "terms.edit", "POST /terms/items/:kind/:id/approve": "terms.approve", "POST /terms/items/:kind/:id/reject": "terms.approve", "POST /terms/items/:kind/:id/active": "terms.approve", "POST /terms/items/:kind/:id/duplicate": "terms.create", "POST /terms/items/:kind/:id/archive": "terms.delete",
+  "POST /terms/bids/:id/exceptions": "bids.edit", "POST /terms/exceptions/:id/decide": "terms.approve", "POST /terms/exceptions/:id/withdraw": "bids.edit",
   "POST /contracts": "contracts.create", "POST /contracts/:id/:step": "contracts.approve",
   "POST /portal/links": "client_portal.create", "POST /portal/links/:id/revoke": "client_portal.delete",
   // ---------------------------------------------------------------- reports, mail, templates
@@ -99,7 +107,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // Overview, logs and ownership show only the applications a person may see; keys are for Super Admins only (@SuperOnly)
   "GET /integration-hub/overview": "own", "GET /integration-hub/ownership": "own", "GET /integration-hub/logs": "own", "GET /integration-hub/logs/export": "own", "GET /integration-hub/logs/:id": "own", "POST /integration-hub/logs/:id/retry": "own", "GET /integration-hub/bid-source/:rfqId": "rfqs.view",
   "GET /integration-hub/connection/:provider": "$provider.view", "PUT /integration-hub/connection/:provider/events": "$provider.configure", "GET /integration-hub/requests": "sampforce.view", "GET /integration-hub/requests/:id": "sampforce.view", "POST /integration-hub/requests/transfer": "sampforce.manage", "POST /integration-hub/requests/:id/:what": "sampforce.manage", "GET /integration-hub/mapping/:kind": "sampforce.configure", "PUT /integration-hub/mapping/:kind": "sampforce.configure", "POST /integration-hub/mapping/:kind/preview": "sampforce.configure", "GET /integration-hub/handover": "samptrek.view",
-  "GET /integration-hub/keys": "own", "POST /integration-hub/keys": "own", "PATCH /integration-hub/keys/:id": "own", "DELETE /integration-hub/keys/:id": "own",
+  "GET /integration-hub/keys": "api_access.view", "POST /integration-hub/keys": "api_access.create", "PATCH /integration-hub/keys/:id": "api_access.edit", "DELETE /integration-hub/keys/:id": "api_access.delete",
   "POST /integrations/logs/:id/retry": "own", "POST /integrations/sampforce/sync": "sampforce.import", "POST /integrations/sampforce/push": "sampforce.manage", "POST /integrations/samptrek/push/:bidId": "samptrek.manage",
   "POST /integrations/sampconnect/open": "sampconnect.view", "GET /integrations/sampconnect/directory": "sampconnect.view", "POST /integrations/sampconnect/directory/open": "sampconnect.view", "GET /integrations/sampconnect/people": "sampconnect.view", "POST /integrations/sampconnect/sync-users": "sampconnect.configure",
   "GET /sampconnect/chat/status": "own", "POST /sampconnect/chat/launch": "own", "GET /sampconnect/access": "users.view", "PUT /sampconnect/access": "users.manage",
@@ -138,6 +146,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // ---------------------------------------------------------------- employee work status: WorkService.employees decides about people
   "POST /work/absences": "work_status.view", "DELETE /work/absences/:id": "work_status.view", "POST /work/alerts/:id/seen": "work_status.view", "POST /work/targets": "work_status.manage", "DELETE /work/targets/:id": "work_status.manage",
   "PUT /work/settings": "work_status.configure", "GET /work/report/export": "work_status.export",
+  // Fields the Console Admin added. The handler checks the record itself
+  "GET /extra-fields/:kind/:id": "own",
   "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
@@ -149,9 +159,22 @@ export const ROUTE_ACCESS: Record<string, string> = {
 };
 
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
-export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export",
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export", "client_terms.edit", "vendor_terms.edit", ...["client_documents", "vendor_documents"].flatMap((f) => ["create", "edit", "delete"].map((x) => `${f}.${x}`)),
   // Follow-Up Center: which right a change needs depends on what is changed
-  "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure"])];
+  "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure",
+  // Taking the terms off a mail and allowing terms other than the rules: decided where a mail is sent
+  "terms.manage"])];
+
+/**
+ * Addresses that belong to a feature as a whole, beside the rule above: when the person does not have the feature, the address
+ * is closed to everyone, Super Admins included. The first match counts; null: open although a wider line would close it.
+ */
+const PART_OF: [RegExp, string | null][] = [
+  [/ \/calculator(\/|$)/, "quick_calc"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  // Bids convert with the stored rates, whoever may look after them
+  [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],
+];
+export const partOf = (method: string, path: string): string | null => PART_OF.find(([re]) => re.test(`${method} ${path}`))?.[1] ?? null;
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

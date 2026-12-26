@@ -50,7 +50,7 @@ export class LogosService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async due(limit: number, tenantId?: string) {
-    const closed = await closedTenantIds(this.prisma);
+    const closed = await closedTenantIds(this.prisma, "company_logos");
     return this.prisma.$queryRaw<{ id: string }[]>`
       SELECT c."id" FROM "Company" c LEFT JOIN "CompanyLogo" l ON l."companyId" = c."id"
       WHERE c."archivedAt" IS NULL ${closed.length ? Prisma.sql`AND c."tenantId" NOT IN (${Prisma.join(closed)})` : Prisma.empty} ${tenantId ? Prisma.sql`AND c."tenantId" = ${tenantId}` : Prisma.empty}

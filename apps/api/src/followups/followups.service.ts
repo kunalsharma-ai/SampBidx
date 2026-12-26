@@ -1,3 +1,4 @@
+import { TermsEngine } from "../terms/engine.service";
 import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
@@ -28,7 +29,7 @@ export interface SequenceInput {
 export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("FollowUps");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService, private plans: PlansService, private chains: ConversationsService, private mails: FollowUpMailService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService, private plans: PlansService, private chains: ConversationsService, private mails: FollowUpMailService, private terms: TermsEngine) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -232,10 +233,11 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       const all = s.steps as unknown as FollowUpStep[]; const now = all[Math.min(s.attempts, all.length - 1)];
       const letter = s.target === "CLIENT" && s.bidId && now ? await this.designed(owner, s.bidId, now, d.body) : null;
       const pdf = letter && now.attachPdf && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : null;
+      const terms = s.target === "CLIENT" && s.bidId ? await this.terms.forMail({ id: senderId }, s.bidId, "FOLLOW_UP") : null;
       const chain = await this.chain(s);
       const blocked = new Set((await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: chain?.cc ?? [] } }, select: { email: true } })).map((x) => x.email));
       const cc = (chain?.cc ?? []).filter((x) => !blocked.has(x));
-      const r = await this.smtp.send(s.tenantId, senderId, { to, ...(cc.length ? { cc } : {}), subject: chain?.subject ?? d.subject, text: letter?.text ?? (d.html ? undefined : d.body), html: letter?.html ?? d.html ?? undefined, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", automatic: !opts.byId, bidId: s.bidId ?? undefined, sequenceId: s.id, ...(s.target === "CLIENT" ? { purpose: "FOLLOW_UP", conversationId: chain?.id ?? null, signatureHtml: d.html ? await this.mails.signature(s.tenantId, senderId) : null, followUp: opts.byId ? { byId: opts.byId } : null } : {}), ...(letter ? { templateKey: DESIGNED } : d.templateKey ? { templateKey: d.templateKey, templateId: d.templateId } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
+      const r = await this.smtp.send(s.tenantId, senderId, { to, ...(cc.length ? { cc } : {}), subject: chain?.subject ?? d.subject, text: letter?.text ?? (d.html ? undefined : d.body), html: letter?.html ?? d.html ?? undefined, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", attachmentIds: terms ? [terms.file.id] : [], automatic: !opts.byId, bidId: s.bidId ?? undefined, sequenceId: s.id, ...(s.target === "CLIENT" ? { purpose: "FOLLOW_UP", conversationId: chain?.id ?? null, signatureHtml: d.html ? await this.mails.signature(s.tenantId, senderId) : null, followUp: opts.byId ? { byId: opts.byId } : null } : {}), ...(letter ? { templateKey: DESIGNED } : d.templateKey ? { templateKey: d.templateKey, templateId: d.templateId } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
       if (!r.ok) {
         // This plan decides when to try again. Left in the queue, the same follow-up could reach the client twice.
         if (r.queued) await this.smtp.withdraw(r.log.id);
@@ -260,7 +262,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async runDue(now = new Date()) {
-    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextAt: { lte: now }, NOT: { origin: "POLICY", mode: "MANUAL" } }, take: 50, orderBy: { nextAt: "asc" } });
+    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "follow_ups") }, status: "ACTIVE", nextAt: { lte: now }, NOT: { origin: "POLICY", mode: "MANUAL" } }, take: 50, orderBy: { nextAt: "asc" } });
     for (const s of due) { try { await this.fire(s.id); } catch (e) { this.log.warn(`${s.id}: ${String(e)}`); } }
     await this.plans.tick(now);
     return due.length;

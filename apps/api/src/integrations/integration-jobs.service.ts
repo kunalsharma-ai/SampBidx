@@ -30,7 +30,8 @@ export class IntegrationJobs implements OnModuleInit, OnModuleDestroy {
 
   /** Requests that could not become a bid for a passing reason */
   private async requests(now: Date, closed: string[]) {
-    for (const r of await this.prisma.incomingRfq.findMany({ where: { state: "FAILED", nextAttemptAt: { lte: now }, tenantId: { notIn: closed } }, orderBy: { receivedAt: "asc" }, take: 50 })) {
+    const [noForce, noKeys] = [await closedTenantIds(this.prisma, "sampforce"), await closedTenantIds(this.prisma, "api_access")];
+    for (const r of await this.prisma.incomingRfq.findMany({ where: { NOT: [{ source: "SAMPFORCE", tenantId: { in: noForce } }, { source: { startsWith: "API:" }, tenantId: { in: noKeys } }], state: "FAILED", nextAttemptAt: { lte: now }, tenantId: { notIn: closed } }, orderBy: { receivedAt: "asc" }, take: 50 })) {
       await this.rfqs.transfer(r, this.svc.rulesOf(r.source === "SAMPFORCE" ? await this.svc.conn(r.tenantId, "sampforce") : null));
     }
   }

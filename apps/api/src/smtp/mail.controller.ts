@@ -18,6 +18,7 @@ import { bidWhere } from "../common/scope";
 import { ConversationsService } from "../followups/conversations";
 import { may, PlansService } from "../followups/plans.service";
 import { sanitizeMailHtml } from "./sanitize";
+import { TermsEngine } from "../terms/engine.service";
 
 const addressList = z.union([z.string(), z.array(z.string())]).optional().transform((v) => splitEmails(v ?? []));
 const messageSchema = z.object({
@@ -52,7 +53,7 @@ const stored = (m: EmailLog) => { const f = (m.followUp ?? null) as MessageInput
 /** The composer, mailbox (sent, drafts, scheduled, failed), templates, personal settings and analytics. */
 @Controller("mail")
 export class MailController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService, private data: MailDataService, private chains: ConversationsService, private plans: PlansService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private smtp: SmtpService, private policies: MailPolicyService, private files: FilesService, private activation: ActivationService, private data: MailDataService, private chains: ConversationsService, private plans: PlansService, private terms: TermsEngine) {}
 
   private tid = (u: AuthUser) => u.tenantId as string;
 
@@ -207,7 +208,9 @@ export class MailController {
       if (all.length > eff.limits.maxRecipients) throw new BadRequestException({ message: `A message can have at most ${eff.limits.maxRecipients} recipients`, fields: [{ path: "to", message: "Too many recipients" }] });
     }
     if (b.attachmentIds.length && !eff.features.attachments) throw new ForbiddenException("Your organisation has not allowed attachments");
-    const ids = await this.files.ownIds(u, "email", b.attachmentIds);
+    // A terms PDF from an earlier copy of this mail is not taken over: the one that fits now is added below.
+    const old = new Set((await this.prisma.termsDocument.findMany({ where: { tenantId: this.tid(u), attachmentId: { in: b.attachmentIds } }, select: { attachmentId: true } })).map((d) => d.attachmentId));
+    const ids = await this.files.ownIds(u, "email", b.attachmentIds.filter((x) => !old.has(x)));
     const files = ids.length ? await this.prisma.attachment.findMany({ where: { id: { in: ids } }, select: { name: true, size: true } }) : [];
     const platform = await this.policies.platform();
     const blocked = files.filter((f) => !attachmentAllowed(f.name, platform.blockedExtensions));
@@ -264,6 +267,7 @@ export class MailController {
       const mine = await this.prisma.smtpConfig.findFirst({ where: { id: b.configId, scope: "USER", ownerUserId: u.id } });
       if (!mine) throw new ForbiddenException("You can only choose your own SMTP connection");
     }
+    if (mode !== "draft" && b.bidId && about.purpose) { const doc = await this.terms.forMail(u, b.bidId, about.purpose); if (doc) ids.push(doc.file.id); }
     return { about, subject, html, ids, signatureHtml, scheduledAt, templateId, templateKey, replyTo: b.replyTo || (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.replyTo || null };
   }
 
@@ -324,7 +328,7 @@ export class MailController {
     if (m.status !== "DRAFT" && m.status !== "SCHEDULED") throw new BadRequestException("This e-mail is not a draft or scheduled");
     const b = parse(messageSchema, { to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, html: m.html ?? "", attachmentIds: m.attachmentIds, source: m.source as "ORG" | "PERSONAL" | null, configId: m.configId, replyTo: m.replyTo, includeSignature: false, bidId: m.bidId, purpose: m.purpose, ...stored(m) });
     const p = await this.prepare(u, actor, eff, b, "send");
-    const upd = await this.prisma.emailLog.updateMany({ where: { id, status: m.status }, data: { status: "QUEUED", subject: p.subject, html: p.html, conversationId: p.about.conversationId, scheduledAt: null, nextAttemptAt: new Date() } });
+    const upd = await this.prisma.emailLog.updateMany({ where: { id, status: m.status }, data: { status: "QUEUED", subject: p.subject, html: p.html, attachmentIds: p.ids, conversationId: p.about.conversationId, scheduledAt: null, nextAttemptAt: new Date() } });
     if (!upd.count) throw new BadRequestException("This e-mail was sent or changed in the meantime");
     const r = await this.smtp.deliver(id);
     await this.audit.log(u, r.ok ? "email.sent" : "email.failed", { entityType: "EmailLog", entityId: id, details: { error: r.ok ? undefined : r.error } });

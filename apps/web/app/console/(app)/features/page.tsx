@@ -43,7 +43,7 @@ export default function FeaturesPage() {
       {loading && !features ? <div className="space-y-4">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-40" />)}</div> : tab === "deleted" ? (
         <div className="card divide-y divide-white/5">
           {!deleted.data?.length && <p className="p-6 text-sm muted">Nothing deleted. Deleted features can be restored here with their settings.</p>}
-          {deleted.data?.map((f) => <div key={f.key} className="flex items-center gap-3 px-5 py-3"><FeatureIcon name={f.icon} /><div className="flex-1"><div className="font-semibold">{f.name}</div><div className="font-mono text-xs muted">{f.key}</div></div><Button size="sm" variant="outline" icon={<RotateCcw className="size-3.5" />} onClick={() => run(() => post(`/console/features/${f.key}/restore`), "Feature restored. Enable it when ready.")}>Restore</Button></div>)}
+          {deleted.data?.map((f) => <div key={f.key} className="flex items-center gap-3 px-5 py-3"><FeatureIcon name={f.icon} feature={f.key} /><div className="flex-1"><div className="font-semibold">{f.name}</div><div className="font-mono text-xs muted">{f.key}</div></div><Button size="sm" variant="outline" icon={<RotateCcw className="size-3.5" />} onClick={() => run(() => post(`/console/features/${f.key}/restore`), "Feature restored. Enable it when ready.")}>Restore</Button></div>)}
         </div>
       ) : (
         <div className="space-y-6">
@@ -59,7 +59,7 @@ export default function FeaturesPage() {
                   <div key={f.key} className={cx("flex flex-wrap items-center gap-3 px-5 py-3", !f.enabled && "opacity-60")}>
                     <div className="flex min-w-0 grow basis-full items-center gap-3 xl:basis-96">
                       <div className="flex shrink-0 flex-col"><button aria-label="Move up" disabled={i === 0} onClick={() => move(f, -1)} className="muted hover:text-white disabled:opacity-20"><ArrowUp className="size-3.5" /></button><button aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(f, 1)} className="muted hover:text-white disabled:opacity-20"><ArrowDown className="size-3.5" /></button></div>
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl border bg-white/5 text-(--accent-3)"><FeatureIcon name={f.icon} /></span>
+                      <span className="grid size-9 shrink-0 place-items-center rounded-xl border bg-white/5 text-(--accent-3)"><FeatureIcon name={f.icon} feature={f.key} /></span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold">{f.name}{!f.implemented && <Badge tone="warn">Configuration only</Badge>}{f.locked && <Badge tone="bad"><Lock className="size-3" />Locked</Badge>}{f.dependsOn.length > 0 && <Badge>Needs {f.dependsOn.map((k) => features?.find((x) => x.key === k)?.name ?? k).join(", ")}</Badge>}</div>
                         <div className="truncate text-xs muted"><span className="font-mono">{f.key}</span> · {f.clients} clients · v{f.version}{f.description ? ` · ${f.description}` : ""}</div>

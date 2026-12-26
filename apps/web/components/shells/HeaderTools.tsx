@@ -1,4 +1,6 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
+import { noteApp } from "@/lib/apps";
 import { Avatar } from "@/components/ui/Avatar";
 import { Tour } from "@/components/features/Tour";
 import { QuickCalc } from "@/components/features/calculator/QuickCalc";
@@ -9,6 +11,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Bell, Check, CheckCheck, Globe, Laptop, Moon, Palette, RotateCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { CUSTOM_COLOR_KEYS, LANGUAGES, PALETTES, contrastRatio } from "@sampbidx/core";
 import { canUse, useApi, useMe } from "@/lib/hooks";
+import { featureOn } from "@/lib/controls";
 import { post, put } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { startPreview, type AppearanceInput } from "@/lib/appearance";
@@ -208,7 +211,7 @@ export function NotificationBell({ level }: { level: Level }) {
             {data?.items.map((n) => (
               <li key={n.id}>
                 <button onClick={() => open(n, close)} className={cx("flex w-full gap-3 rounded-lg px-2 py-2 text-start transition hover:bg-(--surface-2)", !n.readAt && "bg-(--surface-2)/60")}>
-                  <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-(--accent)")} />{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={32} className="mt-0.5" />}
+                  <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-(--accent)")} />{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={32} className="mt-0.5" />}{noteApp(n) && <AppMark app={noteApp(n)!} size={32} className="mt-0.5" />}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.7rem] font-bold uppercase tracking-wide muted">{t(`cat.${n.category}`)}</span>
                     <span className={cx("block leading-snug", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</span>
@@ -228,9 +231,10 @@ export function NotificationBell({ level }: { level: Level }) {
 }
 
 export function HeaderTools({ level }: { level: Level }) {
+  const { data: me } = useMe();
   return (
     <div className="flex items-center gap-2" data-tour="tools">
-      <QuickCalc />
+      {featureOn(me, "quick_calc") && <QuickCalc />}
       <Tour level={level} />
       <ThemeMenu />
       <LanguageMenu />
