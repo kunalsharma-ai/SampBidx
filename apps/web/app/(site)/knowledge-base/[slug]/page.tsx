@@ -18,7 +18,7 @@ export default async function Article({ params }: P) {
   return <>
     <JsonLd data={{ "@context": "https://schema.org", "@type": "TechArticle", headline: text(a, "title"), description: text(a, "summary"), dateModified: a.updated, url: siteUrl(`/knowledge-base/${slug}`), articleBody: plain([text(a, "intro"), ...steps.map((x) => `${x.title}. ${x.text}`), text(a, "outro")].join(" ")) }} />
     <div className="s-wrap s-article">
-      <nav className="s-side" aria-label="Articles of this category">{cat && <h2><Icon name={text(cat, "icon")} className="size-4" />{text(cat, "title")}</h2>}{same.map((x) => <SiteLink key={x.key} href={`/knowledge-base/${text(x, "slug")}`} aria-current={x.key === a.key ? "page" : undefined}>{text(x, "title")}</SiteLink>)}</nav>
+      <nav className="s-same" aria-label="Articles of this category">{cat && <h2><Icon name={text(cat, "icon")} className="size-4" />{text(cat, "title")}</h2>}{same.map((x) => <SiteLink key={x.key} href={`/knowledge-base/${text(x, "slug")}`} aria-current={x.key === a.key ? "page" : undefined}>{text(x, "title")}</SiteLink>)}</nav>
       <article>
         <p className="crumbs">{s.settings.pages.help === true && <><SiteLink href="/help">Help Centre</SiteLink><span aria-hidden>/</span></>}<SiteLink href="/knowledge-base">Knowledge base</SiteLink>{cat && <><span aria-hidden>/</span><SiteLink href={`/knowledge-base#${cat.key}`}>{text(cat, "title")}</SiteLink></>}</p>
         <h1>{text(a, "title")}</h1><p className="lead">{text(a, "summary")}</p><p className="meta">{text(a, "role") && <span>For: {text(a, "role")}</span>}<span>Last updated <time dateTime={a.updated}>{day(a.updated)}</time></span></p>
