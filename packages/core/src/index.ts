@@ -24,6 +24,7 @@ export * from "./connectionHub";
 export * from "./procurement";
 export * from "./rateCards";
 export * from "./rateSegments";
+export * from "./pdfTable";
 export * from "./masterData";
 export * from "./documents";
 export * from "./amountWords";

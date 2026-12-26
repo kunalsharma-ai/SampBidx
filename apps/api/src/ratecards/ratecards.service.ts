@@ -11,7 +11,7 @@ type Card = Awaited<ReturnType<PrismaService["rateCard"]["findFirstOrThrow"]>>;
 export interface CardTerms { match: CardMatch; rules: CardRule[]; minimumCharge: string | null; basis: CardBasis }
 const terms = (c: Pick<Card, "match" | "rules" | "minimumCharge" | "basis">): CardTerms => ({ match: (c.match ?? {}) as CardMatch, rules: (c.rules ?? []) as unknown as CardRule[], minimumCharge: c.minimumCharge?.toString() ?? null, basis: c.basis as CardBasis });
 /** One approved version as it is kept for good. */
-export const versionOf = (c: Card, version: number, more: object) => ({ version, lines: c.lines, segments: c.segments, markets: c.markets, currency: c.currency, ...terms(c), approvedAt: new Date(), ...more });
+export const versionOf = (c: Card, version: number, more: object) => ({ version, lines: c.lines, segments: c.segments, markets: c.markets, currency: c.currency, sourceFileId: c.sourceFileId, ...terms(c), approvedAt: new Date(), ...more });
 
 /** The version that is binding: the latest approved one, even while a new draft is being edited. */
 export function activeLines(c: Card): (SegmentRates & CardTerms & { lines: RateLine[]; version: number }) | null {

@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
-import { cardRuleProblems, CARD_BASIS, COMPLEXITY, RULE_PER, type CardRule, formatOf, countryByCode, detectConflicts, formatByKey, listColumns, parseRateCsv, priceQuery, specParts, rowsToLines, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { cardRuleProblems, CARD_BASIS, COMPLEXITY, RULE_PER, type CardRule, formatOf, countryByCode, detectConflicts, formatByKey, listColumns, priceQuery, specParts, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { FilesService } from "../files/files.service";
 import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -39,10 +40,12 @@ const card = z.object({
   terms: z.string().max(5000).nullable().optional(), lines: z.array(line).max(5000).default([]), segments: segments.default([]), markets: markets.default([]), missingRule: z.enum(["exact", "nearest", "round_up", "round_down", "interpolate", "manual"]).default("nearest"),
   service: z.string().trim().max(110).refine((v) => !!formatByKey(v) || /^own:./.test(v), "Unknown service").nullable().optional(), syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).default("LINKED"), sourceFileId: z.string().nullable().optional(),
 });
+/** A file to read. The rows of a PDF are found on the person's screen; `columns` says by hand what a heading means. */
+const upload = { name: z.string().max(200), dataBase64: z.string().max(12_000_000).default(""), rows: z.array(z.array(z.string().max(500)).max(80)).max(20_000).optional(), columns: z.record(z.string().max(500), z.string().max(30)).optional() };
 @RequireFeature("rate_cards", "view")
 @Controller("rate-cards")
 export class RateCardsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService, private records: RecordsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService, private records: RecordsService, private files: FilesService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   /** Client selling cards need selling visibility; vendor purchase cards need cost visibility. They are never mixed. */
@@ -84,11 +87,11 @@ export class RateCardsController {
   /** Reads the price list of one service. Nothing is saved until the person has seen it. */
   @Post("service/read")
   async readService(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(110), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000) }), body);
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(110), ...upload }), body);
     this.edit(u, b.kind);
     const empty = { segments: [], markets: [], lines: [], errors: [] as { row: number; message: string }[], ignored: [] as string[], source: b.name };
-    if (formatByKey(b.service)?.card) { const s = await this.seg.read(b.name, b.dataBase64); if (s.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments"); if (s.segments.length) return { ...empty, ...s, errors: s.errors.slice(0, 200) }; const l = await this.seg.readList(b.name, b.dataBase64, b.service); return l.lines.length ? { ...empty, ...l } : { ...empty, errors: s.errors }; }
-    return { ...empty, ...(await this.seg.readList(b.name, b.dataBase64, b.service)) };
+    if (formatByKey(b.service)?.card) { const s = await this.seg.read(b.name, b.dataBase64, undefined, b.rows); if (s.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments"); if (s.segments.length) return { ...empty, ...s, errors: s.errors.slice(0, 200) }; const l = await this.seg.readList(b.name, b.dataBase64, b.service, b.columns, b.rows); return l.lines.length ? { ...empty, ...l } : { ...empty, errors: s.errors }; }
+    return { ...empty, ...(await this.seg.readList(b.name, b.dataBase64, b.service, b.columns, b.rows)) };
   }
 
   @Get(":id")
@@ -96,7 +99,8 @@ export class RateCardsController {
     const c = await this.card(u, id);
     const ids = [c.companyId, ...c.assignments.map((a) => a.clientId)].filter(Boolean) as string[];
     const names = new Map((await this.prisma.company.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, code: true } })).map((x) => [x.id, x]));
-    return { ...c, company: c.companyId ? names.get(c.companyId) : null, assignments: c.assignments.map((a) => ({ ...a, client: a.clientId ? names.get(a.clientId) : null })), conflicts: detectConflicts(c.lines as unknown as RateLine[]), canEdit: can(u, "rate_cards", "edit"), canApprove: can(u, "rate_cards", "full") };
+    const files = await this.files.meta([...new Set([c.sourceFileId, ...(c.versions as { sourceFileId?: string | null }[]).map((v) => v.sourceFileId)].filter(Boolean) as string[])]);
+    return { ...c, files, company: c.companyId ? names.get(c.companyId) : null, assignments: c.assignments.map((a) => ({ ...a, client: a.clientId ? names.get(a.clientId) : null })), conflicts: detectConflicts(c.lines as unknown as RateLine[]), canEdit: can(u, "rate_cards", "edit"), canApprove: can(u, "rate_cards", "full") };
   }
 
   @Post()
@@ -104,6 +108,7 @@ export class RateCardsController {
     const b = parse(card, body);
     this.edit(u, b.kind);
     await this.checkRefs(u, b);
+    if (b.sourceFileId) await this.files.ownIds(u, "ratecard", [b.sourceFileId]);
     const c = await this.prisma.rateCard.create({ data: { tenantId: this.tid(u), ...b, minimumCharge: b.minimumCharge ?? null, lines: b.lines as object, segments: b.segments as object, markets: b.markets as object, match: b.match as object, rules: b.rules as object, createdById: u.id, shared: ["SHARED", "GROUP"].includes(b.scope) } });
     await this.audit.log(u, "ratecard.created", { entityType: "RateCard", entityId: c.id, details: { kind: c.kind, name: c.name, lines: b.lines.length } });
     return c;
@@ -127,6 +132,7 @@ export class RateCardsController {
     this.edit(u, c.kind);
     const b = parseChanges(card.omit({ kind: true }).partial(), body);
     await this.checkRefs(u, { kind: c.kind, scope: b.scope ?? c.scope, companyId: b.companyId !== undefined ? b.companyId : c.companyId, bidId: b.bidId !== undefined ? b.bidId : c.bidId });
+    if (b.sourceFileId && b.sourceFileId !== c.sourceFileId) await this.files.ownIds(u, "ratecard", [b.sourceFileId]);
     // The order between cards is no price: it changes nothing that was approved.
     const newVersion = (c.status === "APPROVED" || c.status === "EXPIRED") && Object.keys(b).some((k) => k !== "priority");
     const updated = await this.prisma.rateCard.update({ where: { id }, data: { ...b, ...(b.lines ? { lines: b.lines as object } : {}), ...(b.segments ? { segments: b.segments as object } : {}), ...(b.markets ? { markets: b.markets as object } : {}), ...(b.match ? { match: b.match as object } : {}), ...(b.rules ? { rules: b.rules as object } : {}), ...(b.scope ? { shared: ["SHARED", "GROUP"].includes(b.scope) } : {}), ...(newVersion ? { status: "DRAFT", version: c.version + 1, approvedAt: null, approvedById: null } : c.status === "PENDING" ? { status: "DRAFT" } : {}) } });
@@ -169,9 +175,9 @@ export class RateCardsController {
     const c = await this.card(u, id);
     if (!can(u, "rate_cards", "full")) throw new ForbiddenException("Rolling back needs full access");
     const { version } = parse(z.object({ version: z.number().int() }), body);
-    const v = (c.versions as { version: number; lines: object; segments?: object; markets?: object; match?: object; rules?: object; basis?: string; minimumCharge?: string | null }[]).find((x) => x.version === version);
+    const v = (c.versions as { version: number; lines: object; segments?: object; markets?: object; match?: object; rules?: object; basis?: string; minimumCharge?: string | null; sourceFileId?: string | null }[]).find((x) => x.version === version);
     if (!v) throw new NotFoundException("Version not found");
-    const next = c.version + 1; const back = { lines: v.lines, segments: v.segments ?? [], markets: v.markets ?? [], match: v.match ?? {}, rules: v.rules ?? [], basis: v.basis ?? "SELLING", ...(v.minimumCharge !== undefined ? { minimumCharge: v.minimumCharge } : {}) };
+    const next = c.version + 1; const back = { lines: v.lines, segments: v.segments ?? [], markets: v.markets ?? [], match: v.match ?? {}, rules: v.rules ?? [], basis: v.basis ?? "SELLING", ...(v.sourceFileId !== undefined ? { sourceFileId: v.sourceFileId } : {}), ...(v.minimumCharge !== undefined ? { minimumCharge: v.minimumCharge } : {}) };
     await this.prisma.rateCard.update({ where: { id }, data: { ...back, version: next, status: "APPROVED", approvedAt: new Date(), approvedById: u.id, versions: [...(c.versions as object[]), { version: next, currency: c.currency, minimumCharge: c.minimumCharge?.toString() ?? null, ...back, approvedAt: new Date(), approvedById: u.id, note: `Rolled back to v${version}` }] as object } });
     await this.audit.log(u, "ratecard.rolled_back", { entityType: "RateCard", entityId: id, details: { to: version, newVersion: next } });
     return this.get(u, id);
@@ -258,33 +264,20 @@ export class RateCardsController {
     return this.get(u, id);
   }
 
-  /** Reads CSV or Excel into rate lines for the validation screen. Nothing is saved until the user confirms. */
+  /** Reads a price list for all surveys. Nothing is saved until the person has seen it. */
   @Post("import")
   async import(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000) }), body);
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), ...upload }), body);
     this.edit(u, b.kind);
-    const buf = Buffer.from(b.dataBase64, "base64");
-    const ext = b.name.toLowerCase().split(".").pop();
-    if (ext === "csv" || ext === "txt") return { ...parseRateCsv(buf.toString("utf8")), source: { file: b.name } };
-    if (ext === "xlsx") {
-      const wb = new ExcelJS.Workbook();
-      await wb.xlsx.load(buf as unknown as ArrayBuffer);
-      const ws = wb.worksheets[0];
-      if (!ws) throw new BadRequestException("The workbook has no sheets");
-      const rows: string[][] = [];
-      ws.eachRow((row) => rows.push((row.values as unknown[]).slice(1).map((v) => (v == null ? "" : typeof v === "object" && v && "result" in v ? String((v as { result: unknown }).result) : String(v)))));
-      if (rows.length < 2) throw new BadRequestException("The first sheet needs a header row and at least one rate");
-      return { ...rowsToLines(rows[0], rows.slice(1)), source: { file: b.name, sheet: ws.name } };
-    }
-    throw new BadRequestException("Upload a CSV or Excel (.xlsx) file. PDF, Word and scanned images are not read automatically yet; enter those rates in the builder.");
+    return { segments: [], markets: [], ...(await this.seg.readList(b.name, b.dataBase64, null, b.columns, b.rows)), source: b.name };
   }
 
   /** Reads a segment-wise rate card (HTML, Excel or CSV), whole or for one segment. Nothing is saved until the person confirms. */
   @Post("import-segments")
   async importSegments(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), name: z.string().max(200), dataBase64: z.string().min(1).max(11_500_000), target: z.object({ panel: z.string().trim().min(1).max(80), name: z.string().trim().min(1).max(120) }).optional() }), body);
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), ...upload, target: z.object({ panel: z.string().trim().min(1).max(80), name: z.string().trim().min(1).max(120) }).optional() }), body);
     this.edit(u, b.kind);
-    const r = await this.seg.read(b.name, b.dataBase64, b.target);
+    const r = await this.seg.read(b.name, b.dataBase64, b.target, b.rows);
     if (r.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments");
     return { ...r, errors: r.errors.slice(0, 200), source: b.name };
   }
@@ -294,11 +287,11 @@ export class RateCardsController {
   async putSegments(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const c = await this.card(u, id);
     this.edit(u, c.kind);
-    const b = parse(z.object({ segments: segments.default([]), markets: markets.optional(), remove: z.array(z.string().max(140)).max(500).default([]), source: z.string().max(200).nullish() }), body);
+    const b = parse(z.object({ segments: segments.default([]), markets: markets.optional(), remove: z.array(z.string().max(140)).max(500).default([]), source: z.string().max(200).nullish(), sourceFileId: z.string().max(60).nullish() }), body);
     const now = new Date().toISOString(); const have = c.segments as unknown as RateSegment[];
     const fresh = new Map(b.segments.map((s) => [s.id, { ...s, source: b.source ?? s.source ?? null, updatedAt: now }]));
     const next = [...have.filter((s) => !b.remove.includes(s.id)).map((s) => { const f = fresh.get(s.id); fresh.delete(s.id); return f ? { ...f, feasibility: f.feasibility ?? (b.source ? s.feasibility : null), difficulty: f.difficulty ?? s.difficulty } : s; }), ...fresh.values()];
-    const saved = await this.update(u, id, { segments: next, ...(b.markets ? { markets: b.markets } : {}) });
+    const saved = await this.update(u, id, { segments: next, ...(b.markets ? { markets: b.markets } : {}), ...(b.sourceFileId ? { sourceFileId: b.sourceFileId } : {}) });
     await this.audit.log(u, "ratecard.segments", { entityType: "RateCard", entityId: id, details: { changed: b.segments.map(segmentLabel).slice(0, 200), removed: b.remove, source: b.source ?? undefined } });
     return saved;
   }

@@ -7,7 +7,7 @@ import { parse, z } from "../common/zod";
 import { FilesService } from "./files.service";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 
-const SCOPE_FEATURE: Record<string, string | null> = { onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions" };
+const SCOPE_FEATURE: Record<string, string | null> = { onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions", ratecard: "rate_cards" };
 
 @Controller("files")
 export class FilesController {
@@ -16,7 +16,7 @@ export class FilesController {
   /** Upload one file (base64 JSON body). The file is private until it is attached to a message or record. */
   @Post()
   async upload(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ scope: z.enum(["onboarding", "email", "procurement", "remark", "contract", "rfq", "vendor_quote", "submission"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
+    const b = parse(z.object({ scope: z.enum(["onboarding", "email", "procurement", "remark", "contract", "rfq", "vendor_quote", "submission", "ratecard"]), name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
     const feat = SCOPE_FEATURE[b.scope];
     const ok = !u.isPlatform && (b.scope === "procurement" && can(u, "vendor_pricing", "edit") ? true : feat ? can(u, feat, "edit") : can(u, "client_onboarding", "edit") || can(u, "vendor_onboarding", "edit"));
     if (!ok) throw new ForbiddenException("You cannot upload files here");
@@ -80,6 +80,11 @@ export class FilesController {
       const has = { has: f.id }; const tenantId = u.tenantId as string; const [r, q, n] = await Promise.all([this.prisma.vendorRfq.findFirst({ where: { tenantId, attachmentIds: has }, select: { bidId: true } }), this.prisma.vendorQuote.findFirst({ where: { tenantId, attachmentIds: has }, select: { invite: { select: { vendorRfq: { select: { bidId: true } } } } } }), this.prisma.negotiationEntry.findFirst({ where: { tenantId, attachmentIds: has, inviteId: { not: null } }, select: { inviteId: true } })]);
       const bidId = r?.bidId ?? q?.invite.vendorRfq.bidId ?? (n ? (await this.prisma.vendorInvite.findUnique({ where: { id: n.inviteId as string }, select: { vendorRfq: { select: { bidId: true } } } }))?.vendorRfq.bidId : null);
       return !!bidId && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } }));
+    }
+    // The original of a rate card, for people who may see that kind of card.
+    if (f.scope === "ratecard") {
+      const c = (await this.prisma.$queryRaw<{ kind: string }[]>`SELECT kind FROM "RateCard" WHERE "tenantId" = ${u.tenantId} AND ("sourceFileId" = ${f.id} OR versions @> ${JSON.stringify([{ sourceFileId: f.id }])}::jsonb) LIMIT 1`)[0];
+      return !!c && can(u, "rate_cards", "view") && can(u, c.kind === "VENDOR" ? "view_costs" : "view_selling");
     }
     if (f.scope === "documents") {
       if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;
