@@ -231,4 +231,12 @@ describe("Profile", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: ids.mem } })).email).toBe("mia.new@t1.example"); expect((await mem.get("/auth/me")).status).toBe(200); expect((await second.get("/auth/me")).status).toBe(401);
     await signIn(app, "mia.new@t1.example", PW);
   });
+  it("erases profile, pictures and status when the account is deleted for good", async () => {
+    await ok(mate.put("/profile/picture/photo").send({ dataBase64: png(200, 200) }) as never); await ok(mate.put("/presence/me").send({ status: "BUSY", mood: null, message: "Private words" }) as never);
+    const left = async () => [await prisma.profile.count({ where: { userId: ids.mate } }), await prisma.presence.count({ where: { userId: ids.mate } }), await prisma.attachment.count({ where: { ownerId: ids.mate, scope: { startsWith: "profile_" } } })];
+    expect(await left()).toEqual([1, 1, 1]); const what = { kind: "user", ids: [ids.mate] };
+    await ok(sup.post("/records/archive").send({ ...what, reason: "Left" }) as never); const p = await ok(sup.post("/records/preview").send({ ...what, action: "delete" }) as never) as { phrase: string };
+    await ok(sup.post("/records/delete").send({ ...what, confirm: p.phrase, reason: "Asked for it", password: PW }) as never);
+    expect(await left()).toEqual([0, 0, 0]); expect(await see(sup, "mate")).toBeUndefined();
+  });
 });

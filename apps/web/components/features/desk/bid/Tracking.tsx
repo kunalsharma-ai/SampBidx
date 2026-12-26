@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Globe2, History, Inbox, LayoutGrid, MoreHorizontal, Pencil, ReceiptText, Rows3, UserPlus, Users } from "lucide-react";
 import { Badge, Button, Empty, Skeleton } from "@/components/ui";
-import { canUse, useMe } from "@/lib/hooks";
+import { canDo, canUse, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { countryNames, Pager, PriorityBadge, usePopover, type Page } from "../../ops/bits";
 import { Failed } from "../../ops/Work";
@@ -41,7 +41,7 @@ function cell(r: Row, k: string) {
 /** What a person may do with a bid. The pages behind check the rights once more. */
 function RowActions({ r, base, onAssign }: { r: Row; base: string; onAssign: (r: Row) => void }) {
   const { data: me } = useMe(); const [open, setOpen] = useState(false); const { anchor, show } = usePopover(open, () => setOpen(false), 230); const at = r.bidId ? `${base}/bids/${r.bidId}` : `${base}/rfqs/${r.id}`; const live = !r.outcome;
-  const assign = live && canUse(me, "rfq_assignment", "edit"); const edit = live && (canUse(me, "bids", "edit") || canUse(me, "rfqs", "edit")) && (me?.level !== "member" || r.assigneeId === me.id); const review = r.stage === "AWAITING_APPROVAL" && canUse(me, "approvals", "edit"); const sell = canUse(me, "view_selling"); const i = "size-4";
+  const assign = live && canDo(me, "rfq_assignment", "manage"); const edit = live && (canDo(me, "bids", "edit") || canDo(me, "rfqs", "edit")) && (me?.level !== "member" || r.assigneeId === me.id); const review = r.stage === "AWAITING_APPROVAL" && canUse(me, "approvals", "edit"); const sell = canUse(me, "view_selling"); const i = "size-4";
   const items = [...(edit ? [{ t: "Edit details", icon: <Pencil className={i} />, href: `${at}?tab=details` }] : []), ...(r.bidId ? [{ t: "Countries and sample", icon: <Globe2 className={i} />, href: `${at}?tab=countries` }] : []), ...(r.bidId && sell ? [{ t: "Pricing", icon: <ReceiptText className={i} />, href: `${at}?tab=pricing` }] : []), ...(review ? [{ t: "Review approval", icon: <CheckCircle2 className={i} />, href: `${base}/approvals?tab=quotations` }] : []), { t: "Team", icon: <Users className={i} />, href: `${at}?tab=team` }, { t: "History", icon: <History className={i} />, href: `${at}?tab=history` }];
   const btn = "grid size-7 place-items-center rounded-lg transition hover:bg-(--surface-2) hover:text-(--d1)";
   return <span className="flex items-center justify-end gap-0.5"><Link href={at} className={btn} aria-label={`Open ${r.ref}`} title="Open"><ArrowUpRight className={i} /></Link>{review ? <Link href={`${base}/approvals?tab=quotations`} className={btn} aria-label={`Review ${r.ref}`} title="Review"><CheckCircle2 className={i} /></Link> : edit ? <Link href={`${at}?tab=details`} className={btn} aria-label={`Edit ${r.ref}`} title="Edit"><Pencil className={i} /></Link> : null}{assign && <button type="button" className={btn} aria-label={`Assign ${r.ref}`} title={r.assigneeId ? "Reassign" : "Assign"} onClick={() => onAssign(r)}><UserPlus className={i} /></button>}

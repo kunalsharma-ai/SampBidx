@@ -14,6 +14,7 @@ import { rateLimit } from "../common/ratelimit";
 import { consoleIpAllowed } from "../common/console-access";
 import { AccountService } from "./account.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
+import { SampConnectService } from "../sampconnect/sampconnect.service";
 import { ConsoleSetupService } from "./console-setup.service";
 
 const setupSchema = z.object({
@@ -55,7 +56,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService) {}
 
 
   @Public()
@@ -129,7 +130,7 @@ export class AuthController {
     return {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, photo: user.personal?.photoId ?? null, profileCompletion: user.personal?.completion ?? 0, isPlatform: user.isPlatform, platformRole: user.platformRole,
-      level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.level === "super" || u.mayManageAdmins, mayManageSuperAdmins: u.level === "super" || u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
+      level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.mayManageAdmins, mayManageSuperAdmins: u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
@@ -162,6 +163,7 @@ export class AuthController {
     await this.auth.logout(u);
     await this.presence.refresh(u.id);
     await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
+    this.sampconnect.signOut(u);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true };
   }

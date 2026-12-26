@@ -1,5 +1,6 @@
 "use client";
 import { Avatar } from "@/components/ui/Avatar";
+import { MasterOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
@@ -89,7 +90,7 @@ export function NotificationPrefs() {
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
             <Field label="From"><Input type="time" value={p.quiet.start} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, start: e.target.value } })} /></Field>
             <Field label="Until"><Input type="time" value={p.quiet.end} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, end: e.target.value } })} /></Field>
-            <Field label="Time zone"><Input value={p.quiet.timeZone} onChange={(e) => setP({ ...p, quiet: { ...p.quiet, timeZone: e.target.value } })} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} /></Field>
+            <Field label="Time zone"><MasterOne list="timeZones" label="Time zone" value={p.quiet.timeZone} onChange={(v) => setP({ ...p, quiet: { ...p.quiet, timeZone: v } })} placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone} /></Field>
             <div className="sm:col-span-3">{row("Let urgent alerts through", p.quiet.allowUrgent, (v) => setP({ ...p, quiet: { ...p.quiet, allowUrgent: v } }), "Security, integration and backup failures, and urgent escalations.")}</div>
           </div>
         )}

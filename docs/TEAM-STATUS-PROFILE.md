@@ -40,23 +40,8 @@ There are no new user records. "Admins" are the people with the role Admin (Bid 
 
 Permissions: `team_status` (open the page) and `team_profiles` (open colleagues' profiles). Own status and own profile are always available.
 
-## When this meets User & Access Management
+## Together with the other areas
 
-That branch lists single actions and addresses. Whoever merges second adds to `packages/core/src/accessActions.ts`:
-
-```ts
-team_status: need({}),
-team_profiles: need({}),
-```
-
-and to `ROUTE_ACCESS` in `apps/api/src/common/route-access.ts`:
-
-```ts
-"GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
-"POST /presence/beat": "own", "POST /presence/leave": "own", "GET /presence/me": "own", "PUT /presence/me": "own",
-"GET /profile": "own", "PUT /profile": "own", "PUT /profile/picture/:kind": "own", "DELETE /profile/picture/:kind": "own", "GET /profile/picture/:id": "own",
-"POST /profile/certificates": "own", "GET /profile/certificates/:id": "own", "POST /profile/email/start": "own", "POST /profile/email/confirm": "own", "PUT /profile/phone": "own",
-"GET /profile/faces": "own", "GET /profile/people/:id": "own",
-```
-
-"own" means the handler has its own rule: `PUT /team-status/settings` is for Super Admins only, `GET /profile/people/:id` needs `team_profiles` unless it is the person's own profile.
+- **User & Access Management**: both permissions are in `accessActions.ts`, every address is in `route-access.ts`. Status and profile of one's own are "own"; `GET /profile/people/:id` checks `team_profiles` itself and `PUT /team-status/settings` is for Super Admins. The access screens show the same photo and live status, and lock a phone number the person entered.
+- **SampConnect**: a phone number the person entered is sent only when it is shared with everyone in the organisation.
+- **Permanent deletion** of a person also erases the profile, pictures, certificates and status.

@@ -69,7 +69,7 @@ export class TatService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async vendors(now: Date, closed: string[], settings: (t: string) => Promise<TatSettings>) {
-    const open = await this.prisma.vendorInvite.findMany({ where: { tenantId: { notIn: closed }, status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT", deadline: { gt: new Date(+now - 14 * 86400_000) } } }, include: { vendorRfq: { select: { id: true, ref: true, deadline: true, createdById: true } } }, take: 10_000 });
+    const open = await this.prisma.vendorInvite.findMany({ where: { tenantId: { notIn: closed }, status: { in: ["INVITED", "VIEWED"] }, vendorRfq: { status: "SENT", archivedAt: null, deadline: { gt: new Date(+now - 14 * 86400_000) } } }, include: { vendorRfq: { select: { id: true, ref: true, deadline: true, createdById: true } } }, take: 10_000 });
     if (!open.length) return;
     const sent = await this.sent("VENDOR", open.map((i) => i.id));
     const names = new Map((await this.prisma.company.findMany({ where: { id: { in: [...new Set(open.map((i) => i.vendorId))] } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
