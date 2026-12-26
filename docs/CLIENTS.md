@@ -1,15 +1,15 @@
 # Clients: one list, several ways in
 
-Clients live in one list under `/app/clients`. Every client shows where it came from: SampForce, a file import,
+Clients live in one list in the [Client Dashboard](PROFILE-360.md), `/app/dashboards/clients?tab=clients` (`/app/clients` leads there). Every client shows where it came from: SampForce, a file import,
 the client form, or added by hand. A client that arrives from two places stays one client with two labels.
 
 | Page | What it does | Needs |
 |---|---|---|
-| `/app/clients` | The list, forms waiting for approval, filters, archive | View on Clients |
+| `/app/dashboards/clients` | The list, forms waiting for approval, filters, archive | View on Clients |
 | `/app/clients/new` | Add or edit a client in four short steps, with a live card | Edit on Clients |
-| `/app/clients/:id/contacts` | Contact Directory of one client, see [CLIENT-CONTACTS.md](CLIENT-CONTACTS.md) | View on Client Contacts |
+| `/app/clients/:id?tab=contacts` | Contact Directory of one client, see [CLIENT-CONTACTS.md](CLIENT-CONTACTS.md) | View on Client Contacts |
 | `/app/clients/import` | Excel or CSV import, see [IMPORTS.md](IMPORTS.md) | Import Clients and Edit on Clients |
-| `/app/clients/sources` | The state of each source and how to connect it | View on Clients |
+| `/app/dashboards/clients?tab=sources` | The state of each source and how to connect it | View on Clients |
 
 Rights are checked by the API, not only hidden on the page.
 
