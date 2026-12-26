@@ -49,7 +49,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | Administration & Integrations | Users & members | People, Teams, Sign-up codes |
 | | Roles & permissions | `/app/access` |
 | | TAT configuration | `/app/dashboards/tat` |
-| | SAMPTREK & integrations | `/app/integrations` |
+| | Integrations & Connected Applications | `/app/integrations`, with ten pages: Overview, Connected Applications `/apps`, SampForce, SampTrek, SampConnect, `/client-form`, `/vendor-form`, `/data`, `/api`, `/logs` |
 | | Master Data | `/app/master-data` |
 | | System configuration | Bidding rules, Currency, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
@@ -85,7 +85,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
 | Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
 | Escalations, Workflows | `/app/settings/escalations`, `/app/workflows` | Administration > System configuration |
-| Integrations | `/app/integrations` | Administration > SAMPTREK & integrations |
+| Integrations | `/app/integrations` | Administration > Integrations & Connected Applications |
 | Currency, Bidding rules, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/system/storage` | Administration > System configuration |
 | Branding | `/app/branding` | Templates & Design Studio > Organization Branding Studio |
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |

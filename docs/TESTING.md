@@ -87,3 +87,9 @@ Not tested, because it needs systems outside this repository:
 - The migration was rolled back and applied again.
 - In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
 - Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.
+
+## Integrations hub (26 December 2026)
+
+- `integration-hub.e2e.test.ts` (23): SampForce requests to bids, chosen and automatic, a document that failed first, the status told back; won bid to SampTrek once, with approval, release and retry; both onboarding forms from submission to the client and vendor lists; keys for other systems; mapping; logs without secrets; health; disconnecting keeps every record. All 573 API tests and 284 core tests passed.
+- In Chromium: the two real form files were connected through the hub, filled in, signed, sent, approved and added to the lists. All ten pages at desktop, tablet and phone size, in German and Arabic, as Super Admin and Member.
+- SampForce and SampTrek were simulated servers that follow the published SampForce API and the SampTrek document. Not tested: real SampForce, SampTrek or SampConnect servers, the forms on a public website, Safari, Firefox, Docker on a server.

@@ -8,14 +8,14 @@ import { IntegrationError, IntegrationsService } from "./integrations.service";
 
 export type ChatTarget = { kind: "person" | "team"; id: string } | { kind: "admins" | "organisation" };
 type Entity = { type: string; id: string };
-/** SAMPCONNECT takes at most this many people in one call. */
+/** SampConnect takes at most this many people in one call. */
 const PER_CALL = 100;
 
-/** People who can take part: they have used their invitation and may open SAMPCONNECT chats. */
+/** People who can take part: they have used their invitation and may open SampConnect chats. */
 const takesPart = (p: Colleague) => p.activated && can(p, "sampconnect", "edit");
 
 /**
- * The SAMPCONNECT chats between the people of one organisation, by role: one-to-one, one per team, one for
+ * The SampConnect chats between the people of one organisation, by role: one-to-one, one per team, one for
  * Super Admins and Admins, and one for everybody. Who reaches whom follows the Team Chat rules.
  */
 @Injectable()
@@ -74,15 +74,15 @@ export class ChatDirectoryService {
     if (target.kind === "person") {
       const other = (await this.peers.reachable(u, all)).find((p) => p.id === target.id);
       if (!other) throw new NotFoundException("Person not found");
-      if (!takesPart(other)) throw new BadRequestException(other.activated ? `${other.name} has no access to SAMPCONNECT chats. An administrator can give it under People.` : `${other.name} has not activated their account yet`);
+      if (!takesPart(other)) throw new BadRequestException(other.activated ? `${other.name} has no access to SampConnect chats. An administrator can give it under People.` : `${other.name} has not activated their account yet`);
       await this.linkMe(c, me);
       const account = await this.svc.sampconnectLinkUser(c, other);
-      if (!account) throw new BadRequestException(`${other.name} has no active SAMPCONNECT account with the same email. Ask its administrator to invite them.`);
+      if (!account) throw new BadRequestException(`${other.name} has no active SampConnect account with the same email. Ask its administrator to invite them.`);
       const entity = { type: "User", id: other.id };
       return { entity, ...(await this.svc.sampconnectLaunch(c, me.id, await this.direct(c, me, account), entity)) };
     }
 
-    if (!this.svc.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SAMPCONNECT settings that new record channels are private");
+    if (!this.svc.chatReady(c)) throw new BadRequestException("A Super Admin must first confirm in the SampConnect settings that new record channels are private");
     const { id, title, people, entity } = await this.group(u, target, all);
     await this.linkMe(c, me);
     // Opening adds everybody to the chat, so only a Super Admin decides that the organisation has one
@@ -94,18 +94,18 @@ export class ChatDirectoryService {
         body: {
           record: { type: target.kind, id, title: title.slice(0, 160), ...(process.env.WEB_ORIGIN ? { url: `${process.env.WEB_ORIGIN}/app/chat-directory` } : {}) },
           members: members.slice(i, i + PER_CALL).map((x) => ({ externalUserId: x.id, email: x.email, name: x.name.slice(0, 120) })),
-          topic: "Opened from the SampBidX chat directory",
+          topic: "Opened from the SampBidx chat directory",
         },
         action: "open_chat", entity, retryable: false,
       })) as { conversationId?: string | null } | null;
       conversationId = r?.conversationId ?? "";
-      if (!conversationId) throw new BadRequestException("SAMPCONNECT did not open this chat");
+      if (!conversationId) throw new BadRequestException("SampConnect did not open this chat");
     }
     return { entity, ...(await this.svc.sampconnectLaunch(c, me.id, conversationId, entity)) };
   }
 
   private async linkMe(c: Parameters<IntegrationsService["sampconnectLinkUser"]>[0], me: Colleague) {
-    if (!(await this.svc.sampconnectLinkUser(c, me))) throw new BadRequestException(`SAMPCONNECT has no active account for ${me.email}. Ask its administrator to invite you, then try again.`);
+    if (!(await this.svc.sampconnectLinkUser(c, me))) throw new BadRequestException(`SampConnect has no active account for ${me.email}. Ask its administrator to invite you, then try again.`);
   }
 
   /** The people and name of a group chat, only if this person belongs to it. */
@@ -135,18 +135,18 @@ export class ChatDirectoryService {
   }
 
   /**
-   * SAMPCONNECT's own one-to-one chat between two people. Only one of the two can open it there, so SampBidX signs in
-   * for a moment as the person who clicked, through the session SAMPCONNECT offers for its chat widget, and ends that
+   * SampConnect's own one-to-one chat between two people. Only one of the two can open it there, so SampBidx signs in
+   * for a moment as the person who clicked, through the session SampConnect offers for its chat widget, and ends that
    * session at once. The session never leaves this method.
    */
   private async direct(c: Parameters<IntegrationsService["sampconnectLinkUser"]>[0], me: Colleague, account: string): Promise<string> {
-    const s = (await this.svc.connectCall(c, "personSession", { body: { user: { externalUserId: me.id, email: me.email }, deviceName: "SampBidX chat directory" }, action: "direct_chat", log: false, retryable: false })) as { accessToken?: string } | null;
+    const s = (await this.svc.connectCall(c, "personSession", { body: { user: { externalUserId: me.id, email: me.email }, deviceName: "SampBidx chat directory" }, action: "direct_chat", log: false, retryable: false })) as { accessToken?: string } | null;
     const bearer = s?.accessToken;
-    if (!bearer) throw new BadRequestException("SAMPCONNECT did not sign you in");
+    if (!bearer) throw new BadRequestException("SampConnect did not sign you in");
     try {
-      // A refusal here is about this person's rights in SAMPCONNECT, not about the connection
+      // A refusal here is about this person's rights in SampConnect, not about the connection
       const chat = (await this.svc.call(c, "openDirect", { bearer, body: { kind: "dm", memberIds: [account] }, action: "direct_chat", log: false, expect: [400, 403, 404], retryable: false })) as { conversationId?: string } | null;
-      if (!chat?.conversationId) throw new BadRequestException("SAMPCONNECT did not open this chat");
+      if (!chat?.conversationId) throw new BadRequestException("SampConnect did not open this chat");
       return chat.conversationId;
     } finally {
       await this.svc.call(c, "endSession", { bearer, action: "end_session", log: false, retryable: false }).catch(() => undefined);

@@ -85,7 +85,7 @@ export class IntegrationsController {
       options: z.record(z.string(), z.union([z.boolean(), z.number()])).default({}),
       enabled: z.boolean().default(true),
     }), body);
-    if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SAMPCONNECT accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
+    if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SampConnect accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
     if (b.authType === "OAUTH2" && p.key !== "samptrek") throw new BadRequestException({ message: `${p.name} does not use OAuth 2.0`, fields: [{ path: "authType", message: "Choose another way" }] });
     const c2 = b.credentials;
     if (b.authType === "OAUTH2" && c2 && Object.values(c2).some(Boolean) && !(c2.clientId && c2.clientSecret)) throw new BadRequestException({ message: "Enter both the client ID and the client secret", fields: [{ path: c2.clientId ? "clientSecret" : "clientId", message: "Required" }] });
@@ -131,7 +131,7 @@ export class IntegrationsController {
   @Put(":provider/webhook-secret")
   async saveSecret(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Body() body: unknown) {
     const p = this.provider(u, key, "full");
-    if (!p.providerSecret) throw new BadRequestException(`SampBidX creates the secret for ${p.name}`);
+    if (!p.providerSecret) throw new BadRequestException(`SampBidx creates the secret for ${p.name}`);
     const b = parse(z.object({ secret: z.string().trim().min(16, "Paste the whole signing secret").max(500) }), body);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new BadRequestException("Save the connection settings first");
@@ -181,7 +181,7 @@ export class IntegrationsController {
     return r;
   }
 
-  // ----- SAMPFORCE
+  // ----- SampForce
   @Post("sampforce/sync")
   async sync(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.provider(u, "sampforce", "edit");
@@ -205,7 +205,7 @@ export class IntegrationsController {
     return r;
   }
 
-  // ----- SAMPTREK
+  // ----- SampTrek
   @Post("samptrek/push/:bidId")
   async pushProject(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string, @Body() body: unknown) {
     this.provider(u, "samptrek", "edit");
@@ -219,7 +219,7 @@ export class IntegrationsController {
     return r;
   }
 
-  // ----- SAMPCONNECT
+  // ----- SampConnect
   /** Opens the chat of one bid, RFQ or client. The service checks that this person may see the record. */
   @HttpCode(200)
   @Post("sampconnect/open")
@@ -271,7 +271,7 @@ export class IntegrationsController {
   }
 }
 
-/** Projects > SAMPTREK Tracking. Read-only visibility into execution; SAMPTREK stays the system of record. */
+/** Projects > SampTrek Tracking. Read-only visibility into execution; SampTrek stays the system of record. */
 @RequireFeature("samptrek", "view")
 @Controller("projects")
 export class ProjectsController {
@@ -331,9 +331,9 @@ export class ProjectsController {
 
 /**
  * Inbound webhooks from Sampledge applications.
- * Signed with HMAC-SHA256 over "<timestamp>.<raw body>" using the secret shown once in SampBidX.
+ * Signed with HMAC-SHA256 over "<timestamp>.<raw body>" using the secret shown once in SampBidx.
  * Headers: X-Samp-Timestamp (unix seconds), X-Samp-Event-Id (unique), X-Samp-Signature: sha256=<hex>.
- * SAMPCONNECT signs the same text but sends Sampledge-Signature: t=<unix seconds>,v1=<hex>, with the event id and type inside the signed body.
+ * SampConnect signs the same text but sends Sampledge-Signature: t=<unix seconds>,v1=<hex>, with the event id and type inside the signed body.
  */
 @Controller("hooks")
 export class WebhooksController {

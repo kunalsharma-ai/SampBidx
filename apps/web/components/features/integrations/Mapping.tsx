@@ -10,7 +10,7 @@ import { useAction } from "@/components/features/hub/shared";
 import { Head } from "./kit";
 
 export interface MapPath { path: string; label: string; example?: string; suggested: string | null }
-export interface MapTarget { key: string; label: string; kind: ValueKind; always?: boolean }
+export interface MapTarget { key: string; label: string; kind: ValueKind; always?: boolean; /** Several answers are put together instead of the first one winning */ joins?: boolean }
 export interface PreviewResult { from: string | null; fields: { key: string; label: string; value: string }[]; extra: { path: string; label: string; value: string }[]; problems: { field?: string; message: string; blocking: boolean }[] }
 const OWN = "_extra";
 const count = (r: MapRule | undefined) => (r ? [r.required, r.default, r.dates, r.phoneCountry, r.values && Object.keys(r.values).length].filter(Boolean).length : 0);
@@ -39,7 +39,7 @@ export function MappingEditor({ title, text, paths, targets, start, save, previe
             <ArrowRight className="hidden size-4 muted md:block" aria-hidden />
             <div className="min-w-0 space-y-2"><Select aria-label={r.path} value={own(g) ? OWN : g} onChange={(e) => set(r.path, e.target.value, r.suggested)}><option value={OWN}>Additional information (kept as it is)</option>{targets.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
               {own(g) && map[r.path] !== undefined && <Input aria-label="Name shown in SampBidx" placeholder="Name shown in SampBidx (optional)" value={g.slice(OWN.length + 1)} onChange={(e) => setMap({ ...map, [r.path]: e.target.value ? `${OWN}:${e.target.value.slice(0, 90)}` : OWN })} />}
-              {!own(g) && (used.get(g) ?? 0) > 1 && <p className="text-xs text-(--warn)">Another field goes here too. The first one with a value wins, the other is kept as additional information.</p>}</div>
+              {!own(g) && (used.get(g) ?? 0) > 1 && (t?.joins ? <p className="text-xs muted">Another field goes here too. Both answers are put together.</p> : <p className="text-xs text-(--warn)">Another field goes here too. The first one with a value wins, the other is kept as additional information.</p>)}</div>
             <div className="flex items-center gap-2 md:justify-end">{own(g) ? map[r.path] === undefined && <Button size="sm" variant="ghost" onClick={() => setMap({ ...map, [r.path]: OWN })}>Rename</Button> : t && <Button size="sm" variant={n ? "soft" : "ghost"} icon={<SlidersHorizontal className="size-3.5" />} onClick={() => setEdit(t)}>{n ? `Rules (${n})` : "Rules"}</Button>}</div>
           </div>); })}
         {!list.length && <p className="p-6 text-center text-sm muted">{rows.length ? "No field matches your search." : "The fields are listed here after the first record arrives. You can also add one by its path now."}</p>}

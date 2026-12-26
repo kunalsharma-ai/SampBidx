@@ -1,6 +1,7 @@
 /* Integrations & Connected Applications. Movement always means something: data that flows, a test that runs, a test that passed. */
 .ih-board { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: radial-gradient(60% 90% at 50% 45%, color-mix(in oklab, var(--accent) 9%, transparent), transparent), var(--surface-solid); }
 .ih-lines { position: absolute; inset: 0; width: 100%; height: calc(100% - 2.25rem); }
+[dir="rtl"] .ih-lines { transform: scaleX(-1); }
 .ih-name { position: absolute; top: calc(100% - 2px); inset-inline: -34px; pointer-events: none; }
 @media (max-width: 639px) { .ih-name { inset-inline: -16px; } }
 .ih-lines path { fill: none; vector-effect: non-scaling-stroke; }

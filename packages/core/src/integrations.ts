@@ -10,7 +10,7 @@ export interface ProviderDef {
   key: ProviderKey; name: string; tagline: string; feature: string;
   sends: string[]; receives: string[];
   endpoints: EndpointDef[];
-  /** true: the other application creates the webhook signing secret and it is entered here; otherwise SampBidX creates it. */
+  /** true: the other application creates the webhook signing secret and it is entered here; otherwise SampBidx creates it. */
   providerSecret?: boolean;
   webhookEvents: { event: string; label: string }[];
   options: { key: string; label: string; type: "boolean" | "number"; default: boolean | number; help: string }[];
@@ -49,7 +49,7 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     key: "samptrek", name: "SampTrek", feature: "samptrek",
-    tagline: "Project execution: won bids become SAMPTREK projects; status, progress, payment and closure come back for visibility.",
+    tagline: "Project execution: won bids become SampTrek projects; status, progress, payment and closure come back for visibility.",
     sends: ["Won bid and project data"],
     receives: ["Projects and their status", "Progress", "Payment status", "Closure"],
     endpoints: [
@@ -78,7 +78,7 @@ export const PROVIDERS: ProviderDef[] = [
     tagline: "Communication: chat with the people of your organisation and about each bid and client, opened already signed in.",
     sends: ["Names and emails of your people", "Bid and client titles with a link back", "Team names and who is in them"],
     receives: ["Chat of the record", "New message notices, without the text"],
-    // SAMPCONNECT's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
+    // SampConnect's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
     providerSecret: true,
     endpoints: [
       { key: "health", method: "GET", path: "/api/v1/integration/me", label: "Check the key" },
@@ -92,7 +92,7 @@ export const PROVIDERS: ProviderDef[] = [
     ],
     webhookEvents: [{ event: "message.created", label: "New message in a linked chat" }],
     options: [
-      { key: "privateChats", label: "New record channels are set to Private in SAMPCONNECT", type: "boolean", default: false, help: "SAMPCONNECT makes them public to the whole organisation unless its administrator changes this. SampBidX cannot check it, so the chat buttons stay hidden until you confirm it here." },
+      { key: "privateChats", label: "New record channels are set to Private in SampConnect", type: "boolean", default: false, help: "SampConnect makes them public to the whole organisation unless its administrator changes this. SampBidx cannot check it, so the chat buttons stay hidden until you confirm it here." },
     ],
   },
 ];
@@ -157,7 +157,7 @@ export function joinBaseUrl(base: string, path: string): string {
 }
 
 /**
- * Reads SAMPCONNECT's signature header: "t=<unix seconds>,v1=<hex HMAC-SHA256 of t.body>". While a secret is
+ * Reads SampConnect's signature header: "t=<unix seconds>,v1=<hex HMAC-SHA256 of t.body>". While a secret is
  * being changed there can be more than one v1 value.
  */
 export function parseSampledgeSignature(header: string | null | undefined): { timestamp: number; signatures: string[] } | null {

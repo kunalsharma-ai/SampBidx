@@ -103,7 +103,7 @@ function Latest({ p }: { p: PageProps }) {
 const KINDS: Record<string, ValueKind> = { phone: "phone", incorporatedOn: "date", startDate: "date", country: "country" };
 function FormMapping({ side, conns, changed }: { side: Side; conns: Conn[]; changed: () => void }) {
   const [id, setId] = useState(conns[0].id), c = conns.find((x) => x.id === id) ?? conns[0], url = `/onboarding/${side}/connections/${c.id}`;
-  const targets: MapTarget[] = hubFields(kindOf(side)).map((f) => ({ key: f.key, label: f.label, kind: f.rule === "list" ? "list" : KINDS[f.key] ?? "text", always: f.key === "companyName" }));
+  const targets: MapTarget[] = hubFields(kindOf(side)).map((f) => ({ key: f.key, label: f.label, kind: f.rule === "list" ? "list" : KINDS[f.key] ?? "text", always: f.key === "companyName", joins: f.rule !== "first" }));
   return <div className="space-y-4">{conns.length > 1 && <Tabs tabs={conns.map((x) => ({ key: x.id, label: <span data-no-translate>{x.name}</span> }))} value={c.id} onChange={setId} />}
     <MappingEditor key={`${c.id}${c.seenPaths.length}${JSON.stringify([c.fieldMap, c.fieldRules])}`} title={side === "clients" ? "Answers of the client form" : "Answers of the vendor form"} text="The questions of your form are matched already. An answer without a field of its own is kept and shown on the submission." paths={c.seenPaths} targets={targets} start={{ map: c.fieldMap, rules: c.fieldRules ?? {} }}
       save={async (v) => { await patch(url, { fieldMap: v.map, fieldRules: v.rules }); changed(); }} preview={(v) => post<PreviewResult>(`${url}/preview`, { fieldMap: v.map, fieldRules: v.rules, autoMap: c.autoMap })} /></div>;
