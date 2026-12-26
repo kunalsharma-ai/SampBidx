@@ -198,3 +198,10 @@ Not tested, because it needs systems outside this repository:
 - On top of PR 24 to 46: all 968 API tests in four parallel parts and all 588 core tests passed, type checks and the web build pass. The migration was rolled back and applied again, and equals the schema.
 - In Chromium with three invented companies: a field hidden, one renamed and a form closed while the page was open; a menu section hidden, renamed and moved; an entry locked; a closed page opened by its address; a read-only page that refuses saving; the other company unchanged each time; every tab of the Control Center, also at 390 pixels.
 - Not tested: Safari, Firefox, a real phone, several servers behind one another, hundreds of companies.
+
+## Feedback & Suggestions Centre (26 December 2026)
+
+- `feedback.e2e.test.ts` (19): sending once, required answers, secrets taken out, files checked by content and closed to others, nobody sees somebody else's feedback, the workflow, internal notes, reopening, withdrawing, anonymous feedback, a company that looks after its own feedback, settings, figures against records, exports and retention. `feedback.test.ts` (9): settings, fields, similar words.
+- On top of PR 24 to 47: all 987 API tests in four parallel parts and all 597 core tests passed, type checks and the web build pass. The migration was rolled back and applied again, and equals the schema.
+- In Chromium with two invented companies: every step from the form (with a file and a screen recording made while moving to another page) to assigning, asking, answering, resolving, reopening and withdrawing; the settings, a new category with its own field, anonymous feedback, downloads, hiding the button; light and dark, 1440, 820 and 390 pixels, Arabic, German and Hindi.
+- Not tested: Safari, Firefox, a real phone, a live mail server, the button beside a live SampConnect chat.
