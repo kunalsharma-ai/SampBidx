@@ -87,3 +87,9 @@ Not tested, because it needs systems outside this repository:
 - The migration was rolled back and applied again.
 - In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
 - Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.
+
+## Open menu (26 December 2026)
+
+- `menuArrange.test.ts` (3) and three new cases in `navigation.e2e.test.ts`: own order saved per person, wrong input refused, other settings kept. All 553 API tests and 272 core tests passed.
+- In Chromium: every menu link as Super Admin, Admin and Member; dragging sections and entries with the mouse, moving them with the keyboard, the same order on a phone, reset, another person's menu unchanged; light, glass, dark and festival themes; six languages with Arabic from right to left; phone, tablet and low screens; reduced motion; Console menu unchanged.
+- Not tested: Safari, Firefox, a real phone.
