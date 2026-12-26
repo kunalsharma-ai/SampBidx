@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, BadgeCheck, CalendarPlus, ChevronDown, FileUp, History, Mail, MessageSquareReply, MessagesSquare, NotebookPen, Pencil, ReceiptText, Send, Shuffle, Undo2, Users, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CalendarPlus, ChevronDown, FileUp, History, Mail, MessageSquareReply, MessagesSquare, NotebookPen, Pencil, ReceiptText, Send, Shuffle, Undo2, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { REPLY_LABEL } from "@sampbidx/core";
 import { Button, Field, Modal, SECTION_TONES, Skeleton, Textarea, errorText, usePopover, useToast } from "@/components/ui";
@@ -11,7 +11,8 @@ import { ReplyModal } from "../../FollowUps";
 import { useAct } from "../../ops/bits";
 import { FollowUpForm } from "../../ops/Work";
 import { Commercial, Ownership } from "./Money";
-import { tone } from "./parts";
+import { TeamContribution } from "../../productivity/TeamContribution";
+import { Card, tone } from "./parts";
 import { ActivityLog, Documents } from "./Records";
 import { Basic, Email, FollowUps, Outcome, Spec, Team, Time } from "./Sections";
 import { Tracker } from "./Tracker";
@@ -46,7 +47,6 @@ export function Bid360View({ o, error, base, go, can, reload, extra }: { o: Bid3
   if (o.outcome) right.push([9, 420, <Outcome key="o" d={o.outcome} i={9} />]);
   if (o.see.documents) left.push([10, 330, <Documents key="d" id={h.id} go={go} upload={actions ? up : undefined} i={10} />]);
   const free: Placed[] = [];
-  /* The contribution per member of the performance system goes inside this card, as children of Team. */
   if (o.team) free.push([5, 400 + o.team.members.length * 60, <Team key="m" d={o.team} go={go} assign={actions ? can.assign : undefined} i={5} />]);
   if (o.ownership) free.push([6, o.commercial ? 400 : 620, <Ownership key="w" d={o.ownership} versions={!o.commercial} i={6} />]);
   if (o.followups) free.push([8, 330 + o.followups.list.length * 58 + (o.followups.response ? 90 : 0), <FollowUps key="f" d={o.followups} go={go} i={8} actions={actions && <>{follow && <Button size="sm" variant="outline" icon={<CalendarPlus className="size-4" />} onClick={() => setDlg("follow")}>Add follow-up</Button>}{can.reply && <Button size="sm" variant="outline" icon={<MessagesSquare className="size-4" />} onClick={() => setDlg("reply")}>Record client response</Button>}</>} />]);
@@ -62,7 +62,8 @@ export function Bid360View({ o, error, base, go, can, reload, extra }: { o: Bid3
       </nav>}
       {o.progress && <Tracker d={o.progress} i={0} />}
       <div className="b3-cols"><Column w={7} cards={left} /><Column w={5} cards={right} /></div>
-      {o.see.activity && <ActivityLog id={h.id} i={11} />}
+      {canDo(me, "emp_contribution", "view") && <Card id="contribution" title="Team Contribution & Responsibility History" icon={UsersRound} color={SECTION_TONES.people} i={11}><TeamContribution bidId={h.id} embedded /></Card>}
+      {o.see.activity && <ActivityLog id={h.id} i={12} />}
       {dlg === "note" && h.rfqId && <NoteModal rfqId={h.rfqId} onClose={() => setDlg(null)} onDone={async () => { toast({ tone: "ok", text: "Note saved" }); await done(); }} />}
       {dlg === "follow" && <FollowUpForm f={{}} bidId={h.id} rfqId={h.rfqId ?? undefined} onClose={() => setDlg(null)} onDone={done} />}
       {dlg === "reply" && <ReplyModal bidId={h.id} labels={REPLY_LABEL} onClose={() => setDlg(null)} onDone={() => void done()} />}

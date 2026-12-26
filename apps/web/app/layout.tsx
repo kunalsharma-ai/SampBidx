@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./work.css";
+import "./ep.css";
 import "./company.css";
 import "./hub.css";
+import "./catalogue.css";
 import "./profile360.css";
 import { COVER } from "@/lib/welcome";
 import { Providers } from "./providers";

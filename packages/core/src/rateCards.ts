@@ -73,7 +73,7 @@ export function detectConflicts(lines: RateLine[]): RateConflict[] {
   const overlap = (a1?: number | null, a2?: number | null, b1?: number | null, b2?: number | null) => (a1 ?? -Infinity) <= (b2 ?? Infinity) && (b1 ?? -Infinity) <= (a2 ?? Infinity);
   for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
     const a = lines[i], b = lines[j];
-    if (norm(a.country) !== norm(b.country) || norm(a.audience) !== norm(b.audience) || norm(a.component) !== norm(b.component)) continue;
+    if (norm(a.country) !== norm(b.country) || norm(a.audience) !== norm(b.audience) || norm(a.component) !== norm(b.component) || norm(a.methodology) !== norm(b.methodology) || norm(a.unit) !== norm(b.unit)) continue;
     if (!overlap(a.loiMin, a.loiMax, b.loiMin, b.loiMax) || !overlap(a.irMin, a.irMax, b.irMin, b.irMax) || !overlap(a.minQty, a.maxQty, b.minQty, b.maxQty)) continue;
     const same = new Decimal(a.rate).eq(b.rate);
     out.push({ a: a.id, b: b.id, reason: same ? `Duplicate slab for ${a.country || "all countries"}` : `Overlapping slabs for ${a.country || "all countries"} with different rates (${a.rate} and ${b.rate})` });

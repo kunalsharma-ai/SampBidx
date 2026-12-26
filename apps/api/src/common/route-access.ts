@@ -53,6 +53,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /companies/:id/logo": "$company.view", "POST /companies/:id/logo/fetch": "$company.edit", "POST /companies/:id/logo/site": "$company.edit",
   // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
   "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
+  // What the Console shares with the organisation. "own": the handler answers whoever writes bids, rate cards or lists
+  "GET /catalogue": "own", "POST /catalogue/similar": "own", "GET /catalogue/manage": "master_data.edit", "POST /catalogue": "master_data.create", "PATCH /catalogue/:key": "master_data.edit", "DELETE /catalogue/:key": "master_data.delete",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.view", "PATCH /companies/:id/documents/:docId": "$company.view", "POST /companies/:id/documents/:docId/archive": "$company.view",
   // ---------------------------------------------------------------- Client 360 and Vendor 360. "own": the rights depend on the side in the address and on what is asked for, the handlers check them (profile360/facts.ts)
   "GET /partner360/:side/alerts": "own", "POST /partner360/:side/alerts/:id/seen": "own", "GET /partner360/:side/alert-rules": "partner_rules.view", "PUT /partner360/:side/alert-rules": "partner_rules.configure", "GET /partner360/:side/portfolio": "own", "GET /partner360/:side/papers": "own", "GET /partner360/clients/people": "client_contacts.view",
@@ -146,6 +148,11 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // ---------------------------------------------------------------- employee work status: WorkService.employees decides about people
   "POST /work/absences": "work_status.view", "DELETE /work/absences/:id": "work_status.view", "POST /work/alerts/:id/seen": "work_status.view", "POST /work/targets": "work_status.manage", "DELETE /work/targets/:id": "work_status.manage",
   "PUT /work/settings": "work_status.configure", "GET /work/report/export": "work_status.export",
+  // ---------------------------------------------------------------- employee productivity and performance: ProductivityService.people and .deal decide about people and bids
+  "POST /productivity/bids/:id/duties": "rfq_assignment.manage", "POST /productivity/duties/:id/end": "rfq_assignment.manage", "POST /productivity/duties/:id/done": "emp_contribution.view",
+  "POST /productivity/delays": "emp_perf.view", "GET /productivity/me/export": "emp_perf.view",
+  "PUT /productivity/alerts/settings": "emp_alerts.configure", "POST /productivity/appraisals": "emp_appraisals.create", "PUT /productivity/appraisals/:id/self": "emp_appraisals.view", "POST /productivity/appraisals/:id/answer": "emp_appraisals.view", "POST /productivity/appraisals/:id/skip-self": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/review": "emp_appraisals.manage", "POST /productivity/appraisals/:id/close": "emp_appraisals.manage",
+  "POST /productivity/appraisals/:id/cancel": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/reviewer": "emp_appraisals.manage", "POST /productivity/appraisals/:id/notes": "emp_appraisals.manage", "POST /productivity/people/:id/notes": "emp_appraisals.manage", "POST /productivity/appraisals/:id/confidential": "emp_confidential.create", "POST /productivity/delays/:id/decide": "emp_perf.manage",
   // Fields the Console Admin added. The handler checks the record itself
   "GET /extra-fields/:kind/:id": "own",
   "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",

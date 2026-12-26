@@ -89,6 +89,9 @@ import { ProcurementController, VendorPortalController } from "./procurement/pro
 import { RateCardsController } from "./ratecards/ratecards.controller";
 import { RateCardService } from "./ratecards/ratecards.service";
 import { SegmentRatesService } from "./ratecards/segment-rates.service";
+import { CatalogueController } from "./catalogue/catalogue.controller";
+import { CatalogueService } from "./catalogue/catalogue.service";
+import { ConsoleCatalogueController } from "./catalogue/console-catalogue.controller";
 import { MasterController, MasterService } from "./master/master";
 import { BidFormController } from "./bids/bid-form.controller";
 import { BidPricingService } from "./bids/bid-pricing.service";
@@ -174,6 +177,15 @@ import { ConsoleWorkController } from "./work/work.console";
 import { WorkController } from "./work/work.controller";
 import { WorkJobs } from "./work/work.jobs";
 import { WorkService } from "./work/work.service";
+import { ContributionController } from "./productivity/contribution.controller";
+import { DelaysController } from "./productivity/delays.controller";
+import { AppraisalsController } from "./productivity/appraisals.controller";
+import { PerfAlertsController } from "./productivity/alerts.controller";
+import { PerfHistoryController } from "./productivity/history.controller";
+import { ProductivityJobs } from "./productivity/perf.jobs";
+import { ConsoleProductivityController } from "./productivity/productivity.console";
+import { ProductivityController } from "./productivity/productivity.controller";
+import { ProductivityService } from "./productivity/productivity.service";
 import { TermsController } from "./terms/terms.controller";
 import { TermsEngine } from "./terms/engine.service";
 import { TermsExceptions } from "./terms/exceptions.service";
@@ -186,24 +198,24 @@ import { TermsLibraryService } from "./terms/library.service";
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, Bid360Controller, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
-    ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    ProcurementController, VendorPortalController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     CalculatorController, ControlController, CustomFieldsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, Profile360Controller, LogosController, CompanyLogoController,
-    RecordsController, WorkController, ConsoleWorkController, CompanyController, ConsoleCompanyController,
+    RecordsController, WorkController, ConsoleWorkController, ContributionController, DelaysController, ProductivityController, PerfAlertsController, PerfHistoryController, AppraisalsController, ConsoleProductivityController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     ConsoleWelcomeController, PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
     TermsEngine, TermsExceptions, TermsLibraryService,
-    SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    SegmentRatesService, MasterService, CatalogueService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, Bid360Service, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    RecordKinds, RecordsService, WorkService, WorkJobs, CompanyService, CompanyController,
+    RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,

@@ -248,20 +248,18 @@ export const TERMS_PURPOSES = ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", 
 export interface TermsSettings {
   /** Mail purposes that carry the terms PDF */ attachFor: string[]; /** Without terms a quotation cannot be submitted or sent */ required: boolean; /** People with the right to steer terms may send a mail without the PDF */ mayRemove: boolean;
   /** How the quotation PDF shows the terms */ inProposal: "FULL" | "SUMMARY" | "NONE"; /** Changes in these categories need the approval of a second person */ sensitive: string[]; secondPerson: boolean;
-  /** Industries and services with their names. Null: the ones the application starts with */ areas: TermsArea[] | null;
   vendorFor: string[]; variables: { key: string; label: string; value: string }[];
   pdf: { theme: string | null; from: string | null; to: string | null; accent: string | null; font: "POPPINS" | "DEJAVU"; footer: string; notice: string; clientLogo: boolean; title: string };
 }
 export const SENSITIVE_SECTIONS = ["Payment Terms", "Advance Payment", "Cancellation", "Liability", "Confidentiality", "Intellectual Property", "Dispute Resolution"];
 export const DEFAULT_TERMS_SETTINGS: TermsSettings = {
-  attachFor: ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "TECHNICAL_PROPOSAL", "NEGOTIATION"], required: true, mayRemove: true, inProposal: "FULL", sensitive: SENSITIVE_SECTIONS, secondPerson: false, areas: null, vendorFor: ["RFQ", "PO"], variables: [],
+  attachFor: ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "TECHNICAL_PROPOSAL", "NEGOTIATION"], required: true, mayRemove: true, inProposal: "FULL", sensitive: SENSITIVE_SECTIONS, secondPerson: false, vendorFor: ["RFQ", "PO"], variables: [],
   pdf: { theme: null, from: null, to: null, accent: null, font: "POPPINS", footer: "", notice: "Confidential. Prepared for the company named above.", clientLogo: true, title: "Terms and Conditions" },
 };
 export const completeTermsSettings = (s: Partial<TermsSettings> | null | undefined): TermsSettings => ({ ...DEFAULT_TERMS_SETTINGS, ...(s ?? {}), pdf: { ...DEFAULT_TERMS_SETTINGS.pdf, ...(s?.pdf ?? {}) } });
 export const CLAUSE_SECTIONS = ["Pricing and Costing", "Payment Terms", "Advance Payment", "Taxation", "Project Scope", "Project Changes", "Feasibility", "Deliverables", "Timelines", "Cancellation", "Postponement", "Confidentiality", "Data Protection", "Intellectual Property", "Liability", "Warranty", "Support and Maintenance", "Dispute Resolution", "Governing Law", "Other Commercial Conditions"];
 /** An industry the organisation offers services in. The key never changes, the name may. */
 export interface TermsArea { key: string; name: string; active?: boolean; services: { key: string; name: string; active?: boolean }[] }
-export const DEFAULT_AREAS: TermsArea[] = [["market-research", "Market Research"], ["digital-marketing", "Digital Marketing"], ["it-software-development", "IT and Software Development"], ["finance-accounting", "Finance and Accounting"], ["saas-products", "SaaS Products"]].map(([key, name]) => ({ key, name, services: [] }));
 /** Study types that stand for an industry by themselves, so that nobody has to choose it on every bid. */
 export const AREA_OF_STUDY: Record<string, string> = { quantitative: "market-research", qualitative: "market-research", mixed: "market-research" };
 export const areaKey = (name: string) => name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60);

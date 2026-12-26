@@ -36,8 +36,8 @@ describe("Predefined lists", () => {
   it("adds every list once, also when several people open a form at the same moment", async () => {
     const r = await Promise.all([1, 2, 3, 4].map(() => sup.get("/master"))); for (const x of r) expect(x.status).toBe(200);
     const n = Object.fromEntries((r[0].body.lists as L[]).map((l) => [l.key, l.total + l.removed]));
-    // 165 industries, of which "Energy & Utilities" and "Tobacco" were there already; 26 categories and one from the records.
-    expect(n).toMatchObject({ industries: 165, departments: 73, designations: 8237, businessCategories: 27, companyTypes: 25, companySizes: 12, paymentTerms: 9, timeZones: 415, emailPatterns: 18, countries: 248 });
+    // 201 industries: the 165 of the first list, of which "Energy & Utilities" and "Tobacco" were there already; 26 categories and one from the records. 36 more came with the client sectors of the service catalogue.
+    expect(n).toMatchObject({ industries: 201, departments: 73, designations: 8237, businessCategories: 27, companyTypes: 25, companySizes: 12, paymentTerms: 9, timeZones: 415, emailPatterns: 18, countries: 248 });
     expect(await prisma.masterItem.count({ where: { tenantId } })).toBe(Object.entries(n).reduce((a, [k, v]) => a + (["countries", "states", "cities"].includes(k) ? 0 : v), 0));
   });
   it("leaves existing entries alone and does not bring removed ones back", async () => {

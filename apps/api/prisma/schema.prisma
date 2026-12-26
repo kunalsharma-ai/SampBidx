@@ -879,6 +879,13 @@ model Bid {
   updatedAt        DateTime  @updatedAt
   archivedAt       DateTime?
 
+  /// What the bid is about, chosen from the client's catalogue: keys of CatalogueEntry. `industry` above is the sector of the client
+  industryKey      String    @default("market-research")
+  productKeys      String[]  @default([])
+  serviceKeys      String[]  @default([])
+  /// BidScope of packages/core catalogue.ts: names, sub-services and field values as they were on the day of the choice
+  scope            Json?
+
   /// Only for very old bids without a request record; otherwise the owner is on the Rfq
   relationshipOwnerId String?
 
@@ -898,6 +905,7 @@ model Bid {
   @@index([tenantId, status])
   @@index([tenantId, ownerId])
   @@index([tenantId, workspaceId])
+  @@index([tenantId, industryKey])
 }
 
 model BidCountry {
@@ -4552,6 +4560,213 @@ model UsageNotice {
   createdAt DateTime @default(now())
 
   @@id([tenantId, key, period])
+}
+
+/// One entry of the global catalogue: an industry, category, product, service, sub-service or field. Kept by the Console.
+/// Entries point to each other by key, which never changes, so a rename touches one row.
+model CatalogueEntry {
+  id            String    @id @default(uuid())
+  /// INDUSTRY, CATEGORY, PRODUCT, SERVICE, SUBSERVICE or FIELD
+  kind          String
+  key           String    @unique
+  name          String
+  description   String?
+  industryKeys  String[]  @default([])
+  categoryKey   String?
+  /// Service of a sub-service
+  parentKey     String?
+  serviceKeys   String[]  @default([])
+  productKeys   String[]  @default([])
+  /// EntryData of packages/core catalogue.ts: icon, colour, field type, options, plans of a product
+  data          Json      @default("{}")
+  sort          Int       @default(0)
+  active        Boolean   @default(true)
+  /// Locked entries cannot be changed or switched off by a client, and the Console unlocks them before a change
+  locked        Boolean   @default(false)
+  /// Added by a client for itself. Null: part of the global catalogue
+  ownerTenantId String?
+  /// PREDEFINED, CONSOLE or CLIENT
+  origin        String    @default("CONSOLE")
+  version       Int       @default(1)
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([kind, sort])
+  @@index([ownerTenantId])
+}
+
+/// What one client may use of the catalogue. Industries, products and services are there only with `on`; the rest unless `on` is false.
+model CatalogueAccess {
+  tenantId    String
+  entryKey    String
+  /// Decision of the Console. Null: no decision of its own
+  on          Boolean?
+  /// Switched off by the client's own Super Admin, within what the Console allows
+  clientOff   Boolean  @default(false)
+  /// {required, optionsOff}
+  data        Json     @default("{}")
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@id([tenantId, entryKey])
+  @@index([entryKey])
+}
+
+/// Rules of the Console for one client. The row is made together with the starting catalogue of the client.
+model CataloguePolicy {
+  tenantId       String   @id
+  mayAddServices Boolean  @default(true)
+  updatedById    String?
+  updatedAt      DateTime @updatedAt
+}
+
+/// One row: which edition of assets/catalogue is in the database, and what a new client starts with
+model CatalogueState {
+  id       Int  @id @default(1)
+  edition  Int  @default(0)
+  /// {industries: [key], products: [key]}
+  defaults Json @default("{}")
+}
+
+/// Who is responsible for which part of a bid. A row is never changed into another person's: it ends, and a new one begins.
+model BidDuty {
+  id            String    @id @default(uuid())
+  tenantId      String
+  /// The request of the bid, or the bid itself for very old bids without one
+  dealId        String
+  /// MANAGER, EXECUTIVE, QUOTE, REVIEW, APPROVE, SEND, FOLLOW_UP, COMPLETE, RESEARCH or FINANCE
+  duty          String
+  userId        String
+  assignedById  String
+  assignedAt    DateTime  @default(now())
+  dueAt         DateTime?
+  /// What this person looks after, in free words
+  note          String?
+  /// Marked as finished by the person or by whoever may assign
+  completedAt   DateTime?
+  completedById String?
+  endedAt       DateTime?
+  endedById     String?
+  endReason     String?
+
+  @@index([tenantId, dealId])
+  @@index([tenantId, userId, endedAt])
+}
+
+/// Why something took longer, in the words of the person. Counts as waiting for others only after a manager accepted it.
+model DelayReason {
+  id           String    @id @default(uuid())
+  tenantId     String
+  dealId       String?
+  /// A follow-up instead of a bid
+  taskId       String?
+  userId       String
+  cause        String
+  comment      String
+  fromAt       DateTime
+  toAt         DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  /// PENDING, ACCEPTED or DECLINED
+  status       String    @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+
+  @@index([tenantId, dealId])
+  @@index([tenantId, userId, createdAt])
+}
+
+/// The figures of one person in a finished period, kept as they were with the rules of that day
+model PerformanceRecord {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  /// MONTH, QUARTER, HALF or YEAR
+  kind      String
+  firstDay  DateTime @db.Date
+  lastDay   DateTime @db.Date
+  label     String
+  score     Float?
+  /// Name, role, team, figures, scorecard and bids of the period
+  data      Json
+  /// The weights and limits that applied
+  policy    Json
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, userId, kind, firstDay])
+  @@index([tenantId, kind, firstDay])
+}
+
+model Appraisal {
+  id             String    @id @default(uuid())
+  tenantId       String
+  userId         String
+  reviewerId     String
+  kind           String
+  firstDay       DateTime  @db.Date
+  lastDay        DateTime  @db.Date
+  label          String
+  /// SELF, REVIEW, SHARED, CLOSED or CANCELLED
+  status         String
+  /// The same shape as PerformanceRecord.data, taken when the appraisal is shared
+  data           Json?
+  policy         Json?
+  self           Json      @default("{}")
+  selfRating     Int?
+  selfAt         DateTime?
+  review         Json      @default("{}")
+  rating         Int?
+  reviewAt       DateTime?
+  sharedAt       DateTime?
+  answer         String?
+  acknowledgedAt DateTime?
+  closedAt       DateTime?
+  closedById     String?
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, userId, firstDay])
+  @@index([tenantId, reviewerId, status])
+}
+
+/// Feedback and observations about a person. Written once, never changed.
+model PerformanceNote {
+  id          String   @id @default(uuid())
+  tenantId    String
+  userId      String
+  appraisalId String?
+  /// EMPLOYEE: the person reads it. MANAGEMENT: only people with the right to see confidential comments.
+  visibility  String
+  text        String
+  authorId    String
+  authorName  String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, userId, createdAt])
+  @@index([appraisalId])
+}
+
+/// One delay or risk that was found. It ends by itself when the cause is gone.
+model PerformanceAlert {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  kind      String
+  /// The bid, responsibility or follow-up
+  targetId  String
+  dealId    String?
+  /// Working hours, or how often
+  value     Float
+  external  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  @@index([tenantId, endedAt])
+  @@index([tenantId, userId, createdAt])
 }
 
 /// Everything the Console Admin can control, as found in the program (packages/core/src/registry.generated.ts) and in the lists of the database.
