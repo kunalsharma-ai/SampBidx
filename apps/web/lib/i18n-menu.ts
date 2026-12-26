@@ -16,7 +16,7 @@ const KEYS = [
   "menu.hub", "menu.hbOverview", "menu.hbMine", "menu.hbPeople", "menu.hbOwnership", "menu.hbDirectory", "menu.hbRevenue", "menu.hbCommission", "menu.hbIncentives", "menu.hbTargets", "menu.hbBoard", "menu.hbChampions", "menu.hbRules", "menu.hbReports",
   "menu.clientImport", "menu.vendorImport", "menu.clientIntel", "menu.vendorIntel", "menu.classRules", "menu.scoreRules", "menu.evaluations",
   "menu.company", "menu.coOverview", "menu.coSetup", "menu.coProfile", "menu.coPlan", "menu.coFeatures", "menu.coUsage", "menu.coPeople", "menu.coRegional", "menu.coPreferences", "menu.coNotices", "menu.coHistory",
-  "menu.followUpCenter",
+  "menu.followUpCenter", "menu.clientDashboard",
 ] as const;
 
 const WORDS: Record<string, string[]> = {
@@ -37,7 +37,7 @@ const WORDS: Record<string, string[]> = {
     "Revenue & Performance Hub", "Performance overview", "My business performance", "Employee performance", "Business ownership", "Relationship Owner Directory", "Revenue & business tracking", "Commission management", "Incentives & rewards", "Targets & goals", "Leaderboard", "Champions & badges", "Ranking settings", "Performance reports",
     "Import clients", "Import vendors", "Client intelligence", "Vendor intelligence", "Classification rules", "Classes and score rules", "Evaluations",
     "Company Setup", "Overview", "Guided setup", "Company profile", "Plan and payments", "Features and limits", "Usage", "People and hierarchy", "Regional settings", "Preferences", "Notices", "History",
-    "Follow-Up Center",
+    "Follow-Up Center", "Client Dashboard",
   ],
   hi: [
     "अवलोकन", "डैशबोर्ड", "बिड प्रबंधन", "वेंडर प्रबंधन", "एनालिटिक्स और बिज़नेस इंटेलिजेंस", "प्रशासन और इंटीग्रेशन",
@@ -56,7 +56,7 @@ const WORDS: Record<string, string[]> = {
     "राजस्व और प्रदर्शन हब", "प्रदर्शन अवलोकन", "मेरा व्यावसायिक प्रदर्शन", "कर्मचारी प्रदर्शन", "व्यवसाय स्वामित्व", "रिलेशनशिप ओनर निर्देशिका", "राजस्व और व्यवसाय ट्रैकिंग", "कमीशन प्रबंधन", "प्रोत्साहन और पुरस्कार", "लक्ष्य", "लीडरबोर्ड", "चैंपियन और बैज", "रैंकिंग सेटिंग्स", "प्रदर्शन रिपोर्ट",
     "क्लाइंट आयात करें", "वेंडर आयात करें", "क्लाइंट इंटेलिजेंस", "वेंडर इंटेलिजेंस", "वर्गीकरण नियम", "वर्ग और स्कोर नियम", "मूल्यांकन",
     "कंपनी सेटअप", "अवलोकन", "चरणबद्ध सेटअप", "कंपनी प्रोफ़ाइल", "प्लान और भुगतान", "सुविधाएँ और सीमाएँ", "उपयोग", "लोग और पदानुक्रम", "क्षेत्रीय सेटिंग", "प्राथमिकताएँ", "सूचनाएँ", "इतिहास",
-    "फ़ॉलो-अप सेंटर",
+    "फ़ॉलो-अप सेंटर", "क्लाइंट डैशबोर्ड",
   ],
   fr: [
     "Vue d'ensemble", "Tableaux de bord", "Gestion des offres", "Gestion des fournisseurs", "Analyses et informatique décisionnelle", "Administration et intégrations",
@@ -75,7 +75,7 @@ const WORDS: Record<string, string[]> = {
     "Pôle Revenus et performance", "Vue d'ensemble des performances", "Ma performance commerciale", "Performance des employés", "Attribution des affaires", "Annuaire des responsables de relation", "Suivi des revenus et affaires", "Gestion des commissions", "Primes et récompenses", "Objectifs", "Classement", "Champions et badges", "Réglages du classement", "Rapports de performance",
     "Importer des clients", "Importer des fournisseurs", "Analyse des clients", "Analyse des fournisseurs", "Règles de classement des clients", "Règles de classes et de score", "Évaluations",
     "Configuration de l'entreprise", "Vue d'ensemble", "Configuration guidée", "Profil de l'entreprise", "Forfait et paiements", "Fonctions et limites", "Utilisation", "Personnes et hiérarchie", "Paramètres régionaux", "Préférences", "Avis", "Historique",
-    "Centre de relance",
+    "Centre de relance", "Tableau de bord clients",
   ],
   es: [
     "Resumen", "Paneles", "Gestión de ofertas", "Gestión de proveedores", "Analítica e inteligencia de negocio", "Administración e integraciones",
@@ -94,7 +94,7 @@ const WORDS: Record<string, string[]> = {
     "Centro de ingresos y rendimiento", "Resumen de rendimiento", "Mi rendimiento comercial", "Rendimiento de empleados", "Titularidad del negocio", "Directorio de responsables de relación", "Seguimiento de ingresos y negocio", "Gestión de comisiones", "Incentivos y recompensas", "Objetivos y metas", "Clasificación", "Campeones e insignias", "Ajustes de clasificación", "Informes de rendimiento",
     "Importar clientes", "Importar proveedores", "Inteligencia de clientes", "Inteligencia de proveedores", "Reglas de categorías", "Reglas de categorías y puntuación", "Evaluaciones",
     "Configuración de la empresa", "Resumen", "Configuración guiada", "Perfil de la empresa", "Plan y pagos", "Funciones y límites", "Uso", "Personas y jerarquía", "Ajustes regionales", "Preferencias", "Avisos", "Historial",
-    "Centro de seguimiento",
+    "Centro de seguimiento", "Panel de clientes",
   ],
   ar: [
     "نظرة عامة", "لوحات المعلومات", "إدارة العروض", "إدارة الموردين", "التحليلات وذكاء الأعمال", "الإدارة والتكاملات",
@@ -113,7 +113,7 @@ const WORDS: Record<string, string[]> = {
     "مركز الإيرادات والأداء", "نظرة عامة على الأداء", "أدائي التجاري", "أداء الموظفين", "ملكية الأعمال", "دليل مسؤولي العلاقات", "تتبع الإيرادات والأعمال", "إدارة العمولات", "الحوافز والمكافآت", "الأهداف", "لوحة الصدارة", "الأبطال والشارات", "إعدادات الترتيب", "تقارير الأداء",
     "استيراد العملاء", "استيراد الموردين", "ذكاء العملاء", "ذكاء الموردين", "قواعد التصنيف", "قواعد الفئات والدرجات", "التقييمات",
     "إعداد الشركة", "نظرة عامة", "إعداد موجّه", "ملف الشركة", "الخطة والمدفوعات", "الميزات والحدود", "الاستخدام", "الأشخاص والتسلسل", "الإعدادات الإقليمية", "التفضيلات", "الإشعارات", "السجل",
-    "مركز المتابعة",
+    "مركز المتابعة", "لوحة العملاء",
   ],
   de: [
     "Überblick", "Dashboards", "Angebotsverwaltung", "Lieferantenverwaltung", "Analysen & Business Intelligence", "Verwaltung & Integrationen",
@@ -132,7 +132,7 @@ const WORDS: Record<string, string[]> = {
     "Umsatz- und Leistungszentrum", "Leistungsübersicht", "Meine Geschäftsleistung", "Mitarbeiterleistung", "Geschäftszuordnung", "Verzeichnis der Kundenverantwortlichen", "Umsatz- und Geschäftsverfolgung", "Provisionsverwaltung", "Prämien und Belohnungen", "Ziele", "Rangliste", "Champions und Abzeichen", "Ranglisten-Einstellungen", "Leistungsberichte",
     "Kunden importieren", "Lieferanten importieren", "Kundenanalyse", "Lieferantenanalyse", "Klassenregeln", "Klassen- und Punkteregeln", "Bewertungen",
     "Firmeneinrichtung", "Überblick", "Geführte Einrichtung", "Firmenprofil", "Tarif und Zahlungen", "Funktionen und Grenzen", "Nutzung", "Personen und Hierarchie", "Regionale Einstellungen", "Vorgaben", "Hinweise", "Verlauf",
-    "Follow-up-Center",
+    "Follow-up-Center", "Kunden-Dashboard",
   ],
 };
 

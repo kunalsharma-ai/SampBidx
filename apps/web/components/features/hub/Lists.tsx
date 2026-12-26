@@ -90,7 +90,7 @@ export function AllRecords(p: PageProps) {
   const { data, error, mutate } = useApi<Paged<Row>>(`/onboarding/${p.side}/submissions${query ? `?${query}` : ""}`);
   const { data: o } = useApi<Options>(`/onboarding/${p.side}/options`);
   const set = (change: Record<string, string>) => {
-    const n = { ...f, page: "", ...change };
+    const n: Record<string, string> = { ...f, page: "", ...change, tab: params.get("tab") ?? "" };
     window.history.replaceState(null, "", `?${new URLSearchParams(Object.entries(n).filter(([, v]) => v))}`);
   };
   useEffect(() => { if (typed !== (f.q ?? "")) set({ q: typed }); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps

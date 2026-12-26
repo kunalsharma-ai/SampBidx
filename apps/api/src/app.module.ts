@@ -131,6 +131,14 @@ import { BiService } from "./bi/bi.service";
 import { PartnersController } from "./partners/partners.controller";
 import { PartnersService } from "./partners/partners.service";
 import { PartnersJob } from "./partners/partners.job";
+import { Profile360Controller } from "./profile360/profile360.controller";
+import { Profile360Facts } from "./profile360/facts";
+import { Profile360Service } from "./profile360/profile360.service";
+import { PapersService } from "./profile360/papers.service";
+import { Activity360 } from "./profile360/activity.service";
+import { Alerts360 } from "./profile360/alerts.service";
+import { Portfolio360 } from "./profile360/portfolio.service";
+import { Report360 } from "./profile360/report.service";
 import { LogosController, CompanyLogoController } from "./logos/logos.controller";
 import { LogosService } from "./logos/logos.service";
 import { RankingJob } from "./dashboards/ranking.job";
@@ -174,7 +182,7 @@ import { WorkService } from "./work/work.service";
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, LogosController, CompanyLogoController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, Profile360Controller, LogosController, CompanyLogoController,
     RecordsController, WorkController, ConsoleWorkController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
@@ -186,7 +194,7 @@ import { WorkService } from "./work/work.service";
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, CompanyService, CompanyController,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
