@@ -16,7 +16,7 @@ interface Version { version: number; state: "CURRENT" | "PLANNED" | "EARLIER" | 
 interface Resp { version: number; data: FollowUpPolicyData; timezone: string; working: WorkingRules; rights: Record<Part, boolean>; view: boolean; shadowed?: { rule: string; by: string }[]; automatic?: number; history: Version[]; options: { groups: string[]; clients: { id: string; name: string }[]; purposes: { key: string; name: string }[] } | null }
 const UNITS: [PolicyUnit, string][] = [["business_days", "business days"], ["days", "calendar days"], ["weeks", "weeks"]];
 const PARTS: Record<Part, string> = { settings: "General settings", intervals: "Intervals", rules: "Rules", escalation: "Escalation" }; const PRIO: [string, string][] = [["LOW", "Low"], ["NORMAL", "Normal"], ["HIGH", "High"], ["URGENT", "Urgent"]];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; const ORD = ["First", "Second", "Third"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; const ORD = ["First follow-up", "Second follow-up", "Third follow-up"];
 const STATE: Record<Version["state"], [string, "ok" | "info" | "neutral"]> = { CURRENT: ["In use", "ok"], PLANNED: ["Starts later", "info"], EARLIER: ["Earlier", "neutral"], CANCELLED: ["Taken back", "neutral"] };
 
 export function Policy() {
@@ -26,7 +26,7 @@ export function Policy() {
   const p = draft ?? d.data; const change = (v: Partial<FollowUpPolicyData>) => setDraft({ ...p, ...v }); const r = d.rights; const may = Object.values(r).some(Boolean); const parts = draft ? policyChange(d.data, draft) : []; const wrong = draft ? policyProblems(draft) : [];
   const templates = (tpl?.templates ?? []).filter((t) => t.active);
   return (
-    <div className={cx("grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]", parts.length > 0 && "pb-24")} data-policy>
+    <div className={cx("grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]")} data-policy>
       <div className="min-w-0 space-y-5">
         {!may && <p className="card flex items-center gap-3 p-4 text-sm"><Lock className="size-4 shrink-0 text-(--accent)" />These rules are set by your Super Admin. You can see how your follow-ups are planned.</p>}
         <Card icon={<Clock className="size-5" />} title="When follow-ups are due" text="Counted from the day the last e-mail was sent." aside={<label className="flex items-center gap-2 text-sm font-semibold">{p.enabled ? "On" : "Off"}<Toggle checked={p.enabled} disabled={!r.settings} onChange={(enabled) => change({ enabled })} label="Automatic follow-ups" /></label>}>
@@ -48,9 +48,9 @@ export function Policy() {
         </Card>
         {d.view && <Rules p={p} d={d} templates={templates} change={change} />}
         <Categories p={p} may={r.settings} change={change} />
+        <AnimatePresence>{parts.length > 0 && <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} className="dock-aware card sticky bottom-20 z-20 mt-4 bg-(--surface-solid)! p-3 shadow-lg md:bottom-4"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1 text-sm">{wrong.length ? <span className="text-(--bad)">{wrong[0]}</span> : <><b>Not saved yet:</b> <span>{parts.map((x) => PARTS[x]).join(", ")}</span></>}</span><Button variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setDraft(null)}>Undo</Button><Button disabled={wrong.length > 0} onClick={() => setSave(true)}>Save policy</Button></div></motion.div>}</AnimatePresence>
       </div>
       <aside className="space-y-5"><Preview p={p} d={d} />{d.view && <Versions d={d} mayCancel={r.settings} reload={mutate} />}</aside>
-      <AnimatePresence>{parts.length > 0 && <motion.div initial={{ y: 80 }} animate={{ y: 0 }} exit={{ y: 80 }} className="fixed inset-x-0 bottom-0 z-30 border-t bg-(--surface-solid)/95 p-3 backdrop-blur"><div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3"><span className="min-w-0 flex-1 text-sm">{wrong.length ? <span className="text-(--bad)">{wrong[0]}</span> : <><b>Not saved yet:</b> <span>{parts.map((x) => PARTS[x]).join(", ")}</span></>}</span><Button variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setDraft(null)}>Undo</Button><Button disabled={wrong.length > 0} onClick={() => setSave(true)}>Save policy</Button></div></motion.div>}</AnimatePresence>
       {save && draft && <SaveModal d={d} data={draft} parts={parts} onClose={() => setSave(false)} onDone={async () => { setSave(false); await mutate(); setDraft(null); }} />}
     </div>
   );
@@ -66,7 +66,7 @@ function Steps({ stages, repeat, max, templates, onChange, disabled }: { stages:
   const put = (i: number, v: Partial<PolicyStage>) => onChange({ stages: stages.map((s, x) => (x === i ? { ...s, ...v } : s)) }); const row = "grid items-center gap-2 rounded-(--radius-sm) border p-3 sm:grid-cols-[120px_80px_150px_minmax(0,1fr)_36px]";
   return (
     <div className="space-y-2" data-steps>
-      {stages.map((s, i) => <div key={i} className={cx(row, i >= max && "opacity-50")}><b className="text-sm">{ORD[i] ? <>{ORD[i]} follow-up</> : <>Follow-up {i + 1}</>}</b><Num label="Number of days" value={s.after} min={0} max={365} disabled={disabled} onChange={(after) => put(i, { after })} />{unit(s.unit, (u) => put(i, { unit: u }))}{pick(s.template, (template) => put(i, { template }))}{!disabled && stages.length > 1 ? <button type="button" aria-label="Remove this follow-up" onClick={() => onChange({ stages: stages.filter((_, x) => x !== i) })} className="grid size-9 place-items-center rounded-lg text-(--bad) hover:bg-(--surface-2)"><Trash2 className="size-4" /></button> : <span />}</div>)}
+      {stages.map((s, i) => <div key={i} className={cx(row, i >= max && "opacity-50")}><b className="text-sm">{ORD[i] ? ORD[i] : <>Follow-up {i + 1}</>}</b><Num label="Number of days" value={s.after} min={0} max={365} disabled={disabled} onChange={(after) => put(i, { after })} />{unit(s.unit, (u) => put(i, { unit: u }))}{pick(s.template, (template) => put(i, { template }))}{!disabled && stages.length > 1 ? <button type="button" aria-label="Remove this follow-up" onClick={() => onChange({ stages: stages.filter((_, x) => x !== i) })} className="grid size-9 place-items-center rounded-lg text-(--bad) hover:bg-(--surface-2)"><Trash2 className="size-4" /></button> : <span />}</div>)}
       {!disabled && stages.length < 20 && <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => onChange({ stages: [...stages, { after: 3, unit: "business_days", template: null, time: null }] })}>Add a follow-up</Button>}
       <div className={cx(row, "bg-(--surface-2)", stages.length >= max && "opacity-50")}><b className="text-sm">Every later one</b><Num label="Number of days" value={repeat.after} min={1} max={365} disabled={disabled} onChange={(after) => onChange({ repeat: { ...repeat, template: repeat.template ?? null, after } })} />{unit(repeat.unit, (u) => onChange({ repeat: { ...repeat, template: repeat.template ?? null, unit: u } }))}{repeat.template !== undefined ? pick(repeat.template, (template) => onChange({ repeat: { ...repeat, template } })) : <span />}<span /></div>
       <p className="text-xs muted">0 days means the same day. Business days leave out weekends and company holidays.</p>

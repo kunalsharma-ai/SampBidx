@@ -34,6 +34,9 @@ const templateSchema = z.object({ name: z.string().trim().min(2, "Name the templ
 const RIGHTS = { settings: ["follow_up_policy", "edit", "change the follow-up settings"], intervals: ["follow_up_policy", "configure", "change follow-up intervals"], rules: ["follow_up_policy", "create", "change follow-up rules"], escalation: ["follow_up_control", "configure", "change escalations"] } as const;
 const REPLIES = ["under_review", "pricing_objection", "revision_requested", "negotiation", "on_hold", "contact_later", "award", "rejection", "cancellation", "opt_out", "out_of_office"] as const;
 
+/** The moment a follow-up stands for: when it was sent or closed, and until then when it is due. */
+const when = (r: Pick<FollowUpTask, "status" | "dueAt" | "sentAt" | "completedAt">) => (OPEN_TASK.includes(r.status) ? null : r.sentAt ?? r.completedAt) ?? r.dueAt;
+
 /** Follow-Up Center: the company policy, every follow-up with its actions, the figures and the templates. */
 @Controller("follow-up-center")
 export class FollowUpCenterController {
@@ -100,23 +103,24 @@ export class FollowUpCenterController {
     const rules = await this.plans.working(this.tid(u)), tz = rules.timezone; const start = (d: string) => zonedTime(d, 0, 0, tz); const next = (d: string, n = 1) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
     const has = q.ref ? { contains: q.ref, mode: "insensitive" as const } : null;
     const bids = has ? (await this.prisma.bid.findMany({ where: { tenantId: this.tid(u), OR: [{ ref: has }, { title: has }, { rfq: { ref: has } }, { client: { name: has } }] }, select: { id: true }, take: 3000 })).map((b) => b.id) : null;
+    const range = q.from || q.to ? { ...(q.from ? { gte: start(q.from) } : {}), ...(q.to ? { lt: start(next(q.to)) } : {}) } : null;
     const where: Prisma.FollowUpTaskWhereInput = { AND: [await this.query.followUps(u, parseFilters({})), {
       ...(q.employee ? { assigneeId: q.employee } : {}), ...(q.rfqId ? { rfqId: q.rfqId } : {}), ...(q.bidId ? { bidId: q.bidId } : {}), ...(bids ? { bidId: { in: bids } } : {}), ...(q.category ? { category: q.category } : {}), ...(q.priority ? { priority: q.priority } : {}),
-      ...(q.from || q.to ? { dueAt: { ...(q.from ? { gte: start(q.from) } : {}), ...(q.to ? { lt: start(next(q.to)) } : {}) } } : {}),
-    }, ...(q.clientId ? [{ OR: [{ clientId: q.clientId }, { rfq: { clientId: q.clientId } }] }] : [])] };
-    const rows = await this.prisma.followUpTask.findMany({ where, orderBy: [{ dueAt: "asc" }, { id: "asc" }], take: 10_000 });
+    }, ...(range ? [{ OR: [{ dueAt: range }, { sentAt: range }, { completedAt: range }] }] : []), ...(q.clientId ? [{ OR: [{ clientId: q.clientId }, { rfq: { clientId: q.clientId } }] }] : [])] };
+    const rows = (await this.prisma.followUpTask.findMany({ where, orderBy: [{ dueAt: "asc" }, { id: "asc" }], take: 10_000 }))
+      .filter((r) => !range || ((!range.gte || when(r) >= range.gte) && (!range.lt || when(r) < range.lt))).sort((a, b) => +when(a) - +when(b));
     const last = await this.lastSent(this.tid(u), rows);
     const now = new Date(), today = localParts(now, tz).date, wd = (localParts(now, tz).weekday + 6) % 7, monday = next(today, -wd), sunday = next(monday, 6);
-    const all = rows.map((r) => ({ r, status: followUpStatus(r, { now, timezone: tz, latest: last.has(r.id) }), day: localParts(r.dueAt, tz).date }));
+    const all = rows.map((r) => ({ r, status: followUpStatus(r, { now, timezone: tz, latest: last.has(r.id) }), day: localParts(when(r), tz).date }));
     return { q, tz, all, today, tomorrow: next(today), monday, sunday };
   }
   /** Follow-ups the client still has to answer: the last one sent for a bid that is open and has no reply after it. */
   private async lastSent(tenantId: string, rows: Pick<FollowUpTask, "id" | "bidId" | "sentAt" | "respondedAt">[]) {
     const newest = new Map<string, (typeof rows)[number]>(); for (const r of rows) if (r.bidId && r.sentAt) { const x = newest.get(r.bidId); if (!x || (x.sentAt as Date) < r.sentAt) newest.set(r.bidId, r); }
     const ids = [...newest.keys()]; if (!ids.length) return new Set<string>();
-    const [closed, answers] = await Promise.all([this.prisma.bid.findMany({ where: { id: { in: ids }, OR: [{ status: { in: Object.keys(FOLLOWUP_EXCLUDED_REASON) } }, { archivedAt: { not: null } }] }, select: { id: true } }), this.prisma.bidRemark.groupBy({ by: ["bidId"], where: { tenantId, bidId: { in: ids }, kind: "CLIENT_FEEDBACK" }, _max: { createdAt: true } })]);
-    const shut = new Set(closed.map((c) => c.id)), replied = new Map(answers.map((a) => [a.bidId, a._max.createdAt]));
-    return new Set([...newest.values()].filter((r) => !r.respondedAt && !shut.has(r.bidId as string) && !((replied.get(r.bidId as string) ?? new Date(0)) > (r.sentAt as Date))).map((r) => r.id));
+    const [newer, closed, answers] = await Promise.all([this.prisma.followUpTask.groupBy({ by: ["bidId"], where: { tenantId, bidId: { in: ids } }, _max: { sentAt: true } }), this.prisma.bid.findMany({ where: { id: { in: ids }, OR: [{ status: { in: Object.keys(FOLLOWUP_EXCLUDED_REASON) } }, { archivedAt: { not: null } }] }, select: { id: true } }), this.prisma.bidRemark.groupBy({ by: ["bidId"], where: { tenantId, bidId: { in: ids }, kind: "CLIENT_FEEDBACK" }, _max: { createdAt: true } })]);
+    const top = new Map(newer.map((x) => [x.bidId, x._max.sentAt])); const shut = new Set(closed.map((c) => c.id)), replied = new Map(answers.map((a) => [a.bidId, a._max.createdAt]));
+    return new Set([...newest.values()].filter((r) => !r.respondedAt && +(top.get(r.bidId) ?? 0) <= +(r.sentAt as Date) && !shut.has(r.bidId as string) && !((replied.get(r.bidId as string) ?? new Date(0)) > (r.sentAt as Date))).map((r) => r.id));
   }
   private async show(u: AuthUser, list: { r: FollowUpTask; status: FollowUpStatus }[]) {
     const ids = <T,>(f: (r: FollowUpTask) => T | null | undefined) => [...new Set(list.map((x) => f(x.r)).filter((x): x is NonNullable<T> => !!x))];
@@ -270,7 +274,7 @@ export class FollowUpCenterController {
     const built = FOLLOW_UP_TEMPLATES.map((d) => { const c = rows.find((r) => r.key === d.key); return { id: c?.id ?? `default:${d.key}`, ref: d.key, key: d.key as string | null, name: c?.name ?? d.name, description: d.description, stage: c?.stage ?? (d.stage as string), subject: c?.subject ?? d.subject, html: c?.html ?? d.html, active: c?.active ?? true, builtIn: true, changed: !!c, sharedWith: c?.sharedWith ?? ["admin", "member"], teamIds: c?.teamIds ?? [], updatedAt: c?.updatedAt ?? null, designed: false }; });
     const own = rows.filter((r) => !r.key).map((r) => ({ id: r.id, ref: r.id, key: null, name: r.name, description: "", stage: r.stage ?? "BUSINESS", subject: r.subject, html: r.html, active: r.active, builtIn: false, changed: false, sharedWith: r.sharedWith, teamIds: r.teamIds, updatedAt: r.updatedAt, designed: !!r.doc || isCompleteMail(r.html) }));
     const teams = manage ? await this.prisma.workspace.findMany({ where: { tenantId: this.tid(u), archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
-    return { templates: [...built, ...own].filter(seen), stages: FOLLOW_UP_STAGES, placeholders: MAIL_PLACEHOLDERS.filter((p) => p.group !== "account" && p.group !== "meeting"), teams, rights: { create: may(u, "follow_up_templates", "create"), edit: may(u, "follow_up_templates", "edit"), activate: may(u, "follow_up_templates", "approve"), remove: may(u, "follow_up_templates", "delete") } };
+    return { templates: [...built, ...own].filter(seen), stages: FOLLOW_UP_STAGES, placeholders: MAIL_PLACEHOLDERS.filter((p) => p.group !== "account" && p.group !== "meeting" && p.key !== "new_email"), teams, rights: { create: may(u, "follow_up_templates", "create"), edit: may(u, "follow_up_templates", "edit"), activate: may(u, "follow_up_templates", "approve"), remove: may(u, "follow_up_templates", "delete") } };
   }
   private check(subject: string, html: string) { const r = renderMailTemplate(subject, html, {}); if (r.unknown.length) throw new BadRequestException({ message: `Unknown variables: ${r.unknown.map((k) => `{{${k}}}`).join(", ")}. Use the list of variables.`, fields: [{ path: "html", message: "Unknown variable" }] }); }
   private async one(u: AuthUser, id: string) { const t = await this.prisma.mailTemplate.findFirst({ where: { id, tenantId: this.tid(u), category: "FOLLOW_UP", scope: "ORG" } }); if (!t) throw new NotFoundException("Template not found"); return t; }

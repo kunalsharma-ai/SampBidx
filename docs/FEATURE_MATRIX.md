@@ -77,6 +77,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Client and vendor rate cards: slabs by country and LOI, conflict checks, approval, versions, CSV/XLSX import | Built | |
 | Template and signature studio, terms library, quotation PDF, Smart Mailer, scheduled quotation sends | Built | Scheduled sends are blocked if the approved quotation changes |
 | Report library (40 reports), custom report builder with formulas, exports (CSV, XLSX, PDF), schedules with approval | Built | Cost and margin columns are removed server-side for people without cost access |
+| Follow-Up Center, company follow-up policy, e-mail chains, Email Center | Built | SMTP sending only; client replies are recorded by a person. See FOLLOW-UPS.md |
 | Client follow-ups (auto, semi, manual), opportunities, bulk follow-ups, client replies and remarks | Built | Reply classification is rule-based; replies are recorded by hand, through the portal, or read from the mailbox over IMAP (TLS only) and matched to the bid by message thread or bid reference; unmatched replies wait for review |
 | Industries | Replaced by Master Data | See [ONE-BID.md](ONE-BID.md) |
 | Products and services with SKU and price | Built in Master Data | Tiers and stock are no longer shown |

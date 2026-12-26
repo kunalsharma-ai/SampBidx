@@ -129,7 +129,8 @@ export function Communication({ clientId, rfqId, bidId }: { clientId?: string; r
   const qs = new URLSearchParams({ ...(clientId ? { clientId } : {}), ...(rfqId ? { rfqId } : {}), ...(bidId ? { bidId } : {}), page: String(page), ...(q.trim() ? (/@/.test(q) ? { contact: q.trim() } : { q: q.trim() }) : {}) });
   const { data: d, mutate, error } = useApi<History>(`/communication?${qs}`); const { data: info, mutate: again } = useApi<ComposeInfo>(bidId ? `/bids/${bidId}/compose` : null);
   if (error && !d) return <p className="card p-5 text-sm text-(--bad)">{errorText(error)}</p>;
-  const activeId = info?.conversation?.id; const edit = canDo(me, "bids", "edit");
+  // On a bid the conversation in use is open from the start; an empty text means the person closed it.
+  const activeId = info?.conversation?.id; const shown = open ?? (bidId ? activeId : null); const edit = canDo(me, "bids", "edit");
   const use = async (id: string) => { try { await put(`/bids/${bidId}/conversation`, { conversationId: id }); await again(); toast({ tone: "ok", text: "Follow-ups continue this conversation now" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
     <section className="space-y-4" data-communication>
@@ -142,10 +143,10 @@ export function Communication({ clientId, rfqId, bidId }: { clientId?: string; r
       {!d ? <Skeleton className="h-60" /> : view === "chains" ? (!d.conversations.length ? <div className="card"><Empty icon={<MessagesSquare className="size-7" />} title="No conversation yet" text="It appears as soon as an e-mail about a bid is sent, or the client's original e-mail is added." /></div> : <div className="space-y-3">{d.conversations.map((c) => (
         <article key={c.id} className={cx("card overflow-hidden", activeId === c.id && "ring-2 ring-(--accent)")}>
           <div className="flex flex-wrap items-center gap-3 p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-(--accent)/12 text-(--accent)"><MessagesSquare className="size-5" /></span>
-            <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}><span className="block font-bold break-words" data-no-translate>{c.subject}</span><span className="text-xs muted">{c.bid && <span className="font-mono text-(--accent)">{c.bid.ref} </span>}<span>{c.sent} sent</span> · <span data-no-translate>{fmtDateTime(c.lastAt)}</span></span></button>
+            <button type="button" className="min-w-0 flex-1 text-start" aria-expanded={shown === c.id} onClick={() => setOpen(shown === c.id ? "" : c.id)}><span className="block font-bold break-words" data-no-translate>{c.subject}</span><span className="text-xs muted">{c.bid && <span className="font-mono text-(--accent)">{c.bid.ref} </span>}<span>{c.sent} sent</span> · <span data-no-translate>{fmtDateTime(c.lastAt)}</span></span></button>
             {activeId === c.id ? <Badge tone="accent">Follow-ups go here</Badge> : bidId && edit && <Button size="sm" variant="ghost" onClick={() => use(c.id)}>Use for follow-ups</Button>}
-            <ChevronDown aria-hidden className={cx("size-4 muted transition", open === c.id && "rotate-180")} /></div>
-          {open === c.id && <div className="border-t bg-(--surface-2) p-4"><Conversation id={c.id} compact={!!bidId} /></div>}
+            <ChevronDown aria-hidden className={cx("size-4 muted transition", shown === c.id && "rotate-180")} /></div>
+          {shown === c.id && <div className="border-t bg-(--surface-2) p-4"><Conversation id={c.id} compact={!!bidId} /></div>}
         </article>))}</div>) : (!d.items.length ? <div className="card"><Empty icon={<Mail className="size-7" />} title="No e-mails found" text="E-mails about bids appear here." /></div> : <><ol className="space-y-3">{d.items.map((m, i) => <MailCard key={m.id} m={{ ...m, text: m.text ?? m.subject }} delay={i} />)}</ol>
         {d.total > 50 && <div className="flex items-center justify-between text-sm"><span className="muted">{d.total} emails</span><div className="flex gap-2"><Button size="sm" variant="soft" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" variant="soft" disabled={page * 50 >= d.total} onClick={() => setPage(page + 1)}>Next</Button></div></div>}</>)}
       {add && <AddOriginal bidId={bidId} rfqId={rfqId} onClose={() => setAdd(false)} onDone={() => { setAdd(false); void mutate(); void again(); }} />}

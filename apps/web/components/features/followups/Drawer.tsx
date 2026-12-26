@@ -9,7 +9,7 @@ import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { fromLocal, toLocal } from "../ops/bits";
-import { Status, composeLink, timeIn, dayIn, useOptions, type Follow } from "./shared";
+import { Status, composeLink, useOptions, type Follow } from "./shared";
 
 type Full = Follow & { draft: { subject: string; body?: string; html?: string; missing?: string[] } | null; events: { id: string; kind: string; at: string; note: string | null; by: string | null }[] };
 const EVENT: Record<string, string> = { STARTED: "Planned", SENT: "Follow-up sent", DONE: "Done", MOVED: "Moved, because another e-mail was sent", RESCHEDULED: "Date changed", REASSIGNED: "Handed over", PAUSE: "Paused", RESUME: "Continued", STOPPED: "Ended", COMPLETED: "All follow-ups done", FAILED: "Not sent", REMINDER: "Reminder sent", ESCALATED: "Reported to the people above", RECALCULATED: "New date by the changed policy", REPLY: "Client replied", DRAFTED: "Prepared for approval", APPROVED: "Approved" };
@@ -42,7 +42,7 @@ export function Drawer({ id, tz, onClose, onChanged }: { id: string; tz: string;
           <div className="flex flex-wrap items-center gap-2"><Status f={f} />{f.plan?.purpose && <Badge tone="accent">{f.plan.purpose}</Badge>}{f.plan?.rule && <Badge>Rule: {f.plan.rule}</Badge>}{f.plan?.stopReason && f.status !== "SCHEDULED" && <span className="text-xs muted">{f.plan.stopReason}</span>}</div>
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
             <div><dt className="text-xs muted">Bid</dt><dd>{f.bid ? <Link href={`${APP}/bids/${f.bid.id}`} className="font-mono font-semibold text-(--accent)">{f.bid.ref}</Link> : "—"}</dd></div><div><dt className="text-xs muted">Client</dt><dd className="font-semibold" data-no-translate>{f.client?.name ?? "—"}</dd></div><div><dt className="text-xs muted">Contact</dt><dd className="break-words" data-no-translate>{f.contactName ?? f.contactEmail ?? "—"}</dd></div>
-            <div><dt className="text-xs muted">{f.sentAt ? "Sent" : "Due"}</dt><dd className="font-semibold" data-no-translate>{f.sentAt ? fmtDateTime(f.sentAt) : `${dayIn(f.dueAt, tz)} ${timeIn(f.dueAt, tz)}`}</dd></div><div><dt className="text-xs muted">Step</dt><dd>Follow-up {f.number}{f.plan ? ` of ${f.plan.of}` : ""}</dd></div><div><dt className="text-xs muted">Responsible</dt><dd><Who id={f.assignee.id} name={f.assignee.name} size={20} /></dd></div>
+            <div><dt className="text-xs muted">{f.sentAt ? "Sent" : "Due"}</dt><dd className="font-semibold" data-no-translate>{f.sentAt ? fmtDateTime(f.sentAt) : new Date(f.dueAt).toLocaleString(undefined, { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</dd></div><div><dt className="text-xs muted">Step</dt><dd>Follow-up {f.number}{f.plan ? ` of ${f.plan.of}` : ""}</dd></div><div><dt className="text-xs muted">Responsible</dt><dd><Who id={f.assignee.id} name={f.assignee.name} size={20} /></dd></div>
           </dl>
           {f.remarks && <p className="rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm" data-no-translate>{f.remarks}</p>}
           {open && c && <div className="flex flex-wrap gap-2">

@@ -40,7 +40,8 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Bid assignment | Workload, Team |
 | | Costing & quotation | Approvals |
 | | Rate cards | `/app/rate-cards` |
-| | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
+| | Submission & tracking | Submissions, Scheduled sends |
+| | Follow-Up Center | `/app/follow-up-center` (calendar, performance, templates, policy), Client follow-ups, Follow-up emails |
 | | Clients | Clients (with new client), Client sources, Client onboarding, Contracts |
 | Vendor Management | Vendor directory | `/app/vendors` |
 | | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
@@ -82,7 +83,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Bids | `/app/bids` | Bidding Management > All bids |
 | Approvals | `/app/approvals` | Bidding Management > Costing & quotation |
 | Submissions | `/app/submissions` | Bidding Management > Submission & tracking |
-| Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Submission & tracking |
+| Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Follow-Up Center |
 | Lost bids | `/app/lost-bids` | Analytics > Won & lost |
 | Rate cards | `/app/rate-cards` | Bidding Management > Rate cards |
 | Master Data | `/app/master-data` | Administration > Master Data |
@@ -96,7 +97,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Chat directory, Support | `/app/chat-directory`, `/app/support` (the old `/app/chat` leads to the Chat directory) | Overview > Messages |
 | Email, Inbox | `/app/email`, `/app/settings/inbox` | Overview > Messages |
 | Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
-| Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
+| Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking, Follow-Up Center |
 | Escalations, Workflows | `/app/settings/escalations`, `/app/workflows` | Administration > System configuration |
 | Integrations | `/app/integrations` | Administration > SAMPTREK & integrations |
 | Currency, Bidding rules, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/system/storage` | Administration > System configuration |

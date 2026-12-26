@@ -1,6 +1,6 @@
 # Email and SMTP
 
-One email service (`apps/api/src/smtp`) sends everything: sign-in and password emails, notifications, RFQ and bid emails, follow-ups, reports and emails people write in the composer. There is no second mail path.
+One email service (`apps/api/src/smtp`) sends everything: sign-in and password emails, notifications, RFQ and bid emails, follow-ups, reports and emails people write in the composer. There is no second mail path. E-mail chains, automatic follow-ups and the Email Center are described in [FOLLOW-UPS.md](FOLLOW-UPS.md).
 
 ## Connections
 

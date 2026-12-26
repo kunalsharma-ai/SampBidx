@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import type { EmailLog, Prisma } from "@prisma/client";
-import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, MAIL_PURPOSE_KEYS, type MailPurpose, attachmentAllowed, followUpDue, defaultMailTemplate, extractPlaceholders, isCompleteMail, mailLayout, mailTitle, renderMailTemplate, splitEmails, isEmail } from "@sampbidx/core";
+import { DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDERS, MAIL_PURPOSE_KEYS, type MailPurpose, attachmentAllowed, followUpDue, defaultMailTemplate, extractPlaceholders, isCompleteMail, mailLayout, mailTitle, renderMailTemplate, withAliases, splitEmails, isEmail } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { ActivationService } from "../auth/activation.service";
 import { AuditService } from "../common/audit.service";
@@ -432,8 +432,9 @@ export class MailController {
     if (/^INVITE_(PRIMARY|SUPER)/.test(b.templateKey ?? "")) samples.role_name = "Super Admin";
     if (b.templateKey === "INVITE_MEMBER") samples.role_name = "Member";
     const me = await this.prisma.user.findUnique({ where: { id: u.id }, select: { name: true } });
-    const known = await this.known(u, b.bidId, b.to);
-    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, organization_logo: null, ...known, sender_name: me?.name, ...b.vars });
+    // Other names of one value are filled first, so that a sample never stands where the real value is known.
+    const known = withAliases({ ...(await this.known(u, b.bidId, b.to)), sender_name: me?.name ?? undefined }) as Record<string, string>;
+    const r = renderMailTemplate(b.subject, sanitizeMailHtml(b.html), { ...samples, organization_logo: null, ...withAliases({ ...known, ...b.vars }) });
     let signature: string | null = null;
     if (b.includeSignature) signature = (await this.prisma.mailUserSettings.findUnique({ where: { userId: u.id } }))?.signatureHtml ?? (await this.smtp.resolve(this.tid(u), u.id, { source: b.source ?? null, configId: b.configId, kind: "COMPOSED" })).chain[0]?.signatureHtml ?? null;
     const tenant = await this.prisma.tenant.findUnique({ where: { id: this.tid(u) }, select: { name: true, branding: true } });
