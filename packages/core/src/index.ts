@@ -4,6 +4,7 @@ export * from "./countries";
 export * from "./multiCountry";
 export * from "./accessActions";
 export * from "./permissions";
+export * from "./controls";
 export * from "./accessTemplates";
 export * from "./formula";
 export * from "./quickCalc";

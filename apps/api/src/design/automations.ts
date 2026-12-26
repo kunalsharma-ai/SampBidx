@@ -36,7 +36,7 @@ export class MailAutomationService {
   /** Never throws into the work that caused the event. */
   async on(tenantId: string, trigger: string, ctx: Ctx) {
     try {
-      const rules = await this.prisma.mailAutomation.findMany({ where: { tenantId, trigger, active: true } }); if (!rules.length) return;
+      const rules = await this.prisma.mailAutomation.findMany({ where: { tenantId, trigger, active: true } }); if (!rules.length || (await closedTenantIds(this.prisma, "design_studio")).includes(tenantId)) return;
       for (const r of rules) {
         const subject = `${trigger}:${ctx.inviteId ?? ctx.bidId ?? "-"}${trigger === "bid.status_changed" ? `:${String(ctx.to ?? ctx.status ?? "")}` : ""}`;
         if (r.once && (await this.prisma.mailAutomationRun.count({ where: { automationId: r.id, subject, status: { in: ["WAITING", "SENT", "QUEUED"] } } }))) continue;
@@ -48,7 +48,7 @@ export class MailAutomationService {
   /** Messages whose waiting time is over. */
   async due() {
     if (this.busy) return; this.busy = true;
-    try { for (const run of await this.prisma.mailAutomationRun.findMany({ where: { status: "WAITING", runAt: { lte: new Date() }, tenantId: { notIn: await closedTenantIds(this.prisma) } }, orderBy: { runAt: "asc" }, take: 100 })) { const r = await this.prisma.mailAutomation.findUnique({ where: { id: run.automationId } }); if (r) await this.run(run, r).catch((e) => this.end(run.id, "FAILED", String(e).slice(0, 300))); } } finally { this.busy = false; }
+    try { for (const run of await this.prisma.mailAutomationRun.findMany({ where: { status: "WAITING", runAt: { lte: new Date() }, tenantId: { notIn: await closedTenantIds(this.prisma, "design_studio") } }, orderBy: { runAt: "asc" }, take: 100 })) { const r = await this.prisma.mailAutomation.findUnique({ where: { id: run.automationId } }); if (r) await this.run(run, r).catch((e) => this.end(run.id, "FAILED", String(e).slice(0, 300))); } } finally { this.busy = false; }
   }
   private end(id: string, status: string, detail: string | null, more: { recipient?: string; emailLogId?: string } = {}) { return this.prisma.mailAutomationRun.update({ where: { id }, data: { status, detail, ...more } }); }
 

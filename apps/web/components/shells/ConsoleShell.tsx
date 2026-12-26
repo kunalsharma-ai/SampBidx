@@ -1,7 +1,7 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useEffect, useState } from "react";
-import { Globe, TrendingUp, Activity, Boxes, CalendarClock, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog, HardDrive, DatabaseBackup , UserPlus, Users, Fingerprint, LogIn, Mail, Radio, Receipt } from "lucide-react";
+import { Globe, TrendingUp, Activity, Boxes, CalendarClock, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, SlidersHorizontal, UserCog, HardDrive, DatabaseBackup , UserPlus, Users, Fingerprint, LogIn, Mail, Radio, Receipt } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -18,6 +18,7 @@ const NAV: NavItem[] = [
   { href: "/console/plans", label: "nav.plans", icon: <CreditCard className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/subscriptions", label: "nav.subscriptions", icon: <CalendarClock className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/companies", label: "nav.companies", icon: <Receipt className="size-[18px]" />, section: "sec.commercial" },
+  { href: "/console/control", label: "nav.control", icon: <SlidersHorizontal className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/website", label: "nav.website", icon: <Globe className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/features", label: "nav.features", icon: <Boxes className="size-[18px]" />, section: "sec.platform" },
   { href: "/console/registrations", label: "nav.registrations", icon: <UserPlus className="size-[18px]" />, section: "sec.commercial" },

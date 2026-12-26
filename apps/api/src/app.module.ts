@@ -105,6 +105,10 @@ import { ImportsService } from "./imports/imports.service";
 import { ClientsAdapter } from "./imports/clients.adapter";
 import { VendorsAdapter } from "./imports/vendors.adapter";
 import { BidsAdapter } from "./imports/bids.adapter";
+import { ControlController } from "./controls/control.controller";
+import { ControlService } from "./controls/control.service";
+import { ControlInterceptor, CustomFieldsController, CustomFieldsService } from "./controls/custom";
+import { ControlStore } from "./common/control.store";
 import { MasterAdapter } from "./imports/master.adapter";
 import { ClientsController } from "./directory/clients.controller";
 import { SubscriptionAccess } from "./subscription/access";
@@ -185,7 +189,7 @@ import { TermsLibraryService } from "./terms/library.service";
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
-    CalculatorController, PublicSiteController, ConsoleSiteController,
+    CalculatorController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
@@ -199,7 +203,7 @@ import { TermsLibraryService } from "./terms/library.service";
     SiteService, EnquiryService,
     TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, Bid360Service, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, Bid360Service, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, CompanyService, CompanyController,
@@ -208,6 +212,7 @@ import { TermsLibraryService } from "./terms/library.service";
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
+    { provide: APP_INTERCEPTOR, useClass: ControlInterceptor },
     { provide: APP_INTERCEPTOR, useClass: UsageInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],

@@ -19,7 +19,7 @@ export class DesignJob implements OnModuleInit, OnModuleDestroy {
     try { await this.publish(now); await this.seasons(now); await this.automations.due(); } finally { this.busy = false; }
   }
   async publish(now: Date) {
-    for (const t of await this.prisma.mailTemplate.findMany({ where: { publishAt: { lte: now }, status: { in: ["SCHEDULED", "PUBLISHED"] }, tenantId: { notIn: await closedTenantIds(this.prisma) } }, take: 100 })) await publishTemplate(this.prisma, this.design, t, null, "Published by the schedule").catch((e) => this.log.warn(`${t.id}: ${String(e)}`));
+    for (const t of await this.prisma.mailTemplate.findMany({ where: { publishAt: { lte: now }, status: { in: ["SCHEDULED", "PUBLISHED"] }, tenantId: { notIn: await closedTenantIds(this.prisma, "design_studio") } }, take: 100 })) await publishTemplate(this.prisma, this.design, t, null, "Published by the schedule").catch((e) => this.log.warn(`${t.id}: ${String(e)}`));
   }
   /** The look itself is worked out for every request; this only writes down when it changed and tells the people who are signed in. */
   async seasons(now: Date) {

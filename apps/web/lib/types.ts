@@ -10,6 +10,8 @@ export interface Me {
   role: "SUPER_ADMIN" | "ADMIN" | "MEMBER" | null; primary: boolean; manageScope: "TEAMS" | "ORG"; mayManageAdmins: boolean; mayManageSuperAdmins: boolean;
   team: { id: string; name: string; kind: string; theme?: string | null } | null;
   access: Record<string, Access>;
+  /** What the Console Admin changed for this person, see lib/controls.tsx */
+  controls?: import("@sampbidx/core").ControlView; extraFields?: import("@sampbidx/core").CustomFieldDef[];
   features: { key: string; module: string; name: string; description: string; icon: string; implemented: boolean }[];
   preferences: { theme: string; colorMode: string; animation: "full" | "subtle" | "off"; density: string; highContrast: boolean; experience: string; fontScale: number; language: string; custom?: Record<string, string>; notifications: { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: string[]; quiet?: { enabled: boolean; start: string; end: string; timeZone: string; allowUrgent: boolean } }; dashboard?: Record<string, import("@sampbidx/core").DashboardLayout>; menu?: { sections: string[]; entries: Record<string, string[]> } };
   /** Theme and event of this moment, worked out by the server */

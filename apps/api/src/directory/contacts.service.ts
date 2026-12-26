@@ -156,7 +156,7 @@ export class ContactsService {
       const c = await this.client(u, companyId, tx); this.need(u, c.type, "delete"); const p = this.person(c.contacts, id);
       if (await this.used(tx, c.tenantId, companyId, p)) throw new ConflictException(`${p.name} is part of bids or e-mails. Deactivate this contact instead, so that the history stays complete.`);
       if (p.isPrimary && c.contacts.some((x) => x.id !== id && x.status === "ACTIVE")) throw new BadRequestException("Choose another default primary contact first");
-      await tx.contact.delete({ where: { id } }); await this.note(tx, u, p, "REMOVED"); return p.name;
+      await tx.contact.delete({ where: { id } }); await tx.customValue.deleteMany({ where: { tenantId: c.tenantId, recordId: id } }); await this.note(tx, u, p, "REMOVED"); return p.name;
     });
     await this.audit.log(u, "company.contact_removed", { entityType: "company", entityId: companyId, details: { name } });
   }
@@ -174,7 +174,7 @@ export class ContactsService {
     for (const c of gone) {
       if (!vendor && (await this.used(tx, company.tenantId, company.id, c))) {
         if (c.status !== "INACTIVE") { await tx.contact.update({ where: { id: c.id }, data: { status: "INACTIVE", inactiveAt: new Date(), category: contactCategory(c), isPrimary: false, defaultTo: false, defaultCc: false } }); await this.note(tx, u, c, "DEACTIVATED", [{ field: "status", from: "ACTIVE", to: "INACTIVE" }], "Taken off in the client form"); }
-      } else { await tx.contact.delete({ where: { id: c.id } }); if (!vendor) await this.note(tx, u, c, "REMOVED"); }
+      } else { await tx.contact.delete({ where: { id: c.id } }); await tx.customValue.deleteMany({ where: { tenantId: company.tenantId, recordId: c.id } }); if (!vendor) await this.note(tx, u, c, "REMOVED"); }
     }
     for (const { id, ...x } of list) {
       const old = id ? byId.get(id) : undefined; if (id && !old) continue;

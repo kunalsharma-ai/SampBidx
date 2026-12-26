@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ["@sampbidx/core"],
+  // Every form field gets its name in the feature registry, so that the Console Admin can hide, lock and rename it (docs/FEATURE-CONTROL.md)
+  turbopack: { rules: { "*.tsx": { condition: { not: "foreign" }, loaders: [join(process.cwd(), "..", "..", "packages", "core", "registry", "field-loader.cjs")] } } },
   // Docker builds set NEXT_STANDALONE=1 to get a self-contained server (see Dockerfile).
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const, outputFileTracingRoot: join(process.cwd(), "..", "..") } : {}),
   async rewrites() {
