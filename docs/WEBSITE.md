@@ -46,7 +46,7 @@ Only Console Admins reach these pages and their addresses (`/api/console/site`).
 
 1. The form checks name, e-mail, subject and question. Up to 3 files, 5 MB each, 8 MB together: PDF, Office, pictures, text. The content of a file must match its type.
 2. The enquiry is stored with a number (`W-0001`) and Console Admins are notified.
-3. It goes through the platform mail server (Console > Email) to the address in the website settings, or else the support address in Console Settings. The visitor is the reply address.
+3. It goes through the platform mail server (Console > Email) to the address in the website settings (filled in from `SITE_SUPPORT_EMAIL` until another one is saved), or else the support address in Console Settings. The visitor is the reply address.
 
 If no address or mail server is set, the enquiry is still stored and the Console says that no mail went out. Visitors get a confirmation on the page, not by mail. There is no mailbox reading.
 
