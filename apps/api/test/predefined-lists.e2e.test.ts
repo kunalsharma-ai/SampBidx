@@ -36,8 +36,8 @@ describe("Predefined lists", () => {
   it("adds every list once, also when several people open a form at the same moment", async () => {
     const r = await Promise.all([1, 2, 3, 4].map(() => sup.get("/master"))); for (const x of r) expect(x.status).toBe(200);
     const n = Object.fromEntries((r[0].body.lists as L[]).map((l) => [l.key, l.total + l.removed]));
-    // 165 industries, of which "Energy & Utilities" and "Tobacco" were there already; 26 categories and one from the records.
-    expect(n).toMatchObject({ industries: 165, departments: 73, designations: 8237, businessCategories: 27, companyTypes: 25, companySizes: 12, paymentTerms: 9, timeZones: 415, emailPatterns: 18, countries: 248 });
+    // 201 industries: the 165 of the first list, of which "Energy & Utilities" and "Tobacco" were there already; 26 categories and one from the records. 36 more came with the client sectors of the service catalogue.
+    expect(n).toMatchObject({ industries: 201, departments: 73, designations: 8237, businessCategories: 27, companyTypes: 25, companySizes: 12, paymentTerms: 9, timeZones: 415, emailPatterns: 18, countries: 248 });
     expect(await prisma.masterItem.count({ where: { tenantId } })).toBe(Object.entries(n).reduce((a, [k, v]) => a + (["countries", "states", "cities"].includes(k) ? 0 : v), 0));
   });
   it("leaves existing entries alone and does not bring removed ones back", async () => {
@@ -114,6 +114,24 @@ describe("Client and contact details", () => {
     ok(await sup.patch(`/onboarding/clients/submissions/${s.id}`).send({ status: "APPROVED" }), 200);
     const r = ok(await sup.post(`/onboarding/clients/submissions/${s.id}/add`).send({}), 200) as { companyId: string };
     expect((await sup.get(`/companies/${r.companyId}`)).body).toMatchObject({ entityType: "Family office", companySize: "2–10 Employees", clientCategory: "Startup", state: "England", city: "Leeds", timeZone: "Europe/London", contacts: [{ department: "Strategy", designation: "Founder" }] });
+  });
+});
+
+describe("A list that joined later", () => {
+  it("fills the currencies once and keeps what the organisation changed", async () => {
+    const cur = await list("currencies"); expect(cur.items.map((x) => x.value)).toEqual(expect.arrayContaining(["USD", "EUR", "INR"]));
+    // An organisation that has had its lists for a while: the new list comes, a removed entry of an older list stays removed.
+    await prisma.masterItem.deleteMany({ where: { tenantId, list: "currencies" } }); await prisma.masterItem.deleteMany({ where: { tenantId, list: "industries", value: "Accounting & Audit" } });
+    await prisma.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: 1 } });
+    for (const r of await Promise.all([1, 2, 3].map(() => sup.get("/master")))) expect(r.status).toBe(200);
+    const again = await list("currencies"); expect(again.items.filter((x) => x.value === "USD")).toHaveLength(1); expect(again.total).toBe(cur.total);
+    expect((await list("industries")).items.some((x) => x.value === "Accounting & Audit")).toBe(false);
+  });
+  it("accepts only three-letter codes and shows a new one in the other forms", async () => {
+    expect((await sup.post("/master/currencies").send({ value: "Points" })).status).toBe(400);
+    ok(await sup.post("/master/currencies").send({ value: "xts" })); expect((await list("currencies")).items.some((x) => x.value === "XTS")).toBe(true);
+    const usd = (await list("currencies")).items.find((x) => x.value === "USD")!; const used = ok(await sup.get(`/master/usage/${encodeURIComponent(usd.id)}`), 200) as { companies: number; known: boolean };
+    expect(used.known).toBe(true); expect(used.companies).toBeGreaterThan(0);
   });
 });
 

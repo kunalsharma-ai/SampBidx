@@ -73,7 +73,7 @@ export function detectConflicts(lines: RateLine[]): RateConflict[] {
   const overlap = (a1?: number | null, a2?: number | null, b1?: number | null, b2?: number | null) => (a1 ?? -Infinity) <= (b2 ?? Infinity) && (b1 ?? -Infinity) <= (a2 ?? Infinity);
   for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
     const a = lines[i], b = lines[j];
-    if (norm(a.country) !== norm(b.country) || norm(a.audience) !== norm(b.audience) || norm(a.component) !== norm(b.component)) continue;
+    if (norm(a.country) !== norm(b.country) || norm(a.audience) !== norm(b.audience) || norm(a.component) !== norm(b.component) || norm(a.methodology) !== norm(b.methodology) || norm(a.unit) !== norm(b.unit)) continue;
     if (!overlap(a.loiMin, a.loiMax, b.loiMin, b.loiMax) || !overlap(a.irMin, a.irMax, b.irMin, b.irMax) || !overlap(a.minQty, a.maxQty, b.minQty, b.maxQty)) continue;
     const same = new Decimal(a.rate).eq(b.rate);
     out.push({ a: a.id, b: b.id, reason: same ? `Duplicate slab for ${a.country || "all countries"}` : `Overlapping slabs for ${a.country || "all countries"} with different rates (${a.rate} and ${b.rate})` });
@@ -99,41 +99,7 @@ export function resolveRate(cards: CardForResolve[], q: RateQuery, mode: Pricing
   return null;
 }
 
-/** Parses CSV text (with a header row) into rate lines. Columns are matched by common names. */
-export function parseRateCsv(text: string): { lines: RateLine[]; errors: { row: number; message: string }[] } {
-  const rows = splitCsv(text);
-  if (rows.length < 2) return { lines: [], errors: [{ row: 1, message: "The file needs a header row and at least one rate" }] };
-  return rowsToLines(rows[0], rows.slice(1));
-}
-
-const HEAD: Record<string, keyof RateLine> = {
-  country: "country", "country code": "country", region: "region", audience: "audience", target: "audience", component: "component", type: "component", methodology: "methodology", method: "methodology",
-  "loi min": "loiMin", "loi from": "loiMin", "loi max": "loiMax", "loi to": "loiMax", "ir min": "irMin", "ir from": "irMin", "ir max": "irMax", "ir to": "irMax",
-  "min qty": "minQty", "qty from": "minQty", "max qty": "maxQty", "qty to": "maxQty", rate: "rate", cpi: "rate", price: "rate", cost: "rate", unit: "unit", note: "note", notes: "note",
-};
-export function rowsToLines(header: string[], rows: string[][]) {
-  const map = header.map((h) => HEAD[norm(h).replace(/[_()%]/g, " ").replace(/\s+/g, " ").trim()]);
-  const lines: RateLine[] = [];
-  const errors: { row: number; message: string }[] = [];
-  if (!map.includes("rate")) return { lines, errors: [{ row: 1, message: "No rate, CPI or price column found" }] };
-  rows.forEach((r, i) => {
-    if (r.every((c) => !String(c ?? "").trim())) return;
-    const l: Record<string, unknown> = { id: `r${i + 1}` };
-    map.forEach((k, j) => {
-      if (!k) return;
-      const v = String(r[j] ?? "").trim();
-      if (!v) return;
-      if (["loiMin", "loiMax", "irMin", "irMax", "minQty", "maxQty"].includes(k)) { const n = Number(v.replace(/[%,]/g, "")); if (!isNaN(n)) l[k] = n; else errors.push({ row: i + 2, message: `${k} is not a number` }); }
-      else if (k === "rate") { const n = v.replace(/[^0-9.]/g, ""); if (n && !isNaN(Number(n))) l.rate = n; else errors.push({ row: i + 2, message: "Rate is not a number" }); }
-      else if (k === "country") l.country = v.length === 2 ? v.toUpperCase() : v;
-      else l[k] = v;
-    });
-    if (l.rate) lines.push(l as unknown as RateLine);
-  });
-  return { lines, errors };
-}
-
-function splitCsv(text: string): string[][] {
+export function splitCsv(text: string): string[][] {
   const out: string[][] = [];
   let row: string[] = [], cell = "", q = false;
   const sep = (text.split("\n")[0].match(/;/g)?.length ?? 0) > (text.split("\n")[0].match(/,/g)?.length ?? 0) ? ";" : ",";

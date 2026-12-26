@@ -43,14 +43,14 @@ export default function FeaturesPage() {
       {loading && !features ? <div className="space-y-4">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-40" />)}</div> : tab === "deleted" ? (
         <div className="card divide-y divide-white/5">
           {!deleted.data?.length && <p className="p-6 text-sm muted">Nothing deleted. Deleted features can be restored here with their settings.</p>}
-          {deleted.data?.map((f) => <div key={f.key} className="flex items-center gap-3 px-5 py-3"><FeatureIcon name={f.icon} /><div className="flex-1"><div className="font-semibold">{f.name}</div><div className="font-mono text-xs muted">{f.key}</div></div><Button size="sm" variant="outline" icon={<RotateCcw className="size-3.5" />} onClick={() => run(() => post(`/console/features/${f.key}/restore`), "Feature restored. Enable it when ready.")}>Restore</Button></div>)}
+          {deleted.data?.map((f) => <div key={f.key} className="flex items-center gap-3 px-5 py-3"><FeatureIcon name={f.icon} feature={f.key} /><div className="flex-1"><div className="font-semibold">{f.name}</div><div className="font-mono text-xs muted">{f.key}</div></div><Button size="sm" variant="outline" icon={<RotateCcw className="size-3.5" />} onClick={() => run(() => post(`/console/features/${f.key}/restore`), "Feature restored. Enable it when ready.")}>Restore</Button></div>)}
         </div>
       ) : (
         <div className="space-y-6">
           {ordered.map(({ m, items }, gi) => (
             <motion.section key={m.key} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: gi * 0.04 }} className="card overflow-hidden">
               <div className="flex items-center gap-3 border-b bg-white/[0.02] px-5 py-3">
-                <span className="grid size-9 place-items-center rounded-xl bg-[linear-gradient(135deg,#fbbf24,#f97316)] text-[#1a1203]"><FeatureIcon name={m.icon} /></span>
+                <span className="grid size-9 place-items-center rounded-xl bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)"><FeatureIcon name={m.icon} /></span>
                 <div className="flex-1"><div className="font-bold">{m.name}</div><div className="text-xs muted">{items.length} feature{items.length === 1 ? "" : "s"}</div></div>
                 <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setMod(m)}>Edit module</Button>
               </div>
@@ -59,13 +59,13 @@ export default function FeaturesPage() {
                   <div key={f.key} className={cx("grid items-center gap-3 px-5 py-3 md:grid-cols-[minmax(0,1fr)_auto_auto_auto]", !f.enabled && "opacity-60")}>
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex flex-col"><button aria-label="Move up" disabled={i === 0} onClick={() => move(f, -1)} className="muted hover:text-white disabled:opacity-20"><ArrowUp className="size-3.5" /></button><button aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(f, 1)} className="muted hover:text-white disabled:opacity-20"><ArrowDown className="size-3.5" /></button></div>
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl border bg-white/5 text-amber-300"><FeatureIcon name={f.icon} /></span>
+                      <span className="grid size-9 shrink-0 place-items-center rounded-xl border bg-white/5 text-(--accent-3)"><FeatureIcon name={f.icon} feature={f.key} /></span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold">{f.name}{!f.implemented && <Badge tone="warn">Configuration only</Badge>}{f.locked && <Badge tone="bad"><Lock className="size-3" />Locked</Badge>}{f.dependsOn.length > 0 && <Badge>Needs {f.dependsOn.map((k) => features?.find((x) => x.key === k)?.name ?? k).join(", ")}</Badge>}</div>
                         <div className="truncate text-xs muted"><span className="font-mono">{f.key}</span> · {f.clients} clients · v{f.version}{f.description ? ` · ${f.description}` : ""}</div>
                       </div>
                     </div>
-                    <div className="flex gap-1">{LEVELS.map((l) => { const on = f.levels.includes(l.k); return <button key={l.k} onClick={() => { const nl = on ? f.levels.filter((x) => x !== l.k) : [...f.levels, l.k]; if (nl.length) run(() => patch(`/console/features/${f.key}`, { levels: nl })); }} className={cx("rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition", on ? "border-amber-400/50 bg-amber-400/15 text-amber-200" : "muted hover:border-white/30")} aria-pressed={on} title={`Available at ${l.l} level`}>{l.l}</button>; })}</div>
+                    <div className="flex gap-1">{LEVELS.map((l) => { const on = f.levels.includes(l.k); return <button key={l.k} onClick={() => { const nl = on ? f.levels.filter((x) => x !== l.k) : [...f.levels, l.k]; if (nl.length) run(() => patch(`/console/features/${f.key}`, { levels: nl })); }} className={cx("rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition", on ? "border-(--accent-3)/50 bg-(--accent-3)/15 text-(--accent-3)" : "muted hover:border-white/30")} aria-pressed={on} title={`Available at ${l.l} level`}>{l.l}</button>; })}</div>
                     <Select aria-label="Highest access" className="h-8! w-28 py-0! text-xs" value={f.maxLevel} onChange={(e) => run(() => patch(`/console/features/${f.key}`, { maxLevel: e.target.value }))}><option value="view">Up to view</option><option value="edit">Up to edit</option><option value="full">Full</option></Select>
                     <div className="flex items-center gap-2">
                       <Toggle label={`Enable ${f.name}`} checked={f.enabled} onChange={(v) => run(() => patch(`/console/features/${f.key}`, { enabled: v }), v ? "Feature enabled for all allocated clients" : "Feature disabled everywhere")} />
@@ -89,7 +89,7 @@ export default function FeaturesPage() {
 }
 
 function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <div className="flex flex-wrap gap-1.5">{Object.keys(ICONS).map((k) => <button type="button" key={k} title={k} aria-label={k} onClick={() => onChange(k)} className={cx("grid size-9 place-items-center rounded-lg border transition", value === k ? "border-amber-400 bg-amber-400/15 text-amber-200" : "hover:border-white/30")}><FeatureIcon name={k} /></button>)}</div>;
+  return <div className="flex flex-wrap gap-1.5">{Object.keys(ICONS).map((k) => <button type="button" key={k} title={k} aria-label={k} onClick={() => onChange(k)} className={cx("grid size-9 place-items-center rounded-lg border transition", value === k ? "border-(--accent-3)/50 bg-(--accent-3)/15 text-(--accent-3)" : "hover:border-white/30")}><FeatureIcon name={k} /></button>)}</div>;
 }
 
 function FeatureEditor({ feature, modules, features, onClose, onSaved }: { feature: FeatureRow | null; modules: ModuleRow[]; features: FeatureRow[]; onClose: () => void; onSaved: () => void }) {
@@ -108,7 +108,7 @@ function FeatureEditor({ feature, modules, features, onClose, onSaved }: { featu
   return (
     <Modal open onClose={onClose} wide title={feature ? `Edit ${feature.name}` : "New feature"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="space-y-5">
-        {!feature && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm">New features are added to the library so you can name, price and allocate them now. They show as “configuration only” in workspaces until the matching screen is built, so no one sees a button that does nothing.</p>}
+        {!feature && <p className="rounded-xl border border-(--accent-3)/50 bg-(--accent-3)/10 p-3 text-sm">New features are added to the library so you can name, price and allocate them now. They show as “configuration only” in workspaces until the matching screen is built, so no one sees a button that does nothing.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value, key: feature ? f.key : e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) })} /></Field>
           <Field label="Key" hint="Used in the API and audit log. Cannot change later."><Input disabled={!!feature} value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} className="font-mono" /></Field>
@@ -117,7 +117,7 @@ function FeatureEditor({ feature, modules, features, onClose, onSaved }: { featu
           <Field label="Description" className="sm:col-span-2"><Textarea className="min-h-16" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         </div>
         <Field label="Workspace levels"><div className="flex gap-2">{LEVELS.map((l) => <label key={l.k} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><input type="checkbox" checked={f.levels.includes(l.k)} onChange={(e) => setF({ ...f, levels: e.target.checked ? [...f.levels, l.k] : f.levels.filter((x) => x !== l.k) })} />{l.l}</label>)}</div></Field>
-        <Field label="Depends on" hint="A workspace can only use this feature if it can also use these."><div className="flex flex-wrap gap-1.5">{features.filter((x) => x.key !== f.key).map((x) => { const on = f.dependsOn.includes(x.key); return <button type="button" key={x.key} onClick={() => setF({ ...f, dependsOn: on ? f.dependsOn.filter((d) => d !== x.key) : [...f.dependsOn, x.key] })} className={cx("rounded-full border px-2.5 py-1 text-xs", on ? "border-amber-400 bg-amber-400/15 text-amber-200" : "muted")}>{x.name}</button>; })}</div></Field>
+        <Field label="Depends on" hint="A workspace can only use this feature if it can also use these."><div className="flex flex-wrap gap-1.5">{features.filter((x) => x.key !== f.key).map((x) => { const on = f.dependsOn.includes(x.key); return <button type="button" key={x.key} onClick={() => setF({ ...f, dependsOn: on ? f.dependsOn.filter((d) => d !== x.key) : [...f.dependsOn, x.key] })} className={cx("rounded-full border px-2.5 py-1 text-xs", on ? "border-(--accent-3)/50 bg-(--accent-3)/15 text-(--accent-3)" : "muted")}>{x.name}</button>; })}</div></Field>
         <Field label="Icon"><IconPicker value={f.icon} onChange={(icon) => setF({ ...f, icon })} /></Field>
       </div>
     </Modal>
