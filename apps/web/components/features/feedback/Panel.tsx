@@ -34,7 +34,7 @@ export function FeedbackPanel() {
 
 /**
  * The small shortcut on every page. On a computer it is a narrow tab in the margin beside the page, half way down, so it never lies on
- * the page, the SampConnect button or the calculator. On a phone it is a round button at the start of the line of the SampConnect button.
+ * the page, the SampConnect button or the calculator. On a phone the tab is as narrow as the page margin.
  * Everybody may take it away; the Feedback Centre brings it back.
  */
 export function FeedbackTab() {
