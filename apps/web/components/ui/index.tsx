@@ -139,7 +139,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((t: Omit<Toast, "id">) => {
     setHost(document.querySelector(".ws") ?? document.body);
     const id = Date.now() + Math.random();
-    setItems((s) => [...s, { ...t, id }]);
+    // Only the newest few: a burst of messages must never cover the page.
+    setItems((s) => [...s, { ...t, id }].slice(-3));
     setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), 4200);
   }, []);
   return (

@@ -203,7 +203,7 @@ export class DashboardController {
       const team = [...people.values()].filter((p) => p.role === "MEMBER" && p.status === "ACTIVE" && (scope === null || (!!p.workspaceId && scope.includes(p.workspaceId))));
       return {
         ...base,
-        teamWorkload: !can(u, "workload") ? [] : team.map((p) => ({
+        teamWorkload: !can(u, "workload") && !can(u, "team_performance") ? [] : team.map((p) => ({
           id: p.id, name: p.name, title: p.title,
           openRfqs: rfqs.filter((r) => r.assigneeId === p.id && OPEN_RFQ.includes(r.status)).length,
           activeBids: bids.filter((b) => b.ownerId === p.id && OPEN_BID.includes(b.status)).length,

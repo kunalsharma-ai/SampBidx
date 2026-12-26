@@ -6,7 +6,6 @@ import type { PropName } from "@/lib/sections";
 import type { Level } from "@/lib/types";
 import { cx } from "@/lib/format";
 
-export const ROLE_NAME: Record<Level, string> = { console: "Console Admin", super: "Super Admin", admin: "Bid Manager", member: "Bid Executive" };
 
 /* The pictures are ready-made files with a fixed size: no 3D library is loaded and the page does not jump when they arrive. */
 /* eslint-disable @next/next/no-img-element */
