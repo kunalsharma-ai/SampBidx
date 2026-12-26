@@ -5,3 +5,4 @@
 .wk.ep .wk-glass { background: rgba(43, 10, 51, 0.45); }
 .wk.ep button.wk-glass:hover { background: rgba(43, 10, 51, 0.68); border-color: rgba(255, 213, 138, 0.85); }
 .wk.ep .wk-card::before { background: linear-gradient(120deg, color-mix(in oklab, var(--tone) 18%, transparent), color-mix(in oklab, var(--ep-gold) 14%, transparent) 60%, transparent); }
+.wk.ep .ep-tight :is(th, td) { padding-inline: 0.6rem; }

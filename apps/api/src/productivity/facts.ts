@@ -106,8 +106,10 @@ export function dutyEvidence(d: Deal, duty: Duty, uid: string, since: Date): Dat
   }
 }
 const firstStep = (d: Deal, uid: string, since: Date, steps: Map<string, Date[]>) => least([...(steps.get(`${d.id}:${uid}`) ?? []).filter((x) => x >= since), ...d.steps.filter((s) => s.uid === uid && s.first >= since).map((s) => s.first), ...(d.moments.quoteStartBy === uid && d.moments.quoteStart! >= since ? [d.moments.quoteStart] : [])]);
+/** Deciding about the work of somebody else is not a part of that work. */
+const SIGNING: Duty[] = ["REVIEW", "APPROVE"];
 /** Everybody with a recorded part in the execution of a bid until it was finished. Those who only decided about the quotation are not in it. */
-export const workers = (d: Deal) => new Set([...d.steps.filter((s) => !DECIDING.includes(s.category) && s.first <= (finishedAt(d) ?? s.first)).map((s) => s.uid), ...[d.moments.quoteStartBy, d.moments.quoteReadyBy, d.moments.sentBy].filter((x): x is string => !!x)]);
+export const workers = (d: Deal) => new Set([...d.steps.filter((s) => !DECIDING.includes(s.category) && s.first <= (finishedAt(d) ?? s.first)).map((s) => s.uid), ...d.duties.filter((x) => x.completedAt && !SIGNING.includes(x.duty) && x.completedAt <= (finishedAt(d) ?? x.completedAt)).map((x) => x.userId), ...[d.moments.quoteStartBy, d.moments.quoteReadyBy, d.moments.sentBy].filter((x): x is string => !!x)]);
 
 export function tasksOfDeal(d: Deal, policy: ProductivityPolicy, cal: TatCalendar, leave: Leave[], starts: Map<string, Date[]>): PerfTask[] {
   const out: PerfTask[] = []; const done = finishedAt(d), dropped = !done && ["CANCELLED", "WON", "LOST"].includes(d.stage) ? d.moments.closed : null; const chain = holders(d);
@@ -144,7 +146,7 @@ export async function loadFacts(prisma: PrismaService, o: Load): Promise<Facts> 
     if (m.closed && ["WON", "LOST"].includes(d.stage)) results.push({ dealId: d.id, won: d.stage === "WON", at: m.closed, people: [...who] });
     // Colleagues who were asked to help, and those who helped without being asked
     const asked = new Map<string, Date>(); for (const a of d.assignments) if (["COLLABORATOR", "BACKUP"].includes(a.role) && (a.role === "COLLABORATOR" || who.has(a.userId)) && !asked.has(a.userId)) asked.set(a.userId, a.at); for (const x of d.duties) if (!["MANAGER", "APPROVE", "REVIEW"].includes(x.duty) && !asked.has(x.userId)) asked.set(x.userId, x.assignedAt);
-    for (const uid of new Set([...asked.keys(), ...who])) { const worked = least(d.steps.filter((s) => s.uid === uid && !DECIDING.includes(s.category)).map((s) => s.first)) ?? (m.sentBy === uid ? m.sent : null); if (uid !== d.createdById || asked.has(uid) || worked) parts.push({ dealId: d.id, uid, from: asked.get(uid) ?? worked ?? d.createdAt, workedAt: worked }); }
+    for (const uid of new Set([...asked.keys(), ...who])) { const worked = least([...d.steps.filter((s) => s.uid === uid && !DECIDING.includes(s.category)).map((s) => s.first), ...d.duties.filter((x) => x.userId === uid && !SIGNING.includes(x.duty)).map((x) => x.completedAt)]) ?? (m.sentBy === uid ? m.sent : null); if (uid !== d.createdById || asked.has(uid) || worked) parts.push({ dealId: d.id, uid, from: asked.get(uid) ?? worked ?? d.createdAt, workedAt: worked }); }
   }
   const followUps = new Map<string, FollowUp>(), why = group(reasons, (r) => r.taskId as string);
   for (const f of follow) {
