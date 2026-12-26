@@ -5,6 +5,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoun
 import type { Response } from "express";
 import Decimal from "decimal.js";
 import { formatOf, formatQuantity, formatSummary, specParts, compareQuotes, DEFAULT_WEIGHTS, PO_TRANSITIONS, sanitizeForVendors, type PoStatus, type QuoteForCompare, type Weights } from "@sampbidx/core";
+import { MailAutomationService } from "../design/automations";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature } from "../common/decorators";
@@ -33,7 +34,7 @@ type Line = { country: string; feasible?: number | null; cpi?: string | null; se
 @RequireFeature("procurement", "view")
 @Controller("procurement")
 export class ProcurementController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService, private automations: MailAutomationService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   private edit(u: AuthUser) { if (!can(u, "procurement", "edit")) throw new ForbiddenException("Your workspace can only view procurement"); }
@@ -303,6 +304,7 @@ export class ProcurementController {
     const b = parse(quoteSchema, body);
     const q = await this.saveQuote(inv, b, "MANUAL", u.id);
     await this.audit.log(u, "procurement.quote_entered", { entityType: "VendorInvite", entityId: id, details: { version: q.version } });
+    await this.automations.on(inv.tenantId, "vendor.costing_received", { inviteId: inv.id, bidId: (await this.prisma.vendorRfq.findUniqueOrThrow({ where: { id: inv.vendorRfqId }, select: { bidId: true } })).bidId });
     return q;
   }
 
@@ -357,6 +359,7 @@ export class ProcurementController {
       ...invites.map((i) => this.prisma.vendorInvite.update({ where: { id: i.id }, data: { status: chosen.has(i.id) ? "SELECTED" : i.status === "DECLINED" ? "DECLINED" : "NOT_SELECTED" } })),
       this.prisma.vendorRfq.update({ where: { id }, data: { status: b.close ? "AWARDED" : r.status, closedAt: b.close ? new Date() : r.closedAt, requirements: (r.requirements as object[]).map((x) => ({ ...(x as object), allocation: costs.filter((c) => c.country === (x as { country: string }).country).map((c) => ({ inviteId: c.inviteId, backupInviteId: c.backupInviteId, quantity: c.quantity })) })) as object } }),
     ]);
+    for (const i of chosen) await this.automations.on(this.tid(u), "vendor.selected", { inviteId: i, bidId: r.bidId });
     await this.audit.log(u, "procurement.vendors_selected", { entityType: "VendorRfq", entityId: id, details: { allocations: costs.map((c) => ({ country: c.country, vendor: c.source })) } });
     return { bidId: bid.id, bidCurrency: bid.currency, costs };
   }

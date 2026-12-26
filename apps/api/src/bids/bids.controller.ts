@@ -292,6 +292,7 @@ export class BidsController {
       await tx.workLock.deleteMany({ where: { key: `bid:${id}` } });
     });
     await this.audit.log(u, "bid.assigned", { entityType: "bid", entityId: id, details: { from: bid.ownerId, to: target.id } });
+    if (target.id !== bid.ownerId) await this.workflows.emit(bid.tenantId, "bid.assigned", { bidId: id });
     if (target.id !== u.id) await this.notify.send([target.id], { category: "rfq_assigned", type: "bid.assigned", params: { ref: bid.ref, title: bid.title }, link: `/bids/${id}`, tenantId: bid.tenantId });
     return this.get(u, id);
   }

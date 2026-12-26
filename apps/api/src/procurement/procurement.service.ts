@@ -1,8 +1,10 @@
-import { mailButton, mailFacts, mailSmall } from "@sampbidx/core";
+import { mailButton, mailFacts, mailSmall, renderMailTemplate } from "@sampbidx/core";
 import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
+import { DesignService } from "../design/design.service";
+import { MailDataService } from "../design/mail-data";
 import { PrismaService } from "../common/prisma.service";
 import { decryptSecret, encryptSecret } from "../common/crypto";
 import { SmtpService } from "../smtp/smtp.service";
@@ -18,7 +20,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Procurement");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private smtp: SmtpService) {}
+  constructor(private prisma: PrismaService, private smtp: SmtpService, private design: DesignService, private data: MailDataService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -41,11 +43,17 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
     const org = (t.branding as { displayName?: string }).displayName || t.name;
     const url = this.linkFor(inv);
     const due = (inv.dueAt ?? inv.vendorRfq.deadline).toUTCString();
-    const subject = kind === "invite" ? `Request for quotation ${inv.vendorRfq.ref}: ${inv.vendorRfq.title}` : kind === "reminder" ? `Reminder: quotation ${inv.vendorRfq.ref} due ${due}` : `Purchase order from ${org} (${inv.vendorRfq.ref})`;
+    let subject = kind === "invite" ? `Request for quotation ${inv.vendorRfq.ref}: ${inv.vendorRfq.title}` : kind === "reminder" ? `Reminder: quotation ${inv.vendorRfq.ref} due ${due}` : `Purchase order from ${org} (${inv.vendorRfq.ref})`;
     const intro = kind === "invite" ? `${org} invites you to quote for the project below.` : kind === "reminder" ? `This is a reminder that your quotation for ${inv.vendorRfq.ref} is due on ${due}.` : `${org} has issued a purchase order to you. Please review and accept it in the vendor portal.`;
-    const text = `Hello${inv.contactName ? ` ${inv.contactName}` : ""},\n\n${intro}\n\nProject: ${inv.vendorRfq.title}\nResponse deadline: ${due}\n\nOpen your secure vendor portal (no account needed):\n${url}\n\nThis link is personal to your company. Please do not forward it.\n\n${org}`;
-    const html = `<p>Hello${inv.contactName ? ` ${esc(inv.contactName)}` : ""},</p><p>${esc(intro)}</p>${mailFacts([["Reference", esc(inv.vendorRfq.ref)], ["Project", esc(inv.vendorRfq.title)], ["Response deadline", esc(due)]])}${mailButton(esc(url), kind === "po" ? "Review the purchase order" : "Open the vendor portal")}${mailSmall("No account needed. This link is personal to your company. Please do not forward it.")}`;
-    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER" }, queue ? { deliver: "queue" } : {});
+    let text = `Hello${inv.contactName ? ` ${inv.contactName}` : ""},\n\n${intro}\n\nProject: ${inv.vendorRfq.title}\nResponse deadline: ${due}\n\nOpen your secure vendor portal (no account needed):\n${url}\n\nThis link is personal to your company. Please do not forward it.\n\n${org}`;
+    let html = `<p>Hello${inv.contactName ? ` ${esc(inv.contactName)}` : ""},</p><p>${esc(intro)}</p>${mailFacts([["Reference", esc(inv.vendorRfq.ref)], ["Project", esc(inv.vendorRfq.title)], ["Response deadline", esc(due)]])}${mailButton(esc(url), kind === "po" ? "Review the purchase order" : "Open the vendor portal")}${mailSmall("No account needed. This link is personal to your company. Please do not forward it.")}`;
+    // The organisation may have chosen a designed template for requests and reminders. It is used only when every value is known and the link is in it.
+    const chosen = kind === "po" ? null : await this.design.defaultFor(tenantId, kind === "invite" ? "VENDOR_RFQ" : "VENDOR_COSTING_REMINDER");
+    if (chosen) {
+      const m = renderMailTemplate(chosen.subject, chosen.html, { ...(await this.data.organisation(tenantId)), ...(await this.data.sender(userId)), ...(await this.data.invite(tenantId, inviteId, url)) });
+      if (!m.unknown.length && !m.missing.length && m.html.includes(esc(url))) { subject = m.subject; html = m.html; text = m.text.includes(url) ? m.text : `${m.text}\n\n${url}`; }
+    }
+    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER", templateId: chosen?.id ?? null }, queue ? { deliver: "queue" } : {});
     if (r.ok) await this.prisma.vendorInvite.update({ where: { id: inviteId }, data: kind === "reminder" ? { lastReminderAt: new Date() } : kind === "invite" ? { emailedAt: new Date() } : {} });
     return r.ok;
   }
