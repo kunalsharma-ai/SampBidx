@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
-import type { AccessAction } from "@sampbidx/core";
+import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MenuKey as MainKey } from "@/lib/i18n-menu";
@@ -81,7 +81,7 @@ export const MENU: SectionDef[] = [
     one("menu.notifications", Bell, "/notifications", "notifications"),
     { key: "menu.messages", icon: MessagesSquare, pages: [
       { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
-      { path: "/settings/inbox", label: "menu.inbox", feature: "smtp", superOnly: true },
+      { path: "/settings/inbox", label: "menu.inbox", feature: "mail_inbox", needs: ["smtp"], superOnly: true },
       { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
       { path: "/support", label: "menu.support" },
     ] },
@@ -246,7 +246,7 @@ export const MENU: SectionDef[] = [
       { path: "/integrations/client-form", label: "menu.inClientForm", feature: "client_onboarding" },
       { path: "/integrations/vendor-form", label: "menu.inVendorForm", feature: "vendor_onboarding" },
       { path: "/integrations/data", label: "menu.inData", feature: CONNECTED },
-      { path: "/integrations/api", label: "menu.inApi", superOnly: true },
+      { path: "/integrations/api", label: "menu.inApi", feature: "api_access", superOnly: true },
       { path: "/integrations/logs", label: "menu.inLogs", feature: CONNECTED },
     ] },
     { key: "menu.masterData", icon: Database, pages: [
@@ -255,7 +255,7 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
-      { path: "/settings/currency", label: "menu.currency", superOnly: true },
+      { path: "/settings/currency", label: "menu.currency", feature: "currency_rates", superOnly: true },
       { path: "/settings/escalations", label: "menu.escalations", feature: "notifications", superOnly: true },
       { path: "/workflows", label: "menu.workflows", feature: "workflows" },
       { path: "/system/storage", label: "menu.storage", feature: "storage" },
@@ -268,13 +268,14 @@ export const MENU: SectionDef[] = [
 ];
 
 export type State = "active" | "locked" | "hidden";
-export interface MenuPage extends PageDef { href: string; text: string; state: State; reason?: string }
+export interface MenuPage extends PageDef { href: string; text: string; state: State; reason?: string; /** Closed by the Console Admin, so asking for access does not help */ platform?: boolean; readOnly?: boolean }
 export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href: string; state: State; reason?: string; badge?: "clients" | "vendors"; quick?: boolean; /** Only what this person can open */ pages: MenuPage[] }
 export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; home?: MenuEntry; entries: MenuEntry[] }
 export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage; /** On the page itself or on a part of it, not on a single record */ top: boolean }
 
+const CLOSED = { locked: "Locked by the platform", off: "Switched off by the platform" };
 /** What a person may do with one page. The server checks every request again. */
-function access(me: Me | undefined, p: PageDef): { state: State; reason?: string } {
+function access(me: Me | undefined, p: PageDef): { state: State; reason?: string; platform?: boolean } {
   if (!me) return { state: "hidden" };
   if ((p.superOnly && me.level !== "super") || (p.team && me.level === "member")) return { state: "hidden" };
   if (p.needs?.some((k) => me.access[k]?.state !== "active")) return { state: "hidden" };
@@ -282,7 +283,22 @@ function access(me: Me | undefined, p: PageDef): { state: State; reason?: string
   const keys = Array.isArray(p.feature) ? p.feature : [p.feature];
   if (keys.some((k) => me.access[k]?.state === "active" && (!p.edit || canUse(me, k, "edit")) && (!p.does || canDo(me, k, p.does)))) return { state: "active" };
   const locked = keys.map((k) => me.access[k]).find((a) => a?.state === "locked");
-  return locked ? { state: "locked", reason: locked.reason } : { state: "hidden" };
+  // Closed by the Console Admin: nobody in the organisation can give it
+  const off = keys.some((k) => me.access[k]?.reason === CLOSED.off);
+  return locked ? { state: "locked", reason: locked.reason, platform: locked.reason === CLOSED.locked } : off ? { state: "hidden", reason: CLOSED.off, platform: true } : { state: "hidden" };
+}
+
+/** The Console Admin's rule for a page and its place in the menu goes before what the person may do. */
+function governed(me: Me | undefined, p: PageDef, at: string[]): { state: State; reason?: string; platform?: boolean; readOnly?: boolean } {
+  const own = access(me, p), v = me?.controls; if (!v) return own;
+  const s = at.reduce<ControlState>((a, k) => stricter(a, v.menu[k]?.state), v.pages[p.path || "/"]?.state ?? "on");
+  if (s === "off") return { state: "hidden", reason: CLOSED.off, platform: true };
+  if (s === "locked" && own.state !== "hidden") return { state: "locked", reason: CLOSED.locked, platform: true };
+  return s === "readonly" ? { ...own, readOnly: true } : own;
+}
+/** The Console Admin's own order: an entry with a place goes there, the others keep theirs. */
+function arrange<T>(items: T[], place: (x: T) => number | undefined): T[] {
+  const out = items.filter((x) => !place(x)); for (const x of items.filter((y) => place(y)).sort((a, b) => place(a)! - place(b)!)) out.splice(Math.min(out.length, place(x)! - 1), 0, x); return out;
 }
 
 /** How well an address fits, longest match first; -1 when it does not. */
@@ -296,15 +312,15 @@ function fit(pathname: string, p: PageDef) {
 }
 
 export function buildMenu(me: Me | undefined, t: (k: string) => string) {
-  const name = (key: MenuKey, member?: MenuKey) => t(me?.level === "member" && member ? member : key);
+  const v = me?.controls; const name = (key: MenuKey, member?: MenuKey) => v?.menu[key]?.label ?? t(me?.level === "member" && member ? member : key);
   const start = (s: SectionDef): MenuEntry | undefined => {
-    if (!s.home) return undefined; const a = access(me, { ...s.home, label: s.key }); const page: MenuPage = { ...s.home, label: s.key, href: APP + s.home.path, text: t(s.key), ...a };
-    return { key: s.key, icon: s.icon, text: page.text, href: page.href, ...a, pages: [page] };
+    if (!s.home) return undefined; const a = governed(me, { ...s.home, label: s.key }, [s.key]); const page: MenuPage = { ...s.home, label: s.key, href: APP + s.home.path, text: v?.pages[s.home.path]?.label ?? name(s.key), ...a };
+    return { key: s.key, icon: s.icon, text: page.text, href: page.href, state: a.state, reason: a.reason, pages: [page] };
   };
-  const all: MenuSection[] = MENU.map((s) => ({
-    key: s.key, icon: s.icon, tone: s.tone, text: t(s.key), home: start(s),
-    entries: s.entries.map((e) => {
-      const pages = e.pages.map((p) => ({ ...p, href: APP + p.path, text: name(p.label, p.memberLabel), ...access(me, p) }));
+  const all: MenuSection[] = arrange(MENU, (s) => v?.menu[s.key]?.order).map((s) => ({
+    key: s.key, icon: s.icon, tone: s.tone, text: name(s.key), home: start(s),
+    entries: arrange(s.entries, (e) => v?.menu[e.key]?.order).map((e) => {
+      const pages: MenuPage[] = arrange(e.pages, (p) => v?.pages[p.path || "/"]?.order).map((p) => ({ ...p, href: APP + p.path, text: v?.pages[p.path || "/"]?.label ?? (p.label === e.key ? name(p.label, p.memberLabel) : t(me?.level === "member" && p.memberLabel ? p.memberLabel : p.label)), ...governed(me, p, [s.key, e.key]) }));
       const first = pages.find((p) => p.state === "active") ?? pages.find((p) => p.state === "locked") ?? pages[0];
       return { key: e.key, icon: e.icon, badge: e.badge, quick: e.quick, text: name(e.key, e.memberKey), href: first.href, state: first.state, reason: first.reason, pages };
     }),

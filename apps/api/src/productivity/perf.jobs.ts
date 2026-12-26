@@ -25,8 +25,12 @@ export class ProductivityJobs implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   async run() {
-    const tenants = await this.prisma.tenant.findMany({ where: { id: { notIn: await closedTenantIds(this.prisma) } }, include: { plan: true } });
-    for (const t of tenants) { const has = this.catalog.allocation(t); if (!has.includes("emp_perf")) continue; try { if (has.includes("emp_alerts")) await this.check(t.id); if (has.includes("emp_history")) await this.keep(t.id); } catch (e) { this.log.warn(`${t.id}: ${String(e)}`); } }
+    const [closed, noAlerts, noHistory] = await Promise.all(["emp_perf", "emp_alerts", "emp_history"].map((k) => closedTenantIds(this.prisma, k)));
+    const tenants = await this.prisma.tenant.findMany({ where: { id: { notIn: closed } }, include: { plan: true } });
+    for (const t of tenants) {
+      const has = this.catalog.allocation(t); if (!has.includes("emp_perf")) continue;
+      try { if (has.includes("emp_alerts") && !noAlerts.includes(t.id)) await this.check(t.id); if (has.includes("emp_history") && !noHistory.includes(t.id)) await this.keep(t.id); } catch (e) { this.log.warn(`${t.id}: ${String(e)}`); }
+    }
   }
 
   // ---------------------------------------------------------------- Alerts

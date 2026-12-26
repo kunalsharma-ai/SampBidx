@@ -262,7 +262,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async runDue(now = new Date()) {
-    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextAt: { lte: now }, NOT: { origin: "POLICY", mode: "MANUAL" } }, take: 50, orderBy: { nextAt: "asc" } });
+    const due = await this.prisma.followUpSequence.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "follow_ups") }, status: "ACTIVE", nextAt: { lte: now }, NOT: { origin: "POLICY", mode: "MANUAL" } }, take: 50, orderBy: { nextAt: "asc" } });
     for (const s of due) { try { await this.fire(s.id); } catch (e) { this.log.warn(`${s.id}: ${String(e)}`); } }
     await this.plans.tick(now);
     return due.length;

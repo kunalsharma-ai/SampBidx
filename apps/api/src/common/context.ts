@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { grantedActions, type AccessAction, type AccessLevel, type EffectiveFeature } from "@sampbidx/core";
+import { grantedActions, type AccessAction, type AccessLevel, type ControlView, type EffectiveFeature, type OperationRules } from "@sampbidx/core";
 
 export type Level = "console" | "super" | "admin" | "member";
 
@@ -25,6 +25,9 @@ export interface AuthUser {
   access: Record<string, EffectiveFeature>;
   sessionId: string;
   stage: string;
+  planId?: string | null;
+  /** What the Console Admin's rules change for this person, see docs/FEATURE-CONTROL.md */
+  controls?: { view: ControlView; operations: Map<string, OperationRules> };
 }
 
 export type AuthedRequest = Request & { user: AuthUser };

@@ -107,7 +107,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // Overview, logs and ownership show only the applications a person may see; keys are for Super Admins only (@SuperOnly)
   "GET /integration-hub/overview": "own", "GET /integration-hub/ownership": "own", "GET /integration-hub/logs": "own", "GET /integration-hub/logs/export": "own", "GET /integration-hub/logs/:id": "own", "POST /integration-hub/logs/:id/retry": "own", "GET /integration-hub/bid-source/:rfqId": "rfqs.view",
   "GET /integration-hub/connection/:provider": "$provider.view", "PUT /integration-hub/connection/:provider/events": "$provider.configure", "GET /integration-hub/requests": "sampforce.view", "GET /integration-hub/requests/:id": "sampforce.view", "POST /integration-hub/requests/transfer": "sampforce.manage", "POST /integration-hub/requests/:id/:what": "sampforce.manage", "GET /integration-hub/mapping/:kind": "sampforce.configure", "PUT /integration-hub/mapping/:kind": "sampforce.configure", "POST /integration-hub/mapping/:kind/preview": "sampforce.configure", "GET /integration-hub/handover": "samptrek.view",
-  "GET /integration-hub/keys": "own", "POST /integration-hub/keys": "own", "PATCH /integration-hub/keys/:id": "own", "DELETE /integration-hub/keys/:id": "own",
+  "GET /integration-hub/keys": "api_access.view", "POST /integration-hub/keys": "api_access.create", "PATCH /integration-hub/keys/:id": "api_access.edit", "DELETE /integration-hub/keys/:id": "api_access.delete",
   "POST /integrations/logs/:id/retry": "own", "POST /integrations/sampforce/sync": "sampforce.import", "POST /integrations/sampforce/push": "sampforce.manage", "POST /integrations/samptrek/push/:bidId": "samptrek.manage",
   "POST /integrations/sampconnect/open": "sampconnect.view", "GET /integrations/sampconnect/directory": "sampconnect.view", "POST /integrations/sampconnect/directory/open": "sampconnect.view", "GET /integrations/sampconnect/people": "sampconnect.view", "POST /integrations/sampconnect/sync-users": "sampconnect.configure",
   "GET /sampconnect/chat/status": "own", "POST /sampconnect/chat/launch": "own", "GET /sampconnect/access": "users.view", "PUT /sampconnect/access": "users.manage",
@@ -151,6 +151,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /productivity/delays": "emp_perf.view", "GET /productivity/me/export": "emp_perf.view",
   "PUT /productivity/alerts/settings": "emp_alerts.configure", "POST /productivity/appraisals": "emp_appraisals.create", "PUT /productivity/appraisals/:id/self": "emp_appraisals.view", "POST /productivity/appraisals/:id/answer": "emp_appraisals.view", "POST /productivity/appraisals/:id/skip-self": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/review": "emp_appraisals.manage", "POST /productivity/appraisals/:id/close": "emp_appraisals.manage",
   "POST /productivity/appraisals/:id/cancel": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/reviewer": "emp_appraisals.manage", "POST /productivity/appraisals/:id/notes": "emp_appraisals.manage", "POST /productivity/people/:id/notes": "emp_appraisals.manage", "POST /productivity/appraisals/:id/confidential": "emp_confidential.create", "POST /productivity/delays/:id/decide": "emp_perf.manage",
+  // Fields the Console Admin added. The handler checks the record itself
+  "GET /extra-fields/:kind/:id": "own",
   "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
@@ -167,6 +169,17 @@ export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACT
   "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure",
   // Taking the terms off a mail and allowing terms other than the rules: decided where a mail is sent
   "terms.manage"])];
+
+/**
+ * Addresses that belong to a feature as a whole, beside the rule above: when the person does not have the feature, the address
+ * is closed to everyone, Super Admins included. The first match counts; null: open although a wider line would close it.
+ */
+const PART_OF: [RegExp, string | null][] = [
+  [/ \/calculator(\/|$)/, "quick_calc"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  // Bids convert with the stored rates, whoever may look after them
+  [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],
+];
+export const partOf = (method: string, path: string): string | null => PART_OF.find(([re]) => re.test(`${method} ${path}`))?.[1] ?? null;
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

@@ -1,4 +1,4 @@
-import { isClosed } from "../common/organisation";
+import { closedTenantIds, isClosed } from "../common/organisation";
 import { HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { isIP } from "net";
@@ -495,6 +495,8 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     const chain = await this.withPlatformFallback(row, r.chain);
     const fail = (error: string, retryAt: Date | null, extra: Prisma.EmailLogUpdateInput = {}) => this.finish(row, error, retryAt, extra);
 
+    // E-mail switched off for the organisation: the message waits. Sign-in codes and links always go out.
+    if (row.tenantId && row.kind !== "ACCOUNT" && !row.source?.startsWith("PLATFORM") && (await closedTenantIds(this.prisma, "smtp")).includes(row.tenantId)) return fail("E-mail is switched off for your organisation", new Date(Date.now() + 30 * 60_000), { attempts: { decrement: 1 } });
     if (row.tenantId && !row.source?.startsWith("PLATFORM")) {
       const q = await this.quotaProblem(row.tenantId, r.actor, row.to.length + row.cc.length + row.bcc.length, row.kind);
       if (q) {

@@ -6,6 +6,7 @@ import { HooksService } from "./onboarding/hooks.controller";
 import { MAX_BODY_BYTES } from "./onboarding/hub.service";
 import { ConsoleSetupService } from "./auth/console-setup.service";
 import { FreeSignupService } from "./auth/free-signup.service";
+import { ControlService } from "./controls/control.service";
 import { CatalogService } from "./common/catalog.service";
 import { SETUP_CODE_TTL_HOURS } from "./common/constants";
 
@@ -30,6 +31,7 @@ export async function configureApp(app: INestApplication, opts: { quiet?: boolea
   http.disable("x-powered-by");
 
   await app.get(CatalogService).seed();
+  await app.get(ControlService).sync();
   await app.get(FreeSignupService).ensurePlan();
   const setup = app.get(ConsoleSetupService);
   const reset = await setup.resetFromEnvIfRequested();

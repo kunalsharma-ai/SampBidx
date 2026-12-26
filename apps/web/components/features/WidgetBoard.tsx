@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button, Modal, errorText, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
+import { useControls } from "@/lib/controls";
 import { cx } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PAGE_HELP, type DashboardArrangement, type DashboardLayout, type WidgetSpan } from "@sampbidx/core";
@@ -33,9 +34,11 @@ export function packRows(units: number[], width = 6): number[] {
 }
 
 /** The widgets of a dashboard in the person's own order, width and arrangement. It only shows what the page passes in, so a saved layout can never bring back a widget the person has no right to. */
-export function WidgetBoard({ level, widgets, base = "signature", lead }: { level: string; widgets: Widget[]; /** What "Signature" means for this role */ base?: DashboardArrangement; /** Stands left of the customise button */ lead?: ReactNode }) {
+export function WidgetBoard({ level, widgets: given, base = "signature", lead }: { level: string; widgets: Widget[]; /** What "Signature" means for this role */ base?: DashboardArrangement; /** Stands left of the customise button */ lead?: ReactNode }) {
   const { data: me, mutate } = useMe();
-  const toast = useToast();
+  const toast = useToast(); const rules = useControls()?.widgets;
+  // Parts the Console Admin switched off are not there at all; others may have another name
+  const widgets = useMemo(() => { const of = (id: string) => rules?.[`${level.charAt(0).toUpperCase()}${level.slice(1)}Home.${id}`]; return given.filter((w) => of(w.id)?.state !== "off").map((w) => ({ ...w, title: of(w.id)?.label ?? w.title })); }, [given, rules, level]);
   const saved = me?.preferences.dashboard?.[level];
   const ordered = useMemo(() => {
     const ids = widgets.map((w) => w.id);
