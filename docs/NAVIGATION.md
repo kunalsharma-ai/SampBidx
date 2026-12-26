@@ -28,6 +28,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
 | | Team Status | `/app/team-status`, a colleague's profile `/app/profile/:id` |
+| | Employee Work Status ("My work" for Bid Executives) | `/app/work`, with `/employees`, `/details`, `/timeline`, `/compare`, `/reports`, `/targets`, `/leave`, `/alerts`, one person `/app/work/people/:id` |
 | | My Profile | `/app/profile` |
 | | Notifications | `/app/notifications` |
 | | Messages | Email, Inbox replies, Chat directory, Help & support |

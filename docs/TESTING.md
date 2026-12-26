@@ -132,3 +132,11 @@ Not tested, because it needs systems outside this repository:
 ### Team Status and My Profile joined with the combined version (26 December 2026)
 
 - After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.
+
+## Employee Work Status (26 December 2026)
+
+- `work-status.e2e.test.ts` (19) and `work.test.ts` (12): each figure from real records, one bid with several quotations counted once, a bid of two people counted once in a total, refused and automatic e-mails, time zone of the organisation, targets with leave, alerts once a day and never during leave, filters, exports, the four roles and other organisations refused.
+- All 705 API tests in three parallel parts and all 310 core tests passed; type checks and the web build pass. The migration was rolled back and applied again.
+- With 1,050 invented employees, 39,000 bids and 480,000 log entries in one organisation: live page about 1.2 seconds when nothing is shared yet and 0.2 to 0.4 seconds after that, comparison and person about 1 to 2 seconds, monthly report about 2.5 seconds, timeline under 0.1 seconds. Twenty requests for the whole organisation at the same moment took 5 seconds together.
+- In Chromium with 13 invented people: every page for the roles, phone (390), tablet (820), dark mode, German, Arabic and Hindi.
+- Not tested: Safari, Firefox, a real phone, a live mailbox. The long definitions of the figures are still English in the other languages.

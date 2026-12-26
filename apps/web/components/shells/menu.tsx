@@ -1,12 +1,15 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
-import type { MenuKey } from "@/lib/i18n-menu";
+import type { MenuKey as MainKey } from "@/lib/i18n-menu";
+import type { WorkMenuKey } from "@/lib/i18n-work";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
+
+export type MenuKey = MainKey | WorkMenuKey;
 
 /**
  * The menu of the application: six sections, and Templates & Design Studio as the seventh, which
@@ -26,6 +29,8 @@ interface PageDef {
   /** Needs this single action, such as "create" */
   does?: AccessAction;
   superOnly?: boolean;
+  /** Not for Members, who see only themselves */
+  team?: boolean;
   /** Other addresses that belong here. "x/*" means only what lies below x. */
   also?: string[];
   /** Pages below this address keep the row of related pages */
@@ -50,6 +55,17 @@ export const MENU: SectionDef[] = [
       { path: "/access/mine", label: "menu.myAccess" },
     ] },
     one("menu.teamStatus", Radio, "/team-status", "team_status", { also: ["/profile/*"] }),
+    { key: "menu.workStatus", memberKey: "menu.myWork", icon: Activity, pages: [
+      { path: "/work", label: "menu.wkLive", memberLabel: "menu.myWork", feature: "work_status" },
+      { path: "/work/employees", label: "menu.wkPeople", feature: "work_status", team: true, also: ["/work/people"] },
+      { path: "/work/details", label: "menu.wkDetails", feature: "work_status" },
+      { path: "/work/timeline", label: "menu.wkTimeline", feature: "work_status" },
+      { path: "/work/compare", label: "menu.wkCompare", feature: "work_status", team: true },
+      { path: "/work/reports", label: "menu.wkReports", feature: "work_status" },
+      { path: "/work/targets", label: "menu.wkTargets", feature: "work_status" },
+      { path: "/work/leave", label: "menu.wkLeave", feature: "work_status" },
+      { path: "/work/alerts", label: "menu.wkAlerts", feature: "work_status" },
+    ] },
     one("menu.myProfile", CircleUserRound, "/profile"),
     one("menu.notifications", Bell, "/notifications", "notifications"),
     { key: "menu.messages", icon: MessagesSquare, pages: [
@@ -198,7 +214,7 @@ export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage;
 /** What a person may do with one page. The server checks every request again. */
 function access(me: Me | undefined, p: PageDef): { state: State; reason?: string } {
   if (!me) return { state: "hidden" };
-  if (p.superOnly && me.level !== "super") return { state: "hidden" };
+  if ((p.superOnly && me.level !== "super") || (p.team && me.level === "member")) return { state: "hidden" };
   if (p.needs?.some((k) => me.access[k]?.state !== "active")) return { state: "hidden" };
   if (!p.feature) return { state: "active" };
   const keys = Array.isArray(p.feature) ? p.feature : [p.feature];

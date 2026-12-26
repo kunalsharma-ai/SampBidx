@@ -87,7 +87,8 @@ const nowBids = (now: Date): Record<string, Sql> => ({
 });
 const nowTasks = (now: Date, tomorrow: Range): Record<string, Sql> => ({ fu_pending: sql`true`, fu_overdue: sql`"dueAt" < ${at(now)}`, fu_tomorrow: during(`"dueAt"`, tomorrow) });
 const open = (tenantId: string) => sql`${items(tenantId)}, ${bids(tenantId)},
-  open AS (SELECT i.*, stage IN (${list(PRE_SUBMISSION_STAGES)}) AND stage <> 'ON_HOLD' AS todo, EXISTS (SELECT 1 FROM bids b JOIN "CostingWork" c ON c."bidId" = b.id WHERE b.item = i.item) AS priced FROM items i WHERE uid IS NOT NULL AND stage IN (${list(OPEN_STAGES)})),
+  costed AS (SELECT b.item FROM "CostingWork" c JOIN bids b ON b.id = c."bidId" WHERE c."tenantId" = ${tenantId}),
+  open AS (SELECT i.*, stage IN (${list(PRE_SUBMISSION_STAGES)}) AND stage <> 'ON_HOLD' AS todo, i.item IN (SELECT item FROM costed) AS priced FROM items i WHERE uid IS NOT NULL AND stage IN (${list(OPEN_STAGES)})),
   tasks AS (SELECT id, "assigneeId" AS uid, COALESCE("rfqId", "bidId") AS item, "dueAt" FROM "FollowUpTask" WHERE "tenantId" = ${tenantId} AND status IN ('PENDING', 'RESCHEDULED')),
   planned AS (SELECT id, "createdById" AS uid, "bidId" AS item, "nextAt" AS "dueAt" FROM "FollowUpSequence" WHERE "tenantId" = ${tenantId} AND status = 'ACTIVE')`;
 

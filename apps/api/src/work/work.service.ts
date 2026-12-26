@@ -19,7 +19,7 @@ import { stamp } from "./record";
 
 const DAY = 86400_000;
 /** Several people look at the same board: within this time they share one answer of the database. */
-const FRESH_MS = 3000, HINT_MS = 2000;
+const FRESH_MS = 3000, HINT_MS = 2000, HINT_MAX_MS = 20_000;
 const NO_DUE: DueCounts = { due: 0, done: 0, onTime: 0 };
 
 export interface Rules { tz: string; cal: TatSettings; work: WorkSettings; fyStart: number; now: Date; today: string }
@@ -36,22 +36,25 @@ export const daysOf = (first: string, last: string) => { const out: string[] = [
 @Injectable()
 export class WorkService implements OnModuleInit, OnModuleDestroy {
   private cache = new Map<string, { at: number; v: Promise<unknown> }>();
+  /** How long the slowest count of an organisation took last time, in milliseconds */
+  private cost = new Map<string, number>();
   private waiting = new Map<string, NodeJS.Timeout>();
   constructor(private prisma: PrismaService, private people: PeopleService, private presence: PresenceService, private events: EventsService) {}
 
   // ---------------------------------------------------------------- Live
   onModuleInit() { AuditService.heard = (tenantId, action) => { if (tenantId && (action in WORK_ACTIONS || action.startsWith("auth.") || action.startsWith("work."))) this.hint(tenantId); }; }
   onModuleDestroy() { AuditService.heard = null; for (const t of this.waiting.values()) clearTimeout(t); }
-  /** Tells open pages that something was finished, at most once in two seconds, without saying what or by whom. */
+  /** Tells open pages that something was finished, at most once in two seconds (less often where counting takes long), without saying what or by whom. */
   hint(tenantId: string) {
     if (this.waiting.has(tenantId)) return;
-    const t = setTimeout(() => { this.waiting.delete(tenantId); this.forget(tenantId); this.events.broadcast(`presence:${tenantId}`, "work", {}); }, HINT_MS); t.unref?.(); this.waiting.set(tenantId, t);
+    const t = setTimeout(() => { this.waiting.delete(tenantId); this.forget(tenantId); this.events.broadcast(`presence:${tenantId}`, "work", {}); }, Math.min(HINT_MAX_MS, Math.max(HINT_MS, 10 * (this.cost.get(tenantId) ?? 0)))); t.unref?.(); this.waiting.set(tenantId, t);
   }
   forget(tenantId: string) { for (const k of this.cache.keys()) if (k.startsWith(tenantId)) this.cache.delete(k); }
   private once<T>(key: string, make: () => Promise<T>): Promise<T> {
     const hit = this.cache.get(key); if (hit && Date.now() - hit.at < (process.env.NODE_ENV === "test" ? 0 : FRESH_MS)) return hit.v as Promise<T>;
     if (this.cache.size > 500) this.cache.clear();
-    const v = make(); this.cache.set(key, { at: Date.now(), v }); v.catch(() => this.cache.delete(key)); return v;
+    const start = Date.now(), v = make(); this.cache.set(key, { at: start, v }); const org = key.split(":")[0];
+    v.then(() => { const ms = Date.now() - start, was = this.cost.get(org) ?? 0; this.cost.set(org, ms > was ? ms : Math.round(was * 0.9)); }, () => this.cache.delete(key)); return v;
   }
 
   // ---------------------------------------------------------------- Rules and dates
@@ -66,7 +69,9 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
     if (!p.from || !p.to) throw new BadRequestException("Choose a period with a first and a last day");
     const first = p.from.toISOString().slice(0, 10), last = next(p.to.toISOString().slice(0, 10), -1), n = Math.round((+p.to - +p.from) / DAY);
     if (n < 1) throw new BadRequestException("The last day is before the first day"); if (n > 400) throw new BadRequestException("Choose at most 400 days");
-    return { ...this.dayRange(first, last, r.tz), first, last, label: q.period === "custom" ? (first === last ? first : `${first} to ${last}`) : PERIOD_LABEL[q.period], before: this.dayRange(next(first, -n), next(first, -1), r.tz) };
+    // A period that still runs is compared with the same part of the one before, so Monday is not measured against a whole week.
+    const range = this.dayRange(first, last, r.tz), before = this.dayRange(next(first, -n), next(first, -1), r.tz); if (r.now < range.to && r.now > range.from) before.to = new Date(Math.min(+before.to, +before.from + (+r.now - +range.from)));
+    return { ...range, first, last, label: q.period === "custom" ? (first === last ? first : `${first} to ${last}`) : PERIOD_LABEL[q.period], before };
   }
   /** The day, week or month a target runs for, from its first day to its last. */
   targetSpan(r: Rules, period: TargetPeriod) {
@@ -125,9 +130,9 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
   async context(tenantId: string, range: Range) { return new Map((await this.prisma.$queryRaw<{ uid: string; n: number; minutes: number; countries: number }[]>(workContext(tenantId, range))).map((x) => [x.uid, x])); }
   /** Totals of a group. A bid that two people worked on counts once here. */
   async together(tenantId: string, list: (WorkCounts & { late: number })[], ids: string[], range: Range): Promise<WorkCounts> {
-    const sum = addCounts(list); if (!ids.length) return sum;
-    const [c] = await this.prisma.$queryRaw<{ n: number }[]>`${workEvents(tenantId, range)} SELECT count(DISTINCT item)::int AS n FROM ev WHERE kind = 'bid_created' AND uid = ANY (${ids}::text[])`;
-    return { ...sum, bid_created: c.n };
+    const sum = addCounts(list); if (ids.length < 2) return sum; const mine = new Set(ids);
+    const shared = await this.once(`${tenantId}:shared:${+range.from}:${+range.to}`, () => this.prisma.$queryRaw<{ who: string[] }[]>`${workEvents(tenantId, range)} SELECT array_agg(DISTINCT uid) AS who FROM ev WHERE kind = 'bid_created' AND uid IS NOT NULL GROUP BY item HAVING count(DISTINCT uid) > 1`);
+    return { ...sum, bid_created: sum.bid_created - shared.reduce((n, x) => n + Math.max(0, x.who.filter((w) => mine.has(w)).length - 1), 0) };
   }
   /** Finished work per day of the organisation and person. */
   async daily(tenantId: string, r: Rules, range: Range, ids: string[]) {
@@ -139,9 +144,10 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
   }
   /** Finished work of today by the hour of the organisation. */
   async hourly(tenantId: string, r: Rules, ids: string[]) {
-    const rows = ids.length ? await this.prisma.$queryRaw<{ kind: string; hour: number; n: number }[]>`${workEvents(tenantId, this.dayRange(r.today, r.today, r.tz))}
-      SELECT kind, extract(hour FROM at AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::int AS hour, count(DISTINCT (uid, item))::int AS n FROM ev WHERE uid = ANY (${ids}::text[]) GROUP BY kind, 2` : [];
-    const by = new Map<number, Record<string, number>>(); for (const x of rows) { const c = by.get(x.hour) ?? {}; c[x.kind] = x.n; by.set(x.hour, c); }
+    const today = this.dayRange(r.today, r.today, r.tz), mine = new Set(ids);
+    const rows = await this.once(`${tenantId}:hours:${r.today}`, () => this.prisma.$queryRaw<{ uid: string; kind: string; hour: number; n: number }[]>`${workEvents(tenantId, today)}
+      SELECT uid, kind, extract(hour FROM at AT TIME ZONE 'UTC' AT TIME ZONE ${r.tz})::int AS hour, count(DISTINCT item)::int AS n FROM ev WHERE uid IS NOT NULL GROUP BY uid, kind, 3`);
+    const by = new Map<number, Record<string, number>>(); for (const x of rows) if (mine.has(x.uid)) { const c = by.get(x.hour) ?? {}; c[x.kind] = (c[x.kind] ?? 0) + x.n; by.set(x.hour, c); }
     const now = localParts(r.now, r.tz).hour; const from = Math.min(+r.cal.start.slice(0, 2), ...by.keys(), now), to = Math.max(now, ...by.keys());
     return Array.from({ length: to - from + 1 }, (_, i) => { const c = completeCounts((by.get(from + i) ?? {}) as RawCounts); return { hour: from + i, bids: c.bid_submitted, costings: c.cost_completed, followups: c.followups, all: c.activities }; });
   }
@@ -165,6 +171,8 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
   async targetStates(tenantId: string, r: Rules, people: Employee[]) {
     const all = await this.targets(tenantId); const mine = new Map(people.map((p) => [p.id, targetsOf(all.map((t) => ({ ...t, scope: t.scope as TargetScope })), { id: p.id, role: p.role, teamId: p.team?.id ?? null })]));
     const out = new Map<string, TargetState[]>(people.map((p) => [p.id, []])); const used = new Set([...mine.values()].flat().map((t) => t.period as TargetPeriod));
+    // Counted side by side; the loop below then finds the results ready.
+    await Promise.all([...used].flatMap((period) => { const s = this.targetSpan(r, period), range = this.dayRange(s.first, s.last, r.tz); return [this.counts(tenantId, r, range), this.due(tenantId, range)]; }));
     for (const period of used) {
       const s = this.targetSpan(r, period), range = this.dayRange(s.first, s.last, r.tz), days = daysOf(s.first, s.last), working = days.filter((d) => isWorkday(d, r.cal)).length;
       if (period === "DAY" && !working) continue; // nobody has a daily target on a day off
@@ -222,15 +230,15 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
     const lock = new Map<string, string>(); for (const l of locks) if (!lock.has(l.userId)) lock.set(l.userId, l.key.split(":")[1]);
     const refs = await this.refs(u, [...lock.values(), ...steps.flatMap((s) => (s.item ? [s.item] : []))]); const by = new Map(users.map((x) => [x.id, x]));
     const task = (s: (typeof steps)[number] | undefined): TaskRef | null => { if (!s) return null; const x = s.item ? refs.get(s.item) : undefined; return { text: WORK_ACTIONS[s.action].text, at: s.at, ref: x?.ref ?? null, link: x?.link ?? null }; };
-    const inSchedule = calendarWorks(r.cal) ? tatMinutes(new Date(+r.now - 60_000), r.now, "working", r.cal) > 0 : true;
+    const stepOf = new Map(steps.map((s) => [`${s.uid}:${s.done}`, s])), dayOf = new Map(days.map((d) => [d.userId, d])), loginOf = new Map(logins.map((l) => [l.userId, l._min.at])); const inSchedule = calendarWorks(r.cal) ? tatMinutes(new Date(+r.now - 60_000), r.now, "working", r.cal) > 0 : true;
     return new Map(people.map((p) => {
-      const x = by.get(p.id)!, last = steps.find((s) => s.uid === p.id && !s.done), done = steps.find((s) => s.uid === p.id && s.done), day = days.find((d) => d.userId === p.id), gone = away.filter((a) => a.userId === p.id), absence = (gone.find((a) => a.kind === "LEAVE") ?? gone[0]) as { kind: AbsenceKind; toAt: Date; note: string | null } | undefined;
+      const x = by.get(p.id)!, last = stepOf.get(`${p.id}:false`), done = stepOf.get(`${p.id}:true`), day = dayOf.get(p.id), gone = away.filter((a) => a.userId === p.id), absence = (gone.find((a) => a.kind === "LEAVE") ?? gone[0]) as { kind: AbsenceKind; toAt: Date; note: string | null } | undefined;
       // Someone who chose to appear offline looks like everyone else who is offline.
       const presence = (x.presence?.shown ?? "OFFLINE") as PresenceStatus, hidden = x.presence?.manual === "OFFLINE"; const seen = Math.max(+(x.presence?.lastActiveAt ?? 0), +(day?.lastAt ?? 0)); const lastSeenAt = seen ? new Date(seen) : null;
       const facts = { presence, absence: absence?.kind ?? null, editing: lock.has(p.id) && !hidden, lastWorkAt: last?.at ?? null, lastSeenAt, joinedAt: x.activatedAt ?? r.now }; const status: WorkStatus = workStatus(facts, r.work, r.cal, r.now); const held = lock.get(p.id), open = held ? refs.get(held) : undefined;
       const current: TaskRef | null = held && !hidden ? { text: "Working on", at: r.now, ref: open?.ref ?? null, link: open?.link ?? null } : last && +r.now - +last.at < r.work.busyMinutes * 60_000 ? task(last) : null;
       return [p.id, {
-        status, presence, since: x.presence?.since ?? null, absence: absence ? { kind: absence.kind, label: ABSENCE_KINDS[absence.kind], until: absence.toAt } : null, loginAt: logins.find((l) => l.userId === p.id)?._min.at ?? null, firstAt: day?.firstAt ?? null, lastActiveAt: lastSeenAt, lastWorkAt: last?.at ?? null,
+        status, presence, since: x.presence?.since ?? null, absence: absence ? { kind: absence.kind, label: ABSENCE_KINDS[absence.kind], until: absence.toAt } : null, loginAt: loginOf.get(p.id) ?? null, firstAt: day?.firstAt ?? null, lastActiveAt: lastSeenAt, lastWorkAt: last?.at ?? null,
         activeMinutes: day ? Math.round(day.activeSeconds / 60) : 0, awayMinutes: day ? Math.round(day.awaySeconds / 60) : 0, current, lastDone: task(done), quiet: Math.round(quietMinutes(facts, r.cal, r.now)), timeout: cfg.timeoutSeconds, workingHours: inSchedule,
       }] as const;
     }));

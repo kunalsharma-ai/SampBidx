@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./work.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {

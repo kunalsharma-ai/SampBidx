@@ -113,6 +113,10 @@ describe("Who sees whom", () => {
     }
     expect((await live(ex1)).totals.bid_submitted).toBe(1); expect((await live(ex2)).totals.bid_submitted).toBe(0); expect(JSON.stringify(await live(other))).not.toMatch(/Orbit|Snack|Eli/);
   });
+  it("filters the board without changing the figures above it", async () => {
+    const all = await live(sup), one = await live(sup, "?q=eli"); expect(one.people.map((p: Body) => p.name)).toEqual(["Eli Exec"]); expect(one.totals).toEqual(all.totals); expect(one.headcount).toBe(5); expect(Object.values(all.status as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(5);
+    const page = await live(sup, "?pageSize=2&page=3&sort=name"); expect(page.total).toBe(5); expect(page.people).toHaveLength(1); expect((await live(sup, "?doing=costing")).people.map((p: Body) => p.name)).toEqual(["Eli Exec"]); expect((await live(sup, `?teamId=${otherDesk}`)).headcount).toBe(1);
+  });
   it("keeps targets, rules and downloads to those who may", async () => {
     const t = { scope: "USER", scopeId: ids.ex1, metric: "bid_submitted", period: "DAY", value: 2 }; expect((await ex1.post("/work/targets").send(t)).status).toBe(403); expect((await mgrB.post("/work/targets").send(t)).status).toBe(400); expect((await mgr.post("/work/targets").send({ ...t, scope: "ORG", scopeId: null })).status).toBe(403); expect((await mgr.post("/work/targets").send({ ...t, scopeId: ids.mgr })).status).toBe(403);
     expect((await mgr.put("/work/settings").send(DEFAULT_WORK)).status).toBe(403); expect((await ex1.put("/work/settings").send(DEFAULT_WORK)).status).toBe(403); expect((await owner.get("/work/live")).status).toBe(403); for (const a of [sup, mgr, ex1]) expect((await a.get("/console/work-status")).status).toBe(403);
@@ -132,6 +136,8 @@ describe("Timeline and comparison", () => {
   });
   it("sorts by name, not by volume, and shows rates only with cases behind them", async () => {
     const c = ok(await sup.get("/work/compare?period=today")); expect(c.rows.map((r: Body) => r.name)).toEqual([...c.rows.map((r: Body) => r.name)].sort()); const e = c.rows.find((r: Body) => r.id === ids.ex1); expect(e.counts.bid_submitted).toBe(1); expect(e.rates.firstTime).toBe(50); expect(e.due.due).toBeGreaterThanOrEqual(3); expect(c.rows.find((r: Body) => r.id === ids.sup).rates.balance).toBeNull();
+    // A bid that a manager entered and an executive started is one bid in the total.
+    expect(c.totals.bid_created).toBe((await live(sup)).totals.bid_created); expect(c.totals.bid_created).toBeLessThan(c.rows.reduce((a: number, r: Body) => a + r.counts.bid_created, 0));
     expect(ok(await sup.get(`/work/compare?period=today&teamId=${otherDesk}`)).rows).toHaveLength(1); expect((await sup.get("/work/compare?period=custom")).status).toBe(400); expect((await sup.get("/work/compare?period=custom&from=2020-01-01&to=2026-01-01")).status).toBe(400);
   });
 });

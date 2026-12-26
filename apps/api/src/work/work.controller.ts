@@ -1,13 +1,12 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import {
-  ABSENCE_KINDS, actionsOf, addCounts, ALERT_KINDS, DONE_ACTIONS, figureOf, localDay, PERIODS, sanitizeWork, TARGET_METRICS, TARGET_PERIODS, TARGET_SCOPES, targetLabel, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS, WORK_CATEGORIES, WORK_KEYS, WORK_LIMITS,
+  ABSENCE_KINDS, actionsOf, ALERT_KINDS, DONE_ACTIONS, figureOf, localDay, PERIODS, sanitizeWork, TARGET_METRICS, TARGET_PERIODS, TARGET_SCOPES, targetLabel, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS, WORK_CATEGORIES, WORK_KEYS, WORK_LIMITS, WORK_STATUS, WORK_STATUS_ORDER,
   workRates, type AbsenceKind, type AlertKind, type DueCounts, type Period, type TargetMetric, type TargetScope, type WorkCategory, type WorkKey, type WorkSettings,
 } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { CurrentUser, RequireFeature } from "../common/decorators";
-
 import { PrismaService } from "../common/prisma.service";
 import { rateLimit } from "../common/ratelimit";
 import { workspaceScope } from "../common/scope";
@@ -24,6 +23,8 @@ const WHO = { teamId: id.optional(), userId: id.optional(), role: z.enum(["SUPER
 const WHEN = { period: z.enum(PERIODS as unknown as [Period, ...Period[]]).default("today"), from: day.optional(), to: day.optional() };
 const tidy = (q: unknown) => Object.fromEntries(Object.entries((q ?? {}) as Record<string, unknown>).filter(([, v]) => v !== "" && v !== undefined));
 const COMPOSED: Partial<Record<WorkKey, string[]>> = { followups: ["fu_client", "fu_vendor", "fu_manual"], activities: ["bid_submitted", "closed_unquoted", "cost_completed", "fu_client", "fu_vendor", "fu_manual", "reviews"] };
+/** Recorded work of today that puts somebody among the people on bidding, costing or follow-ups. */
+const DOING: Record<"bidding" | "costing" | "followups", WorkKey[]> = { bidding: ["bid_created", "bid_submitted", "rfq_processed"], costing: ["cost_prepared", "cost_revised", "cost_completed"], followups: ["followups"] };
 const KIND_TEXT: Record<string, string> = { closed_unquoted: "Closed without a quotation" };
 const sumDue = (l: DueCounts[]): DueCounts => l.reduce((a, d) => ({ due: a.due + d.due, done: a.done + d.done, onTime: a.onTime + d.onTime }), { due: 0, done: 0, onTime: 0 });
 
@@ -41,13 +42,19 @@ export class WorkController {
   // ---------------------------------------------------------------- Now
   @Get("live")
   async live(@CurrentUser() u: AuthUser, @Query() query: unknown) {
-    const f = parse(z.object(WHO), tidy(query)), t = this.tid(u), r = await this.svc.rules(t), today = this.svc.dayRange(r.today, r.today, r.tz);
+    const f = parse(z.object({ ...WHO, q: z.string().trim().max(80).optional(), status: z.enum(WORK_STATUS).optional(), doing: z.enum(["bidding", "costing", "followups"]).optional(), sort: z.enum(["name", "status", "pending", "overdue", "active"]).default("status"), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(24) }), tidy(query)), t = this.tid(u), r = await this.svc.rules(t), today = this.svc.dayRange(r.today, r.today, r.tz);
     const people = await this.svc.employees(u, f), ids = people.map((p) => p.id);
     const [state, counts, due, targets, teams, hours, scope] = await Promise.all([this.svc.live(u, r, people), this.svc.counts(t, r, today), this.svc.due(t, today), this.svc.targetStates(t, r, people), this.teams(u), this.svc.hourly(t, r, ids), u.level === "member" ? [] : workspaceScope(this.prisma, u)]);
     const all = people.map((p) => counts(p.id)); const [totals, group] = await Promise.all([this.svc.together(t, all, ids, today), u.level === "member" ? [] : this.svc.teamTargets(t, r, scope)]);
+    const rows = people.map((p, i) => ({ ...p, ...state.get(p.id)!, counts: all[i], due: due(p.id), rates: workRates(all[i], due(p.id)), targets: targets.get(p.id) ?? [] })); type Row = (typeof rows)[number]; const late = (x: Row) => x.counts.bid_overdue + x.counts.fu_overdue;
+    // The board shows one page of people; the figures above it always cover everyone.
+    const word = f.q?.toLowerCase(), chosen = rows.filter((x) => (!word || [x.name, x.title, x.code, x.team?.name].some((v) => v?.toLowerCase().includes(word))) && (!f.status || x.status === f.status) && (!f.doing || DOING[f.doing].some((k) => x.counts[k] > 0)));
+    const order: Record<string, (a: Row, b: Row) => number> = { name: () => 0, status: (a, b) => WORK_STATUS_ORDER[a.status] - WORK_STATUS_ORDER[b.status], pending: (a, b) => b.counts.bid_pending - a.counts.bid_pending, overdue: (a, b) => late(b) - late(a), active: (a, b) => +(b.lastActiveAt ?? 0) - +(a.lastActiveAt ?? 0) }; chosen.sort((a, b) => order[f.sort](a, b) || a.name.localeCompare(b.name));
     return {
       at: r.now, today: r.today, timezone: r.tz, dayPassed: this.svc.dayPassed(r), own: u.level === "member", canManage: u.level !== "member" && can(u, "work_status", "edit"), canConfigure: u.level === "super" && can(u, "work_status", "full"), teams, hours, totals, rates: workRates(totals, sumDue(ids.map(due))), due: sumDue(ids.map(due)), teamTargets: group, activeTime: r.work.activeTime,
-      people: people.map((p, i) => ({ ...p, ...state.get(p.id)!, counts: all[i], due: due(p.id), rates: workRates(all[i], due(p.id)), targets: targets.get(p.id) ?? [] })),
+      status: Object.fromEntries(WORK_STATUS.map((s) => [s, rows.filter((x) => x.status === s).length])), doing: Object.fromEntries(Object.entries(DOING).map(([k, keys]) => [k, rows.filter((x) => keys.some((y) => x.counts[y] > 0)).length])), headcount: rows.length,
+      attention: rows.filter((x) => late(x) > 0 && x.status !== "LEAVE").sort((a, b) => late(b) - late(a) || a.name.localeCompare(b.name)).slice(0, 6).map((x) => ({ id: x.id, name: x.name, photo: x.photo, bids: x.counts.bid_overdue, followups: x.counts.fu_overdue })),
+      total: chosen.length, page: f.page, pageSize: f.pageSize, people: chosen.slice((f.page - 1) * f.pageSize, f.page * f.pageSize),
     };
   }
 
@@ -110,11 +117,13 @@ export class WorkController {
     const q = parse(z.object({ ...WHO, ...WHEN }), { period: "this_month", ...tidy(query) }), t = this.tid(u), r = await this.svc.rules(t), span = this.svc.span(r, q); const [people, teams] = await Promise.all([this.svc.employees(u, q, true), this.teams(u)]), ids = people.map((p) => p.id);
     const [counts, before, due, dueBefore, context, away, daily] = await Promise.all([this.svc.counts(t, r, span), this.svc.counts(t, r, span.before!), this.svc.due(t, span), this.svc.due(t, span.before!), this.svc.context(t, span), this.svc.absences(t, span), this.svc.daily(t, r, span, ids)]);
     const days = daysOf(span.first, span.last < r.today ? span.last : r.today).filter((d) => isWorkday(d, r.cal));
-    const rows = people.map((p) => { const c = counts(p.id), d = due(p.id), x = context.get(p.id), leave = this.svc.leaveDays(away, p.id, days, r); const present = days.length - leave; return { ...p, counts: c, due: d, rates: workRates(c, d), before: { activities: before(p.id).activities, rates: workRates(before(p.id), dueBefore(p.id)) }, leaveDays: leave, perDay: present > 0 ? Math.round((c.activities / present) * 10) / 10 : null, handling: x ? Math.round(x.minutes) : null, countries: x ? Math.round(x.countries * 10) / 10 : null, consistency: this.svc.consistency(daily.filter((y) => y.uid === p.id), span, r, (dd) => this.svc.leaveDays(away, p.id, [dd], r) > 0) }; })
+    const dailyOf = new Map<string, typeof daily>(); for (const x of daily) { const l = dailyOf.get(x.uid); if (l) l.push(x); else dailyOf.set(x.uid, [x]); }
+    const rows = people.map(({ managers: _, ...p }) => { const c = counts(p.id), d = due(p.id), x = context.get(p.id), leave = this.svc.leaveDays(away, p.id, days, r); const present = days.length - leave; return { ...p, counts: c, due: d, rates: workRates(c, d), before: { activities: before(p.id).activities, rates: workRates(before(p.id), dueBefore(p.id)) }, leaveDays: leave, perDay: present > 0 ? Math.round((c.activities / present) * 10) / 10 : null, handling: x ? Math.round(x.minutes) : null, countries: x ? Math.round(x.countries * 10) / 10 : null, consistency: this.svc.consistency(dailyOf.get(p.id) ?? [], span, r, (dd) => this.svc.leaveDays(away, p.id, [dd], r) > 0) }; })
       // People who left are part of a period only when they worked in it.
       .filter((x) => !x.gone || x.counts.activities + x.counts.rfq_assigned > 0);
     const byDay = new Map<string, { bids: number; costings: number; followups: number }>(); for (const x of daily) { const c = byDay.get(x.day) ?? { bids: 0, costings: 0, followups: 0 }; c.bids += x.counts.bid_submitted; c.costings += x.counts.cost_completed; c.followups += x.counts.followups; byDay.set(x.day, c); }
-    return { at: r.now, own: u.level === "member", range: { first: span.first, last: span.last, label: span.label }, workdays: days.length, teams, totals: addCounts(rows.map((x) => x.counts)), rates: workRates(addCounts(rows.map((x) => x.counts)), sumDue(rows.map((x) => x.due))), rows, trend: daysOf(span.first, span.last < r.today ? span.last : r.today).map((d) => ({ day: d, ...(byDay.get(d) ?? { bids: 0, costings: 0, followups: 0 }) })) };
+    const totals = await this.svc.together(t, rows.map((x) => ({ ...x.counts })), rows.map((x) => x.id), span);
+    return { at: r.now, own: u.level === "member", range: { first: span.first, last: span.last, label: span.label }, workdays: days.length, teams, totals, rates: workRates(totals, sumDue(rows.map((x) => x.due))), rows, trend: daysOf(span.first, span.last < r.today ? span.last : r.today).map((d) => ({ day: d, ...(byDay.get(d) ?? { bids: 0, costings: 0, followups: 0 }) })) };
   }
   private reportQuery(query: unknown) { return parse(z.object({ ...WHO, ...WHEN, type: z.enum(["daily", "weekly", "monthly", "custom"]).default("daily"), day: day.optional() }), tidy(query)); }
   @Get("report")
