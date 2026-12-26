@@ -227,3 +227,12 @@ Not tested, because it needs systems outside this repository:
 - On top of PR 24 to 52: all 1,082 API tests in four parallel parts and all 662 core tests passed, type checks and the web build pass. All migrations applied to an empty database equal the schema; this one was also rolled back and applied again.
 - In Chromium with two invented companies: every step from the form (with a file and a screen recording made while moving to another page) to assigning, asking, answering, resolving, reopening and withdrawing; the settings, a new category with its own field, anonymous feedback, downloads, hiding the button; light and dark, 1440, 820 and 390 pixels, Arabic, German and Hindi.
 - Not tested: Safari, Firefox, a real phone, a live mail server, the button beside a live SampConnect chat.
+
+## Layout of every page (26 December 2026)
+
+- `scripts/check-layout.mjs`: all 253 addresses of the application in ten sizes from 320 x 568 to 1920 x 1080 as Super Admin and Console Admin, the public website and the links for clients and vendors. Again as Admin in dark mode and as Member in two sizes, in German and in Arabic, and with every third field and tile switched off in the Control Center.
+- `scripts/check-windows.mjs`: every button of every page on a phone and a desktop, every window, menu and list that opens, the lists inside it, the empty form, and Escape.
+- `scripts/check-themes.mjs`: the contrast of every text in all 42 palette looks and 22 studio themes.
+- `feature-control.e2e.test.ts` has one case more: a hidden name in the company profile no longer empties the list of features.
+- Found by looking at pictures, not by the checks: text on the drawing behind a long client name, and dark text for a moment in dark mode when a device asks for less motion.
+- Not tested: Safari, Firefox, a real phone, a live SampConnect chat beside the floating bars, French, Spanish and Hindi, print.
