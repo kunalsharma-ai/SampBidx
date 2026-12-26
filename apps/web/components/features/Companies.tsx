@@ -19,7 +19,7 @@ import { RecordActions, WithArchive } from "./records";
 import { ClassBadge } from "./partners/look";
 
 type Company = { id: string; code: string; type: string; name: string; website: string | null; industry: string | null; country: string | null; currency: string; clientGroup: string | null; countriesCovered: string[]; qualityScore: number | null; contactCount: number; bidCount: number };
-type FromSampforce = { archived: boolean; owner: { name?: string; email?: string } | null; differences: { field: string; label: string; value: string }[] };
+type FromSampforce = { archived: boolean; owner: { name?: string; email?: string } | null; differences: { field: string; label: string; value: string }[]; extra?: { label: string; value: string }[] };
 type Detail = Company & { sources: string[]; archivedAt: string | null; registrationNo: string | null; fromSampforce: FromSampforce | null; entityType: string | null; companySize: string | null; clientCategory: string | null; state: string | null; city: string | null; timeZone: string | null; logoUrl: string | null; contacts: CompanyContact[]; registeredAddress: string | null; billingAddress: string | null; taxId: string | null; paymentTerms: string | null; notes: string | null; clientGroup: string | null; riskLevel: string | null; deliveryScore: number | null;
   bids: { id: string; ref: string; title: string; status: string; currency: string; quotedValue: string | null; createdAt: string }[]; rfqs: { id: string; ref: string; title: string; status: string; createdAt: string }[] };
 
@@ -79,9 +79,10 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
         <>
         <div className="mb-4 empty:hidden"><ClassBadge side={c.type === "VENDOR" ? "vendors" : "clients"} id={id} /></div>
         {c.type !== "VENDOR" && !!c.sources.length && <div className="mb-5 flex flex-wrap items-center gap-2 text-xs"><span className="muted">Came from</span>{c.sources.map((s) => <SourceBadge key={s} source={s} />)}</div>}
-        {c.fromSampforce && (c.fromSampforce.archived || !!c.fromSampforce.differences.length || c.fromSampforce.owner) && <div className="mb-5 rounded-2xl border bg-(--surface-2) p-4 text-sm">
+        {c.fromSampforce && (c.fromSampforce.archived || !!c.fromSampforce.differences.length || c.fromSampforce.owner || !!c.fromSampforce.extra?.length) && <div className="mb-5 rounded-2xl border bg-(--surface-2) p-4 text-sm">
           <div className="flex flex-wrap items-center gap-2 font-bold"><Cloud className="size-4 text-(--accent)" />SampForce{c.fromSampforce.archived && <Badge tone="warn">Archived in SampForce</Badge>}{c.fromSampforce.owner && <span className="font-normal muted"><span>Owner there:</span> <span data-no-translate>{c.fromSampforce.owner.name ?? c.fromSampforce.owner.email}</span></span>}</div>
           {!!c.fromSampforce.differences.length && <><p className="mt-1 text-xs muted">Your team wrote other values here, so they were kept.</p><ul className="mt-2 space-y-1.5">{c.fromSampforce.differences.map((d) => <li key={d.field} className="flex flex-wrap items-center gap-2"><span className="w-32 shrink-0 muted">{d.label}</span><span className="min-w-0 flex-1 break-words" data-no-translate>{d.value}</span>{mayEdit && <Button size="sm" variant="ghost" loading={busy === d.field} onClick={() => act(d.field, async () => { await patch(`/companies/${id}`, { [d.field]: d.value }); return "Changed to the SampForce value"; })}>Use this value</Button>}</li>)}</ul></>}
+          {!!c.fromSampforce.extra?.length && <dl className="mt-3 grid gap-x-6 gap-y-2 border-t pt-3 sm:grid-cols-2">{c.fromSampforce.extra.map((x) => <div key={x.label} className="min-w-0"><dt className="text-xs muted" data-no-translate>{x.label}</dt><dd className="break-words" data-no-translate>{x.value}</dd></div>)}</dl>}
         </div>}
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm">

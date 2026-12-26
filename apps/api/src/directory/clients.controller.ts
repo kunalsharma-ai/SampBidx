@@ -66,7 +66,7 @@ export class ClientsController {
     const health = (sf?.options as { health?: { sandbox?: boolean; organisation?: { name?: string } } } | undefined)?.health;
     const canForm = can(u, "client_onboarding");
     const form = canForm ? await this.prisma.onboardingForm.findUnique({ where: { tenantId_kind: { tenantId, kind: "CLIENT" } } }) : null;
-    const waiting = canForm ? await this.prisma.onboardingSubmission.findMany({ where: { AND: [this.hub.where(u, "CLIENT"), { status: { notIn: ["DRAFT", "ADDED", "REJECTED"] }, mergedIntoId: null }] }, orderBy: { receivedAt: "desc" }, select: { id: true, ref: true, name: true, contactName: true, email: true, country: true, status: true, source: true, receivedAt: true, duplicateOfCompanyId: true } }) : [];
+    const waiting = canForm ? await this.prisma.onboardingSubmission.findMany({ where: { AND: [this.hub.where(u, "CLIENT"), { status: { notIn: ["DRAFT", "ADDED", "REJECTED", "DUPLICATE"] }, mergedIntoId: null }] }, orderBy: { receivedAt: "desc" }, select: { id: true, ref: true, name: true, contactName: true, email: true, country: true, status: true, source: true, receivedAt: true, duplicateOfCompanyId: true } }) : [];
     const lastImport = await this.prisma.importRun.findFirst({ where: { tenantId, kind: "clients", status: "DONE" }, orderBy: { createdAt: "desc" }, select: { createdAt: true, added: true } });
     return {
       total, addedThisMonth: added, noContact, archived, bySource: Object.fromEntries(CLIENT_SOURCES.map((s, i) => [s.key, bySource[i]])),

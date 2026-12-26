@@ -2,6 +2,7 @@
 const T: Record<string, string> = {
   "rfq.received": "New request {ref}: {title}",
   "account.signup": "New organisation request {ref} from {company}",
+  "account.free_signup": "{company} opened a free account ({plan} plan)",
   "account.joined": "{name} joined {workspace} with an invitation",
   "escalation.rule": "Escalation ({rule}): {ref} {title} needs attention ({hours} h)",
   "rfq.assigned": "Bid {ref} was assigned to you",
@@ -84,6 +85,7 @@ const T: Record<string, string> = {
   "vendor.soon": "{vendor} has not answered {ref} yet, {left} left",
   "vendor.late": "{vendor} did not answer {ref} in time",
   "vendor.assigned": "{from} asked you to look after {ref} with {vendor}",
+  "profile.changed": "{from} changed your profile details: {what}",
   "access.changed": "{from} changed your access: {what}",
   "access.ended": "Temporary access ended: {what}",
   "access.requested": "{name} asks for access to {what}",

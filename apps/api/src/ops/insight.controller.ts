@@ -14,6 +14,8 @@ import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
 import { METRICS, OpsQuery, parseFilters, WON_STATUSES, type Filters } from "./query";
 import { opsSettings } from "./settings";
 import { sendTable } from "./ops.controller";
+import { NotifyService } from "../notifications/notify.service";
+import { OWN_PHONE, phoneFor, tellChanged } from "../people/phone";
 import { RfqService } from "./rfq.service";
 
 const OPEN_BID = { notIn: ["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"] };
@@ -26,7 +28,7 @@ const month = (d: Date) => d.toISOString().slice(0, 7);
 
 @Controller("ops")
 export class InsightController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private fx: FxService, private q: OpsQuery, private rfqs: RfqService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private fx: FxService, private q: OpsQuery, private rfqs: RfqService, private notify: NotifyService) {}
 
   /** Members always get their own figures, whatever filters they send. */
   private own(u: AuthUser, f: Filters): Filters { return u.level === "member" ? { ...f, executiveId: [u.id], department: undefined } : f; }
@@ -38,7 +40,7 @@ export class InsightController {
 
   private async team(u: AuthUser, extra: Prisma.UserWhereInput = {}) {
     const scope = await workspaceScope(this.prisma, u);
-    return this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, role: "MEMBER", ...(scope ? { workspaceId: { in: scope } } : {}), ...extra }, select: { id: true, name: true, email: true, title: true, department: true, employeeCode: true, status: true, capacity: true, projectCategories: true, responsibilities: true, phone: true, workspaceId: true, workspace: { select: { id: true, name: true, parent: { select: { name: true, users: { where: { status: "ACTIVE" }, select: { name: true }, take: 3 } } } } }, lastLoginAt: true }, orderBy: { name: "asc" } });
+    return this.prisma.user.findMany({ where: { tenantId: u.tenantId as string, role: "MEMBER", ...(scope ? { workspaceId: { in: scope } } : {}), ...extra }, select: { id: true, name: true, email: true, title: true, department: true, employeeCode: true, status: true, capacity: true, projectCategories: true, responsibilities: true, phone: true, ...OWN_PHONE, workspaceId: true, workspace: { select: { id: true, name: true, parent: { select: { name: true, users: { where: { status: "ACTIVE" }, select: { name: true }, take: 3 } } } } }, lastLoginAt: true }, orderBy: { name: "asc" } });
   }
 
   // ---------------------------------------------------------------- Dashboards
@@ -54,6 +56,8 @@ export class InsightController {
     const fx = await this.fx.table(u.tenantId as string);
     const sell = can(u, "view_selling") && can(u, "bids");
     const range = await this.q.range(u, f);
+    // Stages, months, deadlines and activity come from bids and requests, so they need one of the two rights.
+    const work = can(u, "rfqs") || can(u, "bids");
     const [quoted, won, processed, stages, months, upcoming, activity] = await Promise.all([
       sell ? this.sumBase(await this.q.bids(u, f, "submitted"), "quotedValue", fx) : null,
       sell ? this.sumBase(await this.q.bids(u, f, "won"), "awardedValue", fx) : null,
@@ -64,14 +68,14 @@ export class InsightController {
       this.activity(u, f),
     ]);
     const times = processed.map((p) => (+p.submittedAt! - +p.receivedAt) / HOUR).filter((h) => h >= 0);
-    const people = u.level === "member" ? [] : await this.performance(u, f, fx);
+    const people = u.level === "member" || !can(u, "team_performance") ? [] : await this.performance(u, f, fx);
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: upcoming.map((x) => x.assigneeId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     return {
       level: u.level, period: f.period, metrics, base: fx.base, quotedValue: quoted, wonValue: won,
       winRate: metrics.won && metrics.lost ? winRate(metrics.won.value, metrics.lost.value) : null, processingHours: mean(times), processed: times.length,
-      stages: stages.map((x) => ({ key: x.stage, label: stageLabel(x.stage, s.stages), count: x._count })).sort((a, b) => OPEN_STAGES.indexOf(a.key as never) - OPEN_STAGES.indexOf(b.key as never)),
-      monthly: months, team: people,
-      upcoming: upcoming.map((r) => ({ ...r, stageLabel: stageLabel(r.stage, s.stages), assignee: r.assigneeId ? names.get(r.assigneeId) ?? null : null })), activity,
+      stages: !work ? [] : stages.map((x) => ({ key: x.stage, label: stageLabel(x.stage, s.stages), count: x._count })).sort((a, b) => OPEN_STAGES.indexOf(a.key as never) - OPEN_STAGES.indexOf(b.key as never)),
+      monthly: work ? months : [], team: people,
+      upcoming: !work ? [] : upcoming.map((r) => ({ ...r, stageLabel: stageLabel(r.stage, s.stages), assignee: r.assigneeId ? names.get(r.assigneeId) ?? null : null })), activity: work ? activity : [],
     };
   }
 
@@ -240,7 +244,7 @@ export class InsightController {
     const f = parseFilters(query);
     const [people, perf, loads] = await Promise.all([this.team(u), this.performance(u, f, await this.fx.table(u.tenantId as string)), this.loads(u)]);
     const now = new Date();
-    return { people: people.map((p) => { const l = loads.find((x) => x.id === p.id); return { id: p.id, name: p.name, email: p.email, title: p.title, department: p.department, employeeCode: p.employeeCode, status: p.status, phone: p.phone, projectCategories: p.projectCategories, responsibilities: p.responsibilities, capacity: p.capacity, workspace: p.workspace ? { id: p.workspace.id, name: p.workspace.name } : null, manager: p.workspace?.parent?.users.map((x) => x.name).join(", ") || null, lastLoginAt: p.lastLoginAt, performance: perf.find((x) => x.id === p.id) ?? null, load: l ? loadOf(l, now) : null }; }), rights: { users: can(u, "users", "edit"), profile: can(u, "rfq_assignment", "full") } };
+    return { people: people.map((p) => { const l = loads.find((x) => x.id === p.id); return { id: p.id, name: p.name, email: p.email, title: p.title, department: p.department, employeeCode: p.employeeCode, status: p.status, ...phoneFor(p), projectCategories: p.projectCategories, responsibilities: p.responsibilities, capacity: p.capacity, workspace: p.workspace ? { id: p.workspace.id, name: p.workspace.name } : null, manager: p.workspace?.parent?.users.map((x) => x.name).join(", ") || null, lastLoginAt: p.lastLoginAt, performance: perf.find((x) => x.id === p.id) ?? null, load: l ? loadOf(l, now) : null }; }), rights: { users: can(u, "users", "edit"), profile: can(u, "rfq_assignment", "full") } };
   }
   @RequireFeature("team_performance", "view")
   @Get("team/:id")
@@ -269,6 +273,7 @@ export class InsightController {
     if (b.employeeCode && (await this.prisma.user.findFirst({ where: { tenantId: u.tenantId as string, employeeCode: b.employeeCode, id: { not: id } } }))) throw new BadRequestException({ message: "Someone else already has this employee ID", fields: [{ path: "employeeCode", message: "Already in use" }] });
     await this.prisma.user.update({ where: { id }, data: b });
     await this.audit.log(u, "team.profile_updated", { entityType: "user", entityId: id, before: Object.fromEntries(Object.keys(b).map((k) => [k, (p as Record<string, unknown>)[k]])), after: b });
+    await tellChanged(this.notify, u, id, p, b);
     return { ok: true };
   }
 

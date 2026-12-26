@@ -74,7 +74,7 @@ describe("SampForce", () => {
     expect(await byName("Helix Insights")).toMatchObject({ industry: "Pharmaceuticals", city: "Potsdam", paymentTerms: "Net 45", website: "https://helix.example" });
     const d = ok<{ fromSampforce: { owner: object; differences: object[] }; sensitiveEnc?: string }>(await sup.get(`/companies/${id}`));
     expect(d.fromSampforce).toMatchObject({ owner: { name: "Sales One" }, differences: [{ field: "city", value: "Hamburg" }] }); expect(d).not.toHaveProperty("sensitiveEnc"); expect(d).not.toHaveProperty("sourceData");
-    expect(await sync()).toMatchObject({ conflicts: 0, unchanged: 1 });
+    expect(await sync()).toMatchObject({ conflicts: 0, unchanged: 2 }); // the client and the request
   });
   it("does not bring back a contact that was removed here", async () => {
     const c = await byName("Helix Insights"), ben = c.contacts.find((x) => x.name === "Ben")!;

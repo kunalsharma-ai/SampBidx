@@ -256,6 +256,14 @@ describe("People", () => {
     expect(p.get(ids.Ena)).toMatchObject({ role: "member", title: "Member · Europe", phone: null });
   });
 
+  it("keeps a phone number the person entered in My Profile until everyone may see it", async () => {
+    const own = (visibility: object) => prisma.profile.upsert({ where: { userId: ids.Max }, create: { userId: ids.Max, ownPhone: true, data: { visibility } }, update: { data: { visibility } } });
+    const sent = () => mock.orgs.get(t1)!.people.get(ids.Max)?.phone;
+    await own({}); await tick(); expect(sent()).toBeNull();
+    await own({ phone: "ORG" }); await tick(); expect(sent()).toBe("+919812345678");
+    await prisma.profile.delete({ where: { userId: ids.Max } });
+  });
+
   it("sends new people in lists of at most 100, and only what changed", async () => {
     await prisma.user.createMany({ data: Array.from({ length: 230 }, (_, i) => ({ tenantId: t1, name: `Person ${i}`, email: `p${i}@acme.example`, passwordHash: "x", role: "MEMBER" as const })) });
     const n = mock.hits.length;
