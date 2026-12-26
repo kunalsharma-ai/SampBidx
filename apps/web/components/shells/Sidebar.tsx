@@ -180,7 +180,7 @@ export function SectionRibbon({ c1, c2, name }: { c1: string; c2: string; name: 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[420px] opacity-60 transition-[background] duration-700" style={{ background: `radial-gradient(60% 100% at 70% 0%, color-mix(in srgb, ${c1} 16%, transparent), transparent 70%)` }} />
       <AnimatePresence mode="wait">
         <motion.div key={name} initial={{ scaleX: 0, opacity: 0 }} animate={{ scaleX: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
-          className="pointer-events-none sticky top-0 z-20 h-[3px] origin-left rtl:origin-right" style={{ background: `linear-gradient(90deg, ${c1}, ${c2}, transparent)` }} />
+          className="sec-ribbon pointer-events-none sticky top-0 z-20 h-[3px] origin-left rtl:origin-right" style={{ backgroundImage: `linear-gradient(90deg, ${c1}, ${c2}, transparent)` }} />
       </AnimatePresence>
     </>
   );

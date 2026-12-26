@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Bell, BookUser, BriefcaseBusiness, Building2, Calculator, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, Inbox, KeyRound, LayoutDashboard, ListChecks, MessagesSquare, PanelsTopLeft, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Store, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import { canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MenuKey } from "@/lib/i18n-menu";
@@ -8,8 +8,9 @@ import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
 /**
- * The menu of the application: exactly six sections. A new feature becomes an entry of one of them, or a page behind an
- * entry (shown as a row of links above the page), never a seventh section. docs/NAVIGATION.md has the full map.
+ * The menu of the application: six sections, and Templates & Design Studio as the seventh, which
+ * Kunal approved on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
+ * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
   path: string;
@@ -28,13 +29,14 @@ interface PageDef {
   deep?: boolean;
 }
 interface EntryDef { key: MenuKey; memberKey?: MenuKey; icon: LucideIcon; badge?: "clients" | "vendors"; /** In the quick bar of a phone */ quick?: boolean; pages: PageDef[] }
-interface SectionDef { key: MenuKey; icon: LucideIcon; tone: [string, string]; entries: EntryDef[] }
+interface SectionDef { key: MenuKey; icon: LucideIcon; tone: [string, string]; /** The section has a start page of its own, opened by its name */ home?: Omit<PageDef, "label">; entries: EntryDef[] }
 
 const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | string[], more: Partial<PageDef> & { quick?: boolean } = {}): EntryDef => {
   const { quick, ...page } = more;
   return { key, icon, quick, memberKey: page.memberLabel, pages: [{ path, label: key, feature, ...page }] };
 };
 const REQUESTS = ["bids", "rfqs"];
+const STUDIO = "design_studio";
 
 export const MENU: SectionDef[] = [
   { key: "menu.overview", icon: LayoutDashboard, tone: ["#8b7bff", "#5b8cff"], entries: [
@@ -70,8 +72,6 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.costing", icon: Calculator, pages: [
       { path: "/approvals", label: "menu.approvals", feature: "approvals" },
-      { path: "/templates", label: "menu.templates", feature: "templates" },
-      { path: "/terms", label: "menu.terms", feature: "terms" },
     ] },
     one("menu.rateCards", Table2, "/rate-cards", "rate_cards"),
     { key: "menu.submission", icon: Send, pages: [
@@ -119,6 +119,31 @@ export const MENU: SectionDef[] = [
     one("menu.anClients", Building2, "/analytics/clients", "bi_clients"),
     one("menu.anReports", FileText, "/analytics/reports", "reports"),
   ] },
+  { key: "menu.studio", icon: WandSparkles, tone: ["#ff7ab6", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
+    { key: "menu.stEmails", icon: LayoutTemplate, pages: [
+      { path: "/studio/emails", label: "menu.stEmails", feature: STUDIO },
+      { path: "/templates", label: "menu.stText", feature: "templates" },
+    ] },
+    one("menu.stEditor", Brush, "/studio/editor", STUDIO),
+    one("menu.stThemes", SwatchBook, "/studio/themes", STUDIO),
+    one("menu.stCustomizer", Palette, "/studio/customizer", STUDIO),
+    one("menu.stFestivals", PartyPopper, "/studio/festivals", STUDIO),
+    { key: "menu.stBranding", icon: BadgeCheck, pages: [
+      { path: "/branding", label: "menu.branding", feature: "branding" },
+      { path: "/studio/branding", label: "menu.stParts", feature: STUDIO },
+      { path: "/studio/rules", label: "menu.stRules", feature: STUDIO, superOnly: true },
+    ] },
+    one("menu.stEffects", Sparkles, "/studio/effects", STUDIO),
+    { key: "menu.stDocuments", icon: FileStack, pages: [
+      { path: "/studio/documents", label: "menu.stDocuments", feature: STUDIO },
+      { path: "/terms", label: "menu.terms", feature: "terms" },
+    ] },
+    { key: "menu.stSchedule", icon: CalendarClock, pages: [
+      { path: "/studio/schedule", label: "menu.stSchedule", feature: STUDIO },
+      { path: "/studio/automatic-emails", label: "menu.stAutomatic", feature: STUDIO, superOnly: true },
+    ] },
+    one("menu.stHistory", History, "/studio/history", STUDIO),
+  ] },
   { key: "menu.admin", icon: Settings2, tone: ["#94a3b8", "#60a5fa"], entries: [
     { key: "menu.users", icon: Users, pages: [
       { path: "/people", label: "menu.people", feature: "users" },
@@ -132,7 +157,6 @@ export const MENU: SectionDef[] = [
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
       { path: "/settings/currency", label: "menu.currency", superOnly: true },
-      { path: "/branding", label: "menu.branding", feature: "branding" },
       { path: "/settings/escalations", label: "menu.escalations", feature: "notifications", superOnly: true },
       { path: "/workflows", label: "menu.workflows", feature: "workflows" },
       { path: "/system/storage", label: "menu.storage", feature: "storage" },
@@ -147,7 +171,7 @@ export const MENU: SectionDef[] = [
 export type State = "active" | "locked" | "hidden";
 export interface MenuPage extends PageDef { href: string; text: string; state: State; reason?: string }
 export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href: string; state: State; reason?: string; badge?: "clients" | "vendors"; quick?: boolean; /** Only what this person can open */ pages: MenuPage[] }
-export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; entries: MenuEntry[] }
+export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; home?: MenuEntry; entries: MenuEntry[] }
 export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage; /** On the page itself or on a part of it, not on a single record */ top: boolean }
 
 /** What a person may do with one page. The server checks every request again. */
@@ -174,8 +198,12 @@ function fit(pathname: string, p: PageDef) {
 
 export function buildMenu(me: Me | undefined, t: (k: string) => string) {
   const name = (key: MenuKey, member?: MenuKey) => t(me?.level === "member" && member ? member : key);
+  const start = (s: SectionDef): MenuEntry | undefined => {
+    if (!s.home) return undefined; const a = access(me, { ...s.home, label: s.key }); const page: MenuPage = { ...s.home, label: s.key, href: APP + s.home.path, text: t(s.key), ...a };
+    return { key: s.key, icon: s.icon, text: page.text, href: page.href, ...a, pages: [page] };
+  };
   const all: MenuSection[] = MENU.map((s) => ({
-    key: s.key, icon: s.icon, tone: s.tone, text: t(s.key),
+    key: s.key, icon: s.icon, tone: s.tone, text: t(s.key), home: start(s),
     entries: s.entries.map((e) => {
       const pages = e.pages.map((p) => ({ ...p, href: APP + p.path, text: name(p.label, p.memberLabel), ...access(me, p) }));
       const first = pages.find((p) => p.state === "active") ?? pages.find((p) => p.state === "locked") ?? pages[0];
@@ -186,7 +214,7 @@ export function buildMenu(me: Me | undefined, t: (k: string) => string) {
   /** Where an address belongs, also when this person may not open it. */
   const locate = (pathname: string): Place | null => {
     let hit: Place | null = null, best = -1;
-    for (const section of all) for (const entry of section.entries) for (const page of entry.pages) {
+    for (const section of all) for (const entry of section.home ? [section.home, ...section.entries] : section.entries) for (const page of entry.pages) {
       const n = fit(pathname, page);
       if (n > best) { best = n; hit = { section, entry: { ...entry, pages: entry.pages.filter((p) => p.state === "active") }, page, top: pathname === page.href || (!!page.deep && pathname.startsWith(`${page.href}/`)) }; }
     }

@@ -12,8 +12,9 @@ import { cx, fmtDateTime } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ConnectionStatus, QuotaBar, newKey, splitList, type Message, type Overview } from "./common";
 import { APP } from "@/lib/routing";
+import { BidPicker, MailFrame } from "@/components/studio/shared";
 
-interface Template { id: string; key?: string | null; name: string; category: string; subject: string; html: string; active: boolean; builtIn: boolean }
+interface Template { designed?: boolean; id: string; key?: string | null; name: string; category: string; subject: string; html: string; active: boolean; builtIn: boolean }
 interface TemplatesResp { templates: Template[]; placeholders: { key: string; label: string; sample: string }[]; canCreate: boolean }
 
 const ALLOWED = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "jpg", "jpeg", "png", "gif", "webp", "zip"];
@@ -130,8 +131,10 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const draftId = params.get("draft");
+  const wanted = params.get("template");
   const { data: tpl } = useApi<TemplatesResp>(ov.policy.features.templates || ov.level === "super" ? "/mail/templates" : null);
-  const [f, setF] = useState({ to: "", cc: "", bcc: "", subject: "", html: "", replyTo: ov.settings.replyTo ?? "", includeSignature: true, source: (ov.settings.source ?? "ORG") as "ORG" | "PERSONAL", configId: "", templateId: "" });
+  const [f, setF] = useState({ to: "", cc: "", bcc: "", subject: "", html: "", replyTo: ov.settings.replyTo ?? "", includeSignature: true, source: (ov.settings.source ?? "ORG") as "ORG" | "PERSONAL", configId: "", templateId: "", bidId: params.get("bid") ?? "" });
+  const [live, setLive] = useState<{ html: string; missing: string[]; known: Record<string, string> } | null>(null);
   const [vars, setVars] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [showCc, setShowCc] = useState(false);
@@ -186,16 +189,25 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
     const t = tpl?.templates.find((x) => x.id === id);
     setF((x) => ({ ...x, templateId: id, ...(t ? { subject: t.subject, html: t.html } : {}) }));
   };
+  // A template chosen in the design studio opens here ready to send.
+  useEffect(() => { if (wanted && tpl) useTemplate(wanted); }, [wanted, !!tpl]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/rules-of-hooks
+  /** A designed e-mail keeps its layout; people fill in its values and see the finished message. */
+  const designed = !!tpl?.templates.find((t) => t.id === f.templateId)?.designed || /<!doctype|<html/i.test(f.html.slice(0, 200));
+  useEffect(() => {
+    if (!designed) return;
+    const t = setTimeout(() => { post<{ html: string; missing: string[]; known: Record<string, string> }>("/mail/preview", { subject: f.subject, html: f.html, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())), includeSignature: f.includeSignature, templateId: f.templateId || null, bidId: f.bidId || null, to: splitList(f.to).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) }).then(setLive).catch(() => setLive(null)); }, 400);
+    return () => clearTimeout(t);
+  }, [designed, f.subject, f.html, f.includeSignature, f.templateId, f.bidId, f.to, vars]);
 
   const body = (action?: string) => ({
     to: splitList(f.to), cc: splitList(f.cc), bcc: splitList(f.bcc), subject: f.subject, html: f.html, attachmentIds: files.map((x) => x.id),
-    source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
+    source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
     replyTo: f.replyTo || null, includeSignature: f.includeSignature, idempotencyKey: key.current,
     ...(action ? { action } : {}), ...(action === "schedule" && when ? { scheduledAt: new Date(when).toISOString() } : {}),
   });
 
   const reset = () => {
-    setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "" })); setVars({}); setFiles([]); setWhen(""); setErrors({});
+    setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "", bidId: "" })); setVars({}); setFiles([]); setWhen(""); setErrors({});
     key.current = newKey();
     if (draftId) router.replace(`${APP}/email/compose`);
   };
@@ -228,10 +240,12 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
 
   const showPreview = async () => {
     setBusy("preview");
-    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null })); }
+    try { setPreview(await post("/mail/preview", { subject: f.subject, html: f.html, vars, includeSignature: f.includeSignature, source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null })); }
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
+  // Of a designed e-mail only the server knows which values its conditions really need.
+  const asked = designed ? [...new Set([...(live?.missing ?? []), ...Object.keys(vars)])].filter((k) => known.has(k)) : needed;
   if (!p.features.compose) return <Empty icon={<Send className="size-6" />} title="Composing is switched off for you" text="A Super Admin has not allowed sending email from SampBidX. You can still see your history if it is shared with you." />;
 
   const ready = !!sending && sending.status === "CONNECTED" && sending.active;
@@ -265,15 +279,20 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           </div>
         </div>
         {errors.subject && <p className="mt-1 text-xs text-(--bad)">{errors.subject}</p>}
-        <div className="mt-4"><RichEditor html={f.html} onChange={(h) => setF((x) => ({ ...x, html: h }))} onImage={uploadImage} /></div>
+        {designed ? (
+          <div className="mt-4 space-y-3" data-designed-mail>
+            <div className="flex flex-wrap items-center gap-3"><BidPicker value={f.bidId} onChange={(bidId) => setF((x) => ({ ...x, bidId }))} label="Fill with data of a bid" /><span className="flex-1 text-xs muted">Values of the chosen bid are filled in when you send. The design is changed in the design studio.</span></div>
+            {live ? <MailFrame html={live.html} className="h-[62vh]" /> : <div className="h-[62vh] animate-pulse rounded-(--radius-sm) bg-(--surface-2)" />}
+          </div>
+        ) : <div className="mt-4"><RichEditor html={f.html} onChange={(h) => setF((x) => ({ ...x, html: h }))} onImage={uploadImage} /></div>}
         {errors.html && <p className="mt-1 text-xs text-(--bad)">{errors.html}</p>}
 
-        {needed.length > 0 && (
+        {asked.length > 0 && (
           <div className="mt-4 rounded-(--radius-sm) border border-dashed p-4">
             <div className="mb-2 text-sm font-bold">Placeholders</div>
             <p className="mb-3 text-xs muted">Fill these in before sending. Your name, organisation, workspace and login link are filled in for you.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {needed.map((k) => (
+              {asked.map((k) => (
                 <Field key={k} label={`{{${k}}}`} hint={known.get(k)?.label ?? "Unknown placeholder: remove it or use one from the list"} error={errors[`vars.${k}`]}>
                   <Input value={vars[k] ?? ""} onChange={(e) => setVars({ ...vars, [k]: e.target.value })} placeholder={known.get(k)?.sample} disabled={!known.has(k)} />
                 </Field>
@@ -343,7 +362,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
             <Select value={f.templateId} onChange={(e) => useTemplate(e.target.value)}>
               <option value="">Start from a template…</option>
               {Object.entries(tpl.templates.filter((t) => t.active && t.category !== "ACCOUNT").reduce<Record<string, Template[]>>((a, t) => { (a[t.category] ??= []).push(t); return a; }, {})).map(([cat, ts]) => (
-                <optgroup key={cat} label={cat[0] + cat.slice(1).toLowerCase()}>{ts.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+                <optgroup key={cat} label={cat[0] + cat.slice(1).toLowerCase()}>{ts.map((t) => <option key={t.id} value={t.id}>{t.name}{t.designed ? " (design)" : ""}</option>)}</optgroup>
               ))}
             </Select>
             <p className="mt-2 text-xs muted">Placeholders such as {"{{rfq_title}}"} become fields to fill in.</p>

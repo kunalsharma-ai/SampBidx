@@ -103,6 +103,13 @@ import { BiService } from "./bi/bi.service";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
+import { DesignService } from "./design/design.service";
+import { DesignController } from "./design/design.controller";
+import { DesignEmailsController } from "./design/emails.controller";
+import { DesignDocumentsController } from "./design/documents.controller";
+import { AutomationsController, MailAutomationService } from "./design/automations";
+import { DesignJob } from "./design/design.job";
+import { MailDataService } from "./design/mail-data";
 
 @Module({
   controllers: [
@@ -115,6 +122,7 @@ import { ProjectSyncService } from "./dashboards/project-sync.service";
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
+    DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
@@ -122,6 +130,7 @@ import { ProjectSyncService } from "./dashboards/project-sync.service";
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
+    DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

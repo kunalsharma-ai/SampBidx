@@ -79,11 +79,11 @@ export function isActive(pathname: string, href: string, root: string) {
 }
 
 /** Fades the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
-export function PageTransition({ children }: { children: ReactNode }) {
+export function PageTransition({ children, still }: { children: ReactNode; still?: boolean }) {
   const pathname = usePathname();
   return (
     // Entry animation only: waiting for an exit animation could leave the next page invisible when it loads its own data.
-    <motion.div key={pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+    <motion.div key={pathname} initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
       {children}
     </motion.div>
   );

@@ -1,13 +1,18 @@
 "use client";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Plus } from "lucide-react";
+import { EffectsLayer } from "@/components/studio/Effects";
+import { FestivalBanner, FestivalSide, PreviewBar, placeOf } from "@/components/studio/Festive";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
-import { canUse } from "@/lib/hooks";
+import { inkFor } from "@sampbidx/core";
+import { canUse, useMe } from "@/lib/hooks";
+import { rememberOrganisation } from "@/lib/look";
+import { useRealtime } from "@/lib/realtime";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
@@ -30,28 +35,35 @@ export function AppShell({ children }: { children: ReactNode }) {
   const place = locate(pathname);
   const t = useT();
   const level = me?.level ?? "member";
-  const look = useAppearance(me, level);
+  const { mutate } = useMe(); const again = () => void mutate(); const slug = me?.tenant?.slug;
+  const look = useAppearance(me, level, placeOf(pathname), again); const { dress } = look;
+  useRealtime("design.changed", again);
+  useEffect(() => { rememberOrganisation(slug); }, [slug]);
   const [open, setOpen] = useState(false);
   const brand = me?.tenant?.branding;
-  const brandAccent = brand?.accent && (!me?.preferences?.theme || me.preferences.theme === "signature") ? { ["--accent" as string]: brand.accent } : {};
+  const brandAccent = brand?.accent && !dress.themed && (!me?.preferences?.theme || me.preferences.theme === "signature") ? { ["--accent" as string]: brand.accent } : {};
   // A client's own logo may be dark, so it stands on a light plate in the dark menu.
   // eslint-disable-next-line @next/next/no-img-element
-  const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-white px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark className="-ms-1" />;
+  const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-white px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark={!dress.themed || !!dress.event || inkFor(String((dress.style as Record<string, string>)["--sidebar-solid"] ?? "#0a0e1c")) === "#ffffff"} className="-ms-1" />;
   const quick = sections.flatMap((s) => s.entries).filter((e) => e.quick && e.state === "active").slice(0, 4);
   const home = sections.flatMap((s) => s.entries).find((e) => e.state === "active")?.href ?? `${APP}/account`;
   // The lists of bids have a New bid button of their own.
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
-    <div className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }}>
-      <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} />
+    <div className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
+      <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       <LogoIntro dark={look.mode === "dark"} />
-      <div className="blob start-[-120px] top-[120px] size-[380px] bg-(--accent-2)/30" />
-      <div className="blob end-[-160px] top-[-80px] size-[480px] bg-(--accent)/25" style={{ animationDelay: "-6s" }} />
+      {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
+      {dress.event && <div className="look-back" aria-hidden><div className="pt fest-wash" /></div>}
+      <EffectsLayer effects={dress.effects} />
+      <PreviewBar />
+      {!dress.themed && <><div className="blob start-[-120px] top-[120px] size-[380px] bg-(--accent-2)/30" />
+      <div className="blob end-[-160px] top-[-80px] size-[480px] bg-(--accent)/25" style={{ animationDelay: "-6s" }} /></>}
       <div className="relative flex min-h-screen">
         <AppSidebar sections={sections} place={place} mobileOpen={open} setMobileOpen={setOpen}
           brand={(c) => c ? <Mark size={36} className="mx-auto" /> : <Link href={home} className="block">{logo}{me && <span className="mt-2 block truncate text-xs font-semibold text-(--side-muted)" data-no-translate>{brand?.displayName || me.tenant?.name}</span>}</Link>}
-          footer={me && <ScopeLine me={me} />} />
+          narrow={(me?.look?.theme?.spec.collapsed ?? false) && dress.themed} footer={me && <><FestivalSide event={dress.event} /><ScopeLine me={me} /></>} />
         <div className="relative min-w-0 flex-1">
           <SectionRibbon c1={c1} c2={c2} name={place?.section.key ?? ""} />
           <header className="sticky top-0 z-30 border-b backdrop-blur-xl" style={{ background: "var(--header-bg, color-mix(in srgb, var(--surface-solid) 75%, transparent))" }}>
@@ -67,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className={cx(WIDTH, "relative py-6 md:py-8")}>
-            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home}><RelatedPages place={place} /><PageTransition>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
+            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home}><RelatedPages place={place} />{dress.event && dress.attrs["data-place"] !== "work" && <FestivalBanner key={`${dress.event.id}:${dress.event.day}`} event={dress.event} />}<PageTransition still={!!dress.attrs["data-fx-off"]?.includes("transitions")}>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
           </main>
         </div>
       </div>

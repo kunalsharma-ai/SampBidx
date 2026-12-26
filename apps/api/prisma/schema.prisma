@@ -984,8 +984,215 @@ model MailTemplate {
   updatedById String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// Design Studio: the blocks (EmailDoc) the html was made from. Null for templates written as text.
+  doc         Json?
+  design      String?
+  /// Business activity (EMAIL_ACTIVITIES)
+  activity    String?
+  /// Folder in the library: CLIENT, VENDOR, INTERNAL, SYSTEM, BUSINESS, BRANDING, CUSTOM
+  folder      String?
+  tags        String[] @default([])
+  favoriteBy  String[] @default([])
+  /// People below Super Admin who may change this organisation template
+  editorIds   String[] @default([])
+  /// DRAFT, PREVIEW, TESTING, SCHEDULED, PUBLISHED or ARCHIVED. Only published templates are active.
+  status      String   @default("PUBLISHED")
+  /// Changes that are not published yet: { name, subject, doc, html }
+  draft       Json?
+  version     Int      @default(1)
+  publishAt   DateTime?
+  publishedAt DateTime?
+  testedAt    DateTime?
+  archivedAt  DateTime?
 
   @@index([tenantId, key])
+  @@index([tenantId, activity])
+  @@index([status, publishAt])
+}
+
+/// Design Studio settings of an organisation (DesignSettings in apps/api/src/design/settings.ts).
+model DesignSettings {
+  tenantId    String   @id
+  data        Json     @default("{}")
+  version     Int      @default(1)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Themes made by the organisation or, with ownerId, by one person.
+model AppTheme {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String?
+  name        String
+  baseKey     String
+  spec        Json
+  /// DRAFT or PUBLISHED (people may choose it)
+  status      String    @default("DRAFT")
+  version     Int       @default(1)
+  usedAt      DateTime?
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, ownerId])
+}
+
+/// Festivals and occasions. A library event has a key and one row per organisation; own events have none.
+model DesignEvent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  key         String?
+  name        String
+  /// ORGANISATION, NATIONAL, REGIONAL or INTERNATIONAL
+  category    String
+  region      String   @default("WORLD")
+  enabled     Boolean  @default(false)
+  annual      Boolean  @default(true)
+  /// Dates entered by the organisation: { "2027": "2027-03-11" }
+  dates       Json     @default("{}")
+  before      Int      @default(0)
+  after       Int      @default(0)
+  startTime   String   @default("00:00")
+  endTime     String   @default("00:00")
+  priority    Int      @default(100)
+  effect      String   @default("")
+  animation   Boolean  @default(true)
+  look        Json
+  version     Int      @default(1)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, key])
+}
+
+/// Planned changes: a theme for a period, or the publication of a template.
+model DesignSchedule {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// THEME or EMAIL_DEFAULT (another default template for an activity)
+  kind        String
+  name        String
+  /// Theme key or template id
+  targetId    String
+  activity    String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  /// Comes back every year on the same days
+  yearly      Boolean   @default(false)
+  priority    Int       @default(100)
+  enabled     Boolean   @default(true)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Shared parts of e-mails and documents, and the standard signatures.
+model DesignComponent {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// HEADER, FOOTER, BUTTON, CTA, INFO_CARD, PRICING_TABLE, QUOTE_TABLE, SIGNATURE_BLOCK, BADGE, BANNER, DOC_HEADER or SIGNATURE
+  kind        String
+  name        String
+  data        Json
+  version     Int       @default(1)
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Letters, forms and other business documents (DocSpec).
+model DesignDocument {
+  id          String    @id @default(uuid())
+  tenantId    String
+  ownerId     String?
+  kind        String
+  name        String
+  spec        Json
+  /// DRAFT, PUBLISHED or ARCHIVED
+  status      String    @default("DRAFT")
+  version     Int       @default(1)
+  favoriteBy  String[]  @default([])
+  uses        Int       @default(0)
+  usedAt      DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+/// Sends a template by itself when something happens. Nothing is sent unless a Super Admin switched the rule on.
+model MailAutomation {
+  id           String    @id @default(uuid())
+  tenantId     String
+  name         String
+  trigger      String
+  activity     String?
+  templateId   String
+  /// CLIENT, VENDORS, OWNER, MANAGERS, SUPER_ADMINS or ADDRESS
+  recipient    String
+  address      String?
+  /// [{ field, op, value }]
+  conditions   Json      @default("[]")
+  delayMinutes Int       @default(0)
+  /// One message per bid or vendor request
+  once         Boolean   @default(true)
+  active       Boolean   @default(false)
+  lastRunAt    DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId, trigger, active])
+}
+
+/// What an automatic e-mail rule did, with the reason when nothing was sent.
+model MailAutomationRun {
+  id           String    @id @default(uuid())
+  tenantId     String
+  automationId String
+  /// The record and recipient, so that a rule never writes twice about the same thing
+  subject      String
+  context      Json
+  /// WAITING, SENT, QUEUED, SKIPPED or FAILED
+  status       String
+  detail       String?
+  recipient    String?
+  emailLogId   String?
+  runAt        DateTime
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([status, runAt])
+  @@index([automationId, subject])
+}
+
+/// Every saved state of templates, themes, events, components, documents, settings and branding.
+model DesignVersion {
+  id       String   @id @default(uuid())
+  tenantId String
+  /// EMAIL, THEME, EVENT, COMPONENT, DOCUMENT, SETTINGS or BRANDING
+  entity   String
+  entityId String
+  version  Int
+  name     String
+  /// CREATED, SAVED, PUBLISHED, RESTORED, ARCHIVED...
+  action   String
+  note     String?
+  data     Json
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([tenantId, entity, entityId, version])
+  @@index([tenantId, at])
 }
 
 /// A person's own e-mail preferences.
