@@ -95,7 +95,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, include: { workspace: { select: { name: true, archivedAt: true } } }, orderBy: { name: "asc" } });
     const out = [];
     for (const x of users) {
-      if (x.role !== "SUPER_ADMIN" && !atLeast((await this.catalog.accessOf(tenant, x))[feature]?.level ?? "none", level)) continue;
+      if (!atLeast((await this.catalog.accessOf(tenant, x))[feature]?.level ?? "none", level)) continue;
       const team = x.workspace && !x.workspace.archivedAt ? x.workspace.name : null;
       out.push({ id: x.id, name: x.name, workspaceId: team ? x.workspaceId : null, team, level: levelOfRole(x.role ?? "MEMBER") });
     }

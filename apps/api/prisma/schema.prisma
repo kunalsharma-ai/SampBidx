@@ -89,6 +89,8 @@ model Tenant {
   settings            Json          @default("{}")
   /// The Super Admins' changes to what a role starts with: { admin: { feature: { level, visibility } }, member: {...} }
   roleAccess          Json          @default("{}")
+  /// How far the Console lets single features go for this organisation: { feature: { level, actions } }
+  featureLimits       Json          @default("{}")
   /// Owner of the organisation. Always an active Super Admin; the database refuses to demote, deactivate or remove this account.
   primaryAdminId      String?       @unique
   /// Last user number given out (see User.userNo)
@@ -217,6 +219,15 @@ model User {
   role                  OrgRole?
   /// This person's own changes on top of their role's access: { feature: { level, visibility } }
   access                Json       @default("{}")
+  /// The administrator this person's access comes from: they never have more than that person. Null: the organisation itself.
+  managedById           String?
+  /// The role template last applied: "builtin:<key>" or the id of an AccessTemplate
+  accessTemplate        String?
+  /// Set while an INACTIVE account is suspended, so it can be told from a deactivated one
+  suspendedAt           DateTime?
+  statusReason          String?
+  statusChangedAt       DateTime?
+  statusChangedById     String?
   /// Admins only. TEAMS: their own team, managedTeamIds and every team below. ORG: the whole organisation.
   manageScope           String     @default("TEAMS")
   managedTeamIds        String[]   @default([])
@@ -257,6 +268,7 @@ model User {
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
   @@index([tenantId, role])
+  @@index([managedById])
 }
 
 model Session {
@@ -278,6 +290,74 @@ model Session {
   revokedAt  DateTime?
 
   @@index([userId])
+}
+
+/// A reusable set of permissions an administrator saved (a custom role). The ready-made ones live in packages/core.
+model AccessTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String   @default("")
+  icon        String   @default("shield")
+  tone        String   @default("#6366f1")
+  /// The role it is made for
+  role        OrgRole
+  access      Json
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, name])
+}
+
+/// Somebody asks an administrator for more access.
+model AccessRequest {
+  id           String    @id @default(uuid())
+  tenantId     String
+  userId       String
+  feature      String
+  level        String
+  actions      String[]
+  reason       String    @default("")
+  /// Asked for until this day only
+  until        DateTime?
+  /// PENDING, APPROVED, DECLINED or CANCELLED
+  status       String    @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, status, createdAt])
+  @@index([userId, status])
+}
+
+/// Append-only history of who changed whose role, access or account. Kept when activity logs are archived.
+model AccessChange {
+  id         BigInt   @id @default(autoincrement())
+  tenantId   String
+  /// Null when the change is about a role, a template or the whole organisation
+  userId     String?
+  subject    String
+  /// ACCESS, CASCADE, ROLE, REACH, MANAGER, STATUS, SESSIONS, PASSWORD, TEMPLATE, ROLE_ACCESS, LIMITS, REQUEST, EXPIRED, OWNER, CREATED
+  kind       String
+  /// ACCESS: { feature: { own, level, actions } }; otherwise the fields that changed
+  before     Json
+  after      Json
+  features   String[]
+  reason     String?
+  /// APPLIED or REFUSED
+  result     String   @default("APPLIED")
+  byId       String?
+  byName     String
+  byRole     String
+  /// Changes made in one step
+  batchId    String?
+  at         DateTime @default(now())
+
+  @@index([tenantId, at])
+  @@index([userId, at])
 }
 
 model LoginEvent {

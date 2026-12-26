@@ -107,9 +107,13 @@ import { DesignDocumentsController } from "./design/documents.controller";
 import { AutomationsController, MailAutomationService } from "./design/automations";
 import { DesignJob } from "./design/design.job";
 import { MailDataService } from "./design/mail-data";
+import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
+import { AccessService } from "./access/access.service";
+import { AccessViews } from "./access/access.views";
 
 @Module({
   controllers: [
+    AccessController, MyAccessController, ConsoleAccessController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
@@ -124,7 +128,7 @@ import { MailDataService } from "./design/mail-data";
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientImportService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
-    PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
+    AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
     DesignService, MailDataService, MailAutomationService, DesignJob,

@@ -64,7 +64,7 @@ export class FilesController {
       return can(u, s.kind === "VENDOR" ? "vendor_onboarding" : "client_onboarding", "view");
     }
     if (f.scope === "email") {
-      if (u.level === "super") return true;
+      if (u.level === "super") return can(u, "smtp", "view");
       // Anyone who can see an e-mail that carries this file (an Admin sees their teams' e-mails).
       const m = await this.prisma.emailLog.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: { has: f.id } }, select: { sentById: true, workspaceId: true } });
       if (!m) return false;
