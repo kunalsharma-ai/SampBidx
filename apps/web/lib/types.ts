@@ -2,7 +2,8 @@ import type { RegionalFormat } from "@sampbidx/core";
 export type Level = "console" | "super" | "admin" | "member";
 export interface Access { key: string; level: "none" | "view" | "edit" | "full"; state: "active" | "locked" | "hidden" | "not_live"; reason?: string; actions?: import("@sampbidx/core").AccessAction[]; until?: string }
 export interface Me {
-  greeting?: { enabled: boolean; durationSeconds: number; message: string };
+  /** The welcome after signing in, already cut to what this person may see */
+  welcome?: import("@sampbidx/core").WelcomePlan;
   username?: string | null; phone?: string | null; photo?: string | null; profileCompletion?: number;
   id: string; email: string; name: string; title?: string | null; isPlatform: boolean; level: Level; stage: string;
   mustChangePassword: boolean; mfaEnabled: boolean;

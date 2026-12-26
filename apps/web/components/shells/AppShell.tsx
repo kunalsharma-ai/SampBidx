@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import { Menu, Plus } from "lucide-react";
 import { EffectsLayer } from "@/components/studio/Effects";
 import { FestivalBanner, FestivalSide, PreviewBar, placeOf } from "@/components/studio/Festive";
-import { WelcomeGreeting } from "@/components/features/Welcome";
+import { WelcomeExperience } from "@/components/features/welcome/WelcomeExperience";
 import { FeedbackPanel, FeedbackTab } from "@/components/features/feedback/Panel";
 import { ConnectDock } from "@/components/features/sampconnect/ConnectDock";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
-import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
+import { Logo, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { inkFor } from "@sampbidx/core";
 import { canDo, useMe } from "@/lib/hooks";
@@ -56,8 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
     <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
-      <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
-      <LogoIntro dark={look.mode === "dark"} />
+      <WelcomeExperience portal="app" me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
       {dress.event && <div className="look-back" aria-hidden><div className="pt fest-wash" /></div>}
       <EffectsLayer effects={dress.effects} />

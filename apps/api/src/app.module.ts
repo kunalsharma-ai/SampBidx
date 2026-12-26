@@ -161,6 +161,8 @@ import { AutomationsController, MailAutomationService } from "./design/automatio
 import { DesignJob } from "./design/design.job";
 import { MailDataService } from "./design/mail-data";
 import { PresenceService } from "./people/presence.service";
+import { ConsoleWelcomeController } from "./welcome/welcome.controller";
+import { WelcomeService } from "./welcome/welcome.service";
 import { ConsoleTeamStatusController, PresenceController, TeamStatusController } from "./people/team.controller";
 import { ProfileController } from "./people/profile.controller";
 import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
@@ -219,7 +221,7 @@ import { TermsLibraryService } from "./terms/library.service";
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     FeedbackController, FeedbackDeskController, ConsoleFeedbackController,
-    PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
+    ConsoleWelcomeController, PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
     SiteService, EnquiryService,
@@ -232,7 +234,7 @@ import { TermsLibraryService } from "./terms/library.service";
     RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, LogosService,
-    DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
+    DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_INTERCEPTOR, useClass: ControlInterceptor },

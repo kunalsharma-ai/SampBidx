@@ -119,6 +119,7 @@ const TABLE: Record<string, Need> = {
   emp_confidential: need({ create: "view" }),
   team_profiles: need({}),
   notifications: need({ configure: "full" }),
+  welcome_experience: need({ configure: "edit" }),
   pm_dashboard: need({ export: "view", manage: "full" }),
   rp_owners: need({ create: "edit", edit: "edit", manage: "full" }),
   rp_ownership: need({ manage: "edit" }),

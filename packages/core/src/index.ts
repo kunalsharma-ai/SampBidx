@@ -45,6 +45,7 @@ export * from "./escalation";
 export * from "./pageHelp";
 export * from "./registration";
 export * from "./greeting";
+export * from "./welcome";
 export * from "./mail";
 export * from "./mailDesign";
 export * from "./mailTexts";
