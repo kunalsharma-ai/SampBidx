@@ -108,7 +108,7 @@ model Tenant {
   rfqs           Rfq[]
   bids           Bid[]
   bidDrafts      BidDraft[]
-  clientImports  ClientImport[]
+  importRuns     ImportRun[]
   /// When the Master Data lists were first filled
   masterSeededAt DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
@@ -408,23 +408,37 @@ model Company {
   @@index([tenantId, type, vendorStatus, vendorPriority])
 }
 
-/// One file with clients that was read in. `report` lists the rows that were not simply added.
-model ClientImport {
-  id          String   @id @default(uuid())
+/// One file that was read in, of any kind. `report` lists the rows that were not simply added.
+model ImportRun {
+  id          String    @id @default(uuid())
   tenantId    String
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// clients, vendors, bids or master-data (packages/core IMPORT_KINDS)
+  kind        String
+  /// The list, for Master Data
+  list        String?
   fileName    String
+  /// SHA-256 of the file: the same file is not imported twice by accident
+  fileHash    String    @default("")
+  /// RUNNING, DONE or FAILED. A run is saved completely or not at all.
+  status      String    @default("DONE")
+  /// Rows written so far while it runs
+  progress    Int       @default(0)
   rows        Int
-  added       Int
-  filled      Int
-  contacts    Int
-  skipped     Int
-  problems    Int
-  report      Json     @default("{}")
+  added       Int       @default(0)
+  updated     Int       @default(0)
+  contacts    Int       @default(0)
+  skipped     Int       @default(0)
+  failed      Int       @default(0)
+  error       String?
+  report      Json      @default("{}")
   createdById String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  finishedAt  DateTime?
 
   @@index([tenantId, createdAt])
+  @@index([tenantId, kind, fileHash])
 }
 
 model Contact {

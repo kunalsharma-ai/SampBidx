@@ -24,7 +24,7 @@ export const MASTER_LISTS: MasterListDef[] = [
   l("emailPatterns", "Email patterns", "email pattern", "How a company builds the e-mail addresses of its people", []),
   l("paymentTerms", "Payment terms", "payment term", "When invoices are paid", ["Advance", "Net 15", "Net 30", "Net 45", "Net 60", "Net 90", "Milestone based", "50% advance, 50% on delivery"]),
   l("engagementTypes", "Engagement types", "engagement type", "How a client wants to work with you", ["One-time project", "Recurring projects", "Annual contract", "Framework agreement", "Not sure yet"]),
-  l("vendorTypes", "Vendor types", "vendor type", "What a vendor does", ["Panel provider", "Fieldwork agency", "Recruitment", "Translation", "Data processing", "Technology", "Consultant", "Other"]),
+  l("vendorTypes", "Vendor categories", "vendor category", "What a vendor does", ["Panel provider", "Fieldwork agency", "Recruitment", "Translation", "Data processing", "Technology", "Consultant", "Other"]),
   l("languages", "Languages", "language", "Survey and interview languages", [
     "Arabic", "Bengali", "Bulgarian", "Chinese (Simplified)", "Chinese (Traditional)", "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian", "Finnish", "French", "French (Canada)", "German", "Greek", "Gujarati", "Hebrew", "Hindi", "Hungarian",
     "Indonesian", "Italian", "Japanese", "Kannada", "Korean", "Latvian", "Lithuanian", "Malay", "Malayalam", "Marathi", "Norwegian", "Polish", "Portuguese", "Portuguese (Brazil)", "Punjabi", "Romanian", "Russian", "Serbian", "Sinhala", "Slovak",

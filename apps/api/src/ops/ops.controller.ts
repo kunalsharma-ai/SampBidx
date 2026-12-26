@@ -1,9 +1,9 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
-import { readTable, sendTable } from "../common/table";
+import { sendTable } from "../common/table";
 import {
-  canMoveStage, countryByCode, DUPLICATE_AT, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, duplicateScore, type RfqStage,
+  canMoveStage, countryByCode, manualStages, NOTE_KINDS, PRIORITY_LABELS, PRE_SUBMISSION_STAGES, RFQ_STAGES, stageEnabled, stageLabel, OPTIONAL_STAGES, type RfqStage,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -28,13 +28,6 @@ const SORTS: Record<string, (d: "asc" | "desc") => Prisma.RfqOrderByWithRelation
   ref: (d) => ({ ref: d }), title: (d) => ({ title: d }), client: (d) => ({ client: { name: d } }), receivedAt: (d) => ({ receivedAt: d }), dueAt: (d) => ({ dueAt: { sort: d, nulls: "last" } }),
   internalDeadline: (d) => ({ internalDeadline: { sort: d, nulls: "last" } }), stage: (d) => ({ stage: d }), projectCategory: (d) => ({ projectCategory: { sort: d, nulls: "last" } }), budget: (d) => ({ budget: { sort: d, nulls: "last" } }), updatedAt: (d) => ({ updatedAt: d }),
 };
-const IMPORT_COLUMNS: Record<string, string[]> = {
-  title: ["title", "rfq title", "project title", "project"], client: ["client", "client name", "client company", "company"], contactName: ["contact", "contact name", "contact person"], contactEmail: ["email", "client email", "contact email", "e-mail"],
-  contactPhone: ["phone", "contact number", "phone number"], countries: ["country", "countries"], industry: ["industry"], projectCategory: ["category", "project category", "type"], priority: ["priority"], receivedAt: ["received", "received date"], dueAt: ["deadline", "submission deadline", "due", "due date"],
-  description: ["description", "details", "project description"], budget: ["budget", "estimated budget"], currency: ["currency"], sampleSize: ["sample", "sample size"],
-};
-const PRIORITY_IN: Record<string, "LOW" | "NORMAL" | "HIGH" | "URGENT"> = { critical: "URGENT", urgent: "URGENT", high: "HIGH", medium: "NORMAL", normal: "NORMAL", low: "LOW" };
-
 @Controller("ops")
 export class OpsController {
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private q: OpsQuery, private rfqs: RfqService, private own: OwnershipService, private files: FilesService, private master: MasterService) {}
@@ -194,65 +187,6 @@ export class OpsController {
   }
 
   // ---------------------------------------------------------------- Bulk
-  /** Checks every row first (dryRun). Rows with errors are never saved and duplicates only when the person ticks them. */
-  @RequireFeature("bulk_operations", "edit")
-  @Post("rfqs/import")
-  async import(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    rateLimit(`ops-import:${u.id}`, 20, 10 * 60_000, "Too many imports. Please wait a few minutes.");
-    if (!can(u, "rfqs", "edit")) throw new ForbiddenException("Your workspace cannot add bids");
-    const b = parse(z.object({ name: z.string().max(200), dataBase64: z.string().min(1).max(11_500_000), dryRun: z.boolean().default(true), includeDuplicates: z.array(z.number().int()).max(1000).default([]) }), body);
-    const all = (await readTable(b.name, b.dataBase64)).filter((r) => r.some((c) => c.trim()));
-    if (all.length < 2) throw new BadRequestException("The file needs a header row and at least one bid");
-    if (all.length > 1001) throw new BadRequestException("Import at most 1,000 bids at a time");
-    const head = all[0].map((h) => h.trim().toLowerCase().replace(/[_*]+/g, " ").trim());
-    const col = Object.fromEntries(Object.entries(IMPORT_COLUMNS).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
-    if (col.title < 0) throw new BadRequestException(`No "Title" column found. Columns in the file: ${all[0].join(", ").slice(0, 300)}`);
-    const tenantId = u.tenantId as string;
-    const clients = new Map((await this.prisma.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true } })).map((c) => [c.name.trim().toLowerCase(), c.id]));
-    const s = await opsSettings(this.prisma, tenantId);
-    const cats = new Map(s.projectCategories.map((c) => [c.toLowerCase(), c]));
-    const regions = new Intl.DisplayNames(["en"], { type: "region" });
-    const byName = new Map<string, string>();
-    for (let a = 65; a < 91; a++) for (let c = 65; c < 91; c++) { const code = String.fromCharCode(a, c); if (countryByCode(code)) { byName.set(code.toLowerCase(), code); byName.set((countryByCode(code)!.name).toLowerCase(), code); const n = regions.of(code); if (n) byName.set(n.toLowerCase(), code); } }
-    const seen: { row: number; input: ReturnType<RfqService["dupInput"]> }[] = [];
-    const results: { row: number; title: string; client: string; status: "ready" | "error" | "duplicate" | "created" | "skipped"; errors: string[]; duplicate?: string; ref?: string; id?: string }[] = [];
-    for (let i = 1; i < all.length; i++) {
-      const cell = (k: string) => (col[k] >= 0 ? (all[i][col[k]] ?? "").trim() : "");
-      const errors: string[] = [];
-      const date = (k: string, label: string) => { const v = cell(k); if (!v) return undefined; const m = v.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})/); if (m) { errors.push(`${label}: write the date as YYYY-MM-DD ("${v}" can be read two ways)`); return undefined; } const d = new Date(v); if (isNaN(+d)) { errors.push(`${label}: "${v}" is not a date`); return undefined; } return d; };
-      const names = cell("countries").split(/[,;/|]/).map((x) => x.trim()).filter(Boolean);
-      const countries = names.map((n) => byName.get(n.toLowerCase())).filter((x): x is string => !!x);
-      names.filter((n) => !byName.has(n.toLowerCase())).forEach((n) => errors.push(`Unknown country "${n}"`));
-      const pr = cell("priority").toLowerCase(); if (pr && !PRIORITY_IN[pr]) errors.push(`Unknown priority "${cell("priority")}"`);
-      const cat = cell("projectCategory"); if (cat && !cats.has(cat.toLowerCase())) errors.push(`Unknown project category "${cat}"`);
-      const budget = cell("budget").replace(/[, ]/g, ""); const sample = cell("sampleSize").replace(/[, ]/g, "");
-      if (budget && !/^\d+(\.\d{1,2})?$/.test(budget)) errors.push(`Budget "${cell("budget")}" is not a number`);
-      if (sample && !/^\d+$/.test(sample)) errors.push(`Sample size "${cell("sampleSize")}" is not a whole number`);
-      const client = cell("client");
-      const raw = { title: cell("title"), clientId: clients.get(client.toLowerCase()) ?? null, clientCompany: client || null, contactName: cell("contactName"), contactEmail: cell("contactEmail"), contactPhone: cell("contactPhone"), countries, industry: cell("industry"), projectCategory: cats.get(cat.toLowerCase()) ?? null, priority: PRIORITY_IN[pr] ?? "NORMAL", receivedAt: date("receivedAt", "Received date"), dueAt: date("dueAt", "Submission deadline"), description: cell("description"), budget: /^\d+(\.\d{1,2})?$/.test(budget) ? budget : null, currency: cell("currency") || null, source: "UPLOAD", spec: /^\d+$/.test(sample) ? { sampleSize: Number(sample) } : undefined };
-      const p = RFQ_FIELDS.safeParse(raw);
-      if (!p.success) errors.push(...p.error.issues.map((x) => x.message));
-      const base = { row: i + 1, title: raw.title, client };
-      if (errors.length || !p.success) { results.push({ ...base, status: "error", errors: [...new Set(errors)] }); continue; }
-      const input = this.rfqs.dupInput(p.data);
-      const inFile = seen.find((x) => duplicateScore(input, x.input).score >= DUPLICATE_AT);
-      const dup = inFile ? `row ${inFile.row} of this file` : (await this.rfqs.duplicates(u, input))[0]?.ref;
-      seen.push({ row: i + 1, input });
-      const accept = b.includeDuplicates.includes(i + 1);
-      if (b.dryRun) { results.push({ ...base, status: dup ? "duplicate" : "ready", errors: [], duplicate: dup }); continue; }
-      if (dup && !accept) { results.push({ ...base, status: "skipped", errors: [], duplicate: dup }); continue; }
-      try { const r = await this.rfqs.create(u, p.data, { confirmDuplicate: accept, quiet: true }); results.push({ ...base, status: "created", errors: [], ref: r.ref, id: r.id }); }
-      catch (e) { results.push({ ...base, status: "error", errors: [(e as Error).message] }); }
-    }
-    const count = (k: string) => results.filter((r) => r.status === k).length;
-    const summary = { rows: results.length, ready: count("ready"), errors: count("error"), duplicates: count("duplicate"), created: count("created"), skipped: count("skipped") };
-    if (!b.dryRun) {
-      await this.audit.log(u, "rfq.bulk_imported", { entityType: "rfq", details: { file: b.name, ...summary } });
-      if (summary.created) await this.notify.send((await this.rfqs.managers(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.imported", params: { count: summary.created }, link: "/rfqs", tenantId });
-    }
-    return { summary, results };
-  }
-
   @RequireFeature("bulk_operations", "edit")
   @Post("rfqs/bulk")
   async bulk(@CurrentUser() u: AuthUser, @Body() body: unknown) {
