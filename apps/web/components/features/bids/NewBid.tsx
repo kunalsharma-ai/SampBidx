@@ -83,6 +83,10 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [rq]);
 
+  // "New bid" on the page of a client: that client is chosen already
+  const pre = useSearchParams().get("client"); const taken = useRef(false);
+  useEffect(() => { if (!pre || from || opened || taken.current) return; taken.current = true; void api<Client>(`/bid-form/clients/${encodeURIComponent(pre)}`).then((c) => { const now = c.contacts.filter((x) => x.status !== "INACTIVE"); setClient({ clientId: c.id, ...fromContact(now.find((x) => x.isPrimary) ?? now[0]) }); setF((o) => ({ ...o, currency: c.currency || o.currency, industry: o.industry || (c.industry ?? ""), relationshipOwnerId: c.relationshipOwnerId ?? o.relationshipOwnerId })); }).catch((e) => toast({ tone: "bad", text: errorText(e) })); }, [pre, from, opened, toast]);
+
   const take = async (body: object, text: string) => {
     setBusy("read");
     try {

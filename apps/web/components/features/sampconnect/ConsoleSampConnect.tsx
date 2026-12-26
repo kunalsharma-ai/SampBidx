@@ -1,4 +1,5 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, MessagesSquare, PlugZap, RotateCcw, Search } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
@@ -48,7 +49,7 @@ export function ConsoleSampConnect() {
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <section className="card space-y-4 p-5" aria-label="Connection">
           <div className="flex flex-wrap items-center gap-3">
-            <h3 className="flex flex-1 items-center gap-2 font-semibold"><MessagesSquare className="size-5" /><span data-no-translate>SampConnect</span></h3>
+            <h3 className="flex flex-1 items-center gap-3 font-semibold"><AppMark app="sampconnect" size={44} tile /><span className="text-lg font-extrabold" data-no-translate>SampConnect</span></h3>
             {o.status === "CONNECTED" ? <Badge tone="ok">Connected</Badge> : o.status === "ERROR" ? <Badge tone="bad">Connection error</Badge> : <Badge>Not connected</Badge>}
           </div>
           <p className="text-sm text-[var(--muted)]">Connected once for all clients. Organisations and accounts are then made automatically, usually within a minute.</p>

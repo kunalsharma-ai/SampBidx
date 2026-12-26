@@ -1,3 +1,4 @@
+import { BID360_FEATURES } from "./bid360";
 /**
  * Free accounts that open by themselves: the platform's rules and the small helpers around names and addresses.
  * Pure functions only. Dates are worked out on the server; nothing here is taken from the visitor's browser.
@@ -34,7 +35,7 @@ export function freeSignupRules(raw: unknown): FreeSignupRules {
 /** What the built-in Free plan starts with. The Console Admin can change the plan like any other. */
 export const FREE_PLAN_FEATURES = [
   "dashboard", "bid_dashboard", "tat", "rfqs", "rfq_assignment", "bids", "approvals", "clients", "vendors", "view_selling", "view_costs", "view_margins", "users", "reports", "rate_cards",
-  "mailer", "templates", "terms", "pdf_documents", "scheduling", "follow_ups", "appearance", "languages", "notifications", "support_chat", "smtp", "submissions", "follow_up_tasks", "follow_up_policy", "follow_up_templates", "follow_up_control", "costing", "storage", "branding",
+  "mailer", "templates", "terms", "pdf_documents", "scheduling", "follow_ups", "appearance", "languages", "notifications", "support_chat", "smtp", "submissions", "follow_up_tasks", "follow_up_policy", "follow_up_templates", "follow_up_control", "costing", "storage", "branding", ...BID360_FEATURES,
 ];
 export const FREE_PLAN_LIMITS = { users: 5, storageGb: 2 };
 

@@ -3,6 +3,12 @@ import { applyRule, type MapRules, type ValueKind } from "./fieldRules";
 import { flattenAnswers, readPath, type Answer, type FieldMap } from "./onboardingHub";
 
 /** Exactly as Kunal writes them. */
+/** The application a notification speaks for, by name: SampTrek reports projects and payments, a failed connection names its own. */
+export function noteAppName(type: string, params: Record<string, unknown> = {}): string | null {
+  if (type === "project.update" || type === "payment.update") return "SampTrek";
+  return type === "integration.failure" && typeof params.provider === "string" ? params.provider : null;
+}
+
 export const APP_NAMES = { sampforce: "SampForce", samptrek: "SampTrek", sampconnect: "SampConnect", sampbidx: "SampBidx" } as const;
 
 /** What a card of the hub says about one application or source. "Connecting" exists only on the screen, while a test runs. */

@@ -78,7 +78,15 @@ export const MENU: SectionDef[] = [
   ] },
   { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
     one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),
-    one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true }),
+    { key: "menu.clientDashboard", icon: Building2, badge: "clients", quick: true, pages: [
+      { path: "/dashboards/clients", label: "menu.clientDashboard", feature: "clients", also: ["/clients"] },
+      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
+      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
+      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
+      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
+      { path: "/contracts", label: "menu.contracts", feature: "contracts" },
+    ] },
+    one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true, also: ["/dashboards/vendors/*"] }),
     { key: "menu.pmDashboard", icon: BriefcaseBusiness, pages: [
       { path: "/dashboards/projects", label: "menu.projectStatus", feature: "pm_dashboard" },
       { path: "/projects", label: "menu.wonBids", feature: "samptrek" },
@@ -105,21 +113,10 @@ export const MENU: SectionDef[] = [
       { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
       { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
     ] },
-    { key: "menu.clients", icon: Building2, badge: "clients", pages: [
-      { path: "/clients", label: "menu.clients", feature: "clients" },
-      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
-      { path: "/clients/sources", label: "menu.clientSources", feature: "clients" },
-      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
-      { path: "/contracts", label: "menu.contracts", feature: "contracts" },
-    ] },
-    { key: "menu.clientIntel", icon: Gem, pages: [
-      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
-      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
-    ] },
   ] },
   { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
     { key: "menu.vendorDirectory", icon: BookUser, pages: [
-      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors", also: ["/dashboards/vendors/*"] },
+      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors" },
       { path: "/vendors/import", label: "menu.vendorImport", feature: "vendor_import", edit: true, needs: ["vendors"], deep: true },
     ] },
     { key: "menu.vendorIntel", icon: Award, pages: [
@@ -266,8 +263,9 @@ export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href:
 export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; home?: MenuEntry; entries: MenuEntry[] }
 export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage; /** On the page itself or on a part of it, not on a single record */ top: boolean }
 
+const CLOSED = { locked: "Locked by the platform", off: "Switched off by the platform" };
 /** What a person may do with one page. The server checks every request again. */
-function access(me: Me | undefined, p: PageDef): { state: State; reason?: string } {
+function access(me: Me | undefined, p: PageDef): { state: State; reason?: string; platform?: boolean } {
   if (!me) return { state: "hidden" };
   if ((p.superOnly && me.level !== "super") || (p.team && me.level === "member")) return { state: "hidden" };
   if (p.needs?.some((k) => me.access[k]?.state !== "active")) return { state: "hidden" };
@@ -275,10 +273,11 @@ function access(me: Me | undefined, p: PageDef): { state: State; reason?: string
   const keys = Array.isArray(p.feature) ? p.feature : [p.feature];
   if (keys.some((k) => me.access[k]?.state === "active" && (!p.edit || canUse(me, k, "edit")) && (!p.does || canDo(me, k, p.does)))) return { state: "active" };
   const locked = keys.map((k) => me.access[k]).find((a) => a?.state === "locked");
-  return locked ? { state: "locked", reason: locked.reason } : { state: "hidden" };
+  // Closed by the Console Admin: nobody in the organisation can give it
+  const off = keys.some((k) => me.access[k]?.reason === CLOSED.off);
+  return locked ? { state: "locked", reason: locked.reason, platform: locked.reason === CLOSED.locked } : off ? { state: "hidden", reason: CLOSED.off, platform: true } : { state: "hidden" };
 }
 
-const CLOSED = { locked: "Locked by the platform", off: "Switched off by the platform" };
 /** The Console Admin's rule for a page and its place in the menu goes before what the person may do. */
 function governed(me: Me | undefined, p: PageDef, at: string[]): { state: State; reason?: string; platform?: boolean; readOnly?: boolean } {
   const own = access(me, p), v = me?.controls; if (!v) return own;

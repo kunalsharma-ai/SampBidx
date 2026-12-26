@@ -63,8 +63,8 @@ describe("the registry", () => {
   });
 
   it("marks what a new version brings as new, and keeps what is gone", async () => {
-    await prisma.controlNode.delete({ where: { key: "page:/clients" } }); await prisma.controlNode.create({ data: { key: "page:/old-page", kind: "page", name: "Old page" } });
-    expect(await control.sync()).toMatchObject({ added: 1, retired: 1 }); expect((await owner.get("/console/control/nodes?fresh=1")).body.items.map((x: { key: string }) => x.key)).toEqual(["page:/clients"]);
+    await prisma.controlNode.delete({ where: { key: "page:/rate-cards" } }); await prisma.controlNode.create({ data: { key: "page:/old-page", kind: "page", name: "Old page" } });
+    expect(await control.sync()).toMatchObject({ added: 1, retired: 1 }); expect((await owner.get("/console/control/nodes?fresh=1")).body.items.map((x: { key: string }) => x.key)).toEqual(["page:/rate-cards"]);
     expect((await owner.post("/console/control/reviewed").send({})).body.reviewed).toBe(1); expect((await prisma.controlChange.findMany({ where: { kind: "REGISTRY" } })).length).toBe(1);
   });
 });

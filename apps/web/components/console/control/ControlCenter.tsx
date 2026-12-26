@@ -35,7 +35,7 @@ function Center() {
   useEffect(() => { const t = setTimeout(() => setAll(q.trim()), 250); return () => clearTimeout(t); }, [q]);
   const to = (p: { tab?: Tab; part?: string | null }) => { const x = new URLSearchParams(params); if (p.tab) { x.set("tab", p.tab); x.delete("part"); setQ(""); setAll(""); } if (p.part !== undefined) { if (p.part) x.set("part", p.part); else x.delete("part"); } router.replace(`/console/control?${x}`, { scroll: false }); };
   const open = (key: string) => to({ part: key }), cur = TABS.find((t) => t.key === tab)!; const scoped = !["own", "rules", "history"].includes(tab) || !!all;
-  const cards = useMemo(() => (s ? [{ l: "Parts under control", n: s.total, t: "features" as Tab }, { l: "Off for everyone", n: s.off, t: "rules" as Tab }, { l: "Limited for some", n: s.limited, t: "rules" as Tab }, { l: "Renamed or with own rules", n: s.changed, t: "rules" as Tab }, { l: "For a time", n: s.timed, t: "rules" as Tab }, { l: "New parts", n: s.fresh, t: "new" as Tab }] : null), [s]);
+  const cards = useMemo(() => (s ? [{ l: "Parts under control", n: s.total, t: "features" as Tab }, { l: "Off for everyone", n: s.off, t: "rules" as Tab }, { l: "Limited for some", n: s.limited, t: "rules" as Tab }, { l: "Adjusted", n: s.changed, t: "rules" as Tab }, { l: "For a time", n: s.timed, t: "rules" as Tab }, { l: "New parts", n: s.fresh, t: "new" as Tab }] : null), [s]);
   const first = (n: NodeItem) => n.path[0]?.name ?? "General";
   return (
     <div className={cx(node && "ctl-with-panel")}>

@@ -7,6 +7,7 @@ import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 import { Pager, useAction, type Paged } from "@/components/features/hub/shared";
+import { AppName } from "@/components/brand/AppBrand";
 import { Head } from "./kit";
 import { Pairs } from "./Mapping";
 
@@ -36,7 +37,7 @@ export function IncomingRequests() {
       {error ? <Empty title="The requests could not be loaded" text={errorText(error)} /> : !data ? <Skeleton className="m-5 h-40" /> : !data.items.length ? <Empty icon={<Inbox className="size-6" />} title="No requests" text="Requests appear here as soon as an application sends them." /> : <ul className="divide-y border-t">{data.items.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-request={r.externalId}>
           {can(r) ? <input type="checkbox" className="size-4 accent-(--accent)" aria-label={r.title} checked={pick.includes(r.id)} onChange={(e) => setPick(e.target.checked ? [...pick, r.id] : pick.filter((x) => x !== r.id))} /> : <span className="w-4" />}
-          <button className="min-w-0 flex-1 basis-56 text-start" onClick={() => setOpen(r.id)}><b className="block truncate hover:underline" data-no-translate>{r.title}</b><span className="block truncate text-xs muted"><span data-no-translate>{[r.externalRef, r.clientName].filter(Boolean).join(" · ")}</span> · <span>{r.source}</span> · {timeAgo(r.receivedAt)}</span>{r.error && <span className="block text-xs text-(--bad)">{r.error}</span>}</button>
+          <button className="min-w-0 flex-1 basis-56 text-start" onClick={() => setOpen(r.id)}><b className="block truncate hover:underline" data-no-translate>{r.title}</b><span className="block truncate text-xs muted"><span data-no-translate>{[r.externalRef, r.clientName].filter(Boolean).join(" · ")}</span> · <AppName name={r.source} size={16} still /> · {timeAgo(r.receivedAt)}</span>{r.error && <span className="block text-xs text-(--bad)">{r.error}</span>}</button>
           {r.dueAt && <span className="text-xs muted"><span>Due</span> {fmtDate(r.dueAt)}</span>}
           {r.files.total > 0 && <span className={cx("flex items-center gap-1 text-xs", r.files.failed ? "text-(--warn)" : "muted")} title="Files"><FileText className="size-3.5" />{r.files.saved}/{r.files.total}</span>}
           <Badge tone={STATE[r.state][1]}>{STATE[r.state][0]}</Badge>
@@ -58,7 +59,7 @@ export function RequestView({ r }: { r: RequestDetail }) {
   return (
     <div className="space-y-5 text-sm">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-(--radius-sm) bg-(--surface-2) p-4 md:grid-cols-4">
-        {([["Source", r.source === "SampForce" ? "SampForce CRM" : r.source], ["Request ID there", r.externalId], ["Request number", r.externalRef], ["Sales representative", r.salesRep ?? r.salesRepEmail], ["Received", fmtDateTime(r.receivedAt)], ["Status there", r.sourceStatus], ["Status sent back", r.sentStatus ? sentWord(r.sentStatus) : null], ["Sent back on", r.sentAt ? fmtDateTime(r.sentAt) : null]] as [string, string | null][]).filter(([, v]) => v).map(([l, v]) => <div key={l} className="min-w-0"><dt className="text-xs muted">{l}</dt><dd className="break-words font-semibold" data-no-translate>{v}</dd></div>)}
+        {([["Source", r.source === "SampForce" ? "SampForce CRM" : r.source], ["Request ID there", r.externalId], ["Request number", r.externalRef], ["Sales representative", r.salesRep ?? r.salesRepEmail], ["Received", fmtDateTime(r.receivedAt)], ["Status there", r.sourceStatus], ["Status sent back", r.sentStatus ? sentWord(r.sentStatus) : null], ["Sent back on", r.sentAt ? fmtDateTime(r.sentAt) : null]] as [string, string | null][]).filter(([, v]) => v).map(([l, v]) => <div key={l} className="min-w-0"><dt className="text-xs muted">{l}</dt><dd className="break-words font-semibold" data-no-translate>{l === "Source" ? <AppName name={v as string} /> : v}</dd></div>)}
       </dl>
       {r.error && <p className="text-(--bad)">{r.error}</p>}{r.sendError && <p className="text-(--warn)">{r.sendError}</p>}
       {r.problems.length > 0 && <ul className="list-disc ps-5 text-(--warn)">{r.problems.map((p) => <li key={p.message}>{p.message}</li>)}</ul>}

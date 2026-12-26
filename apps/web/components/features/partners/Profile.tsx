@@ -11,10 +11,6 @@ import { APP } from "@/lib/routing";
 import { cx, fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { countryNames, useAct } from "../ops/bits";
 import { Failed } from "../ops/Work";
-import { ClientHistory } from "../ops/Insights";
-import { CompanyDetail } from "../Companies";
-import { SampConnectButton } from "../SampConnect";
-import { Avatar, Confetti } from "../clients/bits";
 import { ChartCard, Columns, Lines } from "../desk/charts";
 import { AdjustDialog, ClassDialog, EvaluateDialog, OwnerDialog, refreshPartners } from "./dialogs";
 import { EvaluationList, type Evaluation } from "./Evaluations";
@@ -28,41 +24,25 @@ export interface One extends PartnerItem {
   rights: { class: boolean; owner: boolean; adjust: boolean; evaluate: boolean; verify: boolean };
 }
 
-/** The page of one client. People without the right to see classes keep the plain history. */
-export function ClientProfile({ id }: { id: string }) {
-  const { data: me } = useMe(); const sees = canUse(me, "clients") && canUse(me, "client_intelligence"); const [grain, setGrain] = useState<Grain>("month"); const { data: v, error, mutate } = useApi<One>(sees ? `/partners/clients/${id}?grain=${grain}` : null, { keepPreviousData: true });
-  const [tab, setTab] = useState<"overview" | "business" | "history">("overview"); const [dlg, setDlg] = useState<"" | "class" | "owner" | "details">("");
-  if (!me) return <Skeleton className="h-[70vh]" />; if (!sees || (error && !v)) return <ClientHistory base={APP} id={id} />; if (!v) return <Skeleton className="h-[70vh]" />;
-  const f = v.figures; const close = () => setDlg(""); const past = canUse(me, "client_history");
+/** Class, figures and changes of a client, inside its own page. */
+export function ClientIntel({ id }: { id: string }) {
+  const { data: me } = useMe(); const sees = canUse(me, "clients") && canUse(me, "client_intelligence"); const [grain, setGrain] = useState<Grain>("month"); const { data: v, error, mutate } = useApi<One>(sees ? `/partners/clients/${id}?grain=${grain}` : null, { keepPreviousData: true }); const [dlg, setDlg] = useState<"" | "class" | "owner">(""); const close = () => setDlg("");
+  if (!sees) return null; if (error && !v) return <Failed e={error} />; if (!v) return <Skeleton className="h-96" />;
   return (
-    <div className="desk-client space-y-5">
-      <Link href={`${APP}/clients`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Clients</Link>
-      <MoveUp id={id} moved={v.fresh ? v.moved : null} since={v.since}>{(up) => <Head side="clients" v={v} up={up} right={<Owner v={v} onChange={v.rights.owner ? () => setDlg("owner") : undefined} />} actions={<><Button variant="soft" icon={<Building2 className="size-4" />} onClick={() => setDlg("details")}>Company details</Button>{canUse(me, "client_contacts") && <Link href={`${APP}/clients/${id}/contacts`}><Button tabIndex={-1} variant="soft" icon={<Users className="size-4" />}>Contact Directory</Button></Link>}<Link href={`${APP}/clients/intelligence?view=compare&compare=${id}`}><Button tabIndex={-1} variant="outline" icon={<GitCompareArrows className="size-4" />}>Compare</Button></Link><SampConnectButton type="client" id={id} /></>} />}</MoveUp>
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: "overview", label: "Overview" }, ...(past ? [{ key: "business" as const, label: "Bids and requests" }] : []), { key: "history", label: "History" }]} />
-      {tab === "business" ? <ClientHistory base={APP} id={id} embedded /> : tab === "history" ? <div className="grid grid-cols-1 items-start gap-5 *:min-w-0 lg:grid-cols-2"><Timeline list={v.timeline} /><Changes side="clients" list={v.history} /></div> : <>
-        <Missing list={v.missing} />
-        <FigureStrip side="clients" v={v} groups={[["Requests and bids", ["requests", "opportunities", "submitted", "won", "lost", "winRate"]], ["Business", ["potentialValue", "awardedValue", "confirmedRevenue", "invoicedValue", "collectedValue", "pendingValue"]], ["Relationship", ["requestsPerQuarter", "winsPerQuarter", "contribution", "averageValue", "growth", "relationshipDays"]]]} />
-        <div className="grid grid-cols-1 items-start gap-5 *:min-w-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"><div className="space-y-5"><ClassCard side="clients" v={v} onChange={v.rights.class ? () => setDlg("class") : undefined} /><Facts v={v} /></div><Trends side="clients" v={v} grain={grain} onGrain={setGrain} /></div>
-        {f.requests === 0 && <p className="text-center text-sm muted">The figures fill by themselves with the first request of this client.</p>}</>}
-      {dlg === "class" && <ClassDialog side="clients" id={id} name={v.name} now={v.classKey} auto={v.autoKey} byHand={v.byHand} onClose={close} onDone={() => mutate()} />}{dlg === "owner" && <OwnerDialog ids={[id]} now={v.owner?.id} onClose={close} onDone={() => mutate()} />}{dlg === "details" && <CompanyDetail id={id} base={APP} onClose={close} onChanged={() => void mutate()} />}
+    <div className="space-y-5">
+      <Missing list={v.missing} />
+      <div className="flex flex-wrap items-center gap-2"><Owner v={v} onChange={v.rights.owner ? () => setDlg("owner") : undefined} /><Link href={`${APP}/clients/intelligence?view=compare&compare=${id}`}><Button tabIndex={-1} variant="outline" icon={<GitCompareArrows className="size-4" />}>Compare</Button></Link></div>
+      <FigureStrip side="clients" v={v} groups={[["Requests and bids", ["requests", "opportunities", "submitted", "won", "lost", "winRate"]], ["Business", ["potentialValue", "awardedValue", "confirmedRevenue", "invoicedValue", "collectedValue", "pendingValue"]], ["Relationship", ["requestsPerQuarter", "winsPerQuarter", "contribution", "averageValue", "growth", "relationshipDays"]]]} />
+      <div className="grid grid-cols-1 items-start gap-5 *:min-w-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"><div className="space-y-5"><ClassCard side="clients" v={v} onChange={v.rights.class ? () => setDlg("class") : undefined} /><Changes side="clients" list={v.history} /></div><Trends side="clients" v={v} grain={grain} onGrain={setGrain} /></div>
+      {v.figures.requests === 0 && <p className="text-center text-sm muted">The figures fill by themselves with the first request of this client.</p>}
+      {dlg === "class" && <ClassDialog side="clients" id={id} name={v.name} now={v.classKey} auto={v.autoKey} byHand={v.byHand} onClose={close} onDone={() => mutate()} />}{dlg === "owner" && <OwnerDialog ids={[id]} now={v.owner?.id} onClose={close} onDone={() => mutate()} />}
     </div>
   );
 }
 const Missing = ({ list }: { list: string[] }) => (list.length ? <p className="rounded-xl border border-(--warn) p-3 text-sm"><span>Amounts in these currencies are left out, because no exchange rate is set:</span> <b data-no-translate>{list.join(", ")}</b></p> : null);
 
-function Head({ side, v, up, right, actions }: { side: Side; v: One; up: boolean; right?: ReactNode; actions: ReactNode }) {
-  const c = useClasses(side).of(v.classKey); const tone = toneColor(c?.tone);
-  return <header className="desk-panel relative overflow-hidden"><span aria-hidden className="absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(115deg, color-mix(in oklab, ${tone} 34%, var(--surface-solid)), color-mix(in oklab, ${tone} 8%, var(--surface-solid)) 70%)` }} />{up && c && <><Halo tone={c.tone} /><Confetti /></>}
-    <div className="relative flex flex-wrap items-center gap-5 p-5 pt-7 md:p-7"><motion.span initial={{ rotateY: -35, opacity: 0 }} animate={{ rotateY: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 120, damping: 16 }} className="rounded-2xl bg-(--surface-solid) p-1 shadow-xl"><Avatar name={v.name} logo={v.logoUrl} className="size-18 text-2xl" /></motion.span>
-      <div className="min-w-56 flex-1"><div className="font-mono text-xs muted" data-no-translate>{v.code}</div><h1 className="break-words text-2xl font-extrabold tracking-tight md:text-3xl" data-no-translate>{v.name}</h1><div className="mt-2.5 flex flex-wrap items-center gap-3"><ClassBadge side={side} of={v} currency={v.currency} size="lg" />{up && <motion.span initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} className="text-sm font-bold text-(--tat-ok)">Moved up. Well done!</motion.span>}</div></div>{right}
-      <div className="flex w-full flex-wrap gap-2 border-t pt-4">{actions}</div></div></header>;
-}
 function Owner({ v, onChange }: { v: One; onChange?: () => void }) {
   return <div className="flex items-center gap-3 rounded-2xl border bg-(--surface-solid) p-3 pe-4"><span className="grid size-10 place-items-center rounded-xl bg-(--surface-2) text-(--d1)"><UserRoundCheck className="size-5" /></span><div className="text-sm"><div className="text-xs muted">Relationship Owner</div><b data-no-translate={!!v.owner || undefined}>{v.owner?.name ?? "Nobody yet"}</b></div>{onChange && <Button size="sm" variant="ghost" onClick={onChange}>Change</Button>}</div>;
-}
-function Facts({ v }: { v: One }) {
-  const rows: [LucideIcon, string, ReactNode][] = [[MapPin, "Location", [v.city, v.country && countryNames([v.country])].filter(Boolean).join(", ")], [BriefcaseBusiness, "Industry", v.industry], [Building2, "Business category", v.category], [Mail, "Contact", v.contact && [v.contact.name, v.contact.email].filter(Boolean).join(", ")], [Phone, "Phone", v.contact?.phone], [Sparkles, "First request", v.firstAt && fmtDate(v.firstAt)], [CalendarClock, "Last activity", v.lastAt && timeAgo(v.lastAt)], [Banknote, "Payment terms", v.paymentTerms]];
-  return <section className="desk-panel p-5"><h2 className="mb-3 font-extrabold">Company</h2><dl className="space-y-2.5 text-sm">{rows.map(([I, l, x]) => <div key={l} className="flex items-start gap-3"><I className="mt-0.5 size-4 shrink-0 muted" /><dt className="w-32 shrink-0 muted">{l}</dt><dd className="min-w-0 flex-1 break-words font-semibold" data-no-translate>{x || "–"}</dd></div>)}</dl></section>;
 }
 /** The class, why it applies, and what is missing for the next one. */
 function ClassCard({ side, v, onChange }: { side: Side; v: One; onChange?: () => void }) {
@@ -83,10 +63,6 @@ function Trends({ side, v, grain, onGrain }: { side: Side; v: One; grain: Grain;
   return <div className="space-y-5"><ChartCard title={side === "clients" ? "Business over time" : "Work over time"} action={pickGrain} table={{ head: ["Period", ...lines.map(([, l]) => l)], rows: s.map((p) => [p.key, ...lines.map(([k]) => p[k] ?? null)]) }}><Lines height={230} labels={labels} series={lines.map(([k, name, color]) => ({ name, color, values: s.map((p) => p[k] ?? 0) }))} /></ChartCard>
     {side === "vendors" && <ChartCard title="Performance score over time" note="Periods without enough data stay empty" table={{ head: ["Period", "Score"], rows: s.map((p) => [p.key, p.score ?? null]) }}><Lines height={200} max={100} labels={labels} series={[{ name: "Score", color: "var(--v3)", values: s.map((p) => p.score ?? null) }]} /></ChartCard>}
     {v.money && <ChartCard title={side === "clients" ? "Awarded value" : "Business value"} note={v.currency} table={{ head: ["Period", "Value"], rows: s.map((p) => [p.key, fmtMoney(p[cash] ?? 0, v.currency)]) }}><Columns height={200} color="var(--v3)" fmt={(x) => shortMoney(x, v.currency)} data={s.map((p) => ({ key: p.key, label: pointLabel(p.key), title: p.key, value: p[cash] ?? 0 }))} /></ChartCard>}</div>;
-}
-const STEP: Record<string, [string, LucideIcon, string]> = { request: ["Request", FileInput, "var(--v1)"], quotation: ["Quotation sent", Send, "var(--v7)"], won: ["Awarded", Award, "var(--tat-ok)"], lost: ["Lost", Ban, "var(--tat-bad)"], closed: ["Closed", Ban, "var(--v0)"], project: ["Project in SampTrek", FolderKanban, "var(--v1)"], payment: ["Payments received", Banknote, "var(--tat-ok)"], declined: ["Declined", Ban, "var(--v0)"], order: ["Order", ClipboardCheck, "var(--v7)"], delivered: ["Delivered on time", PackageCheck, "var(--tat-ok)"], delivered_late: ["Delivered late", PackageCheck, "var(--tat-warn)"], cancelled: ["Cancelled", PackageX, "var(--tat-bad)"] };
-function Timeline({ list }: { list: Step[] }) {
-  const [n, setN] = useState(20); return <section className="desk-panel p-5"><h2 className="mb-4 flex items-center gap-2 font-extrabold"><History className="size-4 text-(--d1)" />Timeline</h2>{!list.length ? <Empty icon={<History className="size-7" />} title="Nothing recorded yet" text="Requests, quotations, results and payments appear here." /> : <ol className="relative space-y-4 before:absolute before:bottom-2 before:start-[17px] before:top-2 before:w-px before:bg-(--border)">{list.slice(0, n).map((e, i) => { const [t, I, tone] = STEP[e.kind] ?? [e.kind, Info, "var(--v0)"]; return <motion.li key={i} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(0.4, i * 0.03) }} className="relative flex gap-3.5"><span className="z-[1] grid size-9 shrink-0 place-items-center rounded-full border bg-(--surface-solid)" style={{ color: tone }}><I className="size-4" /></span><div className="min-w-0 flex-1 text-sm"><div className="flex flex-wrap items-baseline gap-x-2"><b>{t}</b>{e.amount && <b className="tabular-nums" data-no-translate>{fmtMoney(e.amount, e.currency ?? "USD")}</b>}<span className="ms-auto text-xs muted">{fmtDate(e.at)}</span></div>{e.href ? <Link href={`${APP}${e.href}`} className="break-words hover:text-(--accent)" data-no-translate>{e.title === e.ref ? e.ref : `${e.ref} · ${e.title}`}</Link> : <span data-no-translate>{e.ref}</span>}</div></motion.li>; })}</ol>}{list.length > n && <Button variant="ghost" className="mt-3 w-full" onClick={() => setN(n + 40)}>Show more</Button>}</section>;
 }
 function Changes({ side, list }: { side: Side; list: HistoryItem[] }) {
   const cls = (k: string | null) => <ClassBadge side={side} of={{ classKey: k, byHand: false }} size="sm" />;

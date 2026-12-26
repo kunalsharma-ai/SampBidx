@@ -56,14 +56,12 @@ export function Field({ label: given, hint: help, error, children, info, classNa
   const must = rule.required || required || star || (isValidElement(children) && !!(children.props as { required?: boolean }).required);
   return (
     <label className={cx("fld block min-w-0", error && "fld-bad", className)} style={{ "--pick": look.tone } as React.CSSProperties}>
-      {rule.notice && <ClosedNote text={rule.notice} />}
       <span className="mb-1.5 flex min-h-5 items-center gap-1.5 text-[0.8rem] font-semibold leading-tight">{Icon && <span aria-hidden className="fld-ic"><Icon className="size-3" /></span>}<span className="min-w-0 break-words" {...(rule.label ? { "data-no-translate": "" } : {})}>{text}</span>{rule.closed && <Lock className="size-3 shrink-0 muted" role="img" aria-label="Locked by the platform" />}{must && <span className="fld-must" title="Required">*<span className="sr-only">Required</span></span>}{(optional || opt) && !must && <span className="fld-opt">Optional</span>}{info}</span>
       {rule.closed ? <fieldset disabled className="min-w-0 opacity-70">{children}</fieldset> : children}
       <AnimatePresence initial={false} mode="wait">{error ? <motion.span key="bad" role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-1.5 flex items-start gap-1 text-xs font-medium text-(--bad)"><AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" /><span className="min-w-0 break-words">{error}</span></motion.span> : hint ? <span key="hint" className="mt-1.5 block text-xs leading-snug muted">{hint}</span> : null}</AnimatePresence>
     </label>
   );
 }
-const ClosedNote = ({ text }: { text: string }) => <span role="note" className="mb-3 flex items-start gap-2 rounded-xl border border-[color-mix(in_oklab,var(--warn)_40%,transparent)] bg-[color-mix(in_oklab,var(--warn)_10%,transparent)] px-3 py-2 text-xs font-semibold"><Lock aria-hidden className="mt-px size-3.5 shrink-0 text-(--warn)" />{text}</span>;
 /** A hidden field the program needs is filled with the Console's usual value, so that the form can be sent. */
 function useUsual(rule: { hidden: boolean; default?: string }, children: ReactNode) {
   const el = isValidElement(children) ? (children.props as { value?: unknown; onChange?: (v: unknown) => void }) : null; const need = rule.hidden && !!rule.default && el?.value === "" && !!el.onChange;
