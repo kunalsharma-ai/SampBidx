@@ -11,6 +11,13 @@
 ## Master Data
 - `MasterItem` holds the closed lists (`packages/core/src/masterData.ts`). Everyone who may edit bids, requests or clients can add an entry from any dropdown; Admins and Super Admins rename, remove and restore.
 - The first time an organisation opens the lists, its existing values are brought in: Industry studio names, industries used on bids and clients, catalog items (name, SKU, unit, selling price, currency), contact designations and project categories.
+- **Predefined lists** (industries, business categories, company types, company sizes, departments, designations, time zones, email patterns) are in `apps/api/assets/master/predefined.json`. Every organisation gets them once, the first time it opens its lists after an update. An entry that exists already, also in another spelling ("Food & Beverage" and "Food and Beverages"), stays as it is and is not added again. Entries that the source marks inactive arrive as removed and can be restored.
+- To ship more predefined entries, extend the file and raise `EDITION` in `apps/api/src/master/master.ts`. `tenant.masterListsVersion` holds the edition an organisation already has.
+- **States and cities** are one shared table (`Place`), filled from `places.tsv.gz` when the API starts for the first time. An organisation only stores what it adds, renames or removes. Choosing a city fills in state, country and time zone.
+- Designations, states and cities have thousands of entries, so dropdowns search them on the server (`GET /master/:list/items`).
+- **Shared onboarding forms** offer the predefined entries, the program's own defaults and the shared places. Entries an organisation added itself or that came from its records are never shown there, because they can name clients. People type their own value with *Use your own*; it stays in that form.
+- Countries are part of the program (`packages/core/src/countries.ts`) and are only shown in Master Data.
+- The place files were supplied by the customer. Before the data is published elsewhere, check its licence with the supplier.
 - The Industries and Catalog pages are gone and their addresses lead to Master Data. Their tables stay in the database, including purchase costs, tiers and stock, which Master Data does not show.
 
 ## Rate cards

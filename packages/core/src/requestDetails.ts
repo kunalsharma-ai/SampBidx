@@ -12,6 +12,8 @@ export interface RequestDetails {
   /** Sample named beside a country, for example "US 500, Germany 300" */
   countrySamples: Record<string, number>; dueDate: string | null; budget: string | null; currency: string | null; duration: string | null;
 }
+/** Industries that are also everyday words in a research request. They are chosen by hand, never read from the text. */
+const NOT_A_TOPIC = new Set(["market research", "research services", "social research", "fieldwork & data collection", "panel & survey platforms", "translation & localization", "internet", "online media", "design", "consulting", "customer experience", "human resources", "outsourcing & offshoring", "public service", "other industries", "army", "navy", "marines"]);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
 const has = (text: string, phrase: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${esc(phrase)}(?![\\p{L}\\p{N}])`, "iu").test(text);
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -65,7 +67,8 @@ export function requestDetails(text: string, ex: ExtractionResult, lists: Reques
   const first = (list: string[]) => [...list].sort((a, b) => b.length - a.length).find((x) => x.length > 2 && has(t, x)) ?? null;
   const languages = lists.languages.filter((l) => has(t, l) && !lists.languages.some((x) => x !== l && x.toLowerCase().startsWith(`${l.toLowerCase()} (`) && has(t, x)));
   // "Technology and Software" also counts when only one of its words is used, "Food and Beverages" the same way.
-  const industry = first(lists.industries) ?? lists.industries.find((i) => i.split(/\s+and\s+|\s*\/\s*/i).some((p) => p.length > 5 && has(t, p))) ?? null;
+  const topics = lists.industries.filter((i) => !NOT_A_TOPIC.has(i.toLowerCase()));
+  const industry = first(topics) ?? topics.find((i) => i.split(/\s+and\s+|\s*\/\s*/i).some((p) => p.length > 5 && has(t, p))) ?? null;
   const alias: Record<string, RegExp> = { CAWI: /cawi|online survey/i, CATI: /cati|telephone survey|phone survey/i, CAPI: /capi|face[- ]to[- ]face/i, IDI: /\bidis?\b|in-?depth interview/i, FGD: /\bfgds?\b|focus group/i };
   const methodology = first(lists.methodologies) ?? lists.methodologies.find((m) => Object.entries(alias).some(([k, re]) => m.includes(k) && re.test(t))) ?? null;
   const g = ex.gender?.value.toLowerCase() ?? "";

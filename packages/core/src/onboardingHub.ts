@@ -36,6 +36,7 @@ export const HUB_FIELDS: HubField[] = [
   F("company", "website", "Website", "first", { type: "url" }),
   F("company", "industry", "Industry"),
   F("company", "companySize", "Company size"),
+  F("company", "businessCategory", "Business category"),
   F("company", "description", "Business description", "join", LONG),
   F("company", "companyEmail", "General company email", "first", { type: "email" }),
 
@@ -60,6 +61,7 @@ export const HUB_FIELDS: HubField[] = [
   F("business", "state", "State"),
   F("business", "postalCode", "Postal code"),
   F("business", "country", "Country"),
+  F("business", "timeZone", "Time zone"),
   F("business", "linkedin", "LinkedIn page", "first", { type: "url" }),
   F("business", "certifications", "Certifications and memberships", "list"),
 
@@ -98,11 +100,17 @@ export const hubFields = (kind: OnboardingKind) => HUB_FIELDS.filter((f) => !f.o
 export const OWN_FORM_MAP: Record<string, string> = {
   companyName: "companyName", companyType: "entityType", industry: "industry", website: "website", yearEstablished: "incorporatedOn", registrationNumber: "registrationNumber",
   gstin: "taxNumber", pan: "pan", cin: "cin", registeredAddress: "address1", billingAddress: "billingAddress", country: "country", state: "state", city: "city", pinCode: "postalCode",
-  contactName: "contactName", designation: "designation", officialEmail: "email", mobile: "phone", alternatePhone: "alternativeContact", alternateContact: "alternativeContact", department: "department",
+  contactName: "contactName", companySize: "companySize", businessCategory: "businessCategory", timeZone: "timeZone", designation: "designation", officialEmail: "email", mobile: "phone", alternatePhone: "alternativeContact", alternateContact: "alternativeContact", department: "department",
   paymentTerms: "paymentTerms", currency: "currency", contractRequirements: "contractDetails", taxInformation: "taxInformation",
   servicesRequired: "servicesRequired", businessRequirements: "projectRequirements", areasOfOperation: "targetGeography", estimatedVolume: "volumes", remarks: "instructions",
   servicesOffered: "servicesOffered", geographicalCoverage: "countriesCovered", availableResources: "capacity", pricingStructure: "rates",
   bankAccountName: "bankAccountName", bankName: "bankName", bankAccountNumber: "bankAccountNumber", bankIfscSwift: "bankIfscSwift", bankBranch: "bankBranch",
+};
+
+/** Profile fields that offer a Master Data list while they are edited. */
+export const HUB_LISTS: Record<string, { list: string; also?: string; many?: boolean }> = {
+  industry: { list: "industries" }, companySize: { list: "companySizes" }, businessCategory: { list: "businessCategories" }, entityType: { list: "companyTypes" }, department: { list: "departments" }, designation: { list: "designations" }, paymentTerms: { list: "paymentTerms" }, state: { list: "states" }, city: { list: "cities" }, timeZone: { list: "timeZones" },
+  servicesRequired: { list: "products", also: "methodologies", many: true }, servicesOffered: { list: "products", also: "methodologies", many: true }, countriesCovered: { list: "countries", many: true }, targetGeography: { list: "countries", many: true },
 };
 
 // ------------------------------------------------------------------ workflow
@@ -217,6 +225,7 @@ const LEAF_RULES: [RegExp, string][] = [
   [/(company|general|organi[sz]ation) e ?mail/, "companyEmail"],
   [/industry|sector/, "industry"],
   [/company size|employees|team size|headcount/, "companySize"],
+  [/(business|company) category/, "businessCategory"],
   [/about (the )?company|(business|company) (description|overview)|nature of business/, "description"],
   [/bank (account )?(number|no)\b|^account (number|no)$|\biban\b/, "bankAccountNumber"],
   [/\bifsc\b|\bswift\b|\bbic\b|routing/, "bankIfscSwift"],
@@ -234,6 +243,7 @@ const LEAF_RULES: [RegExp, string][] = [
   [/(address|registered office)( line)?( ?1)?$|^line ?1$|^street( address)?( ?1)?$/, "address1"],
   [/^(city|town)/, "city"],
   [/^(state|province|county)/, "state"],
+  [/time ?zone/, "timeZone"],
   [/postal|post ?code|\bzip\b|pin ?code|^pin$/, "postalCode"],
   [/(countries|regions?|markets?|geograph\w*) (covered|served|of operation)|geographical coverage|^coverage$/, "countriesCovered"],
   [/target (geograph\w*|countries|markets?|regions?)|areas? of operation/, "targetGeography"],
@@ -386,7 +396,9 @@ export function toCountryCode(v: string): string | null {
   const alias: Record<string, string> = { usa: "US", unitedstatesofamerica: "US", america: "US", uk: "GB", greatbritain: "GB", england: "GB", scotland: "GB", wales: "GB", uae: "AE", turkey: "TR", burma: "MM", ivorycoast: "CI", czechrepublic: "CZ", hongkong: "HK", macau: "MO" };
   const k = plain(s);
   if (!k) return null;
-  return alias[k] ?? [...all].find(([, name]) => plain(name) === k)?.[0] ?? null;
+  // The standard name counts too where the app uses another one, for example "Côte d'Ivoire" for Ivory Coast.
+  const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+  return alias[k] ?? [...all].find(([, name]) => plain(name) === k)?.[0] ?? [...all.keys()].find((c) => plain(names.of(c) ?? "") === k) ?? null;
 }
 
 /** What a complete record still needs. */

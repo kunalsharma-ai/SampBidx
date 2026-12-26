@@ -1,13 +1,15 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Request } from "express";
-import { CLIENT_DOCS, CLIENT_FORM, VENDOR_DOCS, VENDOR_FORM, maskValue, onboardingForm, onboardingDocs, type OnboardingKind } from "@sampbidx/core";
+import { BIG_LISTS, PLACE_LISTS, CLIENT_DOCS, CLIENT_FORM, VENDOR_DOCS, VENDOR_FORM, maskValue, onboardingFields, onboardingForm, onboardingDocs, sortMaster, type OnboardingKind } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, SuperOnly } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { decryptSecret, encryptSecret } from "../common/crypto";
+import { MasterService } from "../master/master";
+import { searchPlaces, type PlaceList } from "../master/places";
 import { FilesService } from "../files/files.service";
 import { featureFor, HubService, message } from "./hub.service";
 import { OnboardingService } from "./onboarding.service";
@@ -153,7 +155,7 @@ export class OnboardingController {
 @Public()
 @Controller("public/onboarding")
 export class PublicOnboardingController {
-  constructor(private prisma: PrismaService, private files: FilesService, private svc: OnboardingService, private hub: HubService) {}
+  constructor(private prisma: PrismaService, private files: FilesService, private svc: OnboardingService, private hub: HubService, private master: MasterService) {}
 
   private async form(token: string) {
     const f = await this.prisma.onboardingForm.findUnique({ where: { token } });
@@ -171,6 +173,20 @@ export class PublicOnboardingController {
     const { f, t } = await this.form(token);
     const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string };
     return { organisation: br.displayName || t.name, logoUrl: br.logoUrl ?? null, accent: br.accent ?? null, ...definition(f.kind as OnboardingKind) };
+  }
+
+  /** Choices for the dropdowns of this form. Only general entries: what the organisation added itself or took from its records stays inside. */
+  @Get(":token/lists/:list")
+  async list(@Param("token") token: string, @Param("list") list: string, @Query("q") q?: string, @Query("department") department?: string, @Query("country") country?: string, @Query("state") state?: string) {
+    const { f } = await this.form(token);
+    if (!onboardingFields(f.kind as OnboardingKind).some((x) => x.list === list || x.also === list)) throw new NotFoundException("Unknown list");
+    if (PLACE_LISTS.includes(list)) {
+      const r = await searchPlaces(this.prisma, f.tenantId, list as PlaceList, { q: String(q ?? ""), country: String(country ?? "").slice(0, 2), state: String(state ?? "").slice(0, 200), shared: true });
+      return { items: r.rows.map((x) => ({ value: x.value, fits: x.fits, data: { country: x.country, state: x.state, timeZone: x.timeZone } })) };
+    }
+    if (!BIG_LISTS.includes(list)) return { items: sortMaster(list, await this.master.rows(f.tenantId, { list, active: true, origin: { in: ["DEFAULT", "PREDEFINED"] } })).map((r) => ({ value: r.value, ...(list === "timeZones" ? { data: r.data } : {}) })) };
+    const r = await this.master.search(f.tenantId, list, { q: String(q ?? ""), department: String(department ?? "").slice(0, 200), shared: true });
+    return { items: r.rows.map((x) => ({ value: x.value, aka: (x.data as { aka?: string }).aka, fits: x.fits })) };
   }
 
   @Post(":token/files")

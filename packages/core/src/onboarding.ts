@@ -6,6 +6,12 @@ export interface OnboardingField {
   key: string; label: string; type: FieldType; required?: boolean;
   /** Encrypted at rest and shown only to people with full onboarding access */
   sensitive?: boolean;
+  /** Master Data list offered as a dropdown ("countries" for country names). Another value can always be typed. */
+  list?: string;
+  /** A second list whose entries are offered too */
+  also?: string;
+  /** Several entries, separated by commas */
+  many?: boolean;
   options?: string[]; pattern?: string; patternHint?: string; max?: number;
 }
 export interface OnboardingSection { key: string; title: string; fields: OnboardingField[] }
@@ -20,8 +26,10 @@ const PHONE = { pattern: "^\\+?[0-9 ()-]{7,20}$", patternHint: "Digits with an o
 export const CLIENT_FORM: OnboardingSection[] = [
   { key: "company", title: "Company information", fields: [
     { key: "companyName", label: "Company name", type: "text", required: true, max: 200 },
-    { key: "companyType", label: "Company type", type: "select", required: true, options: ["Private limited", "Public limited", "LLP", "Partnership", "Proprietorship", "Government", "Non-profit", "Other"] },
-    { key: "industry", label: "Industry", type: "text", required: true },
+    { key: "companyType", label: "Company type", type: "text", required: true, list: "companyTypes" },
+    { key: "industry", label: "Industry", type: "text", required: true, list: "industries" },
+    { key: "businessCategory", label: "Business category", type: "text", list: "businessCategories" },
+    { key: "companySize", label: "Company size", type: "text", list: "companySizes" },
     { key: "website", label: "Company website", type: "url" },
     { key: "yearEstablished", label: "Year of establishment", type: "year" },
     { key: "registrationNumber", label: "Company registration number", type: "text" },
@@ -31,30 +39,31 @@ export const CLIENT_FORM: OnboardingSection[] = [
     { key: "registeredAddress", label: "Registered office address", type: "textarea", required: true },
     { key: "billingAddress", label: "Billing address", type: "textarea" },
     { key: "country", label: "Country", type: "country", required: true },
-    { key: "state", label: "State", type: "text" },
-    { key: "city", label: "City", type: "text", required: true },
+    { key: "state", label: "State", type: "text", list: "states" },
+    { key: "city", label: "City", type: "text", required: true, list: "cities" },
     { key: "pinCode", label: "PIN code", type: "text", ...PIN },
+    { key: "timeZone", label: "Time zone", type: "text", list: "timeZones" },
   ] },
   { key: "contact", title: "Primary contact", fields: [
     { key: "contactName", label: "Contact person's name", type: "text", required: true },
-    { key: "designation", label: "Designation", type: "text" },
+    { key: "department", label: "Department", type: "text", list: "departments" },
+    { key: "designation", label: "Designation", type: "text", list: "designations" },
     { key: "officialEmail", label: "Official email", type: "email", required: true },
     { key: "mobile", label: "Mobile number", type: "tel", required: true, ...PHONE },
     { key: "alternatePhone", label: "Alternate contact number", type: "tel", ...PHONE },
-    { key: "department", label: "Department", type: "text" },
   ] },
   { key: "commercial", title: "Commercial information", fields: [
-    { key: "paymentTerms", label: "Payment terms", type: "select", options: ["Advance", "Net 15", "Net 30", "Net 45", "Net 60", "Net 90", "Milestone based", "Other"] },
+    { key: "paymentTerms", label: "Payment terms", type: "text", list: "paymentTerms" },
     { key: "currency", label: "Preferred currency", type: "currency", required: true },
     { key: "billingRequirements", label: "Billing requirements", type: "textarea" },
     { key: "contractRequirements", label: "Contract requirements", type: "textarea" },
     { key: "taxInformation", label: "Tax information", type: "textarea", sensitive: true },
   ] },
   { key: "business", title: "Business information", fields: [
-    { key: "servicesRequired", label: "Services required", type: "textarea", required: true },
+    { key: "servicesRequired", label: "Services required", type: "text", required: true, list: "products", also: "methodologies", many: true, max: 5000 },
     { key: "businessRequirements", label: "Business requirements", type: "textarea" },
-    { key: "areasOfOperation", label: "Areas of operation", type: "text" },
-    { key: "engagementType", label: "Expected engagement type", type: "select", options: ["One-time project", "Recurring projects", "Annual contract", "Framework agreement", "Not sure yet"] },
+    { key: "areasOfOperation", label: "Areas of operation", type: "text", list: "countries", many: true, max: 5000 },
+    { key: "engagementType", label: "Expected engagement type", type: "text", list: "engagementTypes" },
     { key: "estimatedVolume", label: "Estimated business volume", type: "text" },
     { key: "remarks", label: "Additional remarks", type: "textarea" },
   ] },
@@ -68,9 +77,10 @@ export const CLIENT_DOCS: OnboardingDocType[] = [
 export const VENDOR_FORM: OnboardingSection[] = [
   { key: "company", title: "Vendor company information", fields: [
     { key: "companyName", label: "Vendor company name", type: "text", required: true, max: 200 },
-    { key: "vendorType", label: "Vendor type", type: "select", required: true, options: ["Panel provider", "Fieldwork agency", "Recruitment", "Translation", "Data processing", "Technology", "Consultant", "Other"] },
-    { key: "businessCategory", label: "Business category", type: "text", required: true },
-    { key: "industry", label: "Industry", type: "text" },
+    { key: "vendorType", label: "Vendor type", type: "text", required: true, list: "vendorTypes" },
+    { key: "businessCategory", label: "Business category", type: "text", required: true, list: "businessCategories" },
+    { key: "industry", label: "Industry", type: "text", list: "industries" },
+    { key: "companySize", label: "Company size", type: "text", list: "companySizes" },
     { key: "website", label: "Company website", type: "url" },
     { key: "registrationNumber", label: "Registration number", type: "text" },
     { key: "gstin", label: "GSTIN", type: "text", sensitive: true, ...GSTIN },
@@ -78,22 +88,24 @@ export const VENDOR_FORM: OnboardingSection[] = [
     { key: "registeredAddress", label: "Registered address", type: "textarea", required: true },
     { key: "operatingAddress", label: "Operating address", type: "textarea" },
     { key: "country", label: "Country", type: "country", required: true },
-    { key: "state", label: "State", type: "text" },
-    { key: "city", label: "City", type: "text", required: true },
+    { key: "state", label: "State", type: "text", list: "states" },
+    { key: "city", label: "City", type: "text", required: true, list: "cities" },
     { key: "pinCode", label: "PIN code", type: "text", ...PIN },
+    { key: "timeZone", label: "Time zone", type: "text", list: "timeZones" },
   ] },
   { key: "contact", title: "Contact information", fields: [
     { key: "contactName", label: "Primary contact name", type: "text", required: true },
-    { key: "designation", label: "Designation", type: "text" },
+    { key: "department", label: "Department", type: "text", list: "departments" },
+    { key: "designation", label: "Designation", type: "text", list: "designations" },
     { key: "officialEmail", label: "Official email", type: "email", required: true },
     { key: "mobile", label: "Mobile number", type: "tel", required: true, ...PHONE },
     { key: "alternateContact", label: "Alternate contact details", type: "text" },
   ] },
   { key: "service", title: "Service information", fields: [
-    { key: "servicesOffered", label: "Services offered", type: "textarea", required: true },
-    { key: "productCategories", label: "Product categories", type: "text" },
+    { key: "servicesOffered", label: "Services offered", type: "text", required: true, list: "products", also: "methodologies", many: true, max: 5000 },
+    { key: "productCategories", label: "Product categories", type: "text", list: "products", many: true, max: 5000 },
     { key: "technicalCapabilities", label: "Technical capabilities", type: "textarea" },
-    { key: "geographicalCoverage", label: "Geographical coverage (countries)", type: "text", required: true },
+    { key: "geographicalCoverage", label: "Geographical coverage (countries)", type: "text", required: true, list: "countries", many: true, max: 5000 },
     { key: "previousExperience", label: "Previous experience", type: "textarea" },
     { key: "majorClients", label: "Major clients", type: "text" },
     { key: "relevantProjects", label: "Relevant projects", type: "textarea" },
@@ -102,7 +114,7 @@ export const VENDOR_FORM: OnboardingSection[] = [
   { key: "commercial", title: "Commercial information", fields: [
     { key: "pricingStructure", label: "Pricing structure", type: "textarea" },
     { key: "currency", label: "Preferred currency", type: "currency", required: true },
-    { key: "paymentTerms", label: "Payment terms", type: "select", options: ["Advance", "Net 15", "Net 30", "Net 45", "Net 60", "Milestone based", "Other"] },
+    { key: "paymentTerms", label: "Payment terms", type: "text", list: "paymentTerms" },
     { key: "bankAccountName", label: "Bank account holder name", type: "text", sensitive: true },
     { key: "bankName", label: "Bank name", type: "text", sensitive: true },
     { key: "bankAccountNumber", label: "Bank account number", type: "text", sensitive: true, pattern: "^[0-9A-Za-z]{6,34}$", patternHint: "6 to 34 letters or digits (IBAN accepted)" },
