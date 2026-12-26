@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
+import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { DesignService } from "../design/design.service";
 import { PrismaService } from "../common/prisma.service";
@@ -225,10 +225,20 @@ export class AuthController {
 
   @Put("preferences")
   async preferences(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const prefs = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
-    // The studio keeps the chosen theme and signature here as well; they are changed there, not by this form.
-    const had = (await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences as { appTheme?: unknown; designSignature?: unknown } | null;
-    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...(prefs as object), ...(had?.appTheme ? { appTheme: had.appTheme } : {}), ...(had?.designSignature ? { designSignature: had.designSignature } : {}) } as object } });
-    return prefs;
+    const { menu: _, ...prefs } = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
+    // The studio keeps the chosen theme and signature here as well, and the menu its order; they are changed there, not by this form.
+    const had = (await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences as { appTheme?: unknown; designSignature?: unknown; menu?: unknown } | null; const menu = sanitizeMenuArrangement(had?.menu);
+    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...(prefs as object), ...(had?.appTheme ? { appTheme: had.appTheme } : {}), ...(had?.designSignature ? { designSignature: had.designSignature } : {}), ...(menu ? { menu } : {}) } as object } });
+    return { ...prefs, ...(menu ? { menu } : {}) };
+  }
+
+  /** The own order of the menu. It changes nothing about what the person may open. Null brings the usual order back. */
+  @Put("preferences/menu")
+  async menuOrder(@CurrentUser() u: AuthUser, @Body() body: { menu?: unknown }) {
+    const menu = sanitizeMenuArrangement(body?.menu);
+    if (body?.menu && !menu) throw new BadRequestException("This is not an order of the menu");
+    const { menu: _, ...rest } = ((await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences ?? {}) as Record<string, unknown>;
+    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...rest, ...(menu ? { menu } : {}) } as object } });
+    return { menu };
   }
 }

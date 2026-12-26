@@ -5016,5 +5016,6 @@
 "Latest errors": "آخر الأخطاء",
 "No errors": "لا توجد أخطاء",
 "The Console sees counts and errors, never messages. In a chat with a client you are a guest and see only your own conversations.": "ترى Console الأعداد والأخطاء فقط، ولا ترى الرسائل أبدًا. في محادثة مع عميل تكون ضيفًا ولا ترى سوى محادثاتك.",
-"SampConnect settings are not available": "إعدادات SampConnect غير متاحة"
+"SampConnect settings are not available": "إعدادات SampConnect غير متاحة",
+"Everything you can use is here, in a few sections with everything in them below. You can minimize the menu and put it in your own order. What your plan or administrator has not given you is hidden.": "كل ما يمكنك استخدامه هنا، في أقسام قليلة ومحتواها أسفلها. يمكنك تصغير القائمة وترتيبها كما تريد. ما لم تمنحه لك خطتك أو المسؤول يبقى مخفيًا."
 }
