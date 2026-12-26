@@ -32,7 +32,7 @@
   .ws-app header.sticky > div:has(.qc-launch) > .truncate { display: none; } /* two letters of the page name help nobody */
   .ws-console header.sticky:has(.qc-launch) { gap: 5px; padding-inline: 10px; }
 }
-@media (max-width: 379.98px) { header.sticky [data-tour="user"]:has(> button) > button { padding-inline-end: 4px; } header.sticky:has(.qc-launch) button.size-9, .qc-launch { width: 33px; height: 33px; } }
+@media (max-width: 379.98px) { .ws-console header.sticky:has(.qc-launch), .ws-console header.sticky:has(.qc-launch) > div { gap: 3px; } header.sticky [data-tour="user"]:has(> button) > button { padding-inline-end: 4px; } header.sticky:has(.qc-launch) button.size-9, .qc-launch { width: 33px; height: 33px; } }
 
 /* Floating: above the page and the SampConnect panel, under an open menu of the header, over an open dialog so that a form in it can be filled */
 .qc-float { position: fixed; z-index: 41; }
