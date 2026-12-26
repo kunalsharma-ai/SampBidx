@@ -52,7 +52,7 @@ export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
 export const NOTIFICATION_CATEGORIES = [
   "rfq_received", "rfq_assigned", "deadline", "bid_status", "approval", "chat_message", "support_message",
-  "client_onboarding", "vendor_onboarding", "integration_failure", "smtp_failure", "project_update", "payment_update", "performance", "partner_class", "company", "announcement",
+  "client_onboarding", "vendor_onboarding", "integration_failure", "smtp_failure", "project_update", "payment_update", "performance", "partner_class", "company", "feedback", "announcement",
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 

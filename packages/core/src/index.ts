@@ -79,3 +79,4 @@ export * from "./followUpTemplates";
 export * from "./followUpPolicy";
 export * from "./bid360";
 export * from "./profile360";
+export * from "./feedback";

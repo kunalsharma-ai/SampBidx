@@ -4730,3 +4730,112 @@ model PartnerAlert {
   @@unique([tenantId, companyId, side, kind, ref])
   @@index([tenantId, side, closedAt])
 }
+
+/// Feedback & Suggestions Centre, docs/FEEDBACK-CENTRE.md
+model Feedback {
+  id              String    @id @default(uuid())
+  ref             String    @unique
+  tenantId        String
+  /// Kept on the server also for anonymous feedback, so that the person finds it and gets answers. Never shown for it.
+  userId          String?
+  /// Chosen by the browser: sending the same form twice saves it once
+  submitKey       String
+  anonymous       Boolean   @default(false)
+  authorName      String?
+  authorEmail     String?
+  authorRole      String?
+  tenantName      String
+  workspaceId     String?
+  workspaceName   String?
+  category        String
+  kind            String
+  title           String
+  subject         String?
+  module          String?
+  description     String
+  /// Answers to the fields the Console added: [{ key, label, value }]
+  answers         Json      @default("[]")
+  priority        String?
+  rating          Int?
+  attachmentIds   String[]
+  recordingId     String?
+  /// Browser, device, version and page, when the Console allows it
+  context         Json      @default("{}")
+  status          String    @default("SUBMITTED")
+  /// The status before the user was asked something
+  waitFrom        String?
+  /// console:<user>, user:<user> or team:<key>
+  assignee        String?
+  assigneeName    String?
+  topicId         String?
+  topic           FeedbackTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  resolution      String?
+  resolvedAt      DateTime?
+  resolvedByName  String?
+  closedAt        DateTime?
+  closedByName    String?
+  firstResponseAt DateTime?
+  reopened        Int       @default(0)
+  version         Int       @default(1)
+  archivedAt      DateTime?
+  archivedByName  String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now())
+  entries         FeedbackEntry[]
+
+  @@unique([userId, submitKey])
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([category, createdAt])
+  @@index([topicId])
+}
+
+/// Everything that happened to a submission, in order. Nothing here is changed or deleted while the submission exists.
+model FeedbackEntry {
+  id            String   @id @default(uuid())
+  feedbackId    String
+  feedback      Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  /// CREATED, MESSAGE, NOTE, STATUS, ASSIGNED, PRIORITY, CATEGORY, TOPIC, ARCHIVED
+  kind          String
+  /// USER, TEAM (Console), COMPANY (people of the company who look after feedback) or SYSTEM
+  side          String
+  /// Never shown to the person who sent the feedback. Of the Console: not shown to the company either.
+  internal      Boolean  @default(false)
+  text          String?
+  details       Json     @default("{}")
+  attachmentIds String[]
+  actorId       String?
+  actorName     String?
+  /// E-mails about this entry; their state is read from the e-mail history
+  mails         Json     @default("[]")
+  at            DateTime @default(now())
+
+  @@index([feedbackId, at])
+}
+
+/// A planned improvement, a task for a fix or a group of similar submissions
+model FeedbackTopic {
+  id             String     @id @default(uuid())
+  /// IMPROVEMENT, FIX or GROUP
+  kind           String
+  title          String
+  text           String?
+  link           String?
+  targetVersion  String?
+  /// OPEN, PLANNED, IN_PROGRESS, DONE or DROPPED
+  state          String     @default("OPEN")
+  createdByName  String
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  feedback       Feedback[]
+}
+
+/// One row: the settings of the Feedback Centre for all companies
+model FeedbackSettings {
+  id        String   @id @default("one")
+  data      Json     @default("{}")
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}

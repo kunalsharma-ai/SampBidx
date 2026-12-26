@@ -61,6 +61,12 @@ export class FilesService {
     if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
     // Papers of a client follow the rights for that client, also for the person who uploaded them.
     if (f.scope === "company_file") return !u.isPlatform && u.tenantId === f.tenantId && can(u, "company_setup", "view");
+    // Files of feedback: the person who sent it, the Console, and people of the company who look after it.
+    if (f.scope === "feedback") {
+      const list = { attachmentIds: { has: f.id } }; const x = await this.prisma.feedback.findFirst({ where: { OR: [list, { recordingId: f.id }, { entries: { some: list } }] }, select: { userId: true, tenantId: true, workspaceId: true } });
+      if (!x) return f.ownerId === u.id; if (u.isPlatform) return true; if (u.tenantId !== x.tenantId) return false; if (x.userId === u.id) return can(u, "feedback");
+      if (!can(u, "feedback_manage")) return false; const teams = await workspaceScope(this.prisma, u); return !teams || (!!x.workspaceId && teams.includes(x.workspaceId));
+    }
     if (f.ownerId === u.id && f.scope !== "client_document") return true;
     // Files of old support tickets and of the old Team Chat stay available to the people who had them.
     if (f.scope === "support") {

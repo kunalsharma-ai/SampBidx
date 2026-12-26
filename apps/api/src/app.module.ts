@@ -173,6 +173,12 @@ import { WorkController } from "./work/work.controller";
 import { WorkJobs } from "./work/work.jobs";
 import { WorkService } from "./work/work.service";
 import { TermsController } from "./terms/terms.controller";
+import { ConsoleFeedbackController, FeedbackController, FeedbackDeskController } from "./feedback/controllers";
+import { FeedbackInsights } from "./feedback/insights.service";
+import { FeedbackJobs } from "./feedback/feedback.jobs";
+import { FeedbackNews } from "./feedback/news.service";
+import { FeedbackService } from "./feedback/feedback.service";
+import { FeedbackSettingsService } from "./feedback/settings.service";
 import { TermsEngine } from "./terms/engine.service";
 import { TermsExceptions } from "./terms/exceptions.service";
 import { TermsLibraryService } from "./terms/library.service";
@@ -193,9 +199,11 @@ import { TermsLibraryService } from "./terms/library.service";
     RecordsController, WorkController, ConsoleWorkController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
+    FeedbackController, FeedbackDeskController, ConsoleFeedbackController,
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
+    FeedbackSettingsService, FeedbackNews, FeedbackService, FeedbackInsights, FeedbackJobs,
     TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, Bid360Service, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,

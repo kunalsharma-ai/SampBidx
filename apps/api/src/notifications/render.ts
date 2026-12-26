@@ -1,5 +1,17 @@
 /** English text for notification emails. The web app renders in-app notifications in each user's language. */
 const T: Record<string, string> = {
+  "feedback.submitted": "We received your feedback {ref}: {title}",
+  "feedback.acknowledged": "Your feedback {ref} was read by our team",
+  "feedback.assigned": "Somebody is now responsible for your feedback {ref}",
+  "feedback.status": "Your feedback {ref} is now: {status}",
+  "feedback.info": "We have a question about your feedback {ref}",
+  "feedback.reply": "New answer to your feedback {ref}",
+  "feedback.resolved": "Your feedback {ref} was resolved",
+  "feedback.closed": "Your feedback {ref} is now: {status}",
+  "feedback.received": "New feedback {ref} ({category}): {title}",
+  "feedback.answered": "New message on feedback {ref}",
+  "feedback.responsible": "Feedback {ref} was assigned to you: {title}",
+  "feedback.note": "{text}",
   "rfq.received": "New request {ref}: {title}",
   "account.signup": "New organisation request {ref} from {company}",
   "account.free_signup": "{company} opened a free account ({plan} plan)",
