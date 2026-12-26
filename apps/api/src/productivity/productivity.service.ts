@@ -7,7 +7,8 @@ import { WorkService, type Employee, type Filter, type Rules } from "../work/wor
 import { loadFacts, type Facts } from "./facts";
 
 /** Reading an organisation takes a moment, so people who look at the same time share the answer. */
-const FRESH_MS = 20_000;
+/** How long read facts are used again. Large organisations take longer to read, so theirs are kept a little longer. */
+const FRESH_MS = 20_000, MOST_FRESH_MS = 60_000;
 export interface PerfRules extends Rules { policy: ProductivityPolicy }
 export interface When { kind: ScorePeriod | "CUSTOM"; day?: string; from?: string; to?: string }
 export interface Dates extends PerfSpan { kind: ScorePeriod | "CUSTOM"; first: string; last: string; label: string; running: boolean }
@@ -16,7 +17,7 @@ const EMPTY = (f: Facts): PersonFacts => ({ tasks: [], quotes: [], decisions: []
 
 @Injectable()
 export class ProductivityService {
-  private cache = new Map<string, { at: number; v: Promise<Facts> }>();
+  private cache = new Map<string, { at: number; keep: number; v: Promise<Facts> }>();
   private split = new WeakMap<Facts, Map<string, PersonFacts>>();
   constructor(private prisma: PrismaService, private work: WorkService) {}
 
@@ -38,8 +39,8 @@ export class ProductivityService {
 
   facts(tenantId: string, since: Date, r: PerfRules): Promise<Facts> {
     // Whoever needs less can use what somebody else has just read.
-    const key = `${tenantId}:${since.toISOString()}`; if (process.env.NODE_ENV !== "test") { for (const [k, x] of this.cache) if (k.startsWith(`${tenantId}:`) && Date.now() - x.at < FRESH_MS && new Date(k.slice(tenantId.length + 1)) <= since) return x.v; }
-    if (this.cache.size > 60) this.cache.clear(); const v = loadFacts(this.prisma, { tenantId, since, policy: r.policy, cal: r.cal, now: r.now }); this.cache.set(key, { at: Date.now(), v }); v.catch(() => this.cache.delete(key)); return v;
+    const key = `${tenantId}:${since.toISOString()}`; if (process.env.NODE_ENV !== "test") { for (const [k, x] of this.cache) if (k.startsWith(`${tenantId}:`) && Date.now() - x.at < x.keep && new Date(k.slice(tenantId.length + 1)) <= since) return x.v; }
+    if (this.cache.size > 60) this.cache.clear(); const v = loadFacts(this.prisma, { tenantId, since, policy: r.policy, cal: r.cal, now: r.now }); const started = Date.now(), entry = { at: started, keep: FRESH_MS, v }; this.cache.set(key, entry); v.then(() => { entry.keep = Math.min(MOST_FRESH_MS, FRESH_MS + (Date.now() - started) * 8); }, () => {}); v.catch(() => this.cache.delete(key)); return v;
   }
   forget(tenantId: string) { for (const k of this.cache.keys()) if (k.startsWith(`${tenantId}:`)) this.cache.delete(k); }
 

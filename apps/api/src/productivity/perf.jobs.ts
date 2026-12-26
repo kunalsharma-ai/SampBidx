@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PERF_ALERTS, PERF_ALERT_KEYS, periodBefore, scorePeriod, SCORE_PERIOD_KEYS, type Grants } from "@sampbidx/core";
 import { CatalogService } from "../common/catalog.service";
@@ -6,7 +7,7 @@ import { backgroundJobs } from "../common/jobs";
 import { closedTenantIds, teamAdmins } from "../common/organisation";
 import { PrismaService } from "../common/prisma.service";
 import { NotifyService } from "../notifications/notify.service";
-import { WorkService } from "../work/work.service";
+import { WorkService, type Employee } from "../work/work.service";
 import { findAlerts, type Found } from "./alerts";
 import { ProductivityService, type PerfRules } from "./productivity.service";
 import { snapshotOf } from "./snapshot";
@@ -59,11 +60,22 @@ export class ProductivityJobs implements OnModuleInit, OnModuleDestroy {
   /** Keeps the figures of the last finished week, month, quarter, half-year and financial year with the rules that apply now. Kept results are never calculated again. */
   async keep(tenantId: string) {
     const r = await this.svc.rules(tenantId); let made = 0;
-    for (const kind of SCORE_PERIOD_KEYS.filter((k) => r.policy.keep[k])) {
-      const p = periodBefore(kind, scorePeriod(kind, r.today, r.fyStart).first, r.fyStart), key = `${tenantId}:${kind}:${p.first}`; if (this.kept.has(key)) continue; const firstDay = new Date(p.first);
+    // The longest period first: what was read for it serves the shorter ones as well.
+    const due = SCORE_PERIOD_KEYS.filter((k) => r.policy.keep[k]).map((kind) => ({ kind, p: periodBefore(kind, scorePeriod(kind, r.today, r.fyStart).first, r.fyStart) })).sort((a, b) => a.p.first.localeCompare(b.p.first));
+    const boss = { id: "", tenantId, level: "super", isPlatform: false, access: {} as Grants } as unknown as AuthUser; let everyone: Employee[] | null = null;
+    for (const { kind, p } of due) {
+      const key = `${tenantId}:${kind}:${p.first}`; if (this.kept.has(key)) continue; const firstDay = new Date(p.first);
       if (await this.prisma.performanceRecord.count({ where: { tenantId, kind, firstDay } })) { this.kept.add(key); continue; }
-      const d = this.svc.dates(r, { kind, day: p.first }), f = await this.svc.facts(tenantId, d.from, r); const boss = { id: "", tenantId, level: "super", isPlatform: false, access: {} as Grants } as unknown as AuthUser; const people = (await this.work.employees(boss, {}, true)).map((x) => ({ x, s: snapshotOf(this.svc, f, x, d, r) })).filter(({ s }) => s.figures.tasksAssigned + s.figures.tasksDone + s.figures.tasksPending + s.figures.helped + s.figures.quotesPrepared > 0);
-      if (people.length) made += (await this.prisma.performanceRecord.createMany({ data: people.map(({ x, s }) => ({ tenantId, userId: x.id, kind, firstDay, lastDay: new Date(p.last), label: p.label, score: s.score.overall, data: JSON.parse(JSON.stringify(s)) as object, policy: rulesKept(r) })), skipDuplicates: true })).count; this.kept.add(key);
+      const d = this.svc.dates(r, { kind, day: p.first }), f = await this.svc.facts(tenantId, d.from, r), pace = this.svc.pace(f, d, r); everyone ??= await this.work.employees(boss, {}, true);
+      const rows: Prisma.PerformanceRecordCreateManyInput[] = [];
+      for (const [i, x] of everyone.entries()) {
+        const s = snapshotOf(this.svc, f, x, d, r, pace), n = s.figures;
+        if (n.tasksAssigned + n.tasksDone + n.tasksPending + n.helped + n.quotesPrepared > 0) rows.push({ tenantId, userId: x.id, kind, firstDay, lastDay: new Date(p.last), label: p.label, score: s.score.overall, data: JSON.parse(JSON.stringify(s)) as object, policy: rulesKept(r) });
+        if (i % 25 === 24) await new Promise((go) => setImmediate(go)); // Requests of people come first
+      }
+      // All people of a period or none, so that a failure never leaves half of it behind.
+      const parts = Array.from({ length: Math.ceil(rows.length / 100) }, (_, i) => rows.slice(i * 100, i * 100 + 100));
+      if (parts.length) made += (await this.prisma.$transaction(parts.map((data) => this.prisma.performanceRecord.createMany({ data, skipDuplicates: true })))).reduce((a, x) => a + x.count, 0); this.kept.add(key);
     }
     return made;
   }

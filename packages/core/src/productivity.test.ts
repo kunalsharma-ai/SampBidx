@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blockedTime, complexityOf, DEFAULT_PRODUCTIVITY, joinBlocks, judge, performanceOf, periodBefore, productivityPolicy, scoreBand, scorecard, scorePeriod, scoreRanks, SCORE_KEYS, weightsProblem, type PerfTask, type PersonFacts, type ScoreParam } from "./productivity";
-import type { TatCalendar } from "./tat";
+import { tatMinutes, workMinutes, type TatCalendar } from "./tat";
 
 /** Monday to Friday, 9 to 17, UTC. December 7 2026 is a Monday. */
 const cal = { timezone: "UTC", workingDays: [1, 2, 3, 4, 5], start: "09:00", end: "17:00", holidays: ["2026-12-09"] } as TatCalendar;
@@ -51,4 +51,12 @@ describe("Rules and periods", () => {
     expect(scorePeriod("WEEK", "2026-12-27")).toMatchObject({ first: "2026-12-21", last: "2026-12-27" }); expect(periodBefore("MONTH", "2027-01-01")).toMatchObject({ first: "2026-12-01", last: "2026-12-31" }); expect(periodBefore("QUARTER", "2026-04-01", 4)).toMatchObject({ first: "2026-01-01" });
   });
   it("weighs a bid by its size, up to a limit", () => { const c = DEFAULT_PRODUCTIVITY.complexity; expect(complexityOf({ countries: 1, methods: 1, vendors: 0, rounds: 0 }, c)).toBe(1); expect(complexityOf({ countries: 6, methods: 2, vendors: 3, rounds: 1 }, c)).toBe(2.2); expect(complexityOf({ countries: 90, methods: 9, vendors: 40, rounds: 9 }, c)).toBe(c.max); });
+});
+
+describe("Working time by look-up", () => {
+  it("gives the same minutes as counting day by day", () => {
+    let n = 5; const rnd = () => (n = (n * 48271) % 2147483647) / 2147483647;
+    for (const cal of [{ timezone: "Asia/Kolkata", workingDays: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", holidays: ["2026-08-15"] }, { timezone: "Europe/Berlin", workingDays: [0, 1, 2, 3, 4, 5, 6], start: "00:00", end: "24:00", holidays: [] }, { timezone: "America/New_York", workingDays: [2, 4], start: "07:30", end: "12:15", holidays: [] }] as TatCalendar[])
+      for (let i = 0; i < 60; i++) { const a = new Date(Date.UTC(2026, 0, 1) + rnd() * 400 * 86400_000), b = new Date(+a + rnd() * 40 * 86400_000); expect(workMinutes(a, b, cal)).toBeCloseTo(tatMinutes(a, b, "working", cal), 6); }
+  });
 });

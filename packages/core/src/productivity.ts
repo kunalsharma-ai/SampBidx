@@ -10,7 +10,7 @@
  * somebody had to wait for others is taken out, and a score without enough cases is not shown at all.
  */
 import { percent, round } from "./bi";
-import { calendarWorks, tatMinutes, type TatCalendar } from "./tat";
+import { workMinutes, type TatCalendar } from "./tat";
 
 // ------------------------------------------------------------------ Responsibilities
 export const DUTIES = {
@@ -162,7 +162,7 @@ export function joinBlocks(blocks: Wait[], from: Date, to: Date): [number, numbe
   const l = blocks.map((b): [number, number] => [Math.max(+b.from, +from), Math.min(at(b.to), +to)]).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]); const out: [number, number][] = [];
   for (const [a, b] of l) { const last = out.at(-1); if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); } return out;
 }
-export const workTime = (from: Date, to: Date, cal: TatCalendar) => tatMinutes(from, to, calendarWorks(cal) ? "working" : "elapsed", cal);
+export const workTime = (from: Date, to: Date, cal: TatCalendar) => workMinutes(from, to, cal);
 /** Working minutes in which the person had to wait or was on leave. */
 export const blockedTime = (blocks: Wait[], from: Date, to: Date, cal: TatCalendar) => joinBlocks(blocks, from, to).reduce((n, [a, b]) => n + workTime(new Date(a), new Date(b), cal), 0);
 export type Delay = "NONE" | /** Late, but only because of others or leave */ "EXTERNAL" | "OWN";
@@ -240,13 +240,13 @@ export function performanceOf(f: PersonFacts, uid: string, span: PerfSpan, p: Pr
   // Due in the period or before it and not finished until then; finished early counts as well.
   const due = all.filter((x) => (x.j.state === "OPEN" || x.j.state === "DONE") && !(x.t.doneAt && x.t.doneAt < span.from) && ((x.t.dueAt && x.t.dueAt <= span.asOf) || x.j.state === "DONE"));
   const timely = (x: J) => x.j.state === "DONE" && x.j.delay !== "OWN"; const counted = due.filter((x) => x.j.state === "DONE" || late(x)); const w = (l: J[]) => sum(l.map((x) => x.t.points));
-  const dated = done.filter((x) => x.t.dueAt); const fuDue = fus.filter((x) => due.includes(x) && (x.j.state === "DONE" || late(x)));
+  const dated = done.filter((x) => x.t.dueAt); const isDue = new Set(due), fuDue = fus.filter((x) => isDue.has(x) && (x.j.state === "DONE" || late(x)));
   const given = bids.filter((x) => inside(x.t.assignedAt)); const startAt = (t: PerfTask) => t.startedAt ?? t.doneAt; const wait = (x: J, end: Date) => Math.max(0, workTime(x.t.assignedAt, end, cal) - blockedTime(x.t.blocks, x.t.assignedAt, end, cal));
   const started = given.filter((x) => startAt(x.t) && startAt(x.t)! <= span.asOf); const quick = given.filter((x) => { const s = startAt(x.t); return !!s && s <= span.asOf && wait(x, s) <= p.startHours * 60; });
   // A bid that came in a moment ago is not judged yet.
-  const judgedStart = given.filter((x) => quick.includes(x) || (x.j.state !== "MOVED" && x.j.state !== "DROPPED" && wait(x, startAt(x.t) && startAt(x.t)! <= span.asOf ? startAt(x.t)! : span.asOf) > p.startHours * 60));
+  const isQuick = new Set(quick), judgedStart = given.filter((x) => isQuick.has(x) || (x.j.state !== "MOVED" && x.j.state !== "DROPPED" && wait(x, startAt(x.t) && startAt(x.t)! <= span.asOf ? startAt(x.t)! : span.asOf) > p.startHours * 60));
   const lateOnes = counted.filter((x) => late(x)); const parts = f.parts.filter((x) => x.uid === uid && !mine.has(x.dealId) && x.from < span.to), fresh = parts.filter((x) => inside(x.workedAt) || (inside(x.from) && (!x.workedAt || +x.workedAt > +span.asOf)));
-  const quoteTimes = f.quotes.filter((q) => q.uid === uid && inside(q.readyAt) && q.readyAt! >= q.at).map((q) => workTime(q.at, q.readyAt!, cal)); const over = prepared.filter((q) => (q.sentAt && q.sentAt <= span.asOf) || (!(q.droppedAt && q.droppedAt <= span.asOf) && q.dueAt && q.dueAt <= span.asOf && !openBids.some((x) => x.t.dealId === q.dealId && x.j.delay === "EXTERNAL")));
+  const excused = new Set(openBids.filter((x) => x.j.delay === "EXTERNAL").map((x) => x.t.dealId)), quoteTimes = f.quotes.filter((q) => q.uid === uid && inside(q.readyAt) && q.readyAt! >= q.at).map((q) => workTime(q.at, q.readyAt!, cal)); const over = prepared.filter((q) => (q.sentAt && q.sentAt <= span.asOf) || (!(q.droppedAt && q.droppedAt <= span.asOf) && q.dueAt && q.dueAt <= span.asOf && !excused.has(q.dealId)));
 
   const figures: PerfFigures = {
     assigned: n(given), inProgress: n(openBids.filter((x) => x.t.startedAt && x.t.startedAt <= span.asOf)), notStarted: n(openBids.filter((x) => !x.t.startedAt || x.t.startedAt > span.asOf)), completed: n(doneBids), submitted: n(doneBids.filter((x) => f.sent.has(x.t.dealId as string))),
