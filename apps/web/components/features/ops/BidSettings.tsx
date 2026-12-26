@@ -1,12 +1,12 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { Plus, Save, Trash2, X } from "lucide-react";
 import { Button, Field, Input, PageHeader, Select, Skeleton, Toggle } from "@/components/ui";
 import { put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { RFQ_STAGE_LABELS, type ApprovalPolicy, type RfqStage, type StageSettings } from "@sampbidx/core";
-import { CURRENCIES } from "../bids/ClientPick";
-import { COUNTRY_OPTIONS, One, opts, useAct } from "./bits";
+import { COUNTRY_OPTIONS, One, useAct } from "./bits";
 import { Failed } from "./Work";
 
 type Fee = { amount: string; currency: string };
@@ -24,7 +24,7 @@ function PriceRules({ d, currency, onChange }: { d: QuoteDefaults; currency: str
   const set = (p: Partial<QuoteDefaults>) => onChange({ ...d, ...p });
   const tax = (i: number, p: Partial<QuoteDefaults["taxes"][number]>) => set({ taxes: d.taxes.map((t, j) => (j === i ? { ...t, ...p } : t)) });
   const pmf = { currency, per: "project" as const, ...d.pmf }; const setup = { currency, ...d.setupFee };
-  const cur = (label: string, value: string, change: (v: string) => void) => <div className="w-28 shrink-0"><One label={label} clearable={false} options={opts([...new Set([...CURRENCIES, value])])} value={value} onChange={change} /></div>;
+  const cur = (label: string, value: string, change: (v: string) => void) => <div className="w-28 shrink-0"><CurrencyOne label={label} value={value} onChange={change} /></div>;
   return (
     <section className="card space-y-5 p-6"><div><h3 className="font-bold">Minimum fee, setup fee, advance payment and tax</h3><p className="text-xs muted">Every new bid starts with these values. They can be changed on the Pricing tab of each bid. Other currencies are converted with your exchange rates.</p></div>
       <div className="grid gap-4 md:grid-cols-2">

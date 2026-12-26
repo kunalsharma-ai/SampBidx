@@ -59,7 +59,7 @@ describe("Won, lost and partial award reasons", () => {
     const ok = await mgr.post(`/bids/${id}/status`).send({ to: "lost", outcome: { primary: "high_pricing", secondary: ["competitor_selected"], competitor: "Panel X", clientCommunication: "Your price was too high." } });
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     const b = (await mgr.get(`/bids/${id}`)).body;
-    expect(b.outcomeReason).toBe("High pricing");
+    expect(b.outcomeReason).toBe("Price too high");
     expect(b.outcome).toMatchObject({ primary: "high_pricing", secondary: ["competitor_selected"], competitor: "Panel X" });
   });
   it("records partial awards by country and adds up the awarded value", async () => {

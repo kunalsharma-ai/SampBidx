@@ -164,7 +164,7 @@ export function ConsoleEmail() {
       {form && <ConnectionForm open compact onClose={() => setForm(false)} providers={data.providers} initial={pc ?? (sm ? { ...sm, id: "", name: "Platform mail", provider: "CUSTOM", replyTo: null, hasPassword: false } as Connection : null)} title={pc ? "Edit platform connection" : "Connect the platform's mail server"} onSave={async (b: ConnectionBody) => { const r = await put<{ check?: Check }>("/console/email/platform-smtp", b); mutate(); return r.check; }} />}
       <Modal open={!!check} onClose={() => setCheck(null)} title={check?.ok ? "The connection works" : "The connection does not work"} footer={<Button onClick={() => setCheck(null)}>Close</Button>}>{check && <CheckResult r={check} />}</Modal>
       <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test email" footer={<Button loading={busy === "mail"} disabled={!testTo} onClick={() => run("mail", async () => { const r = await post<{ ok: boolean; error?: string }>("/console/email/platform-smtp/test-email", { to: testTo }); setTestOpen(false); toast(r.ok ? { tone: "ok", text: `The server accepted a test email to ${testTo}. Check that inbox.` } : { tone: "bad", text: r.error ?? "Sending failed" }); })}>Send test</Button>}>
-        <Field label="Send to"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} autoFocus /></Field>
+        <Field required label="Send to"><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} autoFocus /></Field>
       </Modal>
     </div>
   );

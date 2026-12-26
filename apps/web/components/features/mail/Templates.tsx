@@ -1,15 +1,17 @@
 "use client";
+import Link from "next/link";
+import { APP } from "@/lib/routing";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Braces, Code2, Copy, Eye, FileText, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, ToggleRow, errorText, useToast } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, timeAgo } from "@/lib/format";
 import { RichEditor } from "./Composer";
 import type { MailLevel } from "./common";
 
-interface Template {
+interface Template { designed?: boolean;
   id: string; key?: string | null; name: string; category: string; description?: string; subject: string; html: string; active: boolean; builtIn: boolean; customised: boolean;
   scope: string; sharedWith: string[]; ownerUserId: string | null; mine?: boolean; updatedAt: string | null;
 }
@@ -72,7 +74,7 @@ export function TemplatesPanel() {
                     <div className="truncate font-bold" data-no-translate={!t.builtIn || undefined}>{t.name}</div>
                     <div className="mt-0.5 truncate text-xs muted" data-no-translate>{t.subject}</div>
                   </div>
-                  {canChange(t) && <Toggle checked={t.active} onChange={(v) => toggle(t, v)} label="Active" />}
+                  {canChange(t) && <ToggleRow checked={t.active} onChange={(v) => toggle(t, v)} label="Active" />}
                 </div>
                 {t.description && <p className="mt-2 line-clamp-2 text-xs muted">{t.description}</p>}
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -82,8 +84,8 @@ export function TemplatesPanel() {
                 </div>
                 <div className="mt-auto flex gap-1 pt-4">
                   <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => open(t)}>Preview</Button>
-                  {canChange(t) && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>}
-                  {!canChange(t) && data.canCreate && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Copy</Button>}
+                  {canChange(t) && (t.designed ? <Link href={`${APP}/studio/editor/${t.id}`}><Button size="sm" variant="ghost" icon={<Pencil className="size-4" />}>Edit design</Button></Link> : <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>)}
+                  {!canChange(t) && !t.designed && data.canCreate && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Copy</Button>}
                   {canChange(t) && (t.customised || !t.builtIn) && <Button size="sm" variant="ghost" className="ms-auto" icon={t.builtIn ? <RotateCcw className="size-4" /> : <Trash2 className="size-4" />} onClick={() => remove(t)}>{t.builtIn ? "Restore" : "Delete"}</Button>}
                 </div>
                 {t.updatedAt && <div className="mt-1 text-[0.65rem] muted">Changed {timeAgo(t.updatedAt)}</div>}
