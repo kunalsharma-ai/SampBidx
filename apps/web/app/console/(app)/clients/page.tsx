@@ -10,7 +10,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { MailOutcome, type InvitationState } from "@/components/features/Invitation";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, numLocale } from "@/lib/format";
 import type { Seats } from "@/lib/people";
 
 type Client = { id: string; name: string; slug: string; status: string; plan: { id: string; name: string } | null; contactEmail: string | null; validUntil: string | null; trialEndsAt: string | null; createdAt: string; archivedAt: string | null; limits: Record<string, number>; usage: Seats; featureCount: number };
@@ -125,7 +125,7 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
                 {activePlans.map((p) => (
                   <button key={p.id} type="button" onClick={() => set("planId", p.id)} className={`rounded-2xl border p-4 text-left transition ${f.planId === p.id ? "border-(--accent-3)/50 bg-(--accent-3)/10 shadow-[0_0_0_4px_rgba(251,191,36,0.15)]" : "hover:border-white/30"}`}>
                     <div className="flex items-center justify-between"><span className="font-bold">{p.name}</span>{p.forTenantId && <Badge>Custom</Badge>}</div>
-                    <div className="mt-1 text-2xl font-bold">{Number(p.price).toLocaleString(undefined, { style: "currency", currency: p.currency })}<span className="text-xs font-normal muted"> / {p.billingCycle.toLowerCase()}</span></div>
+                    <div className="mt-1 text-2xl font-bold">{Number(p.price).toLocaleString(numLocale(), { style: "currency", currency: p.currency })}<span className="text-xs font-normal muted"> / {p.billingCycle.toLowerCase()}</span></div>
                     <div className="mt-2 text-xs muted">{p.limits.users} users · {p.limits.storageGb} GB · {p.features.length} features</div>
                   </button>
                 ))}

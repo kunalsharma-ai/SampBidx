@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PricingError, FormulaError } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 import type { AuthUser } from "./context";
+import { limitRefusal } from "../company/limits";
 
 /** Turns errors into clear messages and never leaks stack traces or SQL to the browser. */
 @Injectable()
@@ -26,6 +27,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (err.getStatus() === 403) this.refused(host.switchToHttp().getRequest(), err.message).catch((e) => this.log.warn(String(e)));
       return res.status(err.getStatus()).json(typeof body === "string" ? { message: body } : body);
     }
+    const refused = limitRefusal(err, !!host.switchToHttp().getRequest<{ user?: AuthUser }>().user);
+    if (refused) return res.status(HttpStatus.FORBIDDEN).json(refused);
     if (err instanceof PricingError || err instanceof FormulaError) return res.status(400).json({ message: err.message });
     if (err instanceof Prisma.PrismaClientKnownRequestError) {
       if (err.code === "P2002") return res.status(409).json({ message: "A record with these details already exists" });

@@ -1,3 +1,6 @@
+import { stamp } from "../company/clock";
+import { companyFormat } from "../company/limits";
+import { followZone } from "../company/limits";
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { addTat, calendarWorks, formatMinutes, milestoneTimes, tatClock, tatMinutes, tatMoment, TAT_BANDS, TERMINAL_STAGES, type RfqStage, type TatMilestone } from "@sampbidx/core";
@@ -53,7 +56,7 @@ export class TatController {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Tenant" WHERE id = ${tenantId} FOR UPDATE`;
       const t = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
-      await tx.tenant.update({ where: { id: tenantId }, data: { settings: { ...(t.settings as object), tat: b } as object } });
+      await tx.tenant.update({ where: { id: tenantId }, data: { settings: { ...(t.settings as object), tat: b, ...followZone(t.settings, "scheduling", b.timezone) } as object } });
     });
     await this.audit.log(u, "tat.settings_updated", { entityType: "tenant", entityId: tenantId, before, after: b });
     return this.settings(u);
@@ -111,7 +114,7 @@ export class TatController {
     });
     await this.audit.log(u, "tat.extended", { entityType: "rfq", entityId: id, before: { deadline: to.from }, after: { deadline: to.next }, details: { ref: seen.ref, original: seen.tatOriginalAt, reason: b.reason } });
     const tell = new Set([seen.assigneeId ?? "", ...(await this.notify.superAdmins(seen.tenantId))]); tell.delete(u.id);
-    await this.notify.send([...tell], { category: "deadline", type: "tat.extended", params: { name: u.name, ref: seen.ref, until: `${to.next.toISOString().slice(0, 16).replace("T", " ")} UTC`, reason: b.reason }, link: `/rfqs/${id}`, tenantId: seen.tenantId });
+    await this.notify.send([...tell], { category: "deadline", type: "tat.extended", params: { name: u.name, ref: seen.ref, until: stamp(to.next, companyFormat((await this.prisma.tenant.findUniqueOrThrow({ where: { id: seen.tenantId }, select: { settings: true } })).settings)), reason: b.reason }, link: `/rfqs/${id}`, tenantId: seen.tenantId });
     return this.one(u, id);
   }
 

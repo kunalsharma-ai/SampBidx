@@ -1,3 +1,4 @@
+import { momentText } from "../company/clock";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
@@ -148,7 +149,7 @@ export class OpsController {
     const where = await this.q.rfqs(u, f, f.metric);
     const rows = await this.prisma.rfq.findMany({ where: ids ? { AND: [where, { id: { in: ids.split(",").slice(0, 5000) } }] } : where, include: this.include, orderBy: { receivedAt: "desc" }, take: 10_000 });
     const items = await this.present(u, rows);
-    const d = (x: Date | null) => x?.toISOString().slice(0, 16).replace("T", " ") ?? "";
+    const d = (x: Date | null) => (x ? momentText(x) : "");
     await this.audit.log(u, "rfq.exported", { entityType: "rfq", details: { rows: items.length, format, filters: rest } });
     return sendTable(res, format, `Bids ${new Date().toISOString().slice(0, 10)}`, ["Bid", "Title", "Client", "Contact", "Contact e-mail", "Countries", "Industry", "Project category", "Priority", "Stage", "Assigned to", "Received", "Submission deadline", "Internal deadline", "Budget", "Currency", "Bid", ...(can(u, "view_selling") ? ["Quoted value"] : [])],
       items.map((r) => [r.ref, r.title, r.client, r.contactName, r.contactEmail, r.countries.join(", "), r.industry, r.projectCategory, PRIORITY_LABELS[r.priority], r.stageLabel, r.assignee, d(r.receivedAt), d(r.dueAt), d(r.internalDeadline), r.budget ? Number(r.budget) : "", r.currency, r.bid?.ref, ...(can(u, "view_selling") ? [r.bid?.value ? Number(r.bid.value) : ""] : [])]));
@@ -174,14 +175,14 @@ export class OpsController {
   @RequireFeature("rfqs", "edit")
   @Post("rfqs/from-inbox/:messageId")
   async fromInbox(@CurrentUser() u: AuthUser, @Param("messageId") messageId: string, @Body() body: unknown) {
-    const b = parse(z.object({ confirmDuplicate: z.boolean().default(false) }), body ?? {});
+    const b = parse(z.object({ confirmDuplicate: z.boolean().default(false), relationshipOwnerId: z.string().uuid().optional() }), body ?? {});
     const m = await this.prisma.inboundEmail.findFirst({ where: { id: messageId, tenantId: u.tenantId as string } });
     if (!m) throw new NotFoundException("Message not found");
     if (m.status === "MATCHED") throw new BadRequestException("This message is already on a bid");
     if (/^(Bid|Bid) /.test(m.note ?? "")) throw new ConflictException(`This message already became ${m.note}`);
     const contact = await this.prisma.contact.findFirst({ where: { tenantId: m.tenantId, email: { equals: m.fromEmail, mode: "insensitive" }, company: { type: { not: "VENDOR" } } }, select: { companyId: true, phone: true } });
     const title = m.subject.replace(/^((re|fw|fwd)\s*:\s*)+/i, "").trim();
-    const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt } as RfqInput, b);
+    const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt, relationshipOwnerId: b.relationshipOwnerId } as RfqInput, b);
     await this.prisma.inboundEmail.update({ where: { id: m.id }, data: { status: "IGNORED", note: `Bid ${r.ref}` } });
     return r;
   }

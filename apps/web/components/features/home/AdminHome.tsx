@@ -11,7 +11,7 @@ import { Cards, METRIC, Money, PATH, PerfTable, Timeline, Trend, Upcoming, useDa
 import { RoleScene, Stage, StageLink } from "@/components/roles";
 import { SECTIONS } from "@/lib/sections";
 import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtMoney, timeAgo } from "@/lib/format";
+import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { HubTile, NotesPanel, greeting, today, useHub } from "./bits";
 
 type Quote = { id: string; ref: string; title: string; client: string; currency: string; value: string | null; owner: string | null; requestedAt: string | null };
@@ -44,10 +44,10 @@ export function AdminHome({ base }: { base: string }) {
     ...(see("rfq_assignment") && center?.rights.assign ? [{ id: "ops_assign", title: "New bids without a person", span: "third" as const, node: <Panel title="New bids without a person" action={link("/workload", "Allocate")}>{!center.assignments.length ? <Empty icon={<UserCheck />} title="Every new bid has a person" /> : <ul className="divide-y">{center.assignments.slice(0, 5).map((a) => <li key={a.id}><Link href={`${base}/rfqs/${a.id}`} className="block rounded-lg px-1 py-2 hover:bg-(--surface-2)"><span className="block truncate text-sm font-semibold" title={a.title} data-no-translate>{a.title}</span><span className="mt-1 flex flex-wrap items-center gap-2"><PriorityBadge p={a.priority} /><Countdown at={a.dueAt} /></span></Link></li>)}</ul>}</Panel> }] : []),
     { id: "ops_coord", title: "Coordination", span: "full", node: (
       <Panel title="Coordination"><div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
-        {hub?.vendors && <HubTile className="hub-tile rounded-xl! min-h-32!" href={see("vendor_dashboard") ? `${base}/dashboards/vendors` : `${base}/vendors`} title="Vendor coordination" value={hub.requests ? hub.requests.waiting.toLocaleString() : hub.vendors.total.toLocaleString()} line={hub.requests ? "price requests waiting for vendors" : "vendors in the directory"} section={SECTIONS.vendors} />}
-        {hub?.clients && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/clients`} title="Clients" value={hub.clients.total.toLocaleString()} line={<><b>{hub.clients.addedThisMonth}</b> <span>added this month</span></>} section={SECTIONS.clients} />}
-        {hub?.projects && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/dashboards/projects`} title="Active projects" value={hub.projects.active.toLocaleString()} line={hub.projects.late ? <><b>{hub.projects.late}</b> <span>past their end date</span></> : "none past its end date"} section={SECTIONS.projects} />}
-        {hub?.people && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/people`} title="My team" value={hub.people.active.toLocaleString()} line={hub.people.pending ? <><b>{hub.people.pending}</b> <span>waiting to activate</span></> : "active people"} section={SECTIONS.team} />}
+        {hub?.vendors && <HubTile className="hub-tile rounded-xl! min-h-32!" href={see("vendor_dashboard") ? `${base}/dashboards/vendors` : `${base}/vendors`} title="Vendor coordination" value={hub.requests ? hub.requests.waiting.toLocaleString(numLocale()) : hub.vendors.total.toLocaleString(numLocale())} line={hub.requests ? "price requests waiting for vendors" : "vendors in the directory"} section={SECTIONS.vendors} />}
+        {hub?.clients && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/clients`} title="Clients" value={hub.clients.total.toLocaleString(numLocale())} line={<><b>{hub.clients.addedThisMonth}</b> <span>added this month</span></>} section={SECTIONS.clients} />}
+        {hub?.projects && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/dashboards/projects`} title="Active projects" value={hub.projects.active.toLocaleString(numLocale())} line={hub.projects.late ? <><b>{hub.projects.late}</b> <span>past their end date</span></> : "none past its end date"} section={SECTIONS.projects} />}
+        {hub?.people && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/people`} title="My team" value={hub.people.active.toLocaleString(numLocale())} line={hub.people.pending ? <><b>{hub.people.pending}</b> <span>waiting to activate</span></> : "active people"} section={SECTIONS.team} />}
         {!hub && [1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-32" />)}
       </div></Panel>
     ) },

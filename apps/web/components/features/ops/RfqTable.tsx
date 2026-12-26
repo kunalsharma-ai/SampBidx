@@ -11,6 +11,7 @@ import { Countdown, FilterPanel, One, Page, Pager, PeriodPicker, PRIORITY_OPTION
 import { Failed, SearchBox } from "./Work";
 import { BidDrafts } from "../bids/Drafts";
 import { BulkRemove, WithArchive } from "../records";
+import { ClassBadge } from "../partners/look";
 
 export type RfqItem = { id: string; ref: string; title: string; stage: string; stageLabel: string; priority: string; client: string | null; clientId: string | null; contactName: string | null; contactEmail: string | null; countries: string[]; industry: string | null; projectCategory: string | null; receivedAt: string; dueAt: string | null; internalDeadline: string | null; assigneeId: string | null; assignee: string | null; source: string; duplicateOf: string | null; updatedAt: string; budget: string | null; currency: string | null; bid: { id: string; ref: string; status: string; value: string | null; currency: string } | null; overdue: boolean; lockedBy: string | null };
 const COLS: { key: string; label: string; sort?: boolean; on: boolean }[] = [
@@ -35,14 +36,14 @@ export function RfqTable({ base, title, subtitle, incoming }: { base: string; ti
   const sort = (k: string) => set({ sort: k, dir: q.sort === k && q.dir !== "asc" ? "asc" : "desc" });
   const all = !!d?.items.length && d.items.every((r) => pick.includes(r.id));
   const cell = (r: RfqItem, k: string) => { switch (k) {
-    case "client": return <span data-no-translate>{r.client ?? <span className="muted">Not set</span>}</span>; case "contact": return <span className="text-xs" data-no-translate>{r.contactName}<br />{r.contactEmail}</span>;
+    case "client": return <span data-no-translate>{r.client ?? <span className="muted">Not set</span>}{r.clientId && <span className="mt-1 block empty:hidden"><ClassBadge side="clients" id={r.clientId} size="sm" quiet /></span>}</span>; case "contact": return <span className="text-xs" data-no-translate>{r.contactName}<br />{r.contactEmail}</span>;
     case "countries": return <span className="text-xs" title={countryNames(r.countries)}>{r.countries.length > 3 ? `${r.countries.slice(0, 3).join(", ")} +${r.countries.length - 3}` : r.countries.join(", ")}</span>; case "industry": return r.industry; case "projectCategory": return <span className="text-xs">{r.projectCategory}</span>; case "priority": return <PriorityBadge p={r.priority} />; case "stage": return <StageBadge stage={r.stage} label={r.stageLabel} />;
     case "assignee": return r.assignee ? <Who name={r.assignee} size={22} className="text-xs" /> : <Badge tone="warn">Unassigned</Badge>; case "receivedAt": return <span className="whitespace-nowrap text-xs">{fmtDate(r.receivedAt)}</span>; case "dueAt": return <Countdown at={r.dueAt} done={["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST", "CANCELLED", "NO_BID", "CLOSED"].includes(r.stage)} compact />; case "internalDeadline": return <Countdown at={r.internalDeadline} done={["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST", "CANCELLED", "NO_BID", "CLOSED"].includes(r.stage)} compact />;
     case "budget": return r.budget ? fmtMoney(r.budget, r.currency ?? "USD") : null; case "bid": return r.bid ? <span className="text-xs">{r.bid.value ? <b className="whitespace-nowrap tabular-nums">{fmtMoney(r.bid.value, r.bid.currency)}</b> : <span className="muted">Not priced</span>}{r.bid.ref !== r.ref && <div className="whitespace-nowrap font-mono muted">{r.bid.ref}</div>}</span> : <Badge tone="accent">New request</Badge>; default: return null; } };
   return (
     <div>
       <PageHeader title={title} subtitle={subtitle} actions={<>
-        {canUse(me, "bid_import", "edit") && edit && <Link href={`${base}/import?kind=bids`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}
+        {canUse(me, "bid_import", "edit") && edit && <Link href={`${base}/bids/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import</Button></Link>}
         {canUse(me, "bulk_operations") && <ExportButton search={search} total={d?.total ?? 0} ids={pick} />}
         {canDo(me, "bids", "create") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>}</>} />
       {!incoming && canDo(me, "bids", "create") && <BidDrafts base={base} />}

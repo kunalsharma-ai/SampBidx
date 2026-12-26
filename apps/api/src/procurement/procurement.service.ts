@@ -36,7 +36,7 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Sends the invitation or a reminder. Returns false when SMTP is not connected (the link can still be shared manually). */
-  async email(tenantId: string, userId: string, inviteId: string, kind: "invite" | "reminder" | "po", queue = false) {
+  async email(tenantId: string, userId: string, inviteId: string, kind: "invite" | "reminder" | "po", queue = false, automatic = false) {
     if (!(await this.smtpReady(tenantId))) return false;
     const inv = await this.prisma.vendorInvite.findUniqueOrThrow({ where: { id: inviteId }, include: { vendorRfq: true } });
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
@@ -53,7 +53,7 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
       const m = renderMailTemplate(chosen.subject, chosen.html, { ...(await this.data.organisation(tenantId)), ...(await this.data.sender(userId)), ...(await this.data.invite(tenantId, inviteId, url)) });
       if (!m.unknown.length && !m.missing.length && m.html.includes(esc(url))) { subject = m.subject; html = m.html; text = m.text.includes(url) ? m.text : `${m.text}\n\n${url}`; }
     }
-    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER", templateId: chosen?.id ?? null }, queue ? { deliver: "queue" } : {});
+    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER", templateId: chosen?.id ?? null, automatic }, queue ? { deliver: "queue" } : {});
     if (r.ok) await this.prisma.vendorInvite.update({ where: { id: inviteId }, data: kind === "reminder" ? { lastReminderAt: new Date() } : kind === "invite" ? { emailedAt: new Date() } : {} });
     return r.ok;
   }
@@ -66,7 +66,7 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
       include: { vendorRfq: true },
     });
     const resting = new Set((await this.prisma.bid.findMany({ where: { id: { in: invites.map((i) => i.vendorRfq.bidId) }, archivedAt: { not: null } }, select: { id: true } })).map((b) => b.id));
-    for (const i of invites) if (!resting.has(i.vendorRfq.bidId)) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder").catch(() => false);
+    for (const i of invites) if (!resting.has(i.vendorRfq.bidId)) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder", false, true).catch(() => false);
   }
 
   assertOpen(rfq: { status: string; deadline: Date }) {

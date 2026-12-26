@@ -14,7 +14,7 @@ import { useRealtime } from "@/lib/realtime";
 import { homeFor, routeFor } from "@/lib/routing";
 import type { Section } from "@/lib/sections";
 import type { Level } from "@/lib/types";
-import { cx, timeAgo } from "@/lib/format";
+import { cx, regional, timeAgo } from "@/lib/format";
 
 /** Figures of the management tiles. The server leaves out every part the person has no right to. */
 export interface Hub {
@@ -65,4 +65,4 @@ export function parts<T>(rows: T[], label: (r: T) => string, value: (r: T) => nu
 export const SplitBar = ({ items }: { items: { name: string; value: number; color: string }[] }) => { const sum = items.reduce((n, i) => n + i.value, 0) || 1; return <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-(--surface-2)" role="img" aria-label={items.map((i) => `${i.name}: ${i.value}`).join(", ")}>{items.filter((i) => i.value).map((i) => <span key={i.name} className="h-full transition-[width] duration-700" style={{ width: `${(i.value / sum) * 100}%`, background: i.color }} title={`${i.name}: ${i.value}`} />)}</div>; };
 
 export function greeting() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
-export const today = () => new Date().toLocaleDateString(document.documentElement.lang || undefined, { weekday: "long", day: "numeric", month: "long" });
+export const today = () => new Date().toLocaleDateString(document.documentElement.lang || undefined, { weekday: "long", day: "numeric", month: "long", timeZone: regional()?.timeZone });

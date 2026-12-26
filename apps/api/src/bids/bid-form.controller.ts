@@ -29,7 +29,7 @@ export class BidFormController {
     return c;
   }
   private brief(c: Awaited<ReturnType<BidFormController["client"]>>) {
-    return { id: c.id, code: c.code, name: c.name, logoUrl: c.logoUrl, country: c.country, currency: c.currency, industry: c.industry, contacts: c.contacts.map((x) => ({ id: x.id, name: x.name, designation: x.designation, department: x.department, email: x.email, altEmail: x.altEmail, phone: x.phone, category: contactCategory(x), status: x.status, isPrimary: x.isPrimary, defaultTo: x.defaultTo, defaultCc: x.defaultCc })) };
+    return { id: c.id, code: c.code, name: c.name, logoUrl: c.logoUrl, country: c.country, currency: c.currency, industry: c.industry, relationshipOwnerId: c.relationshipOwnerId, contacts: c.contacts.map((x) => ({ id: x.id, name: x.name, designation: x.designation, department: x.department, email: x.email, altEmail: x.altEmail, phone: x.phone, category: contactCategory(x), status: x.status, isPrimary: x.isPrimary, defaultTo: x.defaultTo, defaultCc: x.defaultCc })) };
   }
 
   /** The number the next bid gets. It is taken for good when the bid is saved, so two people never share one. */

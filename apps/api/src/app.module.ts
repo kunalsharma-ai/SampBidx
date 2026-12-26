@@ -1,3 +1,4 @@
+import { CalculatorController } from "./calculator/calculator";
 import { OpsController } from "./ops/ops.controller";
 import { CommercialController } from "./ops/commercial.controller";
 import { InsightController } from "./ops/insight.controller";
@@ -29,7 +30,7 @@ import { BackupService, BackupController } from "./backup/backup";
 import { InsightsController } from "./insights/insights";
 import { InboxService, InboxController } from "./inbox/inbox";
 import { Module } from "@nestjs/common";
-import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { PrismaService } from "./common/prisma.service";
 import { AuditService } from "./common/audit.service";
 import { CatalogService } from "./common/catalog.service";
@@ -103,6 +104,14 @@ import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
 import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
+import { PerformanceController } from "./performance/performance.controller";
+import { HubFacts } from "./performance/hub.facts";
+import { HubPages } from "./performance/hub.pages";
+import { MoneyService } from "./performance/money.service";
+import { OwnersService } from "./performance/owners.service";
+import { RankingService } from "./performance/ranking.service";
+import { PerformanceNews } from "./performance/news";
+import { PerformanceJobs } from "./performance/jobs";
 import { TatController } from "./dashboards/tat.controller";
 import { TatService } from "./dashboards/tat.service";
 import { BidDeskController } from "./dashboards/bid-desk.controller";
@@ -111,6 +120,9 @@ import { VendorDeskService } from "./dashboards/vendor-desk.service";
 import { BiController } from "./bi/bi.controller";
 import { BiFacts } from "./bi/bi.facts";
 import { BiService } from "./bi/bi.service";
+import { PartnersController } from "./partners/partners.controller";
+import { PartnersService } from "./partners/partners.service";
+import { PartnersJob } from "./partners/partners.job";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
@@ -130,6 +142,15 @@ import { ProfileController } from "./people/profile.controller";
 import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
 import { AccessService } from "./access/access.service";
 import { AccessViews } from "./access/access.views";
+import { CompanyController } from "./company/company.controller";
+import { CompanyService } from "./company/company.service";
+import { ConsoleCompanyController } from "./company/console-company.controller";
+import { UsageInterceptor } from "./company/usage.interceptor";
+
+import { ConsoleWorkController } from "./work/work.console";
+import { WorkController } from "./work/work.controller";
+import { WorkJobs } from "./work/work.jobs";
+import { WorkService } from "./work/work.service";
 
 @Module({
   controllers: [
@@ -139,11 +160,12 @@ import { AccessViews } from "./access/access.views";
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    CalculatorController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
-    RecordsController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController,
+    RecordsController, WorkController, ConsoleWorkController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
@@ -153,11 +175,13 @@ import { AccessViews } from "./access/access.views";
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    RecordKinds, RecordsService,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
+    RecordKinds, RecordsService, WorkService, WorkJobs, CompanyService, CompanyController,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
+    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
+    { provide: APP_INTERCEPTOR, useClass: UsageInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

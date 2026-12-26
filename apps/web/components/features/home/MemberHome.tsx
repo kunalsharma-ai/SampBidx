@@ -13,12 +13,12 @@ import { METRIC, PATH, Timeline, Upcoming, useDash } from "@/components/features
 import { TaskList, type Task } from "@/components/features/ops/Work";
 import { Prop, RoleScene, Stage, StageLink } from "@/components/roles";
 import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtMoney } from "@/lib/format";
+import { cx, dayOf, fmtMoney } from "@/lib/format";
 import { NotesPanel, greeting, today } from "./bits";
 
 type Mine = { items: { id: string; ref: string; title: string; stage: string; stageLabel: string; priority: string; client: string | null; dueAt: string | null; internalDeadline: string | null; overdue: boolean }[]; total: number };
 const sky = () => { const h = new Date().getHours(); return h < 11 ? "morning" : h < 17 ? "noon" : "evening"; };
-const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const NOON = "T12:00:00Z";
 /** How far a bid has come, from its place in the order of stages */
 const progress = (stage: string) => { const i = (OPEN_STAGES as string[]).indexOf(stage); return i < 0 ? 100 : Math.round(((i + 1) / OPEN_STAGES.length) * 100); };
 
@@ -29,8 +29,8 @@ export function MemberHome({ base }: { base: string }) {
   const { data: mine } = useApi<Mine>(see("rfqs") ? `/ops/rfqs?mine=true&period=all&stage=${PRE_SUBMISSION_STAGES.join(",")}&sort=dueAt&dir=asc&pageSize=6` : null, { refreshInterval: 60_000 });
   // The next seven days with what is due on each of them
   const week = useMemo(() => {
-    const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + i); return { date: x, n: 0 }; }); const by = new Map(days.map((x) => [dayKey(x.date), x]));
-    for (const t of tasks ?? []) { if (!t.dueAt) continue; const at = new Date(t.dueAt); const slot = +at < Date.now() ? days[0] : by.get(dayKey(at)); if (slot) slot.n++; }
+    const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(`${dayOf(new Date())}${NOON}`); x.setUTCDate(x.getUTCDate() + i); return { date: x, n: 0 }; }); const by = new Map(days.map((x) => [x.date.toISOString().slice(0, 10), x]));
+    for (const t of tasks ?? []) { if (!t.dueAt) continue; const at = new Date(t.dueAt); const slot = +at < Date.now() ? days[0] : by.get(dayOf(at)); if (slot) slot.n++; }
     return days;
   }, [tasks]);
   if (!me) return null;
@@ -69,7 +69,7 @@ export function MemberHome({ base }: { base: string }) {
         </div>
         {work && <ol className="mt-5 grid grid-cols-7 gap-1.5 sm:gap-2.5" aria-label="The next seven days">{week.map((x, i) => (
           <motion.li key={i} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 + i * 0.05 }} className={cx("stage-tile flex min-w-0 flex-col items-center rounded-2xl px-1 py-2 text-center", !i && "ring-2 ring-[#7c4bf0]")}>
-            <span className="stage-soft text-[0.7rem] font-bold">{x.date.toLocaleDateString(lang, { weekday: "short" })}</span><b className="text-lg leading-tight tabular-nums">{x.date.getDate()}</b>
+            <span className="stage-soft text-[0.7rem] font-bold">{x.date.toLocaleDateString(lang, { weekday: "short", timeZone: "UTC" })}</span><b className="text-lg leading-tight tabular-nums">{x.date.getUTCDate()}</b>
             {x.n ? <span className="mt-1 rounded-full bg-[#b3246b] px-1.5 text-[0.7rem] font-bold leading-5 text-white" title={`${x.n} due`}>{x.n}</span> : <CheckCircle2 className="mt-1 size-4 opacity-35" aria-label="Nothing due" />}
           </motion.li>
         ))}</ol>}

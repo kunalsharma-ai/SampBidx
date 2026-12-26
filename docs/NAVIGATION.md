@@ -28,6 +28,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
 | | Team Status | `/app/team-status`, a colleague's profile `/app/profile/:id` |
+| | Employee Work Status ("My work" for Bid Executives) | `/app/work`, with `/employees`, `/details`, `/timeline`, `/compare`, `/reports`, `/targets`, `/leave`, `/alerts`, one person `/app/work/people/:id` |
 | | My Profile | `/app/profile` |
 | | Notifications | `/app/notifications` |
 | | Messages | Email, Inbox replies, Chat directory, Help & support |
@@ -48,6 +49,19 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Costing & comparison | Compare `/app/vendors/compare`, Rate history `/app/vendors/rates` |
 | | Performance & history | Performance `/app/vendors/performance`, Ranking rules `/app/vendors/ranking` |
 | Analytics & Business Intelligence | 11 entries | `/app/analytics` and the pages below it |
+| Revenue & Performance Hub | Performance overview | `/app/performance` |
+| | My business performance | `/app/performance/me` |
+| | Employee performance | `/app/performance/people`, one person `/app/performance/people/:id` |
+| | Business ownership | `/app/performance/ownership` |
+| | Relationship Owner Directory | `/app/performance/directory` |
+| | Revenue & business tracking | `/app/performance/revenue` |
+| | Commission management | `/app/performance/commissions` |
+| | Incentives & rewards | `/app/performance/incentives` |
+| | Targets & goals | `/app/performance/targets` |
+| | Leaderboard | `/app/performance/leaderboard` |
+| | Champions & badges | `/app/performance/champions` |
+| | Performance reports | `/app/performance/reports` |
+| | Ranking settings | `/app/performance/settings` |
 | Templates & Design Studio | (the section itself) | `/app/studio` |
 | | Email Template Library | `/app/studio/emails`, Text templates `/app/templates` |
 | | Email Design Studio | `/app/studio/editor` |
@@ -59,11 +73,12 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Document & Business Templates | `/app/studio/documents`, Terms `/app/terms` |
 | | Template & Theme Scheduler | `/app/studio/schedule`, Automatic emails `/app/studio/automatic-emails` |
 | | Design History & Version Management | `/app/studio/history` |
-| Administration & Integrations | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
+| Administration & Integrations | Company Setup | Overview `/app/company`, Guided setup, Company profile, Plan and payments, Features and limits, Usage, People and hierarchy, Regional settings, Preferences, Notices, History (`/app/company/...`) |
+| | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
 | | Roles & permissions | Roles & templates `/app/access`, Module allocation, Restrictions & revocation, Access requests, Sign-in & activity, Permission history (`/app/access/...`) |
 | | TAT configuration | `/app/dashboards/tat` |
 | | Integrations & Connected Applications | `/app/integrations`, with ten pages: Overview, Connected Applications `/apps`, SampForce, SampTrek, SampConnect, `/client-form`, `/vendor-form`, `/data`, `/api`, `/logs` |
-| | Master Data | Lists `/app/master-data`, Import `/app/import`, Import history `/app/import/history` |
+| | Master Data | Lists `/app/master-data`, Import `/app/master-data/import` (Master Data only; clients, vendors and bids are imported from their own lists) |
 | | System configuration | Bidding rules, Currency, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
 
@@ -106,3 +121,9 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.
 
 **My access** (`/app/access/mine`) is a page of Overview > Activities for everybody. The Console has its own entry, **Users & access** (`/console/users`).
+
+## Client and vendor intelligence
+
+- Bidding Management > **Client intelligence**: `/app/clients/intelligence`, Classification rules `/app/clients/rules`. Import clients is a page of Clients: `/app/clients/import`.
+- Vendor Management > **Vendor intelligence**: `/app/vendors/intelligence`, Evaluations `/app/vendors/evaluations`, Classes and score rules `/app/vendors/rules`. Import vendors is a page of the Vendor directory: `/app/vendors/import`.
+- The client dashboard is here and not in Dashboards, because that section holds only the Bid, Vendor and PM Dashboards.

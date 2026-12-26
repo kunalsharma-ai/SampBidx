@@ -1,3 +1,4 @@
+import { reasonOf } from "../company/limits";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, UnprocessableEntityException } from "@nestjs/common";
 import type { OnboardingDelivery, OnboardingIntegration, OnboardingSubmission, Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "crypto";
@@ -484,5 +485,5 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
 
 export function message(e: unknown): string {
   if (e instanceof HttpException) { const r = e.getResponse() as { message?: unknown } | string; return String(typeof r === "string" ? r : r.message ?? e.message).slice(0, 500); }
-  return (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 500);
+  return reasonOf(e).replace(/\s+/g, " ").slice(0, 500);
 }

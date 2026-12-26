@@ -13,7 +13,7 @@ import { ContactDialog } from "../contacts/ContactDialog";
 import { LogoUpload, smallLogo } from "../quote/LogoUpload";
 
 export type Contact = { id: string; name: string; designation: string | null; department?: string | null; email: string | null; phone: string | null; isPrimary: boolean; altEmail?: string | null; category?: string; status?: string; defaultTo?: boolean; defaultCc?: boolean };
-export type Client = { id: string;  country: string | null; name: string; currency: string; industry: string | null; logoUrl?: string | null; contacts: Contact[] };
+export type Client = { id: string;  country: string | null; name: string; currency: string; industry: string | null; logoUrl?: string | null; relationshipOwnerId?: string | null; contacts: Contact[] };
 export type ClientValue = { clientId: string; contactId: string; contactName: string; contactEmail: string; contactPhone: string };
 export type NewClientStart = { name?: string; person?: string; email?: string; phone?: string };
 const mainContact = (c: Client) => { const now = c.contacts.filter((x) => x.status !== "INACTIVE"); return now.find((x) => x.isPrimary) ?? now[0]; };

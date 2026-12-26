@@ -230,7 +230,7 @@ export function vendorScore(v: Record<VendorCriterion, number | null>, w: Vendor
 }
 
 // ------------------------------------------------------------------ What a page is made of
-export type BiUnit = "count" | "percent" | "money" | "minutes" | "days" | "score" | "text";
+export type BiUnit = "count" | "percent" | "money" | "minutes" | "days" | "score" | "amount" | "text";
 export interface Drill { of: "bids" | "requests" | "projects" | "vendors"; set: string; dim?: string; key?: string; /** A second group, for example one methodology of one client */ dim2?: string; key2?: string; bucket?: string }
 /** What an amount is, so quoted, confirmed and collected money can never be mistaken for each other. */
 export const MONEY_KINDS = { quoted: "Quoted", confirmed: "Confirmed, not invoiced", lost: "Lost", estimated: "Estimated", ordered: "Ordered", actual: "Actual", collected: "Collected", outstanding: "Outstanding" } as const;
@@ -251,7 +251,7 @@ export interface BiPage {
 const nf = (n: number, d = 0) => n.toLocaleString("en-US", { maximumFractionDigits: d });
 export function biFormat(v: number | string | null | undefined, unit: BiUnit, currency = "", short = false): string {
   if (v === null || v === undefined) return "–"; if (typeof v === "string") return v;
-  if (unit === "percent") return `${nf(v, 1)}%`; if (unit === "minutes") return formatMinutes(v); if (unit === "days") return `${nf(v, 1)} d`; if (unit === "score") return nf(v);
+  if (unit === "percent") return `${nf(v, 1)}%`; if (unit === "minutes") return formatMinutes(v); if (unit === "days") return `${nf(v, 1)} d`; if (unit === "score") return nf(v); if (unit === "amount") return nf(v, 2);
   if (unit === "money") { const a = Math.abs(v); const t = !short || a < 10_000 ? nf(v, a < 100 ? 2 : 0) : a < 1e6 ? `${nf(v / 1e3, a < 1e5 ? 1 : 0)}K` : a < 1e9 ? `${nf(v / 1e6, 2)}M` : `${nf(v / 1e9, 2)}B`; return `${currency} ${t}`.trim(); }
   return short && Math.abs(v) >= 10_000 ? `${nf(v / 1e3, 1)}K` : nf(v, 1);
 }

@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import type { Prisma } from "@prisma/client";
-import { BID_CATEGORIES, countryByCode, OPEN_STAGES, PRIORITY_LABELS, stageLabel, toBase, zonedTime, vendorResponse, winRate, type RfqStage } from "@sampbidx/core";
+import { BID_CATEGORIES, countryByCode, localToday, OPEN_STAGES, PRIORITY_LABELS, stageLabel, toBase, zonedTime, vendorResponse, winRate, type RfqStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -77,9 +77,11 @@ export class BidDeskController {
   /** The same filters for the days right before the chosen period. For all time: the last 30 days against the 30 before. */
   private async before(u: AuthUser, f: Filters): Promise<{ now: Filters; before: Filters; days: number | null }> {
     const d = (x: number) => new Date(x).toISOString().slice(0, 10); const on = (from: number, to: number): Filters => ({ ...f, period: "custom", from: d(from), to: d(to) });
-    const r = await this.q.range(u, f); const today = +new Date(d(Date.now()));
-    if (!r.gte || !r.lt) return { now: on(today - 29 * DAY, today), before: on(today - 59 * DAY, today - 30 * DAY), days: 30 };
-    const from = +r.gte, to = +r.lt; return { now: f, before: on(from - (to - from), from - DAY), days: null };
+    const { span, tz } = await this.q.spans(u, f);
+    // Calendar days of the organisation: shortly after midnight in India it is still the day before in UTC.
+    const dayOf = (m: Date) => +new Date(d(+localToday(m, tz))); const today = dayOf(new Date());
+    if (!span.from || !span.to) return { now: on(today - 29 * DAY, today), before: on(today - 59 * DAY, today - 30 * DAY), days: 30 };
+    const from = dayOf(span.from), to = dayOf(span.to); return { now: f, before: on(from - (to - from), from - DAY), days: null };
   }
 
   @Get("summary")

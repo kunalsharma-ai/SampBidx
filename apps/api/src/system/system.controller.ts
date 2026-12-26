@@ -1,3 +1,5 @@
+import { CatalogService } from "../common/catalog.service";
+import { CompanyService } from "../company/company.service";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
@@ -127,7 +129,7 @@ export class ArchiveService implements OnModuleInit, OnModuleDestroy {
 
 @Controller()
 export class SystemController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ArchiveService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ArchiveService, private catalog: CatalogService, private company: CompanyService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   // ---------------------------------------------------------------- Activity monitoring
@@ -328,10 +330,11 @@ export class SystemController {
     const growth = await this.prisma.$queryRaw<{ m: string; b: bigint }[]>`SELECT to_char(date_trunc('month', "createdAt"), 'YYYY-MM') AS m, COALESCE(SUM(size),0)::bigint AS b FROM "Attachment" WHERE "tenantId" = ${tid} AND "createdAt" > now() - interval '12 months' GROUP BY 1 ORDER BY 1`;
     const label: Record<string, string> = { profile_photo: "Profile pictures", profile_banner: "Profile banners", profile_certificate: "Certificates in profiles", documents: "Quotation PDFs", report: "Report exports", email: "E-mail attachments", procurement: "Procurement files", chat: "Chat files", support: "Support files", onboarding: "Onboarding documents", asset: "Template images", remark: "Remark attachments", portal: "Client portal uploads", contract: "Contracts" };
     const areas = byScope.map((s) => ({ key: s.scope, label: label[s.scope] ?? s.scope, bytes: s._sum.size ?? 0, files: s._count }));
-    areas.push({ key: "active_logs", label: "Active activity logs", bytes: Number(logBytes?.b ?? 0), files: Number(logBytes?.n ?? 0) });
+    areas.push({ key: "active_logs", label: "Active activity logs (not counted)", bytes: Number(logBytes?.b ?? 0), files: Number(logBytes?.n ?? 0) });
     areas.push({ key: "archives", label: "Log archives (compressed)", bytes: arch._sum.size ?? 0, files: arch._count });
-    const used = areas.reduce((a, x) => a + x.bytes, 0);
-    const limitGb = Number((t.plan?.limits as { storageGb?: number } | null)?.storageGb ?? 0) || null;
+    // The activity log is shown but takes no room of the plan: nobody can keep it small by deleting files.
+    const used = await this.company.storageBytes(tid);
+    const limitGb = this.catalog.limits(t).storageGb;
     const s = await this.svc.settings(tid);
     const eligible = await this.prisma.auditLog.count({ where: { tenantId: tid, at: { lt: new Date(Date.now() - s.retentionDays * 86400_000) } } });
     const recs = [

@@ -1,3 +1,4 @@
+import { followZone } from "../company/limits";
 import { recordBidStatus } from "../ops/flow";
 import { OwnershipService } from "../ops/ownership.guard";
 import { RecipientsService, savedRecipients } from "../bids/recipients";
@@ -500,7 +501,7 @@ export class MailerController {
     const b = parse(z.object({ timezone: z.string().max(60).refine((tz) => { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }, "Unknown time zone"), workingDays: z.array(z.number().int().min(0).max(6)).min(1), startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24), holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(400), weekendRule: z.enum(["next_working_day", "allow"]) }), body);
     if (b.endHour <= b.startHour) throw new BadRequestException("Working hours must end after they start");
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: this.tid(u) } });
-    await this.prisma.tenant.update({ where: { id: t.id }, data: { settings: { ...(t.settings as object), scheduling: b } as object } });
+    await this.prisma.tenant.update({ where: { id: t.id }, data: { settings: { ...(t.settings as object), scheduling: b, ...followZone(t.settings, "tat", b.timezone) } as object } });
     await this.audit.log(u, "schedule.rules_updated", { details: b });
     return b;
   }

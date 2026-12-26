@@ -8,7 +8,7 @@ import { ArrowRight, BarChart3, ChartPie, CalendarClock, Download, FileSpreadshe
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Tabs, ToggleRow, errorText, useToast } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, numLocale } from "@/lib/format";
 import { APP } from "@/lib/routing";
 import { Picker, type Option } from "./ops/bits";
 import { BI_PERIODS, biQuery } from "./bi/BiView";
@@ -30,7 +30,7 @@ type Sched = { id: string; name: string; reportKey: string; format: string; freq
 const SOURCE_LABEL: Record<string, string> = { bids: "Bids", rfqs: "Requests", components: "Mixed-method components", vendor_quotes: "Vendor quotations", purchase_orders: "Purchase orders", negotiations: "Negotiations", schedules: "Scheduled e-mails", audit: "User activity", followups: "Follow-ups", remarks: "Remarks and feedback" };
 const STATUSES = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "scheduled", "quotation_sent", "awaiting_response", "negotiation", "revised", "won", "partially_won", "lost", "on_hold", "cancelled", "expired", "no_bid", "converted_to_project"];
 const human = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-const money = (m: Record<string, string> | null) => (m === null ? "Hidden" : Object.entries(m).map(([k, v]) => `${k} ${Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`).join(" · ") || "0");
+const money = (m: Record<string, string> | null) => (m === null ? "Hidden" : Object.entries(m).map(([k, v]) => `${k} ${Number(v).toLocaleString(numLocale(), { maximumFractionDigits: 0 })}`).join(" · ") || "0");
 const cell = (v: unknown, c: Col) => (v == null || v === "" ? "—" : c.type === "date" ? String(v).slice(0, 10) : c.key === "status" ? human(String(v)) : c.type === "percent" ? `${v}%` : String(v));
 const EXPORTS = [["xlsx", "Excel workbook"], ["csv", "CSV"], ["pdf", "PDF"], ["html", "HTML"], ["json", "JSON"], ["zip", "ZIP bundle"]] as const;
 

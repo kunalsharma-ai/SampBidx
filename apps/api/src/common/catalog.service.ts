@@ -1,12 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { Plan, Tenant, User, Workspace } from "@prisma/client";
-import { currentGrants, effectiveAccess, levelOfRole, limitCatalog, personGrants, roleGrants, FeatureLimits, Grants, StaffLevel, ConsoleFeature, SYSTEM_FEATURES, SYSTEM_MODULES, RETIRED_FEATURES, RoleLevel, AccessLevel } from "@sampbidx/core";
+import { currentGrants, effectiveAccess, levelOfRole, limitCatalog, personGrants, roleGrants, FeatureLimits, Grants, StaffLevel, ConsoleFeature, resolveLimits, LimitValues, BASE_LIMITS, SYSTEM_FEATURES, SYSTEM_MODULES, RETIRED_FEATURES, RoleLevel, AccessLevel } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 import type { AuthUser } from "./context";
 
 /** users: total active users of the organisation, whatever their role. */
 export interface Limits { users: number; storageGb: number }
-export const DEFAULT_LIMITS: Limits = { users: 10, storageGb: 5 };
+export const DEFAULT_LIMITS: Limits = { ...BASE_LIMITS };
 
 const ONBOARDING_SIDES = ["client_onboarding", "vendor_onboarding"];
 
@@ -64,12 +64,19 @@ export class CatalogService {
     set.add("users");
     // So is deciding who may delete for good. Taking it away is a choice of the organisation, not of its plan.
     set.add("permanent_delete");
+    // Every organisation can look after its own profile and see its plan and limits.
+    set.add("company_setup");
     return [...set];
   }
 
   limits(t: Tenant & { plan: Plan | null }): Limits {
-    const l = { ...DEFAULT_LIMITS, ...((t.plan?.limits as Partial<Limits>) ?? {}), ...((t.limitOverrides as Partial<Limits>) ?? {}) };
-    return { users: l.users, storageGb: l.storageGb };
+    const l = this.limitValues(t);
+    return { users: l.users ?? DEFAULT_LIMITS.users, storageGb: l.storageGb ?? DEFAULT_LIMITS.storageGb };
+  }
+
+  /** Every limit, the optional ones included. null: none set. The database works it out the same way (sbx_limit). */
+  limitValues(t: Pick<Tenant, "limitOverrides"> & { plan: Pick<Plan, "limits"> | null }): LimitValues {
+    return resolveLimits(t.plan?.limits as Partial<LimitValues> | undefined, t.limitOverrides as Partial<LimitValues>);
   }
 
   /** The feature library as this organisation has it: the Console can limit how far single features go. */

@@ -5,7 +5,7 @@ import { Archive, ArrowDown, ArrowUp, Download, Eye, GitBranch, History, Lock, P
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, timeAgo, numLocale } from "@/lib/format";
 import { fmtSize } from "@/lib/upload";
 import { ActivityPanel } from "./Activity";
 import { RecordActions, WithArchive } from "./records";
@@ -21,7 +21,7 @@ function Bars({ rows, label, value, color = "from-(--accent) to-(--accent)/60" }
         <div key={r.k} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
           <span className="truncate" title={r.k}>{r.k}</span>
           <div className="h-4 overflow-hidden rounded-md bg-(--accent)/8"><motion.div initial={{ width: 0 }} animate={{ width: `${(r.n / max) * 100}%` }} transition={{ duration: 0.6, delay: i * 0.04 }} className={cx("h-full rounded-md bg-gradient-to-r shadow-[inset_0_-2px_0_rgba(0,0,0,.15)]", color)} /></div>
-          <span className="tabular-nums">{value ? value(r.n) : r.n.toLocaleString()}</span>
+          <span className="tabular-nums">{value ? value(r.n) : r.n.toLocaleString(numLocale())}</span>
         </div>))}</div>}
     </div>
   );
@@ -86,7 +86,7 @@ type Settings = { retentionDays: number; autoArchive: boolean; autoDeleteDays: n
 type ArchList = { rows: Arch[]; settings: Settings; eligible: number; active: number; people: { id: string; name: string }[]; totals: { archives: number; size: number; rawSize: number }; canFull: boolean };
 type LogRow = { id: string; at: string; actorEmail: string | null; action: string; entityType: string | null; entityId: string | null; ip: string | null; archiveId?: string };
 
-const MODULES = ["auth", "bid", "rfq", "user", "team", "procurement", "report", "followup", "contract", "security", "integration", "smtp", "portal", "workflow"];
+const MODULES = ["auth", "bid", "rfq", "user", "team", "procurement", "report", "followup", "contract", "security", "integration", "smtp", "portal", "workflow", "owner", "ownership", "revenue", "commission", "incentive", "target", "ranking", "performance"];
 
 async function downloadPost(path: string, body: object, name: string) {
   const r = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-sbx-csrf": "1" }, body: JSON.stringify(body) });
@@ -141,7 +141,7 @@ export function ArchiveManager() {
                 <tr key={a.id} className="border-t">
                   <td className="p-3"><input type="checkbox" aria-label="Select" checked={sel.includes(a.id)} onChange={(e) => setSel(e.target.checked ? [...sel, a.id] : sel.filter((x) => x !== a.id))} /></td>
                   <td className="p-3"><div className="font-semibold">{fmtDate(a.fromAt)} – {fmtDate(a.toAt)}</div><div className="font-mono text-[11px] muted" title={a.sha256}>SHA-256 {a.sha256.slice(0, 16)}…</div></td>
-                  <td className="p-3 tabular-nums">{a.rows.toLocaleString()}</td>
+                  <td className="p-3 tabular-nums">{a.rows.toLocaleString(numLocale())}</td>
                   <td className="p-3">{fmtSize(a.size)}<div className="text-xs muted">{Math.round((1 - a.size / Math.max(1, a.rawSize)) * 100)}% smaller</div></td>
                   <td className="p-3 text-xs">{a.modules.slice(0, 5).map(human).join(", ")}{a.modules.length > 5 ? ` +${a.modules.length - 5}` : ""}</td>
                   <td className="p-3">{a.legalHold && <Badge tone="bad">Legal hold</Badge>} {a.protectedUntil && <Badge tone="warn">Protected until {fmtDate(a.protectedUntil)}</Badge>}{!a.legalHold && !a.protectedUntil && <span className="text-xs muted">Standard</span>}{a.recycledAt && <div className="text-xs muted">Recycled {timeAgo(a.recycledAt)}</div>}</td>
@@ -171,7 +171,7 @@ function ArchivePreview({ a, onClose }: { a: Arch; onClose: () => void }) {
   return (
     <Modal wide open onClose={onClose} title={`Archive ${fmtDate(a.fromAt)} – ${fmtDate(a.toAt)}`}>
       {!data ? <Skeleton className="h-64" /> : <>
-        <div className="mb-3 flex items-center gap-2 text-sm">{data.integrity === "VERIFIED" ? <Badge tone="ok"><ShieldCheck className="mr-1 inline size-3.5" />Integrity verified</Badge> : <Badge tone="bad">Checksum mismatch</Badge>}<span className="muted">Showing {data.rows.length} of {data.total.toLocaleString()} records</span></div>
+        <div className="mb-3 flex items-center gap-2 text-sm">{data.integrity === "VERIFIED" ? <Badge tone="ok"><ShieldCheck className="mr-1 inline size-3.5" />Integrity verified</Badge> : <Badge tone="bad">Checksum mismatch</Badge>}<span className="muted">Showing {data.rows.length} of {data.total.toLocaleString(numLocale())} records</span></div>
         <LogTable rows={data.rows} />
       </>}
     </Modal>
@@ -200,7 +200,7 @@ function ArchiveJobs() {
   if (!data) return <Skeleton className="h-48" />;
   if (!data.length) return <Empty icon={<History className="size-6" />} title="No archive jobs yet" />;
   return <div className="card overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Started</th><th className="p-3">Kind</th><th className="p-3">Result</th><th className="p-3">Records</th><th className="p-3">Note</th></tr></thead>
-    <tbody>{data.map((j) => <tr key={j.id} className="border-t"><td className="p-3">{fmtDateTime(j.startedAt)}</td><td className="p-3">{human(j.kind)}</td><td className="p-3"><Badge tone={j.status === "DONE" ? "ok" : j.status === "FAILED" ? "bad" : "neutral"}>{human(j.status)}</Badge></td><td className="p-3">{j.rows.toLocaleString()}</td><td className="p-3 text-xs">{j.error ?? ""}</td></tr>)}</tbody></table></div>;
+    <tbody>{data.map((j) => <tr key={j.id} className="border-t"><td className="p-3">{fmtDateTime(j.startedAt)}</td><td className="p-3">{human(j.kind)}</td><td className="p-3"><Badge tone={j.status === "DONE" ? "ok" : j.status === "FAILED" ? "bad" : "neutral"}>{human(j.status)}</Badge></td><td className="p-3">{j.rows.toLocaleString(numLocale())}</td><td className="p-3 text-xs">{j.error ?? ""}</td></tr>)}</tbody></table></div>;
 }
 
 function Deletions() {
@@ -277,7 +277,7 @@ export function StorageDashboard() {
           <p className="mt-3 text-xs muted">Not counted here: {data.notTracked.join("; ")}.</p>
         </div>
       </div>
-      <div className="card mt-5 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Area</th><th className="p-3 text-right">Items</th><th className="p-3 text-right">Size</th></tr></thead><tbody>{data.areas.map((a) => <tr key={a.key} className="border-t"><td className="p-3">{a.label}</td><td className="p-3 text-right tabular-nums">{a.files.toLocaleString()}</td><td className="p-3 text-right tabular-nums">{fmtSize(a.bytes)}</td></tr>)}</tbody></table></div>
+      <div className="card mt-5 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Area</th><th className="p-3 text-right">Items</th><th className="p-3 text-right">Size</th></tr></thead><tbody>{data.areas.map((a) => <tr key={a.key} className="border-t"><td className="p-3">{a.label}</td><td className="p-3 text-right tabular-nums">{a.files.toLocaleString(numLocale())}</td><td className="p-3 text-right tabular-nums">{fmtSize(a.bytes)}</td></tr>)}</tbody></table></div>
     </div>
   );
 }
@@ -294,7 +294,7 @@ export function ConsoleStorage() {
         <div className="card p-4"><div className="text-xs muted">Log archives</div><div className="text-2xl font-extrabold">{fmtSize(data.tenants.reduce((a, t) => a + t.archiveBytes, 0))}</div></div>
       </div>
       <div className="card overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Client</th><th className="p-3 text-right">Files</th><th className="p-3 text-right">Archives</th><th className="p-3 text-right">Live log records</th><th className="p-3">Plan limit</th></tr></thead>
-        <tbody>{data.tenants.map((t) => { const used = t.fileBytes + t.archiveBytes; const pct = t.limitGb ? (used / (t.limitGb * 1024 ** 3)) * 100 : null; return <tr key={t.id} className="border-t"><td className="p-3 font-semibold">{t.name}</td><td className="p-3 text-right">{fmtSize(t.fileBytes)}</td><td className="p-3 text-right">{fmtSize(t.archiveBytes)}</td><td className="p-3 text-right">{t.activeLogs.toLocaleString()}</td><td className="p-3">{t.limitGb ? <div className="flex items-center gap-2"><div className="h-2 w-28 overflow-hidden rounded bg-white/10"><div className={cx("h-full", (pct ?? 0) > 85 ? "bg-red-500" : "bg-(--accent)")} style={{ width: `${Math.min(100, pct ?? 0)}%` }} /></div><span className="text-xs">{pct!.toFixed(1)}% of {t.limitGb} GB</span></div> : <span className="muted">No limit</span>}</td></tr>; })}</tbody></table></div>
+        <tbody>{data.tenants.map((t) => { const used = t.fileBytes + t.archiveBytes; const pct = t.limitGb ? (used / (t.limitGb * 1024 ** 3)) * 100 : null; return <tr key={t.id} className="border-t"><td className="p-3 font-semibold">{t.name}</td><td className="p-3 text-right">{fmtSize(t.fileBytes)}</td><td className="p-3 text-right">{fmtSize(t.archiveBytes)}</td><td className="p-3 text-right">{t.activeLogs.toLocaleString(numLocale())}</td><td className="p-3">{t.limitGb ? <div className="flex items-center gap-2"><div className="h-2 w-28 overflow-hidden rounded bg-white/10"><div className={cx("h-full", (pct ?? 0) > 85 ? "bg-red-500" : "bg-(--accent)")} style={{ width: `${Math.min(100, pct ?? 0)}%` }} /></div><span className="text-xs">{pct!.toFixed(1)}% of {t.limitGb} GB</span></div> : <span className="muted">No limit</span>}</td></tr>; })}</tbody></table></div>
     </div>
   );
 }

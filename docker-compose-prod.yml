@@ -55,6 +55,7 @@ services:
       SYSTEM_SMTP_FROM: ${SYSTEM_SMTP_FROM:-}
       SYSTEM_SMTP_SECURE: ${SYSTEM_SMTP_SECURE:-false}
       SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
+      RELATIONSHIP_OWNERS: ${RELATIONSHIP_OWNERS:-}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
     volumes:
       - api-backups:/data/backups

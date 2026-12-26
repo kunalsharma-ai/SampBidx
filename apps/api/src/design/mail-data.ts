@@ -1,3 +1,6 @@
+import type { RegionalFormat } from "@sampbidx/core";
+import { stamp } from "../company/clock";
+import { companyFormat } from "../company/limits";
 import { Injectable } from "@nestjs/common";
 import { BID_STATUS_LABELS, countryByCode, type BidStatus } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -5,7 +8,7 @@ import { PrismaService } from "../common/prisma.service";
 export type Vars = Record<string, string | null | undefined>;
 const web = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const day = (d: Date | null | undefined) => (d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null);
-const time = (d: Date | null | undefined) => (d ? `${day(d)}, ${d.toISOString().slice(11, 16)} UTC` : null);
+const time = (d: Date | null | undefined, f?: RegionalFormat | null) => (d ? (f ? stamp(d, f) : `${day(d)}, ${d.toISOString().slice(11, 16)} UTC`) : null);
 const money = (cur: string, v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : `${cur} ${Number(v).toLocaleString("en-US", { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`);
 const uniq = (v: unknown[]) => [...new Set(v.map((x) => (Array.isArray(x) ? x.join(", ") : String(x ?? "").trim())).filter(Boolean))].join(", ");
 
@@ -14,6 +17,7 @@ const uniq = (v: unknown[]) => [...new Set(v.map((x) => (Array.isArray(x) ? x.jo
 export class MailDataService {
   constructor(private prisma: PrismaService) {}
 
+  private async format(tenantId: string) { return companyFormat((await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }))?.settings); }
   async organisation(tenantId: string): Promise<Vars> {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, branding: true } }); const b = (t.branding ?? {}) as Record<string, string | undefined>; const name = b.displayName || t.name;
     return { organization_name: name, organization_logo: b.logoUrl ? (b.logoUrl.startsWith("/") ? `${web()}${b.logoUrl}` : b.logoUrl) : null, organization_website: b.website, organization_address: b.address, organization_phone: b.phone, organization_email: b.email, app_name: "SampBidX", login_url: `${web()}/login`, today: day(new Date()), period: new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) };
@@ -40,7 +44,7 @@ export class MailDataService {
     return {
       vars: {
         bid_id: b.ref, bid_title: b.title, bid_status: BID_STATUS_LABELS[b.status as BidStatus] ?? b.status, client_name: b.client.name, recipient_name: contact?.name, recipient_email: contact?.email, recipient_type: "client", study_type: uniq([one("methodology") || study]), country: names.join(", "),
-        sample_size: sample ? sample.toLocaleString("en-US") : null, target_audience: one("audience") || null, interview_length: uniq([...b.countries.map((c) => minutes(at(c.values, "loi"))), minutes(spec.loi)]) || null, submission_date: day(b.dueAt), deadline: time(b.dueAt), assigned_executive: owner?.name, assigned_manager: manager?.name,
+        sample_size: sample ? sample.toLocaleString("en-US") : null, target_audience: one("audience") || null, interview_length: uniq([...b.countries.map((c) => minutes(at(c.values, "loi"))), minutes(spec.loi)]) || null, submission_date: day(b.dueAt), deadline: time(b.dueAt, await this.format(tenantId)), assigned_executive: owner?.name, assigned_manager: manager?.name,
         workspace_name: owner?.workspace?.name, quotation_amount: money(b.currency, b.quotedValue), previous_amount: last ? money(b.currency, last.grandTotal) : null, currency: b.currency, valid_until: day(b.validUntil), payment_terms: (typeof q.paymentTerms === "string" && q.paymentTerms) || b.client.paymentTerms, link: `${web()}/bids/${b.id}`,
       },
       countries: b.countries.map((c, i) => [names[i], Number(at(c.values, "sampleSize")) ? Number(at(c.values, "sampleSize")).toLocaleString("en-US") : "", minutes(at(c.values, "loi")), String(at(c.values, "audience") ?? "")]),
@@ -49,7 +53,7 @@ export class MailDataService {
   /** A vendor sees the request, never the client or the client's price. */
   async invite(tenantId: string, inviteId: string, portalLink?: string): Promise<Vars> {
     const i = await this.prisma.vendorInvite.findFirst({ where: { id: inviteId, tenantId }, include: { vendorRfq: true } }); if (!i) return {}; const v = await this.prisma.company.findUnique({ where: { id: i.vendorId }, select: { name: true } });
-    const req = (i.vendorRfq.requirements as { country: string; sampleSize?: number; loi?: number | null; audience?: string }[]).filter((r) => !i.countries.length || i.countries.includes(r.country)); const n = req.reduce((s, r) => s + (Number(r.sampleSize) || 0), 0); const due = time(i.dueAt ?? i.vendorRfq.deadline);
+    const req = (i.vendorRfq.requirements as { country: string; sampleSize?: number; loi?: number | null; audience?: string }[]).filter((r) => !i.countries.length || i.countries.includes(r.country)); const n = req.reduce((s, r) => s + (Number(r.sampleSize) || 0), 0); const due = time(i.dueAt ?? i.vendorRfq.deadline, await this.format(tenantId));
     return {
       vendor_name: v?.name, vendor_reference: i.vendorRfq.ref, reference: i.vendorRfq.ref, vendor_deadline: due, deadline: due, bid_title: i.vendorRfq.title, bid_id: i.vendorRfq.ref, recipient_name: i.contactName ?? v?.name, recipient_email: i.email, recipient_type: "vendor", study_type: i.vendorRfq.methodology,
       country: uniq(req.map((r) => countryByCode(r.country)?.name ?? r.country)) || null, sample_size: n ? n.toLocaleString("en-US") : null, target_audience: uniq(req.map((r) => r.audience ?? "")) || null, interview_length: uniq(req.map((r) => (r.loi ? `${r.loi} minutes` : ""))) || null, portal_link: portalLink, link: portalLink,

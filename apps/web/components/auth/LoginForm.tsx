@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, AtSign, Lock, LogIn, Mail, MailCheck, ShieldCheck, UserRound } from "lucide-react";
 import { api, post, ApiError } from "@/lib/api";
-import { homeFor, leaveFor } from "@/lib/routing";
+import { leaveFor, startFor } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 import { AuthButton, AuthField, CapsNote, EyeButton, useAwake, useCapsLock } from "./fields";
 import { Alert, Entering, OtpInput, finishSignIn, useCountdown } from "./forms";
@@ -48,7 +48,7 @@ export function LoginForm({ console: isConsole = false, heading, sub, onSignup }
     if (window.matchMedia("(pointer: fine)").matches && (!document.activeElement || document.activeElement === document.body)) (idRef.current?.value ? pwRef : idRef).current?.focus();
     // Somebody who is still signed in goes straight in, and never has to type anything again.
     let on = true;
-    const enterIfOpen = () => api<Me>("/auth/me").then((me) => { if (on && !running.current && me.stage === "FULL" && (me.level === "console") === isConsole) leaveFor(homeFor(me.level)); }).catch(() => undefined);
+    const enterIfOpen = () => api<Me>("/auth/me").then((me) => { if (on && !running.current && me.stage === "FULL" && (me.level === "console") === isConsole) leaveFor(startFor(me)); }).catch(() => undefined);
     void enterIfOpen();
     const back = (e: PageTransitionEvent) => { if (e.persisted) { running.current = false; setBusy(false); setDone(false); void enterIfOpen(); } };
     window.addEventListener("pageshow", back);

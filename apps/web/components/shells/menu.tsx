@@ -1,16 +1,19 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
-import type { MenuKey } from "@/lib/i18n-menu";
+import type { MenuKey as MainKey } from "@/lib/i18n-menu";
+import type { WorkMenuKey } from "@/lib/i18n-work";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
+export type MenuKey = MainKey | WorkMenuKey;
+
 /**
- * The menu of the application: six sections, and Templates & Design Studio as the seventh, which
- * Kunal approved on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
+ * The menu of the application: six sections, Templates & Design Studio as the seventh and the
+ * Revenue & Performance Hub as the eighth, both asked for by Kunal on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
  * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
@@ -26,6 +29,8 @@ interface PageDef {
   /** Needs this single action, such as "create" */
   does?: AccessAction;
   superOnly?: boolean;
+  /** Not for Members, who see only themselves */
+  team?: boolean;
   /** Other addresses that belong here. "x/*" means only what lies below x. */
   also?: string[];
   /** Pages below this address keep the row of related pages */
@@ -51,6 +56,17 @@ export const MENU: SectionDef[] = [
       { path: "/access/mine", label: "menu.myAccess" },
     ] },
     one("menu.teamStatus", Radio, "/team-status", "team_status", { also: ["/profile/*"] }),
+    { key: "menu.workStatus", memberKey: "menu.myWork", icon: Activity, pages: [
+      { path: "/work", label: "menu.wkLive", memberLabel: "menu.myWork", feature: "work_status" },
+      { path: "/work/employees", label: "menu.wkPeople", feature: "work_status", team: true, also: ["/work/people"] },
+      { path: "/work/details", label: "menu.wkDetails", feature: "work_status" },
+      { path: "/work/timeline", label: "menu.wkTimeline", feature: "work_status" },
+      { path: "/work/compare", label: "menu.wkCompare", feature: "work_status", team: true },
+      { path: "/work/reports", label: "menu.wkReports", feature: "work_status" },
+      { path: "/work/targets", label: "menu.wkTargets", feature: "work_status" },
+      { path: "/work/leave", label: "menu.wkLeave", feature: "work_status" },
+      { path: "/work/alerts", label: "menu.wkAlerts", feature: "work_status" },
+    ] },
     one("menu.myProfile", CircleUserRound, "/profile"),
     one("menu.notifications", Bell, "/notifications", "notifications"),
     { key: "menu.messages", icon: MessagesSquare, pages: [
@@ -88,13 +104,26 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.clients", icon: Building2, badge: "clients", pages: [
       { path: "/clients", label: "menu.clients", feature: "clients" },
+      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
       { path: "/clients/sources", label: "menu.clientSources", feature: "clients" },
       { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
       { path: "/contracts", label: "menu.contracts", feature: "contracts" },
     ] },
+    { key: "menu.clientIntel", icon: Gem, pages: [
+      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
+      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
+    ] },
   ] },
   { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
-    one("menu.vendorDirectory", BookUser, "/vendors", "vendors", { also: ["/dashboards/vendors/*"] }),
+    { key: "menu.vendorDirectory", icon: BookUser, pages: [
+      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors", also: ["/dashboards/vendors/*"] },
+      { path: "/vendors/import", label: "menu.vendorImport", feature: "vendor_import", edit: true, needs: ["vendors"], deep: true },
+    ] },
+    { key: "menu.vendorIntel", icon: Award, pages: [
+      { path: "/vendors/intelligence", label: "menu.vendorIntel", feature: "vendor_performance", needs: ["vendors"] },
+      { path: "/vendors/evaluations", label: "menu.evaluations", feature: "vendor_performance", needs: ["vendors"] },
+      { path: "/vendors/rules", label: "menu.scoreRules", feature: "partner_rules", needs: ["vendors", "vendor_performance"] },
+    ] },
     { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
       { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
       { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
@@ -125,6 +154,21 @@ export const MENU: SectionDef[] = [
     one("menu.anClients", Building2, "/analytics/clients", "bi_clients"),
     one("menu.anReports", FileText, "/analytics/reports", "reports"),
   ] },
+  { key: "menu.hub", icon: Gem, tone: ["#5fa8ff", "#12b5a6"], entries: [
+    one("menu.hbOverview", ChartSpline, "/performance", "rp"),
+    one("menu.hbMine", CircleUserRound, "/performance/me", "rp"),
+    one("menu.hbPeople", UsersRound, "/performance/people", "rp_people", { deep: true }),
+    one("menu.hbOwnership", Handshake, "/performance/ownership", "rp_ownership"),
+    one("menu.hbDirectory", ContactRound, "/performance/directory", "rp_owners"),
+    one("menu.hbRevenue", Banknote, "/performance/revenue", "rp_revenue"),
+    one("menu.hbCommission", BadgePercent, "/performance/commissions", "rp"),
+    one("menu.hbIncentives", Gift, "/performance/incentives", "rp"),
+    one("menu.hbTargets", Target, "/performance/targets", "rp"),
+    one("menu.hbBoard", Medal, "/performance/leaderboard", "rp"),
+    one("menu.hbChampions", Crown, "/performance/champions", "rp"),
+    one("menu.hbReports", FileChartColumn, "/performance/reports", "rp"),
+    one("menu.hbRules", ListOrdered, "/performance/settings", "rp_ranking"),
+  ] },
   { key: "menu.studio", icon: WandSparkles, tone: ["#ff8095", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
     { key: "menu.stEmails", icon: LayoutTemplate, pages: [
       { path: "/studio/emails", label: "menu.stEmails", feature: STUDIO },
@@ -151,6 +195,19 @@ export const MENU: SectionDef[] = [
     one("menu.stHistory", History, "/studio/history", STUDIO),
   ] },
   { key: "menu.admin", icon: Settings2, tone: ["#bbe35a", "#65a30d"], entries: [
+    { key: "menu.company", icon: Building, pages: [
+      { path: "/company", label: "menu.coOverview", feature: "company_setup" },
+      { path: "/company/setup", label: "menu.coSetup", feature: "company_setup", does: "configure" },
+      { path: "/company/profile", label: "menu.coProfile", feature: "company_setup" },
+      { path: "/company/plan", label: "menu.coPlan", feature: "company_setup" },
+      { path: "/company/features", label: "menu.coFeatures", feature: "company_setup" },
+      { path: "/company/usage", label: "menu.coUsage", feature: "company_setup" },
+      { path: "/company/people", label: "menu.coPeople", feature: "company_setup" },
+      { path: "/company/regional", label: "menu.coRegional", feature: "company_setup" },
+      { path: "/company/preferences", label: "menu.coPreferences", feature: "company_setup" },
+      { path: "/company/notices", label: "menu.coNotices", feature: "company_setup" },
+      { path: "/company/history", label: "menu.coHistory", feature: "company_setup", does: "configure" },
+    ] },
     { key: "menu.users", icon: Users, pages: [
       { path: "/people/overview", label: "menu.usOverview", feature: "users" },
       { path: "/people", label: "menu.usAll", feature: "users" },
@@ -184,8 +241,7 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.masterData", icon: Database, pages: [
       { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
-      { path: "/import", label: "menu.import", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
-      { path: "/import/history", label: "menu.importHistory", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
+      { path: "/master-data/import", label: "menu.import", feature: "master_import", edit: true, deep: true, also: ["/import"] },
     ] },
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
@@ -210,7 +266,7 @@ export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage;
 /** What a person may do with one page. The server checks every request again. */
 function access(me: Me | undefined, p: PageDef): { state: State; reason?: string } {
   if (!me) return { state: "hidden" };
-  if (p.superOnly && me.level !== "super") return { state: "hidden" };
+  if ((p.superOnly && me.level !== "super") || (p.team && me.level === "member")) return { state: "hidden" };
   if (p.needs?.some((k) => me.access[k]?.state !== "active")) return { state: "hidden" };
   if (!p.feature) return { state: "active" };
   const keys = Array.isArray(p.feature) ? p.feature : [p.feature];

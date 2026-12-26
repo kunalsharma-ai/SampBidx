@@ -1,4 +1,6 @@
+import { reasonOf } from "../company/limits";
 import { isClosed } from "../common/organisation";
+import { syncPayments } from "../performance/credit";
 import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { lookup } from "dns/promises";
@@ -260,7 +262,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
             if (kind === "rfqs" && r === "failed") await this.writeLog(c, { direction: "INBOUND", action: "pull_rfqs", status: "FAILED", externalId: String(item.id ?? ""), message: "The request could not become a bid. It waits under Incoming requests with the reason." });
           } catch (e) {
             summary.failed++;
-            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: (e as Error).message, payload: item as Prisma.InputJsonValue, retryable: false });
+            await this.writeLog(c, { direction: "INBOUND", action: `pull_${kind}`, status: "FAILED", externalId: String(item.id ?? ""), message: reasonOf(e), payload: item as Prisma.InputJsonValue, retryable: false });
           }
         }
         const page = !Array.isArray(data) && data ? data : null;
@@ -442,6 +444,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (externalId && !t.externalKey && !(await this.prisma.projectTracking.findFirst({ where: { tenantId, externalKey: externalId }, select: { id: true } }))) data.externalKey = externalId;
     data.lastSyncAt = new Date();
     const updated = await this.prisma.projectTracking.update({ where: { id: t.id }, data });
+    if (event === "project.payment_updated") await this.prisma.$transaction((tx) => syncPayments(tx, tenantId, t.id));
     const bid = t.bidId ? await this.prisma.bid.findUnique({ where: { id: t.bidId }, select: { ownerId: true, workspaceId: true } }) : null;
     if (!bid) return updated;
     const audience = [...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(tenantId, bid.workspaceId))])];

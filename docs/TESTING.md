@@ -145,8 +145,34 @@ Not tested, because it needs systems outside this repository:
 
 - After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.
 
+## Employee Work Status (26 December 2026)
+
+- `work-status.e2e.test.ts` (19) and `work.test.ts` (12): each figure from real records, one bid with several quotations counted once, a bid of two people counted once in a total, refused and automatic e-mails, time zone of the organisation, targets with leave, alerts once a day and never during leave, filters, exports, the four roles and other organisations refused.
+- All 705 API tests in three parallel parts and all 310 core tests passed; type checks and the web build pass. The migration was rolled back and applied again.
+- Leave, meetings and lists of records are shown and entered in the time zone of the organisation.
+- With 1,050 invented employees, 39,000 bids and 480,000 log entries in one organisation: live page about 1.2 seconds when nothing is shared yet and 0.2 to 0.4 seconds after that, comparison and person about 1 to 2 seconds, monthly report about 2.5 seconds, timeline under 0.1 seconds. Twenty requests for the whole organisation at the same moment took 5 seconds together.
+- In Chromium with 13 invented people: every page for the roles, phone (390), tablet (820), dark mode, German, Arabic and Hindi.
+- Not tested: Safari, Firefox, a real phone, a live mailbox. The long definitions of the figures are still English in the other languages.
+- After joining PR 24 to 38: all 825 API tests in three parallel parts and all 526 core tests passed, type checks and the web build pass, and the migrations equal the schema. In Chromium the pages of the roles, the Console and a phone width were looked at again.
+
 ## New sign-in portals with all of the above (26 December 2026)
 
 - PR 24 to 30, 32, 33 and 34 in one branch: all 712 API tests and 304 core tests passed.
 - In Chromium: all 16 checks of `scripts/check-sign-in.mjs`, a complete sign-up on desktop and phone, every menu page as Console Admin and Super Admin, and the sign-in pages in 77 combinations of page and screen size.
 - Not tested: Safari, Firefox, a live mail server, a real captcha, Docker on a server.
+
+## Client and vendor intelligence (26 December 2026)
+
+- `partners.test.ts` (16) and `partners.e2e.test.ts` (16): classes from real records, 20 requests without an award, the cheapest vendor, missing exchange rates, missing data, approved evaluations only, up and down with waiting times, classes set by hand, rules with preview, exports, and rights with other organisations and Members. All 677 API tests and 304 core tests passed, together with PR 24 to 30.
+- In Chromium with a sample organisation of 12 clients and 9 vendors: every new page on desktop and phone size, dark mode and Arabic; tooltip, filters, clickable figures, comparison, preview of changed rules, Excel and PDF downloads, and the same pages as a Member.
+- Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, organisations with thousands of clients in the browser.
+- After joining PR 24 to 35 (integrations, role designs, team status, sign-in portals, QuickCalc): all 757 API tests in four parallel parts and all 479 core tests passed, type checks and the web build pass, and the two older migrations were applied to a database that already had the newest one.
+
+## Company Setup (26 December 2026)
+
+- `company-setup.e2e.test.ts` (24) and `companySetup.test.ts`: rights of the four roles, separation of companies, every limit kept by the database, own limits of one company, warnings, invoices and receipts, requests and answers, time zone in pages and files, setup steps, history.
+- All 685 API tests and 300 core tests passed on top of PR 24 to 30. The migration was rolled back and applied again.
+- In Chromium with invented data: the eight steps from start to finish with logo, banner, office and time zone, the first page after signing in, a new invoice, payment, limits, answering a request, editing a plan and the warning levels in the Console. Desktop, tablet (820) and phone (390), light and dark, Arabic from right to left.
+- Not tested: Safari, Firefox, a real phone, Docker on a server.
+- After joining PR 24 to 36: all 781 API tests in three parallel parts and all 491 core tests passed, type checks and the web build pass. Signing in on the new portal opens the chosen first page, and the home pages of the roles and Team Status use the time zone and number format of the company.
+- After joining PR 37 (Revenue & Performance Hub): all 806 API tests in three parallel parts and all 514 core tests passed, type checks and the web build pass. In Chromium: the overview, revenue and targets of the hub in the date format of the company, the home page, Company Setup and the Console.

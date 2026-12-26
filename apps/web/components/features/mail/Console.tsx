@@ -5,7 +5,7 @@ import { Activity, Boxes, Building2, CheckCircle2, Globe2, Lock, MailCheck, Mail
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Toggle, errorText, useToast } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, numLocale } from "@/lib/format";
 import type { SmtpProviderPreset } from "@sampbidx/core";
 import { ConnectionForm, type ConnectionBody } from "./ConnectionForm";
 import { CheckResult, ConnectionStatus, MessageStatus, Stat, type Check, type Connection } from "./common";
@@ -76,11 +76,11 @@ export function ConsoleEmail() {
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="Accepted (7 days)" value={data.totals.accepted.toLocaleString()} sub="All clients" icon={<MailCheck className="size-3.5" />} tone="#22d3ee" />
-        <Stat label="Failed (7 days)" value={data.totals.failed.toLocaleString()} icon={<MailX className="size-3.5" />} tone="#f43f5e" />
-        <Stat label="Bounced (7 days)" value={data.totals.bounced.toLocaleString()} sub="From provider events" icon={<Undo2 className="size-3.5" />} tone="#f97316" />
-        <Stat label="Waiting" value={data.totals.pending.toLocaleString()} sub="Queued, retrying, scheduled" icon={<Activity className="size-3.5" />} tone="#facc15" />
-        <Stat label="Platform account emails" value={data.totals.platformAccount.toLocaleString()} sub="Console and sign-up mail" icon={<Globe2 className="size-3.5" />} tone="#a78bfa" />
+        <Stat label="Accepted (7 days)" value={data.totals.accepted.toLocaleString(numLocale())} sub="All clients" icon={<MailCheck className="size-3.5" />} tone="#22d3ee" />
+        <Stat label="Failed (7 days)" value={data.totals.failed.toLocaleString(numLocale())} icon={<MailX className="size-3.5" />} tone="#f43f5e" />
+        <Stat label="Bounced (7 days)" value={data.totals.bounced.toLocaleString(numLocale())} sub="From provider events" icon={<Undo2 className="size-3.5" />} tone="#f97316" />
+        <Stat label="Waiting" value={data.totals.pending.toLocaleString(numLocale())} sub="Queued, retrying, scheduled" icon={<Activity className="size-3.5" />} tone="#facc15" />
+        <Stat label="Platform account emails" value={data.totals.platformAccount.toLocaleString(numLocale())} sub="Console and sign-up mail" icon={<Globe2 className="size-3.5" />} tone="#a78bfa" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">

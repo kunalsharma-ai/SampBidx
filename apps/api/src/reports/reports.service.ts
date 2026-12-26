@@ -1,3 +1,6 @@
+import { companyClock, dayText, fileDay, stamp } from "../company/clock";
+import { companyFormat } from "../company/limits";
+import { reasonOf } from "../company/limits";
 import { closedTenantIds } from "../common/organisation";
 import { hasIndustry } from "../ops/query";
 import { backgroundJobs } from "../common/jobs";
@@ -6,7 +9,7 @@ import { createHash, randomBytes } from "crypto";
 import { join } from "path";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
-import { applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, LOST_REASONS, WON_REASONS, type Outcome, PERIODS, Period, QuoteResult, REPORTS, resolvePeriod, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef, escapeHtml, mailButton, mailFacts, mailSmall } from "@sampbidx/core";
+import { applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, LOST_REASONS, WON_REASONS, type Outcome, PERIODS, Period, QuoteResult, REPORTS, resolvePeriod, daySpan, localToday, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef, escapeHtml, mailButton, mailFacts, mailSmall } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { FxService } from "../fx/fx";
 import { can, type AuthUser } from "../common/context";
@@ -104,7 +107,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     const fy = Number((t.settings as { financialYearStart?: number }).financialYearStart ?? 4);
     const p = cfg.params;
     const period = PERIODS.includes(p.period as Period) ? (p.period as Period) : "all";
-    const range = resolvePeriod(period, new Date(), fy, { from: p.from, to: p.to });
+    // Once the company has chosen its time zone, a day starts and ends there; before that it is a UTC day.
+    const own = companyFormat(t.settings); const days = resolvePeriod(period, own ? localToday(new Date(), own.timeZone) : new Date(), fy, { from: p.from, to: p.to }, own?.weekStart ?? 1);
+    const range = own ? { ...daySpan(days.from, days.to, own.timeZone), previous: days.previous ? (daySpan(days.previous.from, days.previous.to, own.timeZone) as { from: Date; to: Date }) : null } : days;
     let rows = await this.dataset(u, cfg.source, p, range);
     const cols = this.visibleColumns(u, cfg.source);
     const calc = (p.calculated ?? []).filter((c) => /^[a-z]\w{0,30}$/i.test(c.key) && !cols.some((x) => x.key === c.key)).slice(0, 10);
@@ -310,6 +315,11 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   /** Builds the file in the background with the requester's permissions as they are now. */
   async process(id: string) {
     const ex = await this.prisma.reportExport.findUnique({ where: { id } });
+    const t = ex && (await this.prisma.tenant.findUnique({ where: { id: ex.tenantId }, select: { settings: true } }));
+    return companyClock.run(companyFormat(t?.settings), () => this.build(id));
+  }
+  private async build(id: string) {
+    const ex = await this.prisma.reportExport.findUnique({ where: { id } });
     if (!ex || ex.status !== "QUEUED") return null;
     await this.prisma.reportExport.update({ where: { id }, data: { status: "RUNNING", progress: 10 } });
     try {
@@ -335,7 +345,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
 
   private fmt(v: unknown, c: ColumnDef) {
     if (v == null || v === "") return "";
-    if (c.type === "date") return String(v).slice(0, 10);
+    if (c.type === "date") return /T.*Z$/.test(String(v)) ? dayText(new Date(String(v))) : String(v).slice(0, 10);
     if (c.key === "status" && typeof v === "string") return BID_STATUS_LABELS[v as BidStatus] ?? v;
     if (c.key === "category" || c.key === "masterCategory") return CATEGORY_LABEL[String(v)] ?? String(v);
     return String(v);
@@ -358,7 +368,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async render(res: Awaited<ReturnType<ReportsService["run"]>>, format: string, structure: string, meta: { company: string; by: string; at: Date }): Promise<{ name: string; mime: string; data: Buffer }> {
-    const base = `${res.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-")}-${meta.at.toISOString().slice(0, 10)}`;
+    const base = `${res.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-")}-${fileDay(meta.at)}`;
     const cols = res.columns;
     const byCat = res.source === "bids" ? CATEGORY_KEYS.map((k) => ({ key: k, label: CATEGORY_LABEL[k], rows: res.rows.filter((r) => r.category === k) })).filter((c) => c.rows.length) : [];
     const groupCols: ColumnDef[] = res.groupBy ? [{ key: res.groupBy, label: cols.find((c) => c.key === res.groupBy)?.label ?? res.groupBy, type: "text" }, { key: "count", label: "Count", type: "number" }, ...(res.groups?.[0] && "winRate" in res.groups[0] ? [{ key: "won", label: "Won", type: "number" as const }, { key: "lost", label: "Lost", type: "number" as const }, { key: "winRate", label: "Win rate %", type: "percent" as const }] : []), ...cols.filter((c) => ["money", "number", "hours"].includes(c.type) && c.key !== res.groupBy)] : [];
@@ -386,8 +396,8 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       if (withSummary && (res.metrics || res.groups)) {
         const ws = wb.addWorksheet("Executive Summary");
         ws.addRow([res.name]).font = { bold: true, size: 14 };
-        ws.addRow([`${meta.company} · generated ${meta.at.toISOString().slice(0, 16).replace("T", " ")} UTC by ${meta.by}`]);
-        ws.addRow([`Period: ${res.range.from?.slice(0, 10) ?? "start"} to ${res.range.to?.slice(0, 10) ?? "today"}`]);
+        ws.addRow([`${meta.company} · generated ${stamp(meta.at)} by ${meta.by}`]);
+        ws.addRow([`Period: ${res.range.from ? dayText(new Date(res.range.from)) : "start"} to ${res.range.to ? dayText(new Date(res.range.to)) : "today"}`]);
         ws.addRow([]);
         for (const [k, v] of this.metricRows(res)) ws.addRow([k, v]);
         ws.getColumn(1).width = 40; ws.getColumn(2).width = 40;
@@ -422,7 +432,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     const W = doc.page.width - 72;
     doc.rect(0, 0, doc.page.width, 70).fill("#0F172A");
     doc.fillColor("#FFFFFF").font("bold").fontSize(18).text(res.name, 36, 22);
-    doc.font("body").fontSize(9).text(`${meta.company} · ${meta.at.toISOString().slice(0, 16).replace("T", " ")} UTC · ${meta.by} · ${res.total} rows`, 36, 46);
+    doc.font("body").fontSize(9).text(`${meta.company} · ${stamp(meta.at)} · ${meta.by} · ${res.total} rows`, 36, 46);
     doc.fillColor("#0F172A").moveDown(2);
     doc.y = 90;
     const table = (cs: ColumnDef[], rs: Row[]) => {
@@ -520,7 +530,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         emailed = sent.ok;
         await this.notify.send([rid], { category: "announcement", type: "report.ready", params: { name: s.name, format: s.format.toUpperCase() }, link: "/analytics/reports?tab=exports", tenantId: s.tenantId });
         results.push(`${r.name}: ${emailed ? "emailed" : "in-app link (email not sent)"}`);
-      } catch (e) { failed = true; results.push(`${rid}: ${e instanceof Error ? e.message : String(e)}`); }
+      } catch (e) { failed = true; results.push(`${rid}: ${reasonOf(e)}`); }
     }
     await this.prisma.reportSchedule.update({ where: { id }, data: { lastRunAt: now, lastStatus: failed ? "PARTIAL" : "OK", lastError: results.join("; ").slice(0, 1000), nextRunAt: this.nextRun(s, now) } });
   }

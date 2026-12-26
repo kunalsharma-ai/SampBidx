@@ -38,7 +38,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // ---------------------------------------------------------------- TAT, projects, vendors
   "POST /tat/bids/:id/extend": "tat.manage", "POST /tat/bids/:id/set": "tat.manage", "PUT /tat/settings": "tat.configure", "GET /tat/report/export": "dashboard_export.view tat.export",
   "GET /desk/projects/export": "dashboard_export.view pm_dashboard.export", "POST /desk/projects/sync": "pm_dashboard.manage", "POST /desk/projects/:id/link": "pm_dashboard.manage",
-  "GET /desk/vendors/export": "dashboard_export.view vendors.export", "GET /desk/vendors/requests/export": "dashboard_export.view procurement.export", "GET /desk/vendors/costings/:bidId/export": "dashboard_export.view procurement.export",
+  "GET /desk/vendors/export": "vendor_export.export vendors.export", "GET /desk/vendors/requests/export": "dashboard_export.view procurement.export", "GET /desk/vendors/costings/:bidId/export": "dashboard_export.view procurement.export",
   "POST /desk/vendors/bulk": "vendor_import.edit vendors.edit",
   "PUT /desk/vendors/ranking": "vendors.configure", "POST /desk/vendors/ranking/apply": "vendors.configure", "POST /desk/vendors/eligible": "procurement.view", "POST /desk/vendors/distribute": "procurement.create", "PATCH /desk/vendors/requests/:id": "procurement.edit",
   "POST /desk/vendors": "vendors.create", "POST /desk/vendors/:id/priority": "vendors.edit", "POST /desk/vendors/:id/status": "vendors.edit", "POST /desk/vendors/:id/activity": "vendors.edit",
@@ -52,6 +52,11 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /companies/:companyId/contacts/:id/primary": "client_contacts.manage", "POST /companies/:companyId/contacts/:id/status": "client_contacts.delete", "DELETE /companies/:companyId/contacts/:id": "client_contacts.delete",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
+  // ---------------------------------------------------------------- classes of clients and vendors. "own": the feature depends on the side in the address, the handler checks it
+  "GET /partners/badges": "own", "GET /partners/:side/list": "own", "GET /partners/:side/choices": "own", "GET /partners/:side/overview": "own", "GET /partners/:side/compare": "own", "GET /partners/:side/:id": "own", "GET /partners/:side/export/columns": "own", "GET /partners/:side/export/file": "own",
+  "GET /partners/:side/rules": "partner_rules.view", "POST /partners/:side/rules/preview": "partner_rules.configure", "PUT /partners/:side/rules": "partner_rules.configure", "PUT /partners/:side/:id/class": "partner_classes.edit",
+  "GET /partners/evaluations": "vendor_performance.view", "POST /partners/evaluations/:id/decide": "vendor_ratings.approve", "POST /partners/vendors/:id/evaluations": "vendor_ratings.create", "GET /partners/vendors/:id/orders": "vendor_ratings.create",
+  "PUT /partners/vendors/:id/adjust": "vendor_ratings.approve", "PUT /partners/vendors/:id/verify": "vendors.edit", "PUT /partners/clients/:id/owner": "client_ownership.manage", "POST /partners/clients/owner": "client_ownership.manage",
   // ---------------------------------------------------------------- archive, permanent deletion and imports: the feature depends on the kind of record, see CHECKED_INSIDE
   "GET /records/archived": "own", "GET /records/archived/counts": "own", "POST /records/preview": "own", "POST /records/archive": "own", "POST /records/restore": "own", "POST /records/delete": "own",
   "GET /imports/kinds": "own", "GET /imports": "own", "GET /imports/runs/:id": "own", "GET /imports/runs/:id/report": "own", "GET /imports/:kind/template": "own", "POST /imports/:kind/check": "own", "POST /imports/:kind/report": "own", "POST /imports/:kind/run": "own",
@@ -102,6 +107,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /fx/rates": "own", "PUT /fx/rates": "bids.configure", "DELETE /fx/rates/:id": "bids.configure", "POST /fx/import-ecb": "bids.configure",
   "GET /escalations": "notifications.view", "POST /escalations": "notifications.configure", "PUT /escalations/:id": "notifications.configure", "DELETE /escalations/:id": "notifications.configure", "POST /escalations/run": "notifications.configure", "POST /workflows": "workflows.create", "POST /workflows/:id/test": "workflows.edit", "POST /workflows/runs/:runId/retry": "workflows.edit",
   "POST /archive/run": "log_archive.manage", "GET /archive/:id/download": "log_archive.export", "POST /archive/bulk-download": "log_archive.export", "PUT /archive/settings": "log_archive.configure", "POST /archive/action": "log_archive.delete", "POST /archive/purge": "log_archive.delete", "POST /storage/cleanup": "storage.delete",
+  "GET /company": "company_setup.view", "PUT /company/profile": "company_setup.edit", "PUT /company/cover": "company_setup.edit", "POST /company/offices": "company_setup.edit", "PATCH /company/offices/:id": "company_setup.edit", "POST /company/offices/:id/remove": "company_setup.edit",
+  "POST /company/files": "company_setup.edit", "POST /company/files/:id/remove": "company_setup.edit", "GET /company/payments/:id/:paper": "company_setup.configure", "PUT /company/regional": "company_setup.configure", "PUT /company/preferences": "company_setup.configure", "PUT /company/setup": "company_setup.configure", "GET /company/history": "company_setup.configure", "POST /company/request": "company_setup.configure",
   "GET /org/settings": "own", "PUT /org/settings": "branding.edit", "PUT /org/logo": "branding.edit",
   // ---------------------------------------------------------------- people and access
   "PUT /org/role-access/:level": "users.configure", "POST /org/role-access/:level/plan": "users.configure", "POST /org/teams": "users.configure", "PATCH /org/teams/:id": "users.configure", "POST /org/teams/:id/archive": "users.configure",
@@ -111,10 +118,22 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /org/access/export": "users.export", "POST /org/access/plan": "users.view", "POST /org/access/apply": "users.view",
   "PUT /org/access/people/:id/manager": "users.manage", "POST /org/access/people/:id/manager/plan": "users.manage", "POST /org/access/history/:id/restore": "users.manage", "POST /org/access/sessions/:id/end": "users.edit", "POST /org/access/requests/:id/decide": "users.manage",
   "POST /org/access/templates": "users.configure", "PUT /org/access/templates/:id": "users.configure", "DELETE /org/access/templates/:id": "users.configure",
+  // ---------------------------------------------------------------- Revenue & Performance Hub
+  "GET /performance/owners": "rfqs.view", "POST /performance/owners": "rp_owners.create", "PATCH /performance/owners/:id": "rp_owners.edit", "PUT /performance/owners/:id/photo": "rp_owners.edit", "POST /performance/owners/:id/status": "rp_owners.manage",
+  "POST /performance/ownership": "rp_ownership.manage", "POST /performance/revenue": "rp_revenue.create", "POST /performance/revenue/:id/void": "rp_revenue.delete",
+  "GET /performance/records/export": "rp_export.export rp_export_money.export", "GET /performance/reports/:key/export": "rp_export.export rp_export_money.export",
+  "POST /performance/commissions/rules": "rp_commissions.configure", "POST /performance/commissions/rules/:id/end": "rp_commissions.configure", "POST /performance/commissions/prepare": "rp_commissions.manage", "POST /performance/commissions/:id/pay": "rp_commissions.manage", "POST /performance/commissions/:id/decide": "rp_commissions.approve",
+  "POST /performance/incentives/programs": "rp_incentives.create", "PUT /performance/incentives/programs/:id": "rp_incentives.edit", "POST /performance/incentives/run": "rp_incentives.create", "POST /performance/incentives": "rp_incentives.create", "POST /performance/incentives/:id/decide": "rp_incentives.approve",
+  "POST /performance/targets": "rp_targets.create", "PATCH /performance/targets/:id": "rp_targets.edit", "POST /performance/targets/:id/withdraw": "rp_targets.delete",
+  "POST /performance/periods": "rp_ranking.manage", "POST /performance/recognition": "rp_ranking.manage", "POST /performance/recognition/:id/revoke": "rp_ranking.manage", "GET /performance/rules": "rp_ranking.configure", "PUT /performance/rules": "rp_ranking.configure", "POST /performance/rules/formula": "rp_ranking.configure", "POST /performance/rules/preview": "rp_ranking.configure", "POST /performance/badges": "rp_ranking.configure", "PUT /performance/badges/:id": "rp_ranking.configure", "DELETE /performance/badges/:id": "rp_ranking.configure",
   // ---------------------------------------------------------------- open to every signed-in person
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",
   "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own", "PUT /auth/preferences/menu": "own",
   "POST /files": "own", "GET /files/:id": "own", "GET /meta/reference": "own", "GET /meta/help": "own", "GET /events": "own",
+  // ---------------------------------------------------------------- employee work status: WorkService.employees decides about people
+  "POST /work/absences": "work_status.view", "DELETE /work/absences/:id": "work_status.view", "POST /work/alerts/:id/seen": "work_status.view", "POST /work/targets": "work_status.manage", "DELETE /work/targets/:id": "work_status.manage",
+  "PUT /work/settings": "work_status.configure", "GET /work/report/export": "work_status.export",
+  "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
   "POST /presence/beat": "own", "POST /presence/leave": "own", "GET /presence/me": "own", "PUT /presence/me": "own",
@@ -125,7 +144,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
 };
 
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
-export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import"])];
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export"])];
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

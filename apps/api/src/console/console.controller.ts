@@ -1,3 +1,5 @@
+import { CompanyService } from "../company/company.service";
+import { optionalLimits } from "../company/console-company.controller";
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { Prisma, type Plan, type Tenant } from "@prisma/client";
 import Decimal from "decimal.js";
@@ -21,12 +23,14 @@ const limitsSchema = z.object({
   users: z.number().int().min(1).max(1000000),
   storageGb: z.number().min(0).max(1000000),
 });
+/** A plan can carry the optional limits of Company Setup as well. For one client they have their own form (console/companies/:id/limits). */
+const planLimits = limitsSchema.extend(optionalLimits.shape);
 const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
 
 @Platform()
 @Controller("console")
 export class ConsoleController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService, private company: CompanyService) {}
 
   // ================= Global dashboard =================
   @Get("overview")
@@ -260,7 +264,10 @@ export class ConsoleController {
     trialDays: z.number().int().min(0).max(365).default(0),
     discountPercent: z.number().min(0).max(100).default(0),
     features: z.array(z.string()).default([]),
-    limits: limitsSchema.default(DEFAULT_LIMITS),
+    category: z.string().trim().max(60).default(""),
+    /** Shown to clients in Company Setup as a plan they can ask for */
+    listed: z.boolean().default(false),
+    limits: planLimits.default(DEFAULT_LIMITS),
     forTenantId: z.string().uuid().nullable().optional(),
   });
 
@@ -293,6 +300,7 @@ export class ConsoleController {
     if (b.features) await this.checkPlanFeatures(b.features);
     const p = await this.prisma.plan.update({ where: { id }, data: { ...b, features: b.features ? [...new Set(b.features)] : undefined, version: { increment: 1 } } });
     await this.audit.log(u, "platform.plan_updated", { tenantId: null, entityType: "plan", entityId: id, details: { before: { ...before, price: before.price.toString(), discountPercent: before.discountPercent.toString() }, changes: b } });
+    for (const x of await this.prisma.tenant.findMany({ where: { planId: id, status: { in: ["ACTIVE", "TRIAL"] } }, select: { id: true } })) await this.company.announce(x.id);
     return { ...p, price: p.price.toString() };
   }
 
@@ -413,6 +421,8 @@ export class ConsoleController {
     }
     await this.checkPlanFeatures([...(b.extraFeatures ?? []), ...(b.removedFeatures ?? [])]);
     const { reason, ...data } = b;
+    // This form knows the total number of users and the storage. The optional limits stay as they were.
+    if (data.limitOverrides) { const { users: _u, storageGb: _s, ...optional } = before.limitOverrides as Partial<Record<string, number | null>>; data.limitOverrides = { ...optional, ...data.limitOverrides } as typeof data.limitOverrides; }
     const t = await this.prisma.tenant.update({ where: { id }, data: { ...data, contactEmail: data.contactEmail === "" ? null : data.contactEmail }, include: { plan: true } });
     // Lowering the capacity never deactivates anyone. New active users are refused until the client is under it again.
     if ((b.status === "SUSPENDED" || b.status === "INACTIVE") && before.status !== b.status) {
@@ -424,6 +434,7 @@ export class ConsoleController {
     await this.audit.log(u, action, { tenantId: id, entityType: "tenant", entityId: id, details: { reason, changes: data, before: { status: before.status, plan: before.plan?.name, validUntil: before.validUntil, limits: this.catalog.limits(before), features: this.catalog.allocation(before) } } });
     // A new date or status opens or locks the workspaces, and tells the client, straight away.
     if (b.validUntil !== undefined || b.trialEndsAt !== undefined || b.status) await this.subscriptions.process(id);
+    await this.company.refresh(id);
     return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t) };
   }
 

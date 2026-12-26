@@ -12,8 +12,8 @@ export type DateBasis = "received" | "created" | "sent" | "decided";
 export const BASIS_LABEL: Record<DateBasis, string> = { received: "Request received date", created: "Bid created date", sent: "Quotation sent date", decided: "Award or closure date" };
 
 const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-/** Resolves a period to [from, to) in UTC, plus the equally long previous period for comparison. fyStartMonth is 1-12 (April = 4). */
-export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, custom?: { from?: string | null; to?: string | null }) {
+/** Resolves a period to [from, to) in UTC, plus the equally long previous period for comparison. fyStartMonth is 1-12 (April = 4), weekStart 0 for Sunday. */
+export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, custom?: { from?: string | null; to?: string | null }, weekStart = 1) {
   const today = startOfDay(now);
   const add = (d: Date, days: number) => new Date(d.getTime() + days * 86400000);
   const month = (y: number, m: number) => new Date(Date.UTC(y, m, 1));
@@ -22,8 +22,8 @@ export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, cus
   switch (p) {
     case "today": from = today; to = add(today, 1); break;
     case "yesterday": from = add(today, -1); to = today; break;
-    case "this_week": from = add(today, -((today.getUTCDay() + 6) % 7)); to = add(today, 1); break;
-    case "last_week": { const mon = add(today, -((today.getUTCDay() + 6) % 7)); from = add(mon, -7); to = mon; break; }
+    case "this_week": from = add(today, -((today.getUTCDay() + 7 - weekStart) % 7)); to = add(today, 1); break;
+    case "last_week": { const mon = add(today, -((today.getUTCDay() + 7 - weekStart) % 7)); from = add(mon, -7); to = mon; break; }
     case "last_7_days": from = add(today, -6); to = add(today, 1); break;
     case "last_30_days": from = add(today, -29); to = add(today, 1); break;
     case "fortnight": from = add(today, -13); to = add(today, 1); break;

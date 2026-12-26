@@ -7,10 +7,11 @@ import { AreaTrend, Donut, IsoBars, Ring } from "@/components/charts";
 import { Recommendations, WidgetBoard, recommend, type Widget } from "@/components/features/WidgetBoard";
 import { Deadlines, Feed, Kpi, Panel, firstMoney, monthLabel, type Dash } from "@/components/features/DashboardBits";
 import { RoleScene, Stage, StageLink } from "@/components/roles";
+import { SetupReminder } from "@/components/features/company/views";
 import { SECTIONS } from "@/lib/sections";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import type { Seats } from "@/lib/people";
-import { fmtDate, timeAgo } from "@/lib/format";
+import { fmtDate, timeAgo, numLocale } from "@/lib/format";
 import { HubTile, Legend, NotesPanel, SERIES, greeting, parts, useHub } from "./bits";
 
 type SuperDash = Dash & {
@@ -41,11 +42,11 @@ export function SuperHome() {
     ) }] : []),
     { id: "hub", title: "Management", span: "full", node: (
       <div className="grid grid-cols-2 gap-3.5 @2xl:grid-cols-4">
-        {bids && <HubTile href="/app/bids" title="Bid management" value={d.bids.total.toLocaleString()} line={<><b>{d.bids.submitted}</b> <span>with the client now</span></>} section={SECTIONS.bids} />}
-        {hub?.vendors && <HubTile href={canUse(me, "vendor_dashboard") ? "/app/dashboards/vendors" : "/app/vendors"} title="Vendor management" value={hub.vendors.total.toLocaleString()} line={hub.requests ? <><b>{hub.requests.waiting}</b> <span>price requests waiting</span></> : "Vendors in your directory"} section={SECTIONS.vendors} />}
-        {hub?.clients && <HubTile href="/app/clients" title="Client management" value={hub.clients.total.toLocaleString()} line={<><b>{hub.clients.addedThisMonth}</b> <span>added this month</span></>} section={SECTIONS.clients} />}
-        {hub?.imports && <HubTile href="/app/import" title="Import center" value={hub?.imports?.last ? hub.imports.last.added.toLocaleString() : undefined} line={hub?.imports?.last ? <><span>added by the last import</span> · {timeAgo(hub.imports.last.createdAt)}</> : "Bring in records from a file"} section={SECTIONS.import} />}
-        {hub?.masterData && <HubTile href="/app/master-data" title="Master data" value={hub.masterData.entries.toLocaleString()} line={<><span>entries in</span> <b>{hub.masterData.lists}</b> <span>lists</span></>} section={SECTIONS.lists} />}
+        {bids && <HubTile href="/app/bids" title="Bid management" value={d.bids.total.toLocaleString(numLocale())} line={<><b>{d.bids.submitted}</b> <span>with the client now</span></>} section={SECTIONS.bids} />}
+        {hub?.vendors && <HubTile href={canUse(me, "vendor_dashboard") ? "/app/dashboards/vendors" : "/app/vendors"} title="Vendor management" value={hub.vendors.total.toLocaleString(numLocale())} line={hub.requests ? <><b>{hub.requests.waiting}</b> <span>price requests waiting</span></> : "Vendors in your directory"} section={SECTIONS.vendors} />}
+        {hub?.clients && <HubTile href="/app/clients" title="Client management" value={hub.clients.total.toLocaleString(numLocale())} line={<><b>{hub.clients.addedThisMonth}</b> <span>added this month</span></>} section={SECTIONS.clients} />}
+        {hub?.imports && <HubTile href="/app/integrations/data" title="Import center" value={hub?.imports?.last ? hub.imports.last.added.toLocaleString(numLocale()) : undefined} line={hub?.imports?.last ? <><span>added by the last import</span> · {timeAgo(hub.imports.last.createdAt)}</> : "Bring in records from a file"} section={SECTIONS.import} />}
+        {hub?.masterData && <HubTile href="/app/master-data" title="Master data" value={hub.masterData.entries.toLocaleString(numLocale())} line={<><span>entries in</span> <b>{hub.masterData.lists}</b> <span>lists</span></>} section={SECTIONS.lists} />}
         <HubTile href="/app/people" title="Users and permissions" value={`${d.capacity.active} / ${d.capacity.capacity}`} line={d.capacity.pending ? <><b>{d.capacity.pending}</b> <span>waiting to activate</span></> : "seats in use"} section={SECTIONS.team} />
         {(bi || canUse(me, "bi_bids")) && <HubTile href={bi ? "/app/analytics" : "/app/analytics/bids"} title="Analytics" value={d.bids.winRate === null ? "–" : `${d.bids.winRate}%`} line="win rate so far" section={SECTIONS.analytics} />}
         <HubTile href="/app/settings/bidding" title="Workspace settings" line="Bidding rules, currency and reminders" section={SECTIONS.settings} />
@@ -86,6 +87,7 @@ export function SuperHome() {
           <motion.div variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }} className="glass flex items-center gap-2.5 rounded-2xl px-3 py-3 sm:px-4"><Ring value={d.capacity.active} max={d.capacity.capacity} size={64} thickness={7} color="#fff" label={<span className="text-xs font-extrabold">{d.capacity.capacity ? Math.round((d.capacity.active / d.capacity.capacity) * 100) : 0}%</span>} /><span className="min-w-0"><span className="block text-sm font-semibold">Seats in use</span><b className="whitespace-nowrap tabular-nums">{d.capacity.active} / {d.capacity.capacity}</b></span></motion.div>
         </motion.div>
       </Stage>
+      <SetupReminder />
       <WidgetBoard level="super" widgets={widgets} />
     </div>
   );

@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Check, Lock, X } from "lucide-react";
 import { passwordProblems } from "@sampbidx/core";
 import { api, put, ApiError } from "@/lib/api";
-import { homeFor, leaveFor, markSignedIn, takeReturn, takeTarget } from "@/lib/routing";
+import { startFor, leaveFor, markSignedIn, takeReturn, takeTarget } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import type { Me } from "@/lib/types";
 import { AuthField, CapsNote, EyeButton, useCapsLock } from "./fields";
@@ -109,7 +109,7 @@ export async function finishSignIn(stage: string, isConsole: boolean) {
   const a = readLook(portal), theme = AUTH_PALETTES.find((x) => x.key === a?.palette)?.theme;
   if (a && theme && me.appearancePolicy?.canCustomise && me.preferences.theme === "signature" && me.preferences.colorMode === "system" && (a.palette !== DEFAULT_LOOK[portal].palette || a.colorMode !== "system"))
     await put("/auth/preferences", { ...me.preferences, theme: a.palette !== DEFAULT_LOOK[portal].palette ? theme : me.preferences.theme, colorMode: a.colorMode }).catch(() => undefined);
-  leaveFor((me.level !== "console" && takeTarget()) || takeReturn(portal) || homeFor(me.level));
+  leaveFor((me.level !== "console" && takeTarget()) || takeReturn(portal) || startFor(me));
 }
 
 /** Shown over the form while the workspace loads. It never makes anybody wait: the next page is already on its way. */

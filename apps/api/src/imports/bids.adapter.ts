@@ -1,10 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma, Rfq } from "@prisma/client";
-import { cellValue, companyNameKey, countryOf, DUPLICATE_AT, duplicateScore, manyValues, masterKey, normText, titleTokens, type DupInput } from "@sampbidx/core";
+import { cellValue, companyNameKey, countryOf, DUPLICATE_AT, duplicateScore, manyValues, masterKey, normText, ownerKey, titleTokens, type DupInput } from "@sampbidx/core";
 import { rfqWhere } from "../common/scope";
 import { PrismaService } from "../common/prisma.service";
 import { NotifyService } from "../notifications/notify.service";
 import { RFQ_FIELDS, RfqService, type RfqInput } from "../ops/rfq.service";
+import { hubSettingsOf } from "../performance/news";
 import { breathe } from "./file";
 import type { ImportAdapter, Plan, PlanInput, RowResult } from "./kinds";
 
@@ -32,6 +33,8 @@ export class BidsAdapter implements ImportAdapter {
     const { tx, tenantId, u } = i;
     const companies = await tx.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } });
     const exact = new Map([...companies].reverse().map((c) => [c.name.trim().toLowerCase(), c.id])), loose = new Map([...companies].reverse().map((c) => [companyNameKey(c.name), c.id]));
+    const people = await tx.relationshipOwner.findMany({ where: { tenantId, active: true }, select: { id: true, nameKey: true } }), owners = new Map(people.map((p) => [p.nameKey, p.id])), mustOwn = people.length > 0 && (await hubSettingsOf(this.prisma, tenantId)).requireOwner;
+    const owned = new Set(mustOwn ? (await tx.company.findMany({ where: { tenantId, relationshipOwnerId: { in: people.map((p) => p.id) } }, select: { id: true } })).map((c) => c.id) : []);
     const cats = new Map((await tx.masterItem.findMany({ where: { tenantId, list: "projectCategories", active: true }, select: { value: true, valueKey: true } })).map((c) => [c.valueKey, c.value]));
     const known = new Similar<{ id: string; ref: string; title: string }>(); for (const r of await this.rfqs.pool(tx, tenantId)) known.put(r.input, { id: r.id, ref: r.ref, title: r.title });
     const inFile = new Similar<number>(), results: RowResult[] = [], fresh: { data: RfqInput; duplicateOf: string | null }[] = [], refs = new Map<RowResult, { id: string; ref: string; title: string; reasons: string[] }>();
@@ -51,15 +54,18 @@ export class BidsAdapter implements ImportAdapter {
       const category = cell("projectCategory"); let projectCategory: string | null = null;
       if (category) { projectCategory = cats.get(masterKey(category)) ?? i.spell("projectCategories", category); }
       const budget = cell("budget").replace(/[, ]/g, ""); if (budget && !/^\d{1,14}(\.\d{1,2})?$/.test(budget)) no("budget", `Budget "${cell("budget").slice(0, 40)}" is not a number`);
+      const money = (k: string, label: string) => { const v = cell(k).replace(/[, ]/g, ""); if (v && !/^\d{1,14}(\.\d{1,2})?$/.test(v)) { no(k, `${label} "${cell(k).slice(0, 40)}" is not a number`); return null; } return v || null; }, estimatedValue = money("estimatedValue", "Estimated project value"), expectedRevenue = money("expectedRevenue", "Expected revenue");
       const currency = cell("currency").toUpperCase(); if (currency && !/^[A-Z]{3}$/.test(currency)) no("currency", `Currency "${cell("currency").slice(0, 20)}" is not a three-letter code`);
       const sampleSize = number("sampleSize", "Sample size", /^\d+$/, 10_000_000, "is not a whole number"), loi = number("loi", "LOI", /^\d+(\.\d+)?(min(utes?)?)?$/i, 600, "is not a number of minutes"), ir = number("ir", "IR", /^\d+(\.\d+)?$/, 100, "is not a percentage");
       const client = cell("client"), clientId = exact.get(client.toLowerCase()) ?? (client ? loose.get(companyNameKey(client)) : undefined) ?? null;
+      const owner = cell("relationshipOwner"), relationshipOwnerId = owner ? owners.get(ownerKey(owner)) ?? null : null;
+      if (owner && !relationshipOwnerId) no("relationshipOwner", `"${owner.slice(0, 60)}" is not an active person in the Relationship Owner Directory`); else if (!owner && mustOwn && !owned.has(clientId ?? "")) no("relationshipOwner", "Business Relationship Owner is missing");
       const words = (k: string, list: string) => manyValues(cell(k)).map((v) => i.spell(list, v)).join(", ") || null, one = (k: string, list: string) => (cell(k) ? i.spell(list, cell(k)) : null);
       const spec = { sampleSize, audience: one("audience", "audiences"), methodology: words("methodology", "methodologies"), loi, ir, languages: words("languages", "languages"), timeline: one("timeline", "timelines") };
       const base = { row: r.row, name: cell("title"), detail: client, bad };
       const p = RFQ_FIELDS.safeParse({
         title: cell("title"), clientId, clientCompany: client || null, contactName: cell("contactName"), contactEmail: cell("contactEmail"), contactPhone: cell("contactPhone"), countries, industry: one("industry", "industries"), projectCategory, priority: PRIORITY[pr] ?? "NORMAL",
-        receivedAt: date("receivedAt", "Received date"), dueAt: date("dueAt", "Submission deadline"), description: cell("description"), budget: errors.length ? null : budget || null, currency: /^[A-Z]{3}$/.test(currency) ? currency : null, source: "UPLOAD", spec: Object.values(spec).some((x) => x !== null) ? Object.fromEntries(Object.entries(spec).filter(([, x]) => x !== null)) : undefined,
+        receivedAt: date("receivedAt", "Received date"), dueAt: date("dueAt", "Submission deadline"), description: cell("description"), budget: errors.length ? null : budget || null, currency: /^[A-Z]{3}$/.test(currency) ? currency : null, relationshipOwnerId, estimatedValue, expectedRevenue, source: "UPLOAD", spec: Object.values(spec).some((x) => x !== null) ? Object.fromEntries(Object.entries(spec).filter(([, x]) => x !== null)) : undefined,
       });
       if (!p.success) for (const x of p.error.issues) no(String(x.path[0] === "spec" ? x.path[1] : x.path[0]), x.message);
       if (errors.length || !p.success) { results.push({ ...base, state: "error", notes: [...new Set(errors)] }); continue; }

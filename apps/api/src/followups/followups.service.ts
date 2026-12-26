@@ -208,7 +208,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       const all = s.steps as unknown as FollowUpStep[]; const now = all[Math.min(s.attempts, all.length - 1)];
       const letter = s.target === "CLIENT" && s.bidId && now ? await this.designed(owner, s.bidId, now, d.body) : null;
       const pdf = letter && now.attachPdf && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : null;
-      const r = await this.smtp.send(s.tenantId, s.createdById, { to, subject: d.subject, text: letter?.text ?? d.body, html: letter?.html, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", bidId: s.bidId ?? undefined, ...(letter ? { templateKey: DESIGNED } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
+      const r = await this.smtp.send(s.tenantId, s.createdById, { to, subject: d.subject, text: letter?.text ?? d.body, html: letter?.html, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", automatic: !opts.byId, bidId: s.bidId ?? undefined, ...(letter ? { templateKey: DESIGNED } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
       if (!r.ok) {
         const fails = await this.prisma.followUpEvent.count({ where: { sequenceId: id, kind: "FAILED", at: { gte: s.lastSentAt ?? s.createdAt } } });
         await this.event(id, s.tenantId, "FAILED", { step: s.attempts, note: r.error, emailLogId: r.log.id });
