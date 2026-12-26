@@ -13,11 +13,11 @@ export function Crumbs({ place, pathname }: { place: Place | null; pathname: str
   const t = useT();
   if (!place) return <div className="hidden min-w-0 truncate text-sm font-bold sm:block">{pathname.startsWith(`${APP}/account`) ? t("menu.account") : ""}</div>;
   const { section, entry, page, top } = place; const many = page.text !== entry.text;
-  const last = many ? page : entry; const Icon = section.icon;
+  const last = many ? page : entry; const start = entry.key === section.key; const Icon = section.icon;
   const end = (text: string, href: string) => (top ? <span aria-current="page" title={text} className="min-w-16 truncate font-bold">{text}</span> : <Link href={href} title={text} className="min-w-16 truncate font-bold hover:underline">{text}</Link>);
   return (
     <nav aria-label={t("menu.path")} className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
-      <span className="hidden min-w-0 items-center gap-2 muted md:flex"><Icon className="size-4 shrink-0" style={{ color: section.tone[1] }} /><span title={section.text} className={cx("truncate", many && "hidden 2xl:inline")}>{section.text}</span><ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" /></span>
+      <span className="hidden min-w-0 items-center gap-2 muted md:flex"><Icon className="size-4 shrink-0" style={{ color: section.tone[1] }} />{!start && <><span title={section.text} className={cx("truncate", many && "hidden 2xl:inline")}>{section.text}</span><ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" /></>}</span>
       {many && <span className="hidden min-w-0 items-center gap-1.5 muted xl:flex"><span className="truncate">{entry.text}</span><ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" /></span>}
       {end(last.text, last.href)}
     </nav>

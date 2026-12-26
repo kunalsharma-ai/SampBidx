@@ -2,8 +2,8 @@
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 251 passed (26 December 2026) |
-| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 562 passed (26 December 2026) |
+| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 269 passed (26 December 2026) |
+| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 590 passed (26 December 2026) |
 | Type checks for API and web | `pnpm typecheck` | Clean |
 | Web production build | `pnpm --filter @sampbidx/web build` | Clean |
 
@@ -87,3 +87,10 @@ Not tested, because it needs systems outside this repository:
 - `predefined-lists.e2e.test.ts` (14): loading once, no duplicates in another spelling, existing entries untouched, search in large lists, places added, renamed and removed by one organisation only, and what a shared onboarding form may show.
 - All 456 API tests and 208 core tests passed. In Chromium: Master Data, the client form, the bid form's client dialog and the shared onboarding form, also in dark mode, in Arabic and at phone size.
 - Not tested: Safari, Firefox, Docker on a server. The edit view of an onboarding record was covered by API tests only.
+
+## Templates & Design Studio (26 December 2026)
+
+- `design-studio.e2e.test.ts` (28) and `designStudio.test.ts` (18): designs, placeholders, publishing, versions, themes, dates and time zones, clashes, schedules, automatic e-mails against a local SMTP server, documents, rights. All 549 API tests passed with the studio; after the last changes the design, e-mail, navigation and role tests (93) and all 269 core tests passed again.
+- The migration was rolled back and applied again.
+- In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
+- Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.

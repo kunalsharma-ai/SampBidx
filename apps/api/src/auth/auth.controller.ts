@@ -2,6 +2,7 @@ import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Pos
 import type { Request, Response } from "express";
 import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
+import { DesignService } from "../design/design.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { AllowStages, AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
@@ -54,7 +55,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService) {}
 
 
   @Public()
@@ -129,12 +130,13 @@ export class AuthController {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.level === "super" || u.mayManageAdmins, mayManageSuperAdmins: u.level === "super" || u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
-      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, branding: user.tenant.branding } : null,
+      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
       preferences: this.applyPolicy(sanitizePreferences(user.preferences as object), pol),
       appearancePolicy: pol,
+      look: user.tenantId ? await this.design.look(user.tenantId, user) : null,
     };
   }
 
@@ -224,7 +226,9 @@ export class AuthController {
   @Put("preferences")
   async preferences(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const prefs = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
-    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: prefs as object } });
+    // The studio keeps the chosen theme and signature here as well; they are changed there, not by this form.
+    const had = (await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences as { appTheme?: unknown; designSignature?: unknown } | null;
+    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...(prefs as object), ...(had?.appTheme ? { appTheme: had.appTheme } : {}), ...(had?.designSignature ? { designSignature: had.designSignature } : {}) } as object } });
     return prefs;
   }
 }

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Bell, Check, CheckCheck, Globe, Laptop, Moon, Palette, RotateCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { CUSTOM_COLOR_KEYS, LANGUAGES, PALETTES, contrastRatio } from "@sampbidx/core";
-import { useApi, useMe } from "@/lib/hooks";
+import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { startPreview, type AppearanceInput } from "@/lib/appearance";
@@ -85,7 +85,14 @@ export function ThemeMenu() {
               ))}
             </div>
           </div>
-          {pol?.canCustomise ? (
+          {me.level !== "console" && (me.look?.theme || canUse(me, "design_studio")) && (
+            <div className="flex items-center gap-3 rounded-(--radius-sm) border p-2.5">
+              <span className="flex shrink-0 -space-x-1.5">{["--accent", "--accent-2", "--accent-3"].map((c) => <span key={c} className="size-5 rounded-full border-2 border-(--surface-solid)" style={{ background: `var(${c})` }} />)}</span>
+              <span className="min-w-0 flex-1 text-xs"><b className="block truncate text-sm" data-no-translate>{me.look?.theme?.name ?? "SampBidX"}</b>{me.look?.theme && !me.look.mayChoose ? "Set by your organisation" : canUse(me, "design_studio") ? <Link href="/app/studio/themes" className="font-semibold text-(--accent) hover:underline">Open the theme gallery</Link> : "Theme"}</span>
+              {me.look?.theme && me.look.themeSource === "PERSONAL" && <button type="button" className="text-xs font-semibold muted hover:text-(--text)" onClick={async () => { await post("/design/themes/reset"); await mutate(); }}>{t("theme.reset")}</button>}
+            </div>
+          )}
+          {me.look?.theme ? null : pol?.canCustomise ? (
             <div>
               <div className="mb-1.5 text-xs font-semibold muted">{t("theme.palette")}</div>
               <div className="grid grid-cols-2 gap-1.5">

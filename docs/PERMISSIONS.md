@@ -73,3 +73,7 @@ View on Clients opens the list and the sources. Edit is needed to add, change, i
 ## Analytics & Business Intelligence
 
 The section (`bi`) and each of its pages are separate rights. Money, purchase costs, margins and exports follow the rights above on every page, list and file. See [ANALYTICS.md](ANALYTICS.md).
+
+## Templates & Design Studio
+
+Feature `design_studio`: Admins edit, Members view by default. Eight rights for Admins and Members (see, use, create personal templates, change assigned ones, send tests, fill in fields, personal theme, personal signature) are set by a Super Admin. Organisation themes, events, schedules, automatic e-mails and shared parts are for Super Admins only, and the API checks it.

@@ -45,6 +45,8 @@
   .sc-launcher[aria-expanded="true"] { display: none; }
   .ws-app:has(.sc-launcher) { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
   .ws-app:has(.sc-launcher) .dock-aware { bottom: calc(140px + env(safe-area-inset-bottom)); }
+  /* The bar that ends a theme preview has its button where the launcher is */
+  .ws-app:has(.sc-launcher) [data-look-preview] { bottom: calc(140px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 1024px) {
   .sc-launcher { inset-inline-end: 24px; bottom: 24px; width: auto; }
