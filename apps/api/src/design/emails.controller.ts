@@ -53,7 +53,7 @@ export class DesignEmailsController {
     return t;
   }
   private async usage(tenantId: string, ids?: string[]) {
-    const rows = await this.prisma.emailLog.groupBy({ by: ["templateId"], where: { tenantId, templateId: ids ? { in: ids } : { not: null }, status: { in: ["SENT", "DELIVERED", "BOUNCED"] } }, _count: true, _max: { createdAt: true } });
+    const rows = await this.prisma.emailLog.groupBy({ by: ["templateId"], where: { tenantId, templateId: ids ? { in: ids } : { not: null }, kind: { not: "TEST" }, status: { in: ["SENT", "DELIVERED", "BOUNCED"] } }, _count: true, _max: { createdAt: true } });
     return new Map(rows.map((r) => [r.templateId as string, { sent: r._count, last: r._max.createdAt }]));
   }
   private async uses(tenantId: string) {

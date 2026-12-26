@@ -42,7 +42,7 @@ export class DesignController {
       this.prisma.mailTemplate.findMany({ where: mine, select: { id: true, name: true, status: true, active: true, design: true, activity: true, updatedAt: true, publishedAt: true, favoriteBy: true }, orderBy: { updatedAt: "desc" } }),
       this.prisma.designDocument.findMany({ where: docsWhere, select: { id: true, name: true, kind: true, status: true, updatedAt: true, uses: true, usedAt: true }, orderBy: { updatedAt: "desc" } }),
       this.prisma.appTheme.count({ where: { tenantId, archivedAt: null, OR: [{ ownerId: null }, { ownerId: u.id }] } }),
-      this.prisma.emailLog.groupBy({ by: ["templateId"], where: { tenantId, templateId: { not: null }, status: { in: ["SENT", "DELIVERED", "BOUNCED"] } }, _count: true, _max: { createdAt: true } }),
+      this.prisma.emailLog.groupBy({ by: ["templateId"], where: { tenantId, templateId: { not: null }, kind: { not: "TEST" }, status: { in: ["SENT", "DELIVERED", "BOUNCED"] } }, _count: true, _max: { createdAt: true } }),
       this.design.history(tenantId, { ...(sup ? {} : { byId: u.id }) }, 12),
       this.prisma.appTheme.findMany({ where: { tenantId, archivedAt: null, ownerId: null, status: "PUBLISHED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, name: true, baseKey: true, updatedAt: true } }),
       this.design.look(tenantId, await this.me(u.id)), this.prisma.mailAutomation.count({ where: { tenantId, active: true } }), this.prisma.designEvent.findMany({ where: { tenantId, enabled: true } }),
