@@ -9,6 +9,8 @@
 .p360-cover > .p360-photo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .p360-cover[data-photo]::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, rgba(4, 10, 32, 0.86), rgba(4, 10, 32, 0.62) 55%, rgba(4, 10, 32, 0.42)); }
 .p360-scene { position: absolute; inset: 0; z-index: -1; perspective: 720px; overflow: hidden; pointer-events: none; }
+.p360-scene[data-calm] > .p360-cube ~ .p360-cube, .p360-scene[data-calm] > .p360-ring ~ .p360-ring { display: none; }
+@media (max-width: 1279px) { .p360-scene[data-calm] > :is(.p360-cube, .p360-ring) { display: none; } }
 [dir="rtl"] .p360-scene { transform: scaleX(-1); }
 .p360-floor { position: absolute; inset-inline: -40%; bottom: -62%; height: 120%; transform: rotateX(68deg); background-image: linear-gradient(rgba(255, 255, 255, 0.17) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.17) 1px, transparent 1px); background-size: 52px 52px; mask-image: linear-gradient(transparent, #000 45%, transparent 96%); animation: p360-floor 9s linear infinite; }
 @keyframes p360-floor { to { background-position: 0 52px, 0 0; } }

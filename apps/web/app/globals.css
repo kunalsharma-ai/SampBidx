@@ -215,7 +215,7 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* Accessibility and reduced motion */
 .anim-off *, .anim-off *::before, .anim-off *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
 .hc { --muted: var(--text); --border: currentColor; }
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }

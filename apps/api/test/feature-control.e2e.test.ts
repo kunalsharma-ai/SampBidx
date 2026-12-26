@@ -175,6 +175,11 @@ describe("menu, pages, forms and fields", () => {
     expect((await apply([{ node: `${F}tax_id`, scope: "GLOBAL", effect: { pattern: "(a+)+$" } }])).status).toBe(400); expect((await apply([{ node: "field:clients/ClientEditor#Editor.name", scope: "GLOBAL", effect: { state: "off" } }])).body.message).toMatch(/usual value/);
   });
 
+  it("a hidden name in the company profile does not empty the list of features", async () => {
+    const node = "field:company/forms#ProfileFields.workspace_name";
+    await set(node, "GLOBAL", { state: "off", default: "Usual name" }); const l = (await a.s.get("/company/features")).body.items as { name: string; state: string }[]; await set(node, "GLOBAL", null); expect(l.length).toBeGreaterThan(20); expect(l.every((x) => x.name && x.state)).toBe(true);
+  });
+
   it("a read-only form closes its addresses", async () => {
     const form = REGISTRY.forms.find((f) => f.sends?.length === 1 && f.sends[0] === "POST /org/teams") ?? REGISTRY.forms.find((f) => f.sends?.includes("POST /org/teams"))!; await set(`form:${form.key}`, "TENANT", { state: "readonly" }, { tenantId: a.id });
     expect((await a.s.post("/org/teams").send({ name: "Another" })).status).toBe(403); expect((await b.s.post("/org/teams").send({ name: "Another" })).status).toBe(201); await set(`form:${form.key}`, "TENANT", null, { tenantId: a.id });

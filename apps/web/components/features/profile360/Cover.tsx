@@ -14,8 +14,9 @@ import type { Profile, Side } from "./types";
 const colors = (cover: string) => (COVERS[cover] ?? COVERS.royal).colors; export const coverStyle = (cover: string) => { const [a, b, c] = colors(cover); return { "--c1": a, "--c2": b, "--c3": c } as CSSProperties; };
 const Cube = ({ s, t, style }: { s: number; t: number; style: CSSProperties }) => <span className="p360-cube" style={{ "--s": `${s}px`, "--t": `${t}s`, ...style } as CSSProperties}><i /><i /><i /><i /><i /><i /></span>;
 /** Floor, light and turning solids behind the header. Still for people who prefer less motion. */
-export function Scene() {
-  return <div aria-hidden className="p360-scene"><div className="p360-floor" /><span className="p360-glow" style={{ width: 260, height: 260, right: "8%", top: "-30%", background: "var(--c3)" }} /><span className="p360-glow" style={{ width: 220, height: 220, right: "42%", bottom: "-45%", background: "#8b5cf6", animationDelay: "-7s" }} />
+/** `calm`: beside a long name, with only what stands at the end. */
+export function Scene({ calm }: { calm?: boolean }) {
+  return <div aria-hidden className="p360-scene" data-calm={calm || undefined}><div className="p360-floor" /><span className="p360-glow" style={{ width: 260, height: 260, right: "8%", top: "-30%", background: "var(--c3)" }} /><span className="p360-glow" style={{ width: 220, height: 220, right: "42%", bottom: "-45%", background: "#8b5cf6", animationDelay: "-7s" }} />
     <Cube s={62} t={24} style={{ right: "9%", top: "16%" }} /><Cube s={34} t={17} style={{ right: "25%", top: "9%" }} /><span className="p360-ring" style={{ "--s": "190px", "--t": "30s", right: "3%", top: "-4%" } as CSSProperties} /><span className="p360-ring" style={{ "--s": "120px", "--t": "19s", right: "20%", top: "2%" } as CSSProperties} /></div>;
 }
 export const isPhoto = (c: string) => !(c in COVERS);
