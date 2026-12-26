@@ -35,7 +35,7 @@ export class ConsoleCatalogueController {
     const policies = new Map((await this.prisma.cataloguePolicy.findMany()).map((p) => [p.tenantId, p])); const byClient = new Map<string, EntryAccess[]>(); for (const a of access) byClient.set(a.tenantId, [...(byClient.get(a.tenantId) ?? []), accessOf(a)]);
     const matrix = clients.map((c) => {
       const mine = clientCatalogue(list, byClient.get(c.id) ?? [], c.id); for (const e of mine) n.set(e.key, (n.get(e.key) ?? 0) + 1); const of = (k: CatalogueKind) => mine.filter((e) => e.kind === k); const services = of("SERVICE");
-      return { id: c.id, name: c.name, industries: of("INDUSTRY").map((e) => e.key), products: of("PRODUCT").map((e) => e.key), services: services.length, perIndustry: Object.fromEntries(of("INDUSTRY").map((i) => [i.key, services.filter((s) => s.industryKeys.includes(i.key)).length])), own: mine.filter((e) => e.own).length, mayAddServices: policies.get(c.id)?.mayAddServices ?? true };
+      return { id: c.id, name: c.name, industries: of("INDUSTRY").map((e) => e.key), products: of("PRODUCT").map((e) => e.key), services: services.length, perIndustry: Object.fromEntries(of("INDUSTRY").map((i) => [i.key, services.filter((s) => !s.own && s.industryKeys.includes(i.key)).length])), own: mine.filter((e) => e.own).length, mayAddServices: policies.get(c.id)?.mayAddServices ?? true };
     });
     return { defaults, clients: matrix, entries: rows.map((r) => ({ ...entryOf(r), owner: r.ownerTenantId ? names.get(r.ownerTenantId) ?? "Archived client" : null, origin: r.origin, version: r.version, updatedAt: r.updatedAt, sharedWith: n.get(r.key) ?? 0 })) };
   }

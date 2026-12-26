@@ -184,3 +184,10 @@ Not tested, because it needs systems outside this repository:
 - All 908 API tests in four parallel parts and all 553 core tests passed on top of PR 24 to 42; type checks and the web build pass. The migration was rolled back and applied again.
 - In Chromium with invented data: every tab of both profiles and both dashboards, records behind a figure and their Excel, CSV and PDF export, reports, logo crop, covers, terms, new document and new version, bank details, quick actions, old addresses, the Member view, phone (390), dark mode and Arabic.
 - Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, clients with thousands of bids. Longer explanations are still English in the other languages.
+
+## Industries, services and the Console catalogue (26 December 2026)
+
+- `catalogue.e2e.test.ts` (20) and `catalogue.test.ts` in core: a bid of each main industry, all seven SaaS products, several services, new industry, service and field without code, card matching with product, unit, country and quantity, no price without a card, access taken away during an open session, direct API calls, old bids unchanged, own column headings.
+- After joining PR 24 to 44: all 928 API tests in three parallel parts and all 567 core tests passed, type checks and the web build pass.
+- In Chromium with invented data: market research, digital marketing, IT, finance and SaaS bids from the industry card to the price step, the digital marketing and SaaS bids to the PDF; every Console page; a client with market research only; keyboard; desktop, tablet and phone size.
+- Not tested: Safari, Firefox, a real phone.
