@@ -15,7 +15,7 @@ import { parse, z } from "../common/zod";
 import { sha256 } from "../common/crypto";
 import { rateLimit } from "../common/ratelimit";
 import { bidWhere, rfqWhere } from "../common/scope";
-import { isClosed } from "../common/organisation";
+import { closedTenantIds, isClosed } from "../common/organisation";
 import { sendTable } from "../common/table";
 import { HubService, message } from "../onboarding/hub.service";
 import { mapRules } from "../onboarding/connections.controller";
@@ -374,6 +374,7 @@ export class InboundApiService {
     rateLimit(`in:${k.id}`, 120, 60_000, "At most 120 calls a minute");
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: k.tenantId }, select: { status: true, name: true } });
     if (isClosed(tenant.status)) throw new HttpException({ error: { code: "ORGANISATION_CLOSED", message: "The organisation is not active" } }, 403);
+    if ((await closedTenantIds(this.prisma, "api_access")).includes(k.tenantId)) throw new HttpException({ error: { code: "NOT_AVAILABLE", message: "Access for other applications is switched off for this organisation" } }, 403);
     if (scope && !k.scopes.includes(scope)) throw new HttpException({ error: { code: "FORBIDDEN", message: `This key may not send ${scope}` } }, 403);
     await this.prisma.integrationApiKey.update({ where: { id: k.id }, data: { lastUsedAt: new Date(), callCount: { increment: 1 } } });
     return { ...k, organisation: tenant.name };

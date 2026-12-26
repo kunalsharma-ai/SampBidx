@@ -1,4 +1,5 @@
 "use client";
+import { ExtraDetails } from "./ExtraFields";
 import { CompanyForm, type CompanyContact } from "./CompanyForm";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SourceBadge, relationLabel } from "./clients/bits";
@@ -88,6 +89,7 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
           <div className="space-y-3 text-sm">
             <LogoUpload label={c.type === "VENDOR" ? "Logo" : "Logo, shown on the right of your quotations"} name={c.name} value={c.logoUrl} company={id} path={`/companies/${id}/logo`} canEdit={canUse(me, c.type === "VENDOR" ? "vendors" : "clients", "edit")} onSaved={() => { reload(); onChanged(); }} />
             {[["Website", c.website], ["Industry", c.industry], ["Business category", c.clientCategory], ["Company type", c.entityType], ["Company size", c.companySize], ["Country", c.country ? countryByCode(c.country)?.name : null], ["State or province", c.state], ["City", c.city], ["Time zone", c.timeZone], ["Currency", c.currency], ["Tax ID", c.taxId], ["Registration number", c.registrationNo], ["Payment terms", c.paymentTerms], ["Registered address", c.registeredAddress], ["Billing address", c.billingAddress], ["Notes", c.notes]].map(([l, v]) => <div key={l} className="flex gap-3"><span className="w-32 shrink-0 muted">{l}</span><span>{v || "—"}</span></div>)}
+            <ExtraDetails record={c.type === "VENDOR" ? "vendor" : "client"} id={id} />
             {c.type !== "VENDOR" && <Link href={`${APP}/clients/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Open the client profile</Link>}
             {c.type !== "CLIENT" && canUse(me, "vendor_rate_history") && <Link href={`${APP}/vendors/rates?vendor=${encodeURIComponent(c.name)}`} className="flex items-center gap-1.5 font-semibold text-(--accent)"><History className="size-4" />Rate history</Link>}
             <div className="flex items-center justify-between gap-2 pt-2"><span className="font-bold">Contacts</span>{c.type !== "VENDOR" && canUse(me, "client_contacts") ? <Link href={`${APP}/clients/${id}/contacts`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)"><Users className="size-4" />Contact Directory</Link> : mayEdit && <Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => setEdit({ contact: "new" })}>Add contact</Button>}</div>

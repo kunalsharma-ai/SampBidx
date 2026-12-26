@@ -13,6 +13,6 @@ export class PartnersJob implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   async run(now?: Date) {
     if (this.running) return; this.running = true;
-    try { const closed = await closedTenantIds(this.prisma); for (const t of await this.prisma.tenant.findMany({ where: { id: { notIn: closed } }, select: { id: true } })) await this.partners.snapshot(t.id, { force: true, now }).catch((e) => this.log.warn(`${t.id}: ${e}`)); } finally { this.running = false; }
+    try { const [clients, vendors] = [await closedTenantIds(this.prisma, "client_intelligence"), await closedTenantIds(this.prisma, "vendor_performance")]; const closed = clients.filter((id) => vendors.includes(id)); for (const t of await this.prisma.tenant.findMany({ where: { id: { notIn: closed } }, select: { id: true } })) await this.partners.snapshot(t.id, { force: true, now }).catch((e) => this.log.warn(`${t.id}: ${e}`)); } finally { this.running = false; }
   }
 }

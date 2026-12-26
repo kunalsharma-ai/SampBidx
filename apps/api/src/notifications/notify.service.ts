@@ -21,8 +21,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   private async tenantAllows(tenantId: string, cache: Map<string, boolean>) {
     if (!cache.has(tenantId)) {
       const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } });
-      const f = (await this.catalog.features()).find((x) => x.key === "notifications");
-      cache.set(tenantId, !!t && !isClosed(t.status) && !!f && f.enabled && this.catalog.allocation(t).includes("notifications"));
+      cache.set(tenantId, !!t && !isClosed(t.status) && (await this.catalog.available(t, "notifications")));
     }
     return cache.get(tenantId) as boolean;
   }
