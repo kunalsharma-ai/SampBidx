@@ -27,6 +27,7 @@ Limits: 5,000 clients, 10,000 vendors, 1,000 bids, 10,000 Master Data entries pe
 - A present value is never replaced unless the person chooses "Replace with the values of the file", which only vendors offer.
   Every other choice leaves known records out or fills only their empty fields.
 - Bid imports only create new requests. They never change an existing bid. Possible duplicates use the same comparison as every other source.
+- Every imported bid needs a Business Relationship Owner from the directory once the directory has an active person. A column, a default for the whole file or the owner of the client can give it; an unknown name stops the row. Estimated value and expected revenue can be imported too.
 - The same file cannot be imported twice by accident: the wizard warns, and the API refuses until it is confirmed.
 - A locked vendor priority, costs, prices and other restricted values follow the rights of the person, also in a file.
 - A value that is not in Master Data is kept on the record. It joins the list only when a person with Edit on Master Data agrees.

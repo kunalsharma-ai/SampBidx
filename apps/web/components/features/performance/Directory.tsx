@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ImagePlus, Link2, Pencil, Plus, UserRoundPlus } from "lucide-react";
+import { ImagePlus, Link2, Pencil, Plus, UserRoundPlus, UserRound, UsersRound } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, Select, Textarea, Toggle, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
@@ -15,7 +15,7 @@ type Data = { items: Owner[]; users: { id: string; name: string; email: string; 
 
 function Edit({ o, d, onClose, onDone }: { o: Owner | null; d: Data; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState({ name: o?.name ?? "", userId: o?.user?.id ?? "", email: o?.email ?? "", phone: o?.phone ?? "", designation: o?.designation ?? "", note: o?.note ?? "", teamIds: o?.teamIds ?? [] }); const { act, busy } = useAct(); const set = (k: "name" | "email" | "phone" | "designation" | "note") => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }); const body = { ...f, userId: f.userId || null, email: f.email || null, phone: f.phone || null, designation: f.designation || null, note: f.note || null };
-  return <Modal open onClose={onClose} title={o ? "Edit person" : "Add a person"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={f.name.trim().length < 2} loading={busy === "save"} onClick={async () => { if (await act("save", () => (o ? patch(`/performance/owners/${o.id}`, body) : post("/performance/owners", body)), o ? "Changes saved" : `${f.name.trim()} added`)) onDone(); }}>{o ? "Save changes" : "Add"}</Button></>}><div className="grid gap-4 sm:grid-cols-2">
+  return <Modal open onClose={onClose} title={o ? "Edit person" : "Add a person"} icon={UserRound} tone="#1d4ed8" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={f.name.trim().length < 2} loading={busy === "save"} onClick={async () => { if (await act("save", () => (o ? patch(`/performance/owners/${o.id}`, body) : post("/performance/owners", body)), o ? "Changes saved" : `${f.name.trim()} added`)) onDone(); }}>{o ? "Save changes" : "Add"}</Button></>}><div className="grid gap-4 sm:grid-cols-2">
     <Field label="Full name" className="sm:col-span-2" hint="Shown in every form. A name can be in the directory only once."><Input autoFocus value={f.name} maxLength={120} onChange={set("name")} /></Field>
     <Field label="User account" className="sm:col-span-2" hint="With an account the person sees their own figures and gets notifications."><One label="User account" placeholder="No account" options={d.users.filter((u) => !u.linked || u.id === o?.user?.id).map((u) => ({ value: u.id, label: u.name, hint: u.email }))} value={f.userId} onChange={(v) => setF({ ...f, userId: v })} /></Field>
     <Field label="Designation"><Input value={f.designation} maxLength={120} onChange={set("designation")} /></Field><Field label="Workspaces"><Picker multiple label="Workspaces" placeholder="All" options={d.teams.map((t) => ({ value: t.id, label: t.name }))} value={f.teamIds} onChange={(teamIds) => setF({ ...f, teamIds })} /></Field>
@@ -24,7 +24,7 @@ function Edit({ o, d, onClose, onDone }: { o: Owner | null; d: Data; onClose: ()
 /** Several names at once, one on each line. */
 function Many({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [bad, setBad] = useState<string[]>([]); const names = [...new Set(t.split(/[\n;,]+/).map((x) => x.trim().replace(/\s+/g, " ")).filter((x) => x.length > 1))];
-  return <Modal open onClose={onClose} title="Add several people" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!names.length} loading={busy} onClick={async () => { setBusy(true); const no: string[] = []; for (const name of names) try { await post("/performance/owners", { name }); } catch (e) { no.push(`${name}: ${errorText(e)}`); } setBusy(false); if (no.length) { setBad(no); setT(""); onDone(); } else { onDone(); onClose(); } }}>Add {names.length || ""}</Button></>}><div className="space-y-3"><Field label="Names" hint="One name on each line."><Textarea autoFocus className="min-h-36" value={t} onChange={(e) => setT(e.target.value)} /></Field>{bad.map((x) => <p key={x} className="text-sm text-(--bad)" data-no-translate>{x}</p>)}</div></Modal>;
+  return <Modal open onClose={onClose} title="Add several people" icon={UsersRound} tone="#1d4ed8" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!names.length} loading={busy} onClick={async () => { setBusy(true); const no: string[] = []; for (const name of names) try { await post("/performance/owners", { name }); } catch (e) { no.push(`${name}: ${errorText(e)}`); } setBusy(false); if (no.length) { setBad(no); setT(""); onDone(); } else { onDone(); onClose(); } }}>Add {names.length || ""}</Button></>}><div className="space-y-3"><Field label="Names" hint="One name on each line."><Textarea autoFocus className="min-h-36" value={t} onChange={(e) => setT(e.target.value)} /></Field>{bad.map((x) => <p key={x} className="text-sm text-(--bad)" data-no-translate>{x}</p>)}</div></Modal>;
 }
 
 export function Directory() {

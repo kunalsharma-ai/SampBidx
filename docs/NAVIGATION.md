@@ -46,6 +46,19 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Costing & comparison | Compare `/app/vendors/compare`, Rate history `/app/vendors/rates` |
 | | Performance & history | Performance `/app/vendors/performance`, Ranking rules `/app/vendors/ranking` |
 | Analytics & Business Intelligence | 11 entries | `/app/analytics` and the pages below it |
+| Revenue & Performance Hub | Performance overview | `/app/performance` |
+| | My business performance | `/app/performance/me` |
+| | Employee performance | `/app/performance/people`, one person `/app/performance/people/:id` |
+| | Business ownership | `/app/performance/ownership` |
+| | Relationship Owner Directory | `/app/performance/directory` |
+| | Revenue & business tracking | `/app/performance/revenue` |
+| | Commission management | `/app/performance/commissions` |
+| | Incentives & rewards | `/app/performance/incentives` |
+| | Targets & goals | `/app/performance/targets` |
+| | Leaderboard | `/app/performance/leaderboard` |
+| | Champions & badges | `/app/performance/champions` |
+| | Performance reports | `/app/performance/reports` |
+| | Ranking settings | `/app/performance/settings` |
 | Templates & Design Studio | (the section itself) | `/app/studio` |
 | | Email Template Library | `/app/studio/emails`, Text templates `/app/templates` |
 | | Email Design Studio | `/app/studio/editor` |

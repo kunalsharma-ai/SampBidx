@@ -64,7 +64,7 @@ export class RateBook {
 
 // ------------------------------------------------------------------ Metrics
 export const PERF_METRICS = {
-  collected: { label: "Collected revenue", unit: "money", kind: "collected", def: "Money received from clients, by the day of the payment. Entered by a person with that right, or reported by SAMPTREK." },
+  collected: { label: "Collected revenue", unit: "money", kind: "collected", def: "Money received from clients, by the day of the payment. Entered by a person with that right, or reported by SampTrek." },
   confirmed: { label: "Confirmed revenue", unit: "money", kind: "actual", def: "Revenue that counts as confirmed under the rule the organisation chose in Rules & settings." },
   invoiced: { label: "Invoiced revenue", unit: "money", kind: "actual", def: "Client invoices, by invoice date. Only invoices that were entered count: no invoicing system is connected." },
   awarded: { label: "Awarded business", unit: "money", kind: "confirmed", def: "Awarded value of bids won, by decision date. It is neither invoiced nor paid yet." },
