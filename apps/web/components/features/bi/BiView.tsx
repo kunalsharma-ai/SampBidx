@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowLeftRight, CalendarClock, CalendarRange, ChevronDown, CircleAlert, EyeOff, Lightbulb, Printer, RotateCcw, Save, Scale, ThumbsDown, ThumbsUp } from "lucide-react";
-import { biSection, type BiPage, type Drill, type VendorWeights } from "@sampbidx/core";
+import { BI_SECTIONS, biSection, type BiPage, type Drill, type VendorWeights } from "@sampbidx/core";
 import { Button, Field, Input, Modal, Select, Skeleton, Toggle } from "@/components/ui";
 import { post } from "@/lib/api";
 import { cx, fmtDate } from "@/lib/format";
@@ -50,7 +51,9 @@ export function BiView({ page }: { page: string }) {
   // The dates chosen on one page also apply to the next one.
   const [ready, setReady] = useState(false); useEffect(() => { let kept: Q = {}; try { kept = JSON.parse(sessionStorage.getItem(RANGE) ?? "{}"); } catch { /* none kept */ } if (!q.period && kept.period) put(kept); setReady(true); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const set: SetQ = (n, k) => { if ("period" in n) try { sessionStorage.setItem(RANGE, JSON.stringify(Object.fromEntries(Object.entries({ period: n.period, from: n.from, to: n.to }).filter(([, v]) => v)))); } catch { /* private mode */ } put(n, k); };
-  const query = biQuery(q); const shared = new URLSearchParams([...new URLSearchParams(query)].filter(([k]) => !PAGE_KEYS.has(k))).toString(); const { data: d, error, mutate, isValidating } = useApi<BiPage>(ready ? `/bi/pages/${page}?${query}` : null); const p = d?.key === page ? d : undefined;
+  // The section opens on the overview. Somebody without it goes to the first page they may open.
+  const router = useRouter(); const lost = page === "overview" && !!me && !canUse(me, s.feature); useEffect(() => { if (!lost) return; const to = BI_SECTIONS.find((x) => canUse(me, x.feature)); if (to) router.replace(`${APP}/analytics/${to.path}`); }, [lost, me, router]);
+  const query = biQuery(q); const shared = new URLSearchParams([...new URLSearchParams(query)].filter(([k]) => !PAGE_KEYS.has(k))).toString(); const { data: d, error, mutate, isValidating } = useApi<BiPage>(ready && !lost ? `/bi/pages/${page}?${query}` : null); const p = d?.key === page ? d : undefined;
   const items = useMemo(() => [{ k: "clientId", label: "Client", options: o?.clients ?? [] }, { k: "country", label: "Country", options: o?.countries ?? [] }, { k: "methodology", label: "Methodology", options: o?.methodologies ?? [], single: true }, { k: "category", label: "Study type", options: o?.studyTypes ?? [] }, { k: "projectCategory", label: "Project type", options: o?.projectTypes ?? [] }, ...(o?.managers.length ? [{ k: "managerId", label: "Bid Manager", options: o.managers, single: true }] : []), ...(o?.people.length ? [{ k: "executiveId", label: "Bid Executive", options: o.people }] : []), ...(o?.teams.length ? [{ k: "teamId", label: "Team", options: o.teams }] : []), ...(o?.vendors.length ? [{ k: "vendorId", label: "Vendor", options: o.vendors }] : []), ...(o?.projectStates.length ? [{ k: "projectState", label: "Project status", options: o.projectStates }] : []), ...(canUse(me, "view_selling") ? [{ k: "financial", label: "Financial status", options: FINANCE, single: true }] : []), { k: "tat", label: "TAT status", options: TAT, single: true }], [o, me]);
   const chips = [...items, { k: "bidRef", label: "Bid ID", options: [] as Option[] }, { k: "currency", label: "Only bids in", options: [] as Option[] }].filter((i) => q[i.k]).map((i) => ({ key: i.k, text: `${i.label}: ${q[i.k].split(",").map((v) => i.options.find((x) => x.value === v)?.label ?? v).join(", ")}`, off: () => set({ [i.k]: undefined }) }));
   const foot = p ? `${p.name} · ${p.range.label}` : ""; const reports = canUse(me, "bi") && canUse(me, "reports", "edit"); const nothing = !!p && !p.top.some((k) => k.value);
