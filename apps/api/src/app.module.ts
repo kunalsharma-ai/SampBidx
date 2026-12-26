@@ -147,6 +147,10 @@ import { CompanyService } from "./company/company.service";
 import { ConsoleCompanyController } from "./company/console-company.controller";
 import { UsageInterceptor } from "./company/usage.interceptor";
 
+import { SiteService } from "./site/site.service";
+import { EnquiryService } from "./site/enquiries";
+import { PublicSiteController } from "./site/public-site.controller";
+import { ConsoleSiteController } from "./site/console-site.controller";
 import { ConsoleWorkController } from "./work/work.console";
 import { WorkController } from "./work/work.controller";
 import { WorkJobs } from "./work/work.jobs";
@@ -160,7 +164,7 @@ import { WorkService } from "./work/work.service";
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
-    CalculatorController,
+    CalculatorController, PublicSiteController, ConsoleSiteController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
@@ -172,6 +176,7 @@ import { WorkService } from "./work/work.service";
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    SiteService, EnquiryService,
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,

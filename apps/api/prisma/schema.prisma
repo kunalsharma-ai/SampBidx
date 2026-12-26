@@ -4227,3 +4227,83 @@ model UsageNotice {
 
   @@id([tenantId, key, period])
 }
+
+/// ===== Public website =====
+/// One piece of the public website: a section, a feature, a question, an article, a page of text (kinds in core/site.ts).
+/// Visitors only ever see `live`; the Console works on `draft`.
+model SiteEntry {
+  id            String         @id @default(uuid())
+  kind          String
+  /// Stable name that other entries point to
+  key           String         @unique
+  sort          Int            @default(0)
+  /// DRAFT, PUBLISHED or ARCHIVED
+  status        String         @default("DRAFT")
+  draft         Json
+  live          Json?
+  /// Last part of the web address of the published version (articles and pages)
+  slug          String?
+  /// Came with SampBidx; untouched ones follow new versions of the application
+  builtin       Boolean        @default(false)
+  edited        Boolean        @default(false)
+  publishedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  updatedByName String?
+  feedback      SiteFeedback[]
+
+  @@unique([kind, slug])
+  @@index([kind, sort])
+}
+
+/// Settings of the public website, one row per group. Missing groups use the defaults of the application.
+model SiteSetting {
+  key           String   @id
+  data          Json
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
+}
+
+/// A question, demo request or sales request sent from the public website.
+model SiteEnquiry {
+  id            String    @id @default(uuid())
+  number        Int       @unique @default(autoincrement())
+  /// SUPPORT, DEMO or SALES
+  kind          String
+  name          String
+  email         String
+  company       String    @default("")
+  phone         String    @default("")
+  subject       String
+  message       String
+  page          String    @default("")
+  attachmentIds String[]
+  /// NEW, OPEN, DONE or SPAM
+  status        String    @default("NEW")
+  /// Internal note of the Console team
+  note          String    @default("")
+  sentTo        String?
+  /// The e-mail to the support address in the mail log
+  mailLogId     String?
+  mailProblem   String?
+  /// Hashed address of the visitor, only to recognise abuse
+  visitor       String?
+  handledByName String?
+  handledAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+/// "Was this helpful?" One answer per visitor and article.
+model SiteFeedback {
+  id        String    @id @default(uuid())
+  entryId   String
+  entry     SiteEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  visitor   String
+  helpful   Boolean
+  comment   String    @default("")
+  createdAt DateTime  @default(now())
+
+  @@unique([entryId, visitor])
+}

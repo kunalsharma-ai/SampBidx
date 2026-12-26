@@ -25,6 +25,7 @@ const T: Record<string, string> = {
   "chat.message": "{from} sent you a message",
   "support.waiting": "{tenant} wrote to you in the support chat",
   "support.added": "{name} added you to the chat with the SampBidx team",
+  "site.enquiry": "Website enquiry {ref} from {name}: {subject}",
   "support.request": "{tenant}: {subject}",
   "support.message": "New reply on support ticket #{number}",
   "support.ticket": "New support ticket #{number} from {tenant}",
