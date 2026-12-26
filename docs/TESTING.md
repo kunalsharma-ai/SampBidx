@@ -83,7 +83,7 @@ Not tested, because it needs systems outside this repository:
 
 ## Templates & Design Studio (26 December 2026)
 
-- `design-studio.e2e.test.ts` (27) and `designStudio.test.ts` (18): designs, placeholders, publishing, versions, themes, dates and time zones, clashes, schedules, automatic e-mails against a local SMTP server, documents, rights. All 549 API tests passed with the studio; after the last changes the design, e-mail, navigation and role tests (93) and all 269 core tests passed again.
+- `design-studio.e2e.test.ts` (28) and `designStudio.test.ts` (18): designs, placeholders, publishing, versions, themes, dates and time zones, clashes, schedules, automatic e-mails against a local SMTP server, documents, rights. All 549 API tests passed with the studio; after the last changes the design, e-mail, navigation and role tests (93) and all 269 core tests passed again.
 - The migration was rolled back and applied again.
 - In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
 - Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.
