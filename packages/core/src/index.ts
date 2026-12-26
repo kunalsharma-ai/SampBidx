@@ -74,3 +74,4 @@ export * from "./companySetup";
 export * from "./companyLogos";
 export * from "./followUpTemplates";
 export * from "./followUpPolicy";
+export * from "./bid360";
