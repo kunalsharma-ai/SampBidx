@@ -134,7 +134,7 @@
 .grad-move { background-size: 180% 180% !important; animation: grad-move 14s ease-in-out infinite; }
 
 /* ---------- The studio itself ---------- */
-.st-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: min(var(--radius), 32px); color: #fff; background: linear-gradient(116deg, #15112e, #3a1a5e 48%, #a1245f 82%, #e0673a); }
+.st-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: min(var(--radius), 32px); color: #fff; background: linear-gradient(116deg, #15112e, #3a1a5e 48%, #a1245f 82%, #a84318); }
 [data-look="theme"] .st-hero { background: linear-gradient(116deg, var(--hero-1), var(--hero-2)); }
 [data-festival]:not([data-place="work"]) .st-hero { background: linear-gradient(116deg, var(--fest-s1), var(--fest-s2)); }
 .st-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: min(var(--radius), 22px); background: var(--surface-solid); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s, border-color .22s; }

@@ -59,7 +59,7 @@ export function FlowBoard({ cards }: { cards: Card[] }) {
   const node = (c: Card) => (
     <Link key={c.key} href={hrefOf(c.key)} className="ih-node" title={c.name}>
       <AppLogo app={c.key} size={56} tone={toneOf(c.state)} />
-      <span className="ih-name"><b className="block text-[0.7rem] leading-tight wrap-anywhere sm:text-xs">{c.name}</b><span className="hidden text-[0.68rem] leading-tight muted sm:block">{CONNECTION_STATES[c.state].label}</span></span>
+      <span className="ih-name"><b className="block text-[0.7rem] leading-tight wrap-anywhere max-[359px]:text-[0.62rem] sm:text-xs">{c.name}</b><span className="hidden text-[0.68rem] leading-tight muted sm:block">{CONNECTION_STATES[c.state].label}</span></span>
     </Link>
   );
   return (

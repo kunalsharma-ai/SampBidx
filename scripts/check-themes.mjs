@@ -39,7 +39,7 @@ await start(); const context = await session(process.env.APP_USER, process.env.A
 const names = process.env.LOOKS?.split(",");
 for (const look of looks.filter((l, i) => (names ? names.includes(l.name) : true) && i % of === part)) {
   const page = await context.newPage(); await page.setViewportSize({ width: 1280, height: 900 });
-  await page.route("**/api/auth/me", async (r) => { const a = await r.fetch(), me = await a.json(); me.preferences = { ...me.preferences, theme: look.theme ?? "signature", colorMode: look.mode }; me.look = { ...me.look, theme: look.spec ? { ref: look.ref, name: look.name, spec: look.spec } : null }; await r.fulfill({ response: a, json: me }); });
+  await page.route("**/api/auth/me", async (r) => { const a = await r.fetch().catch(() => null); if (!a) return r.abort().catch(() => {}); const me = await a.json(); me.preferences = { ...me.preferences, theme: look.theme ?? "signature", colorMode: look.mode }; me.look = { ...me.look, theme: look.spec ? { ref: look.ref, name: look.name, spec: look.spec } : null }; await r.fulfill({ response: a, json: me }); });
   let texts = 0, weak = 0; const bad = [];
   for (const p of pages) { await page.goto(WEB + p, { waitUntil: "load" }); await page.waitForTimeout(400); await settled(page, 4000); await page.waitForTimeout(250); let c = await page.evaluate(contrast); if (c.out.length) { await page.waitForTimeout(900); c = await page.evaluate(contrast); } texts += c.texts; weak += c.weak; bad.push(...c.out.map((f) => ({ page: p, ...f }))); }
   all.push({ look: look.name, texts, weak, bad }); console.log(`${look.name}: ${texts} texts, ${weak} below 4.5, ${bad.length} below 3`); await page.close();
