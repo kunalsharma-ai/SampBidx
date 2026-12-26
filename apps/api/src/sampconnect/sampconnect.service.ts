@@ -1,12 +1,13 @@
 import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import type { IntegrationConnection, Prisma, SampConnectConfig, SampConnectLink, SampConnectState, User } from "@prisma/client";
-import { providerByKey } from "@sampbidx/core";
+import { providerByKey, sanitizeProfile } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { decryptSecret, encryptSecret, sha256 } from "../common/crypto";
 import { can, type AuthUser } from "../common/context";
 import { backgroundJobs } from "../common/jobs";
 import { CLOSED_STATUSES, isClosed } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
+import { OWN_PHONE } from "../people/phone";
 import { IntegrationsService } from "../integrations/integrations.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { NotifyService } from "../notifications/notify.service";
@@ -254,9 +255,11 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ people
 
-  private person(u: User & { workspace: { name: string } | null }): PartnerPerson {
+  private person(u: User & { workspace: { name: string } | null; personal: { ownPhone: boolean; data: Prisma.JsonValue } | null }): PartnerPerson {
     const role = u.title?.trim() || this.people.roleLabel(u.role);
-    const phone = (u.phone ?? "").replace(/[\s().-]/g, "");
+    // A number the person entered themselves leaves SampBidx only when everyone in the organisation may see it.
+    const shared = !u.personal?.ownPhone || sanitizeProfile(u.personal.data).visibility.phone === "ORG";
+    const phone = ((shared && u.phone) || "").replace(/[\s().-]/g, "");
     return {
       externalUserId: u.id, email: u.email, name: u.name.trim().slice(0, 120) || u.email, title: [role, u.workspace?.name].filter(Boolean).join(" · ").slice(0, 120),
       phone: /^\+[1-9]\d{6,14}$/.test(phone) ? phone : null, role: u.role === "SUPER_ADMIN" ? "admin" : "member",
@@ -267,7 +270,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
   /** Compares people with what was sent last and sends only the differences. `only` limits it to these ids and tries failed ones again at once. */
   async syncPeople(tenantId: string, r: Ready, only?: string[]) {
     const [users, operators, links] = await Promise.all([
-      this.prisma.user.findMany({ where: { tenantId, deletedAt: null, ...(only ? { id: { in: only } } : {}) }, include: { workspace: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
+      this.prisma.user.findMany({ where: { tenantId, deletedAt: null, ...(only ? { id: { in: only } } : {}) }, include: { workspace: { select: { name: true } }, ...OWN_PHONE }, orderBy: { createdAt: "asc" } }),
       this.prisma.user.findMany({ where: { isPlatform: true, ...(only ? { id: { in: only.filter((x) => x.startsWith(OPERATOR)).map((x) => x.slice(OPERATOR.length)) } } : {}) } }),
       this.prisma.sampConnectLink.findMany({ where: { tenantId, ...(only ? { userId: { in: only } } : {}) } }),
     ]);

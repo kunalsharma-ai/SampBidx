@@ -118,6 +118,9 @@ import { DesignDocumentsController } from "./design/documents.controller";
 import { AutomationsController, MailAutomationService } from "./design/automations";
 import { DesignJob } from "./design/design.job";
 import { MailDataService } from "./design/mail-data";
+import { PresenceService } from "./people/presence.service";
+import { ConsoleTeamStatusController, PresenceController, TeamStatusController } from "./people/team.controller";
+import { ProfileController } from "./people/profile.controller";
 import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
 import { AccessService } from "./access/access.service";
 import { AccessViews } from "./access/access.views";
@@ -137,6 +140,7 @@ import { AccessViews } from "./access/access.views";
     RecordsController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
+    PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
@@ -145,7 +149,7 @@ import { AccessViews } from "./access/access.views";
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
-    DesignService, MailDataService, MailAutomationService, DesignJob,
+    DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

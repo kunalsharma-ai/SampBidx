@@ -40,10 +40,14 @@ describe("Dashboard tiles", () => {
   });
   it("lose a part the moment its right is taken away, and get it back", async () => {
     await giveTeam(sup, teamId, { clients: "view", vendors: "view", procurement: "view", pm_dashboard: "view" });
-    expect(Object.keys(await get(mem, "/dashboard/hub"))).toEqual(expect.arrayContaining(["clients", "imports", "vendors", "requests", "projects"]));
+    expect(Object.keys(await get(mem, "/dashboard/hub"))).toEqual(expect.arrayContaining(["clients", "vendors", "requests", "projects"]));
     await giveTeam(sup, teamId, { clients: "none", vendors: "none", procurement: "none", pm_dashboard: "none" });
-    const less = await get(mem, "/dashboard/hub"); for (const k of ["clients", "imports", "vendors", "requests", "projects"]) expect(less).not.toHaveProperty(k);
+    const less = await get(mem, "/dashboard/hub"); for (const k of ["clients", "vendors", "requests", "projects"]) expect(less).not.toHaveProperty(k);
     await giveTeam(sup, teamId, { clients: "view" }); expect(await get(mem, "/dashboard/hub")).toHaveProperty("clients");
+  });
+  it("show the last import only to those who may import", async () => {
+    expect((await get(sup, "/dashboard/hub")).imports).toEqual({ last: null });
+    await giveTeam(sup, teamId, { client_import: "none", vendor_import: "none", bid_import: "none", master_import: "none" }); expect(await get(mem, "/dashboard/hub")).not.toHaveProperty("imports");
   });
   it("are closed without the dashboard right", async () => {
     await giveTeam(sup, teamId, { dashboard: "none" }); expect((await mem.get("/dashboard/hub")).status).toBe(403); await giveTeam(sup, teamId, { dashboard: "view" });

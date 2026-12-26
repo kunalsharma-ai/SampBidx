@@ -46,10 +46,10 @@ export class ConsoleController {
       this.catalog.features(),
     ]);
     const dbLatencyMs = Date.now() - t0;
-    const days14 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13)); const live = { isPlatform: false, status: "ACTIVE" as const, tenant: { status: { not: "ARCHIVED" as const } } };
+    const days14 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13)); const live = { isPlatform: false, deletedAt: null, status: "ACTIVE" as const, tenant: { status: { not: "ARCHIVED" as const } } };
     const [roles, perClient, twoStep, suspended, attempts, imports] = await Promise.all([
       this.prisma.user.groupBy({ by: ["role"], where: live, _count: true }), this.prisma.user.groupBy({ by: ["tenantId"], where: live, _count: true }),
-      this.prisma.user.count({ where: { ...live, mfaEnabled: true } }), this.prisma.user.count({ where: { isPlatform: false, status: "INACTIVE" } }),
+      this.prisma.user.count({ where: { ...live, mfaEnabled: true } }), this.prisma.user.count({ where: { isPlatform: false, deletedAt: null, status: "INACTIVE" } }),
       this.prisma.loginEvent.findMany({ where: { at: { gte: days14 } }, select: { at: true, success: true }, take: 100_000 }),
       this.prisma.importRun.aggregate({ _count: true, _sum: { rows: true, added: true, failed: true }, where: { status: "DONE", createdAt: { gte: new Date(+now - 30 * 86400_000) } } }),
     ]);

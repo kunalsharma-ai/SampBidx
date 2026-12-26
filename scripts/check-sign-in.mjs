@@ -62,6 +62,11 @@ for (const [name, p] of Object.entries(PORTALS)) {
     const later = await browser.newContext(); await later.addCookies(kept); const again = await later.newPage(); await again.goto(web + p.login); await stays(again, p); await later.close();
   };
 }
+checks["both portals side by side report their own presence"] = async (c) => {
+  const heard = new Set(); c.on("response", (r) => { if (r.url().endsWith("/api/presence/beat") && r.ok()) heard.add(r.request().headers()["x-sbx-portal"]); });
+  for (const p of [PORTALS.console, PORTALS.app]) { const page = await c.newPage(); await page.goto(web + p.login); await once(page, p); for (let i = 0; i < 40 && !heard.has(p === PORTALS.app ? "app" : "console"); i++) await page.waitForTimeout(200); }
+  assert.deepEqual([...heard].sort(), ["app", "console"]);
+};
 checks["both portals side by side in one browser"] = async (c) => {
   const a = await c.newPage(), b = await c.newPage(); await a.goto(web + PORTALS.console.login); await once(a, PORTALS.console); await b.goto(web + PORTALS.app.login); await once(b, PORTALS.app);
   await a.reload(); await stays(a, PORTALS.console); await b.reload(); await stays(b, PORTALS.app);

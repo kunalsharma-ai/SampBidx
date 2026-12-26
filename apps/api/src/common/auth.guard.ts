@@ -7,7 +7,7 @@ import { sha256 } from "./crypto";
 import { CONSOLE_IDLE_MINUTES } from "./constants";
 import { sessionToken } from "./session-token";
 import { consoleIpAllowed } from "./console-access";
-import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
+import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PASSIVE, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
 import { can, clientIp, type AuthUser } from "./context";
 import { refusal, routeRules } from "./route-access";
 import { closedProblem } from "./organisation";
@@ -89,7 +89,7 @@ export class AuthGuard implements CanActivate {
 
     if (!u.isPlatform) await this.checkAction(user, req, feat?.key);
 
-    if (now.getTime() - session.lastSeenAt.getTime() > (u.isPlatform ? 15_000 : 60_000)) await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
+    if (!meta<boolean>(PASSIVE) && now.getTime() - session.lastSeenAt.getTime() > (u.isPlatform ? 15_000 : 60_000)) await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
     return true;
   }
 

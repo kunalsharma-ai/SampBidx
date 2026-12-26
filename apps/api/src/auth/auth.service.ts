@@ -219,6 +219,17 @@ export class AuthService {
     return { mfaEnabled: false };
   }
 
+  /** Asks for the password again before something important changes. Wrong entries count towards the same lock as at sign-in. */
+  async confirmPassword(user: { id: string; tenantId: string | null; passwordHash: string; failedLogins: number; lockedUntil: Date | null }, password: string) {
+    const wrong = (m: string) => new BadRequestException({ message: m, fields: [{ path: "password", message: m }] });
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw wrong("Too many wrong passwords. Try again later.");
+    if (await argon2.verify(user.passwordHash, password)) { if (user.failedLogins) await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0 } }); return; }
+    const lock = user.failedLogins + 1 >= MAX_FAILED_LOGINS;
+    await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: lock ? 0 : { increment: 1 }, lockedUntil: lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000) : undefined } });
+    if (lock) await this.audit.log(null, "auth.account_locked", { tenantId: user.tenantId, entityType: "user", entityId: user.id });
+    throw wrong("Your password is not correct");
+  }
+
   async logout(u: AuthUser) {
     await this.prisma.session.update({ where: { id: u.sessionId }, data: { revokedAt: new Date() } });
     await this.audit.log(u, "auth.logout");

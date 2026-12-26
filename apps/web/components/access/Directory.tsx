@@ -78,7 +78,7 @@ export function Directory({ group = "all", embedded }: { group?: View; embedded?
           <tbody>{data.items.map((p) => (
             <tr key={p.id} className="cursor-pointer" onClick={() => setOpen(p.id)}>
               {canEdit && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${p.name}`} className="size-4 accent-(--accent)" disabled={!selectable(p)} checked={picked.has(p.id)} onChange={(e) => pick(p, e.target.checked)} /></td>}
-              <td><span className="flex items-center gap-3"><Avatar name={p.name} role={p.role} primary={p.primary} status={stateOfRow(p)} pending={!p.activatedAt} size={34} /><span><button className="text-start font-semibold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }} data-no-translate>{p.name}</button><span className="block text-xs muted" data-no-translate>{p.email}</span></span>{!desk.client && <span className="ms-auto" onClick={(e) => e.stopPropagation()}><ChatWith person={p} compact /></span>}</span></td>
+              <td><span className="flex items-center gap-3"><Avatar id={p.id} name={p.name} role={p.role} primary={p.primary} status={stateOfRow(p)} pending={!p.activatedAt} size={34} /><span><button className="text-start font-semibold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }} data-no-translate>{p.name}</button><span className="block text-xs muted" data-no-translate>{p.email}</span></span>{!desk.client && <span className="ms-auto" onClick={(e) => e.stopPropagation()}><ChatWith person={p} compact /></span>}</span></td>
               <td><RolePill role={p.role} primary={p.primary} /></td><td><ModuleDots s={p.summary} /></td>
               <td>{p.primary ? <span className="muted">SampBidX Console</span> : p.summary.manager ? <span data-no-translate>{p.summary.manager.name}</span> : <span className="muted">Organisation</span>}</td>
               <td><StatusPill p={p} /></td><td className="whitespace-nowrap text-xs">{p.lastLoginAt ? timeAgo(p.lastLoginAt) : "Never"}</td>
@@ -102,7 +102,7 @@ function PersonCard({ p, i, on, pick, open }: { p: PersonRow; i: number; on: boo
     <motion.article initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }} whileHover={{ y: -3 }} onClick={open} className={cx("card relative cursor-pointer overflow-hidden p-4", on && "ring-2 ring-(--accent)")}>
       <span className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${c}, ${mix(c, 15)})` }} />
       <div className="flex items-start gap-3">
-        <Avatar name={p.name} role={p.role} primary={p.primary} status={stateOfRow(p)} pending={!p.activatedAt} />
+        <Avatar id={p.id} name={p.name} role={p.role} primary={p.primary} status={stateOfRow(p)} pending={!p.activatedAt} />
         <div className="min-w-0 flex-1"><button type="button" className="block max-w-full truncate text-start font-bold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); open(); }} data-no-translate>{p.name}</button><div className="truncate text-xs muted" data-no-translate>{p.title || p.email}</div></div>
         {!desk.client && <span onClick={(e) => e.stopPropagation()}><ChatWith person={p} compact /></span>}
         {pick && <input type="checkbox" aria-label={`Select ${p.name}`} className="size-4 accent-(--accent)" checked={on} onClick={(e) => e.stopPropagation()} onChange={(e) => pick(e.target.checked)} />}

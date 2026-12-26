@@ -56,3 +56,5 @@ export * from "./designDocs";
 export * from "./records";
 export * from "./menuArrange";
 export * from "./signup";
+export * from "./presence";
+export * from "./profile";

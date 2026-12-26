@@ -77,6 +77,7 @@ const T: Record<string, string> = {
   "vendor.soon": "{vendor} has not answered {ref} yet, {left} left",
   "vendor.late": "{vendor} did not answer {ref} in time",
   "vendor.assigned": "{from} asked you to look after {ref} with {vendor}",
+  "profile.changed": "{from} changed your profile details: {what}",
   "access.changed": "{from} changed your access: {what}",
   "access.ended": "Temporary access ended: {what}",
   "access.requested": "{name} asks for access to {what}",

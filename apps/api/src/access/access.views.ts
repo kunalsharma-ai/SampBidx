@@ -14,11 +14,13 @@ import { sendTable } from "../common/table";
 import { createPendingUser } from "../common/users";
 import { parse, z } from "../common/zod";
 import { ActivationService, type InvitationState } from "../auth/activation.service";
+import { NotifyService } from "../notifications/notify.service";
+import { OWN_PHONE, phoneFor, tellChanged } from "../people/phone";
 import { adminRights, isOwner, PeopleService, profile } from "../organisation/people.service";
 import { AccessService, statusOf } from "./access.service";
 import { grantInput, isLess, levelName, ORDER, roleEnum, stateOf, type EffectiveMap } from "./access.plan";
 
-const TEAM = { workspace: { select: { id: true, name: true, kind: true, archivedAt: true } } } as const;
+const TEAM = { workspace: { select: { id: true, name: true, kind: true, archivedAt: true } }, ...OWN_PHONE } as const;
 type Row = Prisma.UserGetPayload<{ include: typeof TEAM }>;
 
 /** Tabs of the user directory. "All" and the role tabs leave out archived accounts, which have their own tab. */
@@ -45,7 +47,7 @@ const HISTORY_KINDS = ["ACCESS", "CASCADE", "ROLE", "REACH", "MANAGER", "STATUS"
 /** Everything the screens of User & Access Management read. A person sees the people they look after and nobody else. */
 @Injectable()
 export class AccessViews {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private access: AccessService, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private access: AccessService, private activation: ActivationService, private notify: NotifyService) {}
 
   private tid = (u: AuthUser) => u.tenantId as string;
 
@@ -65,7 +67,7 @@ export class AccessViews {
   // ---------------------------------------------------------------- directory
   private present(x: Row, primaryAdminId: string | null) {
     return {
-      id: x.id, number: x.userNo, name: x.name, email: x.email, username: x.username, title: x.title, department: x.department, employeeCode: x.employeeCode, phone: x.phone, role: x.role, primary: x.id === primaryAdminId,
+      id: x.id, number: x.userNo, name: x.name, email: x.email, username: x.username, title: x.title, department: x.department, employeeCode: x.employeeCode, ...phoneFor(x), role: x.role, primary: x.id === primaryAdminId,
       team: x.workspace ? { id: x.workspace.id, name: x.workspace.name, kind: x.workspace.kind, archived: !!x.workspace.archivedAt } : null, status: x.status, archivedAt: x.archivedAt, suspended: statusOf(x) === "SUSPENDED", statusReason: x.statusReason, statusChangedAt: x.statusChangedAt,
       manageScope: x.manageScope, managedTeamIds: x.managedTeamIds, mayManageAdmins: x.mayManageAdmins, mayManageSuperAdmins: x.mayManageSuperAdmins, ownAccess: Object.keys(currentGrants(x.access as unknown as Grants)).length,
       activatedAt: x.activatedAt, mfaEnabled: x.mfaEnabled, locked: !!(x.lockedUntil && x.lockedUntil > new Date()), lastLoginAt: x.lastLoginAt, createdAt: x.createdAt,
@@ -196,9 +198,13 @@ export class AccessViews {
     const target = await this.people.manageable(u, id, b.workspaceId !== undefined);
     if (b.workspaceId && target.role === "SUPER_ADMIN") throw new BadRequestException("Super Admins cover the whole organisation, so they have no team");
     if (b.workspaceId !== undefined) b.workspaceId = await this.people.checkTeam(u, target.role ?? "MEMBER", b.workspaceId);
+    // A phone number the person entered themselves is theirs: administrators cannot replace it.
+    const own = b.phone !== undefined ? await this.prisma.profile.findUnique({ where: { userId: id }, select: { ownPhone: true } }) : null;
+    if (own?.ownPhone) delete b.phone;
     await this.prisma.user.update({ where: { id }, data: b });
     const keys = Object.keys(b) as (keyof typeof b)[];
     await this.audit.log(u, "user.updated", { entityType: "user", entityId: id, before: Object.fromEntries(keys.map((k) => [k, target[k]])), after: b });
+    await tellChanged(this.notify, u, id, target, b);
     this.people.refresh([id]);
     return { ok: true };
   }

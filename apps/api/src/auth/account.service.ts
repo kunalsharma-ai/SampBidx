@@ -21,7 +21,7 @@ import { SubscriptionAccess } from "../subscription/access";
 import { closedProblem, isClosed, takeSeat } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
 
-type Purpose = "LOGIN" | "RESET" | "SIGNUP";
+type Purpose = "LOGIN" | "RESET" | "SIGNUP" | "EMAIL_CHANGE";
 const GENERIC = `If an account exists for this email, we have sent a ${OTP_LENGTH}-digit code. It expires in ${OTP_TTL_MINUTES} minutes.`;
 
 /** Free accounts one network may open within a day. The hourly limit on attempts comes on top. */
@@ -160,6 +160,42 @@ export class AccountService {
     await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.password_reset_by_email", { ip, details: { via: grant.purpose === "RESET_LINK" ? "link" : "code" } });
     await this.mailer.sendTemplate("PASSWORD_CHANGED", user.email, { user_name: user.name, sign_in_time: new Date().toUTCString(), login_url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}${user.isPlatform ? "/console/login" : "/login"}` }, { tenantId: user.tenantId, userId: user.id });
     return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ change of the own e-mail address
+
+  /** The password proves that it is the person, the code that the new address is theirs. Nothing changes before both are given. */
+  async startEmailChange(userId: string, emailIn: string, password: string, ip?: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } }), email = emailIn.trim().toLowerCase();
+    await this.auth.confirmPassword(user, password);
+    if (email === user.email) throw new BadRequestException({ message: "This is already your address", fields: [{ path: "email", message: "Already your address" }] });
+    if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException({ message: "This address cannot be used", fields: [{ path: "email", message: "Choose another address" }] });
+    if (!(await this.mailer.canDeliver(user.tenantId))) throw new ServiceUnavailableException("The confirmation code cannot be sent, because no mail server is connected yet. Ask your administrator.");
+    const r = await this.issueCode("EMAIL_CHANGE", email, ip, { userId }, (code) => this.mailer.sendTemplate("EMAIL_CHANGE", email, { user_name: user.name, verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: user.tenantId, userId }));
+    if (r.reason === "too_soon") throw new HttpException({ message: `Please wait ${OTP_RESEND_SECONDS} seconds before asking for another code.` }, HttpStatus.TOO_MANY_REQUESTS);
+    if (r.reason === "hourly_limit") throw new HttpException({ message: "Too many codes requested. Try again in an hour." }, HttpStatus.TOO_MANY_REQUESTS);
+    if (!r.sent) throw new ServiceUnavailableException(`We could not send the code: ${r.error}`);
+    await this.audit.log(user, "profile.email_change_requested", { entityType: "user", entityId: userId, ip });
+    return { expiresInMinutes: OTP_TTL_MINUTES, resendInSeconds: OTP_RESEND_SECONDS };
+  }
+
+  async confirmEmailChange(u: { id: string; sessionId: string }, emailIn: string, code: string, ip?: string) {
+    const email = emailIn.trim().toLowerCase();
+    const asked = await this.prisma.authCode.findFirst({ where: { email, purpose: "EMAIL_CHANGE", consumedAt: null }, orderBy: { createdAt: "desc" } });
+    if (asked && asked.userId !== u.id) throw new BadRequestException({ message: "This code has expired. Ask for a new one.", fields: [{ path: "code", message: "Ask for a new code" }] });
+    try { await this.consumeCode("EMAIL_CHANGE", email, code); }
+    // The person stays signed in: a wrong code is a wrong entry here, not a lost session.
+    catch (e) { throw e instanceof UnauthorizedException ? new BadRequestException(e.getResponse() as object) : e; }
+    const before = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: u.id }, data: { email, emailVerifiedAt: new Date() } }),
+      this.prisma.session.updateMany({ where: { userId: u.id, id: { not: u.sessionId }, revokedAt: null }, data: { revokedAt: new Date() } }),
+      // Codes and links that went to the old address stop working.
+      this.prisma.authCode.updateMany({ where: { userId: u.id, consumedAt: null }, data: { consumedAt: new Date() } }),
+    ]).catch((e: { code?: string }) => { throw e.code === "P2002" ? new ConflictException({ message: "This address cannot be used", fields: [{ path: "email", message: "Choose another address" }] }) : e; });
+    await this.audit.log({ ...before, email }, "profile.email_changed", { entityType: "user", entityId: u.id, before: { email: before.email }, after: { email }, ip });
+    await this.mailer.sendTemplate("EMAIL_CHANGED", before.email, { user_name: before.name, new_email: email }, { tenantId: before.tenantId, userId: u.id, queue: true }).catch(() => undefined);
+    return { email };
   }
 
   // ------------------------------------------------------------------ invitations

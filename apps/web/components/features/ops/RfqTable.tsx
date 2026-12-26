@@ -1,4 +1,5 @@
 "use client";
+import { Who } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Bookmark, Columns3, Download, FileSpreadsheet, Inbox, Lock, Plus, Trash2, UserCheck } from "lucide-react";
@@ -36,7 +37,7 @@ export function RfqTable({ base, title, subtitle, incoming }: { base: string; ti
   const cell = (r: RfqItem, k: string) => { switch (k) {
     case "client": return <span data-no-translate>{r.client ?? <span className="muted">Not set</span>}</span>; case "contact": return <span className="text-xs" data-no-translate>{r.contactName}<br />{r.contactEmail}</span>;
     case "countries": return <span className="text-xs" title={countryNames(r.countries)}>{r.countries.length > 3 ? `${r.countries.slice(0, 3).join(", ")} +${r.countries.length - 3}` : r.countries.join(", ")}</span>; case "industry": return r.industry; case "projectCategory": return <span className="text-xs">{r.projectCategory}</span>; case "priority": return <PriorityBadge p={r.priority} />; case "stage": return <StageBadge stage={r.stage} label={r.stageLabel} />;
-    case "assignee": return r.assignee ? <span className="text-xs" data-no-translate>{r.assignee}</span> : <Badge tone="warn">Unassigned</Badge>; case "receivedAt": return <span className="whitespace-nowrap text-xs">{fmtDate(r.receivedAt)}</span>; case "dueAt": return <Countdown at={r.dueAt} done={["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST", "CANCELLED", "NO_BID", "CLOSED"].includes(r.stage)} compact />; case "internalDeadline": return <Countdown at={r.internalDeadline} done={["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST", "CANCELLED", "NO_BID", "CLOSED"].includes(r.stage)} compact />;
+    case "assignee": return r.assignee ? <Who name={r.assignee} size={22} className="text-xs" /> : <Badge tone="warn">Unassigned</Badge>; case "receivedAt": return <span className="whitespace-nowrap text-xs">{fmtDate(r.receivedAt)}</span>; case "dueAt": return <Countdown at={r.dueAt} done={["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST", "CANCELLED", "NO_BID", "CLOSED"].includes(r.stage)} compact />; case "internalDeadline": return <Countdown at={r.internalDeadline} done={["SUBMITTED", "AWAITING_CLIENT", "NEGOTIATION", "WON", "LOST", "CANCELLED", "NO_BID", "CLOSED"].includes(r.stage)} compact />;
     case "budget": return r.budget ? fmtMoney(r.budget, r.currency ?? "USD") : null; case "bid": return r.bid ? <span className="text-xs">{r.bid.value ? <b className="whitespace-nowrap tabular-nums">{fmtMoney(r.bid.value, r.bid.currency)}</b> : <span className="muted">Not priced</span>}{r.bid.ref !== r.ref && <div className="whitespace-nowrap font-mono muted">{r.bid.ref}</div>}</span> : <Badge tone="accent">New request</Badge>; default: return null; } };
   return (
     <div>

@@ -127,8 +127,19 @@ Not tested, because it needs systems outside this repository:
 - In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
 
+## Team Status and My Profile (26 December 2026)
+
+- `team-status-profile.e2e.test.ts` (23) and `profile.test.ts`: online, away and offline from real sessions, several sessions, status by hand with an end time, numbers per role, limits per team, other organisations refused, pictures and certificates checked by content, private lines never sent, e-mail change by code, phone change by password, two editors at once. The whole API suite passed (575); the one test added afterwards passes with its file. All 282 core tests passed.
+- The migration was rolled back and applied again.
+- In Chromium with 24 invented people: two browsers side by side (one signs in, turns busy, writes a message, changes the name, leaves), a second tab, search and filters, cropping pictures, the whole editor with preview and publishing, a colleague who sees no private line, the page while the server is stopped and after it is back, dark mode, Arabic from right to left, German, phone width 390.
+- Not tested: Safari, Firefox, a real phone, a live mailbox for the e-mail code.
+
+### Team Status and My Profile joined with the combined version (26 December 2026)
+
+- After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.
+
 ## New sign-in portals with all of the above (26 December 2026)
 
-- PR 24 to 30, 32 and 34 in one branch: all 686 API tests and 294 core tests passed.
-- In Chromium: all 15 checks of `scripts/check-sign-in.mjs`, a complete sign-up on desktop and phone, every menu page as Console Admin and Super Admin, and the sign-in pages in 77 combinations of page and screen size.
+- PR 24 to 30, 32, 33 and 34 in one branch: all 712 API tests and 304 core tests passed.
+- In Chromium: all 16 checks of `scripts/check-sign-in.mjs`, a complete sign-up on desktop and phone, every menu page as Console Admin and Super Admin, and the sign-in pages in 77 combinations of page and screen size.
 - Not tested: Safari, Firefox, a live mail server, a real captcha, Docker on a server.
