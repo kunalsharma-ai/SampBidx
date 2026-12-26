@@ -26,7 +26,7 @@ export class OwnersService implements OnModuleInit {
   async onModuleInit() { await this.seed(process.env.RELATIONSHIP_OWNERS).catch((e) => this.log.warn(`The first names could not be added: ${(e as Error).message}`)); }
   async seed(value: string | undefined) {
     const m = /^([^=]+)=(.+)$/s.exec(value?.trim() ?? ""); if (!m) return 0; const t = await this.prisma.tenant.findUnique({ where: { slug: m[1].trim() }, select: { id: true } }); if (!t || (await this.prisma.relationshipOwner.count({ where: { tenantId: t.id } }))) return 0;
-    const names = [...new Map(m[2].split(";").map((n) => n.trim().replace(/\s+/g, " ")).filter((n) => n.length > 1).map((n) => [ownerKey(n), n])).entries()];
+    const names = [...new Map(m[2].split(";").map((n) => n.trim().replace(/\s+/g, " ")).filter((n) => n.length > 1).reverse().map((n) => [ownerKey(n), n])).entries()];
     return (await this.prisma.relationshipOwner.createMany({ data: names.map(([nameKey, name]) => ({ tenantId: t.id, name, nameKey })), skipDuplicates: true })).count;
   }
 
