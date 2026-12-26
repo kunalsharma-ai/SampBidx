@@ -47,3 +47,9 @@ export function dress(look: Look | null | undefined, p: LookPreview | null, want
 const LAST = "sbx-org-slug";
 export const rememberOrganisation = (slug: string | undefined) => { try { if (slug) localStorage.setItem(LAST, slug); } catch { /* private mode */ } };
 export const lastOrganisation = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
+
+/** Colours for the lines and parts of a chart: those of the active theme, or the given ones in the original look. */
+export function useSeries(own: string[], look: Look | null | undefined): string[] {
+  const p = useLookPreview(); const spec = p && "spec" in p ? p.spec : look?.theme?.spec; if (!spec) return own;
+  const v = themeLook(spec, spec.mode === "dark" ? "dark" : "light").vars; const s = Object.keys(v).filter((k) => /^--v\d+$/.test(k)).map((k) => v[k]); return own.map((_, i) => s[i % s.length]);
+}

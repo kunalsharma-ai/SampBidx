@@ -17,7 +17,7 @@ export interface Look {
   theme: { ref: string; name: string; spec: ThemeSpec } | null; themeSource: "SCHEDULE" | "ORG" | "TEAM" | "PERSONAL" | "DEFAULT";
   effects: EffectSettings; seasonalEffects: boolean; event: LookEvent | null; mode: DesignData["theme"]["mode"]; mayChoose: boolean; /** When the browser should ask again */ nextChangeAt: string | null;
 }
-interface Loaded { at: number; data: DesignData; version: number; events: OrgEvent[]; schedules: DesignSchedule[] }
+interface Loaded { at: number; data: DesignData; version: number; events: OrgEvent[]; manual: OrgEvent | null; schedules: DesignSchedule[] }
 
 /** A planned period in the year around `now`, moved to that year when it comes back every year. */
 export function period(s: Pick<DesignSchedule, "startsAt" | "endsAt" | "yearly">, now: Date): { start: Date; end: Date | null }[] {
@@ -38,6 +38,9 @@ export const toOrgEvent = (e: DesignEvent): OrgEvent => ({
   startTime: e.startTime, endTime: e.endTime, priority: e.priority, effect: e.effect, animation: e.animation, look: cleanLook(e.look, festival(e.key)?.look ?? OWN_EVENT_LOOK),
 });
 
+/** An event that a Super Admin started by hand and that has not ended. It need not be switched on in the calendar. */
+const byHand = (l: Loaded, now: Date) => { const s = l.data.seasonal; return s.mode === "MANUAL" && !!l.manual && !(s.manualUntil && new Date(s.manualUntil) <= now); };
+
 @Injectable()
 export class DesignService {
   private cache = new Map<string, Loaded>();
@@ -48,9 +51,9 @@ export class DesignService {
   async load(tenantId: string): Promise<Loaded> {
     const had = this.cache.get(tenantId); if (had && Date.now() - had.at < 30_000) return had;
     const [row, events, schedules] = await Promise.all([
-      this.prisma.designSettings.findUnique({ where: { tenantId } }), this.prisma.designEvent.findMany({ where: { tenantId, enabled: true } }), this.prisma.designSchedule.findMany({ where: { tenantId, enabled: true } }),
+      this.prisma.designSettings.findUnique({ where: { tenantId } }), this.prisma.designEvent.findMany({ where: { tenantId } }), this.prisma.designSchedule.findMany({ where: { tenantId, enabled: true } }),
     ]);
-    const v = { at: Date.now(), data: cleanDesign(row?.data), version: row?.version ?? 0, events: events.map(toOrgEvent), schedules };
+    const data = cleanDesign(row?.data); const all = events.map(toOrgEvent); const v = { at: Date.now(), data, version: row?.version ?? 0, events: all.filter((e) => e.enabled), manual: all.find((e) => e.id === data.seasonal.manualEventId) ?? null, schedules };
     if (this.cache.size > 5000) this.cache.clear();
     this.cache.set(tenantId, v); return v;
   }
@@ -94,10 +97,8 @@ export class DesignService {
     const s = l.data.seasonal; if (!s.on) return null;
     const own = (e: OrgEvent) => ({ id: e.id, key: e.key, name: e.name, effect: e.effect || e.look.effect, animation: e.animation });
     const today = localParts(now, s.timezone).date; const words = (look: FestivalLook, day: string): FestivalLook => ({ ...look, greeting: look.greeting.replace(/\{\{year\}\}/g, String(Number(day.slice(0, 4)) + (day.slice(5) >= "12-28" ? 1 : 0))) });
-    if (s.mode === "MANUAL") {
-      const e = l.events.find((x) => x.id === s.manualEventId); if (!e || (s.manualUntil && new Date(s.manualUntil) <= now)) return null;
-      return { ...own(e), look: words(e.look, today), day: today, endsAt: s.manualUntil ?? "" };
-    }
+    if (byHand(l, now)) { const e = l.manual!; return { ...own(e), look: words(e.look, today), day: today, endsAt: s.manualUntil ?? "" }; }
+    if (s.mode === "MANUAL" && !s.follow) return null;
     const o = activeOccurrence(l.events, now, s.timezone);
     return o ? { ...own(o.event), look: words(o.event.look, o.day), day: o.day, endsAt: o.end.toISOString() } : null;
   }
@@ -115,7 +116,7 @@ export class DesignService {
     }
     if (!decided && d.theme.mode === "WORKSPACE" && who?.workspaceId && d.theme.teams[who.workspaceId]) { const ref = d.theme.teams[who.workspaceId]; theme = await this.themeByRef(tenantId, ref); if (theme || ref === SIGNATURE) { decided = true; themeSource = "TEAM"; } }
     if (!decided) { theme = await this.themeByRef(tenantId, d.theme.org); themeSource = theme ? "ORG" : "DEFAULT"; }
-    const changes = [d.seasonal.on ? (d.seasonal.mode === "MANUAL" ? (d.seasonal.manualUntil ? new Date(d.seasonal.manualUntil) : null) : nextChange(l.events, now, d.seasonal.timezone)) : null,
+    const changes = [d.seasonal.on ? (byHand(l, now) ? (d.seasonal.manualUntil ? new Date(d.seasonal.manualUntil) : null) : d.seasonal.mode === "MANUAL" && !d.seasonal.follow ? null : nextChange(l.events, now, d.seasonal.timezone)) : null,
       ...l.schedules.filter((s) => s.kind === "THEME").flatMap((s) => period(s, now).flatMap((p) => [p.start, p.end]))].filter((x): x is Date => !!x && x > now).sort((a, b) => +a - +b);
     return { theme, themeSource, effects: d.effects, seasonalEffects: d.seasonal.effects, event: this.currentEvent(l, now), mode: d.theme.mode, mayChoose, nextChangeAt: changes[0]?.toISOString() ?? null };
   }

@@ -188,14 +188,13 @@ export class DesignController {
   @HttpCode(200)
   async activate(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.design.needSuper(u, "Only Super Admins activate events"); const b = parse(z.object({ until: z.coerce.date().nullable().optional() }), body ?? {}); if (b.until && b.until <= new Date()) throw new BadRequestException("Choose an end in the future"); const e = await this.prisma.designEvent.findFirst({ where: { id, tenantId: this.tid(u) } }); if (!e) throw new NotFoundException("Event not found");
-    if (!e.enabled) await this.prisma.designEvent.update({ where: { id }, data: { enabled: true } });
-    await this.design.save(u, (d) => { d.seasonal.on = true; d.seasonal.mode = "MANUAL"; d.seasonal.manualEventId = id; d.seasonal.manualUntil = b.until?.toISOString() ?? null; }, `${e.name} shown by hand`, "ACTIVATED"); await this.audit.log(u, "design.event_activated", { entityType: "DesignEvent", entityId: id, details: { name: e.name, until: b.until } }); return { ok: true };
+    await this.design.save(u, (d) => { if (d.seasonal.mode === "AUTO") d.seasonal.follow = d.seasonal.on; d.seasonal.on = true; d.seasonal.mode = "MANUAL"; d.seasonal.manualEventId = id; d.seasonal.manualUntil = b.until?.toISOString() ?? null; }, `${e.name} shown by hand`, "ACTIVATED"); await this.audit.log(u, "design.event_activated", { entityType: "DesignEvent", entityId: id, details: { name: e.name, until: b.until } }); return { ok: true };
   }
   /** Back to the normal appearance: at once, and either following the calendar again or without seasonal looks. */
   @Post("events/normal")
   @HttpCode(200)
   async normal(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    this.design.needSuper(u, "Only Super Admins change seasonal looks"); const b = parse(z.object({ calendar: z.boolean().default(false) }), body ?? {}); await this.design.save(u, (d) => { d.seasonal.on = b.calendar; d.seasonal.mode = "AUTO"; d.seasonal.manualEventId = null; d.seasonal.manualUntil = null; }, b.calendar ? "Seasonal looks follow the calendar" : "Back to the default theme", "RESTORED"); await this.audit.log(u, b.calendar ? "design.calendar_on" : "design.default_restored", {}); return { ok: true };
+    this.design.needSuper(u, "Only Super Admins change seasonal looks"); const b = parse(z.object({ calendar: z.boolean().default(false) }), body ?? {}); await this.design.save(u, (d) => { d.seasonal.on = b.calendar; d.seasonal.mode = "AUTO"; d.seasonal.follow = false; d.seasonal.manualEventId = null; d.seasonal.manualUntil = null; }, b.calendar ? "Seasonal looks follow the calendar" : "Back to the default theme", "RESTORED"); await this.audit.log(u, b.calendar ? "design.calendar_on" : "design.default_restored", {}); return { ok: true };
   }
 
   // ------------------------------------------------------------------ schedules

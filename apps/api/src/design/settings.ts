@@ -12,7 +12,7 @@ export interface DesignData {
   theme: { mode: ThemeMode; org: string; teams: Record<string, string>; /** Themes people may choose; null means every published one */ approved: string[] | null };
   effects: EffectSettings;
   seasonal: {
-    on: boolean; /** AUTO follows the calendar, MANUAL shows one event until it is ended */ mode: "AUTO" | "MANUAL"; manualEventId: string | null; manualUntil: string | null; /** Colours stay, moving effects stop */ effects: boolean; regions: string[]; timezone: string;
+    on: boolean; /** AUTO follows the calendar, MANUAL shows one event until it is ended */ mode: "AUTO" | "MANUAL"; /** The calendar goes on after an event that was started by hand */ follow: boolean; manualEventId: string | null; manualUntil: string | null; /** Colours stay, moving effects stop */ effects: boolean; regions: string[]; timezone: string;
   };
   rights: { admin: Rights; member: Rights };
   /** Default template per business activity */
@@ -33,7 +33,7 @@ export function cleanDesign(input: unknown): DesignData {
   return {
     theme: { mode: t.mode === "ORG" || t.mode === "WORKSPACE" ? t.mode : "PERSONAL", org: typeof t.org === "string" && t.org ? t.org : SIGNATURE, teams: map(t.teams), approved: list(t.approved, 200) },
     effects: cleanEffects(i.effects),
-    seasonal: { on: s.on === true, mode: s.mode === "MANUAL" ? "MANUAL" : "AUTO", manualEventId: typeof s.manualEventId === "string" ? s.manualEventId : null, manualUntil: typeof s.manualUntil === "string" ? s.manualUntil : null, effects: s.effects !== false, regions: list(s.regions, 40) ?? [], timezone: isZone(s.timezone) ? s.timezone : "UTC" },
+    seasonal: { on: s.on === true, mode: s.mode === "MANUAL" ? "MANUAL" : "AUTO", follow: s.follow === true, manualEventId: typeof s.manualEventId === "string" ? s.manualEventId : null, manualUntil: typeof s.manualUntil === "string" ? s.manualUntil : null, effects: s.effects !== false, regions: list(s.regions, 40) ?? [], timezone: isZone(s.timezone) ? s.timezone : "UTC" },
     rights: { admin: rights(r.admin, all(true)), member: rights(r.member, { ...all(true), createPersonal: false, testSend: false }) },
     defaults: map(i.defaults), designs: list(i.designs, 40), defaultDesign: typeof i.defaultDesign === "string" ? i.defaultDesign : "corporate",
   };

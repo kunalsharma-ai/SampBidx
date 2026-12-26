@@ -109,7 +109,7 @@
 .greet-root .fest-pattern { z-index: 0; mask-image: none; -webkit-mask-image: none; opacity: .5; }
 
 /* Sign-in page in festival dress: the form itself stays plain and readable */
-.auth-root[data-festival] .auth-card { background: color-mix(in srgb, var(--surface-solid) 95%, transparent); }
+.auth-root[data-festival] .auth-panel.card { background: color-mix(in srgb, var(--surface-solid) 95%, transparent); }
 .auth-root[data-festival] .auth-fest { position: absolute; inset: 0; z-index: -1; background: linear-gradient(118deg, var(--fest-s1), var(--fest-s2)); }
 .auth-root[data-festival] .auth-hero { color: #fff; }
 .auth-root .fest-art.big { width: min(30vw, 400px); height: auto; padding: 0; }
