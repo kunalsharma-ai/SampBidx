@@ -25,7 +25,8 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | | Add new bid | `/app/bids/new` |
 | | RFQ management | `/app/bids/requests` (requests without a quotation yet) |
 | | Bid assignment | Workload, Team |
-| | Costing & quotation | Approvals, Rate cards, Templates, Terms |
+| | Costing & quotation | Approvals, Templates, Terms |
+| | Rate cards | `/app/rate-cards` |
 | | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
 | | Clients | Clients (with new client and import), Client sources, Client onboarding, Contracts |
 | Vendor Management | Vendor directory | `/app/vendors` |
@@ -38,7 +39,8 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | | Roles & permissions | `/app/access` |
 | | TAT configuration | `/app/dashboards/tat` |
 | | SAMPTREK & integrations | `/app/integrations` |
-| | System configuration | Bidding rules, Master Data, Currency, Branding, Escalations, Workflows, Storage |
+| | Master Data | `/app/master-data` |
+| | System configuration | Bidding rules, Currency, Branding, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
 
 ## Before and after
@@ -58,8 +60,8 @@ The application menu has exactly six sections. The list is `MENU` in `apps/web/c
 | Submissions | `/app/submissions` | Bidding Management > Submission & tracking |
 | Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Submission & tracking |
 | Lost bids | `/app/lost-bids` | Analytics > Won & lost |
-| Rate cards | `/app/rate-cards` | Bidding Management > Costing & quotation |
-| Master Data | `/app/master-data` | Administration > System configuration |
+| Rate cards | `/app/rate-cards` | Bidding Management > Rate cards |
+| Master Data | `/app/master-data` | Administration > Master Data |
 | Contracts | `/app/contracts` | Bidding Management > Clients |
 | Clients | `/app/clients` | Bidding Management > Clients |
 | Won bids in SAMPTREK | `/app/projects` | Dashboards > PM Dashboard |
