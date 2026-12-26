@@ -69,3 +69,7 @@ See the table in [DASHBOARDS.md](DASHBOARDS.md#rights). Members start with View 
 ## Clients
 
 View on Clients opens the list and the sources. Edit is needed to add, change, import, archive or link a client. Approving a client form also needs Full on Client Onboarding.
+
+## Analytics & Business Intelligence
+
+The section (`bi`) and each of its pages are separate rights. Money, purchase costs, margins and exports follow the rights above on every page, list and file. See [ANALYTICS.md](ANALYTICS.md).
