@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BellRing, Check, CircleHelp, Handshake, Minus, PencilLine, SearchX, X } from "lucide-react";
 import { COMPLEXITY, SCOPE_LABEL, type RateCardScope } from "@sampbidx/core";
-import { Badge, Button, Field, Modal, Select, Textarea, ToggleRow } from "@/components/ui";
+import { Badge, Button, Field, Modal, Select, Textarea } from "@/components/ui";
 import { post } from "@/lib/api";
 import { cx } from "@/lib/format";
 import type { Bid } from "../../Bids";
@@ -26,7 +26,7 @@ export function RateCosting({ c, bid }: { c: Costing; bid: Bid }) {
       {now.notices.map((x, i) => <Note key={i}><span data-no-translate>{x}</span></Note>)}
       {other.map((p, i) => <Note key={i} tone="warn">{p.text}{p.code === "CHOSEN_CARD" && can && <button type="button" className="ms-2 font-semibold text-(--accent)" onClick={() => change({ cards: {} })}>Choose the card automatically</button>}</Note>)}
       {open.length > 0 && <section className="card overflow-hidden border-(--warn)!">
-        <div className="flex items-start gap-3 border-b px-5 py-4"><SearchX className="mt-0.5 size-6 shrink-0 text-(--warn)" /><div><h3 className="font-bold">{open.some((p) => p.code === "NO_CARD") ? "No applicable rate card found." : "Some lines have no price yet"}</h3><p className="text-sm muted">Nothing is estimated. Choose how to go on for each line.</p></div></div>
+        <div className="flex items-start gap-3 border-b px-5 py-4"><SearchX className="mt-0.5 size-6 shrink-0 text-(--warn)" /><div><h3 className="font-bold">{open.some((p) => ["NO_CARD", "NO_RATE"].includes(p.code)) ? "No applicable rate card found." : "Some lines have no price yet"}</h3><p className="text-sm muted">Nothing is estimated. Choose how to go on for each line.</p></div></div>
         <ul className="divide-y">{open.map((p) => { const part = now.parts.find((x) => x.key === p.key); return (
           <li key={p.key} className="space-y-2.5 px-5 py-4 text-sm"><p className="font-semibold">{p.text}</p>
             <div className="flex flex-wrap gap-2">{part && part.cards.length > 0 && <Button size="sm" variant="soft" icon={<CircleHelp className="size-3.5" />} onClick={() => setWhy(part)}>See all rate cards</Button>}
@@ -40,7 +40,6 @@ export function RateCosting({ c, bid }: { c: Costing; bid: Bid }) {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Rate card" hint="Automatic takes the most fitting card for each line."><Select value={cards["*"] ?? ""} onChange={(e) => change({ cards: e.target.value ? { "*": e.target.value } : {} })}><option value="">Automatic</option>{all.map((x) => <option key={x.id} value={x.id}>{`${x.name} v${x.version}`}</option>)}</Select></Field>
           <Field label="Complexity" hint="Only counts when a rate card has a rule for it."><Select value={plan.complexity ?? ""} onChange={(e) => change({ complexity: (e.target.value || null) as keyof typeof COMPLEXITY | null })}><option value="">Not set</option>{Object.entries(COMPLEXITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-          <div className="sm:col-span-2"><ToggleRow checked={!!plan.single} onChange={(v) => change({ single: v })} label="Show the client one price for the whole project" /></div>
         </div></details>}
       {edit && <AdjustDialog row={edit.row} field={edit.field} cur={s!.currency} onClose={() => setEdit(null)} onSave={save} onReset={reset} />}
       {why && <CardsModal part={why} onClose={() => setWhy(null)} onPick={can ? (id) => { pick(why.key, id); setWhy(null); } : undefined} />}

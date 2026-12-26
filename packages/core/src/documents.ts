@@ -110,7 +110,7 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const ql = linesFor(s, isQual);
   const other = s.quote.lines.filter((l) => !isQuant(l.component) && !isQual(l.component));
   // A passed country stays in the table, so the client sees that it was considered.
-  const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(2));
+  const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(Math.max(2, new Decimal(l.unitPrice).decimalPlaces())));
   const remark = (l: QuoteLineView) => (l.feasibility === BEST_EFFORTS || l.feasibility === PASS ? ` (${l.feasibility})` : "");
   const country = (l: QuoteLineView) => spec.get(l.country ?? "")?.countryName ?? l.country;
   const read = (l: QuoteLineView, part: string) => { const v = lineValues(spec.get(l.country ?? "")?.values ?? {}, l.group, s.category); return { l, v, x: formatOf(v, part) }; };

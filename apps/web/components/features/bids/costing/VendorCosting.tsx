@@ -1,10 +1,10 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, CalendarClock, ChevronDown, CircleHelp, Copy, FileText, Handshake, Mail, MessageSquareText, PencilLine, Plus, RotateCcw, Scale, Send, Trophy, Undo2, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { api, post } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, fmtMoney, fmtNumber, zoneHint } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, fmtMoney, fmtNumber, fmtRate, zoneHint } from "@/lib/format";
 import type { Bid } from "../../Bids";
 import { CompanyMark } from "../../logos/Mark";
 import { ClassBadge, ScoreRing } from "../../partners/look";
@@ -17,12 +17,12 @@ import { VendorMail } from "./VendorMail";
 import { STATE_TONE, nameOf, type Invite, type MailKind, type Quote, type VendorSpace } from "./vendor";
 
 type Dialog = { is: "ask" } | { is: "mail"; ids: string[]; kind: MailKind } | { is: "quote"; id: string } | { is: "answer"; id: string } | { is: "deadline"; id: string } | { is: "act"; id: string; action: "WITHDRAWN" | "REJECTED" | "CANCELLED" };
-const HISTORY: Record<string, string> = { REPLY: "Answer of the vendor", CLARIFICATION: "Question", REVISION: "Revised quotation asked for", WITHDRAWN: "Withdrawn", REJECTED: "Quotation rejected", CANCELLED: "Request cancelled", REOPEN: "Opened again" };
+const HISTORY: Record<string, string> = { REPLY: "Answer of the vendor", CLARIFICATION: "Question", REVISION: "Revised quotation asked for", WITHDRAWN: "Withdrawn", REJECTED: "Quotation rejected", CANCELLED: "Request cancelled", REOPEN: "Opened again", ORIGINAL: "Quotation received", REVISED: "Revised quotation received", COUNTER: "Counter offer", NOTE: "Note", BAFO: "Best and final offer asked for" };
 
 /** Vendor-Assisted Pricing: ask vendors, follow their answers, compare, and take a quotation into the price. */
 export function VendorCosting({ c, bid }: { c: Costing; bid: Bid }) {
   const { data: me } = useMe(); const { data: v, error, mutate } = useApi<VendorSpace>(`/bids/${bid.id}/vendor-pricing`, { refreshInterval: 30_000 }); const [dialog, setDialog] = useState<Dialog | null>(null); const [edit, setEdit] = useState<{ row: Row; field: "rate" | "quantity" } | null>(null); const { act, busy } = useAct();
-  const { now, plan, change, can, s } = c; if (error && !v) return <Note tone="bad">{errorText(error)}</Note>; if (!v || !now) return <Skeleton className="h-72" />;
+  const { now, plan, change, can, s } = c; const applied = s?.applied?.number ?? 0; useEffect(() => { void mutate(); }, [applied, mutate]); if (error && !v) return <Note tone="bad">{errorText(error)}</Note>; if (!v || !now) return <Skeleton className="h-72" />;
   const r = v.rights; const write = v.canEdit && can; const fresh = (next: VendorSpace) => { void mutate(next, { revalidate: false }); void c.reload(); }; const again = () => { void mutate(); void c.reload(); }; const at = (id: string) => v.invites.find((i) => i.id === id)!; const close = () => setDialog(null);
   const status = (id: string, body: object, ok: string) => act(`status-${id}`, async () => fresh(await post<VendorSpace>(`/bids/${bid.id}/vendor-pricing/invites/${id}/status`, body)), ok);
   const ready = v.invites.filter((i) => ["READY", "DRAFT", "FAILED"].includes(i.state)); const quoted = v.invites.filter((i) => i.quotes.length && !["CANCELLED", "WITHDRAWN"].includes(i.state));
@@ -31,7 +31,7 @@ export function VendorCosting({ c, bid }: { c: Costing; bid: Bid }) {
   return (
     <>
       <section className="card overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 border-b px-5 py-4"><div className="min-w-0 flex-1 basis-56"><h3 className="font-bold">Vendor requests</h3><p className="text-xs muted">Every vendor gets an own request. Nobody sees another vendor or your client.</p></div>
+        <div className="flex flex-wrap items-center gap-3 border-b px-5 py-4"><div className="min-w-0 flex-1 basis-56"><h3 className="font-bold">Vendor requests</h3><p className="text-xs muted">Every vendor gets its own request. Nobody sees another vendor or your client.</p></div>
           {write && r.send && ready.length > 1 && <Button variant="soft" icon={<Send className="size-4" />} onClick={() => setDialog({ is: "mail", ids: ready.map((i) => i.id), kind: "REQUEST" })}><span>Send all</span> <span data-no-translate>({ready.length})</span></Button>}
           {write && r.create && <Button icon={<Plus className="size-4" />} onClick={() => setDialog({ is: "ask" })}>{v.invites.length ? "Ask more vendors" : "Choose vendors"}</Button>}</div>
         {v.invites.length ? <ul className="divide-y">{v.invites.map((i) => <InviteRow key={i.id} i={i} bidId={bid.id} write={write} rights={r} busy={busy} open={(d) => setDialog(d)} status={status} />)}</ul>
@@ -87,7 +87,7 @@ function InviteRow({ i, bidId, write, rights: r, busy, open, status }: { i: Invi
 const Event = ({ at, title, by, children }: { at: string; title: string; by?: string | null; children?: ReactNode }) => <li className="border-s-2 ps-3"><div><b>{title}</b> <span className="text-xs muted" data-no-translate>{[fmtDateTime(at), by].filter(Boolean).join(" · ")}</span></div>{children && <div className="mt-0.5 max-h-48 overflow-y-auto whitespace-pre-line break-words text-xs" data-no-translate>{children}</div>}</li>;
 function QuoteLine({ q }: { q: Quote }) {
   return <li className="rounded-xl border bg-(--surface-solid) p-3 text-sm"><div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><b data-no-translate>v{q.version}</b>{q.reference && <span data-no-translate>{q.reference}</span>}<span className="text-xs muted" data-no-translate>{[fmtDateTime(q.at), q.by].filter(Boolean).join(" · ")}</span>{q.channel && <Badge>{CHANNELS[q.channel as keyof typeof CHANNELS] ?? q.channel}</Badge>}<b className="ms-auto tabular-nums" data-no-translate>{q.net ? fmtMoney(q.net, q.currency) : "—"}</b></div>
-    <ul className="mt-1.5 space-y-0.5 text-xs muted">{q.parts.map((p) => <li key={p.id} className="flex justify-between gap-3"><span className="min-w-0 break-words" data-no-translate>{p.label}</span><span className="shrink-0 tabular-nums" data-no-translate>{fmtNumber(Number(p.quantity))} × {fmtMoney(p.rate, q.currency)}</span></li>)}</ul>{q.notes && <p className="mt-1.5 max-h-32 overflow-y-auto whitespace-pre-line break-words text-xs" data-no-translate>{q.notes}</p>}{q.files.length > 0 && <div className="mt-2"><FileList files={q.files} /></div>}</li>;
+    <ul className="mt-1.5 space-y-0.5 text-xs muted">{q.parts.map((p) => <li key={p.id} className="flex justify-between gap-3"><span className="min-w-0 break-words" data-no-translate>{p.label}</span><span className="shrink-0 tabular-nums" data-no-translate>{fmtNumber(Number(p.quantity))} × {fmtRate(p.rate, q.currency)}</span></li>)}</ul>{q.notes && <p className="mt-1.5 max-h-32 overflow-y-auto whitespace-pre-line break-words text-xs" data-no-translate>{q.notes}</p>}{q.files.length > 0 && <div className="mt-2"><FileList files={q.files} /></div>}</li>;
 }
 
 /** The latest quotation of every vendor side by side. The choice is always made by a person. */
@@ -95,7 +95,7 @@ function Compare({ c, v, list, onAct, write }: { c: Costing; v: VendorSpace; lis
   const { plan, change, s } = c; const cur = v.currency; const [versions, setVersions] = useState<Record<string, string>>({}); const may = c.can && s!.rights.choose; const used = plan.quotes ?? []; const quote = (i: Invite) => i.quotes.find((q) => q.id === versions[i.id]) ?? i.quotes.find((q) => used.some((u) => u.quoteId === q.id)) ?? i.quotes[0]; const [split, setSplit] = useState(() => used.length > 1 || used.some((u) => u.items?.length));
   const rows: [string, (i: Invite, q: Quote) => ReactNode][] = [
     ["Quotation number", (_i, q) => q.reference && <span data-no-translate>{q.reference}</span>], ["Quoted amount", (_i, q) => <b className="tabular-nums" data-no-translate>{q.net ? fmtMoney(q.net, q.currency) : "—"}</b>],
-    ["Unit rates", (_i, q) => <ul className="space-y-1 text-xs">{q.parts.slice(0, 6).map((p) => <li key={p.id} data-no-translate>{p.label}: <span className="tabular-nums">{fmtNumber(Number(p.quantity))} × {fmtMoney(p.rate, q.currency)}</span></li>)}</ul>], ["Additional charges", (_i, q) => Number(q.additional) > 0 && <span className="tabular-nums" data-no-translate>{fmtMoney(q.additional, q.currency)}</span>],
+    ["Unit rates", (_i, q) => <ul className="space-y-1 text-xs">{q.parts.slice(0, 6).map((p) => <li key={p.id} data-no-translate>{p.label}: <span className="tabular-nums">{fmtNumber(Number(p.quantity))} × {fmtRate(p.rate, q.currency)}</span></li>)}</ul>], ["Additional charges", (_i, q) => Number(q.additional) > 0 && <span className="tabular-nums" data-no-translate>{fmtMoney(q.additional, q.currency)}</span>],
     ["Tax", (_i, q) => (Number(q.tax) > 0 ? <><span className="tabular-nums" data-no-translate>{fmtMoney(q.tax, q.currency)}{q.taxPercent ? ` (${Number(q.taxPercent)}%)` : ""}</span><div className="text-xs muted">{q.taxIncluded ? "Was included in the price" : "Comes on top"}</div></> : "No tax stated")], ["Total with tax", (_i, q) => q.gross && <span className="tabular-nums" data-no-translate>{fmtMoney(q.gross, q.currency)}</span>],
     ["Delivery", (_i, q) => (q.deliveryTimeline ? <span data-no-translate>{q.deliveryTimeline}</span> : q.timelineDays ? <span data-no-translate>{q.timelineDays} days</span> : null)], ["Payment terms", (_i, q) => q.paymentTerms && <span data-no-translate>{q.paymentTerms}</span>], ["Valid until", (_i, q) => q.validUntil && <span className={cx(new Date(q.validUntil) < new Date() && "font-semibold text-(--bad)")}>{fmtDate(q.validUntil)}</span>],
     ["Response time", (i) => (i.responseHours === null ? null : <span className="tabular-nums" data-no-translate>{i.responseHours < 48 ? `${i.responseHours} h` : `${(i.responseHours / 24).toFixed(1)} days`}</span>)], ["Performance", (i) => <span className="flex flex-wrap items-center gap-2"><ScoreRing v={i.vendor?.score ?? null} size={36} />{i.vendor && <ClassBadge side="vendors" id={i.vendor.id} size="sm" short quiet />}</span>],

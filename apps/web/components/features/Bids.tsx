@@ -11,7 +11,7 @@ import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, 
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
-import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, fmtMoney, fmtRate, timeAgo } from "@/lib/format";
 import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, canTransition, countryByCode, formatLineLabel, formatOf, formatPeople, formatQuantity, isPassed, priceKey, specParts, type BidStatus, type QuoteResult } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { FeasibilityPanel } from "./Feasibility";
@@ -279,7 +279,7 @@ function QuotationPanel({ id }: { id: string }) {
     <div className="card mx-auto max-w-3xl p-8">
       <div className="flex items-start justify-between"><div><div className="text-xs uppercase tracking-widest muted">Quotation</div><div className="text-2xl font-extrabold">{data.title}</div><div className="text-sm muted">{data.ref} · for {data.client.name} · valid until {fmtDate(data.validUntil)}</div></div>{data.approved ? <Badge tone="ok">Approved {fmtDate(data.approvedAt)}</Badge> : <Badge tone="warn">Draft, not approved</Badge>}</div>
       <table className="tbl mt-6 text-sm"><thead><tr><th>Item</th><th className="text-right">Qty</th><th className="text-right">Unit price</th><th className="text-right">Amount</th></tr></thead>
-        <tbody>{q.lines.map((l, i) => <tr key={i}><td>{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="text-right tabular-nums">{l.quantity}</td><td className="text-right tabular-nums">{fmtMoney(l.unitPrice, q.currency)}</td><td className="text-right tabular-nums">{fmtMoney(l.lineTotal, q.currency)}</td></tr>)}</tbody></table>
+        <tbody>{q.lines.map((l, i) => <tr key={i}><td>{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="text-right tabular-nums">{l.quantity}</td><td className="text-right tabular-nums">{fmtRate(l.unitPrice, q.currency)}</td><td className="text-right tabular-nums">{fmtMoney(l.lineTotal, q.currency)}</td></tr>)}</tbody></table>
       <QuoteTotals q={q} className="ms-auto mt-4 w-80 max-w-full" />
       <p className="mt-6 text-xs muted">This is exactly what the client sees: no costs or margins. {data.hash ? `Approval fingerprint ${data.hash.slice(0, 12)}.` : ""}</p>
     </div>

@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowRight, Calculator, Check, CheckCircle2, Handshake, Lock, PencilLine, RefreshCw, type LucideIcon } from "lucide-react";
 import { COST_METHODS, type CostMethod } from "@sampbidx/core";
-import { Badge, Button, Field, Input, Modal, Skeleton, errorText } from "@/components/ui";
+import { Badge, Button, Field, Input, Modal, Skeleton, ToggleRow, errorText } from "@/components/ui";
 import { cx, fmtMoney } from "@/lib/format";
 import type { Bid } from "../../Bids";
 import { PricingPanel } from "../Pricing";
@@ -44,7 +44,7 @@ export function PriceStep({ bid, editable, onSaved, bar }: { bid: Bid; editable:
   const last = <PricingPanel key={`${JSON.stringify(bid.countries.map((x) => x.values))}:${bid.pricingInput?.costing?.number ?? 0}`} bid={bid} editable={editable} onSaved={() => { onSaved(); void c.reload(); }} bar={bar && (applied && s.applied!.stale && editable ? (x) => bar({ ...x, problem: "The bid was changed after this price. Use the new price first" }) : bar)} />;
   // Prices typed by hand, or bids from before: nothing changes for them until a method is chosen.
   const showFinal = none || applied || (!method && (hand || s.handPriced || !editable));
-  const use = async (confirm?: boolean) => { const r = await c.apply({ confirm, ...(reason.trim() ? { reason: reason.trim() } : {}) }); setAsk(r.ask ?? null); if (r.ok) setReason(""); };
+  const use = async (confirm?: boolean) => { const r = await c.apply({ confirm, ...(reason.trim() ? { reason: reason.trim() } : {}) }); setAsk(r.ask ?? null); if (r.ok) { setReason(""); setTimeout(() => document.getElementById("final-price")?.scrollIntoView({ behavior: "smooth", block: "start" }), 250); } };
   const wait = c.problem ?? (c.problem === null && now?.problems.length ? now.problems[0].text : null);
   const useButton = edit && canSee && !c.current && now?.calc && <Button size="lg" className="w-full" loading={c.busy === "apply"} disabled={!!c.problem} icon={<CheckCircle2 className="size-5" />} onClick={() => void use()}>{applied ? "Use the new price" : "Use this price for the bid"}</Button>;
   return (
@@ -63,7 +63,7 @@ export function PriceStep({ bid, editable, onSaved, bar }: { bid: Bid; editable:
         {s.applied?.stale && edit && <Note tone="warn"><b>The bid was changed after this price.</b> Check the calculation below and use the new price.</Note>}
         {s.newer && edit && method === "MANUAL" && <section className="card space-y-3 p-5"><div className="flex flex-wrap items-center gap-3"><div className="min-w-0 flex-1"><h3 className="font-bold">A newer rate card is available</h3><p className="text-sm muted">The bid keeps its present price until you decide.</p></div><Button loading={c.busy === "apply"} onClick={() => void use()}>Recalculate with the latest card</Button></div>{s.newer.rows.length > 0 && <DifferenceTable d={s.newer} cur={s.currency} />}</section>}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-5">{method === "MANUAL" ? <RateCosting c={c} bid={bid} /> : <VendorCosting c={c} bid={bid} />}{now.calc && <PriceBuilder c={c} />}</div>
+          <div className="min-w-0 space-y-5">{method === "MANUAL" ? <RateCosting c={c} bid={bid} /> : <VendorCosting c={c} bid={bid} />}{now.calc && <PriceBuilder c={c} />}{now.calc && edit && <div className="card p-4"><ToggleRow checked={!!c.plan.single} onChange={(v) => c.change({ single: v })} label="Show the client one price for the whole project" /></div>}</div>
           <aside className="h-fit space-y-4 xl:sticky xl:top-24">
             <section className="card space-y-4 p-5"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Price of the bid</h3>{c.current && <Badge tone="ok">Used on the bid</Badge>}{redo && <Badge tone="warn">Not used yet</Badge>}</div>
               {now.calc ? <Steps calc={now.calc} method={method} /> : <p className="text-sm muted">{method === "VENDOR" ? "Choose a quotation, and the price is worked out here." : "The price appears here as soon as every line has a rate."}</p>}
@@ -75,7 +75,7 @@ export function PriceStep({ bid, editable, onSaved, bar }: { bid: Bid; editable:
       </>}
       {canSee && <HistoryList bidId={bid.id} versions={s.versions} applied={s.applied?.number ?? null} />}
 
-      {showFinal ? <section className="space-y-4">{applied && <h2 className="text-lg font-extrabold tracking-tight">Final price for the client</h2>}{last}</section>
+      {showFinal ? <section className="space-y-4">{applied && <h2 id="final-price" className="scroll-mt-24 text-lg font-extrabold tracking-tight">Final price for the client</h2>}{last}</section>
         : <FinalBar bar={bar} edit={editable} note={method ? wait ?? "Use the price for the bid to go on" : "Choose how the price is made"} />}
 
       {ask && <Modal open onClose={() => setAsk(null)} title="Replace the present price?" text={ask} footer={<><Button variant="ghost" onClick={() => setAsk(null)}>Keep the present price</Button><Button loading={c.busy === "apply"} onClick={() => void use(true)}>Use the new price</Button></>}><p className="text-sm muted">Discounts, tax and the advance payment stay as they are.</p></Modal>}

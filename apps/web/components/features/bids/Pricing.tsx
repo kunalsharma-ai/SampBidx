@@ -67,7 +67,7 @@ export function PricingPanel({ bid, editable, onSaved, bar }: { bid: Bid; editab
   if (fresh && rules) { setFresh(false); fill((x) => ({ ...x, taxes: x.taxes.length ? x.taxes : rules.taxes, charges: x.charges.length || !rules.setupFee ? x.charges : [rules.setupFee], minimumCharge: x.minimumCharge || (rules.pmf?.amount ?? null), minimumPer: x.minimumCharge ? x.minimumPer : rules.pmf?.per, advance: x.advance ?? rules.advance })); }
   const cur = bid.currency; const result = (l: Line) => preview?.lines?.find((x) => x.id === l.id); const unit = (l: Line) => result(l)?.unitPrice ?? "";
   // A price set by hand is shown as it was typed, a calculated one as the result. Nothing yet stays empty, so that the field asks for it.
-  const price = (l: Line) => (l.method === "manual" ? (l.value === "0" ? "" : l.value) : Number(unit(l)) ? String(Number(Number(unit(l)).toFixed(2))) : "");
+  const price = (l: Line) => (l.fromCosting ? String(Number(unit(l) || l.value)) : l.method === "manual" ? (l.value === "0" ? "" : l.value) : Number(unit(l)) ? String(Number(Number(unit(l)).toFixed(2))) : "");
   const save = async () => { setBusy(true); let ok = false; try { await put(`/bids/${bid.id}/pricing`, body); kept.keep(null); setDirty(false); ok = true; if (!bar) toast({ tone: "ok", text: "Pricing saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); return ok; };
   const discard = () => { fill(first()); setFresh(!bid.pricingInput); setDirty(false); kept.keep(null); };
   const missing = preview?.warnings?.filter((w) => w.code === "MISSING_COST").length ?? 0; const warnings = preview?.warnings?.filter((w) => w.code !== "MISSING_COST") ?? [];

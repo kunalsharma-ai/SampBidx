@@ -92,4 +92,8 @@ describe("Vendor quotations", () => {
     expect(requestState(f)).toBe("SENT"); expect(requestState({ ...f, mail: "DELIVERED" })).toBe("DELIVERED"); expect(requestState({ ...f, viewed: true })).toBe("AWAITING"); expect(requestState({ ...f, dueAt: new Date(0) })).toBe("OVERDUE"); expect(requestState({ ...f, quotes: 1, status: "QUOTED" })).toBe("QUOTED"); expect(requestState({ ...f, quotes: 2, status: "QUOTED" })).toBe("REVISED");
     expect(requestState({ ...f, quotes: 1, phase: "CLARIFICATION" })).toBe("CLARIFICATION"); expect(requestState({ ...f, status: "SELECTED", quotes: 1 })).toBe("ACCEPTED"); expect(requestState({ ...f, status: "DECLINED" })).toBe("WITHDRAWN"); expect(requestState({ ...f, sent: false, mail: null, requestStatus: "DRAFT" })).toBe("READY"); expect(requestState({ ...f, sent: false, mail: "FAILED" })).toBe("FAILED"); expect(requestState({ ...f, cancelled: true })).toBe("CANCELLED");
   });
+  it("keeps the price exact and lets documents show unit times quantity equal to the total", () => {
+    const q = calculateQuote({ currency: "USD", lines: [{ id: "a", label: "Germany", quantity: "300", method: "manual", value: "10.68", fromCosting: true, total: "3203.18" }, { id: "b", label: "Other", quantity: "3", method: "manual", value: "10.68", total: "99" }] });
+    expect(q.lines[0]).toMatchObject({ unitPrice: "10.67727", lineTotal: "3203.18" }); expect(q.lines[1]).toMatchObject({ unitPrice: "10.68", lineTotal: "32.04" });
+  });
 });

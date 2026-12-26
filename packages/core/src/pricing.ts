@@ -236,6 +236,13 @@ export function unitPriceFor(method: PricingMethod, value: Decimal, unitCost: De
   }
 }
 
+/** Unit price as documents show it. A costing line gets up to three more decimals when unit x quantity would otherwise miss its exact total. */
+function shownUnit(l: LineInput, qty: Decimal, total: Decimal, unit: Decimal, decimals: number): string {
+  if (!l.fromCosting || l.total === undefined || qty.isZero()) return unit.toFixed(decimals);
+  for (let d = decimals; d <= decimals + 3; d++) { const u = total.div(qty).toDecimalPlaces(d, Decimal.ROUND_HALF_UP); if (u.mul(qty).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP).eq(total)) return u.toFixed(d); }
+  return unit.toFixed(decimals);
+}
+
 export function calculateQuote(input: QuoteInput): QuoteResult {
   const decimals = currencyDecimals(input.currency);
   const round = (d: Decimal) => d.toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
@@ -286,7 +293,7 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
       country: l.country,
       ...(l.group ? { group: l.group } : {}),
       quantity: qty.toString(),
-      unitPrice: unitPrice.toFixed(decimals),
+      unitPrice: shownUnit(l, qty, lineTotal, unitPrice, decimals),
       lineTotal: lineTotal.toFixed(decimals),
       unitCost: unitCost ? unitCost.toString() : null,
       lineCost: lineCost ? lineCost.toFixed(decimals) : null,

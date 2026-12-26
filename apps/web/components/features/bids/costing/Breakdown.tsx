@@ -4,13 +4,13 @@ import { AlertTriangle, ChevronDown, History, Info, Pencil, Plus, RotateCcw, Tra
 import { CARD_BASIS, COST_KINDS, COST_METHODS, countryByCode, EXPENSE_KINDS, MARKUP_TYPES, SCOPE_LABEL, type CostKind, type Expense, type MarkupType, type RateCardScope, type Scenario } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, errorText } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime, fmtMoney, fmtNumber } from "@/lib/format";
+import { cx, fmtDateTime, fmtMoney, fmtNumber, fmtRate } from "@/lib/format";
 import type { Calc, Costing, Difference, Part, Plan, Row, Version, View } from "./state";
 
 export const digits = (v: string) => v.replace(/[^\d.]/g, "");
 export const num = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? "0" : v);
 const uid = () => Math.random().toString(36).slice(2, 10);
-const rateText = (v: string, cur: string) => fmtMoney(v, cur);
+const rateText = (v: string, cur: string) => fmtRate(v, cur);
 export const Note = ({ tone = "info", children }: { tone?: "info" | "warn" | "bad"; children: ReactNode }) => (
   <div role={tone === "info" ? undefined : "alert"} className={cx("flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm", tone === "bad" ? "bg-[color-mix(in_oklab,var(--bad)_10%,transparent)]" : tone === "warn" ? "bg-[color-mix(in_oklab,var(--warn)_14%,transparent)]" : "bg-(--surface-2)")}>
     {tone === "info" ? <Info className="mt-0.5 size-4 shrink-0 text-(--accent)" /> : <AlertTriangle className={cx("mt-0.5 size-4 shrink-0", tone === "bad" ? "text-(--bad)" : "text-(--warn)")} />}<div className="min-w-0 flex-1">{children}</div>
@@ -90,7 +90,7 @@ export function PriceBuilder({ c }: { c: Costing }) {
         <div className="grid gap-4 border-t pt-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <Field label="How the profit is added"><Select disabled={!edit} value={markup.type} onChange={(e) => change({ markup: { type: e.target.value as MarkupType, value: markup.value } })}>{(Object.keys(MARKUP_TYPES) as MarkupType[]).map((k) => <option key={k} value={k}>{MARKUP_TYPES[k]}</option>)}</Select></Field>
           <Field label={markup.type === "fixed" ? `Profit (${cur})` : "Profit (%)"}><Input inputMode="decimal" disabled={!edit} value={markup.value === "0" ? "" : markup.value} placeholder="0" onChange={(e) => change({ markup: { ...markup, value: num(digits(e.target.value)) } })} /></Field>
-          <Field label="Contingency (%)" optional><Input inputMode="decimal" disabled={!edit} value={plan.contingencyPercent === "0" ? "" : plan.contingencyPercent ?? ""} placeholder="0" onChange={(e) => change({ contingencyPercent: num(digits(e.target.value)) })} /></Field>
+          <Field label="Contingency (%)"><Input inputMode="decimal" disabled={!edit} value={plan.contingencyPercent === "0" ? "" : plan.contingencyPercent ?? ""} placeholder="0" onChange={(e) => change({ contingencyPercent: num(digits(e.target.value)) })} /></Field>
         </div>
         {!known && <Note>Your rate card holds selling prices, so your own cost is not known. A profit entered here is added on top of the card price.</Note>}
         {known && calc && Number(calc.markup?.amount) === 0 && <Note tone="warn">No profit has been added yet. The price below is your cost.</Note>}
@@ -136,7 +136,7 @@ export function DifferenceTable({ d, cur }: { d: Difference; cur: string }) {
   const sign = (v: string) => <span className={cx("tabular-nums font-semibold", Number(v) > 0 ? "text-(--warn)" : Number(v) < 0 && "text-(--ok)")} data-no-translate>{Number(v) > 0 ? "+" : ""}{fmtMoney(v, cur)}</span>;
   return (
     <div className="overflow-x-auto rounded-xl border"><table className="tbl text-sm"><thead><tr><th>Item</th><th className="text-end!">Now on the bid</th><th className="text-end!">With the newest card</th><th className="text-end!">Difference</th></tr></thead>
-      <tbody>{d.rows.map((r) => <tr key={r.key}><td className="w-full" data-no-translate>{r.label}</td>{[r.before, r.after].map((x, i) => <td key={i} className="whitespace-nowrap text-end! tabular-nums" data-no-translate>{x ? <>{fmtMoney(x.total, cur)}<div className="text-xs muted">{fmtNumber(Number(x.quantity))} × {fmtMoney(x.rate, cur)}</div></> : "—"}</td>)}<td className="whitespace-nowrap text-end!">{sign(r.difference)}</td></tr>)}
+      <tbody>{d.rows.map((r) => <tr key={r.key}><td className="w-full" data-no-translate>{r.label}</td>{[r.before, r.after].map((x, i) => <td key={i} className="whitespace-nowrap text-end! tabular-nums" data-no-translate>{x ? <>{fmtMoney(x.total, cur)}<div className="text-xs muted">{fmtNumber(Number(x.quantity))} × {fmtRate(x.rate, cur)}</div></> : "—"}</td>)}<td className="whitespace-nowrap text-end!">{sign(r.difference)}</td></tr>)}
         <tr className="font-bold"><td>Price before tax</td><td className="whitespace-nowrap text-end! tabular-nums" data-no-translate>{fmtMoney(d.price.before, cur)}</td><td className="whitespace-nowrap text-end! tabular-nums" data-no-translate>{fmtMoney(d.price.after, cur)}</td><td className="whitespace-nowrap text-end!">{sign(d.price.difference)}</td></tr></tbody></table></div>
   );
 }
