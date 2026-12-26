@@ -116,6 +116,7 @@ export class Removal {
 
   /** Messages that would lead nowhere, and escalations of it. */
   private async traces(ids: string[]) {
+    await this.tx.customValue.deleteMany({ where: { tenantId: this.tenantId, recordId: { in: ids } } });
     if (!ids.length) return;
     const like = ids.map((id) => `%${id}%`);
     await this.tx.$executeRaw`DELETE FROM "Notification" WHERE "tenantId" = ${this.tenantId} AND link LIKE ANY (${like}::text[])`;
@@ -195,7 +196,8 @@ export class Removal {
     this.took("versions of commercial terms", await tx.companyTerms.deleteMany({ where: theirs }));
     await tx.partnerAlert.deleteMany({ where: theirs });
     await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "CLIENT", entityId: { in: ids } } });
-    this.took("contacts", await tx.contact.count({ where: theirs }));
+    const people = await tx.contact.findMany({ where: theirs, select: { id: true } }); await tx.customValue.deleteMany({ where: { tenantId, recordId: { in: people.map((p) => p.id) } } });
+    this.took("contacts", people.length);
     // The form can be added again as a new client or vendor.
     await tx.onboardingSubmission.updateMany({ where: { ...theirs, status: "ADDED" }, data: { status: "APPROVED", addedAt: null } });
     this.left("onboarding forms", await tx.onboardingSubmission.updateMany({ where: theirs, data: { companyId: null, contactId: null } }));
@@ -306,6 +308,7 @@ export class Removal {
     await tx.integrationUserLink.deleteMany({ where: own });
     for (const x of await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids }, scope: { startsWith: "profile_" } }, select: { id: true } })) this.file(x.id);
     this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
+    await tx.controlRule.deleteMany({ where: { tenantId, scope: "USER", target: { in: ids } } });
     await tx.presence.deleteMany({ where: { userId: { in: ids } } });
     await tx.workDay.deleteMany({ where: own });
     await tx.absence.deleteMany({ where: own });

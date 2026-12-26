@@ -496,9 +496,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(now = new Date()) {
-    const queued = await this.prisma.reportExport.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "QUEUED", createdAt: { lt: new Date(now.getTime() - 30_000) } }, take: 5 });
+    const queued = await this.prisma.reportExport.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "reports") }, status: "QUEUED", createdAt: { lt: new Date(now.getTime() - 30_000) } }, take: 5 });
     for (const q of queued) await this.process(q.id);
-    const due = await this.prisma.reportSchedule.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextRunAt: { lte: now } }, take: 20 });
+    const due = await this.prisma.reportSchedule.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "reports") }, status: "ACTIVE", nextRunAt: { lte: now } }, take: 20 });
     for (const s of due) await this.runSchedule(s.id, now);
   }
 

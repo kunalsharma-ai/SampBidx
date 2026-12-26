@@ -45,7 +45,7 @@ export class OpsController {
     const [people, clients, ind] = await Promise.all([
       this.prisma.user.findMany({ where: { tenantId, role: { not: "SUPER_ADMIN" }, status: "ACTIVE", ...(scope ? { workspaceId: { in: scope } } : {}) }, select: { id: true, name: true, title: true, department: true, workspaceId: true, projectCategories: true, role: true, workspace: { select: { name: true } } }, orderBy: { name: "asc" } }),
       can(u, "clients") ? this.prisma.company.findMany({ where: { tenantId, type: { not: "VENDOR" }, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 2000 }) : [],
-      this.master.rows(tenantId, { list: "industries", active: true }),
+      this.master.rows(tenantId, { list: "industries", active: true }, u),
     ]);
     return {
       projectCategories: s.projectCategories, departments: [...new Set([...s.departments, ...people.map((p) => p.department).filter((d): d is string => !!d)])].sort(), industries: ind.map((x) => x.value),

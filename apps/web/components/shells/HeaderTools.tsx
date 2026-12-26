@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Bell, Check, CheckCheck, Globe, Laptop, Moon, Palette, RotateCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { CUSTOM_COLOR_KEYS, LANGUAGES, PALETTES, contrastRatio } from "@sampbidx/core";
 import { canUse, useApi, useMe } from "@/lib/hooks";
+import { featureOn } from "@/lib/controls";
 import { post, put } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { startPreview, type AppearanceInput } from "@/lib/appearance";
@@ -230,9 +231,10 @@ export function NotificationBell({ level }: { level: Level }) {
 }
 
 export function HeaderTools({ level }: { level: Level }) {
+  const { data: me } = useMe();
   return (
     <div className="flex items-center gap-2" data-tour="tools">
-      <QuickCalc />
+      {featureOn(me, "quick_calc") && <QuickCalc />}
       <Tour level={level} />
       <ThemeMenu />
       <LanguageMenu />

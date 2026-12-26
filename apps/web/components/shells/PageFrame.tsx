@@ -8,6 +8,7 @@ import { sampApp } from "@/lib/apps";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
+import type { Me } from "@/lib/types";
 import type { Place } from "./menu";
 
 /** Section, entry and page, in the header. Smaller screens show the last part only, phones just the title of the page. */
@@ -40,14 +41,22 @@ export function RelatedPages({ place }: { place: Place | null }) {
   );
 }
 
+/** Rules for pages that are not in the menu, such as a single record: "/clients/:id". */
+function ruleFor(pathname: string, me: Me | undefined) {
+  const parts = pathname.slice(APP.length).split("/");
+  for (const [path, e] of Object.entries(me?.controls?.pages ?? {})) { const p = path.split("/"); if (e.state && p.length === parts.length && p.every((x, i) => x === parts[i] || (x.startsWith(":") && !!parts[i]))) return e.state; }
+  return null;
+}
 /** An address somebody may not open shows this instead of the page. The server refuses the data as well. */
-export function AccessGate({ place, home, children }: { place: Place | null; home: string; children: ReactNode }) {
+export function AccessGate({ place, home, pathname, me, children }: { place: Place | null; home: string; pathname: string; me: Me | undefined; children: ReactNode }) {
   // The first Analytics address leads people without the overview to the first page they may open.
-  const onward = place?.page.href === `${APP}/analytics` && place.section.entries.some((e) => e.pages.some((p) => p.state === "active"));
-  if (!place || place.page.state === "active" || onward) return <>{children}</>;
+  const onward = place?.page.href === `${APP}/analytics` && !place.page.platform && place.section.entries.some((e) => e.pages.some((p) => p.state === "active"));
+  const own = place?.page.href === pathname ? null : ruleFor(pathname, me); const shut = own === "off" || own === "locked"; const platform = shut || !!place?.page.platform;
+  if (!shut && (!place || place.page.state === "active" || onward)) return <>{(own === "readonly" || place?.page.readOnly) && <p role="note" className="mb-4 flex items-center gap-2 rounded-xl border bg-(--surface) px-4 py-2.5 text-sm font-semibold"><LockKeyhole aria-hidden className="size-4 shrink-0 text-(--warn)" />This page is read only, set by the platform.</p>}{children}</>;
+  const page = place?.page;
   return (
     <div className="card mx-auto max-w-2xl py-6">
-      <Empty icon={<LockKeyhole className="size-7" />} title="You do not have access to this page" text={place.page.state === "locked" && place.page.reason ? `${place.page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<div className="flex flex-wrap justify-center gap-2">{!place.page.superOnly && place.page.feature && <Link href={`${APP}/access/mine?ask=${Array.isArray(place.page.feature) ? place.page.feature[0] : place.page.feature}`}><Button>Ask for access</Button></Link>}<Link href={home}><Button variant="soft">Go to your first page</Button></Link></div>} />
+      <Empty icon={<LockKeyhole className="size-7" />} title={platform ? "This page is not available at the moment" : "You do not have access to this page"} text={platform ? "The platform switched it off. Your records are kept." : page?.state === "locked" && page.reason ? `${page.reason}.` : "Ask a Super Admin of your organisation if you need it."} action={<div className="flex flex-wrap justify-center gap-2">{!platform && page && !page.superOnly && page.feature && <Link href={`${APP}/access/mine?ask=${Array.isArray(page.feature) ? page.feature[0] : page.feature}`}><Button>Ask for access</Button></Link>}<Link href={home}><Button variant="soft">Go to your first page</Button></Link></div>} />
     </div>
   );
 }

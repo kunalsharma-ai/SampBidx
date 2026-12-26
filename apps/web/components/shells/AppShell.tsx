@@ -13,6 +13,7 @@ import { useAppearance } from "@/lib/appearance";
 import { inkFor } from "@sampbidx/core";
 import { canDo, useMe } from "@/lib/hooks";
 import { rememberOrganisation } from "@/lib/look";
+import { ControlsProvider } from "@/lib/controls";
 import { useRealtime } from "@/lib/realtime";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
@@ -53,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
-    <div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
+    <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
       <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       <LogoIntro dark={look.mode === "dark"} />
       {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
@@ -81,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className={cx(WIDTH, "relative py-6 md:py-8")}>
-            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home}><RelatedPages place={place} />{dress.event && dress.attrs["data-place"] !== "work" && <FestivalBanner key={`${dress.event.id}:${dress.event.day}`} event={dress.event} />}<PageTransition role={level} still={!!dress.attrs["data-fx-off"]?.includes("transitions")}>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
+            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home} pathname={pathname} me={me}><RelatedPages place={place} />{dress.event && dress.attrs["data-place"] !== "work" && <FestivalBanner key={`${dress.event.id}:${dress.event.day}`} event={dress.event} />}<PageTransition role={level} still={!!dress.attrs["data-fx-off"]?.includes("transitions")}>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
           </main>
         </div>
       </div>
@@ -90,6 +91,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold muted"><Menu className="size-[18px]" />{t("menu.more")}</button>
       </nav>
       <ConnectDock key={me?.id} />
-    </div>
+    </div></ControlsProvider>
   );
 }

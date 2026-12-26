@@ -469,7 +469,7 @@ export class VendorPortalController {
     const rests = inv && (inv.vendorRfq.archivedAt || (await this.prisma.bid.count({ where: { id: inv.vendorRfq.bidId, archivedAt: { not: null } } })));
     const expired = inv && inv.vendorRfq.deadline.getTime() + 180 * 86400_000 < Date.now();
     if (!inv || rests || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
-    await assertOrganisationOpen(this.prisma, inv.tenantId);
+    await assertOrganisationOpen(this.prisma, inv.tenantId, "procurement");
     return inv;
   }
 

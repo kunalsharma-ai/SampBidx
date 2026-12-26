@@ -73,9 +73,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 
   async allocated(tenantId: string, provider: ProviderKey) {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { plan: true } });
-    const feats = await this.catalog.features();
-    const f = feats.find((x) => x.key === provider);
-    return !isClosed(t.status) && !!f && f.enabled && this.catalog.allocation(t).includes(provider);
+    return !isClosed(t.status) && (await this.catalog.available(t, provider));
   }
 
   conn(tenantId: string, provider: ProviderKey) {

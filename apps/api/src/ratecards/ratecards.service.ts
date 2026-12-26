@@ -37,7 +37,7 @@ export class RateCardService implements OnModuleInit, OnModuleDestroy {
   async expiry() {
     const now = new Date();
     await this.prisma.rateCard.updateMany({ where: { status: "APPROVED", validTo: { lt: now } }, data: { status: "EXPIRED" } });
-    const soon = await this.prisma.rateCard.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "APPROVED", validTo: { gte: now, lt: new Date(Date.now() + 14 * 86400_000) } } });
+    const soon = await this.prisma.rateCard.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "rate_cards") }, status: "APPROVED", validTo: { gte: now, lt: new Date(Date.now() + 14 * 86400_000) } } });
     for (const c of soon) {
       const key = `expiry:${c.id}:${c.validTo?.toISOString().slice(0, 10)}`;
       if (await this.prisma.notification.findFirst({ where: { tenantId: c.tenantId, link: `/rate-cards/${c.id}`, params: { path: ["key"], equals: key } } })) continue;
