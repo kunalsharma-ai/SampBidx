@@ -45,6 +45,7 @@ const TABLE: Record<string, Need> = {
   change_orders: need({ create: "edit", edit: "edit", approve: "edit" }),
   vendor_coordination: need({ create: "edit", edit: "edit", delete: "edit" }),
   costing: need({ edit: "edit" }),
+  bid_360_summary: need({ export: "view" }),
   submissions: need({ create: "edit", edit: "edit" }),
   clients: need({ create: "edit", edit: "edit", delete: "full" }),
   // Edit adds people, as whoever writes bids may do. Full also changes them, chooses primary and CC contacts and deactivates.

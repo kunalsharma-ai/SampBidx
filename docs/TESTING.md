@@ -191,3 +191,10 @@ Not tested, because it needs systems outside this repository:
 - After joining PR 24 to 44: all 928 API tests in three parallel parts and all 567 core tests passed, type checks and the web build pass.
 - In Chromium with invented data: market research, digital marketing, IT, finance and SaaS bids from the industry card to the price step, the digital marketing and SaaS bids to the PDF; every Console page; a client with market research only; keyboard; desktop, tablet and phone size.
 - Not tested: Safari, Firefox, a real phone.
+
+## 360° dashboard of a bid (26 December 2026)
+
+- `bid-360.e2e.test.ts` with a small mail server that takes or refuses messages: a refused e-mail is never shown as sent, a returned one is; each step of a quotation is credited to the person who did it; 13 steps; activity filters, also after the log archive moved old entries; documents and who has them; prices, costs and margins hidden by the API; every part switched off by itself; other organisations and other Members get "not found"; summary as PDF, Excel and CSV. `bid360.test.ts` covers the steps and the e-mail states.
+- All 921 API tests in four parallel parts and all 562 core tests on top of PR 24 to 44; type checks and the web build pass.
+- In Chromium with invented data: note, client response, follow-up, upload, status, reassign, send dialog and summary from the quick actions, preview, filters, a new, an overdue, a revised and a won bid, as Super Admin, Admin and Member, at 390, 820, 1100, 1280, 1440 and 1920 pixels, dark mode, German, right to left. A script compared the borders of all cards and texts: no overlap, nothing cut off, nothing outside the page.
+- Not tested: Safari, Firefox, a real phone, a real mail provider with delivery reports, bids with thousands of activities. Longer explanations in the Console are English only.

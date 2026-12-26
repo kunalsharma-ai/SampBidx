@@ -32,7 +32,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /ops/rfqs/:id/vendors": "vendor_coordination.create", "POST /ops/bids/:id/submissions": "submissions.create", "POST /ops/follow-ups": "follow_up_tasks.create",
   "PATCH /bi/bids/:id/reason": "bids.edit", "GET /bi/records/export": "dashboard_export.view", "GET /bi/pages/:key/export": "dashboard_export.view",
   "GET /desk/bids/export": "dashboard_export.view bids.export", "GET /ops/analytics/export": "rfqs.view bids.export",
-  "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
+  "GET /bids/:id/360/summary": "bid_360_summary.export", "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
   "POST /bids/:id/change-orders": "change_orders.create", "POST /change-orders/:id/:step": "change_orders.approve",
   "POST /bids/:id/remarks": "bids.edit", "POST /bids/:id/client-reply": "bids.edit", "GET /bids/:id/mentionable": "bids.view",
   // ---------------------------------------------------------------- TAT, projects, vendors

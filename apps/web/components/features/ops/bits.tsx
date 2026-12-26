@@ -184,7 +184,7 @@ export function Pager({ page, pageSize, total, onPage, onSize }: { page: number;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs">
       <span className="muted">{Math.min(total, (page - 1) * pageSize + 1)} to {Math.min(total, page * pageSize)} of {total}</span>
-      <div className="flex items-center gap-2">{onSize && <Select aria-label="Rows per page" className="h-8! w-28! py-0! text-xs" value={pageSize} onChange={(e) => onSize(Number(e.target.value))}>{[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}</Select>}
+      <div className="flex items-center gap-2">{onSize && <Select aria-label="Rows per page" className="h-8! w-36! py-0! text-xs" value={pageSize} onChange={(e) => onSize(Number(e.target.value))}>{[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}</Select>}
         <Button size="sm" variant="ghost" aria-label="Previous page" disabled={page <= 1} icon={<ChevronLeft className="size-4" />} onClick={() => onPage(page - 1)} /><span className="font-semibold">{page} / {last}</span><Button size="sm" variant="ghost" aria-label="Next page" disabled={page >= last} icon={<ChevronRight className="size-4" />} onClick={() => onPage(page + 1)} /></div>
     </div>
   );
