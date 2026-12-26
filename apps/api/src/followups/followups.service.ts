@@ -18,7 +18,7 @@ import { ConversationsService } from "./conversations";
 import { PlansService, type PlanStep } from "./plans.service";
 import { FollowUpMailService } from "./followup-mail.service";
 
-export interface MailDraft { subject: string; body: string; step?: number; html?: string | null; templateKey?: string | null; templateId?: string | null; missing?: string[] }
+export interface MailDraft { subject: string; body: string; step?: number; html?: string | null; templateKey?: string | null; templateId?: string | null; missing?: string[]; /** Names the price, so the quotation goes with it */ pdf?: boolean }
 export interface SequenceInput {
   target: FollowUpTarget; bidId?: string | null; targetId?: string | null; mode: "AUTO" | "SEMI" | "MANUAL" | "REMINDER"; steps: FollowUpStep[];
   continuous?: boolean; maxAttempts?: number; reviewAfter?: number; recipients?: string[]; replace?: boolean;
@@ -231,7 +231,8 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       if (!to.length) return this.stop(id, "All recipients opted out or bounced", opts.byId);
       const all = s.steps as unknown as FollowUpStep[]; const now = all[Math.min(s.attempts, all.length - 1)];
       const letter = s.target === "CLIENT" && s.bidId && now ? await this.designed(owner, s.bidId, now, d.body) : null;
-      const pdf = letter && now.attachPdf && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : null;
+      // A price never travels alone: the quotation goes with it, unless a step says otherwise.
+      const pdf = letter && now.attachPdf !== false && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : d.pdf && s.target === "CLIENT" && s.bidId ? await this.docs.approvedPdf(owner, s.bidId).catch(() => null) : null;
       const chain = await this.chain(s);
       const blocked = new Set((await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: chain?.cc ?? [] } }, select: { email: true } })).map((x) => x.email));
       const cc = (chain?.cc ?? []).filter((x) => !blocked.has(x));

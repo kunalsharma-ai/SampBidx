@@ -254,6 +254,8 @@ for (const p of MAIL_PLACEHOLDERS) p.group ??= GROUP_OF[p.key] ?? "account";
 const ALIASES: [string, string][] = [["organization_name", "company_name"], ["recipient_name", "user_name"], ["recipient_email", "user_email"], ["vendor_deadline", "deadline"], ["client_contact_name", "recipient_name"], ["employee_name", "sender_name"], ["employee_email", "sender_email"], ["project_name", "bid_title"], ["company_logo", "organization_logo"], ["proposal_link", "portal_link"]];
 export const MAIL_PLACEHOLDER_KEYS = new Set(MAIL_PLACEHOLDERS.map((p) => p.key));
 
+/** Whether an e-mail names the price of a bid. Such an e-mail takes the quotation along. */
+export const namesPrice = (...texts: (string | null | undefined)[]) => texts.some((t) => /\{\{\s*(quotation_amount|grand_total|quotation_table)\b/i.test(t ?? ""));
 /** {{key}} or {{key|text to use when it is empty}} */
 const PH = /\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|([^{}]*))?\}\}/g;
 const IF = /\{\{\s*#if\s+([a-zA-Z0-9_.]+)(?:\s+(is|not)\s+([^{}]*?))?\s*\}\}/;

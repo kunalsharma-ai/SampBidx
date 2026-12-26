@@ -59,7 +59,7 @@ export class ConversationsController {
     const step = eff.plan.stages[0] as PolicyStage | undefined; const owner = await this.prisma.user.findUnique({ where: { id: b.ownerId }, select: { id: true, name: true } });
     const withMail = contacts.filter((c) => c.email); const main = withMail.find((c) => c.defaultTo) ?? withMail.find((c) => c.isPrimary) ?? withMail[0]; const people = active ? await this.chains.people(active) : null;
     return {
-      bid: { id: b.id, ref: b.ref, title: b.title, status: b.status, closed: FOLLOWUP_EXCLUDED_REASON[b.status] ?? null }, client, rfq, owner,
+      bid: { id: b.id, ref: b.ref, title: b.title, status: b.status, closed: FOLLOWUP_EXCLUDED_REASON[b.status] ?? null }, /** The approved quotation can be attached */ quotation: can(u, "view_selling") && !!b.approvedSnapshot, client, rfq, owner,
       conversation: active ? { ...this.card(active, active.id), replySubject: this.chains.subject(active) } : null, conversations: (active && !list.some((x) => x.id === active.id) ? [...list, active] : list).map((c) => this.card(c, active?.id)),
       recipients: { chain: people, fresh: { to: main?.email ? [main.email.toLowerCase()] : [], cc: withMail.filter((c) => c !== main && c.defaultCc).map((c) => c.email!.toLowerCase()) } },
       contacts: withMail.map((c) => ({ id: c.id, name: c.name, email: c.email!.toLowerCase(), title: c.designation, isPrimary: c.isPrimary, defaultTo: c.defaultTo, defaultCc: c.defaultCc })),

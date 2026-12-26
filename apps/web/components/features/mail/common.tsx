@@ -54,6 +54,7 @@ export interface Message {
   smtpResponse: string | null; messageId: string | null; sentById: string | null; source: string | null; configId: string | null; signatureHtml: string | null;
   attachments?: { id: string; name: string; mime: string; size: number }[]; sender?: { name: string; email: string } | null;
   starred?: boolean; archived?: boolean; bidId?: string | null; bid?: { id: string; ref: string; title: string; client: { id: string; name: string } } | null; purpose?: MailPurpose | null; conversationId?: string | null;
+  templateKey?: string | null; templateId?: string | null;
   followUp?: { on?: boolean | null; at?: string | null; template?: string | null; assigneeId?: string | null; chain?: "continue" | "new" | null } | null;
 }
 

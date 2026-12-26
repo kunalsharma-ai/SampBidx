@@ -5,6 +5,8 @@ import { mailButton, mailFacts, mailSmall, type MailArt, type MailLook, type Mai
  * Ready e-mails for clients and vendors that people choose in every composer and change as they like.
  * Vendor texts never hold a client value; client texts never hold a vendor or cost value.
  */
+/** The sentence of an empty letter that has to be replaced before it is sent. */
+export const WRITE_HERE = "Write your message here.";
 const p = (s: string) => `<p>${s}</p>`;
 const look = (art: MailArt, tone: MailTone, eyebrow: string, title: string): MailLook => ({ art, tone, eyebrow, title });
 const bye = p("Kind regards,<br><b>{{sender_name}}</b><br>{{organization_name}}");
@@ -24,7 +26,7 @@ export const BUSINESS_TEMPLATES: DefaultMailTemplate[] = [
   client("CLIENT_UPDATED_OFFER", "Updated Commercial Offer", "New prices for the same project.", "Updated offer for {{project_name}}", look("chart", "green", "Updated offer", "Here is your updated offer"), p("We have updated our commercial offer for <b>{{project_name}}</b>. The attached quotation shows the new prices and replaces the earlier version.")),
   client("CLIENT_NEGOTIATED_QUOTATION", "Negotiated Quotation", "The price agreed after a negotiation.", "Agreed quotation for {{project_name}} ({{bid_id}})", look("done", "green", "Agreed price", "As we agreed"), p("Thank you for the constructive discussion. Attached is the quotation for <b>{{project_name}}</b> with the conditions we agreed.") + p("Please confirm by return, so that we can reserve the capacity for you.")),
   client("CLIENT_BID_FOLLOW_UP", "Follow-Up on Submitted Bid", "A friendly question about a bid that was sent.", "{{project_name}}: do you have any questions?", look("chat", "amber", "Follow-up", "Can we help you decide?"), p("We sent you our proposal for <b>{{project_name}}</b> and would like to ask whether everything is clear. We are glad to adjust scope, timing or price if something changed.")),
-  { key: "CLIENT_CUSTOM", category: "CLIENT", name: "Custom Email", description: "An empty letter to a client.", subject: "{{project_name}}", html: `${p("Dear {{recipient_name|Sir or Madam}},")}${p("Write your message here.")}${bye}` },
+  { key: "CLIENT_CUSTOM", category: "CLIENT", name: "Custom Email", description: "An empty letter to a client.", subject: "{{project_name}}", html: `${p("Dear {{recipient_name|Sir or Madam}},")}${p(WRITE_HERE)}${bye}` },
 
   vendor("VENDOR_PRICING_REQUEST", "New Vendor Pricing Request", "Asks a vendor for a price for the first time.", "Pricing request {{vendor_reference}}: {{project_name}}", look("task", "teal", "Pricing request", "We would like your price"), p("{{organization_name}} is preparing a project and would like to receive your price for the work below.") + FORMAT),
   vendor("VENDOR_RFQ_INVITATION", "RFQ Invitation", "A formal invitation to quote.", "Request for quotation {{vendor_reference}}: {{project_name}}", look("ticket", "blue", "Request for quotation", "You are invited to quote"), p("{{organization_name}} invites you to submit a quotation for the project below. Please answer before the deadline, and tell us early if you cannot take part.") + FORMAT),
@@ -33,7 +35,7 @@ export const BUSINESS_TEMPLATES: DefaultMailTemplate[] = [
   vendor("VENDOR_REVISED_QUOTE_REQUEST", "Revised Quotation Request", "Asks for a new version of a quotation.", "Please revise your quotation for {{vendor_reference}}", look("resend", "violet", "Revised quotation", "Could you revise your quotation?"), p("Thank you for your quotation. Before we can go on, we would like to ask you for a revised version:") + p("{{message}}"), SHORT, "Send the revised quotation"),
   vendor("VENDOR_TECHNICAL_CLARIFICATION", "Technical Clarification Request", "A question about a vendor's answer.", "Question about {{vendor_reference}}", look("chat", "amber", "Clarification", "We have a question"), p("Thank you for your answer. To complete our review we need some more information:") + p("{{message}}"), SHORT, "Answer the question"),
   vendor("VENDOR_FOLLOW_UP", "Vendor Follow-Up", "A friendly reminder about an open request.", "Reminder: {{vendor_reference}} is due {{vendor_deadline}}", look("bell", "amber", "Reminder", "We look forward to your answer"), p("We have not received your quotation yet and would like to remind you of our request. If you need more time or cannot take part, a short note helps us plan."), SHORT),
-  { key: "VENDOR_CUSTOM", category: "VENDOR", name: "Custom Email", description: "An empty letter to a vendor.", subject: "{{vendor_reference}}: {{project_name}}", html: `${p("Dear {{recipient_name|colleagues}},")}${p("Write your message here.")}${bye}` },
+  { key: "VENDOR_CUSTOM", category: "VENDOR", name: "Custom Email", description: "An empty letter to a vendor.", subject: "{{vendor_reference}}: {{project_name}}", html: `${p("Dear {{recipient_name|colleagues}},")}${p(WRITE_HERE)}${bye}` },
 ];
 export const CLIENT_TEMPLATES = BUSINESS_TEMPLATES.filter((t) => t.category === "CLIENT");
 export const VENDOR_TEMPLATES = BUSINESS_TEMPLATES.filter((t) => t.category === "VENDOR");

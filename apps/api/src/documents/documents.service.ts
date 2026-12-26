@@ -8,6 +8,7 @@ import {
   BID_CATEGORIES, DOCUMENT_TYPES, DEFAULT_PDF_THEME, canTransition, clientFacingQuote, countryByCode, nextOccurrence, pdfDesign, placeholderValues, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
   resolveSignature, splitClosing, themeByKey, withIds, type Block, type BidStatus, type CompanyDetails, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
   addressesOf, contactWithMail, mailKey,
+  openPlaceholders,
 } from "@sampbidx/core";
 import { savedRecipients } from "../bids/recipients";
 import { PrismaService } from "../common/prisma.service";
@@ -173,6 +174,12 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.attachment.findUniqueOrThrow({ where: { id: doc.attachmentId } });
   }
 
+  /** The PDF of the approved figures for any other e-mail that names the price. */
+  async approvedPdf(u: AuthUser, bidId: string) {
+    if (!can(u, "view_selling")) throw new BadRequestException("Attaching the quotation needs access to selling prices");
+    const { bid, snapshot } = await this.snapshot(u, bidId); return this.quotationPdf(u, bidId, bid.tenantId, snapshot.hash ?? "");
+  }
+
   /** A follow-up letter with the approved price table between the text and the closing. */
   async renderLetter(u: AuthUser, bidId: string, body: string, visual?: string) {
     const { main, closing } = splitClosing(body);
@@ -200,6 +207,8 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const unknown = job.to.filter((e) => !known.has(e.toLowerCase()));
     if (unknown.length && !can(u, "mailer", "full")) throw new BadRequestException(`Only the client's contacts can receive this quotation: ${unknown.join(", ")}`);
     const r = await this.render(u, job.bidId, { blocks: job.blocks, visual: job.visual, signatureId: job.signatureId });
+    const open = openPlaceholders([job.subject, ...job.blocks.flatMap((b) => [b.text, b.label, b.href])], r.values);
+    if (open.length) throw new BadRequestException({ message: `These placeholders have no value: ${open.map((k) => `{{${k}}}`).join(", ")}. Fill them in or remove them.`, missing: open });
     const attachments: { filename: string; content: Buffer; contentType: string }[] = [];
     const attIds: string[] = [];
     if (job.attachPdf) {
@@ -219,6 +228,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
       await this.notify.send([u.id, ...(await this.notify.superAdmins(bid.tenantId))], { category: "smtp_failure", type: "smtp.failure", params: { error: res.error }, link: `/bids/${job.bidId}`, tenantId: bid.tenantId });
       throw new BadRequestException(res.error);
     }
+    await this.prisma.quotationDraft.deleteMany({ where: { bidId: bid.id } });
     if (canTransition(bid.status as BidStatus, "quotation_sent")) {
       await this.prisma.$transaction(async (tx) => {
         await tx.bid.update({ where: { id: bid.id }, data: { status: "quotation_sent" } });

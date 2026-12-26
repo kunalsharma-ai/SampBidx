@@ -10,6 +10,7 @@ import { fileUrl, uploadFiles } from "@/lib/upload";
 import { cx } from "@/lib/format";
 import { FileList, UploadButton, type FileMeta } from "../../ops/bits";
 import { RichEditor } from "../../mail/Composer";
+import { WRITE_HERE } from "@sampbidx/core";
 import { newKey } from "../../mail/common";
 import { Note } from "./Breakdown";
 import { nameOf, type Invite, type MailKind } from "./vendor";
@@ -56,7 +57,7 @@ export function VendorMail({ bidId, invites, kind, files: given = [], onClose, o
       <ul className="space-y-2.5" role="status">{done.map((x) => { const i = invites.find((y) => y.id === x.inviteId)!; return <li key={x.inviteId} className="flex items-start gap-3 rounded-xl border p-3 text-sm">{x.ok ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-(--ok)" /> : bad(x) ? <AlertTriangle className="mt-0.5 size-5 shrink-0 text-(--bad)" /> : <RefreshCw className="mt-0.5 size-5 shrink-0 text-(--warn)" />}<div className="min-w-0 flex-1"><b data-no-translate>{nameOf(i)}</b><div className="text-xs muted">{x.ok ? "Accepted by your mail server" : bad(x) ? "Not sent" : "Waiting, it is sent automatically"}</div>{x.error && <p className="mt-1 break-words text-xs">{x.error}</p>}</div></li>; })}</ul>
     </Modal>
   );
-  const open = look ? [...new Set([...look.missing, ...look.unknown])] : []; const block = !s?.allowed ? "You do not have permission to send e-mails to vendors" : !s.connected ? "No mail connection yet" : !f?.subject.trim() ? "Add a subject" : asks && !f!.message.trim() ? "Write your message" : open.length ? "Some placeholders have no value" : look?.leaks.length ? "The e-mail names somebody a vendor must not see" : null;
+  const open = look ? [...new Set([...look.missing, ...look.unknown])] : []; const block = !s?.allowed ? "You do not have permission to send e-mails to vendors" : !s.connected ? "No mail connection yet" : !f?.subject.trim() ? "Add a subject" : (asks && !f!.message.trim()) || f!.html.includes(WRITE_HERE) ? "Write your message" : open.length ? "Some placeholders have no value" : look?.leaks.length ? "The e-mail names somebody a vendor must not see" : null;
   return (
     <Modal open wide onClose={onClose} icon={Mail} title={TITLE[kind]} text={invites.length > 1 ? "Each vendor gets its own e-mail." : undefined} footer={<><span className="me-auto self-center text-xs text-(--warn)">{f && block}</span>{kind === "REQUEST" && <Button variant="ghost" loading={busy === "draft"} disabled={!f || !s?.allowed} icon={<Save className="size-4" />} onClick={() => send("draft")}>Save draft</Button>}<Button variant="soft" disabled={!f} icon={show ? <PencilLine className="size-4" /> : <Eye className="size-4" />} onClick={() => setShow(!show)}>{show ? "Edit" : "Preview"}</Button><Button loading={busy === "send"} disabled={!f || !!block} icon={<Send className="size-4" />} onClick={() => send("send")}>{invites.length > 1 ? "Send to all" : "Send"}</Button></>}>
       {error ? <Note tone="bad">{errorText(error)}</Note> : !s || !f ? <Skeleton className="h-96" /> : <div className="space-y-4">

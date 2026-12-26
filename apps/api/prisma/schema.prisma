@@ -878,6 +878,7 @@ model Bid {
   countries       BidCountry[]
   history         BidStatusHistory[]
   costSheet       CostSheet?
+  mailDraft QuotationDraft?
   costingVersions CostingVersion[]
   versions        QuoteVersion[]
   submissions     BidSubmission[]
@@ -2313,6 +2314,18 @@ model QuoteDocument {
 
   @@unique([tenantId, ref])
   @@index([bidId])
+}
+
+/// The quotation e-mail of a bid while somebody is writing it. Gone as soon as it is sent.
+model QuotationDraft {
+  bidId       String   @id
+  tenantId    String
+  data        Json
+  updatedById String
+  updatedAt   DateTime @updatedAt
+  bid         Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
 }
 
 /// Scheduled quotation or vendor RFQ e-mail (spec 46). Revalidated right before sending.
