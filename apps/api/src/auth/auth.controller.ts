@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
+import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
+import { DesignService } from "../design/design.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { AllowStages, AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
@@ -12,6 +13,7 @@ import { rateLimit } from "../common/ratelimit";
 import { consoleIpAllowed } from "../common/console-access";
 import { AccountService } from "./account.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
+import { SampConnectService } from "../sampconnect/sampconnect.service";
 import { ConsoleSetupService } from "./console-setup.service";
 
 const setupSchema = z.object({
@@ -53,7 +55,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService) {}
 
 
   @Public()
@@ -127,13 +129,14 @@ export class AuthController {
     return {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
-      level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.level === "super" || u.mayManageAdmins, mayManageSuperAdmins: u.level === "super" || u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
-      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, branding: user.tenant.branding } : null,
+      level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.mayManageAdmins, mayManageSuperAdmins: u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
+      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
       preferences: this.applyPolicy(sanitizePreferences(user.preferences as object), pol),
       appearancePolicy: pol,
+      look: user.tenantId ? await this.design.look(user.tenantId, user) : null,
     };
   }
 
@@ -158,6 +161,7 @@ export class AuthController {
   async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(u);
     await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
+    this.sampconnect.signOut(u);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true };
   }
@@ -221,8 +225,20 @@ export class AuthController {
 
   @Put("preferences")
   async preferences(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const prefs = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
-    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: prefs as object } });
-    return prefs;
+    const { menu: _, ...prefs } = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
+    // The studio keeps the chosen theme and signature here as well, and the menu its order; they are changed there, not by this form.
+    const had = (await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences as { appTheme?: unknown; designSignature?: unknown; menu?: unknown } | null; const menu = sanitizeMenuArrangement(had?.menu);
+    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...(prefs as object), ...(had?.appTheme ? { appTheme: had.appTheme } : {}), ...(had?.designSignature ? { designSignature: had.designSignature } : {}), ...(menu ? { menu } : {}) } as object } });
+    return { ...prefs, ...(menu ? { menu } : {}) };
+  }
+
+  /** The own order of the menu. It changes nothing about what the person may open. Null brings the usual order back. */
+  @Put("preferences/menu")
+  async menuOrder(@CurrentUser() u: AuthUser, @Body() body: { menu?: unknown }) {
+    const menu = sanitizeMenuArrangement(body?.menu);
+    if (body?.menu && !menu) throw new BadRequestException("This is not an order of the menu");
+    const { menu: _, ...rest } = ((await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences ?? {}) as Record<string, unknown>;
+    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...rest, ...(menu ? { menu } : {}) } as object } });
+    return { menu };
   }
 }

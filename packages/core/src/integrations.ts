@@ -46,17 +46,25 @@ export const PROVIDERS: ProviderDef[] = [
     key: "samptrek", name: "SAMPTREK", feature: "samptrek",
     tagline: "Project execution: won bids become SAMPTREK projects; status, progress, payment and closure come back for visibility.",
     sends: ["Won bid and project data"],
-    receives: ["Project status", "Progress", "Payment status", "Closure"],
+    receives: ["Projects and their status", "Progress", "Payment status", "Closure"],
     endpoints: [
-      { key: "health", method: "GET", path: "/api/v1/health", label: "Health check" },
+      { key: "health", method: "GET", path: "/api/v1/integration/health", label: "Health check" },
+      { key: "token", method: "POST", path: "/oauth/token", label: "Get an access token (OAuth 2.0 only)" },
       { key: "createProject", method: "POST", path: "/api/v1/projects", label: "Create project from a won bid" },
+      { key: "listProjects", method: "GET", path: "/api/v1/projects", label: "List all projects (first sync)" },
+      { key: "updatedSince", method: "GET", path: "/api/v1/projects/updated-since?since={since}", label: "List projects changed since" },
+      { key: "getProject", method: "GET", path: "/api/v1/projects/{project_id}", label: "Read one project" },
+      { key: "statusSummary", method: "GET", path: "/api/v1/projects/status-summary", label: "Number of projects per status" },
     ],
     webhookEvents: [
+      { event: "project.created", label: "Project created" }, { event: "project.updated", label: "Project changed" },
       { event: "project.status_changed", label: "Project status changed" }, { event: "project.progress_updated", label: "Progress updated" },
       { event: "project.payment_updated", label: "Payment status updated" }, { event: "project.closed", label: "Project closed" },
     ],
     options: [
       { key: "autoPushWonBids", label: "Send won bids automatically", type: "boolean", default: true, help: "When a bid is marked Won or Partially won it is sent to SAMPTREK." },
+      { key: "autoSync", label: "Automatic sync", type: "boolean", default: true, help: "Read changed projects on a schedule for the PM Dashboard, in addition to real-time webhooks." },
+      { key: "syncEveryMinutes", label: "Sync every (minutes)", type: "number", default: 15, help: "5 to 1440 minutes." },
     ],
   },
   {

@@ -7,7 +7,7 @@ export class AuditService {
   constructor(private prisma: PrismaService) {}
 
   async log(
-    actor: (Pick<AuthUser, "id" | "email" | "tenantId"> & Partial<Pick<AuthUser, "name" | "level">>) | null,
+    actor: (Pick<AuthUser, "id" | "email" | "tenantId"> & Partial<Pick<AuthUser, "name" | "level" | "asConsole">>) | null,
     action: string,
     opts: { tenantId?: string | null; entityType?: string; entityId?: string; rfqId?: string | null; details?: Record<string, unknown>; before?: unknown; after?: unknown; ip?: string } = {},
   ) {
@@ -17,7 +17,7 @@ export class AuditService {
         actorId: actor?.id,
         actorEmail: actor?.email,
         actorName: actor?.name,
-        actorRole: actor?.level,
+        actorRole: actor?.asConsole ? "console" : actor?.level,
         action,
         entityType: opts.entityType,
         entityId: opts.entityId,

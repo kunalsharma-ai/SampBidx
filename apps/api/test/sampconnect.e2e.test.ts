@@ -345,7 +345,7 @@ describe("Chat directory", () => {
   const chat = (who: A, body: object) => who.post("/integrations/sampconnect/directory/open").send(body);
   const names = async (who: A) => (await list(who)).people.map((p) => p.name).sort();
   const team = async (name: string) => (await prisma.workspace.findFirstOrThrow({ where: { tenantId, name } })).id;
-  const policy = (p: object) => sup.put("/chat/policy").send({ memberCanMessageSuper: true, memberCanCreateGroups: false, adminCanCreateGroups: true, crossTeamMembers: false, ...p });
+  const policy = (p: object) => sup.put("/chat/policy").send({ memberCanMessageSuper: true, crossTeamMembers: false, ...p });
 
   it("lists people by role, as far as each person may reach", async () => {
     await sup.post("/integrations/sampconnect/sync-users").send({});
@@ -393,7 +393,7 @@ describe("Chat directory", () => {
     expect((await chat(sup, { kind: "bid", id: ids.bid })).status).toBe(400);
     expect(sc.hits.length).toBe(before);
   });
-  it("follows the Team Chat rules of the Super Admin", async () => {
+  it("follows the chat rules of the Super Admin", async () => {
     await policy({ memberCanMessageSuper: false, crossTeamMembers: true });
     expect(await names(ex1)).toEqual(["Eli Exec", "Max Manager"]);
     expect((await chat(ex1, { kind: "person", id: ids.Sue })).status).toBe(404);

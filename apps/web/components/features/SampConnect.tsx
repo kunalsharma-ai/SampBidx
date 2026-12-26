@@ -52,7 +52,7 @@ const PERSON: Record<Person["status"], { label: string; tone: "ok" | "warn" | "n
   LINKED: { label: "Linked", tone: "ok" }, NO_ACCOUNT: { label: "No account", tone: "warn" }, NOT_CHECKED: { label: "Not checked", tone: "neutral" },
 };
 
-/** Integrations > SAMPCONNECT > Sync and actions. */
+/** SAMPTREK & integrations > SAMPCONNECT > Sync and actions. */
 export function SampConnectActions({ chatReady, canSync, reload }: { chatReady: boolean; canSync: boolean; reload: () => void }) {
   const { data: me } = useMe();
   const kinds = ([["bid", "Bid", "bids"], ["rfq", "New request", "rfqs"], ["client", "Client", "clients"]] as const).filter(([, , f]) => canUse(me, f));
@@ -69,7 +69,7 @@ export function SampConnectActions({ chatReady, canSync, reload }: { chatReady: 
         {!chatReady ? <p className="rounded-lg border border-dashed border-[var(--line)] p-3 text-sm">Chats are off until a Super Admin confirms, under Configuration, that new record channels are private in SAMPCONNECT.</p> : <>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Type"><Select value={type} onChange={(e) => { setType(e.target.value as ChatRecord); setId(""); }}>{kinds.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select></Field>
-            <Field label="Record" className="sm:col-span-2"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{rows?.map((r) => <option key={r.id} value={r.id} data-no-translate>{`${r.ref ?? r.code} ${r.title ?? r.name}`}</option>)}</Select></Field>
+            <Field required label="Record" className="sm:col-span-2"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{rows?.map((r) => <option key={r.id} value={r.id} data-no-translate>{`${r.ref ?? r.code} ${r.title ?? r.name}`}</option>)}</Select></Field>
           </div>
           <Button icon={<ExternalLink className="size-4" />} disabled={!id} loading={busy} onClick={() => void open(type, id)}>Open chat</Button>
         </>}
