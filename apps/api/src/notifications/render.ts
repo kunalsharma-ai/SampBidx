@@ -50,7 +50,7 @@ const T: Record<string, string> = {
   "company.payment_changed": "Invoice {number} is now {status}",
   "company.settings_changed": "{by} changed the company settings: {what}",
   "company.answer": "The SampBidx team answered your request #{number}: {text}",
-  "project.update": "SAMPTREK update for {name}: {status}",
+  "project.update": "SampTrek update for {name}: {status}",
   "payment.update": "Payment update for {name}: {status}",
   "partner.up": "{name} moved up from {from} to {to}",
   "partner.down": "{name} moved down from {from} to {to}",

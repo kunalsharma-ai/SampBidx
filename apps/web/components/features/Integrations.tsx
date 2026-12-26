@@ -1,4 +1,5 @@
 "use client";
+import { AppMark, AppWordmark } from "@/components/brand/AppBrand";
 import Link from "next/link";
 import { useState } from "react";
 import { ShieldCheck, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, Copy, KeyRound, PlugZap, RefreshCw, Send, Unplug, Ban, FolderKanban, Search } from "lucide-react";
@@ -198,7 +199,7 @@ function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunF
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
-        <h3 className="flex items-center gap-2 font-semibold"><ArrowDownToLine className="size-4" />Pull from SampForce</h3>
+        <h3 className="flex items-center gap-2 font-semibold"><AppMark app="sampforce" size={26} />Pull from SampForce</h3>
         <p className="text-sm text-[var(--muted)]">Fetches records changed since the last sync. A client you have already is linked and completed instead of copied. A value your team wrote stays, and the other value from SampForce is shown on the client.</p>
         <div className="flex flex-wrap gap-4">{(["clients", "profiles", "rfqs"] as const).map((k) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={what[k]} onChange={(e) => setWhat({ ...what, [k]: e.target.checked })} />{k === "rfqs" ? "Requests" : k === "profiles" ? "Company profiles" : "Clients"}</label>)}</div>
         <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={busy === "sync"} disabled={!Object.values(what).some(Boolean)} onClick={() => run("sync", async () => {
@@ -207,7 +208,7 @@ function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunF
         })}>Sync now</Button>
       </div>
       <div className="card space-y-4 p-5">
-        <h3 className="flex items-center gap-2 font-semibold"><ArrowUpFromLine className="size-4" />Send to SampForce</h3>
+        <h3 className="flex items-center gap-2 font-semibold"><AppMark app="sampforce" size={26} />Send to SampForce</h3>
         <Field label="What to send"><Select value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setId(""); }}><option value="client">Client</option><option value="profile">Company profile</option><option value="bid">Bid information</option><option value="document">Quotation document</option></Select></Field>
         <Field required label="Record"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</Select></Field>
         <Button variant="primary" icon={<Send className="size-4" />} disabled={!id} loading={busy === "push"} onClick={() => run("push", async () => { setRes(null); const r = await post<PushResult>("/integrations/sampforce/push", { kind, id }); setRes(r); toast({ tone: "ok", text: r.replayed ? "SampForce already had this exact version" : r.created ? "Created in SampForce" : "Updated in SampForce" }); })}>Send</Button>
@@ -223,7 +224,7 @@ function SamptrekActions({ base, busy, run, toast }: { base: string; busy: strin
   const [f, setF] = useState({ bidId: "", projectName: "", description: "", startDate: "", expectedCompletion: "", location: "" });
   return (
     <div className="card max-w-3xl space-y-4 p-5">
-      <h3 className="flex items-center gap-2 font-semibold"><ArrowUpFromLine className="size-4" />Send a won bid to SampTrek</h3>
+      <h3 className="flex items-center gap-2 font-semibold"><AppMark app="samptrek" size={26} />Send a won bid to SampTrek</h3>
       <p className="text-sm text-[var(--muted)]">Creates the project in SampTrek. Status, progress, payment and closure updates then appear under <Link className="underline" href={`${base}/projects`}>Projects</Link> and on the <Link className="underline" href={`${base}/dashboards/projects`}>PM Dashboard</Link>, where you also find the sync history.</p>
       <div className="grid gap-3 md:grid-cols-2">
         <Field required label="Won bid" className="md:col-span-2"><Select value={f.bidId} onChange={(e) => setF({ ...f, bidId: e.target.value })}><option value="">Choose…</option>{won.map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
@@ -260,8 +261,8 @@ export function ProjectsTracking({ base }: { base: string }) {
   const { data: trek } = useApi<Integration>("/integrations/samptrek");
   return (
     <div className="space-y-5">
-      <PageHeader title="Projects · SampTrek Tracking" subtitle="Won bids sent to SampTrek. Execution is managed in SampTrek; SampBidx shows status, progress, payment and closure." actions={trek && <IntegrationStatusBadge s={trek.status} />} />
-      {trek && trek.status !== "CONNECTED" && <div className="card flex items-start gap-3 p-4 text-sm"><AlertTriangle className="size-5 shrink-0 text-amber-500" /><div>SampTrek is not connected yet, so no live project updates are coming in. {trek.canConfigure && <Link className="underline" href={`${base}/integrations/samptrek`}>Configure SampTrek</Link>}</div></div>}
+      <PageHeader title={<span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2"><span>Projects</span><AppWordmark app="samptrek" height={56} /></span>} subtitle="Won bids sent to SampTrek. Execution is managed in SampTrek; SampBidx shows status, progress, payment and closure." actions={trek && <IntegrationStatusBadge s={trek.status} />} />
+      {trek && trek.status !== "CONNECTED" && <div className="card flex items-start gap-3 p-4 text-sm"><AppMark app="samptrek" size={36} tile /><div className="self-center">SampTrek is not connected yet, so no live project updates are coming in. {trek.canConfigure && <Link className="underline" href={`${base}/integrations/samptrek`}>Configure SampTrek</Link>}</div></div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         {KPI.map(([k, label]) => (
           <div key={k} className="card p-3"><div className="text-xs text-[var(--muted)]">{label}</div><div className="mt-1 text-2xl font-semibold"><AnimatedNumber value={data?.kpis[k] ?? 0} /></div></div>
