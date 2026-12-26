@@ -5,11 +5,12 @@ import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { MenuKey as MainKey } from "@/lib/i18n-menu";
+import type { ProductivityMenuKey } from "@/lib/i18n-productivity";
 import type { WorkMenuKey } from "@/lib/i18n-work";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey;
 
 /**
  * The menu of the application: six sections, Templates & Design Studio as the seventh and the
@@ -66,6 +67,15 @@ export const MENU: SectionDef[] = [
       { path: "/work/targets", label: "menu.wkTargets", feature: "work_status" },
       { path: "/work/leave", label: "menu.wkLeave", feature: "work_status" },
       { path: "/work/alerts", label: "menu.wkAlerts", feature: "work_status" },
+    ] },
+    { key: "menu.productivity", memberKey: "menu.myPerformance", icon: Award, pages: [
+      { path: "/productivity", label: "menu.pfOverview", memberLabel: "menu.myPerformance", feature: "emp_perf", also: ["/productivity/people/*"] },
+      { path: "/productivity/compare", label: "menu.pfCompare", feature: "emp_compare", team: true },
+      { path: "/productivity/reports", label: "menu.pfReports", feature: "emp_reports", team: true },
+      { path: "/productivity/alerts", label: "menu.pfAlerts", feature: "emp_alerts" },
+      { path: "/productivity/delays", label: "menu.pfDelays", feature: "emp_perf" },
+      { path: "/productivity/appraisals", label: "menu.pfAppraisals", feature: "emp_appraisals", deep: true },
+      { path: "/productivity/history", label: "menu.pfHistory", feature: "emp_history", deep: true },
     ] },
     one("menu.myProfile", CircleUserRound, "/profile"),
     one("menu.notifications", Bell, "/notifications", "notifications"),

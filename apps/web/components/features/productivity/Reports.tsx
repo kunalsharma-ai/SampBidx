@@ -1,0 +1,27 @@
+"use client";
+import { Lightbulb } from "lucide-react";
+import type { BiPage } from "@sampbidx/core";
+import { Button, Select, Skeleton } from "@/components/ui";
+import { cx } from "@/lib/format";
+import { canDo, useApi, useMe } from "@/lib/hooks";
+import { ChartBlock, HeroKpi, Kpi, NoticeBlock, TableBlock } from "../bi/blocks";
+import { Failed } from "../ops/Work";
+import { One, useQuery } from "../ops/bits";
+import { dates, Hero } from "../work/kit";
+import { Files, Panel, Period, periodQuery, type Range } from "./kit";
+
+interface Lists { teams: { id: string; name: string }[]; people: { id: string; name: string; role: string; gone: boolean }[]; clients: { id: string; name: string }[]; owners: { id: string; name: string }[]; stages: { key: string; label: string }[]; bands: string[] }
+const KEYS = ["teamId", "role", "userId", "managerId", "clientId", "relationshipId", "assignerId", "status", "band"]; const none = () => {};
+export function Reports() {
+  const { q, set } = useQuery(); const { data: me } = useMe(); const query = periodQuery(q, KEYS); const { data: l } = useApi<Lists>("/productivity/report/filters", { dedupingInterval: 60_000 }), { data: p, error, isValidating } = useApi<BiPage>(`/productivity/report?${query}`, { keepPreviousData: true });
+  const list = (label: string, k: string, rows: { id: string; name: string }[] = []) => <div className="w-52 max-w-full"><One label={label} placeholder={label} options={rows.map((x) => ({ value: x.id, label: x.name }))} value={q[k] ?? ""} onChange={(v) => set({ [k]: v || undefined })} /></div>; const leads = l?.people.filter((x) => x.role !== "MEMBER"), execs = l?.people;
+  const range = p ? ({ kind: (q.kind ?? "MONTH") as Range["kind"], first: p.range.first ?? "", last: p.range.last, label: p.range.label, running: false } satisfies Range) : undefined; const used = KEYS.some((k) => q[k]); const today = new Date().toISOString().slice(0, 10);
+  return <div className="wk ep bi space-y-6"><Hero title={p?.name ?? "Productivity reports"} text={p ? dates(p.range.label) : undefined}>{p && <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" style={{ ["--ink1" as string]: "#3b0d3f", ["--ink2" as string]: "#7a1f5c", ["--glow" as string]: "#ffc48a" }}>{p.top.map((k) => <HeroKpi key={k.key} k={k} currency="" open={none} />)}</div>}</Hero>
+    <div className="no-print space-y-3"><div className="flex flex-wrap items-center gap-2"><Period q={q} set={set} range={range} today={today} /><span className="flex-1" />{canDo(me, "emp_reports", "export") && <Files path="/productivity/report/export" query={query} formats={["xlsx", "pdf", "csv"]} />}</div>
+      <Panel title="Report on" action={used ? <Button size="sm" variant="ghost" onClick={() => set(Object.fromEntries(KEYS.map((k) => [k, undefined])))}>Clear all</Button> : undefined}><div className="flex flex-wrap gap-2">
+        <Select aria-label="Team" className="h-11! w-44!" value={q.teamId ?? ""} onChange={(e) => set({ teamId: e.target.value })}><option value="">All teams</option>{l?.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select><Select aria-label="Role" className="h-11! w-44!" value={q.role ?? ""} onChange={(e) => set({ role: e.target.value })}><option value="">All roles</option><option value="ADMIN">Bid Managers</option><option value="MEMBER">Bid Executives</option></Select>
+        {list("Employee (execution owner)", "userId", execs)}{list("Team of a Bid Manager", "managerId", leads)}{list("Client", "clientId", l?.clients)}{list("Business Relationship Owner", "relationshipId", l?.owners)}{list("Assignment owner", "assignerId", leads)}
+        <Select aria-label="Status of the bid" className="h-11! w-48!" value={q.status ?? ""} onChange={(e) => set({ status: e.target.value })}><option value="">Every status</option>{l?.stages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select><Select aria-label="Performance category" className="h-11! w-52!" value={q.band ?? ""} onChange={(e) => set({ band: e.target.value })}><option value="">Every performance category</option>{l?.bands.map((b) => <option key={b}>{b}</option>)}</Select></div></Panel></div>
+    {error && !p ? <Failed e={error} /> : !p ? <Skeleton className="h-96" /> : <div className={cx("space-y-9 transition-opacity", isValidating && "opacity-80")}>{p.findings.length > 0 && <section className="desk-panel p-5"><h2 className="flex items-center gap-2 font-extrabold"><Lightbulb className="size-5 text-(--d1)" /><span>What stands out</span></h2><ul className="mt-2 list-disc space-y-1 ps-5 text-sm">{p.findings.map((f) => <li key={f.text} className={cx(f.tone === "bad" && "font-semibold text-(--bad)")}>{f.text}</li>)}</ul></section>}
+      {p.groups.map((g) => <section key={g.key} aria-label={g.title}><h2 className="text-xl font-extrabold leading-tight tracking-tight">{g.title}</h2>{g.note && <p className="mt-0.5 text-sm muted">{g.note}</p>}<div className="mt-4 space-y-4">{g.kpis.length > 0 && <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{g.kpis.map((k) => <Kpi key={k.key} k={k} currency="" open={none} />)}</div>}{g.blocks.length > 0 && <div className="grid gap-4 lg:grid-cols-12">{g.blocks.map((b) => b.type === "chart" ? <ChartBlock key={b.key} c={b} currency="" foot={`${p.name} · ${p.range.label}`} open={none} /> : b.type === "table" ? <TableBlock key={b.key} b={b} currency="" open={none} /> : <NoticeBlock key={b.key} b={b} />)}</div>}</div></section>)}</div>}</div>;
+}

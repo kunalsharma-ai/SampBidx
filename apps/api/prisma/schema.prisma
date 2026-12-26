@@ -4630,6 +4630,145 @@ model CatalogueState {
   defaults Json @default("{}")
 }
 
+/// Who is responsible for which part of a bid. A row is never changed into another person's: it ends, and a new one begins.
+model BidDuty {
+  id            String    @id @default(uuid())
+  tenantId      String
+  /// The request of the bid, or the bid itself for very old bids without one
+  dealId        String
+  /// MANAGER, EXECUTIVE, QUOTE, REVIEW, APPROVE, SEND, FOLLOW_UP, COMPLETE, RESEARCH or FINANCE
+  duty          String
+  userId        String
+  assignedById  String
+  assignedAt    DateTime  @default(now())
+  dueAt         DateTime?
+  /// What this person looks after, in free words
+  note          String?
+  /// Marked as finished by the person or by whoever may assign
+  completedAt   DateTime?
+  completedById String?
+  endedAt       DateTime?
+  endedById     String?
+  endReason     String?
+
+  @@index([tenantId, dealId])
+  @@index([tenantId, userId, endedAt])
+}
+
+/// Why something took longer, in the words of the person. Counts as waiting for others only after a manager accepted it.
+model DelayReason {
+  id           String    @id @default(uuid())
+  tenantId     String
+  dealId       String?
+  /// A follow-up instead of a bid
+  taskId       String?
+  userId       String
+  cause        String
+  comment      String
+  fromAt       DateTime
+  toAt         DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  /// PENDING, ACCEPTED or DECLINED
+  status       String    @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+
+  @@index([tenantId, dealId])
+  @@index([tenantId, userId, createdAt])
+}
+
+/// The figures of one person in a finished period, kept as they were with the rules of that day
+model PerformanceRecord {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  /// MONTH, QUARTER, HALF or YEAR
+  kind      String
+  firstDay  DateTime @db.Date
+  lastDay   DateTime @db.Date
+  label     String
+  score     Float?
+  /// Name, role, team, figures, scorecard and bids of the period
+  data      Json
+  /// The weights and limits that applied
+  policy    Json
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, userId, kind, firstDay])
+  @@index([tenantId, kind, firstDay])
+}
+
+model Appraisal {
+  id             String    @id @default(uuid())
+  tenantId       String
+  userId         String
+  reviewerId     String
+  kind           String
+  firstDay       DateTime  @db.Date
+  lastDay        DateTime  @db.Date
+  label          String
+  /// SELF, REVIEW, SHARED, CLOSED or CANCELLED
+  status         String
+  /// The same shape as PerformanceRecord.data, taken when the appraisal is shared
+  data           Json?
+  policy         Json?
+  self           Json      @default("{}")
+  selfRating     Int?
+  selfAt         DateTime?
+  review         Json      @default("{}")
+  rating         Int?
+  reviewAt       DateTime?
+  sharedAt       DateTime?
+  answer         String?
+  acknowledgedAt DateTime?
+  closedAt       DateTime?
+  closedById     String?
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, userId, firstDay])
+  @@index([tenantId, reviewerId, status])
+}
+
+/// Feedback and observations about a person. Written once, never changed.
+model PerformanceNote {
+  id          String   @id @default(uuid())
+  tenantId    String
+  userId      String
+  appraisalId String?
+  /// EMPLOYEE: the person reads it. MANAGEMENT: only people with the right to see confidential comments.
+  visibility  String
+  text        String
+  authorId    String
+  authorName  String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, userId, createdAt])
+  @@index([appraisalId])
+}
+
+/// One delay or risk that was found. It ends by itself when the cause is gone.
+model PerformanceAlert {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  kind      String
+  /// The bid, responsibility or follow-up
+  targetId  String
+  dealId    String?
+  /// Working hours, or how often
+  value     Float
+  external  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  @@index([tenantId, endedAt])
+  @@index([tenantId, userId, createdAt])
+}
+
 /// Everything the Console Admin can control, as found in the program (packages/core/src/registry.generated.ts) and in the lists of the database.
 model ControlNode {
   /// "feature:bids", "page:/clients", "field:CompanyForm#CompanyForm.tax_id", "operation:POST /bids"
