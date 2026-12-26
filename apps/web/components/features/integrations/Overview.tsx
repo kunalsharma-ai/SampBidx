@@ -9,7 +9,7 @@ import { cx, timeAgo } from "@/lib/format";
 import { useAction } from "@/components/features/hub/shared";
 import type { Integration } from "@/components/features/Integrations";
 import { ConnectFlow } from "./ConnectFlow";
-import { ABOUT, AppLogo, Explain, FlowBoard, HUB, Metric, StateBadge, hrefOf, useOverview, type Card, type OverviewData } from "./kit";
+import { ABOUT, AppLogo, Explain, FlowBoard, HUB, Metric, OnTop, StateBadge, hrefOf, useOverview, type Card, type OverviewData } from "./kit";
 
 interface SyncResult { created?: number; updated?: number; waiting?: number; failed?: number }
 /** The buttons every application has. All of them do real work and say how it went. */
@@ -28,12 +28,12 @@ export function useConnection(card: Card | undefined, changed: () => void) {
 
 export function ConnectButton({ provider, label = "Connect Application", variant = "primary", size = "sm", onChanged }: { provider: string; label?: string; variant?: "primary" | "soft"; size?: "sm" | "md"; onChanged: () => void }) {
   const [open, setOpen] = useState(false), { data: i, mutate } = useApi<Integration>(open ? `/integrations/${provider}` : null);
-  return <><Button size={size} variant={variant} icon={<PlugZap className="size-4" />} loading={open && !i} onClick={() => setOpen(true)}>{label}</Button>{i && <ConnectFlow i={i} open={open} onClose={() => setOpen(false)} onChanged={() => { void mutate(); onChanged(); }} />}</>;
+  return <><Button size={size} variant={variant} icon={<PlugZap className="size-4" />} loading={open && !i} onClick={() => setOpen(true)}>{label}</Button>{i && <OnTop><ConnectFlow i={i} open={open} onClose={() => setOpen(false)} onChanged={() => { void mutate(); onChanged(); }} /></OnTop>}</>;
 }
 export function DisconnectButton({ c, a, size = "sm" }: { c: Card; a: ReturnType<typeof useConnection>; size?: "sm" | "md" }) {
   const [ask, setAsk] = useState(false);
   return <><Button size={size} variant="ghost" icon={<Unplug className="size-4" />} onClick={() => setAsk(true)}>Disconnect</Button>
-    <Modal open={ask} onClose={() => setAsk(false)} title={`Disconnect ${c.name}?`} footer={<><Button variant="soft" onClick={() => setAsk(false)}>Cancel</Button><Button variant="danger" loading={a.busy === "off"} onClick={async () => { if (await a.disconnect()) setAsk(false); }}>Disconnect</Button></>}><p className="text-sm">The stored key and the signing secret are deleted and nothing more is exchanged. Clients, bids, projects and logs stay in SampBidx.</p></Modal></>;
+    <OnTop><Modal open={ask} onClose={() => setAsk(false)} title={`Disconnect ${c.name}?`} footer={<><Button variant="soft" onClick={() => setAsk(false)}>Cancel</Button><Button variant="danger" loading={a.busy === "off"} onClick={async () => { if (await a.disconnect()) setAsk(false); }}>Disconnect</Button></>}><p className="text-sm">The stored key and the signing secret are deleted and nothing more is exchanged. Clients, bids, projects and logs stay in SampBidx.</p></Modal></OnTop></>;
 }
 
 function AppCard({ c, changed, full }: { c: Card; changed: () => void; full?: boolean }) {
@@ -41,7 +41,7 @@ function AppCard({ c, changed, full }: { c: Card; changed: () => void; full?: bo
   return (
     <article className="card ih-card flex h-full flex-col p-5" data-app={c.key} data-state={c.state}>
       <div className="flex items-start gap-3"><AppLogo app={c.key} size={52} /><div className="min-w-0 flex-1"><h2 className="font-bold leading-tight"><Link href={hrefOf(c.key)} className="hover:underline">{c.name}</Link></h2><div className="mt-1.5"><StateBadge state={c.state} /></div></div></div>
-      <p className="mt-3 text-sm muted">{ABOUT[c.key].purpose}</p>
+      {!full && <p className="mt-3 text-sm muted">{ABOUT[c.key].purpose}</p>}
       {full && <div className="mt-4 border-t pt-4"><Explain app={c.key} /></div>}
       {c.sandbox && on && <p className="mt-2 text-xs font-semibold text-(--warn)">This is a test environment, not the live data.</p>}
       {c.lastError && !on && c.state !== "NOT_CONNECTED" && c.state !== "DISCONNECTED" && <p className="mt-3 break-words rounded-(--radius-sm) bg-(--surface-2) p-2.5 text-xs" data-no-translate>{c.lastError}</p>}

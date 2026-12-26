@@ -51,6 +51,12 @@ const SYNC_SPACING_MS = 110;
 type SyncPoint = { since: string; done: string };
 type Creds = { apiKey?: string; token?: string; username?: string; password?: string; clientId?: string; clientSecret?: string; scope?: string };
 
+/** What people read in a notification */
+const ACTION_WORDS: Record<string, string> = { health_check: "the automatic connection check", push_won_bid: "sending a won bid", push_status: "sending a bid status", sync: "the synchronization", sync_users: "sending people" };
+
+/** What a synchronization did, in words: "9 new, 2 updated". */
+const syncSentence = (summary: object) => Object.entries(summary).filter(([, n]) => typeof n === "number" && n > 0).map(([k, n]) => `${n} ${({ created: "new", duplicates: "possible duplicates" } as Record<string, string>)[k] ?? k}`).join(", ") || "Nothing had changed";
+
 @Injectable()
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Integrations");
@@ -174,8 +180,10 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private async failed(c: IntegrationConnection, action: string, message: string, code?: number) {
     // Refused credentials end the connection's good standing at once: it must not go on showing Connected
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastError: message, lastFailureAt: new Date(), lastFailureCode: code ?? null, ...(code === 401 && c.status === "CONNECTED" ? { status: "ERROR" } : {}) } });
+    // Whoever presses Test sees the answer on the screen
+    if (action === "test_connection") return;
     const name = providerByKey(c.provider)?.name ?? c.provider;
-    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action, error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
+    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: name, action: ACTION_WORDS[action] ?? action.replace(/_/g, " "), error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
   }
 
   /** Real test: calls the provider's health endpoint with the stored credentials. Connected only on HTTP 2xx. */
@@ -265,14 +273,14 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     // Another address or key was saved while this ran: its own first sync has to read everything.
     const same = now.baseUrl === c.baseUrl && now.credentialsEnc === c.credentialsEnc;
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastSyncAt: new Date(), ...(same ? { options: { ...(now.options as object), sync } as object } : {}) } });
-    await this.writeLog(c, { direction: "INBOUND", action: "sync", status: summary.failed ? "FAILED" : "SUCCESS", message: JSON.stringify(summary) });
+    await this.writeLog(c, { direction: "INBOUND", action: "sync", status: summary.failed ? "FAILED" : "SUCCESS", message: syncSentence(summary) });
     return summary;
   }
 
   /** Says a failure once, when a working connection stops working. */
   async reportDown(c: IntegrationConnection, message: string) {
     await this.writeLog(c, { direction: "OUTBOUND", action: "health_check", status: "FAILED", message });
-    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: providerByKey(c.provider)?.name ?? c.provider, action: "health_check", error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
+    await this.notify.send(await this.notify.superAdmins(c.tenantId), { category: "integration_failure", type: "integration.failure", params: { provider: providerByKey(c.provider)?.name ?? c.provider, action: ACTION_WORDS.health_check, error: message.slice(0, 200) }, link: `/integrations/${c.provider}`, tenantId: c.tenantId });
   }
 
   /** Create or update a client from SAMPFORCE. The rules are in ClientIntakeService: values people wrote here always stay. */

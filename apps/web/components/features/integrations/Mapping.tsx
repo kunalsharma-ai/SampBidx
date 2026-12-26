@@ -4,6 +4,7 @@ import { ArrowRight, Eye, Plus, SlidersHorizontal, TriangleAlert } from "lucide-
 import { COUNTRIES, type MapRule, type MapRules, type ValueKind } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText } from "@/components/ui";
 import { post, put } from "@/lib/api";
+import { fmtDateTime } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { useAction } from "@/components/features/hub/shared";
 import { Head } from "./kit";
@@ -77,7 +78,7 @@ export function Preview({ r }: { r: PreviewResult }) {
   );
 }
 export function Pairs({ list, raw }: { list: [string, string][]; raw?: boolean }) {
-  return <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">{list.map(([a, b], i) => <div key={i} className="min-w-0"><dt className="text-xs muted" {...(raw ? { "data-no-translate": true } : {})}>{a}</dt><dd className="break-words" data-no-translate>{/^\d{4}-\d{2}-\d{2}T/.test(b) ? new Date(b).toLocaleString() : b}</dd></div>)}</dl>;
+  return <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">{list.map(([a, b], i) => <div key={i} className="min-w-0"><dt className="text-xs muted" {...(raw ? { "data-no-translate": true } : {})}>{a}</dt><dd className="break-words" data-no-translate>{/^\d{4}-\d{2}-\d{2}T/.test(b) ? fmtDateTime(b) : b}</dd></div>)}</dl>;
 }
 
 interface Mapping { configured: boolean; map: Record<string, string>; rules: MapRules; paths: MapPath[]; targets: MapTarget[] }

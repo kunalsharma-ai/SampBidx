@@ -1,8 +1,9 @@
 "use client";
 import "./hub.css";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { Braces, Building2, FileInput, FileSpreadsheet, Loader2, PlugZap, Store } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Braces, Building2, FileInput, FileSpreadsheet, Loader2, Store } from "lucide-react";
 import { CONNECTION_STATES, isLive, type ConnectionState } from "@sampbidx/core";
 import { Badge } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
@@ -56,18 +57,17 @@ export function FlowBoard({ cards }: { cards: Card[] }) {
   const node = (c: Card) => (
     <Link key={c.key} href={hrefOf(c.key)} className="ih-node" title={c.name}>
       <AppLogo app={c.key} size={52} tone={toneOf(c.state)} />
-      <span className="max-w-[7.5rem] text-[0.7rem] font-bold leading-tight sm:text-xs">{c.name}</span>
-      <span className="hidden text-[0.68rem] muted sm:block">{CONNECTION_STATES[c.state].label}</span>
+      <span className="ih-name"><b className="block text-[0.7rem] leading-tight sm:text-xs">{c.name}</b><span className="hidden text-[0.68rem] leading-tight muted sm:block">{CONNECTION_STATES[c.state].label}</span></span>
     </Link>
   );
   return (
     <div className="ih-board" role="group" aria-label="How the applications are connected">
-      <svg className="ih-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{left.map((c, i) => line(c, i, left.length, "l"))}{right.map((c, i) => line(c, i, right.length, "r"))}</svg>
-      <div className="relative grid min-h-[19rem] grid-cols-[32%_36%_32%] sm:min-h-[21rem]">
+      <div className="relative pb-9"><svg className="ih-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{left.map((c, i) => line(c, i, left.length, "l"))}{right.map((c, i) => line(c, i, right.length, "r"))}</svg>
+      <div className="relative grid min-h-[20rem] grid-cols-[32%_36%_32%] sm:min-h-[23rem]">
         <div className="grid items-center justify-items-center" style={{ gridTemplateRows: `repeat(${Math.max(1, left.length)}, minmax(0, 1fr))` }}>{left.map(node)}</div>
-        <div className="grid place-items-center"><div className="ih-node"><AppLogo app="sampbidx" size={84} className="ih-core" /><b className="mt-1 rounded-full bg-(--surface-solid) px-2 text-sm">SampBidx</b></div></div>
+        <div className="grid place-items-center"><div className="ih-node"><AppLogo app="sampbidx" size={84} className="ih-core" /><b className="ih-name text-sm">SampBidx</b></div></div>
         <div className="grid items-center justify-items-center" style={{ gridTemplateRows: `repeat(${Math.max(1, right.length)}, minmax(0, 1fr))` }}>{right.map(node)}</div>
-      </div>
+      </div></div>
       <div className="relative flex flex-wrap justify-center gap-x-5 gap-y-1 border-t px-4 py-2.5 text-xs muted"><span className="flex items-center gap-1.5"><i className="h-1 w-5 rounded-full bg-(--ok)" /><span>Data arriving</span></span><span className="flex items-center gap-1.5"><i className="h-1 w-5 rounded-full bg-(--accent)" /><span>Data going out</span></span><span className="flex items-center gap-1.5"><i className="w-5 border-t-2 border-dotted" /><span>Not connected</span></span></div>
     </div>
   );
@@ -93,4 +93,9 @@ export function Explain({ app }: { app: AppKey }) {
 export function Head({ icon, title, text, actions }: { icon?: ReactNode; title: string; text?: string; actions?: ReactNode }) {
   return <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3">{icon && <span className="mt-0.5 text-(--accent)">{icon}</span>}<div className="min-w-0"><h2 className="font-bold">{title}</h2>{text && <p className="text-sm muted">{text}</p>}</div></div>{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}</div>;
 }
-export { PlugZap };
+/** Dialogs of a card open above the whole page: a card moves when the pointer is on it, and would carry its dialog along. */
+export function OnTop({ children }: { children: ReactNode }) {
+  const [host, setHost] = useState<Element | null>(null);
+  useEffect(() => setHost(document.querySelector(".ws") ?? document.body), []);
+  return host && createPortal(children, host);
+}
