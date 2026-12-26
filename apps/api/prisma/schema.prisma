@@ -879,17 +879,26 @@ model Bid {
   updatedAt        DateTime  @updatedAt
   archivedAt       DateTime?
 
+  /// What the bid is about, chosen from the client's catalogue: keys of CatalogueEntry. `industry` above is the sector of the client
+  industryKey String   @default("market-research")
+  productKeys String[] @default([])
+  serviceKeys String[] @default([])
+  /// BidScope of packages/core catalogue.ts: names, sub-services and field values as they were on the day of the choice
+  scope       Json?
+
   /// Only for very old bids without a request record; otherwise the owner is on the Rfq
   relationshipOwnerId String?
 
-  countries   BidCountry[]
-  history     BidStatusHistory[]
-  costSheet   CostSheet?
-  versions    QuoteVersion[]
-  submissions BidSubmission[]
-  approvals   Approval[]
-  recipients  BidRecipient[]
-  costings    CostingWork[]
+  countries       BidCountry[]
+  history         BidStatusHistory[]
+  costSheet       CostSheet?
+  mailDraft       QuotationDraft?
+  costingVersions CostingVersion[]
+  versions        QuoteVersion[]
+  submissions     BidSubmission[]
+  approvals       Approval[]
+  recipients      BidRecipient[]
+  costings        CostingWork[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])
@@ -898,6 +907,7 @@ model Bid {
   @@index([tenantId, status])
   @@index([tenantId, ownerId])
   @@index([tenantId, workspaceId])
+  @@index([tenantId, industryKey])
 }
 
 model BidCountry {
@@ -2022,6 +2032,9 @@ model VendorInvite {
   assignedToId   String?
   /// This vendor's own deadline. Null: the deadline of the request. It has nothing to do with the client's TAT.
   dueAt          DateTime?
+  /// The last request or question that was e-mailed (EmailLog)
+  mailId         String?
+  cancelledAt    DateTime?
 
   @@unique([vendorRfqId, vendorId])
   @@index([tenantId, vendorId])
@@ -2050,6 +2063,15 @@ model VendorQuote {
   taxes             Decimal?     @db.Decimal(18, 2)
   sampleAvailable   Int?
   feasibilityNote   String?
+  /// The vendor's own number of the quotation
+  reference         String?
+  /// Service by service: [{id, service, description, country, quantity, unitRate}]
+  items             Json         @default("[]")
+  taxPercent        Decimal?     @db.Decimal(6, 3)
+  taxIncluded       Boolean      @default(false)
+  deliveryTimeline  String?
+  /// How a quotation entered by staff came in: EMAIL, PHONE, WHATSAPP, PORTAL or OTHER
+  channel           String?
 
   @@unique([inviteId, version])
 }
@@ -2070,6 +2092,9 @@ model NegotiationEntry {
   byUserId        String?
   byVendor        Boolean  @default(false)
   createdAt       DateTime @default(now())
+  attachmentIds   String[] @default([])
+  /// Message-ID of the vendor's e-mail this answer belongs to
+  messageId       String?
 
   @@index([tenantId, inviteId])
   @@index([tenantId, bidId])
@@ -2169,6 +2194,16 @@ model RateCard {
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
   assignments   RateCardAssignment[]
+  /// SELLING (what clients pay) or COST (own cost, profit is added on the bid)
+  basis         String               @default("SELLING")
+  /// What the card is meant for (CardMatch). Empty: everything.
+  match         Json                 @default("{}")
+  /// Charges and discounts on top of the rates (CardRule)
+  rules         Json                 @default("[]")
+  /// Decides between cards that fit equally well. The higher one wins.
+  priority      Int                  @default(0)
+  /// Switched off cards stay in the list and in history but price nothing new
+  active        Boolean              @default(true)
 
   @@index([tenantId, kind])
 }
@@ -2470,6 +2505,18 @@ model QuoteDocument {
 
   @@unique([tenantId, ref])
   @@index([bidId])
+}
+
+/// The quotation e-mail of a bid while somebody is writing it. Gone as soon as it is sent.
+model QuotationDraft {
+  bidId       String   @id
+  tenantId    String
+  data        Json
+  updatedById String
+  updatedAt   DateTime @updatedAt
+  bid         Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
 }
 
 /// Scheduled quotation or vendor RFQ e-mail (spec 46). Revalidated right before sending.
@@ -3564,6 +3611,30 @@ model RfqVendor {
   @@index([tenantId, country])
 }
 
+/// A costing as it was used for the price of a bid. Never changed: a later calculation is a new version.
+model CostingVersion {
+  id          String   @id @default(uuid())
+  tenantId    String
+  bidId       String
+  bid         Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  number      Int
+  method      String
+  /// What was decided (CostPlan) and the whole calculation with every rate, card version and quotation (CostCalc)
+  plan        Json
+  calc        Json
+  currency    String
+  costBase    Decimal? @db.Decimal(18, 4)
+  price       Decimal  @db.Decimal(18, 4)
+  /// Fingerprint of the countries and specifications it was made for
+  basis       String
+  reason      String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([bidId, number])
+  @@index([tenantId, createdAt])
+}
+
 model CostSheet {
   id                 String   @id @default(uuid())
   tenantId           String
@@ -3580,6 +3651,10 @@ model CostSheet {
   updatedById        String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+  /// MANUAL (rate card) or VENDOR: how this bid is priced. Null: prices are entered on the bid itself.
+  method             String?
+  /// What was decided for each way: { MANUAL: CostPlan, VENDOR: CostPlan } (packages/core bidCosting)
+  plans              Json     @default("{}")
 }
 
 /// Quotation as it stood when it was sent for approval, approved, submitted or revised.
@@ -4554,6 +4629,293 @@ model UsageNotice {
   @@id([tenantId, key, period])
 }
 
+/// ===== Public website =====
+/// One piece of the public website: a section, a feature, a question, an article, a page of text (kinds in core/site.ts).
+/// Visitors only ever see `live`; the Console works on `draft`.
+model SiteEntry {
+  id            String         @id @default(uuid())
+  kind          String
+  /// Stable name that other entries point to
+  key           String         @unique
+  sort          Int            @default(0)
+  /// DRAFT, PUBLISHED or ARCHIVED
+  status        String         @default("DRAFT")
+  draft         Json
+  live          Json?
+  /// Last part of the web address of the published version (articles and pages)
+  slug          String?
+  /// Came with SampBidx; untouched ones follow new versions of the application
+  builtin       Boolean        @default(false)
+  edited        Boolean        @default(false)
+  publishedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  updatedByName String?
+  feedback      SiteFeedback[]
+
+  @@unique([kind, slug])
+  @@index([kind, sort])
+}
+
+/// Settings of the public website, one row per group. Missing groups use the defaults of the application.
+model SiteSetting {
+  key           String   @id
+  data          Json
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
+}
+
+/// A question, demo request or sales request sent from the public website.
+model SiteEnquiry {
+  id            String    @id @default(uuid())
+  number        Int       @unique @default(autoincrement())
+  /// SUPPORT, DEMO or SALES
+  kind          String
+  name          String
+  email         String
+  company       String    @default("")
+  phone         String    @default("")
+  subject       String
+  message       String
+  page          String    @default("")
+  attachmentIds String[]
+  /// NEW, OPEN, DONE or SPAM
+  status        String    @default("NEW")
+  /// Internal note of the Console team
+  note          String    @default("")
+  sentTo        String?
+  /// The e-mail to the support address in the mail log
+  mailLogId     String?
+  mailProblem   String?
+  /// Hashed address of the visitor, only to recognise abuse
+  visitor       String?
+  handledByName String?
+  handledAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+/// "Was this helpful?" One answer per visitor and article.
+model SiteFeedback {
+  id        String    @id @default(uuid())
+  entryId   String
+  entry     SiteEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  visitor   String
+  helpful   Boolean
+  comment   String    @default("")
+  createdAt DateTime  @default(now())
+
+  @@unique([entryId, visitor])
+}
+
+/// Who is responsible for which part of a bid. A row is never changed into another person's: it ends, and a new one begins.
+model BidDuty {
+  id            String    @id @default(uuid())
+  tenantId      String
+  /// The request of the bid, or the bid itself for very old bids without one
+  dealId        String
+  /// MANAGER, EXECUTIVE, QUOTE, REVIEW, APPROVE, SEND, FOLLOW_UP, COMPLETE, RESEARCH or FINANCE
+  duty          String
+  userId        String
+  assignedById  String
+  assignedAt    DateTime  @default(now())
+  dueAt         DateTime?
+  /// What this person looks after, in free words
+  note          String?
+  /// Marked as finished by the person or by whoever may assign
+  completedAt   DateTime?
+  completedById String?
+  endedAt       DateTime?
+  endedById     String?
+  endReason     String?
+
+  @@index([tenantId, dealId])
+  @@index([tenantId, userId, endedAt])
+}
+
+/// Why something took longer, in the words of the person. Counts as waiting for others only after a manager accepted it.
+model DelayReason {
+  id           String    @id @default(uuid())
+  tenantId     String
+  dealId       String?
+  /// A follow-up instead of a bid
+  taskId       String?
+  userId       String
+  cause        String
+  comment      String
+  fromAt       DateTime
+  toAt         DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  /// PENDING, ACCEPTED or DECLINED
+  status       String    @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+
+  @@index([tenantId, dealId])
+  @@index([tenantId, userId, createdAt])
+}
+
+/// The figures of one person in a finished period, kept as they were with the rules of that day
+model PerformanceRecord {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  /// MONTH, QUARTER, HALF or YEAR
+  kind      String
+  firstDay  DateTime @db.Date
+  lastDay   DateTime @db.Date
+  label     String
+  score     Float?
+  /// Name, role, team, figures, scorecard and bids of the period
+  data      Json
+  /// The weights and limits that applied
+  policy    Json
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, userId, kind, firstDay])
+  @@index([tenantId, kind, firstDay])
+}
+
+model Appraisal {
+  id             String    @id @default(uuid())
+  tenantId       String
+  userId         String
+  reviewerId     String
+  kind           String
+  firstDay       DateTime  @db.Date
+  lastDay        DateTime  @db.Date
+  label          String
+  /// SELF, REVIEW, SHARED, CLOSED or CANCELLED
+  status         String
+  /// The same shape as PerformanceRecord.data, taken when the appraisal is shared
+  data           Json?
+  policy         Json?
+  self           Json      @default("{}")
+  selfRating     Int?
+  selfAt         DateTime?
+  review         Json      @default("{}")
+  rating         Int?
+  reviewAt       DateTime?
+  sharedAt       DateTime?
+  answer         String?
+  acknowledgedAt DateTime?
+  closedAt       DateTime?
+  closedById     String?
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, userId, firstDay])
+  @@index([tenantId, reviewerId, status])
+}
+
+/// Feedback and observations about a person. Written once, never changed.
+model PerformanceNote {
+  id          String   @id @default(uuid())
+  tenantId    String
+  userId      String
+  appraisalId String?
+  /// EMPLOYEE: the person reads it. MANAGEMENT: only people with the right to see confidential comments.
+  visibility  String
+  text        String
+  authorId    String
+  authorName  String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, userId, createdAt])
+  @@index([appraisalId])
+}
+
+/// One delay or risk that was found. It ends by itself when the cause is gone.
+model PerformanceAlert {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  kind      String
+  /// The bid, responsibility or follow-up
+  targetId  String
+  dealId    String?
+  /// Working hours, or how often
+  value     Float
+  external  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  @@index([tenantId, endedAt])
+  @@index([tenantId, userId, createdAt])
+}
+
+/// One entry of the global catalogue: an industry, category, product, service, sub-service or field. Kept by the Console.
+/// Entries point to each other by key, which never changes, so a rename touches one row.
+model CatalogueEntry {
+  id            String   @id @default(uuid())
+  /// INDUSTRY, CATEGORY, PRODUCT, SERVICE, SUBSERVICE or FIELD
+  kind          String
+  key           String   @unique
+  name          String
+  description   String?
+  industryKeys  String[] @default([])
+  categoryKey   String?
+  /// Service of a sub-service
+  parentKey     String?
+  serviceKeys   String[] @default([])
+  productKeys   String[] @default([])
+  /// EntryData of packages/core catalogue.ts: icon, colour, field type, options, plans of a product
+  data          Json     @default("{}")
+  sort          Int      @default(0)
+  active        Boolean  @default(true)
+  /// Locked entries cannot be changed or switched off by a client, and the Console unlocks them before a change
+  locked        Boolean  @default(false)
+  /// Added by a client for itself. Null: part of the global catalogue
+  ownerTenantId String?
+  /// PREDEFINED, CONSOLE or CLIENT
+  origin        String   @default("CONSOLE")
+  version       Int      @default(1)
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([kind, sort])
+  @@index([ownerTenantId])
+}
+
+/// What one client may use of the catalogue. Industries, products and services are there only with `on`; the rest unless `on` is false.
+model CatalogueAccess {
+  tenantId    String
+  entryKey    String
+  /// Decision of the Console. Null: no decision of its own
+  on          Boolean?
+  /// Switched off by the client's own Super Admin, within what the Console allows
+  clientOff   Boolean  @default(false)
+  /// {required, optionsOff}
+  data        Json     @default("{}")
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@id([tenantId, entryKey])
+  @@index([entryKey])
+}
+
+/// Rules of the Console for one client. The row is made together with the starting catalogue of the client.
+model CataloguePolicy {
+  tenantId       String   @id
+  mayAddServices Boolean  @default(true)
+  updatedById    String?
+  updatedAt      DateTime @updatedAt
+}
+
+/// One row: which edition of assets/catalogue is in the database, and what a new client starts with
+model CatalogueState {
+  id       Int  @id @default(1)
+  edition  Int  @default(0)
+  /// {industries: [key], products: [key]}
+  defaults Json @default("{}")
+}
+
 /// Everything the Console Admin can control, as found in the program (packages/core/src/registry.generated.ts) and in the lists of the database.
 model ControlNode {
   /// "feature:bids", "page:/clients", "field:CompanyForm#CompanyForm.tax_id", "operation:POST /bids"
@@ -4666,12 +5028,12 @@ model CustomValue {
 
 /// Master Data entries the Console Admin added for every organisation. New organisations get them too.
 model CentralEntry {
-  id         String    @id @default(uuid())
-  list       String
-  value      String
-  valueKey   String
-  note       String?
-  createdAt  DateTime  @default(now())
+  id        String   @id @default(uuid())
+  list      String
+  value     String
+  valueKey  String
+  note      String?
+  createdAt DateTime @default(now())
 
   @@unique([list, valueKey])
 }

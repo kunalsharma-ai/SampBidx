@@ -1,0 +1,31 @@
+"use client";
+import Link from "next/link";
+import { Archive } from "lucide-react";
+import { SCORE_PERIODS, SCORE_PERIOD_KEYS, type ScorePeriod } from "@sampbidx/core";
+import { Empty, Select, Skeleton } from "@/components/ui";
+import { fmtDay } from "@/lib/format";
+import { canDo, useApi, useMe } from "@/lib/hooks";
+import { APP } from "@/lib/routing";
+import { ChartCard, Lines } from "../desk/charts";
+import { Failed } from "../ops/Work";
+import { One, useQuery } from "../ops/bits";
+import { Hero, ROLE } from "../work/kit";
+import { Pager } from "./Alerts";
+import { PeriodResult, type Kept } from "./Appraisals";
+import { BandBadge, Files, PersonCell, Quiet, ScoreRing } from "./kit";
+
+interface Row { id: string; person: { id: string; name: string; photo: string | null; gone: boolean }; role: "SUPER_ADMIN" | "ADMIN" | "MEMBER"; team: string | null; kind: ScorePeriod; first: string; last: string; label: string; score: number | null; completed: number; tasksDone: number; onTime: number; late: number; missed: number }
+interface Data { total: number; page: number; pageSize: number; own: boolean; keep: string[]; people: { id: string; name: string; gone: boolean }[]; rows: Row[] }
+/** Results of finished periods. They stay when somebody changes the role or leaves. */
+export function History() {
+  const { q, set } = useQuery(); const { data: d, error } = useApi<Data>(`/productivity/history?${new URLSearchParams(Object.fromEntries(["userId", "kind", "page"].filter((k) => q[k]).map((k) => [k, q[k]])))}`, { keepPreviousData: true }); if (!d) return <div className="wk ep space-y-5">{error ? <Failed e={error} /> : <><Skeleton className="h-44" /><Skeleton className="h-80" /></>}</div>;
+  const one = d.own || !!q.userId, line = one && q.kind ? [...d.rows].reverse() : [];
+  return <div className="wk ep space-y-6"><Hero slim title="Appraisal & performance history" text="Kept with the rules that applied at the time. A later change of weights never alters an earlier result." /><div className="flex flex-wrap items-center gap-2"><Select aria-label="Kind of period" className="h-11! w-48!" value={q.kind ?? ""} onChange={(e) => set({ kind: e.target.value })}><option value="">Every period</option>{SCORE_PERIOD_KEYS.map((k) => <option key={k} value={k}>{SCORE_PERIODS[k]}</option>)}</Select>{!d.own && <div className="w-60"><One label="Employee" placeholder="All employees" options={d.people.map((p) => ({ value: p.id, label: p.name, hint: p.gone ? "No longer active" : undefined }))} value={q.userId ?? ""} onChange={(v) => set({ userId: v || undefined })} /></div>}<span className="flex-1" /><Link href={`${APP}/productivity/appraisals${q.userId ? `?userId=${q.userId}` : ""}`} className="text-sm font-bold text-(--d1) hover:underline">Appraisals</Link></div>
+    {line.length > 1 && <div className="grid gap-4 lg:grid-cols-2"><ChartCard title="Score over time"><Lines labels={line.map((x) => x.label)} max={100} series={[{ name: "Score", color: "var(--d1)", values: line.map((x) => x.score) }]} /></ChartCard><ChartCard title="Late tasks and missed follow-ups"><Lines labels={line.map((x) => x.label)} series={[{ name: "Late tasks", color: "var(--bad)", values: line.map((x) => x.late) }, { name: "Missed follow-ups", color: "var(--v7)", values: line.map((x) => x.missed) }]} /></ChartCard></div>}{one && !q.kind && d.rows.length > 1 && <Quiet>Choose a kind of period to see the development as a chart.</Quiet>}
+    {!d.rows.length ? <Empty icon={<Archive className="size-6" />} title="Nothing kept yet" text={d.keep.length ? `Results are kept by themselves when a period is over: ${d.keep.join(", ").toLowerCase()}.` : "Keeping results is switched off for your organisation."} /> : <div className="scroll-thin overflow-x-auto rounded-2xl border bg-(--surface-solid)"><table className="tbl wk-tbl text-sm"><thead><tr>{!d.own && <th>Employee</th>}<th>Period</th><th>Role at the time</th><th>Score</th><th>Bids completed</th><th>Tasks completed</th><th>In time / late</th><th><span className="sr-only">Open</span></th></tr></thead><tbody>{d.rows.map((x) => <tr key={x.id}>{!d.own && <td><PersonCell p={x.person} /></td>}<td><b>{x.label}</b><span className="block text-xs muted">{fmtDay(x.first)} – {fmtDay(x.last)}</span></td><td>{ROLE[x.role]}{x.team && <span className="block text-xs muted" data-no-translate>{x.team}</span>}</td><td><span className="flex items-center gap-2.5"><b className="w-10 tabular-nums">{x.score ?? "–"}</b><BandBadge score={x.score} /></span></td><td className="tabular-nums">{x.completed}</td><td className="tabular-nums">{x.tasksDone}</td><td className="tabular-nums">{x.onTime} / {x.late}</td><td><Link className="font-bold text-(--d1) hover:underline" href={`${APP}/productivity/history/${x.id}`}>Open</Link></td></tr>)}</tbody></table></div>}
+    <Pager page={d.page} size={d.pageSize} total={d.total} go={(p) => set({ page: String(p) }, true)} /></div>;
+}
+export function HistoryView({ id }: { id: string }) {
+  const { data: me } = useMe(); const { data: d, error } = useApi<Kept & { label: string; keptAt: string; timezone: string }>(`/productivity/history/${id}`); if (!d) return <div className="wk ep space-y-5">{error ? <Failed e={error} /> : <><Skeleton className="h-56" /><Skeleton className="h-96" /></>}</div>;
+  return <div className="wk ep space-y-6"><Hero title={<span data-no-translate>{d.person.name}</span>} text={`${d.label}, ${fmtDay(d.range.first)} – ${fmtDay(d.range.last)}. Kept on ${fmtDay(d.keptAt)}`}><div className="mt-6 flex flex-wrap items-center justify-between gap-6"><dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4">{([["Employee ID", d.person.code], ["Designation", d.person.title], ["Role", ROLE[d.person.role as "ADMIN"]], ["Workspace", d.person.team]] as const).map(([l, v]) => <div key={l}><dt className="text-xs text-white/75">{l}</dt><dd className="font-bold" data-no-translate={l !== "Role" ? true : undefined}>{v || "–"}</dd></div>)}</dl><ScoreRing light score={d.score?.overall ?? null} why={d.score?.why} /></div></Hero>{canDo(me, "emp_history", "export") && <div className="flex justify-end"><Files path={`/productivity/history/${id}/export`} /></div>}<PeriodResult s={d} tz={d.timezone} /></div>;
+}

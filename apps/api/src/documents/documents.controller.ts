@@ -9,6 +9,7 @@ import {
   BLOCK_TYPES, DEFAULT_RULES, DOCUMENT_TYPES, EMAIL_STYLES, PDF_LAYOUTS, PDF_THEMES, PLACEHOLDERS, SIGNATURE_LAYOUTS, SIGNATURE_SCOPES, VISUAL_STYLES,
   nextWorkingSlot, renderBlocksHtml, renderSignatureHtml, themeByKey, withIds, type Block, type SignatureData, type SignatureLayout, type WorkingRules,
   addressesOf, contactCategory,
+  openPlaceholders,
 } from "@sampbidx/core";
 import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
@@ -323,7 +324,28 @@ export class MailerController {
     const r = await this.docs.render(u, bidId, b);
     // `recipients` is what was chosen for this bid, or the suggestion from the directory. The composer starts from it.
     const recipients = await this.recipients.read(u, bidId, can(u, "bids", "edit"));
-    return { html: r.html, text: r.text, signatureId: r.signatureId, recipients, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, status: c.status, category: contactCategory(c), defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
+    return { html: r.html, text: r.text, signatureId: r.signatureId, recipients, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, status: c.status, category: contactCategory(c), defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, missing: openPlaceholders(b.blocks.flatMap((x) => [x.text, x.label, x.href]), r.values), hash: r.snapshot.hash };
+  }
+
+  /** The message somebody began to write for this bid. */
+  @RequireFeature("mailer", "view")
+  @Get("mailer/quotation/:bidId/draft")
+  async draft(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string) {
+    if (!can(u, "view_selling")) throw new ForbiddenException("Quotations need access to selling prices");
+    if (!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } }))) throw new NotFoundException("Bid not found");
+    const d = await this.prisma.quotationDraft.findUnique({ where: { bidId } }); const by = d && (await this.prisma.user.findUnique({ where: { id: d.updatedById }, select: { name: true } }));
+    return { draft: d ? { data: d.data, at: d.updatedAt, by: by?.name ?? null } : null };
+  }
+
+  @RequireFeature("mailer", "edit")
+  @Put("mailer/quotation/:bidId/draft")
+  async saveDraft(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string, @Body() body: unknown) {
+    if (!can(u, "view_selling")) throw new ForbiddenException("Quotations need access to selling prices");
+    await this.own.assertBid(u, bidId); const emails = z.array(z.string().max(320)).max(60);
+    const b = parse(z.object({ source: z.string().max(100), subject: z.string().max(300), blocks: z.array(blockSchema).max(80), visual: z.string().max(40), signatureId: z.string().max(60).nullable(), to: emails, cc: emails, bcc: emails, attachPdf: z.boolean(), pdfTheme: z.string().max(40).nullable() }), body);
+    const d = await this.prisma.quotationDraft.upsert({ where: { bidId }, create: { bidId, tenantId: this.tid(u), data: b as object, updatedById: u.id }, update: { data: b as object, updatedById: u.id } });
+    await this.audit.log(u, "bid.quotation_mail_draft", { entityType: "bid", entityId: bidId });
+    return { at: d.updatedAt };
   }
 
   /** Send now, at a chosen time, or automatically at the next working slot. */

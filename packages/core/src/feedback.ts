@@ -90,7 +90,7 @@ export interface FeedbackConfig {
 export const FEEDBACK_MODULES: [string, string[]][] = [
   ["Home and Overview", ["/", "/tasks", "/activities", "/notifications", "/feedback"]], ["Work Status and Team Status", ["/work", "/team-status"]], ["My Profile and account", ["/profile", "/account", "/access/mine"]], ["Bids and requests", ["/bids", "/rfqs", "/rfq", "/approvals", "/submissions", "/schedule", "/negotiations", "/contracts"]],
   ["Follow-ups", ["/follow-up-center", "/follow-up-tasks", "/follow-ups"]], ["Rate cards and pricing", ["/rate-cards", "/ratecards"]], ["Clients", ["/clients", "/dashboards/clients", "/onboarding/clients"]], ["Vendors", ["/vendors", "/dashboards/vendors", "/onboarding/vendors"]],
-  ["Dashboards", ["/dashboards"]], ["Projects and SampTrek", ["/projects", "/dashboards/projects", "/workload"]], ["Analytics and reports", ["/analytics", "/bi", "/reports", "/insights"]], ["Performance and revenue", ["/performance"]],
+  ["Dashboards", ["/dashboards"]], ["Projects and SampTrek", ["/projects", "/dashboards/projects", "/workload"]], ["Analytics and reports", ["/analytics", "/bi", "/reports", "/insights"]], ["Performance and revenue", ["/performance", "/productivity"]],
   ["Templates and design", ["/studio", "/templates", "/branding", "/terms"]], ["E-mail", ["/email", "/settings/inbox", "/settings/email"]], ["SampConnect chat", ["/chat-directory", "/support"]], ["People, teams and access", ["/people", "/teams", "/team", "/access", "/invitations"]],
   ["Company Setup and plan", ["/company"]], ["Integrations", ["/integrations"]], ["Master Data and imports", ["/master-data"]], ["Settings and system", ["/settings", "/system", "/workflows", "/activity"]], ["Whole application", []],
 ];

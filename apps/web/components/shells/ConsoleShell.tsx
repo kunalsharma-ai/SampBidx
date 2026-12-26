@@ -1,7 +1,7 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useEffect, useState } from "react";
-import { MessageSquareHeart, TrendingUp, Activity, Boxes, CalendarClock, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, SlidersHorizontal, UserCog, HardDrive, DatabaseBackup , UserPlus, Users, Fingerprint, LogIn, Mail, Radio, Receipt } from "lucide-react";
+import { Activity, Award, Boxes, Building2, CalendarClock, CreditCard, Database, DatabaseBackup, Fingerprint, Gauge, Globe, HardDrive, KeySquare, LifeBuoy, LogIn, Mail, MessageSquareHeart, Radio, Receipt, Settings2, ShieldCheck, SlidersHorizontal, TrendingUp, UserCog, UserPlus, Users } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -13,6 +13,7 @@ const NAV: NavItem[] = [
   { href: "/console", label: "nav.commandDeck", icon: <Gauge className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/team-status", label: "nav.teamStatus", icon: <Radio className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/work-status", label: "nav.workStatus", icon: <TrendingUp className="size-[18px]" />, section: "sec.overview" },
+  { href: "/console/employee-performance", label: "nav.employeePerformance", icon: <Award className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/feedback", label: "nav.feedback", icon: <MessageSquareHeart className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/clients", label: "nav.clients", icon: <Building2 className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/users", label: "nav.users", icon: <Users className="size-[18px]" />, section: "sec.commercial" },
@@ -20,7 +21,9 @@ const NAV: NavItem[] = [
   { href: "/console/subscriptions", label: "nav.subscriptions", icon: <CalendarClock className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/companies", label: "nav.companies", icon: <Receipt className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/control", label: "nav.control", icon: <SlidersHorizontal className="size-[18px]" />, section: "sec.overview" },
+  { href: "/console/website", label: "nav.website", icon: <Globe className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/features", label: "nav.features", icon: <Boxes className="size-[18px]" />, section: "sec.platform" },
+  { href: "/console/master-data", label: "nav.catalogue", icon: <Database className="size-[18px]" />, section: "sec.platform" },
   { href: "/console/registrations", label: "nav.registrations", icon: <UserPlus className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/email", label: "nav.email", icon: <Mail className="size-[18px]" />, section: "sec.platform" },
   { href: "/console/sampguard", label: "nav.sampguard", icon: <Fingerprint className="size-[18px]" />, section: "sec.platform" },

@@ -1,7 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Archive, Braces, Building2, CheckCircle2, Copy, FileText, FlaskConical, Layers, Mail, Palette, Plus, Save, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
-import { CLAUSE_SECTIONS, areaKey, type TermsArea, type TermsSettings } from "@sampbidx/core";
+import { CLAUSE_SECTIONS, areaKey, type TermsSettings } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, FormSection, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -67,28 +68,14 @@ export function ApprovalsTab() {
 
 /* ---------------------------------------------------------------- Industries and services */
 export function AreasTab() {
-  const { data: meta, error, mutate } = useMeta(); const [list, setList] = useState<TermsArea[] | null>(null); const { act, busy } = useAct(); const [name, setName] = useState("");
-  if (!meta) return error ? <div className="card p-5 text-sm">{errorText(error)}</div> : <Skeleton className="h-60" />;
-  const areas = list ?? meta.areas, edit = meta.canConfigure; const up = (i: number, a: Partial<TermsArea>) => setList(areas.map((x, j) => (j === i ? { ...x, ...a } : x)));
-  // The key stays when a name changes, so templates and rules keep fitting.
-  const fresh = (n: string, taken: string[], pre = "") => { const base = pre + (areaKey(n) || "entry"); let k = base, i = 2; while (taken.includes(k)) k = `${base}-${i++}`; return k; };
-  const add = (n: string, services: TermsArea["services"] = []) => { const key = fresh(n, areas.map((a) => a.key)); setList([...areas, { key, name: n, active: true, services: services.map((s) => ({ ...s, key: `${key}.${s.key.split(".").pop()}` })) }]); };
+  const { data: meta, error } = useMeta(); if (!meta) return error ? <div className="card p-5 text-sm">{errorText(error)}</div> : <Skeleton className="h-60" />;
   return (
     <div className="space-y-4">
-      <p className="text-sm muted">The industries you offer services in, as many as you need. Templates, clauses and rules can be made for each of them and for each service.</p>
-      <div className="grid gap-4 lg:grid-cols-2">{areas.map((a, i) => <AreaCard key={a.key} a={a} edit={edit} up={(x) => up(i, x)} copy={() => add(`${a.name} (copy)`, a.services)} fresh={(n) => fresh(n, a.services.map((s) => s.key), `${a.key}.`)} />)}</div>
-      {edit && <div className="card flex flex-wrap items-end gap-3 p-4"><Field label="New industry" className="min-w-56 flex-1"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field><Button variant="soft" icon={<Plus className="size-4" />} disabled={name.trim().length < 2} onClick={() => { add(name.trim()); setName(""); }}>Add industry</Button><Button icon={<Save className="size-4" />} disabled={!list} loading={busy === "a"} onClick={() => act("a", async () => { await put("/terms/settings", { areas }); await mutate(); setList(null); }, "Industries and services saved")}>Save</Button>{list && <Button variant="ghost" onClick={() => setList(null)}>Cancel</Button>}</div>}
+      <p className="text-sm muted"><span>The industries and services your organisation can use in bids. Templates, clauses and rules can be made for each of them.</span> <Link href="/app/master-data?view=services" className="font-semibold text-(--accent)">Change them in Master Data</Link></p>
+      <div className="grid gap-4 lg:grid-cols-2">{meta.areas.map((a) => (
+        <section key={a.key} className="card min-w-0 space-y-3 p-4"><h3 className="flex items-center gap-2 font-semibold"><Building2 className="size-5 shrink-0 text-(--accent)" /><span className="min-w-0 break-words">{a.name}</span></h3>
+          {a.services.length ? <div className="flex flex-wrap gap-1.5">{a.services.map((x) => <Badge key={x.key}>{x.name}</Badge>)}</div> : <p className="text-sm muted">No services yet. Terms for the industry apply to all its work.</p>}</section>))}</div>
     </div>
-  );
-}
-function AreaCard({ a, edit, up, copy, fresh }: { a: TermsArea; edit: boolean; up: (x: Partial<TermsArea>) => void; copy: () => void; fresh: (n: string) => string }) {
-  const [n, setN] = useState(""); const off = a.active === false; const add = () => { if (n.trim().length < 2) return; up({ services: [...a.services, { key: fresh(n.trim()), name: n.trim(), active: true }] }); setN(""); };
-  return (
-    <section className="card min-w-0 space-y-3 p-4">
-      <div className="flex items-center gap-2"><Building2 className="size-5 shrink-0 text-(--accent)" /><Input aria-label="Name of the industry" className="min-w-0 flex-1 font-semibold" disabled={!edit} value={a.name} onChange={(e) => up({ name: e.target.value })} />{off && <Badge>Archived</Badge>}{edit && <><Button size="sm" variant="ghost" aria-label="Duplicate industry" title="Duplicate" icon={<Copy className="size-4" />} onClick={copy} /><Button size="sm" variant="ghost" aria-label={off ? "Restore industry" : "Archive industry"} title={off ? "Restore" : "Archive"} icon={off ? <Undo2 className="size-4" /> : <Archive className="size-4" />} onClick={() => up({ active: off })} /></>}</div>
-      {!off && <><ul className="space-y-2">{a.services.map((s, i) => <li key={s.key} className="flex items-center gap-2"><Layers className="size-4 shrink-0 muted" /><Input aria-label="Name of the service" className="min-w-0 flex-1 py-1.5!" disabled={!edit || s.active === false} value={s.name} onChange={(e) => up({ services: a.services.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />{s.active === false && <Badge>Archived</Badge>}{edit && <Button size="sm" variant="ghost" aria-label={s.active === false ? "Restore service" : "Archive service"} icon={s.active === false ? <Undo2 className="size-4" /> : <Archive className="size-4" />} onClick={() => up({ services: a.services.map((x, j) => (j === i ? { ...x, active: s.active === false } : x)) })} />}</li>)}{!a.services.length && <li className="text-sm muted">No services yet. Terms for the industry apply to all its work.</li>}</ul>
-        {edit && <div className="flex gap-2"><Input aria-label="New service" className="min-w-0 flex-1" placeholder="New service" value={n} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /><Button variant="soft" icon={<Plus className="size-4" />} disabled={n.trim().length < 2} onClick={add}>Add</Button></div>}</>}
-    </section>
   );
 }
 
@@ -115,7 +102,7 @@ export function SettingsTab() {
 function SettingsForm({ meta, reload }: { meta: Meta; reload: () => Promise<unknown> }) {
   const [s, setS] = useState<TermsSettings>(meta.settings); const [dirty, setDirty] = useState(false); const { act, busy } = useAct(); const [see, setSee] = useState<number | null>(null); const edit = meta.canConfigure;
   const set = (p: Partial<TermsSettings>) => { setS({ ...s, ...p }); setDirty(true); }; const pdf = (p: Partial<TermsSettings["pdf"]>) => set({ pdf: { ...s.pdf, ...p } }); const flip = (l: string[], k: string) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]);
-  const save = () => act("s", async () => { const { areas: _areas, ...rest } = s; await put("/terms/settings", rest); setDirty(false); await reload(); }, "Settings saved");
+  const save = () => act("s", async () => { await put("/terms/settings", s); setDirty(false); await reload(); }, "Settings saved");
   const color = (k: "from" | "to" | "accent", l: string) => <Field label={l} hint="Empty uses the colour of the design"><div className="flex items-center gap-2"><input type="color" aria-label={l} disabled={!edit} className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border bg-transparent p-1" value={s.pdf[k] ?? "#4f46e5"} onChange={(e) => pdf({ [k]: e.target.value })} /><Input aria-label={l} disabled={!edit} value={s.pdf[k] ?? ""} placeholder="#4F46E5" onChange={(e) => pdf({ [k]: e.target.value || null })} /></div></Field>;
   return (
     <fieldset disabled={!edit} className="space-y-5 pb-20">

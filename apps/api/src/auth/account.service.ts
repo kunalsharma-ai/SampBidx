@@ -270,7 +270,10 @@ export class AccountService {
 
   async legal() {
     const s = ((await this.prisma.systemState.findUnique({ where: { id: 1 } }))?.settings ?? {}) as { termsText?: string; privacyText?: string };
-    return { terms: s.termsText?.trim() || null, privacy: s.privacyText?.trim() || null };
+    // Without a text of its own the form shows the page of the public website, so there is only ever one version.
+    const pages = await this.prisma.siteEntry.findMany({ where: { kind: "PAGE", status: "PUBLISHED", slug: { in: ["terms", "privacy-policy"] } }, select: { slug: true, live: true } });
+    const page = (slug: string) => String((pages.find((p) => p.slug === slug)?.live as { body?: string } | undefined)?.body ?? "").replace(/^#+ /gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*{1,2}([^*\n]+)\*{1,2}/g, "$1").trim() || null;
+    return { terms: s.termsText?.trim() || page("terms"), privacy: s.privacyText?.trim() || page("privacy-policy") };
   }
 
   async startSignup(body: { level: SignupLevel; invitationCode?: string; values: Record<string, string | boolean>; password: string; confirmPassword: string }, ip?: string) {

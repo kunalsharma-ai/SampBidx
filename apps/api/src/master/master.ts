@@ -1,13 +1,14 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, SECOND_EDITION, THIRD_EDITION, masterKey, masterList, masterLooseKey, masterProblem, masterTidy, sortMaster, type ControlState, type ControlViewer } from "@sampbidx/core";
+import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, SECOND_EDITION, SECTORS, THIRD_EDITION, masterKey, masterList, masterLooseKey, masterProblem, masterTidy, sortMaster, type ControlState, type ControlViewer } from "@sampbidx/core";
 import { Prisma, type MasterItem } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { CatalogService } from "../common/catalog.service";
+import { closedMethods } from "../catalogue/rules";
 import { parse, z } from "../common/zod";
 import { countPlaces, ensurePlaces, placeId, plainText, searchPlaces, type PlaceData, type PlaceList } from "./places";
 
@@ -62,7 +63,11 @@ async function addPredefined(prisma: PrismaService, tenantId: string) {
       const own = [...await tx.company.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } }), ...await tx.bid.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } })];
       for (const key of SECOND_EDITION) await insert(tx, tenantId, key, [...own.map((x) => ({ value: masterTidy(key, x.currency), origin: "MOVED" })).filter((x) => !masterProblem(key, x.value) && !masterList(key)?.defaults.includes(x.value)), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
     }
-    if (from < 3) for (const key of THIRD_EDITION) await insert(tx, tenantId, key, startOf(key));
+    if (from < 3) {
+      for (const key of THIRD_EDITION) await insert(tx, tenantId, key, startOf(key));
+      const have = new Set((await tx.masterItem.findMany({ where: { tenantId, list: "industries" }, select: { value: true } })).map((x) => masterLooseKey(x.value)));
+      await insert(tx, tenantId, "industries", SECTORS.filter((v) => !have.has(masterLooseKey(v)) && (from >= 1 || !predefined().some((p) => p.list === "industries" && p.loose === masterLooseKey(v)))).map((value) => ({ value, origin: "PREDEFINED" })));
+    }
     if (from >= 1) { await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } }); return; }
     const used = await tx.company.findMany({ where: { tenantId, OR: [{ paymentTerms: { not: null } }, { clientCategory: { not: null } }] }, select: { paymentTerms: true, clientCategory: true } });
     const moved: Record<string, (string | null)[]> = { paymentTerms: used.map((c) => c.paymentTerms), businessCategories: used.map((c) => c.clientCategory) };
@@ -130,6 +135,7 @@ export class MasterService {
     const s = await this.state(u, list); if (s !== "on") throw new ForbiddenException(s === "off" ? "This list is switched off by the platform" : "This list is looked after by the platform. You can choose from it, not change it.");
   }
   private async mayUse(u: AuthUser, list: string, valueKey: string) {
+    if (list === "methodologies" && (await closedMethods(this.prisma, u.tenantId as string))(valueKey)) throw new ForbiddenException("The platform took this entry off the list");
     if (this.catalog.controls.state(`item:${list}:${valueKey}`, await this.viewer(u.tenantId as string, u))?.state === "off") throw new ForbiddenException("The platform took this entry off the list");
   }
 
@@ -138,7 +144,9 @@ export class MasterService {
   /** Entries of the lists, without those the Console Admin closed. With `u` also without those closed for the person. */
   async rows(tenantId: string, where: Prisma.MasterItemWhereInput = {}, u?: AuthUser) {
     await ensureMaster(this.prisma, tenantId);
-    const rows = await this.prisma.masterItem.findMany({ where: { tenantId, ...where }, orderBy: { value: "asc" } }); const c = this.catalog.controls;
+    const [all, closed] = await Promise.all([this.prisma.masterItem.findMany({ where: { tenantId, ...where }, orderBy: { value: "asc" } }), closedMethods(this.prisma, tenantId)]); const c = this.catalog.controls;
+    // A methodology goes away together with the services of the catalogue that stand for it.
+    const rows = all.filter((r) => r.list !== "methodologies" || !closed(r.value));
     if (![...c.index.keys()].some((k) => k.startsWith("item:") || k.startsWith("list:"))) return rows;
     const v = await this.viewer(tenantId, u); return rows.filter((r) => c.state(`list:${r.list}`, v)?.state !== "off" && c.state(`item:${r.list}:${r.valueKey}`, v)?.state !== "off");
   }

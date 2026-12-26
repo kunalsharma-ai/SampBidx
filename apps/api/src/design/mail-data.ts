@@ -28,10 +28,10 @@ export class MailDataService {
   }
   async client(tenantId: string, clientId: string): Promise<Vars> {
     const c = await this.prisma.company.findFirst({ where: { id: clientId, tenantId }, include: { contacts: { where: { status: "ACTIVE" } } } }); if (!c) return {}; const p = c.contacts.find((x) => x.defaultTo) ?? c.contacts.find((x) => x.isPrimary) ?? c.contacts[0]; const vendor = c.type === "VENDOR";
-    return { [vendor ? "vendor_name" : "client_name"]: c.name, recipient_name: p?.name, recipient_email: p?.email, recipient_type: vendor ? "vendor" : "client", payment_terms: c.paymentTerms };
+    return { [vendor ? "vendor_name" : "client_name"]: c.name, recipient_company: c.name, recipient_name: p?.name, recipient_email: p?.email, recipient_type: vendor ? "vendor" : "client", payment_terms: c.paymentTerms };
   }
   async bid(tenantId: string, bidId: string): Promise<{ vars: Vars; countries: string[][] }> {
-    const b = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, include: { client: { include: { contacts: { where: { status: "ACTIVE" } } } }, countries: { orderBy: { country: "asc" } } } }); if (!b) return { vars: {}, countries: [] };
+    const b = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, include: { client: { include: { contacts: { where: { status: "ACTIVE" } } } }, countries: { orderBy: { country: "asc" } }, rfq: { select: { ref: true } } } }); if (!b) return { vars: {}, countries: [] };
     const spec = (b.masterSpec ?? {}) as Record<string, unknown>, q = (b.quoteDetails ?? {}) as Record<string, unknown>; const at = (v: unknown, k: string) => (v as Record<string, unknown> | null)?.[k];
     const owner = await this.prisma.user.findUnique({ where: { id: b.ownerId }, select: { name: true, workspace: { select: { name: true } } } });
     const manager = b.workspaceId ? await this.prisma.user.findFirst({ where: { tenantId, role: "ADMIN", status: "ACTIVE", OR: [{ workspaceId: b.workspaceId }, { managedTeamIds: { has: b.workspaceId } }] }, select: { name: true } }) : null;
@@ -47,7 +47,7 @@ export class MailDataService {
     return {
       vars: {
         original_bid_date: day(firstBid), previous_email_date: day(mails[mails.length - 1]?.sentAt ?? firstBid), follow_up_number: String(task?.number ?? sentFollowUps + 1), next_follow_up_date: day(task?.dueAt),
-        bid_id: b.ref, bid_title: b.title, bid_status: BID_STATUS_LABELS[b.status as BidStatus] ?? b.status, client_name: b.client.name, recipient_name: contact?.name, recipient_email: contact?.email, recipient_type: "client", study_type: uniq([one("methodology") || study]), country: names.join(", "),
+        bid_id: b.ref, bid_title: b.title, bid_status: BID_STATUS_LABELS[b.status as BidStatus] ?? b.status, client_name: b.client.name, recipient_company: b.client.name, rfq_id: b.rfq?.ref ?? null, recipient_name: contact?.name, recipient_email: contact?.email, recipient_type: "client", study_type: uniq([one("methodology") || study]), country: names.join(", "),
         sample_size: sample ? sample.toLocaleString("en-US") : null, target_audience: one("audience") || null, interview_length: uniq([...b.countries.map((c) => minutes(at(c.values, "loi"))), minutes(spec.loi)]) || null, submission_date: day(b.dueAt), deadline: time(b.dueAt, await this.format(tenantId)), assigned_executive: owner?.name, assigned_manager: manager?.name,
         workspace_name: owner?.workspace?.name, quotation_amount: money(b.currency, b.quotedValue), previous_amount: last ? money(b.currency, last.grandTotal) : null, currency: b.currency, valid_until: day(b.validUntil), payment_terms: (typeof q.paymentTerms === "string" && q.paymentTerms) || b.client.paymentTerms, link: `${web()}/bids/${b.id}`,
       },
@@ -59,7 +59,7 @@ export class MailDataService {
     const i = await this.prisma.vendorInvite.findFirst({ where: { id: inviteId, tenantId }, include: { vendorRfq: true } }); if (!i) return {}; const v = await this.prisma.company.findUnique({ where: { id: i.vendorId }, select: { name: true } });
     const req = (i.vendorRfq.requirements as { country: string; sampleSize?: number; loi?: number | null; audience?: string }[]).filter((r) => !i.countries.length || i.countries.includes(r.country)); const n = req.reduce((s, r) => s + (Number(r.sampleSize) || 0), 0); const due = time(i.dueAt ?? i.vendorRfq.deadline, await this.format(tenantId));
     return {
-      vendor_name: v?.name, vendor_reference: i.vendorRfq.ref, reference: i.vendorRfq.ref, vendor_deadline: due, deadline: due, bid_title: i.vendorRfq.title, bid_id: i.vendorRfq.ref, recipient_name: i.contactName ?? v?.name, recipient_email: i.email, recipient_type: "vendor", study_type: i.vendorRfq.methodology,
+      vendor_name: v?.name, recipient_company: v?.name, vendor_reference: i.vendorRfq.ref, reference: i.vendorRfq.ref, vendor_deadline: due, deadline: due, bid_title: i.vendorRfq.title, bid_id: i.vendorRfq.ref, recipient_name: i.contactName ?? v?.name, recipient_email: i.email, recipient_type: "vendor", study_type: i.vendorRfq.methodology,
       country: uniq(req.map((r) => countryByCode(r.country)?.name ?? r.country)) || null, sample_size: n ? n.toLocaleString("en-US") : null, target_audience: uniq(req.map((r) => r.audience ?? "")) || null, interview_length: uniq(req.map((r) => (r.loi ? `${r.loi} minutes` : ""))) || null, portal_link: portalLink, link: portalLink,
     };
   }
