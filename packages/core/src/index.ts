@@ -26,6 +26,8 @@ export * from "./rateCards";
 export * from "./rateSegments";
 export * from "./masterData";
 export * from "./documents";
+export * from "./terms";
+export * from "./termsSeeds";
 export * from "./amountWords";
 export * from "./catalogue";
 export * from "./bidFormats";

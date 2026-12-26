@@ -83,11 +83,11 @@ export async function approvalEvent(tx: Tx, e: { tenantId: string; rfqId?: strin
 }
 
 /** Keeps the quotation as it stands now: prices, details and hash. */
-export async function saveQuoteVersion(tx: Tx, bidId: string, event: string, byId: string | null, hash: string) {
+export async function saveQuoteVersion(tx: Tx, bidId: string, event: string, byId: string | null, hash: string, terms?: object | null) {
   const b = await tx.bid.findUniqueOrThrow({ where: { id: bidId } });
   if (!b.pricingResult) return;
   const last = await tx.quoteVersion.findFirst({ where: { bidId }, orderBy: { number: "desc" }, select: { number: true } });
-  await tx.quoteVersion.create({ data: { tenantId: b.tenantId, bidId, number: (last?.number ?? 0) + 1, revision: b.revision, event, currency: b.currency, grandTotal: b.quotedValue, details: b.quoteDetails as object, result: b.pricingResult as object, hash, createdById: byId } });
+  await tx.quoteVersion.create({ data: { tenantId: b.tenantId, bidId, number: (last?.number ?? 0) + 1, revision: b.revision, event, currency: b.currency, grandTotal: b.quotedValue, details: b.quoteDetails as object, result: b.pricingResult as object, terms: terms ?? undefined, hash, createdById: byId } });
 }
 
 export const textHash = (t: string | null | undefined) => (t && normText(t).length > 20 ? createHash("sha256").update(normText(t)).digest("hex") : null);

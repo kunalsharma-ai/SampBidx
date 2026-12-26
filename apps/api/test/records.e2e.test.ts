@@ -27,7 +27,7 @@ const file = (scope: string) => prisma.attachment.create({ data: { tenantId, own
 
 /** Every place in the database that still names one of these ids. History that must survive is left out. */
 async function leftovers(ids: string[]) {
-  const cols = await prisma.$queryRaw<{ t: string; c: string }[]>`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND data_type IN ('text', 'ARRAY', 'jsonb', 'json') AND table_name NOT IN ('AuditLog', 'DeletedRecord', '_prisma_migrations')`;
+  const cols = await prisma.$queryRaw<{ t: string; c: string }[]>`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND data_type IN ('text', 'ARRAY', 'jsonb', 'json') AND table_name NOT IN ('AuditLog', 'DeletedRecord', 'TermsChange', '_prisma_migrations')`;
   const hits: string[] = [];
   const byTable = new Map<string, string[]>(); for (const x of cols) byTable.set(x.t, [...(byTable.get(x.t) ?? []), x.c]);
   for (const [t, cs] of byTable) for (const id of ids) {

@@ -72,7 +72,10 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /imports/kinds": "own", "GET /imports": "own", "GET /imports/runs/:id": "own", "GET /imports/runs/:id/report": "own", "GET /imports/:kind/template": "own", "POST /imports/:kind/check": "own", "POST /imports/:kind/report": "own", "POST /imports/:kind/run": "own",
   // ---------------------------------------------------------------- rate cards, terms, contracts, portal
   "GET /rate-cards/template.xlsx": "rate_cards.view", "POST /rate-cards/service/read": "rate_cards.view", "POST /rate-cards": "rate_cards.create", "POST /rate-cards/:id/duplicate": "rate_cards.create", "POST /rate-cards/:id/rollback": "rate_cards.approve", "POST /rate-cards/:id/override": "rate_cards.edit", "POST /rate-cards/:id/assign": "rate_cards.edit", "POST /rate-cards/import-segments": "rate_cards.import", "GET /rate-cards/:id/segments.xlsx": "rate_cards.export", "GET /rate-cards/:id/export.xlsx": "rate_cards.export",
-  "POST /terms": "terms.create", "POST /terms/load-library": "terms.import", "PUT /terms/:id": "terms.edit",
+  "POST /terms": "terms.create", "POST /terms/load-library": "terms.import", "PUT /terms/:id": "terms.edit", "POST /terms/sort": "terms.edit", "PUT /terms/settings": "terms.configure", "POST /terms/try": "terms.view",
+  "POST /terms/templates": "terms.create", "PUT /terms/templates/:id": "terms.edit", "POST /terms/rules": "terms.create", "PUT /terms/rules/:id": "terms.edit",
+  "POST /terms/items/:kind/:id/ask": "terms.edit", "POST /terms/items/:kind/:id/approve": "terms.approve", "POST /terms/items/:kind/:id/reject": "terms.approve", "POST /terms/items/:kind/:id/active": "terms.approve", "POST /terms/items/:kind/:id/duplicate": "terms.create", "POST /terms/items/:kind/:id/archive": "terms.delete",
+  "POST /terms/bids/:id/exceptions": "bids.edit", "POST /terms/exceptions/:id/decide": "terms.approve", "POST /terms/exceptions/:id/withdraw": "bids.edit",
   "POST /contracts": "contracts.create", "POST /contracts/:id/:step": "contracts.approve",
   "POST /portal/links": "client_portal.create", "POST /portal/links/:id/revoke": "client_portal.delete",
   // ---------------------------------------------------------------- reports, mail, templates
@@ -158,7 +161,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
 export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export", "client_terms.edit", "vendor_terms.edit", ...["client_documents", "vendor_documents"].flatMap((f) => ["create", "edit", "delete"].map((x) => `${f}.${x}`)),
   // Follow-Up Center: which right a change needs depends on what is changed
-  "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure"])];
+  "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure",
+  // Taking the terms off a mail and allowing terms other than the rules: decided where a mail is sent
+  "terms.manage"])];
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

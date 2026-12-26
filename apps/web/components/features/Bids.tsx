@@ -2,6 +2,7 @@
 import { ScopeCard } from "./catalogue/ScopeCard";
 import { ServiceLines, isServiceBid } from "./catalogue/ServiceLines";
 import { useCatalogue } from "./catalogue/look";
+import { BidTerms } from "./terms/BidTerms";
 import { Communication } from "./mail/Chain";
 import { AppMark } from "@/components/brand/AppBrand";
 import { Who } from "@/components/ui/Avatar";
@@ -89,7 +90,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
   );
 }
 
-type BidTab = "overview" | "details" | "review" | "discussion" | "reviews" | "team" | "countries" | "feasibility" | "pricing" | "quotation" | "costing" | "submission" | "followups" | "emails" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights";
+type BidTab = "overview" | "details" | "review" | "discussion" | "reviews" | "team" | "countries" | "feasibility" | "pricing" | "quotation" | "terms" | "costing" | "submission" | "followups" | "emails" | "portal" | "changes" | "vendors" | "negotiation" | "remarks" | "history" | "insights";
 export function BidView({ base, id }: { base: string; id: string }) {
   const { data: me } = useMe();
   const { data: bid, mutate: again } = useApi<Bid>(`/bids/${id}`);
@@ -122,7 +123,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const reload = async () => { await Promise.all([mutate(), againR(), againW()]); };
   const running = !bid.archivedAt && !["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status);
   const questions = w?.notes.filter((n) => n.kind === "CLARIFICATION" && !n.resolvedAt).length ?? 0;
-  const main: { key: BidTab; label: React.ReactNode }[] = [...(dash ? [{ key: "overview" as const, label: "Dashboard" }] : []), ...(rfq ? [{ key: "details" as const, label: "Details" }] : []), { key: "countries", label: isServiceBid(bid) ? "Services and quantities" : "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Quotation" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(rfq ? [{ key: "discussion" as const, label: <>Discussion{questions > 0 && <Badge tone="warn" className="ms-1.5">{questions}</Badge>}</> }] : [])];
+  const main: { key: BidTab; label: React.ReactNode }[] = [...(dash ? [{ key: "overview" as const, label: "Dashboard" }] : []), ...(rfq ? [{ key: "details" as const, label: "Details" }] : []), { key: "countries", label: isServiceBid(bid) ? "Services and quantities" : "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Quotation" }] : []), ...(canUse(me, "terms") ? [{ key: "terms" as const, label: "Terms" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(rfq ? [{ key: "discussion" as const, label: <>Discussion{questions > 0 && <Badge tone="warn" className="ms-1.5">{questions}</Badge>}</> }] : [])];
   const more: { key: BidTab; label: string }[] = [
     ...(rfq ? [{ key: "review" as const, label: "Requirement review" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(canUse(me, "costing") ? [{ key: "costing" as const, label: "Costing" }] : []),
     ...(w?.rights.vendors || canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendors" }] : []), ...(canUse(me, "follow_up_tasks") ? [{ key: "followups" as const, label: "Follow-ups" }] : []), ...(rfq ? [{ key: "reviews" as const, label: "Internal reviews" }, { key: "team" as const, label: "Team" }] : []),
@@ -197,6 +198,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {tab === "followups" && <FollowUpTasks base={base} bidId={id} rfqId={bid.rfqId ?? undefined} embedded />}
       {tab === "emails" && <Communication bidId={id} />}
       {tab === "quotation" && <><QuotationPanel id={id} /><div className="mt-5"><QuoteDetailsPanel bidId={id} blocked={blocked} onSaved={() => void mutate()} /></div>{canUse(me, "pdf_documents") && <DocumentsPanel bidId={id} client={bid.client} approved={!!bid.approvedSnapshot} canEdit={canUse(me, "pdf_documents", "edit")} />}</>}
+      {tab === "terms" && <BidTerms bidId={id} blocked={blocked} onSaved={() => mutate()} />}
       {tab === "vendors" && w?.rights.vendors && rfq && <div className="mb-5"><VendorPanel rfqId={rfq} canEdit={w.rights.editVendors && !blocked} onChange={() => void reload()} /></div>}
       {tab === "vendors" && canUse(me, "procurement") && <BidVendorRequests base={base} bidId={id} canCreate={canDo(me, "procurement", "edit")} />}
       {tab === "negotiation" && <ClientNegotiation bidId={id} editable={canEdit} />}

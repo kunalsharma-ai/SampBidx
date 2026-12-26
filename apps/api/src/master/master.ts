@@ -50,6 +50,8 @@ export async function ensureMaster(prisma: PrismaService, tenantId: string) {
   if (!t.masterSeededAt) await firstFill(prisma, tenantId);
   if (t.masterListsVersion < EDITION) await addPredefined(prisma, tenantId);
 }
+/** The built-in entries of a list. */
+const startOf = (key: string, values = masterList(key)?.defaults ?? []): Row[] => values.map((value) => ({ value, origin: "DEFAULT" }));
 /** Adds the predefined entries that are not there yet. Existing entries, also renamed and removed ones, stay as they are. */
 async function addPredefined(prisma: PrismaService, tenantId: string) {
   await prisma.$transaction(async (tx) => {
@@ -61,7 +63,7 @@ async function addPredefined(prisma: PrismaService, tenantId: string) {
       for (const key of SECOND_EDITION) await insert(tx, tenantId, key, [...own.map((x) => ({ value: masterTidy(key, x.currency), origin: "MOVED" })).filter((x) => !masterProblem(key, x.value) && !masterList(key)?.defaults.includes(x.value)), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
     }
     if (from < 3) {
-      for (const key of THIRD_EDITION) await insert(tx, tenantId, key, (masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" })));
+      for (const key of THIRD_EDITION) await insert(tx, tenantId, key, startOf(key));
       const have = new Set((await tx.masterItem.findMany({ where: { tenantId, list: "industries" }, select: { value: true } })).map((x) => masterLooseKey(x.value)));
       await insert(tx, tenantId, "industries", SECTORS.filter((v) => !have.has(masterLooseKey(v)) && (from >= 1 || !predefined().some((p) => p.list === "industries" && p.loose === masterLooseKey(v)))).map((value) => ({ value, origin: "PREDEFINED" })));
       // What the Console added to the common lists before this organisation existed.
@@ -99,7 +101,7 @@ async function firstFill(prisma: PrismaService, tenantId: string) {
     };
     for (const l of MASTER_LISTS) {
       // A set of categories the organisation chose itself replaces the built-in one.
-      const start: Row[] = (l.key === "projectCategories" && cats?.length ? cats : l.defaults).map((value) => ({ value, origin: "DEFAULT" }));
+      const start = startOf(l.key, l.key === "projectCategories" && cats?.length ? cats : l.defaults);
       await insert(tx, tenantId, l.key, [...(moved[l.key] ?? []), ...start]);
     }
     await tx.tenant.update({ where: { id: tenantId }, data: { masterSeededAt: new Date() } });
