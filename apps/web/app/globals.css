@@ -191,3 +191,8 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* Animated colour band along the top of the side menu */
 @keyframes sbx-flow { from { background-position: 0% 0; } to { background-position: 200% 0; } }
 @media (prefers-reduced-motion: reduce) { [style*="sbx-flow"] { animation: none !important; } }
+
+/* The action at the foot of a client source tile */
+.way-go { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 700; color: color-mix(in oklab, var(--pick) 72%, var(--text)); }
+.way-go:hover { text-decoration: underline; }
+.way-go:disabled { opacity: 0.6; }

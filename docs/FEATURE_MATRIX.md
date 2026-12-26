@@ -35,6 +35,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | Lifecycle: 19 stages with enforced transitions, reasons for lost, no-bid and cancelled, awarded value for won | Built | |
 | Client-facing quotation view (no costs or margins) with approval fingerprint | Built | Quotation PDF built in round 3, with a public verification page by reference |
 | Clients and vendors directory with contacts and duplicate checks | Built | |
+| One client list fed by SampForce, Excel or CSV import and the client form, with source labels and duplicate prevention | Built; SampForce awaits a key to test against | See docs/CLIENTS.md |
 | Dashboards for Super, Manager and Executive levels | Built | Every figure is calculated from records in the person's scope |
 | Reports and exports | Built | See round 3 |
 | Rate card intelligence | Built | See round 3 |

@@ -274,11 +274,11 @@ function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunF
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><ArrowDownToLine className="size-4" />Pull from SAMPFORCE</h3>
-        <p className="text-sm text-[var(--muted)]">Fetches records changed since the last sync. Matching records are updated, same-name records are flagged as duplicates, and records edited in both places are logged as conflicts.</p>
+        <p className="text-sm text-[var(--muted)]">Fetches records changed since the last sync. A client you have already is linked and completed instead of copied. A value your team wrote stays, and the other value from SAMPFORCE is shown on the client.</p>
         <div className="flex flex-wrap gap-4">{(["clients", "profiles", "rfqs"] as const).map((k) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={what[k]} onChange={(e) => setWhat({ ...what, [k]: e.target.checked })} />{k === "rfqs" ? "Requests" : k === "profiles" ? "Company profiles" : "Clients"}</label>)}</div>
         <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={busy === "sync"} disabled={!Object.values(what).some(Boolean)} onClick={() => run("sync", async () => {
           const r = await post<{ created: number; updated: number; duplicates: number; conflicts: number; failed: number }>("/integrations/sampforce/sync", { what: Object.entries(what).filter(([, v]) => v).map(([k]) => k) });
-          toast({ tone: r.failed ? "bad" : "ok", text: `Created ${r.created}, updated ${r.updated}, duplicates ${r.duplicates}, conflicts ${r.conflicts}, failed ${r.failed}` });
+          toast({ tone: r.failed ? "bad" : "ok", text: `Created ${r.created}, updated ${r.updated}, linked to clients you had ${r.duplicates}, other values kept ${r.conflicts}, failed ${r.failed}` });
         })}>Sync now</Button>
       </div>
       <div className="card space-y-4 p-5">

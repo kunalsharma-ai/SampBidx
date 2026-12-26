@@ -108,6 +108,7 @@ model Tenant {
   rfqs       Rfq[]
   bids       Bid[]
   bidDrafts  BidDraft[]
+  clientImports ClientImport[]
   /// When the Master Data lists were first filled
   masterSeededAt DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
@@ -371,6 +372,10 @@ model Company {
   sensitiveEnc      String?
   externalSource    String?
   externalId        String?
+  /// Where this client was seen: SAMPFORCE, IMPORT, FORM, MANUAL, BID. The first one is where it came from.
+  sources           String[]    @default([])
+  /// What another application last sent: { sampforce: { values, archived, at } }. Tells its changes from those made here.
+  sourceData        Json        @default("{}")
   archivedAt        DateTime?
   createdById       String?
   createdAt         DateTime    @default(now())
@@ -384,6 +389,25 @@ model Company {
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, name])
+}
+
+/// One file with clients that was read in. `report` lists the rows that were not simply added.
+model ClientImport {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fileName    String
+  rows        Int
+  added       Int
+  filled      Int
+  contacts    Int
+  skipped     Int
+  problems    Int
+  report      Json     @default("{}")
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
 }
 
 model Contact {
