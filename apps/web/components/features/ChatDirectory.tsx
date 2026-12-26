@@ -25,7 +25,7 @@ const GROUP: Record<Group["kind"], { icon: ReactNode; text: string }> = {
 };
 const PATH = "/integrations/sampconnect/directory";
 
-/** Communication > Chat directory: everyone this person may message in SAMPCONNECT, by role, and their group chats. */
+/** Overview > Messages > Chat directory: everyone this person may message in SAMPCONNECT, by role, and their group chats. */
 export function ChatDirectory() {
   const t = useT();
   const { data: me } = useMe();

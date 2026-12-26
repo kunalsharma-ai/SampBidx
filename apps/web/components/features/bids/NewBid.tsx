@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { TatChoice } from "../desk/TatPanel";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload } from "lucide-react";
 import { BID_CATEGORIES, countryByCode, formatPeople, formatQuantity, isPassed, knownFormat, qualitativeInText, specParts } from "@sampbidx/core";
@@ -22,7 +23,7 @@ type Read = {
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
   category: string | null; industry: string | null; languages: string[]; methodology: string | null; gender: string | null; segment: string | null; countrySamples: Record<string, number>; dueDate: string | null; budget: string | null; currency: string | null; duration: string | null; conflicts: string[]; missing: string[];
 };
-const EMPTY = { title: "", category: "quantitative", projectCategory: "", industry: "", currency: "USD", dueAt: "", priority: "NORMAL", receivedAt: "", timeline: "", budget: "", targetCompletes: "", description: "", notes: "" };
+const EMPTY = { title: "", category: "quantitative", projectCategory: "", industry: "", currency: "USD", dueAt: "", priority: "NORMAL", receivedAt: "", tat: "", timeline: "", budget: "", targetCompletes: "", description: "", notes: "" };
 type Form = typeof EMPTY;
 const FREE_MAIL = /^(gmail|outlook|hotmail|yahoo|icloud|live|proton|protonmail|aol|gmx|web|rediffmail)\./i;
 /** "dana@orbit-foods.com" suggests "Orbit Foods"; the person can change it before saving. */
@@ -47,7 +48,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   const { data: next } = useApi<{ ref: string }>(from ? null : "/bid-form/next", { refreshInterval: 60_000 });
   const { data: rq, error } = useApi<Record<string, unknown> & { id: string; ref: string; bids: { id: string; ref: string }[] }>(from ? `/rfqs/${from}` : null);
   const [f, setF] = useState<Form>(() => ({ ...EMPTY, receivedAt: nowLocal(), dueAt: dayEnd() })); const [client, setClient] = useState<ClientValue>({ clientId: "", ...fromContact() }); const [rows, setRows] = useState<Spec[]>([]); const [files, setFiles] = useState<FileMeta[]>([]);
-  const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [talks, setTalks] = useState<ReturnType<typeof qualitativeInText> | null>(null); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
+  const asked = useSearchParams().get("way") === "paste"; const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [talks, setTalks] = useState<ReturnType<typeof qualitativeInText> | null>(null); const [open, setOpen] = useState(asked); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
   const eml = useRef<HTMLInputElement>(null); const loaded = useRef(false);
   const [step, setStep] = useState(1); const go = (n: number) => { setStep(n); window.scrollTo({ top: 0 }); };
   const [own, setOwn] = useState<OwnPrices>({}); const { data: names } = useApi<{ id: string; name: string }[]>("/companies?kind=clients");
@@ -65,7 +66,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     if (!rq || loaded.current || opened) return; loaded.current = true;
     const sp = (rq.spec ?? {}) as Record<string, unknown>; const ex = (rq.extracted ?? {}) as { category?: { value: string } };
     /* eslint-disable react-hooks/set-state-in-effect */
-    setF({ title: s(rq.title), category: ex.category?.value ?? "quantitative", projectCategory: s(rq.projectCategory), industry: s(rq.industry), currency: s(rq.currency) || s((rq.client as { currency?: string } | null)?.currency) || "USD", dueAt: toLocal(rq.dueAt as string) || dayEnd(), priority: s(rq.priority) || "NORMAL", receivedAt: toLocal(rq.receivedAt as string), timeline: s(sp.timeline), budget: s(rq.budget), targetCompletes: s(sp.targetCompletes), description: s(rq.description), notes: s(sp.notes) });
+    setF({ title: s(rq.title), category: ex.category?.value ?? "quantitative", projectCategory: s(rq.projectCategory), industry: s(rq.industry), currency: s(rq.currency) || s((rq.client as { currency?: string } | null)?.currency) || "USD", dueAt: toLocal(rq.dueAt as string) || dayEnd(), priority: s(rq.priority) || "NORMAL", receivedAt: toLocal(rq.receivedAt as string), timeline: s(sp.timeline), budget: s(rq.budget), targetCompletes: s(sp.targetCompletes), description: s(rq.description), tat: "", notes: s(sp.notes) });
     setClient({ clientId: s(rq.clientId), contactId: "", contactName: s(rq.contactName), contactEmail: s(rq.contactEmail), contactPhone: s(rq.contactPhone) });
     const v = Object.fromEntries(["loi", "ir", "audience", "methodology", "languages"].filter((k) => s(sp[k]) !== "").map((k) => [k, sp[k]])); const codes = (rq.countries as string[]) ?? [];
     setRows(codes.map((c) => ({ country: c, values: { ...v, ...(codes.length === 1 && sp.sampleSize ? { sampleSize: sp.sampleSize } : {}) }, overridden: [], locked: false })));
@@ -102,7 +103,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     const typed = Object.entries(own).filter(([c, v]) => Number(v) > 0 && parts.some((p) => p.key === c));
     try {
       const b = await post<{ id: string; ref: string }>("/bids", { draftId: saver.id,
-        title: f.title, clientId: client.clientId, category: f.category, industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
+        title: f.title, clientId: client.clientId, category: f.category, ...(Number(f.tat) > 0 ? { tatMinutes: Number(f.tat) } : {}), industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
         specs: rows.map(({ country, values, overridden, locked }) => ({ country, overridden, locked, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "" && v !== null)) })),
         ...(typed.length ? { prices: Object.fromEntries(typed) } : {}),
         request: {
@@ -159,6 +160,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             <Field label="Currency"><One label="Currency" clearable={false} options={opts([...new Set([...CURRENCIES, f.currency])])} value={f.currency} onChange={put("currency")} /></Field>
             <Field label="Received"><Input type="datetime-local" disabled={!!from} min={dayStart()} value={f.receivedAt} onChange={set("receivedAt")} /></Field>
             <Field label="Submission deadline" error={isPastDay(f.dueAt) ? "Choose today or a later day" : undefined}><Input type="datetime-local" min={dayStart()} value={f.dueAt} onChange={set("dueAt")} /></Field>
+            {canUse(me, "tat", "edit") && !from && <TatChoice value={f.tat} onChange={put("tat")} />}
           </div>
           <details className="mt-4 rounded-xl border p-4"><summary className="cursor-pointer select-none text-sm font-semibold">More details for the PDF (optional)</summary><div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field label="Project category"><MasterOne list="projectCategories" label="Project category" value={f.projectCategory} onChange={put("projectCategory")} /></Field>

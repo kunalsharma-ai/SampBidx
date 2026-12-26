@@ -1,0 +1,81 @@
+# Navigation
+
+The application menu has exactly six sections. The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
+
+## Rules for new features
+
+1. A new feature becomes an entry of one of the six sections, or a page behind an existing entry. Never add a seventh section.
+2. Pages of one subject share one entry. They appear as a row of links above the page.
+3. Do not add entries per bid status, vendor category or report. Use filters inside the page.
+4. Give every page its feature key. The menu, the direct address and the API follow the same access; the API is what protects the data.
+5. An address that moves keeps working: leave a redirect behind.
+
+## The six sections
+
+| Section | Entry | Pages behind it |
+|---|---|---|
+| Overview | Main dashboard | `/app` |
+| | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
+| | Notifications | `/app/notifications` |
+| | Messages | Email, Inbox replies, Team chat, Chat directory, Help & support |
+| Dashboards | Bid Dashboard | `/app/dashboards/bids` |
+| | Vendor Dashboard | `/app/dashboards/vendors` |
+| | PM Dashboard | Project status `/app/dashboards/projects`, Won bids in SAMPTREK `/app/projects` |
+| Bidding Management | All bids | `/app/bids` |
+| | Add new bid | `/app/bids/new` |
+| | RFQ management | `/app/bids/requests` (requests without a quotation yet) |
+| | Bid assignment | Workload, Team |
+| | Costing & quotation | Approvals, Templates, Terms |
+| | Rate cards | `/app/rate-cards` |
+| | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
+| | Clients | Clients (with new client and import), Client sources, Client onboarding, Contracts |
+| Vendor Management | Vendor directory | `/app/vendors` |
+| | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
+| | Vendor RFQs | Requests `/app/vendors/requests`, Orders `/app/vendors/orders` |
+| | Costing & comparison | Compare `/app/vendors/compare`, Rate history `/app/vendors/rates` |
+| | Performance & history | Performance `/app/vendors/performance`, Ranking rules `/app/vendors/ranking` |
+| Analytics & Business Intelligence | 11 entries | `/app/analytics` and the pages below it |
+| Administration & Integrations | Users & members | People, Teams, Sign-up codes |
+| | Roles & permissions | `/app/access` |
+| | TAT configuration | `/app/dashboards/tat` |
+| | SAMPTREK & integrations | `/app/integrations` |
+| | Master Data | `/app/master-data` |
+| | System configuration | Bidding rules, Currency, Branding, Escalations, Workflows, Storage |
+| | Audit logs | Activity log, Log archive |
+
+## Before and after
+
+| Old entry | Address | New place |
+|---|---|---|
+| Bid Dashboard | `/app/dashboards/bids` | Dashboards |
+| PM Dashboard | `/app/dashboards/projects` | Dashboards |
+| Vendor Dashboard | `/app/dashboards/vendors` | Dashboards (overview); its tabs are pages of Vendor Management |
+| TAT management | `/app/dashboards/tat` | Administration > TAT configuration |
+| Overview / Today | `/app` | Overview > Main dashboard |
+| My tasks | `/app/tasks` | Overview > Activities |
+| Reports | `/app/reports` | Analytics > Reports |
+| Bidding analytics | `/app/analytics` | Analytics > Executive overview |
+| Bids | `/app/bids` | Bidding Management > All bids |
+| Approvals | `/app/approvals` | Bidding Management > Costing & quotation |
+| Submissions | `/app/submissions` | Bidding Management > Submission & tracking |
+| Follow-up tasks | `/app/follow-up-tasks` | Bidding Management > Submission & tracking |
+| Lost bids | `/app/lost-bids` | Analytics > Won & lost |
+| Rate cards | `/app/rate-cards` | Bidding Management > Rate cards |
+| Master Data | `/app/master-data` | Administration > Master Data |
+| Contracts | `/app/contracts` | Bidding Management > Clients |
+| Clients | `/app/clients` | Bidding Management > Clients |
+| Won bids in SAMPTREK | `/app/projects` | Dashboards > PM Dashboard |
+| Onboarding Hub | `/app/onboarding` | Clients > Client onboarding, and Add or import vendors > Vendor onboarding |
+| People, Teams, Sign-up codes | `/app/people`, `/app/teams`, `/app/invitations` | Administration > Users & members |
+| Access | `/app/access` | Administration > Roles & permissions |
+| Team, Workload | `/app/team`, `/app/workload` | Bidding Management > Bid assignment |
+| Chat, Chat directory, Support | `/app/chat`, `/app/chat-directory`, `/app/support` | Overview > Messages |
+| Email, Inbox | `/app/email`, `/app/settings/inbox` | Overview > Messages |
+| Templates, Terms | `/app/templates`, `/app/terms` | Bidding Management > Costing & quotation |
+| Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
+| Escalations, Workflows | `/app/settings/escalations`, `/app/workflows` | Administration > System configuration |
+| Integrations | `/app/integrations` | Administration > SAMPTREK & integrations |
+| Currency, Bidding rules, Branding, Storage | `/app/settings/currency`, `/app/settings/bidding`, `/app/branding`, `/app/system/storage` | Administration > System configuration |
+| Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
+
+Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.

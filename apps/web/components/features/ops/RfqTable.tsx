@@ -18,8 +18,11 @@ const COLS: { key: string; label: string; sort?: boolean; on: boolean }[] = [
 const KEY = "sbx-rfq-columns";
 const LABEL: Record<string, string> = { received: "Bids received", cancelled: "Cancelled", completed: "Completed", new: "New", unassigned: "Unassigned", assigned: "Assigned", newly_assigned: "Newly assigned", in_progress: "In progress", evaluation: "Under evaluation", awaiting_vendor: "Awaiting vendors", quotation_prep: "Quotation preparation", overdue: "Overdue", upcoming: "Due in 7 days" };
 
-export function RfqTable({ base, title, subtitle }: { base: string; title: string; subtitle: string }) {
-  const { data: me } = useMe(); const { q, set, replace, search } = useQuery(); const { act, busy } = useAct();
+/** Quick choices above the incoming requests. They are ordinary filters of this list. */
+const INCOMING: [string, Record<string, string>][] = [["All", {}], ["Not assigned", { assigned: "no" }], ["Assigned", { assigned: "yes" }]];
+
+export function RfqTable({ base, title, subtitle, incoming }: { base: string; title: string; subtitle: string; /** Only requests without a quotation */ incoming?: boolean }) {
+  const { data: me } = useMe(); const { q, set, replace, search: asked } = useQuery(); const search = incoming ? `${asked}${asked ? "&" : ""}metric=requests` : asked; const { act, busy } = useAct();
   const { data: d, error, mutate } = useApi<Page<RfqItem>>(`/ops/rfqs?${search}`, { refreshInterval: 60_000 });
   const [cols, setCols] = useState<string[]>(COLS.filter((c) => c.on).map((c) => c.key)); const [pick, setPick] = useState<string[]>([]); const [dlg, setDlg] = useState<"cols" | "import" | "assign" | "stage" | "priority" | null>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -40,16 +43,17 @@ export function RfqTable({ base, title, subtitle }: { base: string; title: strin
         {bulk && edit && <Button variant="outline" icon={<FileSpreadsheet className="size-4" />} onClick={() => setDlg("import")}>Import</Button>}
         {canUse(me, "bulk_operations") && <ExportButton search={search} total={d?.total ?? 0} ids={pick} />}
         {canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button icon={<Plus className="size-4" />}>New bid</Button></Link>}</>} />
-      {canUse(me, "bids", "edit") && <BidDrafts base={base} />}
+      {!incoming && canUse(me, "bids", "edit") && <BidDrafts base={base} />}
+      {incoming && !(me?.level === "member") && <div className="mb-3 flex w-fit rounded-xl bg-(--surface-2) p-1 text-sm font-semibold">{INCOMING.map(([l, f]) => { const on = (q.assigned ?? "") === (f.assigned ?? ""); return <button key={l} type="button" aria-pressed={on} onClick={() => set({ assigned: f.assigned })} className={cx("rounded-lg px-3.5 py-1.5", on ? "bg-(--surface-solid) shadow-sm" : "muted")}>{l}</button>; })}</div>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox key={q.q ? "s" : "e"} value={q.q ?? ""} onChange={(v) => set({ q: v })} placeholder="Search bid, client, e-mail, country, person or vendor" /><PeriodPicker q={q} set={set} />
         <FilterPanel q={q} set={set} team={!exec} extra={<><Field label="Received from"><Input type="date" value={q.receivedFrom ?? ""} onChange={(e) => set({ receivedFrom: e.target.value })} /></Field><Field label="Received to"><Input type="date" value={q.receivedTo ?? ""} onChange={(e) => set({ receivedTo: e.target.value })} /></Field>{canUse(me, "view_selling") && <><Field label="Value from"><Input inputMode="decimal" defaultValue={q.minValue ?? ""} onBlur={(e) => set({ minValue: e.target.value })} /></Field><Field label="Value to"><Input inputMode="decimal" defaultValue={q.maxValue ?? ""} onBlur={(e) => set({ maxValue: e.target.value })} /></Field></>}<Field label="Assignment"><Select value={q.assigned ?? ""} onChange={(e) => set({ assigned: e.target.value })}><option value="">Any</option><option value="yes">Assigned</option><option value="no">Unassigned</option></Select></Field></>} />
         <Saved q={q} apply={replace} /><Button variant="ghost" aria-label="Choose columns" title="Choose columns" icon={<Columns3 className="size-4" />} onClick={() => setDlg("cols")} />
-        {q.metric && <Badge tone="accent">Figure: {LABEL[q.metric] ?? q.metric.replace(/_/g, " ")} <button aria-label="Remove this figure filter" onClick={() => set({ metric: undefined, mine: undefined })}>×</button></Badge>}
+        {!incoming && q.metric && <Badge tone="accent">Figure: {LABEL[q.metric] ?? q.metric.replace(/_/g, " ")} <button aria-label="Remove this figure filter" onClick={() => set({ metric: undefined, mine: undefined })}>×</button></Badge>}
       </div>
       {bulk && pick.length > 0 && <div className="card sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 bg-(--surface-solid)! px-4 py-2.5 text-sm"><b>{pick.length} selected</b>{assign && <Button size="sm" icon={<UserCheck className="size-3.5" />} onClick={() => setDlg("assign")}>Assign</Button>}{edit && <><Button size="sm" variant="soft" onClick={() => setDlg("stage")}>Change status</Button>{!exec && <Button size="sm" variant="soft" onClick={() => setDlg("priority")}>Change priority</Button>}</>}<Button size="sm" variant="ghost" onClick={() => setPick([])}>Clear selection</Button></div>}
       {error && !d ? <Failed e={error} /> : !d ? <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14" />)}</div> : !d.items.length ? (
-        <div className="card"><Empty icon={<Inbox className="size-7" />} title={search ? "No bids match" : "No bids yet"} text={search ? "Change or clear the filters to see more." : "Paste a client's e-mail, import a spreadsheet or fill in the form."} action={search ? <Button variant="soft" onClick={() => replace({})}>Clear all filters</Button> : canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button>New bid</Button></Link>} /></div>
+        <div className="card"><Empty icon={<Inbox className="size-7" />} title={asked ? "No bids match" : incoming ? "No requests are waiting" : "No bids yet"} text={asked ? "Change or clear the filters to see more." : "Paste a client's e-mail, import a spreadsheet or fill in the form."} action={asked ? <Button variant="soft" onClick={() => replace({})}>Clear all filters</Button> : canUse(me, "bids", "edit") && <Link href={`${base}/bids/new`}><Button>New bid</Button></Link>} /></div>
       ) : (
         <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="tbl text-sm">
           <thead><tr>{bulk && <th className="w-8"><input type="checkbox" aria-label="Select all on this page" checked={all} onChange={() => setPick(all ? pick.filter((x) => !d.items.some((r) => r.id === x)) : [...new Set([...pick, ...d.items.map((r) => r.id)])])} /></th>}<Th label="Bid" k="title" q={q} sort={sort} />{shown.map((c) => c.sort ? <Th key={c.key} label={c.label} k={c.key} q={q} sort={sort} /> : <th key={c.key}>{c.label}</th>)}{exec && <th />}</tr></thead>
@@ -102,7 +106,7 @@ function BulkModal({ kind, ids, onClose, onDone }: { kind: "assign" | "stage" | 
 }
 
 type ImpRow = { row: number; title: string; client: string; status: string; errors: string[]; duplicate?: string; ref?: string };
-function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const ref = useRef<HTMLInputElement>(null); const { act, busy } = useAct(); const [file, setFile] = useState<{ name: string; dataBase64: string } | null>(null); const [r, setR] = useState<{ summary: Record<string, number>; results: ImpRow[] } | null>(null); const [dups, setDups] = useState<number[]>([]); const [saved, setSaved] = useState(false);
   const check = (f: File) => act("check", async () => { const b = await new Promise<string>((ok, no) => { const x = new FileReader(); x.onload = () => ok(String(x.result).split(",")[1] ?? ""); x.onerror = () => no(x.error); x.readAsDataURL(f); }); const body = { name: f.name, dataBase64: b }; setR(await post("/ops/rfqs/import", { ...body, dryRun: true })); setFile(body); setDups([]); setSaved(false); });
   const n = (r?.summary.ready ?? 0) + dups.length;

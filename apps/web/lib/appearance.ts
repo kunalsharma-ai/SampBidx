@@ -38,7 +38,7 @@ export function appearanceVars(a: AppearanceInput, mode: Mode): CSSProperties {
     if (c.secondary) v["--accent-2"] = c.secondary;
     if (c.accent) v["--accent-3"] = c.accent;
     if (c.background) { v["--bg"] = c.background; v["--bg-2"] = c.background; }
-    if (c.sidebar) v["--sidebar-bg"] = c.sidebar;
+    if (c.sidebar) { v["--sidebar-bg"] = c.sidebar; v["--sidebar-ink"] = inkFor(c.sidebar); }
     if (c.header) v["--header-bg"] = c.header;
     if (c.button) { v["--button-bg"] = c.button; v["--button-ink"] = inkFor(c.button); }
     if (c.text) { v["--text"] = c.text; v["--muted"] = `color-mix(in srgb, ${c.text} 62%, var(--bg))`; }

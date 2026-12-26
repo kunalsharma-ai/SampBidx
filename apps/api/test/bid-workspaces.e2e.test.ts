@@ -261,7 +261,7 @@ describe("From RFQ to Won", () => {
   it("records a lost bid and explains losses", async () => {
     const x = await prepared("Losing study"); ok(await ex1.post(`/bids/${x.bidId}/submit`).send({})); ok(await mgr.post(`/bids/${x.bidId}/approve`).send({ acknowledgeWarnings: true })); ok(await ex1.post(`/ops/bids/${x.bidId}/submissions`).send({ method: "EMAIL" }));
     ok(await ex1.post(`/bids/${x.bidId}/status`).send({ to: "lost", outcome: { primary: "high_pricing", competitor: "Panel X" } }));
-    const l = ok(await mgr.get("/ops/lost-analysis?period=this_month"), 200); expect(l).toMatchObject({ total: 1, won: 1, winRate: 50, priceRelated: 1 }); expect(l.reasons[0].label).toBe("High pricing"); expect(l.competitors[0].label).toBe("Panel X"); expect(l.countries[0]).toMatchObject({ label: "US", won: 1, lost: 1 });
+    const l = ok(await mgr.get("/ops/lost-analysis?period=this_month"), 200); expect(l).toMatchObject({ total: 1, won: 1, winRate: 50, priceRelated: 1 }); expect(l.reasons[0].label).toBe("Price too high"); expect(l.competitors[0].label).toBe("Panel X"); expect(l.countries[0]).toMatchObject({ label: "US", won: 1, lost: 1 });
     expect((await ex1.get("/ops/lost-analysis")).status).toBe(403);
   });
 });

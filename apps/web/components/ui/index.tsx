@@ -41,7 +41,7 @@ export function Field({ label, hint, error, children, info, className }: { label
   );
 }
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function Input({ invalid, className, ...p }, ref) {
-  return <input ref={ref} aria-invalid={invalid || undefined} className={cx("inp", className)} {...p} />;
+  return <input ref={ref} aria-invalid={invalid || undefined} className={cx("inp", invalid && "border-(--bad)!", className)} {...p} />;
 });
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...p }, ref) {
   return <textarea ref={ref} className={cx("inp min-h-28 resize-y", className)} {...p} />;
