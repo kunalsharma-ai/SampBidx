@@ -140,7 +140,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "PUT /work/settings": "work_status.configure", "GET /work/report/export": "work_status.export",
   // ---------------------------------------------------------------- employee productivity and performance: ProductivityService.people and .deal decide about people and bids
   "POST /productivity/bids/:id/duties": "rfq_assignment.manage", "POST /productivity/duties/:id/end": "rfq_assignment.manage", "POST /productivity/duties/:id/done": "emp_contribution.view",
-  "POST /productivity/delays": "emp_perf.view", "POST /productivity/delays/:id/decide": "emp_perf.manage",
+  "POST /productivity/delays": "emp_perf.view", "GET /productivity/me/export": "emp_perf.view",
+  "PUT /productivity/alerts/settings": "emp_alerts.configure", "POST /productivity/appraisals": "emp_appraisals.create", "PUT /productivity/appraisals/:id/self": "emp_appraisals.view", "POST /productivity/appraisals/:id/answer": "emp_appraisals.view", "POST /productivity/appraisals/:id/skip-self": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/review": "emp_appraisals.manage", "POST /productivity/appraisals/:id/close": "emp_appraisals.manage",
+  "POST /productivity/appraisals/:id/cancel": "emp_appraisals.manage", "PUT /productivity/appraisals/:id/reviewer": "emp_appraisals.manage", "POST /productivity/appraisals/:id/notes": "emp_appraisals.manage", "POST /productivity/people/:id/notes": "emp_appraisals.manage", "POST /productivity/appraisals/:id/confidential": "emp_confidential.create", "POST /productivity/delays/:id/decide": "emp_perf.manage",
   "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",

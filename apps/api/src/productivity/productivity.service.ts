@@ -72,6 +72,8 @@ export class ProductivityService {
     const l = await this.work.employees(u, f, former); return this.seesPeople(u, r) ? l : l.filter((x) => x.id === u.id);
   }
   async person(u: AuthUser, r: PerfRules, id: string): Promise<Employee> { const [p] = await this.people(u, r, { userId: id }, true); if (!p) throw new NotFoundException("You cannot see this person"); return p; }
+  /** One person without a reader, for kept results. */
+  anyone(tenantId: string, userId: string) { return this.work.employees({ id: "", tenantId, level: "super", isPlatform: false, access: {} } as unknown as AuthUser, { userId }, true); }
   refs(u: AuthUser, ids: string[]) { return this.work.refs(u, ids); }
   /** The bid behind an address, given as a bid or as its request. Only for people who may open it. */
   async deal(u: AuthUser, id: string): Promise<{ id: string; bidIds: string[] }> {

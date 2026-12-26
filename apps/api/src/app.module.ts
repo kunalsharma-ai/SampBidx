@@ -160,6 +160,12 @@ import { WorkJobs } from "./work/work.jobs";
 import { WorkService } from "./work/work.service";
 import { ContributionController } from "./productivity/contribution.controller";
 import { DelaysController } from "./productivity/delays.controller";
+import { AppraisalsController } from "./productivity/appraisals.controller";
+import { PerfAlertsController } from "./productivity/alerts.controller";
+import { PerfHistoryController } from "./productivity/history.controller";
+import { ProductivityJobs } from "./productivity/perf.jobs";
+import { ConsoleProductivityController } from "./productivity/productivity.console";
+import { ProductivityController } from "./productivity/productivity.controller";
 import { ProductivityService } from "./productivity/productivity.service";
 
 @Module({
@@ -175,7 +181,7 @@ import { ProductivityService } from "./productivity/productivity.service";
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, LogosController, CompanyLogoController,
-    RecordsController, WorkController, ConsoleWorkController, ContributionController, DelaysController, CompanyController, ConsoleCompanyController,
+    RecordsController, WorkController, ConsoleWorkController, ContributionController, DelaysController, ProductivityController, PerfAlertsController, PerfHistoryController, AppraisalsController, ConsoleProductivityController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
@@ -185,7 +191,7 @@ import { ProductivityService } from "./productivity/productivity.service";
     PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, CompanyService, CompanyController,
+    RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
