@@ -2,7 +2,7 @@
 import type { Figures, PartnerRules, ScoreRules } from "./partnerRules";
 
 /** One request of a client with the quotation that speaks for it. Amounts are already in the reporting currency; null: no value or no exchange rate. */
-export interface ClientCase { receivedAt: Date; submittedAt: Date | null; decidedAt: Date | null; closedAt: Date | null; result: "won" | "lost" | "closed" | null; quoted: number | null; awarded: number | null; project: { at: Date; value: number | null; paid: number | null; open: number | null; updatedAt: Date | null } | null }
+export interface ClientCase { /** Invoices and payments of the Revenue & Performance Hub, which include what SampTrek reported */ ledger?: { kind: string; day: Date; amount: number | null }[]; receivedAt: Date; submittedAt: Date | null; decidedAt: Date | null; closedAt: Date | null; result: "won" | "lost" | "closed" | null; quoted: number | null; awarded: number | null; project: { at: Date; value: number | null; paid: number | null; open: number | null; updatedAt: Date | null } | null }
 export interface VendorRequestFact { sentAt: Date; answeredAt: Date | null; dueAt: Date; quotedAt: Date[]; selected: boolean; closed: boolean; /** Lowest comparable quotation / own, 0 to 100 */ cost: number | null }
 export interface VendorOrderFact { at: Date; dueAt: Date | null; doneAt: Date | null; cancelledAt: Date | null; value: number | null }
 /** Ratings from 1 to 5 of an approved evaluation */
@@ -24,12 +24,15 @@ export function clientFigures(all: ClientCase[], r: Pick<PartnerRules, "activity
   const is = (x: ClientCase, k: ClientCase["result"]) => x.result === k && (x.decidedAt ?? x.closedAt ?? x.receivedAt) <= now; const when = (x: ClientCase) => x.decidedAt ?? x.closedAt ?? x.receivedAt;
   const won = l.filter((x) => is(x, "won")), lost = l.filter((x) => is(x, "lost")), open = l.filter((x) => !is(x, "won") && !is(x, "lost") && !is(x, "closed")), sent = l.filter((x) => x.submittedAt && x.submittedAt <= now);
   const recent = l.filter((x) => x.receivedAt >= start), recentWon = won.filter((x) => when(x) >= start), projects = l.flatMap((x) => (x.project && x.project.at <= now ? [x.project] : []));
-  const awarded = total(won.map((x) => x.awarded)), paid = total(projects.map((p) => p.paid)), pending = total(projects.map((p) => p.open)); const valued = won.filter((x) => x.awarded !== null).length;
+  const awarded = total(won.map((x) => x.awarded));
+  // An entry and a report of SampTrek can be the same payment, so the larger one counts and never both
+  const money = l.map((x) => { const of = (k: string) => total((x.ledger ?? []).filter((e) => e.kind === k && e.day <= now).map((e) => e.amount)); const invoiced = of("INVOICED"), entered = of("COLLECTED"), p = x.project && x.project.at <= now ? x.project : null; const got = entered === null ? p?.paid ?? null : Math.max(entered, p?.paid ?? 0); return { invoiced, got, open: invoiced !== null ? Math.max(0, r2(invoiced - (got ?? 0))) : p?.open ?? null }; });
+  const paid = total(money.map((x) => x.got)), pending = total(money.map((x) => x.open)); const valued = won.filter((x) => x.awarded !== null).length;
   const half = periodStart(now, r.activityMonths / 2), newer = recent.filter((x) => x.receivedAt >= half).length, older = recent.length - newer;
   const first = l.reduce<Date | null>((a, x) => (!a || x.receivedAt < a ? x.receivedAt : a), null);
   return {
     requests: l.length, opportunities: open.length, submitted: sent.length, won: won.length, lost: lost.length, winRate: share(won.length, won.length + lost.length),
-    potentialValue: total(open.filter((x) => x.submittedAt && x.submittedAt <= now).map((x) => x.quoted)), awardedValue: awarded, confirmedRevenue: total(projects.map((p) => p.value)), invoicedValue: null, collectedValue: paid, pendingValue: pending,
+    potentialValue: total(open.filter((x) => x.submittedAt && x.submittedAt <= now).map((x) => x.quoted)), awardedValue: awarded, confirmedRevenue: total(projects.map((p) => p.value)), invoicedValue: total(money.map((x) => x.invoiced)), collectedValue: paid, pendingValue: pending,
     collectionRate: paid === null && pending === null ? null : share(paid ?? 0, (paid ?? 0) + (pending ?? 0)), averageValue: awarded !== null && valued ? r2(awarded / valued) : null, contribution: null,
     recentRequests: recent.length, recentWon: recentWon.length, recentAwardedValue: total(recentWon.map((x) => x.awarded)), requestsPerQuarter: l.length ? Math.round((recent.length / quarters) * 10) / 10 : null, winsPerQuarter: l.length ? Math.round((recentWon.length / quarters) * 10) / 10 : null,
     growth: older ? Math.round(((newer - older) / older) * 100) : null, relationshipDays: days(now, first), knownDays: days(now, first ?? added), daysSinceRequest: days(now, latest(l.map((x) => x.receivedAt), now)), daysSinceAward: days(now, latest(won.map(when), now)),

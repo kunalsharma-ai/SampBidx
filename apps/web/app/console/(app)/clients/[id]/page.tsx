@@ -12,7 +12,7 @@ import { FeaturePicker } from "@/components/console/FeaturePicker";
 import { useApi, useMe } from "@/lib/hooks";
 import type { Seats } from "@/lib/people";
 import { patch, post } from "@/lib/api";
-import { daysUntil, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
+import { daysUntil, fmtDate, fmtDateTime, timeAgo, numLocale } from "@/lib/format";
 
 type Limits = { users: number; storageGb: number };
 type Client = {
@@ -119,7 +119,7 @@ function Subscription({ c, onSaved }: { c: Client; onSaved: () => void }) {
       <div className="card space-y-5 p-6">
         <h3 className="font-bold">Plan and validity</h3>
         <Field label="Subscription plan" hint="Changing the plan changes allocated features and limits at once. Client-specific additions and removals are kept.">
-          <Select value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>{usable.map((p) => <option key={p.id} value={p.id}>{p.name} · {Number(p.price).toLocaleString(undefined, { style: "currency", currency: p.currency })} / {p.billingCycle.toLowerCase()}{p.status !== "ACTIVE" ? " (inactive)" : ""}</option>)}</Select>
+          <Select value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>{usable.map((p) => <option key={p.id} value={p.id}>{p.name} · {Number(p.price).toLocaleString(numLocale(), { style: "currency", currency: p.currency })} / {p.billingCycle.toLowerCase()}{p.status !== "ACTIVE" ? " (inactive)" : ""}</option>)}</Select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Valid until"><Input type="date" value={f.validUntil} onChange={(e) => setF({ ...f, validUntil: e.target.value })} /></Field>

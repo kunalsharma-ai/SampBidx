@@ -101,6 +101,14 @@ import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
 import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
+import { PerformanceController } from "./performance/performance.controller";
+import { HubFacts } from "./performance/hub.facts";
+import { HubPages } from "./performance/hub.pages";
+import { MoneyService } from "./performance/money.service";
+import { OwnersService } from "./performance/owners.service";
+import { RankingService } from "./performance/ranking.service";
+import { PerformanceNews } from "./performance/news";
+import { PerformanceJobs } from "./performance/jobs";
 import { TatController } from "./dashboards/tat.controller";
 import { TatService } from "./dashboards/tat.service";
 import { BidDeskController } from "./dashboards/bid-desk.controller";
@@ -148,7 +156,7 @@ import { UsageInterceptor } from "./company/usage.interceptor";
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PartnersController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController,
     RecordsController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
@@ -161,6 +169,7 @@ import { UsageInterceptor } from "./company/usage.interceptor";
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, CompanyService, CompanyController,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
+    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

@@ -63,6 +63,8 @@ export * from "./partnerRules";
 export * from "./partnerFacts";
 export * from "./records";
 export * from "./menuArrange";
+export * from "./performance";
+export * from "./performanceRank";
 export * from "./signup";
 export * from "./presence";
 export * from "./profile";

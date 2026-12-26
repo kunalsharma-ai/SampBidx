@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
@@ -8,7 +10,7 @@ import { PartnersJob } from "../src/partners/partners.job";
 /** Classes of clients and vendors, worked out from real records, with rights, history and exports. */
 type A = ReturnType<typeof agent>; type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const prisma = new PrismaClient(); const DAY = 86400_000; const ago = (d: number) => new Date(Date.now() - d * DAY);
-let app: INestApplication, sup: A, admin: A, member: A, other: A, tenantId = "", supId = "", memberId = "", team = ""; const C: Record<string, string> = {}, V: Record<string, string> = {}; let seq = 0;
+let app: INestApplication, sup: A, admin: A, member: A, other: A, tenantId = "", supId = "", memberId = "", ownerId = "", team = ""; const C: Record<string, string> = {}, V: Record<string, string> = {}; let seq = 0;
 const ok = (r: { status: number; body: unknown }, status = 200) => { expect(r.status, JSON.stringify(r.body).slice(0, 500)).toBe(status); return r.body as Any; };
 const company = async (name: string, type: "CLIENT" | "VENDOR", o: object = {}) => (await prisma.company.create({ data: { tenantId, code: `X-${++seq}`, type, name, createdAt: ago(600), ...o } })).id;
 async function request(clientId: string, d: number, o: { stage?: string; value?: number; awarded?: number; currency?: string; project?: { total: number; paid: number; open: number } } = {}) {
@@ -29,7 +31,7 @@ beforeAll(async () => {
   const mk = async (slug: string) => { const c = (await owner.post("/console/clients").send({ name: slug, slug, planId: plan.id, admin: { name: "Rita Admin", email: `rita@${slug}.example` } })).body; return { id: c.client.id as string, a: await signIn(app, c.admin.username, null) }; };
   const one = await mk("one"); tenantId = one.id; sup = one.a; other = (await mk("two")).a; supId = (await prisma.user.findFirstOrThrow({ where: { tenantId } })).id;
   team = (await sup.post("/org/teams").send({ name: "Ops" })).body.id; const person = async (name: string, role: string) => { const p = (await sup.post("/org/users").send({ name, email: `${name.toLowerCase()}@one.example`, workspaceId: team, role })).body; return { id: p.id as string, a: await signIn(app, p.username, null) }; };
-  admin = (await person("Anna", "ADMIN")).a; const m = await person("Eddie", "MEMBER"); member = m.a; memberId = m.id;
+  admin = (await person("Anna", "ADMIN")).a; const m = await person("Eddie", "MEMBER"); member = m.a; memberId = m.id; ownerId = (await prisma.relationshipOwner.create({ data: { tenantId, name: "Eddie", nameKey: "eddie", userId: memberId } })).id;
 
   C.big = await company("Big Buyer", "CLIENT", { country: "DE", industry: "Healthcare", clientCategory: "B2B" }); for (const d of [20, 60, 100, 150, 220]) await request(C.big, d, { stage: "WON", value: 60000, ...(d === 20 ? { project: { total: 60000, paid: 45000, open: 15000 } } : {}) });
   C.asker = await company("Only Asking", "CLIENT", { country: "US" }); for (let i = 0; i < 20; i++) await request(C.asker, 5 + i * 9, i % 4 ? {} : { stage: "LOST", value: 5000 });
@@ -63,7 +65,7 @@ describe("classes from real records", () => {
     expect(await prisma.notification.count({ where: { userId: supId, type: "partner.up" } })).toBeGreaterThan(0);
   });
   it("moves a client up when business is won, once, and tells the owner", async () => {
-    ok(await sup.put(`/partners/clients/${C.asker}/owner`).send({ ownerId: memberId })); const before = await prisma.partnerEvent.count({ where: { companyId: C.asker, kind: "CLASS" } }); for (const d of [12, 9, 6]) await request(C.asker, d, { stage: "WON", value: 15000 });
+    ok(await sup.put(`/partners/clients/${C.asker}/owner`).send({ ownerId })); const before = await prisma.partnerEvent.count({ where: { companyId: C.asker, kind: "CLASS" } }); for (const d of [12, 9, 6]) await request(C.asker, d, { stage: "WON", value: 15000 });
     const [a, b] = await Promise.all([cls("clients", C.asker), cls("clients", C.asker)]); expect([a.classKey, b.classKey]).toEqual(["gold", "gold"]); expect(await prisma.partnerEvent.count({ where: { companyId: C.asker, kind: "CLASS" } })).toBe(before + 1);
     expect(await prisma.notification.count({ where: { userId: memberId, type: "partner.up" } })).toBe(1); expect(a.history[0]).toMatchObject({ kind: "CLASS", from: "active", to: "gold", moved: "UP" });
   });
@@ -85,7 +87,7 @@ describe("changes by a person", () => {
     const e = ok(await sup.put(`/partners/vendors/${V.elite}/adjust`).send({ points: -10, reason: "Two late reports" })); expect(e.score).toBe(e.scoreDetail.base - 10); expect((await sup.put(`/partners/vendors/${V.elite}/adjust`).send({ points: 30, reason: "Too many points" })).status).toBe(400); expect((await sup.put(`/partners/vendors/${V.cheap}/adjust`).send({ points: 5, reason: "We like them" })).status).toBe(400); expect((await member.put(`/partners/vendors/${V.elite}/adjust`).send({ points: 1, reason: "Friends" })).status).toBe(403); ok(await sup.put(`/partners/vendors/${V.elite}/adjust`).send({ points: 0, reason: "Settled again" }));
   });
   it("records who looks after a client and which vendor was checked", async () => {
-    expect((await member.put(`/partners/clients/${C.big}/owner`).send({ ownerId: memberId })).status).toBe(403); expect(ok(await admin.post("/partners/clients/owner").send({ ids: [C.big, C.fresh], ownerId: memberId, reason: "New region" })).changed).toBe(2); expect((await cls("clients", C.big)).owner.name).toBe("Eddie"); expect((await admin.put(`/partners/clients/${C.big}/owner`).send({ ownerId: "00000000-0000-4000-8000-000000000000" })).status).toBe(400);
+    expect((await member.put(`/partners/clients/${C.big}/owner`).send({ ownerId })).status).toBe(403); expect(ok(await admin.post("/partners/clients/owner").send({ ids: [C.big, C.fresh], ownerId, reason: "New region" })).changed).toBe(2); expect((await cls("clients", C.big)).owner.name).toBe("Eddie"); expect((await admin.put(`/partners/clients/${C.big}/owner`).send({ ownerId: "00000000-0000-4000-8000-000000000000" })).status).toBe(400);
     expect((await member.put(`/partners/vendors/${V.elite}/verify`).send({ verified: true })).status).toBe(403); expect(ok(await admin.put(`/partners/vendors/${V.elite}/verify`).send({ verified: true })).verifiedBy).toBe("Anna"); expect(ok(await sup.get("/partners/vendors/list?group=approved")).items.map((x: Any) => x.name)).toEqual(["Elite Fieldwork"]);
   });
 });
@@ -108,7 +110,7 @@ describe("lists, dashboards, comparison and exports", () => {
     const o = ok(await sup.get("/partners/clients/overview")); expect(o.totals.awardedValue).toBe(300000 + 90000 + 22000 + 45000); expect(o.topBusiness[0].name).toBe("Big Buyer"); expect(ok(await sup.get("/partners/vendors/overview")).topScore[0].name).toBe("Elite Fieldwork");
   });
   it("filters the client list and the vendor directory by class, owner, requests and value", async () => {
-    const n = async (q: string, a = sup) => (ok(await a.get(`/clients?pageSize=100&${q}`)).items as Any[]).map((x) => x.name).sort(); expect(await n("class=platinum")).toEqual(["Big Buyer"]); expect(await n(`owner=${memberId}`)).toEqual(["Big Buyer", "Fresh Start", "Only Asking"]); expect(await n("minRequests=10")).toEqual(["Only Asking"]); expect(await n("minValue=80000")).toEqual(["Big Buyer", "Quiet Corp"]); expect(await n("class=none")).toEqual(["Never Asked"]);
+    const n = async (q: string, a = sup) => (ok(await a.get(`/clients?pageSize=100&${q}`)).items as Any[]).map((x) => x.name).sort(); expect(await n("class=platinum")).toEqual(["Big Buyer"]); expect(await n(`owner=${ownerId}`)).toEqual(["Big Buyer", "Fresh Start", "Only Asking"]); expect(await n("minRequests=10")).toEqual(["Only Asking"]); expect(await n("minValue=80000")).toEqual(["Big Buyer", "Quiet Corp"]); expect(await n("class=none")).toEqual(["Never Asked"]);
     const s = ok(await sup.get("/clients?sort=awardedValue&pageSize=2")); expect(s.items.map((x: Any) => x.name)).toEqual(["Big Buyer", "Quiet Corp"]); expect(s.total).toBe(6); expect((await member.get("/clients?minValue=1")).status).toBe(403);
     expect(ok(await sup.get("/desk/vendors?class=elite")).items.map((x: Any) => x.name)).toEqual(["Elite Fieldwork"]); expect(ok(await sup.get("/desk/vendors?minScore=80")).total).toBe(1);
   });
@@ -131,5 +133,19 @@ describe("rights", () => {
     for (const p of ["/partners/clients/overview", "/partners/vendors/overview", "/partners/clients/list", `/partners/clients/${C.big}`, "/partners/evaluations", "/clients?class=platinum", "/desk/vendors?class=elite"]) expect((await member.get(p)).status, p).toBe(403);
     expect(ok(await member.get("/partners/badges"))).toEqual({ CLIENT: null, VENDOR: null }); expect(ok(await member.get("/clients")).items[0].facts).toBeNull(); expect(ok(await member.get("/desk/vendors")).items.every((x: Any) => x.score === null)).toBe(true);
     expect((await other.get(`/partners/clients/${C.big}`)).status).toBe(404); expect(ok(await other.get("/partners/clients/overview")).total).toBe(0); expect((await other.put(`/partners/clients/${C.big}/class`).send({ key: "gold", reason: "Not mine" })).status).toBe(404); expect((await agent(app).get("/partners/badges")).status).toBe(401);
+  });
+});
+
+describe("one Relationship Owner for a client", () => {
+  it("is the person of the directory everywhere, with one history", async () => {
+    const c = await prisma.company.findUniqueOrThrow({ where: { id: C.big } }); expect(c.relationshipOwnerId).toBe(ownerId); expect(await prisma.ownershipChange.count({ where: { entityType: "CLIENT", entityId: C.big } })).toBe(1);
+    expect((await sup.put(`/partners/clients/${C.big}/owner`).send({ ownerId: memberId, reason: "An account is not a person of the directory" })).status).toBe(400);
+    const next = (await prisma.relationshipOwner.create({ data: { tenantId, name: "Nadia", nameKey: "nadia" } })).id; expect((await sup.put(`/partners/clients/${C.big}/owner`).send({ ownerId: next })).status).toBe(400);
+    expect((await sup.post("/performance/ownership").send({ type: "CLIENT", ids: [C.big], shares: [{ ownerId: next, share: 100 }], way: "HANDOVER", reason: "New region", bids: "NONE" })).body).toEqual({ changed: 1 }); const v = await cls("clients", C.big); expect(v.owner).toEqual({ id: next, name: "Nadia" }); expect(v.history.find((h: Any) => h.kind === "OWNER").details).toEqual({ from: "Eddie", to: "Nadia" });
+  });
+  it("takes over accounts that clients named before", async () => {
+    const old = await prisma.company.create({ data: { tenantId, type: "CLIENT", code: "C-OLD-OWNER", name: "Named Before", currency: "USD", salesOwnerId: supId } }); const kept = await prisma.company.findUniqueOrThrow({ where: { id: C.fresh } }); await prisma.company.update({ where: { id: C.fresh }, data: { salesOwnerId: supId } });
+    const sql = readFileSync(join(__dirname, "../prisma/migrations/20261228100000_one_relationship_owner/migration.sql"), "utf8"); for (let i = 0; i < 2; i++) for (const q of sql.split(/;\s*\n/).filter((x) => x.trim())) await prisma.$executeRawUnsafe(q);
+    const person = await prisma.relationshipOwner.findFirstOrThrow({ where: { tenantId, userId: supId } }); expect((await prisma.company.findUniqueOrThrow({ where: { id: old.id } })).relationshipOwnerId).toBe(person.id); expect((await prisma.company.findUniqueOrThrow({ where: { id: C.fresh } })).relationshipOwnerId).toBe(kept.relationshipOwnerId); expect(await prisma.ownershipChange.count({ where: { entityId: old.id } })).toBe(1);
   });
 });

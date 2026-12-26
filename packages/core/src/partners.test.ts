@@ -31,6 +31,11 @@ describe("client classes", () => {
     const f = clientFigures([one({ submittedAt: ago(9), quoted: 500 }), won(8, 900), won(6, 100, { awarded: null })], CR, now);
     expect(f).toMatchObject({ potentialValue: 500, awardedValue: 900, averageValue: 900, confirmedRevenue: null, invoicedValue: null, collectedValue: null, collectionRate: null, won: 2 });
   });
+  it("reads invoices and payments once, also when SampTrek reports the same payment", () => {
+    const e = (kind: string, d: number, amount: number) => ({ kind, day: ago(d), amount }); const project = { at: ago(9), value: 900, paid: 400, open: 500, updatedAt: null };
+    expect(clientFigures([won(10, 900, { project, ledger: [e("INVOICED", 5, 900), e("COLLECTED", 4, 400), e("COLLECTED", 1, 100)] })], CR, now)).toMatchObject({ invoicedValue: 900, collectedValue: 500, pendingValue: 400, collectionRate: 56 });
+    expect(clientFigures([won(10, 900, { project })], CR, now)).toMatchObject({ invoicedValue: null, collectedValue: 400, pendingValue: 500 }); expect(clientFigures([won(10, 900, { ledger: [e("INVOICED", 5, 900)] })], CR, ago(7)).invoicedValue).toBeNull();
+  });
   it("gives the figures of an earlier day from the same records", () => { const l = [won(10, 900), one({ receivedAt: ago(100) })]; expect(clientFigures(l, CR, ago(15))).toMatchObject({ requests: 2, won: 0, opportunities: 2, awardedValue: null }); expect(clientFigures(l, CR, ago(50)).requests).toBe(1); });
   it("draws series in months, quarters and years", () => { expect(partnerPeriods("quarter", now).at(-1)!.key).toBe("2027 Q1"); expect(partnerPeriods("month", now)).toHaveLength(12); const s = clientSeries([won(10, 900)], "month", now); expect(s.at(-2)).toMatchObject({ key: "2027-02", won: 1, awarded: 900 }); });
 });

@@ -69,7 +69,7 @@ An upgrade counts at once, a downgrade after 14 days (both can be changed). The 
 
 ## Money
 
-Potential, awarded, confirmed, invoiced, collected and pending stay separate figures. Potential is an estimate from open quotations. Confirmed, collected and pending come from SampTrek. **Invoiced stays empty, because no invoicing system is connected.** Amounts are converted only with a stored exchange rate; without one they are left out and the currency is named.
+Potential, awarded, confirmed, invoiced, collected and pending stay separate figures. Potential is an estimate from open quotations. Confirmed comes from SampTrek. Invoiced and collected come from the entries of the Revenue & Performance Hub, which include payments reported by SampTrek. No invoicing system is connected. Amounts are converted only with a stored exchange rate; without one they are left out and the currency is named.
 
 ## Rights
 
@@ -79,7 +79,7 @@ Potential, awarded, confirmed, invoiced, collected and pending stay separate fig
 | See client value | `client_value` and `view_selling` |
 | See the value of vendor orders | `view_costs` |
 | Export | `client_export`, `vendor_export` |
-| Set the Relationship Owner | `client_ownership` |
+| Set the Business Relationship Owner (a person of the directory, see [PERFORMANCE-HUB.md](PERFORMANCE-HUB.md)) | `client_ownership` |
 | Evaluate / approve and adjust | `vendor_ratings` Edit / Full |
 | Set a class by hand | `partner_classes` |
 | See / change the rules | `partner_rules` View / Edit |

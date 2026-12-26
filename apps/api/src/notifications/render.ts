@@ -103,6 +103,7 @@ const T: Record<string, string> = {
   "access.requested": "{name} asks for access to {what}",
   "access.decided": "Your request for {what} was {decision}",
   "workflow.message": "{message}",
+  "performance.message": "{message}",
 };
 export function renderNotification(type: string, params: Record<string, unknown> = {}) {
   return (T[type] ?? type).replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ""));

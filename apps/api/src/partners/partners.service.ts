@@ -60,28 +60,30 @@ export class PartnersService {
     const fx = await this.fx.table(tenantId); const missing = new Set<string>();
     const money = (v: Prisma.Decimal | string | null | undefined, cur: string | null | undefined) => { if (v === null || v === undefined || v === "") return null; const x = toBase(v.toString(), cur ?? fx.base, fx); if (x === null && Number(v)) missing.add((cur ?? "").toUpperCase()); return x === null ? null : Number(x); };
     const quote = { id: true, status: true, currency: true, quotedValue: true, awardedValue: true, submittedAt: true, decidedAt: true, updatedAt: true } satisfies Prisma.BidSelect;
-    const [companies, rfqs, alone, priced, tracked, invites, orders, evals] = await Promise.all([
-      this.prisma.company.findMany({ where: { tenantId, archivedAt: null }, select: { id: true, code: true, name: true, type: true, logoUrl: true, website: true, country: true, region: true, city: true, currency: true, paymentTerms: true, industry: true, clientCategory: true, services: true, specializations: true, countriesCovered: true, salesOwnerId: true, vendorStatus: true, verifiedAt: true, verifiedById: true, createdAt: true, contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1, select: { name: true, email: true, phone: true } } }, orderBy: { name: "asc" } }),
-      this.prisma.rfq.findMany({ where: { tenantId, archivedAt: null, clientId: { not: null } }, select: { clientId: true, stage: true, receivedAt: true, submittedAt: true, closedAt: true, bids: { where: { archivedAt: null }, select: quote } } }),
+    const [companies, rfqs, alone, priced, tracked, invites, orders, evals, entries] = await Promise.all([
+      this.prisma.company.findMany({ where: { tenantId, archivedAt: null }, select: { id: true, code: true, name: true, type: true, logoUrl: true, website: true, country: true, region: true, city: true, currency: true, paymentTerms: true, industry: true, clientCategory: true, services: true, specializations: true, countriesCovered: true, relationshipOwnerId: true, vendorStatus: true, verifiedAt: true, verifiedById: true, createdAt: true, contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1, select: { name: true, email: true, phone: true } } }, orderBy: { name: "asc" } }),
+      this.prisma.rfq.findMany({ where: { tenantId, archivedAt: null, clientId: { not: null } }, select: { id: true, clientId: true, stage: true, receivedAt: true, submittedAt: true, closedAt: true, bids: { where: { archivedAt: null }, select: quote } } }),
       this.prisma.bid.findMany({ where: { tenantId, archivedAt: null, rfqId: null }, select: { ...quote, clientId: true, createdAt: true } }),
       this.prisma.$queryRaw<{ id: string; total: string | null }[]>`SELECT id, "pricingResult"->>'grandTotal' AS total FROM "Bid" WHERE "tenantId" = ${tenantId} AND "archivedAt" IS NULL AND "quotedValue" IS NULL AND "pricingResult" IS NOT NULL`,
       this.prisma.projectTracking.findMany({ where: { tenantId, bidId: { not: null }, OR: [{ externalId: { not: null } }, { pushStatus: "PUSHED" }] }, select: { bidId: true, state: true, currency: true, totalValue: true, paidAmount: true, outstandingAmount: true, externalCreatedAt: true, pushedAt: true, createdAt: true, lastUpdateAt: true } }),
       this.prisma.vendorInvite.findMany({ where: { tenantId, vendorRfq: { status: { not: "DRAFT" } } }, select: { id: true, vendorId: true, vendorRfqId: true, status: true, sentAt: true, respondedAt: true, dueAt: true, vendorRfq: { select: { deadline: true, status: true, requirements: true } }, quotes: { orderBy: { version: "asc" }, select: { createdAt: true, currency: true, lines: true, totalCost: true, additionalCharges: true, taxes: true } } } }),
       this.prisma.purchaseOrder.findMany({ where: { tenantId }, select: { vendorId: true, status: true, issuedAt: true, dueDate: true, total: true, currency: true, deliveries: true, history: true, updatedAt: true } }),
       this.prisma.vendorEvaluation.findMany({ where: { tenantId, status: "APPROVED" }, select: { vendorId: true, createdAt: true, quality: true, communication: true, compliance: true, feedback: true } }),
+      this.prisma.revenueEntry.findMany({ where: { tenantId, voidedAt: null, kind: { in: ["INVOICED", "COLLECTED"] } }, select: { dealId: true, kind: true, day: true, amount: true, currency: true } }),
     ]);
+    const ledger = new Map<string, NonNullable<ClientCase["ledger"]>>(); for (const e of entries) ledger.set(e.dealId, [...(ledger.get(e.dealId) ?? []), { kind: e.kind, day: e.day, amount: money(e.amount, e.currency) }]);
     const price = new Map(priced.map((p) => [p.id, p.total])), project = new Map(tracked.map((t) => [t.bidId as string, t])); const cases = new Map<string, ClientCase[]>(), vendors = new Map<string, VendorRecords>();
     type Quote = Prisma.BidGetPayload<{ select: typeof quote }>; const won = (q: Quote) => WON.includes(q.status);
     // Several quotations for one request count once, by the same rule as in the analytics: the won one, then the last one sent.
     const main = (l: Quote[]) => [...l].sort((a, b) => Number(won(b)) - Number(won(a)) || +(b.submittedAt ?? 0) - +(a.submittedAt ?? 0) || +b.updatedAt - +a.updatedAt)[0] as Quote | undefined;
-    const add = (client: string, stage: string, received: Date, sent: Date | null, closed: Date | null, q: Quote | undefined) => {
+    const add = (deal: string, client: string, stage: string, received: Date, sent: Date | null, closed: Date | null, q: Quote | undefined) => {
       const st = biState(stage); const result = st === "won" || st === "lost" ? st : st === "cancelled" || st === "rejected" ? "closed" as const : null; const p = q ? project.get(q.id) : undefined;
       const quoted = q ? money(q.quotedValue ?? (q.submittedAt ? price.get(q.id) : null), q.currency) : null;
-      cases.set(client, [...(cases.get(client) ?? []), { receivedAt: received, submittedAt: sent ?? q?.submittedAt ?? null, decidedAt: result === "won" || result === "lost" ? q?.decidedAt ?? closed : null, closedAt: closed, result, quoted, awarded: result === "won" && q ? (q.awardedValue === null ? quoted : money(q.awardedValue, q.currency)) : null,
+      cases.set(client, [...(cases.get(client) ?? []), { ledger: ledger.get(deal), receivedAt: received, submittedAt: sent ?? q?.submittedAt ?? null, decidedAt: result === "won" || result === "lost" ? q?.decidedAt ?? closed : null, closedAt: closed, result, quoted, awarded: result === "won" && q ? (q.awardedValue === null ? quoted : money(q.awardedValue, q.currency)) : null,
         project: p && p.state !== "CANCELLED" ? { at: p.externalCreatedAt ?? p.pushedAt ?? p.createdAt, value: money(p.totalValue, p.currency ?? q!.currency), paid: money(p.paidAmount, p.currency ?? q!.currency), open: money(p.outstandingAmount, p.currency ?? q!.currency), updatedAt: p.lastUpdateAt } : null }]);
     };
-    for (const r of rfqs) add(r.clientId as string, r.stage, r.receivedAt, r.submittedAt, r.closedAt, main(r.bids));
-    for (const b of alone) add(b.clientId, stageFromBids("REGISTERED", [b.status]) ?? "REGISTERED", b.createdAt, b.submittedAt, b.decidedAt, b);
+    for (const r of rfqs) add(r.id, r.clientId as string, r.stage, r.receivedAt, r.submittedAt, r.closedAt, main(r.bids));
+    for (const b of alone) add(b.id, b.clientId, stageFromBids("REGISTERED", [b.status]) ?? "REGISTERED", b.createdAt, b.submittedAt, b.decidedAt, b);
 
     const of = (id: string) => { let v = vendors.get(id); if (!v) { v = { requests: [], orders: [], evals: [], markedInactive: false }; vendors.set(id, v); } return v; };
     const rounds = new Map<string, { id: string; currency: string; total: number | null }[]>(); for (const i of invites) { const q = i.quotes.at(-1); if (!q) continue; const t = lineTotal(q, i.vendorRfq.requirements); rounds.set(i.vendorRfqId, [...(rounds.get(i.vendorRfqId) ?? []), { id: i.id, currency: q.currency, total: t === null ? null : Number(t) }]); }
@@ -92,7 +94,7 @@ export class PartnersService {
       of(o.vendorId).orders.push({ at: o.issuedAt, dueAt: o.dueDate, doneAt: DONE.includes(o.status) ? to(DONE) ?? day(drops.at(-1)?.at) ?? o.updatedAt : null, cancelledAt: GONE.includes(o.status) ? to(GONE) ?? o.updatedAt : null, value: money(o.total, o.currency) });
     }
     for (const e of evals) of(e.vendorId).evals.push({ at: e.createdAt, quality: e.quality, communication: e.communication, compliance: e.compliance, feedback: e.feedback });
-    const list = companies.map(({ contacts, clientCategory, salesOwnerId, vendorStatus, specializations, region, services, ...c }): Partner => ({ ...c, region: region ?? (c.country ? countryByCode(c.country)?.region ?? null : null), industry: c.industry ?? specializations[0] ?? null, services, category: clientCategory, ownerId: salesOwnerId, status: vendorStatus, contact: contacts[0] ?? null }));
+    const list = companies.map(({ contacts, clientCategory, relationshipOwnerId, vendorStatus, specializations, region, services, ...c }): Partner => ({ ...c, region: region ?? (c.country ? countryByCode(c.country)?.region ?? null : null), industry: c.industry ?? specializations[0] ?? null, services, category: clientCategory, ownerId: relationshipOwnerId, status: vendorStatus, contact: contacts[0] ?? null }));
     for (const c of list) if (isSide("VENDOR", c.type) && c.status === "INACTIVE") of(c.id).markedInactive = true;
     return { fx, missing, list, cases, vendors };
   }
@@ -143,7 +145,9 @@ export class PartnersService {
   private async tell(tenantId: string, rules: Snapshot["rules"], moves: Move[]) {
     const bosses = await this.notify.superAdmins(tenantId); const label = (s: PartnerSide, k: string | null) => rules[s].classes.find((c) => c.key === k)?.label ?? "";
     if (moves.length > 10) { for (const side of ["CLIENT", "VENDOR"] as const) { const l = moves.filter((m) => m.side === side); if (l.length) await this.notify.send(bosses, { category: "partner_class", type: side === "CLIENT" ? "partner.clients_moved" : "partner.vendors_moved", params: { up: l.filter((m) => m.moved === "UP").length, down: l.filter((m) => m.moved === "DOWN").length }, link: side === "CLIENT" ? "/clients/intelligence" : "/vendors/intelligence", tenantId, email: false }); } return; }
-    for (const m of moves) await this.notify.send([...bosses, ...(m.ownerId ? [m.ownerId] : [])], { category: "partner_class", type: m.moved === "UP" ? "partner.up" : "partner.down", params: { name: m.name, from: label(m.side, m.from), to: label(m.side, m.to) }, link: m.side === "CLIENT" ? `/clients/${m.id}` : `/vendors/${m.id}`, tenantId, email: false });
+    // The owner is a person of the Relationship Owner Directory. Only a linked account can receive the message.
+    const accounts = new Map((await this.prisma.relationshipOwner.findMany({ where: { id: { in: moves.flatMap((m) => (m.ownerId ? [m.ownerId] : [])) }, userId: { not: null } }, select: { id: true, userId: true } })).map((o) => [o.id, o.userId as string]));
+    for (const m of moves) await this.notify.send([...new Set([...bosses, ...(m.ownerId && accounts.has(m.ownerId) ? [accounts.get(m.ownerId) as string] : [])])], { category: "partner_class", type: m.moved === "UP" ? "partner.up" : "partner.down", params: { name: m.name, from: label(m.side, m.from), to: label(m.side, m.to) }, link: m.side === "CLIENT" ? `/clients/${m.id}` : `/vendors/${m.id}`, tenantId, email: false });
   }
 
   /** What other rules would change, without saving anything. */

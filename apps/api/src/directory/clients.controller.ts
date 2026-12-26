@@ -41,11 +41,11 @@ export class ClientsController {
     const [total, found, people] = await Promise.all([
       this.prisma.company.count({ where }),
       this.prisma.company.findMany({ where: sorted ? { AND: [where, { id: { in: sorted } }] } : where, orderBy, ...(sorted ? {} : { skip: (f.page - 1) * f.pageSize, take: f.pageSize }), include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 1 }, _count: { select: { contacts: true, bids: true } } } }),
-      this.prisma.user.findMany({ where: { tenantId: u.tenantId }, select: { id: true, name: true } }),
+      this.prisma.relationshipOwner.findMany({ where: { tenantId: u.tenantId as string }, select: { id: true, name: true } }),
     ]);
     const rows = sorted ? found.sort((a, b) => sorted.indexOf(a.id) - sorted.indexOf(b.id)) : found; const names = new Map(people.map((p) => [p.id, p.name])); const facts = (id: string) => { const x = snap?.CLIENT.get(id); return x ? { requests: x.figures.requests, won: x.figures.won, awardedValue: money ? x.figures.awardedValue : null, lastAt: this.partners.lastAt(x, snap!.now) } : null; };
     return { total, page: f.page, pageSize: f.pageSize, base: snap?.base ?? null, items: rows.map((c) => ({
-      facts: facts(c.id), owner: c.salesOwnerId ? { id: c.salesOwnerId, name: names.get(c.salesOwnerId) ?? "Former user" } : null,
+      facts: facts(c.id), owner: c.relationshipOwnerId ? { id: c.relationshipOwnerId, name: names.get(c.relationshipOwnerId) ?? "" } : null,
       id: c.id, code: c.code, type: c.type, name: c.name, website: c.website, logoUrl: c.logoUrl, industry: c.industry, country: c.country, city: c.city, currency: c.currency, sources: c.sources, createdAt: c.createdAt, archivedAt: c.archivedAt,
       sampforceArchived: !!(c.sourceData as { sampforce?: { archived?: boolean } }).sampforce?.archived, contacts: c._count.contacts, bids: c._count.bids, contact: c.contacts[0] ? { name: c.contacts[0].name, email: c.contacts[0].email, designation: c.contacts[0].designation } : null,
     })) };

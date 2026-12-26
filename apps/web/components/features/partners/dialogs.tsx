@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { Check, Star, Undo2 } from "lucide-react";
+import { Handshake, Check, Star, Undo2 } from "lucide-react";
+import { OwnerPick } from "../performance/OwnerPick";
 import { Button, Field, Modal, Select, Skeleton, Textarea } from "@/components/ui";
 import { mutate as refresh } from "swr";
 import { useApi } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { cx, fmtDate } from "@/lib/format";
-import { One, useAct, useLookups } from "../ops/bits";
+import { useAct } from "../ops/bits";
 import { ClassBadge, ICONS, toneColor, useClasses, type Side } from "./look";
 
 /** After a change every list, badge and dashboard that shows classes is read again. */
@@ -22,10 +23,10 @@ export function ClassDialog({ side, id, name, now, byHand, auto, onClose, onDone
     <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">{list.map((c) => { const I = ICONS[c.icon]; const on = key === c.key; return <button key={c.key} type="button" role="radio" aria-checked={on} disabled={byHand && now === c.key} onClick={() => { setKey(c.key); setBack(false); }} style={{ "--pick": toneColor(c.tone) } as React.CSSProperties} className={cx("flex items-start gap-3 rounded-2xl border p-3 text-start transition enabled:hover:border-(--pick) disabled:opacity-50", on && "border-(--pick) ring-1 ring-(--pick)")}><span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", on ? "pick-solid" : "pick-tile")}>{on ? <Check className="size-4" /> : <I className="size-4" />}</span><span className="min-w-0"><b className="block text-sm">{c.label}</b><span className="block text-xs leading-snug muted">{c.description}</span></span></button>; })}</div>
     <Why value={reason} onChange={setReason} /></div></Modal>;
 }
-/** The person who looks after a client. */
+/** The Business Relationship Owner of a client, from the same directory as on every bid. */
 export function OwnerDialog({ ids, now, onClose, onDone }: { ids: string[]; now?: string | null; onClose: () => void; onDone: () => unknown }) {
-  const { data: l } = useLookups(); const [who, setWho] = useState(now ?? ""); const [reason, setReason] = useState(""); const { act, busy } = useAct();
-  return <Modal open onClose={onClose} title="Relationship Owner" text="Looks after the client and hears about changes of its class." tone="#4338ca" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy === "o"} disabled={who === (now ?? "") && ids.length === 1} onClick={() => act("o", async () => { await post("/partners/clients/owner", { ids, ownerId: who || null, ...(reason.trim() ? { reason: reason.trim() } : {}) }); await onDone(); await refreshPartners(); onClose(); }, "Relationship Owner saved")}>Save</Button></>}><div className="space-y-4">{ids.length > 1 && <p className="text-sm"><b className="tabular-nums">{ids.length}</b> <span>clients selected</span></p>}<Field label="Person"><One label="Person" placeholder="Nobody" options={(l?.people ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.title ?? "" }))} value={who} onChange={setWho} /></Field><Why value={reason} onChange={setReason} hint="Optional" /></div></Modal>;
+  const [who, setWho] = useState(now ?? ""); const [reason, setReason] = useState(""); const { act, busy } = useAct(); const must = !!now || ids.length > 1;
+  return <Modal open onClose={onClose} title="Business Relationship Owner" text="Gets the credit for new bids of this client and hears about changes of its class. Bids that exist keep their owner." icon={Handshake} tone="#4338ca" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy === "o"} disabled={!who || who === now || (!!now && !reason.trim())} onClick={() => act("o", async () => { await post("/partners/clients/owner", { ids, ownerId: who, ...(reason.trim() ? { reason: reason.trim() } : {}) }); await onDone(); await refreshPartners(); onClose(); }, "Relationship Owner saved")}>Save</Button></>}><div className="space-y-4">{ids.length > 1 && <p className="text-sm"><b className="tabular-nums">{ids.length}</b> <span>clients selected</span></p>}<OwnerPick value={who} onChange={setWho} /><Why value={reason} onChange={setReason} hint={must ? "Needed when a client has an owner already" : "Optional"} /></div></Modal>;
 }
 export function AdjustDialog({ id, name, base, now, onClose, onDone }: { id: string; name: string; base: number; now: number; onClose: () => void; onDone: () => unknown }) {
   const [p, setP] = useState(now); const [reason, setReason] = useState(""); const { act, busy } = useAct(); const next = Math.max(0, Math.min(100, base + p));

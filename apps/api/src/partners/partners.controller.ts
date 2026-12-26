@@ -1,3 +1,4 @@
+import { activeOwner, changeCredit } from "../performance/credit";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import type { Prisma } from "@prisma/client";
@@ -50,7 +51,10 @@ export class PartnersController {
   private row(k: Known, s: PartnerSide, snap: Snapshot, money: boolean, owners: Map<string, string>) {
     const p = k.partner; return { id: p.id, code: p.code, name: p.name, type: p.type, logoUrl: p.logoUrl, website: p.website, country: p.country, region: p.region, city: p.city, industry: p.industry, category: p.category, services: p.services, owner: p.ownerId ? { id: p.ownerId, name: owners.get(p.ownerId) ?? "Former user" } : null, status: p.status, verifiedAt: p.verifiedAt, contact: p.contact, lastAt: this.partners.lastAt(k, snap.now), ...this.standing(k, s, snap, money), figures: this.figures(k.figures, s, money) };
   }
-  private async owners(tenantId: string) { return new Map((await this.prisma.user.findMany({ where: { tenantId }, select: { id: true, name: true } })).map((x) => [x.id, x.name])); }
+  /** Names behind ids: accounts, and the people of the Relationship Owner Directory */
+  private async owners(tenantId: string) { const [a, b] = await Promise.all([this.prisma.user.findMany({ where: { tenantId }, select: { id: true, name: true } }), this.prisma.relationshipOwner.findMany({ where: { tenantId }, select: { id: true, name: true } })]); return new Map([...a, ...b].map((x) => [x.id, x.name])); }
+  /** The account of a person of the directory, for a message */
+  private async account(ownerId: string | null) { return ownerId ? (await this.prisma.relationshipOwner.findUnique({ where: { id: ownerId }, select: { userId: true } }))?.userId ?? null : null; }
 
   // ---------------------------------------------------------------- Lists
   /** Classes and the class of every company, for the badges next to a name anywhere in the application. */
@@ -186,7 +190,8 @@ export class PartnersController {
       this.prisma.partnerEvent.create({ data: { tenantId, companyId: id, side: s, kind: b.key ? "OVERRIDE" : "RELEASE", fromKey: from, toKey: to, moved: a < 0 || z2 < 0 || a === z2 ? null : z2 > a ? "UP" : "DOWN", score: k.standing.score, byId: u.id, reason: b.reason, at: now } }),
     ]);
     await this.audit.log(u, `${WORD[s]}.${b.key ? "class_set" : "class_released"}`, { entityType: "company", entityId: id, details: { from: label(from), to: label(to), reason: b.reason } }); this.partners.forget(tenantId);
-    if (s === "CLIENT" && k.partner.ownerId && k.partner.ownerId !== u.id && to !== from) await this.notify.send([k.partner.ownerId], { category: "partner_class", type: z2 >= a ? "partner.up" : "partner.down", params: { name: k.partner.name, from: label(from), to: label(to) }, link: `/clients/${id}`, tenantId, email: false }); return this.one(u, side, id);
+    const heard = s === "CLIENT" && to !== from ? await this.account(k.partner.ownerId) : null;
+    if (heard && heard !== u.id) await this.notify.send([heard], { category: "partner_class", type: z2 >= a ? "partner.up" : "partner.down", params: { name: k.partner.name, from: label(from), to: label(to) }, link: `/clients/${id}`, tenantId, email: false }); return this.one(u, side, id);
   }
   @Put("vendors/:id/adjust")
   async adjust(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
@@ -222,13 +227,16 @@ export class PartnersController {
   @Post("clients/owner")
   @HttpCode(200)
   async ownerOfMany(@CurrentUser() u: AuthUser, @Body() body: unknown) { const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(2000) }), body); return this.setOwner(u, ids, body); }
+  /** The same owner as in the Revenue & Performance Hub. New bids of the client follow; bids that exist keep theirs. */
   private async setOwner(u: AuthUser, ids: string[], body: unknown) {
-    const tenantId = this.tid(u); this.need(can(u, "clients") && can(u, "client_ownership", "edit"), "You cannot change the Relationship Owner"); const b = parse(z.object({ ownerId: z.string().uuid().nullable(), reason: z.string().trim().max(500).optional() }), body);
-    const owner = b.ownerId ? await this.prisma.user.findFirst({ where: { id: b.ownerId, tenantId, status: "ACTIVE", archivedAt: null }, select: { id: true, name: true } }) : null; if (b.ownerId && !owner) throw new BadRequestException("Choose an active person of your organisation");
-    const list = await this.prisma.company.findMany({ where: { tenantId, id: { in: ids }, type: sideTypes("CLIENT"), archivedAt: null }, select: { id: true, name: true, salesOwnerId: true } }); if (list.length !== new Set(ids).size) throw new NotFoundException("One of the clients was not found"); const change = list.filter((c) => c.salesOwnerId !== b.ownerId); const names = await this.owners(tenantId);
-    if (change.length) await this.prisma.$transaction([this.prisma.company.updateMany({ where: { id: { in: change.map((c) => c.id) } }, data: { salesOwnerId: b.ownerId } }), this.prisma.partnerEvent.createMany({ data: change.map((c) => ({ tenantId, companyId: c.id, side: "CLIENT", kind: "OWNER", details: { from: c.salesOwnerId ? names.get(c.salesOwnerId) ?? "Former user" : null, to: owner?.name ?? null }, byId: u.id, reason: b.reason || null })) })]);
-    for (const c of change) await this.audit.log(u, "client.owner_changed", { entityType: "company", entityId: c.id, details: { from: c.salesOwnerId ? names.get(c.salesOwnerId) ?? null : null, to: owner?.name ?? null, reason: b.reason ?? null } });
-    if (owner && owner.id !== u.id && change.length) await this.notify.send([owner.id], { category: "partner_class", type: "partner.owner", params: { name: change.length === 1 ? change[0].name : `${change.length} clients`, from: u.name }, link: change.length === 1 ? `/clients/${change[0].id}` : `/clients?owner=${owner.id}`, tenantId, email: false }); return { changed: change.length };
+    const tenantId = this.tid(u); this.need(can(u, "clients") && can(u, "client_ownership", "edit"), "You cannot change the Relationship Owner"); const b = parse(z.object({ ownerId: z.string().uuid("Choose a person from the Relationship Owner Directory"), reason: z.string().trim().max(500).optional() }), body);
+    const list = await this.prisma.company.findMany({ where: { tenantId, id: { in: ids }, type: sideTypes("CLIENT"), archivedAt: null }, select: { id: true, name: true, relationshipOwnerId: true } }); if (list.length !== new Set(ids).size) throw new NotFoundException("One of the clients was not found");
+    const change = list.filter((c) => c.relationshipOwnerId !== b.ownerId); if (change.some((c) => c.relationshipOwnerId) && !b.reason) throw new BadRequestException({ message: "Give a reason for changing the owner", fields: [{ path: "reason", message: "Required" }] });
+    const names = await this.owners(tenantId), by = { id: u.id, name: u.name };
+    await this.prisma.$transaction(async (tx) => { await activeOwner(tx, tenantId, b.ownerId); for (const c of change) await changeCredit(tx, { tenantId, type: "CLIENT", id: c.id, shares: [{ ownerId: b.ownerId, share: 100 }], way: "HANDOVER", reason: b.reason || null, by }); }, { timeout: 60_000 });
+    const to = names.get(b.ownerId) ?? null, name = (x: string | null) => (x ? names.get(x) ?? null : null);
+    for (const c of change) await this.audit.log(u, "client.owner_changed", { entityType: "company", entityId: c.id, details: { from: name(c.relationshipOwnerId), to, reason: b.reason ?? null } });
+    const account = await this.account(b.ownerId); if (account && account !== u.id && change.length) await this.notify.send([account], { category: "partner_class", type: "partner.owner", params: { name: change.length === 1 ? change[0].name : `${change.length} clients`, from: u.name }, link: change.length === 1 ? `/clients/${change[0].id}` : `/clients?owner=${b.ownerId}`, tenantId, email: false }); return { changed: change.length };
   }
 
   // ---------------------------------------------------------------- Export

@@ -91,6 +91,9 @@ export class Removal {
     this.took("quotation versions", await tx.quoteVersion.deleteMany({ where: ofBid }));
     this.took("submissions", await tx.bidSubmission.deleteMany({ where: ofBid }));
     this.took("vendor prices", await tx.rfqVendor.deleteMany({ where: ofRfq }));
+    const deals = { tenantId, OR: [{ dealId: { in: rfqIds } }, { dealId: { in: bidIds } }] };
+    this.took("revenue entries", await tx.revenueEntry.deleteMany({ where: deals }));
+    await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "DEAL", entityId: { in: [...rfqIds, ...bidIds] } } });
     await tx.tatEvent.deleteMany({ where: ofRfq });
     await tx.tatNotice.deleteMany({ where: { tenantId, targetId: { in: [...rfqIds, ...bidIds] } } });
     await tx.workLock.deleteMany({ where: { key: { in: [...rfqIds.map((x) => `rfq:${x}`), ...bidIds.map((x) => `bid:${x}`)] } } });
@@ -185,6 +188,7 @@ export class Removal {
     const papers = await tx.clientDocument.findMany({ where: theirs, select: { attachmentId: true } });
     for (const p of papers) this.file(p.attachmentId);
     this.took("documents", papers.length);
+    await tx.ownershipChange.deleteMany({ where: { tenantId, entityType: "CLIENT", entityId: { in: ids } } });
     this.took("contacts", await tx.contact.count({ where: theirs }));
     // The form can be added again as a new client or vendor.
     await tx.onboardingSubmission.updateMany({ where: { ...theirs, status: "ADDED" }, data: { status: "APPROVED", addedAt: null } });
@@ -276,6 +280,8 @@ export class Removal {
     const users = await tx.user.findMany({ where: { id: { in: ids }, tenantId }, select: { id: true, email: true } });
     await tx.session.deleteMany({ where: { userId: { in: ids } } });
     await tx.userIdentity.deleteMany({ where: { userId: { in: ids } } });
+    // The person stays in the Relationship Owner Directory with the business they brought, without an account.
+    this.left("Relationship Owner entries", await tx.relationshipOwner.updateMany({ where: own, data: { userId: null } }));
     this.took("bid drafts", await tx.bidDraft.deleteMany({ where: own }));
     await tx.notification.deleteMany({ where: { userId: { in: ids } } });
     this.took("personal mail connections", await tx.smtpConfig.deleteMany({ where: { tenantId, scope: "USER", ownerUserId: { in: ids } } }));

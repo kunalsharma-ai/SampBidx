@@ -12,6 +12,7 @@ import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import { type CompanyContact, type EditableCompany } from "../CompanyForm";
 import { MasterOne, PlaceOne, newCountry, CurrencyOne } from "../MasterPick";
+import { OwnerPick } from "../performance/OwnerPick";
 import { Flag, PhoneInput } from "../PhoneInput";
 import { COUNTRY_OPTIONS, One } from "../ops/bits";
 import { Avatar, Confetti, RELATIONS, Ring, StepRail, relationLabel, tint, toneOf, type Step } from "./bits";
@@ -40,7 +41,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
   const start = (): Values => ({ ...(Object.fromEntries(TEXT.map((k) => [k, c0?.[k] ?? ""])) as Record<(typeof TEXT)[number], string>), type: c0?.type ?? "CLIENT", currency: c0?.currency ?? "" });
   const [f, setF] = useState<Values>(start); const [people, setPeople] = useState<Person[]>(() => { const had = (c0?.contacts ?? []).map((x) => ({ ...x, uid: x.id ?? uid() })); return !c0 || !had.length || contact === "new" ? [...had, blank(!had.length)] : had; });
   const [at, setAt] = useState(contact ? 3 : 0); const [dir, setDir] = useState(1); const [busy, setBusy] = useState(false); const [saved, setSaved] = useState<{ id: string; code: string; name: string } | null>(null);
-  const [dups, setDups] = useState<Dup[]>([]); const [sure, setSure] = useState(false); const [touched, setTouched] = useState(false); const changed = useRef(false);
+  const [dups, setDups] = useState<Dup[]>([]); const [sure, setSure] = useState(false); const [owner, setOwner] = useState(""); const [touched, setTouched] = useState(false); const changed = useRef(false);
   const put = (p: Partial<Values>) => { changed.current = true; setF((x) => ({ ...x, ...p })); };
   const set = (k: keyof Values) => (e: { target: { value: string } }) => put({ [k]: e.target.value });
   const setP = (u: string, p: Partial<Person>) => { changed.current = true; setPeople((x) => x.map((y) => (y.uid === u ? { ...y, ...p } : y))); };
@@ -74,7 +75,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
     try {
       const contacts = real.map(({ uid: _u, ...p }) => ({ ...p, email: p.email || null, phone: p.phone || null, designation: p.designation || null, department: p.department || null }));
       if (contacts.length && !contacts.some((p) => p.isPrimary)) contacts[0].isPrimary = true;
-      const body = { ...Object.fromEntries(TEXT.map((k) => [k, f[k].trim() || null])), type: f.type, currency: f.currency || "USD", contacts, confirmDuplicate: sure || !!c0 };
+      const body = { ...Object.fromEntries(TEXT.map((k) => [k, f[k].trim() || null])), type: f.type, currency: f.currency || "USD", ...(!c0 && owner ? { relationshipOwnerId: owner } : {}), contacts, confirmDuplicate: sure || !!c0 };
       const r = c0 ? await patch<Full>(`/companies/${c0.id}`, { ...body, removedContactIds: c0.contacts.filter((x) => !contacts.some((y) => y.id === x.id)).map((x) => x.id) }) : await post<Full>("/companies", body);
       changed.current = false;
       if (c0) { toast({ tone: "ok", text: "Changes saved" }); router.push(`${APP}/clients?open=${c0.id}`); return; }
@@ -86,7 +87,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
     setBusy(false);
   }
 
-  if (saved) return <Done saved={saved} onMore={() => { setF({ ...start() }); setPeople([blank(true)]); setSaved(null); setDups([]); setSure(false); setTouched(false); setAt(0); }} />;
+  if (saved) return <Done saved={saved} onMore={() => { setF({ ...start() }); setOwner(""); setPeople([blank(true)]); setSaved(null); setDups([]); setSure(false); setTouched(false); setAt(0); }} />;
   const country = countryByCode(f.country);
   return (
     <div ref={top} className="scroll-mt-24">
@@ -110,6 +111,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
                       <span className={cx("mb-2 grid size-9 place-items-center rounded-xl", on ? "pick-solid" : "pick-tile")}><r.Icon className="size-[18px]" /></span><b className="block text-sm leading-tight">{r.label}</b><span className="text-xs muted">{r.text}</span>
                       {on && <motion.span layoutId="relation" className="absolute end-3 top-3 text-(--pick)"><CheckCircle2 className="size-5" /></motion.span>}
                     </button>); })}</div>
+                  {!c0 && <div className="mt-6"><OwnerPick optional value={owner} onChange={(v) => { changed.current = true; setOwner(v); }} /></div>}
                   <Grid>
                     <Field label="Website"><Input value={f.website} onChange={set("website")} placeholder="example.com" inputMode="url" /></Field>
                     <Field label="Industry"><MasterOne list="industries" label="Industry" value={f.industry} onChange={(v) => put({ industry: v })} /></Field>

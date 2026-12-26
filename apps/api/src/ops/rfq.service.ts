@@ -8,7 +8,7 @@ import { AuditService } from "../common/audit.service";
 import { FilesService } from "../files/files.service";
 import { NotifyService } from "../notifications/notify.service";
 import { WorkflowService } from "../workflows/workflows";
-import type { AuthUser } from "../common/context";
+import { can, type AuthUser } from "../common/context";
 import { notBackdated, z } from "../common/zod";
 import { MasterService } from "../master/master";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
@@ -16,6 +16,8 @@ import { BidPricingService } from "../bids/bid-pricing.service";
 import { nextRef } from "../common/counters";
 import { rfqWhere, workspaceScope } from "../common/scope";
 import { applyTat } from "../dashboards/clock";
+import { firstCredit, changeCredit, ownerForNew } from "../performance/credit";
+import { PerformanceNews } from "../performance/news";
 import { assignOwner, openRfq, setRfqStage, textHash, type AssignInput } from "./flow";
 
 const txt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v === "" ? null : v));
@@ -25,6 +27,7 @@ export const SPEC = z.object({
   sampleSize: z.number().int().min(0).max(10_000_000).nullable().optional(), audience: txt(2000), methodology: txt(500), ir: z.number().min(0).max(100).nullable().optional(), loi: z.number().min(0).max(600).nullable().optional(),
   targetCompletes: txt(1000), languages: txt(300), timeline: txt(500), notes: txt(5000),
 });
+const amount = z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d{1,14}(\.\d{1,2})?$/.test(v), "Enter a number").nullable().optional();
 export const RFQ_FIELDS = z.object({
   title: z.string().trim().min(3, "Give the bid a short title").max(200),
   clientId: z.string().uuid().nullable().optional(),
@@ -36,9 +39,11 @@ export const RFQ_FIELDS = z.object({
   clientCompany: txt(200), contactName: txt(120), contactEmail: email, contactPhone: txt(40),
   countries: z.array(z.string().length(2).toUpperCase()).max(250).transform((v) => [...new Set(v)]).optional(), industry: txt(400), projectCategory: txt(80),
   receivedAt: z.coerce.date().optional(), projectStartAt: z.coerce.date().nullable().optional(), projectDuration: txt(80), description: txt(50_000),
-  budget: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d{1,14}(\.\d{1,2})?$/.test(v), "Enter a number").nullable().optional(), currency: z.string().length(3).toUpperCase().nullable().optional(),
+  budget: amount, currency: z.string().length(3).toUpperCase().nullable().optional(),
   emailSubject: txt(300), senderName: txt(120), senderEmail: email,
   internalDeadline: z.coerce.date().nullable().optional(), spec: SPEC.optional(), attachmentIds: z.array(z.string().uuid()).max(30).optional(),
+  /** Who brought this business. Another person than the creator, the Bid Manager or the Bid Executive can be named. */
+  relationshipOwnerId: z.string().uuid("Choose the Business Relationship Owner from the directory").nullable().optional(), estimatedValue: amount, expectedRevenue: amount,
 });
 export const READ_TEXT = z.object({ text: z.string().max(200_000).optional(), emlBase64: z.string().max(11_500_000).optional() });
 export type RfqInput = z.infer<typeof RFQ_FIELDS>;
@@ -46,7 +51,7 @@ export interface DupHit { id: string | null; ref: string; title: string | null; 
 
 @Injectable()
 export class RfqService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService, private news: PerformanceNews) {}
 
   /** The requests a new one is compared with: those of the last 120 days, and any with the same text. */
   async pool(db: Prisma.TransactionClient, tenantId: string, o: { exceptId?: string; textHash?: string | null } = {}) {
@@ -138,10 +143,11 @@ export class RfqService {
     if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
     // Whoever writes the bid straight away is its owner; other requests wait to be assigned.
     const mine = u.level === "member" || !!o.bid;
+    const relationshipOwnerId = await ownerForNew(tx, tenantId, b.relationshipOwnerId, b.clientId);
     const ref = await nextRef(tx, tenantId, "bid", "BID");
     const made = await tx.rfq.create({
       data: {
-        ...this.data(b), title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds: o.attachmentIds ?? [],
+        ...this.data(b), relationshipOwnerId, title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds: o.attachmentIds ?? [],
         assigneeId: mine ? u.id : null, assignedAt: mine ? new Date() : null, stage: mine ? "REQUIREMENT_ANALYSIS" : "REGISTERED", status: mine ? "IN_PROGRESS" : "NEW", duplicateOf: o.duplicateOf ?? null,
       },
     });
@@ -155,6 +161,7 @@ export class RfqService {
     const tenantId = r.tenantId;
     await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, source: r.source, duplicateOf: r.duplicateOf ?? undefined } });
     void this.workflows.emit(tenantId, "rfq.created", { rfqId: r.id });
+    if (r.relationshipOwnerId) await this.news.tell(tenantId, "attributed", [r.relationshipOwnerId], `${r.ref} ${r.title} was attributed to {name}`, { except: u.id, link: `/rfqs/${r.id}`, teamId: r.workspaceId });
     if (!quiet) await this.notify.send((await this.managers(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
   }
 
@@ -172,7 +179,11 @@ export class RfqService {
   async update(u: AuthUser, id: string, b: Partial<RfqInput> & { version?: number; reason?: string }) {
     const r = await this.load(u, id);
     await this.checkRefs(u, b);
-    const { version, reason, ...fields } = b;
+    const { version, reason, relationshipOwnerId: owner, ...fields } = b;
+    const newOwner = owner && owner !== r.relationshipOwnerId ? owner : null;
+    if (owner === null && r.relationshipOwnerId) throw new BadRequestException({ message: "Every bid needs a Business Relationship Owner", fields: [{ path: "relationshipOwnerId", message: "Required" }] });
+    // Naming the first owner is part of editing. Changing the credit of somebody is a right of its own.
+    if (newOwner && r.relationshipOwnerId && !can(u, "rp_ownership", "edit")) throw new ForbiddenException("You cannot change the Business Relationship Owner. Ask somebody who manages Business Ownership.");
     const clean = Object.fromEntries(Object.entries(this.data(fields)).filter(([, v]) => v !== undefined));
     // The client's deadline and the priority steer everyone's work, so changing them needs a reason once the RFQ is being worked on.
     if (fields.dueAt && +fields.dueAt !== +(r.dueAt ?? 0)) notBackdated(fields.dueAt, "The submission deadline");
@@ -189,6 +200,12 @@ export class RfqService {
     const before = Object.fromEntries(Object.keys(clean).filter((k) => k !== "textHash").map((k) => [k, k === "sourceText" ? "(earlier text)" : (r as Record<string, unknown>)[k]]));
     const done = await this.prisma.rfq.updateMany({ where: { id, ...(version ? { version } : {}) }, data: { ...clean, ...(fields.extracted ? { extracted: fields.extracted as object } : {}), version: { increment: 1 } } });
     if (!done.count) throw new ConflictException("Someone else saved this bid in the meantime. Reload it, then make your change again.");
+    if (newOwner) {
+      const by = { id: u.id, name: u.name };
+      await this.prisma.$transaction(async (tx): Promise<unknown> => (r.relationshipOwnerId ? changeCredit(tx, { tenantId: r.tenantId, type: "DEAL", id, shares: [{ ownerId: newOwner, share: 100 }], way: "CORRECTION", reason: reason ?? "Corrected while editing the bid", by }) : firstCredit(tx, r.tenantId, id, newOwner, by)));
+      await this.audit.log(u, "ownership.changed", { entityType: "rfq", entityId: id, before: { owner: await this.news.nameOf(r.relationshipOwnerId) }, after: { owner: await this.news.nameOf(newOwner) }, details: { ref: r.ref, way: r.relationshipOwnerId ? "CORRECTION" : "FIRST" } });
+      await this.news.tell(r.tenantId, "attributed", [newOwner], `${r.ref} ${r.title} was attributed to {name}`, { except: u.id, link: `/rfqs/${id}`, teamId: r.workspaceId });
+    }
     if (bid) {
       await this.prisma.bid.update({ where: { id: bid.id }, data: { title: fields.title, clientId: newClient ?? undefined, industry: fields.industry, dueAt: fields.dueAt } });
       if (newClient) await this.cardPrices.refresh(r.tenantId, bid.id);

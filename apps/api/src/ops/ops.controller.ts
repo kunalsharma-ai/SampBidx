@@ -175,14 +175,14 @@ export class OpsController {
   @RequireFeature("rfqs", "edit")
   @Post("rfqs/from-inbox/:messageId")
   async fromInbox(@CurrentUser() u: AuthUser, @Param("messageId") messageId: string, @Body() body: unknown) {
-    const b = parse(z.object({ confirmDuplicate: z.boolean().default(false) }), body ?? {});
+    const b = parse(z.object({ confirmDuplicate: z.boolean().default(false), relationshipOwnerId: z.string().uuid().optional() }), body ?? {});
     const m = await this.prisma.inboundEmail.findFirst({ where: { id: messageId, tenantId: u.tenantId as string } });
     if (!m) throw new NotFoundException("Message not found");
     if (m.status === "MATCHED") throw new BadRequestException("This message is already on a bid");
     if (/^(Bid|Bid) /.test(m.note ?? "")) throw new ConflictException(`This message already became ${m.note}`);
     const contact = await this.prisma.contact.findFirst({ where: { tenantId: m.tenantId, email: { equals: m.fromEmail, mode: "insensitive" }, company: { type: { not: "VENDOR" } } }, select: { companyId: true, phone: true } });
     const title = m.subject.replace(/^((re|fw|fwd)\s*:\s*)+/i, "").trim();
-    const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt } as RfqInput, b);
+    const r = await this.rfqs.create(u, { title: title.length >= 3 ? title.slice(0, 200) : `Request from ${m.fromEmail}`, clientId: contact?.companyId ?? null, source: "EMAIL", sourceText: m.text, description: m.text.slice(0, 50_000), priority: "NORMAL", emailSubject: m.subject.slice(0, 300), senderName: m.fromName, senderEmail: m.fromEmail, contactName: m.fromName, contactEmail: m.fromEmail, contactPhone: contact?.phone, receivedAt: m.receivedAt, relationshipOwnerId: b.relationshipOwnerId } as RfqInput, b);
     await this.prisma.inboundEmail.update({ where: { id: m.id }, data: { status: "IGNORED", note: `Bid ${r.ref}` } });
     return r;
   }

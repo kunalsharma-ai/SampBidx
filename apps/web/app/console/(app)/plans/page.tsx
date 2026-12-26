@@ -8,6 +8,7 @@ import { useApi } from "@/lib/hooks";
 import { OPTIONAL_LIMITS } from "@/components/console/ClientCompany";
 import type { LimitValues } from "@sampbidx/core";
 import { patch, post } from "@/lib/api";
+import { numLocale } from "@/lib/format";
 
 type Limits = { users: number; storageGb: number } & Partial<LimitValues>;
 type Plan = { id: string; name: string; description: string; status: string; price: string; currency: string; billingCycle: string; customCycleDays: number | null; trialDays: number; discountPercent: string; features: string[]; limits: Limits; forTenantId: string | null; clients: number; version: number; category: string; listed: boolean };
@@ -34,7 +35,7 @@ export default function PlansPage() {
                   <div><div className="text-lg font-bold">{p.name}</div><div className="mt-0.5 flex flex-wrap gap-1.5"><StatusBadge status={p.status} />{p.category && <Badge tone="accent">{p.category}</Badge>}{p.listed && <Badge tone="ok">Offered to companies</Badge>}{p.forTenantId && <Badge>Custom for one client</Badge>}{p.trialDays > 0 && <Badge tone="info">{p.trialDays}-day trial</Badge>}</div></div>
                   <Badge tone="accent">{p.clients} clients</Badge>
                 </div>
-                <div className="mt-5 flex items-end gap-1"><span className="text-4xl font-extrabold tracking-tight">{Number(p.price).toLocaleString(undefined, { style: "currency", currency: p.currency, maximumFractionDigits: 0 })}</span><span className="pb-1.5 text-sm muted">/ {p.billingCycle === "CUSTOM" ? `${p.customCycleDays} days` : CYCLE[p.billingCycle]}</span></div>
+                <div className="mt-5 flex items-end gap-1"><span className="text-4xl font-extrabold tracking-tight">{Number(p.price).toLocaleString(numLocale(), { style: "currency", currency: p.currency, maximumFractionDigits: 0 })}</span><span className="pb-1.5 text-sm muted">/ {p.billingCycle === "CUSTOM" ? `${p.customCycleDays} days` : CYCLE[p.billingCycle]}</span></div>
                 {Number(p.discountPercent) > 0 && <div className="text-xs text-emerald-300">{Number(p.discountPercent)}% discount applied</div>}
                 {p.description && <p className="mt-3 text-sm muted">{p.description}</p>}
                 <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
