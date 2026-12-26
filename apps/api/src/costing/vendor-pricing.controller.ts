@@ -24,7 +24,8 @@ import { MailPolicyService } from "../smtp/policy";
 import { sanitizeMailHtml } from "../smtp/sanitize";
 import { mailContext } from "../smtp/smtp.controller";
 import { SmtpService } from "../smtp/smtp.service";
-import { CostingService } from "./costing.service";
+import { CostingService, partLabel, partsOf } from "./costing.service";
+import { priceQuery } from "@sampbidx/core";
 import { OPEN_FOR_COSTING } from "./costing.controller";
 
 const KINDS = { REQUEST: "Pricing request", REMINDER: "Reminder", REVISION: "Request for a revised quotation", CLARIFICATION: "Question" } as const;
@@ -117,8 +118,10 @@ export class VendorPricingController {
   @Get("draft")
   async draft(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     this.allow(u, "create", "You do not have permission to ask vendors"); const bid = await this.load(u, id); const d = await this.buying.draft(this.buyer(u), { bidId: id }); const conf = this.buying.confidential(bid); const s = bid.masterSpec as Record<string, unknown>;
-    const day = 86400_000; const due = bid.dueAt && +bid.dueAt > Date.now() + 2 * day ? new Date(Math.max(Date.now() + day, +bid.dueAt - day)) : new Date(Date.now() + 2 * day); const own = [...new Set(bid.countries.map((c) => String((c.values as Record<string, unknown>).methodology ?? "")).filter(Boolean))].join(", ");
-    return { title: sanitizeForVendors(bid.title, conf).text.replaceAll("[the client]", "").replace(/\s+/g, " ").trim() || d.title, brief: d.brief, removed: d.removed.length, requirements: d.requirements, deadline: due, methodology: own || null, deliverables: typeof s.deliverables === "string" ? sanitizeForVendors(s.deliverables, conf).text : "", timeline: typeof s.timeline === "string" ? sanitizeForVendors(s.timeline, conf).text : "" };
+    const day = 86400_000; const due = bid.dueAt && +bid.dueAt > Date.now() + 2 * day ? new Date(Math.max(Date.now() + day, +bid.dueAt - day)) : new Date(Date.now() + 2 * day); const parts = partsOf(bid); const own = [...new Set(parts.map((x) => String(x.values.methodology ?? "")).filter(Boolean))].join(", ").slice(0, 500);
+    // Work that is no survey has no LOI or IR: every service is named with its quantity.
+    const wanted = parts.filter((x) => x.values.svc).map((x) => `${partLabel(x)}: ${priceQuery(x).qty ?? "to be agreed"} ${String(x.values.unit ?? "")}`.trim()).join("\n"); const brief = [d.brief, wanted ? sanitizeForVendors(wanted, conf).text : ""].filter(Boolean).join("\n\n");
+    return { title: sanitizeForVendors(bid.title, conf).text.replaceAll("[the client]", "").replace(/\s+/g, " ").trim() || d.title, brief, removed: d.removed.length, requirements: d.requirements, deadline: due, methodology: own || null, deliverables: typeof s.deliverables === "string" ? sanitizeForVendors(s.deliverables, conf).text : "", timeline: typeof s.timeline === "string" ? sanitizeForVendors(s.timeline, conf).text : "" };
   }
 
   /** Prepares one request for the chosen vendors. Nothing is sent yet. */

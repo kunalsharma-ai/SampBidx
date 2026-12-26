@@ -121,13 +121,21 @@ describe("Rate cards", () => {
     const own = await bid(orgs.alpha, { choice: choice("finance-accounting", ["payroll-processing"], { "f-fa-accounting-service-type": "Monthly" }), specs: specs([{ svc: "payroll-processing", unit: "Month", n: 2 }]), prices: { DE: "250" } }); expect(own.body.pricingInput.lines[0]).toMatchObject({ value: "250", ownPrice: "250" }); expect(own.body.pricingInput.lines[0].rateSource).toContain("entered on the bid");
     expect((await card(orgs.alpha.s, "No unit", "cat:bookkeeping", [{ rate: "10" }])).status).toBe(400); expect((await card(orgs.beta.s, "Not mine", "cat:bookkeeping", [{ unit: "Hour", rate: "10" }])).status).toBe(400);
   });
+  it("prices such a bid in its costing, names the units to vendors, and guesses nothing", async () => {
+    const { s } = orgs.alpha; expect((await card(s, "Costing hosting", "cat:software-testing-qa", [{ unit: "Hour", rate: "40" }])).status).toBe(201);
+    const b = await bid(orgs.alpha, { choice: choice("it-software-development", ["software-testing-qa"], { "f-it-application-type": "Website" }), specs: specs([{ svc: "software-testing-qa", unit: "Hour", n: 10 }]) }); expect(b.status, JSON.stringify(b.body)).toBe(201);
+    const c = await s.post(`/bids/${b.body.id}/costing/calculate`).send({ method: "MANUAL", plan: {} }); expect(c.body.problems).toEqual([]); expect(c.body.calc.price).toBe("400.00");
+    const d = await s.get(`/bids/${b.body.id}/vendor-pricing/draft`); expect(d.body.brief).toContain("10 Hour"); expect(d.body.methodology).toBeTruthy();
+    const other = await bid(orgs.alpha, { choice: choice("it-software-development", ["software-testing-qa"], { "f-it-application-type": "Website" }), specs: specs([{ svc: "software-testing-qa", unit: "Month", n: 2 }]) });
+    const none = await s.post(`/bids/${other.body.id}/costing/calculate`).send({ method: "MANUAL", plan: {} }); expect(none.body.calc).toBeNull(); expect(none.body.problems).toHaveLength(1); expect(none.body.problems[0].text).toMatch(/unit|no rate|no applicable/i);
+  });
   it("reads a price list with its units, and refuses a row without one", async () => {
     const csv = Buffer.from("Country,Sub-service,Unit,Quantity from,Quantity to,Price per unit,Note\nDE,,Month,1,5,1200,\n,Content planning,per Month,,,300,all\nFR,,,,,100,\n").toString("base64"); const r = await orgs.alpha.s.post("/rate-cards/service/read").send({ kind: "CLIENT", service: "cat:seo", name: "seo.csv", dataBase64: csv });
     expect(r.body.lines).toMatchObject([{ country: "DE", unit: "Month", minQty: 1, maxQty: 5, rate: "1200" }, { methodology: "Content planning", unit: "Month", rate: "300" }]); expect(r.body.errors[0].message).toContain("Unit"); expect((await orgs.alpha.s.get("/rate-cards/template.xlsx?service=cat:seo&name=SEO")).status).toBe(200);
   });
   it("reads a file with headings of its own once a person says which column is which", async () => {
     const dataBase64 = Buffer.from("Nation,Per,Fee we charge\nDE,Month,1200\nFR,Month,900\n").toString("base64"); const body = { kind: "CLIENT", service: "cat:seo", name: "own.csv", dataBase64 }; const first = await orgs.alpha.s.post("/rate-cards/service/read").send(body);
-    expect(Object.keys(first.body.columns)).toEqual(["Nation", "Per", "Fee we charge"]);
+    expect(first.body.columns.map((c: { head: string }) => c.head)).toEqual(["Nation", "Per", "Fee we charge"]);
     const r = await orgs.alpha.s.post("/rate-cards/service/read").send({ ...body, columns: { Nation: "country", Per: "unit", "Fee we charge": "rate" } }); expect(r.body.errors).toEqual([]); expect(r.body.lines).toMatchObject([{ country: "DE", unit: "Month", rate: "1200" }, { country: "FR", unit: "Month", rate: "900" }]);
   });
 });

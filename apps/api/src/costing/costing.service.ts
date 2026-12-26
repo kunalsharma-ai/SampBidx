@@ -17,6 +17,8 @@ export interface PartCards { key: string; label: string; quantity: number | null
 export interface Problem { key: string | null; label: string; code: "NO_CARD" | "MISSING" | "NO_RATE" | "CHOSEN_CARD" | "NO_EXCHANGE_RATE" | "NO_QUANTITY" | "NO_QUOTE" | "QUOTE_GONE" | "NOTHING"; text: string }
 export interface Built { plan: CostPlan; input: CostingInput | null; calc: CostCalc | null; problems: Problem[]; parts: PartCards[]; notices: string[]; exceptions: string[]; scenarios: ReturnType<typeof compareScenarios>; basis: string }
 
+/** What a rate card may ask for, in the words of the bid form. */
+const ASKS: Record<string, string> = { audience: "Target audience", band: "Duration", ir: "IR", qty: "Quantity", unit: "Unit", sub: "Sub-services" };
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 export const partsOf = (bid: CostingBid): SpecPart[] => [...bid.countries].sort((a, b) => a.country.localeCompare(b.country)).flatMap((c) => specParts(c.country, c.values as Record<string, unknown>, bid.category)).filter((p) => !isPassed(p.values.feasibility));
 /** Fingerprint of everything a price depends on: when it changes, the costing has to be looked at again. */
@@ -51,7 +53,7 @@ export class CostingService {
     const rows: CostRow[] = [], problems: Problem[] = [], parts: PartCards[] = []; const used = new Map<string, ActiveCard>();
     for (const p of partsOf(bid)) {
       const q = { ...priceQuery(p), ...(bid.category === "other" ? { component: "other" } : {}), facts: { ...facts, methodology: String(p.values.methodology ?? "") || null } }; const label = partLabel(p); const known = factsOf(q);
-      const ranked = rankCards(cards, known, limits.cardOrder).map((r) => { const f = r.fits ? this.seg.find([r.card], q, limits.mode) : null; return { ...r, hit: f && "rate" in f ? f : null, asks: f && "missing" in f ? f.missing : [] }; });
+      const ranked = rankCards(cards, known, limits.cardOrder).map((r) => { const f = r.fits ? this.seg.find([r.card], q, limits.mode) : null; return { ...r, hit: f && "rate" in f ? f : null, asks: f && "missing" in f ? f.missing.map((k) => ASKS[k] ?? k) : [] }; });
       const wish = plan.cards[p.key] ?? plan.cards["*"] ?? null; const wished = wish ? ranked.find((r) => r.card.id === wish) : undefined; const best = wish ? wished : ranked.find((r) => r.hit);
       const hand = plan.adjustments.find((a) => a.key === p.key && a.field === "rate");
       parts.push({ key: p.key, label, quantity: q.qty, card: best?.hit ? best.card.id : null, byHand: !best?.hit && !!hand, missing: [...new Set(ranked.flatMap((r) => [...r.missing, ...r.asks]))], cards: ranked.map((r) => ({ id: r.card.id, name: r.card.name, version: r.card.version, scope: r.card.scope, basis: r.card.basis, fits: r.fits, hasRate: !!r.hit, reasons: r.reasons })) });

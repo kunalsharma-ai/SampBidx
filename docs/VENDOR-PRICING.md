@@ -13,6 +13,7 @@ Both lead to the same steps: cost, internal expenses, profit, "Use this price fo
 
 `packages/core/src/bidCosting.ts` compares every active, approved card with the bid: service, country, region, currency, client category, project type, business unit, LOI, IR, sample and dates. The order that decides between several fitting cards is set in Settings, Bidding rules. "Why this rate card" on each line shows the reasons.
 
+- Bids of other industries are priced per unit (hour, month, project). A card for one product comes before the card of its service, and a price of another unit is never used. See `CATALOGUE.md`.
 - Expired, switched off, archived and draft cards are never used.
 - Without a fitting rate the page says "No applicable rate card found." Nothing is estimated. The user can enter a rate with a reason, ask an Admin for a card, or ask vendors.
 - A bid keeps the version it was priced with. A newer card only shows a notice with the difference; "Recalculate with the latest card" is a decision of the user.
