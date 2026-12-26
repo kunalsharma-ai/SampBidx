@@ -3,8 +3,8 @@ import { MasterOne } from "@/components/features/MasterPick";
 import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Crown, KeyRound, Search, Ticket, UserPlus, Users } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, errorText, useToast } from "@/components/ui";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Crown, KeyRound, Search, Ticket, UserPlus, Users, UserRound, ShieldCheck } from "lucide-react";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, errorText, useToast, FormSection } from "@/components/ui";
 import { post } from "@/lib/api";
 import { cx, timeAgo } from "@/lib/format";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -162,15 +162,15 @@ function AddPerson({ teams, seats, onClose, onInvite, onCreated }: { teams: Team
     <Modal open wide onClose={onClose} title="Add person" footer={<><Button variant="ghost" className="me-auto" icon={<Ticket className="size-4" />} onClick={onInvite}>Use a sign-up code</Button><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={full || p.name.trim().length < 2 || !p.email} onClick={create}>Add and send invitation</Button></>}>
       <div className="space-y-5">
         {full && <p className="rounded-xl border border-(--bad) p-3 text-sm">All {seats!.capacity} places of your plan are in use. Deactivate or archive someone, or ask for a larger plan.</p>}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FormSection title="Who joins?" icon={UserRound} tone="people">
           <Field required label="Full name" error={errors.name}><Input value={p.name} onChange={set("name")} /></Field>
           <Field required label="Email (used to sign in)" error={errors.email}><Input type="email" value={p.email} onChange={set("email")} /></Field>
           <Field label="Department"><MasterOne list="departments" label="Department" value={p.department} onChange={(department) => setP({ ...p, department })} /></Field>
           <Field label="Job title"><MasterOne list="designations" label="Job title" department={p.department} value={p.title} onChange={(title) => setP({ ...p, title })} /></Field>
           <Field label="Employee ID"><Input value={p.employeeCode} onChange={set("employeeCode")} /></Field>
           <Field label="Phone"><PhoneInput value={p.phone} onChange={(phone) => setP({ ...p, phone })} /></Field>
-        </div>
-        <RoleFields f={f} set={setF} teams={teams} />
+        </FormSection>
+        <FormSection title="Role and teams" text="What this person may see and do." icon={ShieldCheck} tone="text" cols={1}><RoleFields f={f} set={setF} teams={teams} /></FormSection>
         <p className="text-xs muted">The person gets an e-mail with a personal link, chooses their own password and can then sign in. You do not have to share a password.</p>
       </div>
     </Modal>

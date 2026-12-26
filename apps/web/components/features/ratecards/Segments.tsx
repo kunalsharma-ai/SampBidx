@@ -1,10 +1,10 @@
 "use client";
 import { CurrencyOne } from "@/components/features/MasterPick";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
-import { Download, FileUp, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Download, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { bandLabel, countryByCode, listColumns, marketOf, parseBand, priceSegment, SCOPE_LABEL, segmentFeasibility, segmentId, type Band, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast, DropZone } from "@/components/ui";
 import { post } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtMoney, timeAgo } from "@/lib/format";
@@ -18,11 +18,9 @@ const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleSt
 const readFile = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 
 export function FileReaderBox({ kind, target, service, onRead }: { kind: Kind; service?: string; target?: { panel: string; name: string }; onRead: (p: Parsed) => void }) {
-  const ref = useRef<HTMLInputElement>(null); const { act, busy } = useAct(); const [name, setName] = useState("");
+  const { act, busy } = useAct(); const [name, setName] = useState("");
   return (
-    <div className="rounded-xl border border-dashed p-5 text-center"><input ref={ref} hidden type="file" accept=".html,.htm,.docx,.xlsx,.csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void act("read", async () => { onRead(await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), name: f.name, dataBase64: await readFile(f), ...(target ? { target } : {}) })); setName(f.name); }); }} />
-      <Button variant="soft" loading={!!busy} icon={<FileUp className="size-4" />} onClick={() => ref.current?.click()}>{name ? "Choose another file" : "Choose a file"}</Button>
-      <p className="mt-2 text-xs muted">{name ? <span data-no-translate>{name}</span> : "HTML, Word (.docx), Excel (.xlsx) or CSV"}</p></div>
+    <DropZone small label="Rate card file" accept=".html,.htm,.docx,.xlsx,.csv" busy={!!busy} title={name ? "Choose another file" : "Drop the rate card here, or click to choose"} text={name || "HTML, Word (.docx), Excel (.xlsx) or CSV"} onFiles={([f]) => act("read", async () => { onRead(await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), name: f.name, dataBase64: await readFile(f), ...(target ? { target } : {}) })); setName(f.name); })} />
   );
 }
 export function Summary({ p }: { p: Parsed }) {

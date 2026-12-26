@@ -109,7 +109,16 @@ export function AnimatedNumber({ value, decimals = 0, prefix = "", suffix = "", 
 }
 
 /* ---------- Modal ---------- */
-export function Modal({ open, onClose, title, text, icon: Icon, tone, children, wide, footer }: { open: boolean; onClose: () => void; title: ReactNode; /** One line below the title */ text?: ReactNode; icon?: LucideIcon; tone?: string; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+/** The icon and colour of a dialog or a card come from its title, unless the caller chose them. */
+const DANGER = /^(delete|remove|archive|reject|decline|cancel|end|revoke|stop)\b/i;
+const titleLook = (t: ReactNode) => { const s = typeof t === "string" ? t : ""; return !s ? null : DANGER.test(s) ? { Icon: Trash2, tone: "#dc2626" } : fieldLook(s.replace(/^(add|new|edit|change|choose|create|save|set|open)\s+(an?\s+|the\s+)?/i, "")); };
+/** Heading of a card with fields. */
+export function CardTitle({ children, className }: { children: string; className?: string }) {
+  const { Icon, tone } = titleLook(children)!;
+  return <h2 className={cx("flex items-center gap-2.5 font-extrabold", className)} style={{ "--pick": tone } as React.CSSProperties}><span aria-hidden className="pick-solid grid size-8 shrink-0 place-items-center rounded-xl shadow-md"><Icon className="size-4" /></span><span className="min-w-0">{children}</span></h2>;
+}
+export function Modal({ open, onClose, title, text, icon, tone: own, children, wide, footer }: { open: boolean; onClose: () => void; title: ReactNode; /** One line below the title */ text?: ReactNode; icon?: LucideIcon; tone?: string; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+  const auto = titleLook(title), Icon = icon ?? auto?.Icon, tone = own ?? auto?.tone;
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();

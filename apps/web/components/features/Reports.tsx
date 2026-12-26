@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BI_SECTIONS, PROJECT_STATES } from "@sampbidx/core";
 import { motion } from "motion/react";
 import { ArrowRight, BarChart3, ChartPie, CalendarClock, Download, FileSpreadsheet, Lock, Pause, Play, Plus, Save, Star, Trash2, Wand2, X } from "lucide-react";
-import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Tabs, Toggle, errorText, useToast } from "@/components/ui";
+import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Tabs, ToggleRow, errorText, useToast } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, fmtDateTime } from "@/lib/format";
@@ -203,7 +203,7 @@ function Runner({ lib, target, onClose, onExported }: { lib: Library; target: { 
         {def && <p className="text-sm muted">{def.description}</p>}
         <Filters lib={lib} p={p} set={setP} source={source} />
         <div className="flex flex-wrap items-center gap-3">
-          {source === "bids" && <Toggle checked={!!p.compare} onChange={(v) => setP({ ...p, compare: v })} label="Compare with the previous period" />}
+          {source === "bids" && <ToggleRow checked={!!p.compare} onChange={(v) => setP({ ...p, compare: v })} label="Compare with the previous period" />}
           {res && <Field label="Group by"><Select value={p.groupBy ?? res.groupBy ?? ""} onChange={(e) => setP({ ...p, groupBy: e.target.value || null })}><option value="">No grouping</option>{res.availableColumns.filter((c) => ["text"].includes(c.type)).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select></Field>}
           <Button variant="primary" loading={busy} onClick={() => run()}>Run report</Button>
         </div>
@@ -275,7 +275,7 @@ function Builder({ lib, onSaved }: { lib: Library; onSaved: () => void }) {
             <ResultTable res={res} />
             <div className="card flex flex-wrap items-end gap-3 p-4">
               <Field required label="Report name" className="min-w-60 flex-1"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Monthly pipeline by owner" /></Field>
-              {lib.canFull && <Toggle checked={shared} onChange={setShared} label="Share with my organisation" />}
+              {lib.canFull && <ToggleRow checked={shared} onChange={setShared} label="Share with my organisation" />}
               <Button variant="primary" icon={<Save className="size-4" />} disabled={name.trim().length < 2} onClick={save}>Save report</Button>
             </div>
             <div className="card p-4"><ExportMenu target="custom" params={params} source={source} onDone={() => toast({ tone: "info", text: "See the Exports tab" })} /></div>

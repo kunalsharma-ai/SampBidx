@@ -136,6 +136,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
   .inp:disabled, .inp:read-only:not(button, select) { background: var(--surface-2); cursor: not-allowed; opacity: 0.75; }
   .inp:read-only:not(button, select, :disabled) { cursor: default; opacity: 1; }
   textarea.inp { line-height: 1.55; }
+  .inp-cell { min-height: 2.25rem; padding: 0.35rem 0.6rem; font-size: 0.85rem; border-radius: 10px; }
   /* The part of the page around one field: its sign lights up while somebody works in it. */
   .fld-ic { display: inline-grid; place-items: center; flex: none; width: 1.3rem; height: 1.3rem; border-radius: 0.42rem; background: color-mix(in oklab, var(--sec, var(--pick)) 14%, transparent); color: color-mix(in oklab, var(--sec, var(--pick)) 74%, var(--text)); transition: background-color .18s, color .18s, transform .18s; }
   .fld:focus-within .fld-ic { background: color-mix(in oklab, var(--sec, var(--pick)) 88%, #0f172a); color: #ffffff; transform: scale(1.08); }

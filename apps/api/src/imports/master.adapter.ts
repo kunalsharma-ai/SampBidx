@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { cellValue, countryOf, manyValues, masterKey, masterLooseKey, PLACE_LISTS } from "@sampbidx/core";
+import { cellValue, countryOf, manyValues, masterKey, masterLooseKey, masterProblem, masterTidy, PLACE_LISTS } from "@sampbidx/core";
 import { can } from "../common/context";
 import { placeId, plainText } from "../master/places";
 import { portions, type ImportAdapter, type Plan, type PlanInput, type RowResult } from "./kinds";
@@ -16,7 +16,7 @@ export class MasterAdapter implements ImportAdapter {
       const errors: string[] = [], bad: string[] = [], notes: string[] = [], no = (k: string, t: string) => { bad.push(k); errors.push(t); };
       const cell = (k: string) => (i.mapping[k] === undefined ? "" : cellValue(r.cells[i.mapping[k]]));
       for (const f of i.fields) if (cell(f.key).length > f.max) no(f.key, `${f.label} is longer than ${f.max} characters`);
-      const value = cell("value").replace(/\s+/g, " "); if (!value) no("value", "Name is missing");
+      const value = masterTidy(list, cell("value").replace(/\s+/g, " ")), problem = value ? masterProblem(list, value) : null; if (!value) no("value", "Name is missing"); else if (problem) no("value", problem);
       const data: Record<string, unknown> = {}; let key = masterKey(value);
       if (place) {
         const country = countryOf(cell("country")); if (!country) no("country", cell("country") ? `Unknown country "${cell("country").slice(0, 60)}"` : "Country is missing");

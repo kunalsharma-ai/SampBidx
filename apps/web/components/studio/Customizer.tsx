@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Moon, Redo2, RotateCcw, Rocket, Save, Sun, Undo2 } from "lucide-react";
 import { APP_THEMES, THEME_CHOICES, THEME_COLORS, THEME_FONTS, appTheme, themeContrast, themeLook, type ThemeColor, type ThemeSpec } from "@sampbidx/core";
-import { Badge, Button, Field, Input, PageHeader, Select, Skeleton, ToggleRow, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Field, Input, PageHeader, Select, Skeleton, ToggleRow, errorText, useToast, CardTitle } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { startLookPreview } from "@/lib/look";
@@ -66,7 +66,7 @@ export function ThemeCustomizer() {
         <div className="order-1 space-y-5 lg:sticky lg:top-20 lg:order-2">
           <section className="card overflow-hidden p-0"><div className="flex flex-wrap items-center gap-3 border-b px-4 py-3"><b className="flex-1" data-no-translate>{name || "New theme"}</b>{spec.mode === "auto" && <div className="inline-flex rounded-full border p-0.5"><IconButton label="Light" on={mode === "light"} onClick={() => setMode("light")}><Sun className="size-4" /></IconButton><IconButton label="Dark" on={mode === "dark"} onClick={() => setMode("dark")}><Moon className="size-4" /></IconButton></div>}<ToggleRow label="Wear it while I work" checked={live} onChange={(v) => { setLive(v); if (!v) startLookPreview(null); }} /></div><ThemePicture spec={spec} mode={mode} tall /></section>
           <Sample spec={spec} mode={mode} />
-          <section className="card p-5"><h2 className="font-bold">Readability</h2><ul className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">{checks.map((c) => <li key={c.what} className="flex items-center gap-2">{c.ok ? <CheckCircle2 className="size-4 shrink-0 text-(--ok)" /> : <AlertTriangle className="size-4 shrink-0 text-(--bad)" />}<span className="flex-1">{c.what}</span><span className="tabular-nums muted">{c.ratio.toFixed(1)} of {c.needed}</span></li>)}</ul>{bad.length > 0 && <p className="mt-3 text-sm text-(--bad)">Choose stronger colours for these before saving.</p>}</section>
+          <section className="card p-5"><CardTitle>Readability</CardTitle><ul className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">{checks.map((c) => <li key={c.what} className="flex items-center gap-2">{c.ok ? <CheckCircle2 className="size-4 shrink-0 text-(--ok)" /> : <AlertTriangle className="size-4 shrink-0 text-(--bad)" />}<span className="flex-1">{c.what}</span><span className="tabular-nums muted">{c.ratio.toFixed(1)} of {c.needed}</span></li>)}</ul>{bad.length > 0 && <p className="mt-3 text-sm text-(--bad)">Choose stronger colours for these before saving.</p>}</section>
         </div>
       </div>
     </div>

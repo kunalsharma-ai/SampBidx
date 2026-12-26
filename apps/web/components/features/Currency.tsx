@@ -2,7 +2,7 @@
 import { CurrencyOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { ArrowRightLeft, CloudDownload, Coins, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, PageHeader, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, PageHeader, errorText, useToast, CardTitle } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
@@ -54,7 +54,7 @@ export function CurrencyCenter() {
         </div>
       </div>
       <div className="card p-6">
-        <h2 className="mb-4 text-lg font-bold">Rate history</h2>
+        <CardTitle className="mb-4">Rate history</CardTitle>
         {data.history.length ? (
           <table className="w-full text-sm">
             <thead><tr className="text-xs muted"><th className="pb-2 text-start">Currency</th><th className="pb-2 text-start">Rate</th><th className="pb-2 text-start">Effective from</th><th className="pb-2 text-start">Source</th>{data.canEdit && <th />}</tr></thead>

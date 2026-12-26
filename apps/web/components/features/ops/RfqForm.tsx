@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { Badge, Field, Input, Select, Textarea } from "@/components/ui";
+import { Badge, Field, Input, Select, Textarea, FormSection, type SectionTone } from "@/components/ui";
+import { Building2, ClipboardList, Globe2, type LucideIcon } from "lucide-react";
 import { ClientPick } from "../bids/ClientPick";
 import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
 import { COUNTRY_OPTIONS, Picker, PRIORITY_OPTIONS, dayStart, fromLocal, toLocal } from "./bits";
@@ -27,7 +28,8 @@ export function RfqFields({ f, setF, disabled, priority = true, spec = true }: {
   const inp = (k: keyof RfqForm, label: string, p: React.InputHTMLAttributes<HTMLInputElement> = {}, cls?: string) => <Field label={label} className={cls}><Input value={f[k] as string} onChange={s(k)} disabled={disabled} {...p} /></Field>;
   const one = (k: keyof RfqForm, label: string, list: string) => <Field label={label}><MasterOne list={list} label={label} disabled={disabled} value={f[k] as string} onChange={(v) => setF({ ...f, [k]: v })} /></Field>;
   const many = (k: keyof RfqForm, label: string, list: string) => <Field label={label}><MasterMany list={list} label={label} disabled={disabled} value={f[k] as string} onChange={(v) => setF({ ...f, [k]: v })} /></Field>;
-  const box = (title: string, body: React.ReactNode, open = true, grid = true) => <details open={open} className="rounded-2xl border p-4"><summary className="cursor-pointer select-none font-bold">{title}</summary><div className={grid ? "mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "mt-4"}>{body}</div></details>;
+  const LOOK: Record<string, [LucideIcon, SectionTone]> = { Client: [Building2, "company"], Project: [ClipboardList, "text"], "Countries and sample": [Globe2, "place"] };
+  const box = (title: string, body: React.ReactNode, open = true, grid = true) => <FormSection fold start={open} title={title} icon={LOOK[title][0]} tone={LOOK[title][1]} cols={grid ? 3 : 1}>{body}</FormSection>;
   return (
     <div className="space-y-4">
       {box("Client", <><ClientPick narrow disabled={disabled} value={{ clientId: f.clientId, contactId: "", contactName: f.contactName, contactEmail: f.contactEmail, contactPhone: f.contactPhone }} start={{ name: f.clientCompany, person: f.contactName, email: f.contactEmail, phone: f.contactPhone }} onChange={(v) => setF({ ...f, clientId: v.clientId, contactName: v.contactName, contactEmail: v.contactEmail, contactPhone: v.contactPhone })} />

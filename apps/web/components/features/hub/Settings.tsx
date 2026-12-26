@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
-import { ChevronDown, Copy as CopyIcon, FlaskConical, KeyRound, Pause, Play, Plug, Plus, RefreshCw, RotateCcw, ScrollText, Trash2, Upload, X } from "lucide-react";
+import { ChevronDown, Copy as CopyIcon, FlaskConical, KeyRound, Pause, Play, Plug, Plus, RefreshCw, RotateCcw, ScrollText, Trash2, X } from "lucide-react";
 import { HUB_AUTH_LABEL, HUB_CATEGORIES, HUB_TABS, KEEP_EXTRA, hubCategoryLabel, hubField, hubFields, type HubAuthMode } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Tabs, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Tabs, Toggle, errorText, useToast, DropZone, CardTitle } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtSize } from "@/lib/upload";
@@ -35,7 +35,7 @@ export function FormSettings(p: PageProps) {
   return (
     <div className="space-y-6">
       <section className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-bold">Connected forms</h2><p className="text-sm muted">{p.side === "clients" ? "Each client form gets its own address and secret. Vendor forms are connected on the New Vendors side." : "Each vendor form gets its own address and secret. Client forms are connected on the New Clients side."}</p></div><Button icon={<Plus className="size-4" />} onClick={() => setCreate(true)}>Connect a form</Button></div>
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><CardTitle>Connected forms</CardTitle><p className="text-sm muted">{p.side === "clients" ? "Each client form gets its own address and secret. Vendor forms are connected on the New Vendors side." : "Each vendor form gets its own address and secret. Client forms are connected on the New Clients side."}</p></div><Button icon={<Plus className="size-4" />} onClick={() => setCreate(true)}>Connect a form</Button></div>
         {error && <Empty title="The connections could not be loaded" text={errorText(error)} />}
         {!data && !error && <Skeleton className="h-32" />}
         {data?.length === 0 && <div className="card"><Empty icon={<Plug className="size-6" />} title="No form is connected yet" text="Connect your onboarding form. You get an address, a secret and a brief for its developer." /></div>}
@@ -203,10 +203,10 @@ function ImportJson({ p, conns }: { p: PageProps; conns: Conn[] }) {
   });
   return (
     <section className="card space-y-3 p-5">
-      <div><h2 className="font-bold">Import past submissions</h2><p className="text-sm muted">A JSON file with one submission or a list, such as the website&apos;s Download JSON. Submissions already stored are skipped.</p></div>
+      <div><CardTitle>Import past submissions</CardTitle><p className="text-sm muted">A JSON file with one submission or a list, such as the website&apos;s Download JSON. Submissions already stored are skipped.</p></div>
       <div className="flex flex-wrap items-end gap-3">
         {conns.length > 0 && <Field label="Use the mapping of"><Select value={conn} onChange={(e) => setConn(e.target.value)} className="min-w-56"><option value="">Automatic matching</option>{conns.map((c) => <option key={c.id} value={c.id} data-no-translate>{c.name}</option>)}</Select></Field>}
-        <label className={cx("inline-flex h-10 cursor-pointer items-center gap-2 rounded-(--radius-sm) border bg-(--surface-2) px-4 text-sm font-semibold", busy && "pointer-events-none opacity-50")}><Upload className="size-4" /><span>{busy ? "Importing…" : "Choose a JSON file"}</span><input type="file" accept=".json,application/json" className="sr-only" data-import onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        <DropZone small className="min-w-64 flex-1" label="Past submissions file" accept=".json,application/json" busy={!!busy} title="Drop a JSON file here, or click to choose" onFiles={([x]) => read(x)} />
       </div>
       {r && <div className="rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm" role="status"><div className="flex flex-wrap gap-x-5 gap-y-1">{([["New", r.added], ["Updated", r.updated], ["Already stored", r.duplicates], ["Not accepted", r.rejected], ["Failed", r.failed]] as const).map(([l, n]) => <span key={l}><b className="tabular-nums">{n}</b> <span>{l}</span></span>)}</div>{r.errors.length > 0 && <ul className="mt-2 list-disc ps-5 text-xs" data-no-translate>{r.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}</div>}
     </section>

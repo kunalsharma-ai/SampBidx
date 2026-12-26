@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Ban, CheckCircle2, Megaphone, Palette, PlugZap, ScrollText, ShieldCheck } from "lucide-react";
 import { LANGUAGES, PALETTES, type AppearancePolicy } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { IntegrationStatusBadge, STATUS_META } from "@/components/features/Integrations";
 import { FeatureIcon } from "@/lib/icons";
 import { useApi } from "@/lib/hooks";
@@ -142,7 +142,7 @@ function AppearanceEditor() {
     <div className="card max-w-4xl space-y-5 p-5">
       <div className="flex items-center gap-2"><Palette className="size-5" /><h3 className="font-semibold">Themes and languages available to client workspaces</h3></div>
       <div className="flex flex-wrap gap-6">
-        <Toggle checked={cur.allowCustomization} onChange={(v) => setP({ ...cur, allowCustomization: v })} label="Users may change theme and mode" />
+        <ToggleRow checked={cur.allowCustomization} onChange={(v) => setP({ ...cur, allowCustomization: v })} label="Users may change theme and mode" />
         <Toggle checked={cur.allowCustomTheme} onChange={(v) => setP({ ...cur, allowCustomTheme: v })} label="Allow custom colours" />
       </div>
       <div><div className="mb-2 text-sm font-medium">Palettes</div>

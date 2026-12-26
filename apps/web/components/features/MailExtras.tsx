@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { CheckCircle2, Inbox, KeyRound, LogIn, MailCheck, PlugZap, RefreshCw, Unplug, Link2, EyeOff } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, ToggleRow, errorText, useToast } from "@/components/ui";
 import { ApiError, post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDateTime, timeAgo } from "@/lib/format";
@@ -54,7 +54,7 @@ export function InboxPanel() {
             </> : data.oauth && <p className="rounded-(--radius-sm) bg-(--surface-2) px-3 py-2 text-sm sm:col-span-2">Server {data.oauth.imap.host}:{data.oauth.imap.port}, mailbox {data.oauth.account}</p>}
             <Field label="Folder"><Input value={form.folder} onChange={(e) => set({ folder: e.target.value })} /></Field>
             <Field label="Check every (minutes)"><Input type="number" min={1} max={120} value={form.pollMinutes} onChange={(e) => set({ pollMinutes: Number(e.target.value) })} /></Field>
-            <div className="flex items-center justify-between rounded-(--radius-sm) border px-3 py-2 sm:col-span-2"><span className="text-sm font-semibold">Read the mailbox automatically</span><Toggle checked={form.enabled} onChange={(v) => set({ enabled: v })} label="Enabled" /></div>
+            <div className="flex items-center justify-between rounded-(--radius-sm) border px-3 py-2 sm:col-span-2"><span className="text-sm font-semibold">Read the mailbox automatically</span><ToggleRow checked={form.enabled} onChange={(v) => set({ enabled: v })} label="Enabled" /></div>
           </fieldset>
           <div className="mt-6 flex flex-wrap gap-2">
             <Button loading={busy === "save"} onClick={() => run("save", async () => { await put("/inbox", { ...form, password: form.password || null }); setF(null); await mutate(); toast({ tone: "ok", text: "Saved. Now test the connection." }); })}>Save mailbox</Button>
