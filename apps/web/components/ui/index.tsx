@@ -7,6 +7,8 @@ import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { helpForPath } from "@sampbidx/core";
 import { InfoTip } from "./InfoTip";
+import { Prop, tone } from "@/components/roles";
+import { sectionFor } from "@/lib/sections";
 
 /* ---------- Button ---------- */
 type Variant = "primary" | "ghost" | "soft" | "danger" | "outline";
@@ -161,11 +163,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /* ---------- Empty and skeleton ---------- */
+/** Nothing to show yet: the 3D picture of the section, with the icon of the list as a small badge. */
 export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {
+  const path = usePathname(); const sec = sectionFor(path ?? ""); const home = path === "/app" || path === "/console";
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="floaty grid size-16 place-items-center rounded-2xl bg-[linear-gradient(135deg,color-mix(in_oklab,var(--accent)_22%,transparent),color-mix(in_oklab,var(--accent-2)_22%,transparent))] text-(--accent)">{icon}</motion.div>
-      <div className="text-base font-bold">{title}</div>
+    <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-9 text-center" style={tone(sec.c1, sec.c2)}>
+      <motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 200, damping: 18 }} className="floaty relative" aria-hidden>
+        <Prop name={home ? "empty" : sec.prop} size={104} />
+        {icon && <span className="absolute -bottom-1 -end-1 grid size-9 place-items-center rounded-full border bg-(--surface-solid) text-(--accent) shadow-sm [&_svg]:size-4">{icon}</span>}
+      </motion.div>
+      <div className="mt-1 text-base font-bold">{title}</div>
       {text && <p className="max-w-sm text-sm muted">{text}</p>}
       {action}
     </div>
@@ -197,12 +204,18 @@ function PageInfo() {
   return h ? <InfoTip entry={h.entry} /> : null;
 }
 
+/** The head of a page: the 3D picture and the two colours of its section beside the title. */
 export function PageHeader({ title, subtitle, actions, info }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; info?: ReactNode }) {
+  const sec = sectionFor(usePathname() ?? "");
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight md:text-[1.75rem]">{title}{info === undefined ? <PageInfo /> : info}</h1>
-        {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4" style={tone(sec.c1, sec.c2)}>
+      <div className="flex min-w-0 max-w-full items-start gap-3.5 sm:gap-4">
+        <motion.span className="page-pic" aria-hidden initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}><Prop name={sec.prop} size={58} /></motion.span>
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight [overflow-wrap:anywhere] md:text-[1.75rem]">{title}{info === undefined ? <PageInfo /> : info}</h1>
+          {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
+          <div className="page-rule" aria-hidden />
+        </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

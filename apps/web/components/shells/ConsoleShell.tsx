@@ -48,7 +48,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const sec = useSectionColors(nav, "console", "/console");
   return (
-    <div className={`ws ws-console console-bg ${look.className}`} style={look.style}>
+    <div data-role="console" className={`ws ws-console console-bg ${look.className}`} style={look.style}>
       <WelcomeGreeting me={me} level="console" dark={look.mode === "dark"} />
       <LogoIntro dark={look.mode === "dark"} />
       <div className="console-grid pointer-events-none fixed inset-0" />
@@ -68,8 +68,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               {me && <UserChip me={me} level="console" accountHref="/console/account" />}
             </div>
           </header>
-          <main className="relative mx-auto w-full max-w-[1400px] flex-1 px-4 py-8 md:px-8">
-            <Ready ready={ready} label="Loading console"><PageTransition>{children}</PageTransition></Ready>
+          <main className="relative mx-auto w-full max-w-[1720px] flex-1 px-4 py-8 md:px-8">
+            <Ready ready={ready} label="Loading console"><PageTransition role="console">{children}</PageTransition></Ready>
           </main>
         </div>
       </div>

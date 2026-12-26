@@ -13,13 +13,13 @@ export type SideVariant = "console";
 
 /** Two-colour gradients, one per menu section, in order. */
 const PALETTES: Record<SideVariant, [string, string][]> = {
-  console: [["#22d3ee", "#6366f1"], ["#a855f7", "#ec4899"], ["#f59e0b", "#ef4444"], ["#10b981", "#06b6d4"], ["#38bdf8", "#818cf8"]],
+  console: [["#8db4ff", "#3f74ff"], ["#e9cf9a", "#b98d3e"], ["#7cc7ff", "#2f6fee"], ["#8fe0cf", "#2b8fb5"], ["#c2cdea", "#6d84bf"]],
 };
 
 /** Look of the menu: a dark rail. */
 const LOOK: Record<SideVariant, { aside: string; bg: string; text: string; head: string; item: string; active: string; tile: string; activeTile: string; section: string; border: string }> = {
   console: {
-    aside: "border-e border-white/5 backdrop-blur-xl", bg: "var(--sidebar-bg, rgba(6,10,20,0.86))", text: "text-slate-400", head: "text-white", border: "border-white/10",
+    aside: "border-e border-white/5 backdrop-blur-xl", bg: "var(--sidebar-bg, linear-gradient(180deg, #0a1a40, #050e26))", text: "text-slate-400", head: "text-white", border: "border-white/10",
     item: "rounded-xl px-2.5 py-2 hover:text-white hover:bg-white/[0.04]", active: "text-white! shadow-[0_0_24px_-6px_var(--c1)]",
     tile: "rounded-lg bg-white/[0.04] ring-1 ring-white/10", activeTile: "ring-0 shadow-[0_0_16px_var(--c1)]", section: "text-[0.62rem] tracking-[0.28em]",
   },

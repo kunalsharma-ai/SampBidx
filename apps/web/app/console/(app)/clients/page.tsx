@@ -21,7 +21,7 @@ function Usage({ used, max }: { used: number; max: number }) {
   return (
     <div className="w-24">
       <div className="text-xs tabular-nums">{used}/{max}</div>
-      <div className="mt-1 h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-[linear-gradient(90deg,#fbbf24,#f97316)]" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-1 h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-[linear-gradient(90deg,var(--accent-2),var(--accent))]" style={{ width: `${pct}%` }} /></div>
     </div>
   );
 }
@@ -50,7 +50,7 @@ function ClientsPage() {
               <tbody>
                 {data.map((c) => (
                   <tr key={c.id}>
-                    <td><Link href={`/console/clients/${c.id}`} className="font-semibold hover:text-amber-300">{c.name}</Link><div className="text-xs muted">/w/{c.slug}</div></td>
+                    <td><Link href={`/console/clients/${c.id}`} className="font-semibold hover:text-(--accent-3)">{c.name}</Link><div className="text-xs muted">/w/{c.slug}</div></td>
                     <td><StatusBadge status={c.status} /></td>
                     <td>{c.plan?.name ?? <Badge>None</Badge>}</td>
                     <td><Usage used={c.usage.active} max={c.usage.capacity} /></td>
@@ -104,7 +104,7 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
       {made ? <MailOutcome i={made.invitation} email={made.email} /> : (
         <>
           <ol className="mb-6 flex items-center gap-2 text-xs font-semibold">
-            {steps.map((s, i) => <li key={s} className="flex flex-1 items-center gap-2"><span className={`grid size-6 place-items-center rounded-full ${i <= step ? "bg-[linear-gradient(135deg,#fbbf24,#f97316)] text-[#1a1203]" : "bg-white/10"}`}>{i + 1}</span><span className={i === step ? "" : "muted"}>{s}</span>{i < 2 && <span className="h-px flex-1 bg-white/10" />}</li>)}
+            {steps.map((s, i) => <li key={s} className="flex flex-1 items-center gap-2"><span className={`grid size-6 place-items-center rounded-full ${i <= step ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "bg-white/10"}`}>{i + 1}</span><span className={i === step ? "" : "muted"}>{s}</span>{i < 2 && <span className="h-px flex-1 bg-white/10" />}</li>)}
           </ol>
           {step === 0 && (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -120,10 +120,10 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
           )}
           {step === 1 && (
             <div className="space-y-5">
-              {!activePlans.length && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm">Create an active plan first in <Link href="/console/plans" className="underline">Plans and Pricing</Link>.</p>}
+              {!activePlans.length && <p className="rounded-xl border border-(--accent-3)/50 bg-(--accent-3)/10 p-3 text-sm">Create an active plan first in <Link href="/console/plans" className="underline">Plans and Pricing</Link>.</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 {activePlans.map((p) => (
-                  <button key={p.id} type="button" onClick={() => set("planId", p.id)} className={`rounded-2xl border p-4 text-left transition ${f.planId === p.id ? "border-amber-400 bg-amber-400/10 shadow-[0_0_0_4px_rgba(251,191,36,0.15)]" : "hover:border-white/30"}`}>
+                  <button key={p.id} type="button" onClick={() => set("planId", p.id)} className={`rounded-2xl border p-4 text-left transition ${f.planId === p.id ? "border-(--accent-3)/50 bg-(--accent-3)/10 shadow-[0_0_0_4px_rgba(251,191,36,0.15)]" : "hover:border-white/30"}`}>
                     <div className="flex items-center justify-between"><span className="font-bold">{p.name}</span>{p.forTenantId && <Badge>Custom</Badge>}</div>
                     <div className="mt-1 text-2xl font-bold">{Number(p.price).toLocaleString(undefined, { style: "currency", currency: p.currency })}<span className="text-xs font-normal muted"> / {p.billingCycle.toLowerCase()}</span></div>
                     <div className="mt-2 text-xs muted">{p.limits.users} users · {p.limits.storageGb} GB · {p.features.length} features</div>

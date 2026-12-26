@@ -2,7 +2,8 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
+import { useSWRConfig } from "swr";
+import { AnimatePresence, motion, type TargetAndTransition, type Transition } from "motion/react";
 import { Command, Lock, LogOut, Search, UserCircle2 } from "lucide-react";
 import { useMe } from "@/lib/hooks";
 import { post } from "@/lib/api";
@@ -20,7 +21,9 @@ export function useGuard(expected: Level | Level[]) {
   const router = useRouter();
   const { data: me, error, isLoading, mutate } = useMe();
   // Role, team or access changed: the menu and the buttons follow without a new sign-in.
-  useRealtime("access", () => { mutate(); });
+  // Figures of the dashboards are dropped and asked for again, so nothing the person may no longer see stays on the screen.
+  const { mutate: all } = useSWRConfig();
+  useRealtime("access", () => { mutate(); void all((k) => typeof k === "string" && /^\/(dashboard|ops\/(dashboard|tasks|approval-center|rfqs))/.test(k), undefined, { revalidate: true }); });
   const allowed = Array.isArray(expected) ? expected : [expected];
   useEffect(() => {
     if (isLoading) return;
@@ -78,12 +81,19 @@ export function isActive(pathname: string, href: string, root: string) {
   return href === root ? pathname === root : pathname === href || pathname.startsWith(href + "/");
 }
 
-/** Fades the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
-export function PageTransition({ children, still }: { children: ReactNode; still?: boolean }) {
-  const pathname = usePathname();
+/** How a page arrives, one way per role: the Console zooms in, a Super Admin's page rises, an Admin's slides along, a Member's springs up. */
+const ARRIVE: Record<Level, { from: TargetAndTransition; move: Transition }> = {
+  console: { from: { opacity: 0, scale: 0.988 }, move: { duration: 0.26, ease: [0.2, 0.8, 0.2, 1] } },
+  super: { from: { opacity: 0, y: 14 }, move: { duration: 0.34, ease: [0.2, 0.8, 0.2, 1] } },
+  admin: { from: { opacity: 0, x: 20 }, move: { duration: 0.22, ease: "easeOut" } },
+  member: { from: { opacity: 0, y: 18, scale: 0.99 }, move: { type: "spring", stiffness: 240, damping: 24 } },
+};
+/** Brings the new page in. It does not wait for the old one to leave: a fast second click could lose that step and leave the page invisible. */
+export function PageTransition({ children, still, role = "super" }: { children: ReactNode; still?: boolean; role?: Level }) {
+  const pathname = usePathname(); const a = ARRIVE[role];
   return (
     // Entry animation only: waiting for an exit animation could leave the next page invisible when it loads its own data.
-    <motion.div key={pathname} initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+    <motion.div key={pathname} initial={still ? false : a.from} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} transition={a.move}>
       {children}
     </motion.div>
   );
