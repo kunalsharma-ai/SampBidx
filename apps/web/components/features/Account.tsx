@@ -45,8 +45,8 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
         <section className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Change password</h2>
           <div className="space-y-3">
-            <Field label="Current password"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-            <Field label="New password" error={problems[0]}><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <Field required label="Current password"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+            <Field required label="New password" error={problems[0]}><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
             <Button onClick={changePassword} loading={busy} disabled={!pw.current || !pw.next || problems.length > 0}>Update password</Button>
           </div>
         </section>
@@ -91,7 +91,7 @@ function MfaOff({ onDone }: { onDone: () => void }) {
   const toast = useToast();
   return (
     <div className="flex items-end gap-2">
-      <Field label="Password to turn off" className="flex-1"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+      <Field required label="Password to turn off" className="flex-1"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
       <Button variant="outline" disabled={!pw} onClick={async () => { try { await post("/auth/mfa/disable", { password: pw }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Turn off</Button>
     </div>
   );
@@ -136,7 +136,7 @@ export function TwoStepSection({ className = "card p-6" }: { className?: string 
           <div className="min-w-48 flex-1 space-y-3">
             <p className="text-sm">Scan the code, or enter this key: <code className="break-all rounded bg-(--surface-2) px-1.5 py-0.5 text-xs" data-no-translate>{mfa.secret}</code></p>
             <p className="text-xs muted">Enter the 6-digit code your app shows for SampBidX now. It changes every 30 seconds. If you scanned an earlier SampBidX code, delete that entry in the app first.</p>
-            <Field label="6-digit code"><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={8} /></Field>
+            <Field required label="6-digit code"><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={8} /></Field>
             <div className="flex flex-wrap gap-2">
               <Button onClick={confirmMfa} loading={busy} disabled={code.length < 6}>Turn on</Button>
               <Button variant="outline" disabled={busy} onClick={() => startMfa(true)}>Show a new QR code</Button>

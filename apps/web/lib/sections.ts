@@ -11,12 +11,12 @@ const S = {
 
 /** First match wins, so narrower addresses stand before wider ones. */
 const APP: [RegExp, Section][] = [
-  [/^\/clients\/import/, S.import], [/^\/(clients|onboarding)/, S.clients], [/^\/(vendors|procurement|vendor-rates|dashboards\/vendor)/, S.vendors], [/^\/(projects|dashboards\/pm)/, S.projects], [/^\/(schedule|tasks|activities|activity|dashboards\/tat)/, S.time],
+  [/^\/(clients\/import|import)/, S.import], [/^\/(clients|onboarding)/, S.clients], [/^\/(vendors|procurement|vendor-rates|dashboards\/vendor)/, S.vendors], [/^\/(projects|dashboards\/pm)/, S.projects], [/^\/(schedule|tasks|activities|activity|dashboards\/tat)/, S.time],
   [/^\/(rfqs|bids|submissions|lost-bids|approvals|contracts|dashboards)/, S.bids], [/^\/rate-cards/, S.prices], [/^\/(analytics|reports)/, S.analytics], [/^\/(master-data|catalog|industries)/, S.lists], [/^\/(people|teams|team|workload|invitations|chat)/, S.team],
   [/^\/(access|account)/, S.security], [/^\/(studio|branding|templates|terms)/, S.studio], [/^\/(follow-ups|follow-up-tasks|email|settings\/inbox)/, S.mail], [/^\/integrations/, S.link], [/^\/notifications/, S.bell], [/^\/support/, S.help],
 ];
 const CONSOLE: [RegExp, Section][] = [
-  [/^\/clients/, S.clients], [/^\/(plans|subscriptions)/, S.prices], [/^\/features/, S.link], [/^\/registrations/, S.team], [/^\/email/, S.mail], [/^\/(permissions|sampguard|sign-in|account)/, S.security], [/^\/support/, S.help], [/^\/audit/, S.time], [/^\/(backups|storage)/, S.lists], [/^\/notifications/, S.bell],
+  [/^\/clients/, S.clients], [/^\/(plans|subscriptions)/, S.prices], [/^\/features/, S.link], [/^\/(registrations|users)/, S.team], [/^\/email/, S.mail], [/^\/(permissions|sampguard|sign-in|account)/, S.security], [/^\/support/, S.help], [/^\/audit/, S.time], [/^\/(backups|storage)/, S.lists], [/^\/notifications/, S.bell],
 ];
 
 /** Picture and colours of the section an address belongs to. */

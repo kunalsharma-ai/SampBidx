@@ -345,10 +345,10 @@ export class InsightController {
     if (!c) throw new NotFoundException("Client not found");
     const fx = await this.fx.table(u.tenantId as string); const sell = can(u, "view_selling"); const s = await opsSettings(this.prisma, u.tenantId as string);
     const [rfqs, bids, counts, rfqTotal] = await Promise.all([
-      this.prisma.rfq.findMany({ where: { AND: [await rfqWhere(this.prisma, u), { clientId: id }] }, select: { id: true, ref: true, title: true, stage: true, receivedAt: true, projectCategory: true, countries: true }, orderBy: { receivedAt: "desc" }, take: 200 }),
-      this.prisma.bid.findMany({ where: { AND: [await bidWhere(this.prisma, u), { clientId: id }] }, select: { id: true, ref: true, title: true, status: true, currency: true, quotedValue: true, awardedValue: true, submittedAt: true, decidedAt: true, outcomeReason: true, createdAt: true, pricingResult: true, countries: { select: { country: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
-      this.prisma.bid.groupBy({ by: ["status"], where: { tenantId: u.tenantId as string, clientId: id }, _count: true }),
-      this.prisma.rfq.count({ where: { tenantId: u.tenantId as string, clientId: id } }),
+      this.prisma.rfq.findMany({ where: { AND: [await rfqWhere(this.prisma, u), { clientId: id, archivedAt: null }] }, select: { id: true, ref: true, title: true, stage: true, receivedAt: true, projectCategory: true, countries: true }, orderBy: { receivedAt: "desc" }, take: 200 }),
+      this.prisma.bid.findMany({ where: { AND: [await bidWhere(this.prisma, u), { clientId: id, archivedAt: null }] }, select: { id: true, ref: true, title: true, status: true, currency: true, quotedValue: true, awardedValue: true, submittedAt: true, decidedAt: true, outcomeReason: true, createdAt: true, pricingResult: true, countries: { select: { country: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
+      this.prisma.bid.groupBy({ by: ["status"], where: { tenantId: u.tenantId as string, clientId: id, archivedAt: null }, _count: true }),
+      this.prisma.rfq.count({ where: { tenantId: u.tenantId as string, clientId: id, archivedAt: null } }),
     ]);
     const n = (x: string[]) => counts.filter((k) => x.includes(k.status)).reduce((a, k) => a + k._count, 0);
     const bidIds = bids.map((b) => b.id), rfqIds = rfqs.map((r) => r.id);

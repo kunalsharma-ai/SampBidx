@@ -1,5 +1,5 @@
 export type Level = "console" | "super" | "admin" | "member";
-export interface Access { key: string; level: "none" | "view" | "edit" | "full"; state: "active" | "locked" | "hidden" | "not_live"; reason?: string }
+export interface Access { key: string; level: "none" | "view" | "edit" | "full"; state: "active" | "locked" | "hidden" | "not_live"; reason?: string; actions?: import("@sampbidx/core").AccessAction[]; until?: string }
 export interface Me {
   greeting?: { enabled: boolean; durationSeconds: number; message: string };
   username?: string | null; phone?: string | null;

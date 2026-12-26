@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Ban, CheckCircle2, Megaphone, Palette, PlugZap, ScrollText, ShieldCheck } from "lucide-react";
 import { LANGUAGES, PALETTES, type AppearancePolicy } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
+import { ConsoleSampConnect } from "@/components/features/sampconnect/ConsoleSampConnect";
 import { IntegrationStatusBadge, STATUS_META } from "@/components/features/Integrations";
 import { FeatureIcon } from "@/lib/icons";
 import { useApi } from "@/lib/hooks";
@@ -11,16 +12,19 @@ import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
 interface Feat { key: string; name: string; description: string | null; icon: string | null; module: string; enabled: boolean; locked: boolean; deleted: boolean }
 interface Tenant { id: string; name: string; status: string; plan: string | null; features: Record<string, { allowed: boolean; source: string }> }
-type Tab = "features" | "health" | "logs" | "appearance" | "announcements";
+type Tab = "features" | "sampconnect" | "health" | "logs" | "appearance" | "announcements";
 
 /** Console: Feature & Integration Permissions. */
 export default function PermissionsPage() {
   const [tab, setTab] = useState<Tab>("features");
+  // Links from other pages: ?tab=sampconnect
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "sampconnect") setTab("sampconnect"); }, []);
   return (
     <div className="space-y-5">
       <PageHeader title="Feature & Integration Permissions" subtitle="Switch features on or off for the whole platform or per client. A client can only use and hand out what is allowed here." />
-      <Tabs tabs={[{ key: "features", label: "Features by client" }, { key: "health", label: "Integration health" }, { key: "logs", label: "Integration logs" }, { key: "appearance", label: "Appearance policy" }, { key: "announcements", label: "Announcements" }]} value={tab} onChange={setTab} />
+      <Tabs tabs={[{ key: "features", label: "Features by client" }, { key: "sampconnect", label: "SampConnect" }, { key: "health", label: "Integration health" }, { key: "logs", label: "Integration logs" }, { key: "appearance", label: "Appearance policy" }, { key: "announcements", label: "Announcements" }]} value={tab} onChange={setTab} />
       {tab === "features" && <Matrix />}
+      {tab === "sampconnect" && <ConsoleSampConnect />}
       {tab === "health" && <Health />}
       {tab === "logs" && <Logs />}
       {tab === "appearance" && <AppearanceEditor />}
@@ -142,7 +146,7 @@ function AppearanceEditor() {
     <div className="card max-w-4xl space-y-5 p-5">
       <div className="flex items-center gap-2"><Palette className="size-5" /><h3 className="font-semibold">Themes and languages available to client workspaces</h3></div>
       <div className="flex flex-wrap gap-6">
-        <Toggle checked={cur.allowCustomization} onChange={(v) => setP({ ...cur, allowCustomization: v })} label="Users may change theme and mode" />
+        <ToggleRow checked={cur.allowCustomization} onChange={(v) => setP({ ...cur, allowCustomization: v })} label="Users may change theme and mode" />
         <Toggle checked={cur.allowCustomTheme} onChange={(v) => setP({ ...cur, allowCustomTheme: v })} label="Allow custom colours" />
       </div>
       <div><div className="mb-2 text-sm font-medium">Palettes</div>
@@ -174,8 +178,8 @@ function Announcements() {
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
         <div className="flex items-center gap-2"><Megaphone className="size-5" /><h3 className="font-semibold">New system announcement</h3></div>
-        <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-        <Field label="Message"><Textarea rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+        <Field required label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field required label="Message"><Textarea rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
         <div><div className="mb-1 text-sm">Audience</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setF({ ...f, tenantIds: [] })} className={cx("rounded-full border px-3 py-1 text-xs", !f.tenantIds.length ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--line)]")}>All clients</button>

@@ -199,7 +199,7 @@ export class HubController {
   @Get(":side/submissions/:id")
   async get(@CurrentUser() u: AuthUser, @Param("side") side: string, @Param("id") id: string, @Query("reveal") reveal?: string) {
     const kind = this.open(u, side);
-    const s = await this.hub.find(u, kind, id);
+    const s = await this.hub.find(u, kind, id, true);
     const full = u.access[featureFor(kind)].level === "full", show = reveal === "1";
     if (show && !full) throw new ForbiddenException("Only people with full onboarding access can see bank and tax details");
     if (s.unread) {
@@ -235,13 +235,13 @@ export class HubController {
       profile: Object.fromEntries(hubFields(kind).filter((f) => profile[f.key] !== undefined).map((f) => [f.key, this.hub.maskField(f.key, profile[f.key], show)])),
       edited: Object.fromEntries(Object.entries(edited).map(([k, e]) => [k, { at: e.at, by: editors.get(e.by) ?? null, original: this.hub.maskField(k, form[k], show) ?? null }])),
       extra: this.hub.showAnswers(kind, this.hub.extra(s), show), original: this.hub.showAnswers(kind, original, show, used), revealed: show,
-      hasSensitive: Object.keys(this.hub.secrets(s)).length > 0,
+      archivedAt: s.archivedAt, hasSensitive: Object.keys(this.hub.secrets(s)).length > 0,
       documents: docs.map(({ tenantId: _t, attachmentId, ...d }) => ({ ...d, available: !!attachmentId, addedBy: d.addedById ? names.get(d.addedById) ?? null : null })),
       notes: notes.map((n) => ({ id: n.id, body: n.body, author: n.authorId ? names.get(n.authorId) ?? null : null, createdAt: n.createdAt })),
       activity: activity.map((a) => ({ id: a.id, action: a.action, field: a.field, from: a.from, to: a.to, note: a.note, actor: a.actorId ? names.get(a.actorId) ?? "Former user" : null, at: a.at })),
       duplicates: others.map((o) => ({ ...o, reasons: (dups.find((d) => d.id === o.id)?.reasons ?? []).map((r) => DUPLICATE_REASON[r] ?? r) })),
       missing: missingItems(profile, docs.filter((d) => d.current && !d.missing).map((d) => d.category)),
-      can: { edit: level !== "view" && s.status !== "ADDED" && !s.mergedIntoId, work: level !== "view", decide: level === "full" && !s.mergedIntoId, reveal: level === "full", add: this.hub.canAdd(u, kind) && s.status === "APPROVED" && !s.mergedIntoId },
+      can: s.archivedAt ? { edit: false, work: false, decide: false, reveal: level === "full", add: false } : { edit: level !== "view" && s.status !== "ADDED" && !s.mergedIntoId, work: level !== "view", decide: level === "full" && !s.mergedIntoId, reveal: level === "full", add: this.hub.canAdd(u, kind) && s.status === "APPROVED" && !s.mergedIntoId },
     };
   }
 
@@ -389,8 +389,8 @@ export class HubController {
     });
     return { ok: true };
   }
-  private async doc(u: AuthUser, kind: OnboardingKind, id: string) {
-    const d = await this.prisma.onboardingDocument.findFirst({ where: { id, submission: this.hub.where(u, kind) }, include: { submission: true } });
+  private async doc(u: AuthUser, kind: OnboardingKind, id: string, archivedToo = false) {
+    const d = await this.prisma.onboardingDocument.findFirst({ where: { id, submission: this.hub.where(u, kind, archivedToo) }, include: { submission: true } });
     if (!d) throw new NotFoundException("Document not found");
     return d;
   }
@@ -398,7 +398,7 @@ export class HubController {
   @Get(":side/documents/:docId/file")
   async file(@CurrentUser() u: AuthUser, @Param("side") side: string, @Param("docId") docId: string, @Res() res: Response, @Query("inline") inline?: string) {
     const kind = this.open(u, side);
-    const d = await this.doc(u, kind, docId);
+    const d = await this.doc(u, kind, docId, true);
     const a = d.attachmentId ? await this.prisma.attachment.findFirst({ where: { id: d.attachmentId, tenantId: u.tenantId } }) : null;
     if (!a) throw new NotFoundException(d.missing ? "This file was not received" : "File not found");
     await this.audit.log(u, "onboarding.document_downloaded", { entityType: "OnboardingSubmission", entityId: d.submissionId, details: { document: d.id, name: d.name } });
@@ -410,7 +410,7 @@ export class HubController {
   @Get(":side/submissions/:id/workbook")
   async workbook(@CurrentUser() u: AuthUser, @Param("side") side: string, @Param("id") id: string, @Res() res: Response) {
     const kind = this.open(u, side);
-    const v = await this.view(u, kind, await this.hub.find(u, kind, id));
+    const v = await this.view(u, kind, await this.hub.find(u, kind, id, true));
     const wb = new ExcelJS.Workbook();
     const rows = (list: unknown[][]) => list.map((r) => r.map(cell));
     this.sheet(wb, "Profile", ["Section", "Field", "Value", "Form's original value"], rows([["Record", "Number", v.ref, ""], ["Record", "Form reference", v.formRef, ""], ["Record", "Status", hubStatusLabel(v.status, kind), ""], ...hubFields(kind).map((f) => [HUB_TABS.find((t) => t.key === f.tab)!.label, f.label, asText(v.profile[f.key]), v.edited[f.key] ? asText(v.edited[f.key].original) : ""])]));

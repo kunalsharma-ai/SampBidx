@@ -1,13 +1,14 @@
 import { seats } from "../common/organisation";
 import { Controller, Get, Query } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { BID_STATUS_LABELS, BidStatus, QuoteResult, RFQ_STAGE_LABELS, convertTotals, type RfqStage } from "@sampbidx/core";
+import { BID_STATUS_LABELS, BidStatus, IMPORT_KINDS, QuoteResult, RFQ_STAGE_LABELS, convertTotals, type RfqStage } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { bidWhere, rfqWhere, workspaceScope } from "../common/scope";
+import { importScope, mayImport } from "../imports/imports.service";
 
 const OPEN_BID = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "scheduled", "revised"];
 const SUBMITTED = ["quotation_sent", "awaiting_response", "negotiation"];
@@ -55,23 +56,23 @@ export class DashboardController {
   @Get("hub")
   async hub(@CurrentUser() u: AuthUser) {
     const tenantId = u.tenantId as string; const now = new Date(); const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const sees = { clients: can(u, "clients"), vendors: can(u, "vendors"), requests: can(u, "procurement"), projects: can(u, "pm_dashboard"), lists: can(u, "bids") || can(u, "rfqs") || can(u, "clients"), people: u.level !== "member" && can(u, "users") };
+    const sees = { clients: can(u, "clients"), vendors: can(u, "vendors"), requests: can(u, "procurement"), projects: can(u, "pm_dashboard"), lists: can(u, "bids") || can(u, "rfqs") || can(u, "clients"), people: u.level !== "member" && can(u, "users"), imports: IMPORT_KINDS.some((k) => mayImport(u, k)) };
     const clients = { tenantId, archivedAt: null, type: { in: ["CLIENT" as const, "PROSPECT" as const, "PARTNER" as const, "BOTH" as const] } }, vendors = { tenantId, archivedAt: null, type: { in: ["VENDOR" as const, "BOTH" as const] } };
     // The same limits as on the pages behind the tiles: Super Admins see everything, others what belongs to their bids.
     const mine = u.level === "super" || !(sees.requests || sees.projects) ? null : (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id);
     const asked = { tenantId, status: { in: ["INVITED", "VIEWED"] }, respondedAt: null, vendorRfq: { status: "SENT", ...(mine ? { bidId: { in: mine } } : {}) } };
     const projects = { AND: [{ tenantId, OR: [{ externalId: { not: null } }, { pushStatus: "PUSHED" }] }, mine && !can(u, "pm_dashboard", "full") ? { bidId: { in: mine } } : {}] };
-    const teams = sees.people ? await workspaceScope(this.prisma, u) : null; const people = { tenantId, status: "ACTIVE" as const, ...(teams ? { workspaceId: { in: teams } } : {}) };
+    const teams = sees.people ? await workspaceScope(this.prisma, u) : null; const people = { tenantId, deletedAt: null, status: "ACTIVE" as const, ...(teams ? { workspaceId: { in: teams } } : {}) };
     const [c, cNew, last, v, waiting, running, late, lists, active, pending] = await Promise.all([
       sees.clients ? this.prisma.company.count({ where: clients }) : 0, sees.clients ? this.prisma.company.count({ where: { ...clients, createdAt: { gte: month } } }) : 0,
-      sees.clients ? this.prisma.clientImport.findFirst({ where: { tenantId }, orderBy: { createdAt: "desc" }, select: { createdAt: true, added: true, rows: true, problems: true } }) : null,
+      sees.imports ? this.prisma.importRun.findFirst({ where: { AND: [importScope(u), { status: "DONE" }] }, orderBy: { createdAt: "desc" }, select: { createdAt: true, kind: true, added: true, rows: true, failed: true } }) : null,
       sees.vendors ? this.prisma.company.count({ where: vendors }) : 0, sees.requests ? this.prisma.vendorInvite.count({ where: asked }) : 0,
       sees.projects ? this.prisma.projectTracking.count({ where: { AND: [projects, { state: { in: OPEN_PROJECT } }] } }) : 0, sees.projects ? this.prisma.projectTracking.count({ where: { AND: [projects, { state: { in: OPEN_PROJECT }, expectedCompletion: { lt: new Date(+now - 86400_000) } }] } }) : 0,
       sees.lists ? this.prisma.masterItem.groupBy({ by: ["list"], where: { tenantId, active: true }, _count: true }) : [],
       sees.people ? this.prisma.user.count({ where: people }) : 0, sees.people ? this.prisma.user.count({ where: { ...people, activatedAt: null } }) : 0,
     ]);
     return {
-      ...(sees.clients ? { clients: { total: c, addedThisMonth: cNew }, imports: { last } } : {}), ...(sees.vendors ? { vendors: { total: v } } : {}), ...(sees.requests ? { requests: { waiting } } : {}),
+      ...(sees.clients ? { clients: { total: c, addedThisMonth: cNew } } : {}), ...(sees.imports ? { imports: { last } } : {}), ...(sees.vendors ? { vendors: { total: v } } : {}), ...(sees.requests ? { requests: { waiting } } : {}),
       ...(sees.projects ? { projects: { active: running, late } } : {}), ...(sees.lists ? { masterData: { lists: lists.length, entries: lists.reduce((n, x) => n + x._count, 0) } } : {}), ...(sees.people ? { people: { active, pending } } : {}),
     };
   }

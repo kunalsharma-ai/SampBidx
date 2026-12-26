@@ -38,7 +38,8 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Why a bid cannot be followed up, or null when it can. */
-  async ineligible(bid: { id: string; tenantId: string; status: string; clientId: string; validUntil: Date | null }) {
+  async ineligible(bid: { id: string; tenantId: string; status: string; clientId: string; validUntil: Date | null; archivedAt?: Date | null }) {
+    if (bid.archivedAt) return "The bid is in the archive";
     if (FOLLOWUP_EXCLUDED_REASON[bid.status]) return FOLLOWUP_EXCLUDED_REASON[bid.status];
     if (!FOLLOWUP_ELIGIBLE_STATUSES.includes(bid.status)) return "The quotation has not been sent yet";
     if (bid.validUntil && bid.validUntil < new Date()) return "Quotation expired: use reactivation instead";

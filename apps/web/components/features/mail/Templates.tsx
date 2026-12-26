@@ -4,7 +4,7 @@ import { APP } from "@/lib/routing";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Braces, Code2, Copy, Eye, FileText, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, ToggleRow, errorText, useToast } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, timeAgo } from "@/lib/format";
@@ -74,7 +74,7 @@ export function TemplatesPanel() {
                     <div className="truncate font-bold" data-no-translate={!t.builtIn || undefined}>{t.name}</div>
                     <div className="mt-0.5 truncate text-xs muted" data-no-translate>{t.subject}</div>
                   </div>
-                  {canChange(t) && <Toggle checked={t.active} onChange={(v) => toggle(t, v)} label="Active" />}
+                  {canChange(t) && <ToggleRow checked={t.active} onChange={(v) => toggle(t, v)} label="Active" />}
                 </div>
                 {t.description && <p className="mt-2 line-clamp-2 text-xs muted">{t.description}</p>}
                 <div className="mt-3 flex flex-wrap gap-1.5">

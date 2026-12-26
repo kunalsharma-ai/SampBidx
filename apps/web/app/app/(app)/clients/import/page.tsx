@@ -1,4 +1,3 @@
-"use client";
-import { Suspense } from "react";
-import { ClientImport } from "@/components/features/clients/ClientImport";
-export default function P() { return <Suspense><ClientImport /></Suspense>; }
+import { redirect } from "next/navigation";
+/** The address before all imports shared one wizard. */
+export default function P() { redirect("/app/import?kind=clients"); }

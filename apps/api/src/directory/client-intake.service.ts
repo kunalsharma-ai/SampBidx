@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Company, Prisma } from "@prisma/client";
 import { countryOf, identityKeys, MATCH_REASON, mergeFromSource, sameContact, type CompanyIdentity, type ContactInput, type MatchReason } from "@sampbidx/core";
+import { wasDeleted } from "../records/deleted";
 import { PrismaService } from "../common/prisma.service";
 import { lockCompanies, nextCompanyCode } from "./companies.service";
 
@@ -58,7 +59,7 @@ export function sampforceView(c: object, sourceData: unknown) {
   return { archived: !!s.archived, owner: s.owner ?? null, differences: differs.map(([field, value]) => ({ field, label: LABELS[field], value: String(value) })) };
 }
 
-export type SampforceResult = "created" | "updated" | "unchanged" | "duplicates" | "conflicts";
+export type SampforceResult = "created" | "updated" | "unchanged" | "duplicates" | "conflicts" | "deleted";
 
 /** The one way into the client list for clients that arrive without a person typing them in. */
 @Injectable()
@@ -81,7 +82,7 @@ export class ClientIntakeService {
    * One client or company profile from SampForce. Found by its SampForce id, then by website, tax ID, registration number or name.
    * Empty fields are filled, values SampForce sent earlier are updated, values people wrote here stay. Nothing is ever emptied.
    */
-  async fromSampforce(tenantId: string, actorId: string | null, item: Item, isProfile: boolean, index?: CompanyIndex): Promise<{ result: SampforceResult; companyId: string }> {
+  async fromSampforce(tenantId: string, actorId: string | null, item: Item, isProfile: boolean, index?: CompanyIndex, o: { wanted?: boolean } = {}): Promise<{ result: SampforceResult; companyId: string | null }> {
     const externalId = text(item.id), values = sampforceValues(item), name = values.name;
     if (!externalId || !name) throw new Error("Record needs id and name");
     const idx = index ?? (await this.index(tenantId));
@@ -110,6 +111,8 @@ export class ClientIntakeService {
       const owner = item.owner && typeof item.owner === "object" ? { name: text((item.owner as Item).name), email: text((item.owner as Item).email) } : undefined;
       const personKey = (c: ContactInput) => (c.email ?? c.name).toLowerCase();
       if (!old) {
+        // Deleted here for good: the list of clients does not bring it back. A new request from the same client does.
+        if (!o.wanted && (await wasDeleted(tx, tenantId, "SAMPFORCE", externalId, "client"))) return { result: "deleted", companyId: null };
         const code = await nextCompanyCode(tx, tenantId, "CLIENT"), given = Object.fromEntries(Object.entries(values).filter(([, v]) => v));
         const sampforce: FromSampforce = { values: given, people: people.map(personKey), archived: item.archived === true, ...(owner ? { owner } : {}) };
         const made = await tx.company.create({ data: { ...given, name, tenantId, code, type: "CLIENT", profile: profile as object, customFields: { gstin: null, pan: null, ...custom }, sources: ["SAMPFORCE"], sourceData: { sampforce } as object, externalSource: "SAMPFORCE", externalId, createdById: actorId, contacts: { create: people.map((c, n) => ({ ...c, tenantId, isPrimary: !n, defaultTo: !n })) } } });

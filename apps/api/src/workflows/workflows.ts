@@ -6,6 +6,7 @@ import {
   BID_STATUS_LABELS, canTransition, checkCondition, DEFAULT_SEQUENCE, localParts, validateWorkflow, WORKFLOW_ACTIONS, WORKFLOW_TRIGGERS, zonedTime,
   type BidStatus, type WorkflowStep,
 } from "@sampbidx/core";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { MailAutomationService } from "../design/automations";
 import { AuditService } from "../common/audit.service";
@@ -187,7 +188,7 @@ const body = z.object({ name: z.string().trim().min(3).max(120), description: z.
 
 @Controller("workflows")
 export class WorkflowsController {
-  constructor(private prisma: PrismaService, private svc: WorkflowService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private svc: WorkflowService, private audit: AuditService, private records: RecordsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("workflows", "view")
@@ -274,10 +275,7 @@ export class WorkflowsController {
   @RequireFeature("workflows", "full")
   @Delete(":id")
   async remove(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const w = await this.prisma.workflow.findFirst({ where: { id, tenantId: this.tid(u) } });
-    if (!w) throw new NotFoundException("Workflow not found");
-    await this.prisma.workflow.update({ where: { id }, data: { status: "ARCHIVED" } });
-    await this.audit.log(u, "workflow.archive", { entityType: "workflow", entityId: id });
+    await this.records.one(u, "workflow", id, true);
     return { ok: true };
   }
 }

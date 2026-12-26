@@ -4,10 +4,11 @@ import { addMonthsUtc, DEFAULT_SUBSCRIPTION_RULES, escapeHtml, isSupportChatUrl,
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { AllowWhenLocked, CurrentUser, Platform } from "../common/decorators";
-import { can, type AuthUser } from "../common/context";
+import { type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { NotifyService } from "../notifications/notify.service";
 import { SubscriptionAccess } from "./access";
+import { SampConnectService } from "../sampconnect/sampconnect.service";
 import { QUOTATION_SUBJECT, RENEWAL_SUBJECT, SubscriptionService } from "./subscription.service";
 
 const DAY = 86400_000;
@@ -17,7 +18,7 @@ const CELEBRATE_DAYS = 7;
 @AllowWhenLocked()
 @Controller("subscription")
 export class SubscriptionController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private access: SubscriptionAccess, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private access: SubscriptionAccess, private notify: NotifyService, private sampconnect: SampConnectService) {}
 
   @Get()
   async mine(@CurrentUser() u: AuthUser) {
@@ -40,12 +41,12 @@ export class SubscriptionController {
     return {
       serverNow: now, ...view, audience, company: t.name, plan, trial: t.status === "TRIAL", lockMode: rules.lockMode, firstReminder: rules.reminderDays[0] ?? 30,
       text: text(view.phase), renewed: renewedAt ? { at: renewedAt, ...text("RENEWED") } : null,
-      supportChatUrl: rules.supportChatUrl || null, supportEmail: (sys?.settings as { supportEmail?: string } | null)?.supportEmail || null, helpDesk: can(u, "support_chat", "view"),
+      supportChatUrl: rules.supportChatUrl || null, supportEmail: (sys?.settings as { supportEmail?: string } | null)?.supportEmail || null, helpDesk: this.sampconnect.inSupport(u, await this.sampconnect.state(t.id)),
       renewal: req(RENEWAL_SUBJECT), quotation: req(QUOTATION_SUBJECT),
     };
   }
 
-  /** One tap: Renew or Request quotation. Opens one support ticket for the Console Admin; a second tap finds the same one. */
+  /** One tap: Renew or Request quotation. Makes one request for the Console Admin; a second tap finds the same one. */
   @Post("request")
   @HttpCode(200)
   async request(@CurrentUser() u: AuthUser, @Body() body: unknown) {
@@ -58,14 +59,15 @@ export class SubscriptionController {
     const r = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`subscription:${t.id}:${kind}`}))`;
       const open = await tx.supportTicket.findFirst({ where: { tenantId: t.id, category: "BILLING", subject, status: { notIn: ["RESOLVED", "CLOSED"] } } });
-      if (open) return { ticket: open, created: false };
+      if (open) return { ticket: open, created: false, text: "" };
       const text = kind === "RENEWAL" ? `${u.name} asks to renew the ${t.plan?.name ?? "current"} plan (ends ${end}).` : `${u.name} asks for a quotation to renew or change the ${t.plan?.name ?? "current"} plan (ends ${end}).`;
-      return { ticket: await tx.supportTicket.create({ data: { tenantId: t.id, subject, category: "BILLING", priority: "HIGH", createdById: u.id, tenantReadAt: new Date(), messages: { create: { authorId: u.id, fromConsole: false, body: text } } } }), created: true };
+      return { ticket: await tx.supportTicket.create({ data: { tenantId: t.id, subject, category: "BILLING", priority: "HIGH", createdById: u.id, tenantReadAt: new Date(), messages: { create: { authorId: u.id, fromConsole: false, body: text } } } }), created: true, text };
     });
     if (r.created) {
       await this.audit.log(u, kind === "RENEWAL" ? "platform.subscription_renewal_requested" : "platform.subscription_quotation_requested", { entityType: "tenant", entityId: t.id, details: { ticket: r.ticket.number } });
       const console = await this.prisma.user.findMany({ where: { isPlatform: true, status: "ACTIVE" }, select: { id: true } });
-      await this.notify.send(console.map((c) => c.id), { category: "support_message", type: "support.ticket", params: { number: r.ticket.number, tenant: t.name, subject }, link: `/console/support/${r.ticket.id}`, tenantId: null, priority: "high" });
+      await this.notify.send(console.map((c) => c.id), { category: "support_message", type: "support.request", params: { number: r.ticket.number, tenant: t.name, subject }, link: "/console/subscriptions", tenantId: null, priority: "high" });
+      this.sampconnect.sayInSupport(t.id, u.id, r.ticket.id, r.text);
     }
     return { id: r.ticket.id, number: r.ticket.number, created: r.created };
   }
@@ -187,6 +189,18 @@ export class ConsoleSubscriptionsController {
     await this.audit.log(u, "platform.subscription_renewed", { tenantId: id, entityType: "tenant", entityId: id, details: { plan: t.plan?.name, wasTrial: t.status === "TRIAL", reason: b.reason }, before: { endsAt: view.endsAt }, after: { endsAt: to } });
     await this.changed(id, { renewed: true });
     return { endsAt: to };
+  }
+
+  /** A request for a quotation was answered. A renewal request closes by itself with Renew. */
+  @Post("requests/:id/done")
+  @HttpCode(200)
+  async done(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const k = await this.prisma.supportTicket.findFirst({ where: { id, category: "BILLING", subject: { in: [RENEWAL_SUBJECT, QUOTATION_SUBJECT] }, status: { notIn: ["RESOLVED", "CLOSED"] } } });
+    if (!k) throw new NotFoundException("This request is already closed");
+    await this.prisma.supportTicket.update({ where: { id }, data: { status: "RESOLVED", resolvedAt: new Date(), consoleReadAt: new Date(), messages: { create: { authorId: u.id, fromConsole: true, body: `status:${k.status}->RESOLVED`, system: true } } } });
+    await this.audit.log(u, "platform.subscription_request_done", { tenantId: k.tenantId, entityType: "SupportTicket", entityId: id, details: { number: k.number, subject: k.subject } });
+    await this.svc.tell(k.tenantId);
+    return { ok: true };
   }
 
   /** Opens an ended subscription for a few days without changing its end date. */

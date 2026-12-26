@@ -379,7 +379,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
       </aside>
 
       <Modal open={scheduleOpen} onClose={() => setScheduleOpen(false)} title="Schedule this email" footer={<Button loading={busy === "schedule"} disabled={!when} onClick={() => ask("schedule")}>Schedule</Button>}>
-        <Field label="Send at" hint="Your local time" error={errors.scheduledAt}><Input type="datetime-local" value={when} min={new Date(Date.now() + 120_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setWhen(e.target.value)} /></Field>
+        <Field required label="Send at" hint="Your local time" error={errors.scheduledAt}><Input type="datetime-local" value={when} min={new Date(Date.now() + 120_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setWhen(e.target.value)} /></Field>
         <div className="mt-3 flex flex-wrap gap-2">
           {[{ l: "In 1 hour", h: 1 }, { l: "Tomorrow 9:00", h: -1 }, { l: "Monday 9:00", h: -2 }].map((o) => (
             <button key={o.l} className="rounded-full border px-3 py-1 text-xs font-semibold hover:border-(--accent)" onClick={() => {

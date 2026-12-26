@@ -1,17 +1,17 @@
 "use client";
+import { One, COUNTRY_OPTIONS } from "@/components/features/ops/bits";
 import { PhoneInput } from "@/components/features/PhoneInput";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Archive, Building2, ChevronRight, Plus, Search } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, StatusBadge, Tabs, errorText, useToast } from "@/components/ui";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { MailOutcome, type InvitationState } from "@/components/features/Invitation";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import type { Seats } from "@/lib/people";
-import { COUNTRIES } from "@sampbidx/core";
 
 type Client = { id: string; name: string; slug: string; status: string; plan: { id: string; name: string } | null; contactEmail: string | null; validUntil: string | null; trialEndsAt: string | null; createdAt: string; archivedAt: string | null; limits: Record<string, number>; usage: Seats; featureCount: number };
 type Plan = { id: string; name: string; status: string; price: string; currency: string; billingCycle: string; trialDays: number; limits: Record<string, number>; features: string[]; forTenantId: string | null };
@@ -113,7 +113,7 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
               <Field label="Contact name"><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} /></Field>
               <Field label="Contact email"><Input type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} /></Field>
               <Field label="Phone"><PhoneInput country={f.country} value={f.phone} onChange={(v) => set("phone", v)} /></Field>
-              <Field label="Country"><Select value={f.country} onChange={(e) => set("country", e.target.value)}>{COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select></Field>
+              <Field label="Country"><One label="Country" clearable={false} options={COUNTRY_OPTIONS} value={f.country} onChange={(v) => set("country", v)} /></Field>
               <Field label="Website"><Input value={f.website} onChange={(e) => set("website", e.target.value)} /></Field>
               <Field label="Tax ID (GSTIN / VAT)"><Input value={f.taxId} onChange={(e) => set("taxId", e.target.value)} /></Field>
             </div>

@@ -18,7 +18,7 @@ import { cx, timeAgo } from "@/lib/format";
 
 /** Figures of the management tiles. The server leaves out every part the person has no right to. */
 export interface Hub {
-  clients?: { total: number; addedThisMonth: number }; imports?: { last: { createdAt: string; added: number; rows: number; problems: number } | null }; vendors?: { total: number }; requests?: { waiting: number };
+  clients?: { total: number; addedThisMonth: number }; imports?: { last: { createdAt: string; added: number; rows: number; failed: number } | null }; vendors?: { total: number }; requests?: { waiting: number };
   projects?: { active: number; late: number }; masterData?: { lists: number; entries: number }; people?: { active: number; pending: number };
 }
 export const useHub = (on = true) => useApi<Hub>(on ? "/dashboard/hub" : null, { refreshInterval: 120_000 }).data;

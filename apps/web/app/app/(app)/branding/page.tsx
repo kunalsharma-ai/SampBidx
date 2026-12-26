@@ -1,4 +1,5 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { PhoneInput } from "@/components/features/PhoneInput";
 import { useEffect, useState } from "react";
 import { Button, Field, Input, PageHeader, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
@@ -63,7 +64,7 @@ export default function Branding() {
           <section className="card space-y-4 p-6">
             <h3 className="font-bold">Commercial guardrails</h3>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Default currency"><Input disabled={!canEdit} value={s.defaultCurrency ?? "USD"} maxLength={3} onChange={(e) => setS({ ...s, defaultCurrency: e.target.value.toUpperCase() })} /></Field>
+              <Field label="Default currency"><CurrencyOne disabled={!canEdit} value={s.defaultCurrency ?? "USD"} onChange={(v) => setS({ ...s, defaultCurrency: v })} /></Field>
               <Field label="Quotation validity (days)"><Input disabled={!canEdit} type="number" value={s.quoteValidityDays ?? 30} onChange={(e) => setS({ ...s, quoteValidityDays: Number(e.target.value) })} /></Field>
               <Field label="Minimum margin (%)" hint="Below this, approval needs an exception"><Input disabled={!canEdit} type="number" value={s.minMarginPercent ?? 15} onChange={(e) => setS({ ...s, minMarginPercent: Number(e.target.value) })} /></Field>
               <Field label="Maximum discount (%)" hint="Above this, approval needs an exception"><Input disabled={!canEdit} type="number" value={s.maxDiscountPercent ?? 20} onChange={(e) => setS({ ...s, maxDiscountPercent: Number(e.target.value) })} /></Field>

@@ -1,14 +1,11 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Query, Res } from "@nestjs/common";
-import type { Response } from "express";
+import { Controller, Get, Query } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { CLIENT_SOURCES, integrationStatus } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
-import { rateLimit } from "../common/ratelimit";
 import { parse, z } from "../common/zod";
 import { HubService } from "../onboarding/hub.service";
-import { ClientImportService } from "./client-import.service";
 
 const TYPES = ["CLIENT", "PROSPECT", "PARTNER", "BOTH"] as const;
 const query = z.object({
@@ -19,7 +16,7 @@ const query = z.object({
 /** The one client list with its sources. A single client is read and changed through CompaniesController. */
 @Controller("clients")
 export class ClientsController {
-  constructor(private prisma: PrismaService, private imports: ClientImportService, private hub: HubService) {}
+  constructor(private prisma: PrismaService, private hub: HubService) {}
 
   @RequireFeature("clients", "view")
   @Get()
@@ -57,7 +54,7 @@ export class ClientsController {
     const canForm = can(u, "client_onboarding");
     const form = canForm ? await this.prisma.onboardingForm.findUnique({ where: { tenantId_kind: { tenantId, kind: "CLIENT" } } }) : null;
     const waiting = canForm ? await this.prisma.onboardingSubmission.findMany({ where: { AND: [this.hub.where(u, "CLIENT"), { status: { notIn: ["DRAFT", "ADDED", "REJECTED"] }, mergedIntoId: null }] }, orderBy: { receivedAt: "desc" }, select: { id: true, ref: true, name: true, contactName: true, email: true, country: true, status: true, source: true, receivedAt: true, duplicateOfCompanyId: true } }) : [];
-    const lastImport = await this.prisma.clientImport.findFirst({ where: { tenantId }, orderBy: { createdAt: "desc" }, select: { createdAt: true, added: true } });
+    const lastImport = await this.prisma.importRun.findFirst({ where: { tenantId, kind: "clients", status: "DONE" }, orderBy: { createdAt: "desc" }, select: { createdAt: true, added: true } });
     return {
       total, addedThisMonth: added, noContact, archived, bySource: Object.fromEntries(CLIENT_SOURCES.map((s, i) => [s.key, bySource[i]])),
       industries: industries.map((x) => ({ value: x.industry as string, count: x._count })).sort((a, b) => b.count - a.count), countries: countries.map((x) => ({ value: x.country as string, count: x._count })).sort((a, b) => b.count - a.count),
@@ -66,38 +63,5 @@ export class ClientsController {
       form: canForm ? { open: !!form?.enabled, canShare: u.level === "super" && can(u, "client_onboarding", "full"), waiting: waiting.length, canAdd: can(u, "client_onboarding", "full") && this.hub.canAdd(u, "CLIENT"), records: waiting.slice(0, 6).map(({ duplicateOfCompanyId, ...r }) => ({ ...r, known: !!duplicateOfCompanyId })) } : null,
       lastImport,
     };
-  }
-
-  @RequireFeature("clients", "view")
-  @Get("import/template")
-  async template(@Res() res: Response) {
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); res.setHeader("Content-Disposition", 'attachment; filename="SampBidX-client-import.xlsx"');
-    res.send(await this.imports.template());
-  }
-
-  @RequireFeature("clients", "edit")
-  @HttpCode(200)
-  @Post("import")
-  run(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    rateLimit(`client-import:${u.id}`, 60, 10 * 60_000, "Too many imports. Please wait a few minutes.");
-    return this.imports.run(u, body);
-  }
-
-  @RequireFeature("clients", "view")
-  @Get("imports")
-  async history(@CurrentUser() u: AuthUser) {
-    const rows = await this.prisma.clientImport.findMany({ where: { tenantId: u.tenantId as string }, orderBy: { createdAt: "desc" }, take: 50, omit: { report: true } });
-    const names = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.createdById) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
-    return rows.map(({ createdById, tenantId: _t, ...r }) => ({ ...r, by: names.get(createdById) ?? null }));
-  }
-
-  /** The rows of one import that need work or were left out, with their original cells. */
-  @RequireFeature("clients", "view")
-  @Get("imports/:id")
-  async report(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const r = await this.prisma.clientImport.findFirst({ where: { id, tenantId: u.tenantId as string } });
-    if (!r) throw new NotFoundException("Import not found");
-    if (!can(u, "clients", "edit")) throw new ForbiddenException("Only people who can change clients may open the rows of a file");
-    return { id: r.id, fileName: r.fileName, ...(r.report as object) };
   }
 }
