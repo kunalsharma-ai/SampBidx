@@ -14,7 +14,7 @@ import { SystemMailer } from "./auth/mailer";
 import { ConsoleRegistrationsController, InvitationsController } from "./auth/registrations.controller";
 import { SampGuardService } from "./sampguard/sampguard.service";
 import { ConsoleSampGuardController, SampGuardEventsController, SampGuardSsoController } from "./sampguard/sampguard.controller";
-import { TemplatesController, PublicDocsController, TermsController, MailerController } from "./documents/documents.controller";
+import { TemplatesController, PublicDocsController, MailerController } from "./documents/documents.controller";
 import { DocumentsService } from "./documents/documents.service";
 import { ReportsService } from "./reports/reports.service";
 import { ReportsController, PublicReportsController } from "./reports/reports.controller";
@@ -177,6 +177,10 @@ import { ProductivityJobs } from "./productivity/perf.jobs";
 import { ConsoleProductivityController } from "./productivity/productivity.console";
 import { ProductivityController } from "./productivity/productivity.controller";
 import { ProductivityService } from "./productivity/productivity.service";
+import { TermsController } from "./terms/terms.controller";
+import { TermsEngine } from "./terms/engine.service";
+import { TermsExceptions } from "./terms/exceptions.service";
+import { TermsLibraryService } from "./terms/library.service";
 
 @Module({
   controllers: [
@@ -197,6 +201,7 @@ import { ProductivityService } from "./productivity/productivity.service";
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
+    TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, Bid360Service, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,

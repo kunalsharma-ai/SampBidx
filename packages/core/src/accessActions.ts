@@ -69,7 +69,8 @@ const TABLE: Record<string, Need> = {
   partner_classes: need({ edit: "edit" }),
   partner_rules: need({ configure: "edit" }),
   rate_cards: need({ export: "view", create: "edit", edit: "edit", delete: "edit", import: "edit", approve: "full" }),
-  terms: need({ create: "edit", edit: "edit", delete: "edit", approve: "full", import: "full" }),
+  // Edit prepares clauses, templates and rules. Full publishes them, decides about exceptions, sends without terms (manage) and sets the engine up (configure).
+  terms: need({ create: "edit", edit: "edit", delete: "edit", approve: "full", import: "full", manage: "full", configure: "full" }),
   contracts: need({ create: "edit", edit: "edit", delete: "full", approve: "edit" }),
   company_setup: need({ edit: "edit", configure: "full" }),
   users: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),

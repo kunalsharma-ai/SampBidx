@@ -1,4 +1,5 @@
 "use client";
+import { TermsAttachment } from "../terms/TermsAttachment";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
@@ -297,6 +298,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <Field label="About this bid" hint={f.bidId ? undefined : "Choose a bid to use its e-mail chain and follow-ups"}><One label="Bid" placeholder="No bid: a separate e-mail" options={(bids ?? []).map((b) => ({ value: b.id, label: [b.ref, b.title].filter(Boolean).join(" · "), hint: b.client?.name }))} value={f.bidId} onChange={(bidId) => { setF((x) => ({ ...x, bidId, conversationId: null })); setFollow(NO_FOLLOW_UP); }} /></Field>
           {f.bidId && <Field label="What is this e-mail?"><Select value={f.purpose} onChange={(e) => { setF((x) => ({ ...x, purpose: e.target.value as MailPurpose })); setFollow(NO_FOLLOW_UP); }}>{Object.entries(MAIL_PURPOSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
         </div>
+        {f.bidId && <div className="mb-4 empty:hidden"><TermsAttachment bidId={f.bidId} purpose={f.purpose} /></div>}
         {f.bidId && (info ? <div className="mb-5"><ChainChoice info={info} value={f.chain} onChange={(chain) => setF((x) => ({ ...x, chain }))} reload={() => reloadInfo()} chosen={f.conversationId} onChoose={(conversationId) => setF((x) => ({ ...x, conversationId }))} /></div> : <div className="mb-5 h-32 animate-pulse rounded-(--radius-sm) bg-(--surface-2)" />)}
         <div className="rounded-(--radius-sm) border px-4">
           <AddressField label="To" value={f.to} onChange={(v) => setF({ ...f, to: v })} error={errors.to} extra={!showCc ? <button className="mt-2 shrink-0 text-xs font-bold text-(--accent)" onClick={() => setShowCc(true)}>CC / BCC</button> : undefined} />

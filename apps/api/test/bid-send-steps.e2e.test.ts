@@ -59,13 +59,14 @@ describe("from the price to the client", () => {
     await price(sup, id); const { snapshot: s, text } = await docs.snapshot(await user(), id, true);
     expect(Object.fromEntries(s.facts!)).toEqual({ "Project category": "Usage and attitude", Industry: "Food, Retail", "Service / methodology": "Online survey (CAWI)", "Target audience": "Snack buyers", "Fieldwork timeline": "3 weeks", "Target completes per group": "50 heavy users" });
     expect(text).toMatchObject({ description: "Who buys snacks and why.", requirements: "Data in SPSS." }); expect(text.scope).toContain("panels"); expect(JSON.stringify([s, text])).not.toContain("98765");
-    // Nobody approved a clause here, so the built-in ones are used and can be chosen like any other.
-    expect(s.terms!.map((t) => t.title)).toContain("Valid completes");
-    const q = (await sup.get(`/ops/bids/${id}/quotation`)).body.terms; expect(q).toMatchObject({ automatic: true, standard: true });
-    ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: [q.items[0].id] }), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toHaveLength(1);
-    // An approved clause of the organisation takes over, also where built-in ones had been chosen.
+    // Nobody wrote a clause here, so the first setup is used. Mandatory clauses stay whatever is chosen.
+    const titles = s.terms!.map((t) => t.title); expect(titles).toContain("Incidence rate"); expect(titles).not.toContain("Advance payment");
+    const q = (await sup.get(`/ops/bids/${id}/quotation`)).body.terms as { automatic: boolean; items: { id: string; mandatory: boolean }[] }; expect(q.automatic).toBe(true); const must = q.items.filter((x) => x.mandatory);
+    expect(must).toHaveLength(4); ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: [q.items.find((x) => !x.mandatory)!.id] }), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toHaveLength(5);
+    ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: null }), 200);
+    // An approved clause of the organisation is added by itself where it fits.
     const c = ok<{ id: string }>(await sup.post("/terms").send({ category: "quantitative", title: "Our clause", body: "Our own words." })).id; ok(await sup.post(`/terms/${c}/approve`).send({}));
-    expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toEqual([{ title: "Our clause", body: "Our own words." }]);
+    expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toContainEqual({ title: "Our clause", body: "Our own words." });
     await prisma.termsDoc.update({ where: { id: c }, data: { archivedAt: new Date() } });
   });
   it("works without any rate card: what is typed by hand is priced and printed", async () => {
@@ -92,10 +93,10 @@ describe("from the price to the client", () => {
     expect(await prisma.clientDocument.count({ where: { companyId: c, kind: "TERMS" } })).toBe(2);
 
     const id = ok<{ id: string }>(await sup.post("/bids").send({ title: "Papers study", clientId: c, category: "quantitative", currency: "USD", specs: [{ country: "DE", values: { sampleSize: 100 } }] })).id; await price(sup, id);
-    const terms = (await docs.snapshot(await user(), id, true)).snapshot.terms!; expect(terms[0]).toEqual({ title: "Terms for Papers Client", body: expect.stringContaining("Late fee 2%") }); expect(terms).toHaveLength(1);
+    const terms = (await docs.snapshot(await user(), id, true)).snapshot.terms!; expect(terms[0]).toEqual({ title: "Terms for Papers Client", body: expect.stringContaining("Late fee 2%") }); expect(terms.slice(1).map((t) => t.title)).toHaveLength(4); // the mandatory clauses of the organisation
     // Choosing clauses can never take the client's terms out.
-    const q = ok<{ terms: { items: { id: string; mandatory: boolean; forClient: boolean }[] } }>(await sup.get(`/ops/bids/${id}/quotation`), 200); expect(q.terms.items).toMatchObject([{ id: second, mandatory: true, forClient: true }]);
-    ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: [] }), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toHaveLength(1);
+    const q = ok<{ terms: { items: { id: string; mandatory: boolean; forClient: boolean }[] } }>(await sup.get(`/ops/bids/${id}/quotation`), 200); expect(q.terms.items[0]).toMatchObject({ id: second, mandatory: true, forClient: true }); expect(q.terms.items.every((x) => x.mandatory)).toBe(true);
+    ok(await sup.put(`/ops/bids/${id}/quotation`).send({ termIds: [] }), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms).toHaveLength(5);
     const st = (await sup.get("/ops/settings")).body; ok(await sup.put("/ops/settings").send({ approval: { ...st.approval, superApprovesOwn: true } }), 200);
     ok(await sup.post(`/bids/${id}/submit`).send({})); ok(await sup.post(`/bids/${id}/approve`).send({ acknowledgeWarnings: true })); ok(await sup.put("/ops/settings").send({ approval: st.approval }), 200);
     const mail = ok<{ html: string; text: string; contacts: { email: string; designation: string | null }[]; withoutEmail: string[] }>(await sup.post(`/mailer/quotation/${id}/preview`).send({ blocks: [{ id: "a", type: "paragraph", text: "Dear client" }, { id: "s", type: "signature" }] }));
@@ -104,7 +105,8 @@ describe("from the price to the client", () => {
     // A follow-up letter does not repeat them.
     expect((await docs.renderLetter(await user(), id, "Hello")).html).not.toContain("Late fee");
 
-    ok(await sup.post(`${at}/${second}/archive`).send({}), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms!.some((t) => t.body.includes("Late fee"))).toBe(false);
+    ok(await sup.post(`${at}/${second}/archive`).send({}), 200); expect((await docs.snapshot(await user(), id, true)).snapshot.terms!.some((t) => t.body.includes("Late fee"))).toBe(true); // an approved quotation keeps what was approved
+    const later = await make(sup); await prisma.bid.update({ where: { id: later }, data: { clientId: c } }); await price(sup, later); expect((await docs.snapshot(await user(), later, true)).snapshot.terms!.some((t) => t.body.includes("Late fee"))).toBe(false);
     ok(await sup.post(`${at}/${nda}/archive`).send({}), 200); expect(ok<unknown[]>(await sup.get(at), 200)).toEqual([]);
     expect((await sup.get(`/companies/00000000-0000-4000-8000-000000000000/documents`)).status).toBe(404);
   });
