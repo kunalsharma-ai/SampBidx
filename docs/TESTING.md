@@ -115,3 +115,9 @@ Not tested, because it needs systems outside this repository:
 - All 582 API tests passed, together with the open menu. The migration was rolled back and applied again on data with a second Super Admin.
 - In Chromium with a sample organisation: menu clicks, changing one person's modules with the check before saving (the open session of that person got a 403 at once), restoring from the history, selecting several people, the Console's pages, phone (390) and tablet (820) widths.
 - Not tested: Safari, Firefox, a real phone, organisations with thousands of people.
+
+## All open work together (26 December 2026)
+
+- PR 24 to 30 in one branch: all 659 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
+- In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel against a stand-in server.
+- Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.

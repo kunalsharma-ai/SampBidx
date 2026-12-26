@@ -60,7 +60,7 @@ export function PersonPanel({ id, onClose, onChanged, onMail, onOpen }: { id: st
                 </div>
                 {now !== "ACTIVE" && p.statusChangedAt && <p className="mt-3 text-sm"><span className="muted">Since</span> <b>{fmtDateTime(p.statusChangedAt)}</b>{p.statusChangedBy && <> · <span data-no-translate>{p.statusChangedBy}</span></>}{p.statusReason && <> · <span className="muted" data-no-translate>{p.statusReason}</span></>}</p>}
               </header>
-              <div className="p-5">
+              <div className="p-5 pb-28">
                 {!p.activatedAt && p.status === "ACTIVE" && p.rights.manage && <div className="mb-5"><InvitationPanel i={p.invitation} email={p.email} resendUrl={desk.at(`users/${id}/invitation/resend`)} revokeUrl={desk.client ? undefined : `/org/users/${id}/invitation/revoke`} onChanged={reload} /></div>}
                 <div className="scroll-none mb-5 overflow-x-auto"><Tabs<Tab> value={tab} onChange={setTab} tabs={[{ key: "access", label: "Modules & permissions" }, { key: "role", label: "Role & place" }, { key: "profile", label: "Profile" }, { key: "history", label: "Permission history" }, { key: "activity", label: "Activity" }]} /></div>
                 {tab === "access" && <AccessTab key={p.id} p={p} review={setJob} />}
