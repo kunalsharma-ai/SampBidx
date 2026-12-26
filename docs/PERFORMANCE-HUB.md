@@ -41,7 +41,7 @@ Archived bids leave the figures, as in Analytics. Permanently deleted bids take 
 
 ## Commission, incentives and targets
 
-- Rules: percentage, slabs, fixed amount or a rate per category, on awarded, confirmed, invoiced or collected money, with a minimum and an own list of people.
+- Rules: percentage, slabs, or a fixed amount per project or per period, on collected, invoiced, confirmed or awarded money or on open opportunities, for all or some business categories, with a minimum and an own list of people.
 - A statement goes from prepared to approved to paid. Later changes to bids never alter it; the difference goes into a follow-up statement.
 - Rules cannot start inside a period that already has a statement.
 - Incentives (goal, rank, champion title or by hand) are separate from commission.
