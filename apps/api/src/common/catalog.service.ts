@@ -62,6 +62,8 @@ export class CatalogService {
     for (const r of t.removedFeatures) set.delete(r);
     // Managing its own people is part of every organisation, not something a plan can leave out.
     set.add("users");
+    // So is deciding who may delete for good. Taking it away is a choice of the organisation, not of its plan.
+    set.add("permanent_delete");
     return [...set];
   }
 

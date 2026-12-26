@@ -8,6 +8,7 @@ import { isIP } from "net";
 import { createHash, randomUUID } from "crypto";
 import type { IntegrationConnection, Prisma } from "@prisma/client";
 import { projectState, joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
+import { wasDeleted } from "../records/deleted";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
@@ -222,7 +223,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const c = await this.conn(tenantId, "sampforce");
     this.requireConnected(c);
     const started = new Date();
-    const summary = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, failed: 0 };
+    const summary = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, deleted: 0, failed: 0 };
     // Each kind has its own starting point, so reading only clients never skips requests. Saving the connection clears them: another key may belong to another organisation.
     const sync = { ...((c.options as { sync?: Record<string, SyncPoint> }).sync ?? {}) };
     let index: CompanyIndex | undefined;
@@ -262,14 +263,15 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     return (await this.intake.fromSampforce(tenantId, actorId, item, isProfile, index)).result;
   }
 
-  async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, lastSyncAt: Date | null, index?: CompanyIndex): Promise<"created" | "updated" | "duplicates" | "conflicts"> {
+  async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, lastSyncAt: Date | null, index?: CompanyIndex): Promise<"created" | "updated" | "duplicates" | "conflicts" | "deleted"> {
     const externalId = String(item.id ?? "").trim();
     const title = String(item.title ?? "").trim();
     if (!externalId || !title) throw new Error("Request needs id and title");
+    if (await wasDeleted(this.prisma, tenantId, "SAMPFORCE", externalId, "bid")) return "deleted";
     let clientId: string | null = null;
     const client = (item.client ?? (item.client_id ? { id: item.client_id, name: item.client_name } : undefined)) as Record<string, unknown> | undefined;
     if (client?.id) {
-      clientId = (await this.intake.fromSampforce(tenantId, actorId, client, false, index).catch(() => null))?.companyId ?? null;
+      clientId = (await this.intake.fromSampforce(tenantId, actorId, client, false, index, { wanted: true }).catch(() => null))?.companyId ?? null;
     }
     const due = item.due_at ? new Date(String(item.due_at)) : null;
     const fields = {

@@ -10,11 +10,11 @@ import { patch, post } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
-import { CURRENCIES, type CompanyContact, type EditableCompany } from "../CompanyForm";
+import { type CompanyContact, type EditableCompany } from "../CompanyForm";
+import { MasterOne, PlaceOne, newCountry, CurrencyOne } from "../MasterPick";
 import { OwnerPick } from "../performance/OwnerPick";
-import { MasterOne, PlaceOne, newCountry } from "../MasterPick";
 import { Flag, PhoneInput } from "../PhoneInput";
-import { COUNTRY_OPTIONS, One, opts } from "../ops/bits";
+import { COUNTRY_OPTIONS, One } from "../ops/bits";
 import { Avatar, Confetti, RELATIONS, Ring, StepRail, relationLabel, tint, toneOf, type Step } from "./bits";
 
 type Full = EditableCompany & { code: string; logoUrl: string | null; registrationNo: string | null };
@@ -136,7 +136,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
                   <Head Icon={Handshake} tone="#ea580c" title="How will you work together?" text="Quotations for this client start with these values." />
                   <div className="mb-5"><div className="mb-2 text-[0.8rem] font-semibold">Currency</div><div className="flex flex-wrap items-center gap-2">
                     {[...new Set([...(country ? [country.currency] : []), "USD", "EUR", "GBP", "INR"])].map((x) => <button key={x} type="button" aria-pressed={f.currency === x} onClick={() => put({ currency: x })} className={cx("rounded-full border px-4 py-2 text-sm font-bold transition hover:-translate-y-px", f.currency === x ? "border-transparent bg-(--accent) text-(--accent-ink) shadow-md" : "bg-(--surface-solid)")}><span data-no-translate>{x}</span>{country?.currency === x && <span className="ms-1.5 text-xs font-semibold opacity-80">local</span>}</button>)}
-                    <One label="Currency" placeholder="Another currency" clearable={false} className="w-48" options={opts([...new Set([...CURRENCIES, ...(country ? [country.currency] : [])])].sort())} value={f.currency} onChange={(v) => put({ currency: v })} />
+                    <CurrencyOne placeholder="Another currency" className="w-48" value={f.currency} onChange={(v) => put({ currency: v })} />
                   </div>{!f.currency && <p className="mt-2 text-xs muted">Without a choice the client starts with USD.</p>}</div>
                   <Grid>
                     <Field label="Payment terms"><MasterOne list="paymentTerms" label="Payment terms" value={f.paymentTerms} onChange={(v) => put({ paymentTerms: v })} /></Field>

@@ -117,6 +117,24 @@ describe("Client and contact details", () => {
   });
 });
 
+describe("A list that joined later", () => {
+  it("fills the currencies once and keeps what the organisation changed", async () => {
+    const cur = await list("currencies"); expect(cur.items.map((x) => x.value)).toEqual(expect.arrayContaining(["USD", "EUR", "INR"]));
+    // An organisation that has had its lists for a while: the new list comes, a removed entry of an older list stays removed.
+    await prisma.masterItem.deleteMany({ where: { tenantId, list: "currencies" } }); await prisma.masterItem.deleteMany({ where: { tenantId, list: "industries", value: "Accounting & Audit" } });
+    await prisma.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: 1 } });
+    for (const r of await Promise.all([1, 2, 3].map(() => sup.get("/master")))) expect(r.status).toBe(200);
+    const again = await list("currencies"); expect(again.items.filter((x) => x.value === "USD")).toHaveLength(1); expect(again.total).toBe(cur.total);
+    expect((await list("industries")).items.some((x) => x.value === "Accounting & Audit")).toBe(false);
+  });
+  it("accepts only three-letter codes and shows a new one in the other forms", async () => {
+    expect((await sup.post("/master/currencies").send({ value: "Points" })).status).toBe(400);
+    ok(await sup.post("/master/currencies").send({ value: "xts" })); expect((await list("currencies")).items.some((x) => x.value === "XTS")).toBe(true);
+    const usd = (await list("currencies")).items.find((x) => x.value === "USD")!; const used = ok(await sup.get(`/master/usage/${encodeURIComponent(usd.id)}`), 200) as { companies: number; known: boolean };
+    expect(used.known).toBe(true); expect(used.companies).toBeGreaterThan(0);
+  });
+});
+
 describe("Shared form", () => {
   it("offers the general entries without a sign-in and keeps the organisation's own ones inside", async () => {
     const token = ((await sup.get("/onboarding/forms")).body as { kind: string; url: string }[]).find((f) => f.kind === "CLIENT")!.url.split("/f/")[1]; const out = agent(app);

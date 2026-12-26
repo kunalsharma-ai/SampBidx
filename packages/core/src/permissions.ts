@@ -79,6 +79,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("approvals", "bidding", "Quotation Approval", "Approve, reject or return quotations before they are sent.", "check-circle", MGMT, "full", ["bids"]),
   f("clients", "directory", "Clients", "Client companies, contacts, currency and commercial terms.", "building"),
   f("vendors", "directory", "Vendors", "Suppliers, countries covered, methodologies and quality.", "truck"),
+  f("client_import", "directory", "Client Import", "Import clients and their contacts from Excel or CSV. Also needs Edit on Clients.", "layers", ALL, "full", ["clients"]),
   f("vendor_import", "directory", "Vendor Import and Bulk Changes", "Import vendors from Excel or CSV and change many vendors at once.", "layers", ALL, "full", ["vendors"]),
   f("view_selling", "commercial", "See selling prices", "Show quotation values and selling prices.", "tag", ALL, "view"),
   f("view_costs", "commercial", "See purchase costs", "Show vendor and internal costs. Hidden values are removed by the server.", "lock", ALL, "view"),
@@ -108,8 +109,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
   f("languages", "personalisation", "Multi-language", "Switch the interface language, including right-to-left Arabic.", "globe", ALL, "full"),
   f("notifications", "personalisation", "Notifications", "Notification bell, sound alerts, history and preferences.", "bell", ALL, "full"),
-  f("support_chat", "communication", "Help and Support", "Support tickets and chat between your organisation and the SampBidX Console.", "shield", MGMT, "full"),
-  f("workspace_chat", "communication", "Team Chat", "Direct, group and bid conversations inside your organisation.", "send", ALL, "full"),
+  f("support_chat", "communication", "Help and Support", "The SampConnect chat of your organisation with the SampBidx team. Super Admins are always in it and can also add single people.", "shield", MGMT, "full"),
   f("smtp", "communication", "Email and SMTP", "Connect your outgoing mail server and send email from SampBidX.", "mail", ALL, "full"),
   f("smtp_personal", "communication", "Personal SMTP Connections", "Lets Super Admins allow Admins and Members to connect their own mail servers.", "mail-plus", ["super"], "full", ["smtp"]),
   f("email_analytics", "communication", "Email Analytics", "Delivery, failure, bounce and usage reports for every team, user and provider.", "bar-chart-3", MGMT, "view", ["smtp"]),
@@ -127,8 +127,10 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", MGMT, "full"),
   f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", MGMT, "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
+  f("permanent_delete", "system", "Permanent Delete", "Delete archived records for good, always together with the right to archive that kind of record. Super Admins have it; an Admin gets it from a Super Admin.", "trash", MGMT, "view"),
   f("rfq_override", "rfq", "Bid Lock Override", "Take over a bid that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
-  f("bulk_operations", "rfq", "Bulk Bid Operations", "Import bids from Excel or CSV, assign or move many at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
+  f("bid_import", "rfq", "Bid Import", "Import bids from Excel or CSV. Also needs Edit on New Requests.", "layers", ALL, "full", ["rfqs"]),
+  f("bulk_operations", "rfq", "Bulk Bid Operations", "Assign or move many bids at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
   f("vendor_coordination", "bidding", "Vendor Coordination", "Vendor contacts, CPI and quotations recorded against a bid. Shows vendor prices for the bids a person can open.", "truck", ALL, "full", ["rfqs"]),
   f("costing", "bidding", "Project Costing", "Cost sheets per bid with vendor, fieldwork and other costs. Shows cost, profit and margin of the bids a person can open.", "calculator", ALL, "full", ["bids"]),
   f("submissions", "bidding", "Bid Submissions", "Record how and when an approved quotation was submitted, with proof and the client's response.", "send", ALL, "full", ["bids"]),
@@ -151,6 +153,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("rp_ranking", "performance", "Rankings & Recognition", "View: the preview before a period is final. Edit: finalise periods and give recognition. Full: weights, badges, visibility and all rules.", "medal", MGMT, "full", ["rp"]),
   f("rp_export", "performance", "Export performance reports", "Download the reports of the people a person can see. Everybody can download their own with this right.", "download", ALL, "view", ["rp"]),
   f("rp_export_money", "performance", "Export financial reports", "Download reports with revenue, commissions and incentives of other people.", "download", MGMT, "view", ["rp", "rp_export"]),
+  f("master_data", "system", "Master Data", "The lists behind every dropdown. View: choose entries and open the lists. Edit: add new entries, also from inside a form. Full: rename, deactivate and restore entries.", "database", ALL, "full"),
+  f("master_import", "system", "Master Data Import", "Add many entries to a list from Excel or CSV. Also needs Edit on Master Data.", "layers", ALL, "full", ["master_data"]),
   f("branding", "system", "Branding and Themes", "Organisation logo, name, theme and colours.", "palette", MGMT, "full"),
 ];
 
@@ -291,8 +295,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** What a role starts with until a Super Admin changes it. */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: RoleLevel): Grants {
   const allocated = new Set(tenantAllocation);
-  const adminDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "edit", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "edit", bi: "view", bi_overview: "view", bi_bids: "view", bi_vendors: "view", bi_costing: "view", bi_revenue: "view", bi_projects: "view", bi_tat: "view", bi_people: "view", bi_clients: "view", dashboard_export: "view", vendor_import: "edit", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", users: "edit", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view", rp: "view", rp_people: "view", rp_portfolio: "view", rp_owners: "view", rp_ownership: "view", rp_targets: "view", rp_export: "view" };
-  const memberDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "view", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "view", bi: "view", bi_bids: "view", bi_tat: "view", bi_people: "view", smtp: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view", rp: "view", rp_export: "view" };
+  const adminDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "edit", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "edit", bi: "view", bi_overview: "view", bi_bids: "view", bi_vendors: "view", bi_costing: "view", bi_revenue: "view", bi_projects: "view", bi_tat: "view", bi_people: "view", bi_clients: "view", dashboard_export: "view", vendor_import: "edit", client_import: "edit", bid_import: "edit", master_data: "full", master_import: "edit", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", users: "edit", audit: "view", appearance: "full", languages: "full", notifications: "full", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view", rp: "view", rp_people: "view", rp_portfolio: "view", rp_owners: "view", rp_ownership: "view", rp_targets: "view", rp_export: "view" };
+  const memberDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "view", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "view", bi: "view", bi_bids: "view", bi_tat: "view", bi_people: "view", smtp: "edit", master_data: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view", rp: "view", rp_export: "view" };
   const d = level === "super" ? Object.fromEntries(catalog.map((f) => [f.key, f.maxLevel])) : level === "admin" ? adminDefaults : memberDefaults;
   const out: Grants = {};
   for (const feat of catalog) {
@@ -335,7 +339,7 @@ export const sameAccess = (key: string, a?: { level: AccessLevel; actions?: Acce
   (a?.level ?? "none") === (b?.level ?? "none") && (a?.state === "locked") === (b?.state === "locked") && grantedActions(key, a).join() === grantedActions(key, b).join();
 
 /** System features that were replaced and must be retired from existing databases. */
-export const RETIRED_FEATURES = ["integrations", "industry_studio", "catalog"];
+export const RETIRED_FEATURES = ["integrations", "industry_studio", "catalog", "workspace_chat"];
 
 export function systemCatalog(): ConsoleFeature[] {
   return SYSTEM_FEATURES.map((s) => ({ ...s, enabled: true, locked: false }));

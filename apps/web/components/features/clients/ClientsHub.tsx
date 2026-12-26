@@ -12,8 +12,9 @@ import { APP } from "@/lib/routing";
 import { cx, timeAgo } from "@/lib/format";
 import { CompanyDetail } from "../Companies";
 import { Flag } from "../PhoneInput";
-import { One, opts, useAct, type Page } from "../ops/bits";
+import { One, useAct, type Page } from "../ops/bits";
 import { Avatar, RELATIONS, SOURCE_LOOK, SourceBadge, relationLabel, tint, toneOf } from "./bits";
+import { ArchivedList, BulkRemove, mayRemove } from "../records";
 
 type Row = { id: string; code: string; type: string; name: string; website: string | null; logoUrl: string | null; industry: string | null; country: string | null; city: string | null; currency: string; sources: string[]; createdAt: string; archivedAt: string | null; sampforceArchived: boolean; contacts: number; bids: number; contact: { name: string; email: string | null; designation: string | null } | null };
 type Waiting = { id: string; ref: string; name: string; contactName: string | null; email: string | null; country: string | null; status: string; source: string; receivedAt: string; known: boolean };
@@ -48,14 +49,16 @@ export function ClientsHub() {
   // The Onboarding Hub and other pages link to a client with ?open=<id>
   const open = params.get("open"); const show = (id: string | null) => router.replace(id ? `${APP}/clients?open=${id}` : `${APP}/clients`, { scroll: false });
   const changed = () => { void mutate(); void reload(); }; const { busy, sync } = useSampforceSync(changed);
-  const mayEdit = (canDo(me, "clients", "edit") || canDo(me, "clients", "create")), filtered = !!(asked || source || type || industry || country || missing); const count = [type, industry, country, missing].filter(Boolean).length;
+  const mayEdit = canDo(me, "clients", "edit") || canDo(me, "clients", "create"), mayImport = canDo(me, "client_import", "import"), filtered = !!(asked || source || type || industry || country || missing); const count = [type, industry, country, missing].filter(Boolean).length;
   const clear = () => { setQ(""); setAsked(""); setSource(""); setType(""); setIndustry(""); setCountry(""); setMissing(false); };
+  const mayDrop = mayRemove(me, "client"); const [pick, setPick] = useState<string[]>([]); useEffect(() => setPick([]), [find.toString()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flip = mayDrop ? (id: string) => setPick((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])) : undefined;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   if (error && !data) return <Empty title="Clients are not available" text={errorText(error)} />;
   return (
     <div>
-      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={mayEdit && <><Link href={`${APP}/clients/import`}><Button variant="outline" icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link><Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link></>} />
-      <Ways o={o} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
+      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={mayEdit && <>{mayImport && <Link href={`${APP}/import?kind=clients`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import a file</Button></Link>}<Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link></>} />
+      <Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
       {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}
 
       <div className="card mb-5 p-3 sm:p-4">
@@ -74,15 +77,16 @@ export function ClientsHub() {
           <Chip on={!source && !missing && !archived} onClick={() => { setSource(""); setMissing(false); setArchived(false); }}>All<Count n={o?.total} /></Chip>
           {CLIENT_SOURCES.filter((s) => o?.bySource[s.key] || source === s.key).map((s) => { const l = SOURCE_LOOK[s.key]; return <Chip key={s.key} tone={l.tone} on={source === s.key} onClick={() => { setArchived(false); setSource(source === s.key ? "" : s.key); }}><l.Icon className="size-3.5" /><span>{s.label}</span><Count n={o?.bySource[s.key]} /></Chip>; })}
           {(!!o?.noContact || missing) && <Chip tone="#d97706" on={missing} onClick={() => setMissing(!missing)}><UserX className="size-3.5" /><span>No contact yet</span><Count n={o?.noContact} /></Chip>}
-          {(!!o?.archived || archived) && <Chip tone="#64748b" on={archived} onClick={() => setArchived(!archived)}><Archive className="size-3.5" /><span>Archived</span><Count n={o?.archived} /></Chip>}
+          {(!!o?.archived || archived || mayDrop) && <Chip tone="#64748b" on={archived} onClick={() => setArchived(!archived)}><Archive className="size-3.5" /><span>Archived</span><Count n={o?.archived} /></Chip>}
           {filtered && <button type="button" onClick={clear} className="ms-auto text-xs font-semibold text-(--accent) hover:underline">Clear filters</button>}
         </div>
       </div>
 
-      {!data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-44" />)}</div>
-        : !data.items.length ? <div className="card">{filtered || archived ? <Empty icon={<Search className="size-7" />} title="No client matches" text="Try another word or remove a filter." action={<Button variant="soft" onClick={() => { clear(); setArchived(false); }}>Show all clients</Button>} /> : <Empty icon={<Building2 className="size-7" />} title="Your client list starts here" text="Connect SampForce, import a file, share your client form, or add the first one yourself." action={mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>Add the first client</Button></Link>} />}</div>
+      {pick.length > 0 && !archived && <div className="card sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-2 bg-(--surface-solid)! px-4 py-2.5 text-sm"><b className="tabular-nums">{pick.length}</b><span className="me-2 font-bold">selected</span><BulkRemove kind="client" ids={pick} onDone={() => { setPick([]); changed(); }} /><Button size="sm" variant="ghost" onClick={() => setPick([])}>Clear</Button></div>}
+      {archived ? <ArchivedList kind="client" onChanged={changed} onOpen={(r) => show(r.id)} /> : !data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-44" />)}</div>
+        : !data.items.length ? <div className="card">{filtered ? <Empty icon={<Search className="size-7" />} title="No client matches" text="Try another word or remove a filter." action={<Button variant="soft" onClick={() => { clear(); setArchived(false); }}>Show all clients</Button>} /> : <Empty icon={<Building2 className="size-7" />} title="Your client list starts here" text="Connect SampForce, import a file, share your client form, or add the first one yourself." action={mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>Add the first client</Button></Link>} />}</div>
         : <>
-          {rows ? <List items={data.items} onOpen={show} /> : <Stagger key={`${find}`} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.items.map((c) => <Item key={c.id}><Card c={c} onOpen={() => show(c.id)} /></Item>)}</Stagger>}
+          {rows ? <List items={data.items} onOpen={show} pick={pick} flip={flip} /> : <Stagger key={`${find}`} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.items.map((c) => <Item key={c.id}><div className="relative h-full"><Card c={c} onOpen={() => show(c.id)} />{flip && <input type="checkbox" aria-label={`Select ${c.name}`} className="absolute bottom-5 end-5 size-4 cursor-pointer accent-(--accent)" checked={pick.includes(c.id)} onChange={() => flip(c.id)} />}</div></Item>)}</Stagger>}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm muted"><span><b className="tabular-nums text-(--text)">{(data.page - 1) * data.pageSize + 1}–{Math.min(data.total, data.page * data.pageSize)}</b> <span>of</span> <b className="tabular-nums text-(--text)">{data.total.toLocaleString("en-US")}</b></span>
             {pages > 1 && <div className="flex items-center gap-1"><Button size="sm" variant="soft" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-4 rtl:rotate-180" /></Button><span className="px-2 tabular-nums">{page} / {pages}</span><Button size="sm" variant="soft" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="size-4 rtl:rotate-180" /></Button></div>}
           </div>
@@ -98,7 +102,7 @@ function Chip({ on, tone = "var(--accent)", onClick, children }: { on: boolean; 
 }
 
 /** The three ways a client arrives by itself, each with its real state. */
-function Ways({ o, mayEdit, busy, sync, source, onSource }: { o?: Overview; mayEdit: boolean; busy: boolean; sync: () => unknown; source: string; onSource: (s: ClientSource) => void }) {
+function Ways({ o, mayImport, mayEdit, busy, sync, source, onSource }: { o?: Overview; mayImport: boolean; mayEdit: boolean; busy: boolean; sync: () => unknown; source: string; onSource: (s: ClientSource) => void }) {
   if (!o) return <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-44" />)}</div>;
   const s = o.sampforce, on = s?.status === "CONNECTED", [label, tone] = sampforceState(s?.status ?? "");
   return (
@@ -111,7 +115,7 @@ function Ways({ o, mayEdit, busy, sync, source, onSource }: { o?: Overview; mayE
         text={on ? (s.lastSyncAt ? <><span>Last read</span> <span>{timeAgo(s.lastSyncAt)}</span></> : <span>Ready for the first read</span>) : <span>Clients won in SampForce arrive here by themselves.</span>}
         action={on ? s.canSync && <button type="button" disabled={busy} onClick={sync} className="way-go"><RefreshCw className={cx("size-4", busy && "animate-spin")} />Read now</button> : <Link href={`${APP}/clients/sources`} className="way-go">{s.canSetUp ? "Set up" : "See how"}<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />}
       <Way k="IMPORT" Icon={FileSpreadsheet} n={o.bySource.IMPORT} on={source === "IMPORT"} pick={onSource} state={<Badge>Excel or CSV</Badge>}
-        text={o.lastImport ? <><span>Last file</span> <span>{timeAgo(o.lastImport.createdAt)}</span></> : <span>Bring a whole list at once, checked before it is saved.</span>} action={mayEdit && <Link href={`${APP}/clients/import`} className="way-go">Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />
+        text={o.lastImport ? <><span>Last file</span> <span>{timeAgo(o.lastImport.createdAt)}</span></> : <span>Bring a whole list at once, checked before it is saved.</span>} action={mayImport && <Link href={`${APP}/import?kind=clients`} className="way-go">Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />
       {o.form && <Way k="FORM" Icon={ClipboardSignature} n={o.bySource.FORM} on={source === "FORM"} pick={onSource} state={<Badge tone={o.form.open ? "ok" : "neutral"}>{o.form.open ? "Form is open" : "Form is closed"}</Badge>}
         text={o.form.waiting ? <><b className="tabular-nums text-(--text)">{o.form.waiting}</b> <span>waiting for your review</span></> : <span>Clients fill in their own details. You approve them.</span>} action={<Link href={`${APP}/clients/sources`} className="way-go">{o.form.canShare ? "Share the form" : "Open"}<ArrowRight className="size-4 rtl:rotate-180" /></Link>} />}
     </Stagger>
@@ -162,10 +166,11 @@ function Card({ c, onOpen }: { c: Row; onOpen: () => void }) {
     </button>
   );
 }
-function List({ items, onOpen }: { items: Row[]; onOpen: (id: string) => void }) {
+function List({ items, onOpen, pick, flip }: { items: Row[]; onOpen: (id: string) => void; pick: string[]; flip?: (id: string) => void }) {
   return (
-    <div className="card overflow-hidden"><div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Client</th><th>Source</th><th>Industry</th><th>Location</th><th>Contact</th><th>Bids</th></tr></thead><tbody>
+    <div className="card overflow-hidden"><div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr>{flip && <th className="w-8" />}<th>Client</th><th>Source</th><th>Industry</th><th>Location</th><th>Contact</th><th>Bids</th></tr></thead><tbody>
       {items.map((c) => <tr key={c.id} className="cursor-pointer" onClick={() => onOpen(c.id)}>
+        {flip && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${c.name}`} className="size-4 accent-(--accent)" checked={pick.includes(c.id)} onChange={() => flip(c.id)} /></td>}
         <td><button type="button" className="flex items-center gap-3 text-start" onClick={(e) => { e.stopPropagation(); onOpen(c.id); }}><Avatar name={c.name} logo={c.logoUrl} className="size-9 text-xs" /><span className="min-w-0"><b className="block max-w-64 truncate" data-no-translate>{c.name}</b><span className="text-xs muted" data-no-translate>{c.code}</span></span></button></td>
         <td><span className="flex gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></td><td>{c.industry ?? <span className="muted">—</span>}</td><td className="whitespace-nowrap"><span className="flex items-center gap-2" data-no-translate>{c.country && <Flag code={c.country} />}{place(c) || "—"}</span></td>
         <td>{c.contact ? <span className="block max-w-56" data-no-translate><span className="block truncate">{c.contact.name}</span><span className="block truncate text-xs muted">{c.contact.email}</span></span> : <span className="text-xs text-(--warn)">No contact yet</span>}</td><td className="tabular-nums">{c.bids}</td></tr>)}

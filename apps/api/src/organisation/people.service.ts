@@ -38,8 +38,8 @@ export class PeopleService {
   async visible(u: AuthUser): Promise<Prisma.UserWhereInput> {
     const scope = await workspaceScope(this.prisma, u);
     const tenantId = u.tenantId as string;
-    if (scope === null) return { tenantId };
-    return { tenantId, OR: [{ workspaceId: { in: scope } }, { id: u.id }, { workspaceId: null, role: { not: "SUPER_ADMIN" }, createdById: u.id },] };
+    if (scope === null) return { tenantId, deletedAt: null };
+    return { tenantId, deletedAt: null, OR: [{ workspaceId: { in: scope } }, { id: u.id }, { workspaceId: null, role: { not: "SUPER_ADMIN" }, createdById: u.id },] };
   }
 
   /**
@@ -122,7 +122,7 @@ export class PeopleService {
    * @param sensitive true for sign-in, role, status and access changes, which need more care for owners and stronger accounts
    */
   async manageable(u: AuthUser, id: string, sensitive = true): Promise<User> {
-    const target = await this.prisma.user.findFirst({ where: { id, tenantId: u.tenantId as string } });
+    const target = await this.prisma.user.findFirst({ where: { id, tenantId: u.tenantId as string, deletedAt: null } });
     if (!target) throw new NotFoundException("User not found");
     if (u.asConsole) return target;
     if (id === u.id) throw new ForbiddenException("Ask another administrator to change your own account");

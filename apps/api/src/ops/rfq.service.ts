@@ -53,15 +53,21 @@ export interface DupHit { id: string | null; ref: string; title: string | null; 
 export class RfqService {
   constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService, private news: PerformanceNews) {}
 
+  /** The requests a new one is compared with: those of the last 120 days, and any with the same text. */
+  async pool(db: Prisma.TransactionClient, tenantId: string, o: { exceptId?: string; textHash?: string | null } = {}) {
+    const since = new Date(Date.now() - 120 * 86400_000);
+    const rows = await db.rfq.findMany({
+      where: { tenantId, archivedAt: null, id: o.exceptId ? { not: o.exceptId } : undefined, OR: [{ createdAt: { gt: since } }, ...(o.textHash ? [{ textHash: o.textHash }] : [])] },
+      select: { id: true, ref: true, title: true, clientId: true, contactEmail: true, senderEmail: true, textHash: true, countries: true, spec: true, dueAt: true, assigneeId: true, stage: true }, orderBy: { createdAt: "desc" }, take: 3000,
+    });
+    return rows.map((r) => ({ ...r, input: { title: r.title, clientId: r.clientId, clientEmail: r.contactEmail ?? r.senderEmail, textHash: r.textHash, countries: r.countries, sampleSize: (r.spec as { sampleSize?: number }).sampleSize, dueAt: r.dueAt } as DupInput }));
+  }
+
   /** Likely duplicates in the whole organisation. Someone who may not open the other RFQ learns its number and owner, not its content. */
   async duplicates(u: AuthUser, i: DupInput, exceptId?: string, db: Prisma.TransactionClient = this.prisma): Promise<DupHit[]> {
     const tenantId = u.tenantId as string;
-    const since = new Date(Date.now() - 120 * 86400_000);
-    const rows = await db.rfq.findMany({
-      where: { tenantId, archivedAt: null, id: exceptId ? { not: exceptId } : undefined, OR: [{ createdAt: { gt: since } }, ...(i.textHash ? [{ textHash: i.textHash }] : [])] },
-      select: { id: true, ref: true, title: true, clientId: true, contactEmail: true, senderEmail: true, textHash: true, countries: true, spec: true, dueAt: true, assigneeId: true, stage: true }, orderBy: { createdAt: "desc" }, take: 3000,
-    });
-    const hits = rows.map((r) => ({ r, ...duplicateScore(i, { title: r.title, clientId: r.clientId, clientEmail: r.contactEmail ?? r.senderEmail, textHash: r.textHash, countries: r.countries, sampleSize: (r.spec as { sampleSize?: number }).sampleSize, dueAt: r.dueAt }) }))
+    const rows = await this.pool(db, tenantId, { exceptId, textHash: i.textHash });
+    const hits = rows.map((r) => ({ r, ...duplicateScore(i, r.input) }))
       .filter((h) => h.score >= DUPLICATE_AT).sort((a, b) => b.score - a.score).slice(0, 5);
     if (!hits.length) return [];
     const visible = new Set((await db.rfq.findMany({ where: await rfqWhere(this.prisma, u, { id: { in: hits.map((h) => h.r.id) } }), select: { id: true } })).map((x) => x.id));
@@ -111,38 +117,52 @@ export class RfqService {
   async create(u: AuthUser, b: RfqInput, o: { confirmDuplicate: boolean; quiet?: boolean; bid?: (tx: Prisma.TransactionClient, r: Rfq) => Promise<void> }) {
     const tenantId = u.tenantId as string;
     await this.checkRefs(u, b);
-    const ex = b.sourceText ? extractRfq(b.sourceText) : null;
-    const extracted = ex ? { ...ex, ...(b.extracted ?? {}) } : b.extracted ?? {};
-    if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
     const attachmentIds = await this.files.ownIds(u, "rfq", b.attachmentIds);
-    // Whoever writes the bid straight away is its owner; other requests wait to be assigned.
-    const mine = u.level === "member" || !!o.bid;
     const r = await this.prisma.$transaction(async (tx) => {
-      // One at a time per organisation, so that two people entering the same request at once are both checked.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rfq-create:${tenantId}`}))`;
+      await this.lock(tx, tenantId);
       const dups = await this.duplicates(u, this.dupInput(b), undefined, tx);
       if (dups.length && !o.confirmDuplicate) {
         const d = dups[0];
         throw new BadRequestException({ message: `This looks like ${d.ref}${d.title ? ` "${d.title}"` : ""}${d.owner ? `, handled by ${d.owner}` : ""}`, duplicate: { id: d.id, ref: d.ref, title: d.title }, duplicates: dups });
       }
       const dupId = dups.length ? (await tx.rfq.findUnique({ where: { tenantId_ref: { tenantId, ref: dups[0].ref } }, select: { id: true } }))?.id : null;
-      const relationshipOwnerId = await ownerForNew(tx, tenantId, b.relationshipOwnerId, b.clientId);
-      const ref = await nextRef(tx, tenantId, "bid", "BID");
-      const made = await tx.rfq.create({
-        data: {
-          ...this.data(b), relationshipOwnerId, title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds,
-          assigneeId: mine ? u.id : null, assignedAt: mine ? new Date() : null, stage: mine ? "REQUIREMENT_ANALYSIS" : "REGISTERED", status: mine ? "IN_PROGRESS" : "NEW", duplicateOf: dupId ?? null,
-        },
-      });
-      await openRfq(tx, made, u.id, b.source === "PASTE" || b.source === "EMAIL" ? "Transferred from an e-mail" : b.source === "UPLOAD" ? "Imported from a file" : "Entered by hand");
-      await o.bid?.(tx, made);
-      return made;
+      return this.write(tx, u, b, { attachmentIds, duplicateOf: dupId, bid: o.bid });
     }, { timeout: 20_000 });
-    await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, source: b.source, duplicateOf: r.duplicateOf ?? undefined } });
-    void this.workflows.emit(r.tenantId, "rfq.created", { rfqId: r.id });
-    if (r.relationshipOwnerId) await this.news.tell(tenantId, "attributed", [r.relationshipOwnerId], `${r.ref} ${r.title} was attributed to {name}`, { except: u.id, link: `/rfqs/${r.id}`, teamId: r.workspaceId });
-    if (!o.quiet) await this.notify.send((await this.managers(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
+    await this.announce(u, r, o.quiet);
     return r;
+  }
+
+  /** One at a time per organisation, so that two people entering the same request at once are both checked. */
+  lock(tx: Prisma.TransactionClient, tenantId: string) { return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rfq-create:${tenantId}`}))`; }
+
+  /** Stores one request inside a transaction that holds the lock and has checked for duplicates. Call `announce` after it was committed. */
+  async write(tx: Prisma.TransactionClient, u: AuthUser, b: RfqInput, o: { attachmentIds?: string[]; duplicateOf?: string | null; bid?: (tx: Prisma.TransactionClient, r: Rfq) => Promise<void> } = {}) {
+    const tenantId = u.tenantId as string;
+    const ex = b.sourceText ? extractRfq(b.sourceText) : null;
+    const extracted = ex ? { ...ex, ...(b.extracted ?? {}) } : b.extracted ?? {};
+    if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
+    // Whoever writes the bid straight away is its owner; other requests wait to be assigned.
+    const mine = u.level === "member" || !!o.bid;
+    const relationshipOwnerId = await ownerForNew(tx, tenantId, b.relationshipOwnerId, b.clientId);
+    const ref = await nextRef(tx, tenantId, "bid", "BID");
+    const made = await tx.rfq.create({
+      data: {
+        ...this.data(b), relationshipOwnerId, title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds: o.attachmentIds ?? [],
+        assigneeId: mine ? u.id : null, assignedAt: mine ? new Date() : null, stage: mine ? "REQUIREMENT_ANALYSIS" : "REGISTERED", status: mine ? "IN_PROGRESS" : "NEW", duplicateOf: o.duplicateOf ?? null,
+      },
+    });
+    await openRfq(tx, made, u.id, b.source === "PASTE" || b.source === "EMAIL" ? "Transferred from an e-mail" : b.source === "UPLOAD" ? "Imported from a file" : "Entered by hand");
+    await o.bid?.(tx, made);
+    return made;
+  }
+
+  /** What follows after a request was stored: the log, workflows and, unless `quiet`, the notification. */
+  async announce(u: AuthUser, r: Rfq, quiet?: boolean) {
+    const tenantId = r.tenantId;
+    await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, source: r.source, duplicateOf: r.duplicateOf ?? undefined } });
+    void this.workflows.emit(tenantId, "rfq.created", { rfqId: r.id });
+    if (r.relationshipOwnerId) await this.news.tell(tenantId, "attributed", [r.relationshipOwnerId], `${r.ref} ${r.title} was attributed to {name}`, { except: u.id, link: `/rfqs/${r.id}`, teamId: r.workspaceId });
+    if (!quiet) await this.notify.send((await this.managers(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
   }
 
   /** The people who run bidding for a team: the Admins who look after it and the Super Admins. */

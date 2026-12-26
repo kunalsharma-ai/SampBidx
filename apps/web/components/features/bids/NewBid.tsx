@@ -3,16 +3,16 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TatChoice } from "../desk/TatPanel";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload, Building2, ClipboardList, Globe2, Paperclip, type LucideIcon } from "lucide-react";
 import { BID_CATEGORIES, countryByCode, formatPeople, formatQuantity, isPassed, knownFormat, qualitativeInText, specParts } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast, FormSection, type SectionTone } from "@/components/ui";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
-import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, opts, toLocal } from "../ops/bits";
+import { FileList, FileMeta, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, toLocal } from "../ops/bits";
 import { DupList, type Dup } from "../ops/RfqForm";
-import { MasterMany, MasterOne } from "../MasterPick";
-import { CURRENCIES, ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
+import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
+import { ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
 import { specNumber, totalAt, useCardPrices, type OwnPrices, type Spec } from "./SpecTable";
 import { OwnerPick, useOwners } from "../performance/OwnerPick";
 import { BidDrafts, DraftState, useBidDraft } from "./Drafts";
@@ -31,8 +31,10 @@ const FREE_MAIL = /^(gmail|outlook|hotmail|yahoo|icloud|live|proton|protonmail|a
 const companyFrom = (mail?: string | null) => { const d = mail?.split("@")[1]; return !d || FREE_MAIL.test(d) ? "" : d.split(".")[0].replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); };
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
+const LOOK: Record<string, [LucideIcon, SectionTone]> = { Client: [Building2, "company"], Project: [ClipboardList, "text"], "Attachments (optional)": [Paperclip, "skills"], "Target groups and countries": [Globe2, "place"] };
 function Part({ title, hint, children, done }: { title: string; hint?: string; children: ReactNode; done?: boolean }) {
-  return <section className="card p-5"><div className="mb-4"><h2 className="flex items-center gap-2 font-bold">{title}{done && <CheckCircle2 className="size-4 text-(--ok)" />}</h2>{hint && <p className="text-xs muted">{hint}</p>}</div>{children}</section>;
+  const [Icon, tone] = LOOK[title] ?? [ClipboardList, "text"];
+  return <FormSection title={title} text={hint} icon={Icon} tone={tone} cols={1} aside={done && <CheckCircle2 aria-label="Complete" className="size-5 shrink-0 text-(--ok)" />}><div className="min-w-0">{children}</div></FormSection>;
 }
 
 /** Opens an empty form, or the draft in the address. "New bid" in the header starts afresh, also from within a draft. */
@@ -157,10 +159,10 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
         </Part>
         <Part title="Project" done={f.title.trim().length > 2}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Field label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>
+            <Field required label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>
             <Field label="Study type"><Select value={f.category} onChange={(e) => { setF((o) => ({ ...o, category: e.target.value })); setOwn({}); groups.study(e.target.value); }}>{Object.entries(BID_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
             {f.category !== "mixed" && groups.groups.length === 1 && <Field label="Service / methodology"><ServicePick part={groups.groups[0].part} value={groups.groups[0].service} onChange={(v) => { setOwn({}); groups.change(groups.groups[0], { service: v }); }} /></Field>}
-            <Field label="Currency"><One label="Currency" clearable={false} options={opts([...new Set([...CURRENCIES, f.currency])])} value={f.currency} onChange={put("currency")} /></Field>
+            <Field label="Currency"><CurrencyOne value={f.currency} onChange={put("currency")} /></Field>
             <Field label="Received"><Input type="datetime-local" disabled={!!from} min={dayStart()} value={f.receivedAt} onChange={set("receivedAt")} /></Field>
             <Field label="Submission deadline" error={isPastDay(f.dueAt) ? "Choose today or a later day" : undefined}><Input type="datetime-local" min={dayStart()} value={f.dueAt} onChange={set("dueAt")} /></Field>
             {canUse(me, "tat", "edit") && !from && <TatChoice value={f.tat} onChange={put("tat")} />}
@@ -176,7 +178,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
         {canDo(me, "rfqs", "edit") && !from && <Part title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Part>}
       </div>}
       {step === 2 && <Part title="Target groups and countries" done={parts.length > 0 && parts.every((p) => formatQuantity(p.values, p.part) || isPassed(p.values.feasibility))} hint="The columns fit the service you choose. Use “Apply to…” under a column name to set one value for all or for selected countries.">
-          <div className="-mx-5 -mb-5 border-t"><TargetGroups serviceAbove rows={rows} setRows={setRows} category={f.category} state={groups} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
+          <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5"><TargetGroups serviceAbove rows={rows} setRows={setRows} category={f.category} state={groups} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
         </Part>}
       <StepBar back={step === 2 ? () => go(1) : undefined} label="Next" busy={busy === "save"} disabled={step === 1 ? !ready : !parts.length} onNext={() => (step === 1 ? go(2) : void save())}
         note={step === 1 && missing.length > 0 ? <span className="text-(--warn)">{missing.map((m, i) => <span key={m}>{i > 0 && ", "}<span>{m}</span></span>)}</span> : step === 2 && !parts.length ? <span className="text-(--warn)">Choose at least one country</span> : step === 2 && empty.length > 0 ? <span className="text-(--warn)"><span>No sample yet:</span> {[...new Set(empty)].slice(0, 4).join(", ")}{new Set(empty).size > 4 && "…"}</span> : step === 2 && total > 0 ? <><span className="muted">Total of the countries</span> <b className="text-lg tabular-nums">{fmtMoney(total, f.currency)}</b></> : null}><DraftState s={saver} /></StepBar>

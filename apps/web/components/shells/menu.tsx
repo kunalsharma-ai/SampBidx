@@ -53,9 +53,8 @@ export const MENU: SectionDef[] = [
     { key: "menu.messages", icon: MessagesSquare, pages: [
       { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
       { path: "/settings/inbox", label: "menu.inbox", feature: "smtp", superOnly: true },
-      { path: "/chat", label: "menu.chat", feature: "workspace_chat" },
-      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect" },
-      { path: "/support", label: "menu.support", feature: "support_chat" },
+      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
+      { path: "/support", label: "menu.support" },
     ] },
   ] },
   { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
@@ -184,7 +183,11 @@ export const MENU: SectionDef[] = [
     ] },
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
     one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
-    one("menu.masterData", Database, "/master-data", ["bids", "rfqs", "clients"], { also: ["/industries", "/catalog"] }),
+    { key: "menu.masterData", icon: Database, pages: [
+      { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
+      { path: "/import", label: "menu.import", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
+      { path: "/import/history", label: "menu.importHistory", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
+    ] },
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
       { path: "/settings/currency", label: "menu.currency", superOnly: true },

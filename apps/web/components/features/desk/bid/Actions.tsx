@@ -20,10 +20,10 @@ function MenuTile({ icon, label, items }: { icon: ReactNode; label: string; item
 }
 
 /** Short ways to the work of every day. A tile only shows when the person may do it. */
-export function QuickActions({ base, query, onImport, onAssign, onCosting }: { base: string; query: string; onImport: () => void; onAssign: () => void; onCosting: () => void }) {
-  const { data: me } = useMe(); const add = canDo(me, "bids", "create"), sheet = canUse(me, "bulk_operations", "edit") && canDo(me, "rfqs", "edit"); const i = "size-[18px]";
+export function QuickActions({ base, query, onAssign, onCosting }: { base: string; query: string; onAssign: () => void; onCosting: () => void }) {
+  const { data: me } = useMe(); const add = canDo(me, "bids", "create"), sheet = canDo(me, "bid_import", "import") && canDo(me, "rfqs", "create"); const i = "size-[18px]";
   const file = (f: string) => { const p = new URLSearchParams(query); p.delete("page"); p.delete("pageSize"); p.set("format", f); return `/api/desk/bids/export?${p}`; };
-  const ways = [...(add ? [{ icon: <Mail className="size-4" />, t: "From an e-mail", href: `${base}/bids/new?way=paste` }] : []), ...(sheet ? [{ icon: <FileSpreadsheet className="size-4" />, t: "From a spreadsheet", go: onImport }] : [])];
+  const ways = [...(add ? [{ icon: <Mail className="size-4" />, t: "From an e-mail", href: `${base}/bids/new?way=paste` }] : []), ...(sheet ? [{ icon: <FileSpreadsheet className="size-4" />, t: "From a spreadsheet", href: `${base}/import?kind=bids` }] : [])];
   return <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:*:min-w-36 sm:*:flex-1 sm:*:basis-0 xl:*:min-w-0">
     {add && <Link href={`${base}/bids/new`} className={tile}><Face icon={<FilePlus2 className={i} />} label="Add new bid" /></Link>}
     {ways.length > 0 && <MenuTile icon={<FileInput className={i} />} label="Import RFQ" items={ways} />}

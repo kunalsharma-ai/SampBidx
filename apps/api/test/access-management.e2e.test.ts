@@ -5,7 +5,7 @@ import { ModulesContainer } from "@nestjs/core";
 import { PrismaClient } from "@prisma/client";
 import { ACCESS_TEMPLATES, ACTION_FEATURES, actionLevel, featureActions, SYSTEM_FEATURES, type AccessLevel } from "@sampbidx/core";
 import { FEATURE, IS_PUBLIC, PLATFORM_ONLY } from "../src/common/decorators";
-import { derive, ROUTE_ACCESS, routeRules } from "../src/common/route-access";
+import { CHECKED_INSIDE, derive, ROUTE_ACCESS, routeRules } from "../src/common/route-access";
 import { AccessService } from "../src/access/access.service";
 import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
 
@@ -88,7 +88,7 @@ describe("Every address of the application", () => {
     expect(wrong).toEqual([]);
   });
   it("covers every action the screens offer", () => {
-    const used = new Set<string>();
+    const used = new Set<string>(CHECKED_INSIDE);
     for (const r of routes()) { const rules = routeRules(r.method, r.path, r.feature?.key); if (rules && rules !== "own") for (const x of rules) for (const k of x.key === "$company" ? ["clients", "vendors"] : x.key === "$side" ? ["client_onboarding", "vendor_onboarding"] : x.key === "$provider" ? ["sampforce", "samptrek", "sampconnect"] : [x.key]) used.add(`${k}.${x.action}`); }
     expect(ACTION_FEATURES.flatMap((k) => featureActions(k).filter((a) => a !== "view" && !used.has(`${k}.${a}`)).map((a) => `${k}.${a}`))).toEqual([]);
     expect(derive("DELETE", "/x/:id")).toBe("delete");

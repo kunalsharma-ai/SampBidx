@@ -40,7 +40,7 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   org = (u: AuthUser): Promise<Org> => this.people.tenant(u.tenantId as string);
-  private everyone = (tenantId: string): Promise<Person[]> => this.prisma.user.findMany({ where: { tenantId }, orderBy: { name: "asc" } });
+  private everyone = (tenantId: string): Promise<Person[]> => this.prisma.user.findMany({ where: { tenantId, deletedAt: null }, orderBy: { name: "asc" } });
 
   /** Features of this organisation with their names, in menu order. */
   private async library(t: Org) {
@@ -121,8 +121,8 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
     }
     if (op.kind === "status") {
       const from = statusOf(x);
-      if (from === "ARCHIVED" && op.status !== "ACTIVE" && op.status !== "ARCHIVED") throw new BadRequestException("This account is terminated. Restore it first.");
-      if (x.id === t.primaryAdminId && op.status === "ARCHIVED") throw new ForbiddenException("Hand the organisation over to another Super Admin first. The account can be terminated after that.");
+      if (from === "ARCHIVED" && op.status !== "ACTIVE" && op.status !== "ARCHIVED") throw new BadRequestException("This account is archived. Restore it first.");
+      if (x.id === t.primaryAdminId && op.status === "ARCHIVED") throw new ForbiddenException("Hand the organisation over to another Super Admin first. The account can be archived after that.");
       const same = from === op.status;
       const data: Prisma.UserUncheckedUpdateInput = same ? {} : { status: op.status === "SUSPENDED" ? "INACTIVE" : op.status, suspendedAt: op.status === "SUSPENDED" ? new Date() : null, archivedAt: op.status === "ARCHIVED" ? new Date() : null, archivedById: op.status === "ARCHIVED" ? u.id : null, statusChangedAt: new Date(), statusChangedById: u.id };
       if (same) notes.push("No change: the account is in this state already.");
@@ -150,6 +150,17 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
     const own = { ...((x.access ?? {}) as unknown as Grants) };
     for (const f of features) { const e = now[f.key]; if (e?.capped) own[f.key] = e.level === "none" ? { level: "none", visibility: "hidden" } : { level: e.level, visibility: "visible", ...(e.actions ? { actions: e.actions } : {}) }; }
     return own;
+  }
+
+  /** Before accounts are deleted for good: whoever still has them above moves one step up and keeps exactly what they have now. */
+  async stepOver(tx: Prisma.TransactionClient, tenantId: string, ids: string[]) {
+    const all = new Map((await tx.user.findMany({ where: { tenantId } })).map((x) => [x.id, x])); const gone = new Set(ids);
+    const below = [...all.values()].filter((x) => !gone.has(x.id) && !x.deletedAt && x.managedById && gone.has(x.managedById)); if (!below.length) return;
+    const t = await this.people.tenant(tenantId); const { features } = await this.library(t); const now = await this.catalog.accessMap(t, [...all.values()]);
+    for (const x of below) {
+      let up = x.managedById; for (let i = 0; up && gone.has(up) && i < 50; i++) up = all.get(up)?.managedById ?? null;
+      await tx.user.update({ where: { id: x.id }, data: { managedById: up && gone.has(up) ? null : up, access: this.freeze(x, now.get(x.id)!, features) as object } });
+    }
   }
 
   private async work(u: AuthUser, ids: string[], op: Operation, strict: boolean) {
@@ -221,6 +232,12 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
         const data = writes.get(p.id)!;
         if (Object.keys(data).length) await tx.user.update({ where: { id: p.id }, data: { ...data, ...(op.kind === "status" ? { statusReason: note } : {}) } });
         if (ending) await this.people.endSessions(tx, { id: p.id });
+        if (op.kind === "status" && p.status !== op.status) {
+          // The archive of People names who archived somebody and why. Console Admins are not named to the organisation.
+          const at = { kind_entityId: { kind: "user", entityId: p.id } }, data = { name: p.name, reason: note, archivedById: u.asConsole ? null : u.id, archivedAt: new Date() };
+          if (op.status === "ARCHIVED") await tx.recordArchive.upsert({ where: at, create: { tenantId: t.id, kind: "user", entityId: p.id, ...data }, update: data });
+          else await tx.recordArchive.deleteMany({ where: { tenantId: t.id, kind: "user", entityId: p.id } });
+        }
       }
       for (const [id, x] of shifted) await tx.user.update({ where: { id }, data: { managedById: x.managedById, access: x.access as object } });
       if (history.length) await tx.accessChange.createMany({ data: history });
@@ -422,7 +439,7 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
     return ended;
   }
 
-  /** The Console makes another Super Admin the owner, for example before the present one is terminated. */
+  /** The Console makes another Super Admin the owner, for example before the present one is archived. */
   async replaceOwner(u: AuthUser, userId: string, reason: string) {
     if (!u.asConsole) throw new ForbiddenException("Console Admin only");
     const t = await this.org(u); const next = await this.prisma.user.findFirst({ where: { id: userId, tenantId: t.id, role: "SUPER_ADMIN", status: "ACTIVE", activatedAt: { not: null } } });

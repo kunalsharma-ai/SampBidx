@@ -7,4 +7,4 @@ ALTER TABLE "Company" DROP COLUMN IF EXISTS "relationshipOwnerId";
 UPDATE "Tenant" SET "settings" = "settings" - 'performance' WHERE "settings" ? 'performance';
 UPDATE "Plan" SET "features" = ARRAY(SELECT f FROM unnest("features") f WHERE f NOT IN ('rp','rp_people','rp_portfolio','rp_company','rp_money','rp_owners','rp_ownership','rp_revenue','rp_targets','rp_commissions','rp_incentives','rp_ranking','rp_export','rp_export_money'));
 UPDATE "Tenant" SET "extraFeatures" = ARRAY(SELECT f FROM unnest("extraFeatures") f WHERE f NOT IN ('rp','rp_people','rp_portfolio','rp_company','rp_money','rp_owners','rp_ownership','rp_revenue','rp_targets','rp_commissions','rp_incentives','rp_ranking','rp_export','rp_export_money'));
-DELETE FROM "_prisma_migrations" WHERE migration_name = '20261227180000_performance_hub';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261227200000_performance_hub';

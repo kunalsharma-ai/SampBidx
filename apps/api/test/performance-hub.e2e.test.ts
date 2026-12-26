@@ -3,7 +3,7 @@ import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { perfPeriod, previousPeriod, type BiPage, type BiTable } from "@sampbidx/core";
-import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
+import { agent, importFile, makeApp, resetDb, setupConsole, signIn } from "./helpers";
 import { OwnersService } from "../src/performance/owners.service";
 import { PerformanceJobs } from "../src/performance/jobs";
 
@@ -38,8 +38,9 @@ describe("relationship owners", () => {
   it("starts an empty directory once from the environment", async () => { const s = app.get(OwnersService); expect(await s.seed("hub-two=First Person; Second  Person;first person")).toBe(2); expect(await s.seed("hub-two=Third Person")).toBe(0); expect(await s.seed("nobody=X Y")).toBe(0); });
   it("refuses a bid without an owner, whoever creates it and however", async () => {
     const r = await make(mem, "No owner", client.Zenith); expect(r.status).toBe(400); expect(r.body.fields[0].path).toBe("relationshipOwnerId"); expect((await mem.post("/rfqs").send({ title: "Plain request", clientId: client.Zenith, confirmDuplicate: true })).status).toBe(400); expect((await make(mem, "Free text", client.Zenith, { relationshipOwnerId: "Kim" })).status).toBe(400);
-    const csv = (rows: string[]) => Buffer.from(["Title,Client,POC,Estimated value", ...rows].join("\n")).toString("base64"); const send = (rows: string[], dryRun: boolean) => sup.post("/ops/rfqs/import").send({ name: "bids.csv", dataBase64: csv(rows), dryRun }); const dry = await ok(send(["Imported one,Nova,zoe zephyr,5000", "Imported two,Nova,Nobody Known,1", "Imported three,Nova,,1"], true), 201); expect(dry.results.map((x: { status: string }) => x.status)).toEqual(["ready", "error", "error"]);
-    const done = await ok(send(["Imported one,Nova,zoe zephyr,5000"], false), 201); const made = await prisma.rfq.findUniqueOrThrow({ where: { id: done.results[0].id } }); expect(made.relationshipOwnerId).toBe(own.Zoe); expect(Number(made.estimatedValue)).toBe(5000);
+    const file = (rows: string[]) => ({ name: "bids.csv", dataBase64: Buffer.from(["Title,Client,POC,Estimated value", ...rows].join("\n")).toString("base64") });
+    const dry = await ok(sup.post("/imports/bids/check").send(file(["Imported one,Nova,zoe zephyr,5000", "Imported two,Nova,Nobody Known,1", "Imported three,Nova,,1"]))); expect(dry.results.map((x: { state: string }) => x.state)).toEqual(["new", "error", "error"]);
+    expect(await importFile(sup, "bids", file(["Imported one,Nova,zoe zephyr,5000"]))).toMatchObject({ added: 1, failed: 0 }); const made = await prisma.rfq.findFirstOrThrow({ where: { tenantId, title: "Imported one" } }); expect(made.relationshipOwnerId).toBe(own.Zoe); expect(Number(made.estimatedValue)).toBe(5000);
   });
   it("keeps the owner apart from the creator, gives the client the same one, and fills it in next time", async () => {
     const b = await ok(make(mem, "Owned by Moe", client.Zenith, { relationshipOwnerId: own.Moe, estimatedValue: "1000", expectedRevenue: "900" }), 201); const f = await prisma.rfq.findUniqueOrThrow({ where: { id: b.rfqId } }); expect(f).toMatchObject({ relationshipOwnerId: own.Moe, createdById: user.mia }); expect((await prisma.company.findUniqueOrThrow({ where: { id: client.Zenith } })).relationshipOwnerId).toBe(own.Moe);
@@ -147,4 +148,14 @@ describe("reports", () => {
     const p: BiPage = await ok(sup.get(`/performance/reports/owners?${Q}`)); const t = p.groups[0].blocks.find((b) => b.type === "table") as BiTable; const i = t.columns.findIndex((c) => c.key === "aw"); expect(t.rows.find((r) => r.key === own.Mia)!.cells[i]).toBe(2200); expect((await file(mem.get(`/performance/reports/individual/export?format=csv&${Q}`))).status).toBe(200); await refused(admin.get(`/performance/reports/owners/export?format=csv&${Q}`)); expect((await file(sup.get(`/performance/records/export?format=csv&set=awarded&${Q}`))).body.toString()).toContain("BID-3");
   });
   it("keeps the profile complete", async () => { const p = await ok(mem.get(`/performance/people/me?${Q}`)); expect(p.places.map((x: { kind: string }) => x.kind)).toEqual(["MONTH", "QUARTER", "YEAR", "ALL"]); expect(p.history.some((x: { final: boolean }) => x.final)).toBe(true); expect(p.badges.length).toBeGreaterThan(0); expect(p.earnings.statements.length).toBe(2); expect(p.months).toHaveLength(12); expect(p.ownership.length).toBeGreaterThan(0); });
+});
+
+describe("archive and permanent deletion", () => {
+  it("takes money and credit of a deleted bid along and leaves statements and the archive of rankings alone", async () => {
+    const b = await ok(make(sup, "Made by mistake", client.Nova, { relationshipOwnerId: own.Mia }), 201); const all = "period=all"; const count = async () => kpi(await ok(sup.get(`/performance/overview?${all}`)), "rfqs"); const n = Number(await count());
+    await prisma.revenueEntry.create({ data: { tenantId, dealId: b.rfqId, kind: "COLLECTED", day: new Date(`${today}T00:00:00Z`), amount: "10", currency: "INR" } }); const kept = [await prisma.commissionStatement.count(), await prisma.rankingPeriod.count(), await prisma.revenueEntry.count()];
+    await ok(sup.post("/records/archive").send({ kind: "bid", ids: [b.rfqId], reason: "Test" })); expect(Number(await count())).toBe(n - 1);
+    const p = await ok(sup.post("/records/preview").send({ kind: "bid", ids: [b.rfqId], action: "delete" })); expect(p.impact.removed).toContainEqual({ what: "revenue entries", count: 1 }); await ok(sup.post("/records/delete").send({ kind: "bid", ids: [b.rfqId], reason: "Test", confirm: p.phrase, password: "N3w!Secure-Pass" }));
+    expect(await prisma.ownershipChange.count({ where: { entityId: b.rfqId } })).toBe(0); expect([await prisma.commissionStatement.count(), await prisma.rankingPeriod.count(), await prisma.revenueEntry.count()]).toEqual([kept[0], kept[1], kept[2] - 1]); expect(Number(await count())).toBe(n - 1);
+  });
 });

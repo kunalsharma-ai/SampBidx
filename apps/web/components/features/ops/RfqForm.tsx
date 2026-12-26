@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { Badge, Field, Input, Select, Textarea } from "@/components/ui";
-import { ClientPick, CURRENCIES } from "../bids/ClientPick";
+import { Badge, Field, Input, Select, Textarea, FormSection, type SectionTone } from "@/components/ui";
+import { Building2, ClipboardList, Globe2, type LucideIcon } from "lucide-react";
+import { ClientPick } from "../bids/ClientPick";
 import { OwnerPick } from "../performance/OwnerPick";
-import { MasterMany, MasterOne } from "../MasterPick";
-import { COUNTRY_OPTIONS, One, Picker, PRIORITY_OPTIONS, dayStart, fromLocal, opts, toLocal } from "./bits";
+import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
+import { COUNTRY_OPTIONS, Picker, PRIORITY_OPTIONS, dayStart, fromLocal, toLocal } from "./bits";
 
 export interface RfqForm {
   title: string; clientId: string; clientCompany: string; contactName: string; contactEmail: string; contactPhone: string; countries: string[]; industry: string; projectCategory: string; priority: string; receivedAt: string; dueAt: string; projectStartAt: string; projectDuration: string; description: string; budget: string; currency: string;
@@ -28,7 +29,8 @@ export function RfqFields({ f, setF, disabled, priority = true, spec = true, was
   const inp = (k: keyof RfqForm, label: string, p: React.InputHTMLAttributes<HTMLInputElement> = {}, cls?: string) => <Field label={label} className={cls}><Input value={f[k] as string} onChange={s(k)} disabled={disabled} {...p} /></Field>;
   const one = (k: keyof RfqForm, label: string, list: string) => <Field label={label}><MasterOne list={list} label={label} disabled={disabled} value={f[k] as string} onChange={(v) => setF({ ...f, [k]: v })} /></Field>;
   const many = (k: keyof RfqForm, label: string, list: string) => <Field label={label}><MasterMany list={list} label={label} disabled={disabled} value={f[k] as string} onChange={(v) => setF({ ...f, [k]: v })} /></Field>;
-  const box = (title: string, body: React.ReactNode, open = true, grid = true) => <details open={open} className="rounded-2xl border p-4"><summary className="cursor-pointer select-none font-bold">{title}</summary><div className={grid ? "mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "mt-4"}>{body}</div></details>;
+  const LOOK: Record<string, [LucideIcon, SectionTone]> = { Client: [Building2, "company"], Project: [ClipboardList, "text"], "Countries and sample": [Globe2, "place"] };
+  const box = (title: string, body: React.ReactNode, open = true, grid = true) => <FormSection fold start={open} title={title} icon={LOOK[title][0]} tone={LOOK[title][1]} cols={grid ? 3 : 1}>{body}</FormSection>;
   return (
     <div className="space-y-4">
       {box("Client", <><ClientPick narrow disabled={disabled} value={{ clientId: f.clientId, contactId: "", contactName: f.contactName, contactEmail: f.contactEmail, contactPhone: f.contactPhone }} start={{ name: f.clientCompany, person: f.contactName, email: f.contactEmail, phone: f.contactPhone }} onChange={(v) => setF({ ...f, clientId: v.clientId, contactName: v.contactName, contactEmail: v.contactEmail, contactPhone: v.contactPhone })} />
@@ -40,7 +42,7 @@ export function RfqFields({ f, setF, disabled, priority = true, spec = true, was
         <Field label="Priority" hint={priority ? undefined : "Set by an Admin"}><Select value={f.priority} disabled={disabled || !priority} onChange={s("priority")}>{PRIORITY_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
         {inp("receivedAt", "Received", { type: "datetime-local", min: dayStart() })}{inp("dueAt", "Submission deadline", { type: "datetime-local", min: dayStart() })}
         {one("timeline", "Fieldwork timeline", "timelines")}{inp("budget", "Client's budget", { inputMode: "decimal" })}{inp("estimatedValue", "Estimated project value", { inputMode: "decimal" })}{inp("expectedRevenue", "Expected revenue", { inputMode: "decimal" })}
-        {spec && <Field label="Currency"><One label="Currency" disabled={disabled} options={opts([...new Set([...CURRENCIES, ...(f.currency ? [f.currency] : [])])])} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field>}
+        {spec && <Field label="Currency"><CurrencyOne clearable disabled={disabled} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field>}
         {inp("targetCompletes", "Target completes per group", {}, "sm:col-span-2")}
         <Field label="Project description" className="sm:col-span-2 lg:col-span-3"><Textarea value={f.description} disabled={disabled} onChange={s("description")} /></Field>
         <Field label="Other requirements" className="sm:col-span-2 lg:col-span-3"><Textarea className="min-h-16" value={f.notes} disabled={disabled} onChange={s("notes")} /></Field>

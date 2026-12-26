@@ -54,17 +54,17 @@ export const LEVEL_NAME: Record<Level, string> = { none: "No access", view: "Vie
 export const ACTION_ICON: Record<AccessAction, LucideIcon> = { view: Eye, create: FilePlus2, edit: Pencil, delete: Trash2, approve: Stamp, export: FileDown, import: FileUp, manage: Workflow, configure: Settings2 };
 export const ROLE_COLOR: Record<string, string> = { PRIMARY: "#f59e0b", SUPER_ADMIN: "#8b5cf6", ADMIN: "#0ea5e9", MEMBER: "#10b981" };
 export const levelRole: Record<Role, RoleLevel> = { SUPER_ADMIN: "super", ADMIN: "admin", MEMBER: "member" };
-export const STATUS_WORD: Record<Status, string> = { ACTIVE: "Active", SUSPENDED: "Suspended", INACTIVE: "Deactivated", ARCHIVED: "Terminated" };
+export const STATUS_WORD: Record<Status, string> = { ACTIVE: "Active", SUSPENDED: "Suspended", INACTIVE: "Deactivated", ARCHIVED: "Archived" };
 const STATUS_COLOR: Record<Status, string> = { ACTIVE: "var(--ok)", SUSPENDED: "var(--bad)", INACTIVE: "var(--muted)", ARCHIVED: "var(--muted)" };
 export const mix = (c: string, p: number) => `color-mix(in oklab, ${c} ${p}%, transparent)`;
 export const words = (a: string) => a.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
-export function Avatar({ name, role, primary, status = "ACTIVE", size = 44 }: { name: string; role: Role | null; primary?: boolean; status?: Status; size?: number }) {
+export function Avatar({ name, role, primary, status = "ACTIVE", pending, size = 44 }: { name: string; role: Role | null; primary?: boolean; status?: Status; pending?: boolean; size?: number }) {
   const c = ROLE_COLOR[primary ? "PRIMARY" : role ?? "MEMBER"]; const off = status !== "ACTIVE";
   return (
     <span className="relative inline-grid shrink-0 place-items-center font-extrabold text-white" style={{ width: size, height: size, borderRadius: size * 0.34, fontSize: size * 0.34, background: `linear-gradient(140deg, ${c}, color-mix(in oklab, ${c} 55%, #1e1b4b))`, filter: off ? "grayscale(1)" : undefined, opacity: off ? 0.65 : 1 }} aria-hidden data-no-translate>
       {name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}
-      <span className={cx("absolute -bottom-0.5 -end-0.5 rounded-full border-2 border-(--surface-solid)", !off && "access-live")} style={{ width: size * 0.3, height: size * 0.3, background: STATUS_COLOR[status] }} />
+      <span className={cx("absolute -bottom-0.5 -end-0.5 rounded-full border-2 border-(--surface-solid)", !off && !pending && "access-live")} style={{ width: size * 0.3, height: size * 0.3, background: pending && !off ? "var(--warn)" : STATUS_COLOR[status] }} />
       {primary && <Crown className="absolute -top-2 -end-1.5 size-4 rotate-12 fill-amber-300 text-amber-500" />}
     </span>
   );

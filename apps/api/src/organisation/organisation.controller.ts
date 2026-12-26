@@ -13,6 +13,7 @@ import { workspaceScope } from "../common/scope";
 import { seats, withTeamsBelow } from "../common/organisation";
 import { logoAddress, logoBody, storeLogo } from "../documents/logo";
 import { DesignService } from "../design/design.service";
+import { RecordsService } from "../records/records.service";
 import { adminRights, grantSchema, PeopleService } from "./people.service";
 import { AccessService } from "../access/access.service";
 import { AccessViews } from "../access/access.views";
@@ -24,7 +25,7 @@ const roleEnum = z.enum(ORG_ROLES);
  */
 @Controller("org")
 export class OrganisationController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService, private accessDesk: AccessService, private views: AccessViews) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService, private records: RecordsService, private accessDesk: AccessService, private views: AccessViews) {}
 
   private tenant = (u: AuthUser) => this.people.tenant(u.tenantId as string);
 
@@ -92,8 +93,8 @@ export class OrganisationController {
       include: { _count: { select: { users: { where: { status: "ACTIVE" } } } }, parent: { select: { id: true, name: true } } }, orderBy: { name: "asc" },
     });
     const [rfqs, bids, admins] = await Promise.all([
-      this.prisma.rfq.groupBy({ by: ["workspaceId"], where: { tenantId }, _count: true }),
-      this.prisma.bid.groupBy({ by: ["workspaceId"], where: { tenantId }, _count: true }),
+      this.prisma.rfq.groupBy({ by: ["workspaceId"], where: { tenantId, archivedAt: null }, _count: true }),
+      this.prisma.bid.groupBy({ by: ["workspaceId"], where: { tenantId, archivedAt: null }, _count: true }),
       this.prisma.user.findMany({ where: { tenantId, role: "ADMIN", status: "ACTIVE" }, select: { id: true, name: true, workspaceId: true, managedTeamIds: true } }),
     ]);
     return list.map((w) => ({
@@ -150,11 +151,7 @@ export class OrganisationController {
   @HttpCode(200)
   async archiveTeam(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ archived: z.boolean() }), body);
-    const w = await this.prisma.workspace.findFirst({ where: { id, tenantId: u.tenantId as string } });
-    if (!w) throw new NotFoundException("Team not found");
-    await this.prisma.workspace.update({ where: { id }, data: { archivedAt: b.archived ? new Date() : null } });
-    await this.audit.log(u, b.archived ? "team.archived" : "team.restored", { entityType: "team", entityId: id, details: { name: w.name } });
-    this.people.refresh((await this.prisma.user.findMany({ where: { workspaceId: id }, select: { id: true } })).map((x) => x.id));
+    await this.records.one(u, "team", id, b.archived);
     return { ok: true };
   }
 
@@ -255,8 +252,8 @@ export class OrganisationController {
   @HttpCode(200)
   async archiveUser(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ archived: z.boolean(), reason: z.string().trim().max(500).optional() }), body);
-    if (b.archived === ((await this.people.manageable(u, id)).status === "ARCHIVED")) return { ok: true };
-    await this.accessDesk.apply(u, [id], { kind: "status", status: b.archived ? "ARCHIVED" : "ACTIVE" }, b.reason);
+    await this.people.manageable(u, id);
+    await this.records.one(u, "user", id, b.archived, b.reason);
     return { ok: true };
   }
 

@@ -37,7 +37,7 @@ export class ConsoleController {
     const [all, plans, users, activeUsers, bids, rfqs, logins24h, recent, features] = await Promise.all([
       this.prisma.tenant.findMany({ include: { plan: true, _count: { select: { users: true } } } }),
       this.prisma.plan.findMany({ where: { forTenantId: null } }),
-      this.prisma.user.count({ where: { isPlatform: false } }),
+      this.prisma.user.count({ where: { isPlatform: false, deletedAt: null } }),
       this.prisma.user.count({ where: { isPlatform: false, status: "ACTIVE", tenant: { status: { not: "ARCHIVED" } } } }),
       this.prisma.bid.count(),
       this.prisma.rfq.count(),

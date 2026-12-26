@@ -79,7 +79,7 @@ export class AccessViews {
 
   /** Access of every person of the organisation, and what each role normally gets. */
   private async picture(u: AuthUser) {
-    const t = await this.access.org(u); const all = await this.prisma.user.findMany({ where: { tenantId: t.id } });
+    const t = await this.access.org(u); const all = await this.prisma.user.findMany({ where: { tenantId: t.id, deletedAt: null } });
     const [map, features, allocation, modules] = [await this.catalog.accessMap(t, all), await this.catalog.featuresOf(t), this.catalog.allocation(t), await this.prisma.featureModule.findMany({ orderBy: { sortOrder: "asc" } })];
     const usual = {} as Record<RoleLevel, EffectiveMap>;
     for (const l of ["super", "admin", "member"] as const) usual[l] = effectiveAccess(features, allocation, { level: l, grants: l === "super" ? {} : await this.catalog.roleGrantsOf(t, l) });

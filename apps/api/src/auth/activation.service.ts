@@ -232,6 +232,12 @@ export class ActivationService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ telling people
 
+  /** What a person hears when their account is switched on or off. Someone who never activated it gets a new invitation, or theirs stops working. */
+  async follow(actor: Actor, target: { id: string; activatedAt: Date | null }, active: boolean) {
+    if (target.activatedAt) return this.tellStatus(target.id, active, "account");
+    if (active) await this.invite(target.id, actor); else await this.withdraw(target.id, actor);
+  }
+
   /** Tells someone that their account, or their whole organisation, was suspended or is active again. */
   async tellStatus(userId: string, active: boolean, what: "account" | "organisation") {
     const u = await this.account(userId);

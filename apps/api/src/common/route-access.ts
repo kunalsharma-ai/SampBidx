@@ -1,4 +1,4 @@
-import type { AccessAction } from "@sampbidx/core";
+import { RECORD_ACTIONS, type AccessAction } from "@sampbidx/core";
 
 /**
  * Which single action of which feature each address of the application API stands for. The guard checks it on every request,
@@ -18,7 +18,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // ---------------------------------------------------------------- bids and requests
   "POST /rfqs/extract": "rfqs.view", "POST /rfqs/:id/assign": "rfq_assignment.manage", "POST /rfqs/:id/archive": "rfqs.delete bids.delete",
   "POST /rfqs": "rfqs.create", "POST /ops/rfqs/from-inbox/:messageId": "rfqs.create", "POST /ops/rfqs/parse-email": "rfqs.create", "POST /ops/rfqs/check-duplicates": "rfqs.view",
-  "POST /ops/rfqs/import": "bulk_operations.import rfqs.create bids.import", "POST /ops/rfqs/bulk": "bulk_operations.edit rfqs.edit", "GET /ops/rfqs/export": "bulk_operations.export bids.export",
+  "POST /ops/rfqs/bulk": "bulk_operations.edit rfqs.edit", "GET /ops/rfqs/export": "bulk_operations.export bids.export",
   "POST /ops/rfqs/:id/claim": "rfqs.edit", "DELETE /ops/rfqs/:id/lock": "rfqs.view", "DELETE /ops/bids/:id/lock": "bids.view", "PUT /ops/rfqs/:id/team": "rfq_assignment.manage",
   "POST /ops/rfqs/:id/notes": "rfqs.view", "POST /ops/rfqs/:id/notes/:noteId/resolve": "rfqs.view", "DELETE /ops/rfqs/:id/attachments/:fileId": "rfqs.edit",
   "POST /ops/rfqs/:id/lock/override": "rfq_override.manage", "POST /ops/bids/:id/lock/override": "rfq_override.manage",
@@ -39,7 +39,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /tat/bids/:id/extend": "tat.manage", "POST /tat/bids/:id/set": "tat.manage", "PUT /tat/settings": "tat.configure", "GET /tat/report/export": "dashboard_export.view tat.export",
   "GET /desk/projects/export": "dashboard_export.view pm_dashboard.export", "POST /desk/projects/sync": "pm_dashboard.manage", "POST /desk/projects/:id/link": "pm_dashboard.manage",
   "GET /desk/vendors/export": "dashboard_export.view vendors.export", "GET /desk/vendors/requests/export": "dashboard_export.view procurement.export", "GET /desk/vendors/costings/:bidId/export": "dashboard_export.view procurement.export",
-  "GET /desk/vendors/template": "vendor_import.view", "POST /desk/vendors/import": "vendor_import.import vendors.create", "POST /desk/vendors/bulk": "vendor_import.edit vendors.edit",
+  "POST /desk/vendors/bulk": "vendor_import.edit vendors.edit",
   "PUT /desk/vendors/ranking": "vendors.configure", "POST /desk/vendors/ranking/apply": "vendors.configure", "POST /desk/vendors/eligible": "procurement.view", "POST /desk/vendors/distribute": "procurement.create", "PATCH /desk/vendors/requests/:id": "procurement.edit",
   "POST /desk/vendors": "vendors.create", "POST /desk/vendors/:id/priority": "vendors.edit", "POST /desk/vendors/:id/status": "vendors.edit", "POST /desk/vendors/:id/activity": "vendors.edit",
   "POST /procurement/rfqs/draft": "procurement.view", "POST /procurement/rfqs": "procurement.create", "POST /procurement/purchase-orders": "procurement.create",
@@ -49,8 +49,10 @@ export const ROUTE_ACCESS: Record<string, string> = {
   // ---------------------------------------------------------------- clients, vendors and their papers
   "GET /companies": "own", "GET /companies/:id": "$company.view", "POST /companies/check-duplicates": "own", "POST /companies": "$company.create", "PUT /companies/:id/logo": "$company.edit", "PATCH /companies/:id": "$company.edit", "POST /companies/:id/archive": "$company.delete",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
-  "GET /clients/import/template": "clients.view", "POST /clients/import": "clients.import",
-  "GET /master": "own", "GET /master/:list/items": "own", "POST /master/:list": "own", "PATCH /master/:id": "bids.configure",
+  "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
+  // ---------------------------------------------------------------- archive, permanent deletion and imports: the feature depends on the kind of record, see CHECKED_INSIDE
+  "GET /records/archived": "own", "GET /records/archived/counts": "own", "POST /records/preview": "own", "POST /records/archive": "own", "POST /records/restore": "own", "POST /records/delete": "own",
+  "GET /imports/kinds": "own", "GET /imports": "own", "GET /imports/runs/:id": "own", "GET /imports/runs/:id/report": "own", "GET /imports/:kind/template": "own", "POST /imports/:kind/check": "own", "POST /imports/:kind/report": "own", "POST /imports/:kind/run": "own",
   // ---------------------------------------------------------------- rate cards, terms, contracts, portal
   "GET /rate-cards/template.xlsx": "rate_cards.view", "POST /rate-cards/service/read": "rate_cards.view", "POST /rate-cards": "rate_cards.create", "POST /rate-cards/:id/duplicate": "rate_cards.create", "POST /rate-cards/:id/rollback": "rate_cards.approve", "POST /rate-cards/:id/override": "rate_cards.edit", "POST /rate-cards/:id/assign": "rate_cards.edit", "POST /rate-cards/import-segments": "rate_cards.import", "GET /rate-cards/:id/segments.xlsx": "rate_cards.export", "GET /rate-cards/:id/export.xlsx": "rate_cards.export",
   "POST /terms": "terms.create", "POST /terms/load-library": "terms.import", "PUT /terms/:id": "terms.edit",
@@ -77,13 +79,14 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /design/emails": "design_studio.create", "POST /design/emails/:id/favorite": "design_studio.view", "POST /design/emails/:id/duplicate": "design_studio.create", "POST /design/emails/:id/test": "design_studio.view",
   "GET /design/look": "own",
   // ---------------------------------------------------------------- chat, support, notifications
-  "PUT /chat/policy": "workspace_chat.configure", "POST /chat/conversations": "workspace_chat.create", "POST /chat/context": "workspace_chat.view", "POST /chat/conversations/:id/messages": "workspace_chat.create", "POST /chat/messages/:id/forward": "workspace_chat.create", "POST /chat/messages/:id/delete": "workspace_chat.delete", "POST /chat/conversations/:id/read": "workspace_chat.view", "POST /chat/conversations/:id/typing": "workspace_chat.view", "POST /chat/conversations/:id/members": "workspace_chat.manage",
-  "POST /support/tickets": "support_chat.create", "POST /support/tickets/:id/messages": "support_chat.create",
+  "GET /chat/policy": "own", "PUT /chat/policy": "own", "GET /chat/archive/count": "own", "GET /chat/archive": "own",
+  "GET /support/chat": "own", "GET /support/chat/candidates": "own", "POST /support/chat/people": "own", "DELETE /support/chat/people/:id": "own", "GET /support/archive": "own",
   "GET /notifications": "own", "GET /notifications/unread-count": "own", "POST /notifications/:id/read": "own", "POST /notifications/read": "own",
   // ---------------------------------------------------------------- integrations and onboarding
   "GET /integrations": "own", "GET /integrations/:provider": "$provider.view", "PUT /integrations/:provider": "$provider.configure", "POST /integrations/:provider/webhook-secret": "$provider.configure", "PUT /integrations/:provider/webhook-secret": "$provider.configure", "POST /integrations/:provider/test": "$provider.configure", "POST /integrations/:provider/disconnect": "$provider.configure", "GET /integrations/:provider/logs": "$provider.view",
   "POST /integrations/logs/:id/retry": "own", "POST /integrations/sampforce/sync": "sampforce.import", "POST /integrations/sampforce/push": "sampforce.manage", "POST /integrations/samptrek/push/:bidId": "samptrek.manage",
   "POST /integrations/sampconnect/open": "sampconnect.view", "GET /integrations/sampconnect/directory": "sampconnect.view", "POST /integrations/sampconnect/directory/open": "sampconnect.view", "GET /integrations/sampconnect/people": "sampconnect.view", "POST /integrations/sampconnect/sync-users": "sampconnect.configure",
+  "GET /sampconnect/chat/status": "own", "POST /sampconnect/chat/launch": "own", "GET /sampconnect/access": "users.view", "PUT /sampconnect/access": "users.manage",
   "GET /onboarding/access": "own", "GET /onboarding/definitions": "own", "GET /onboarding/submissions/:id": "own", "POST /onboarding/submissions": "own", "PUT /onboarding/submissions/:id": "own",
   "GET /onboarding/forms": "onboarding_connections.view", "PUT /onboarding/forms/:kind": "onboarding_connections.configure", "POST /onboarding/forms/:kind/rotate-link": "onboarding_connections.configure", "POST /onboarding/forms/:kind/secret": "onboarding_connections.configure",
   "GET /onboarding/:side/options": "$side.view", "GET /onboarding/:side/dashboard": "$side.view", "GET /onboarding/:side/submissions": "$side.view", "GET /onboarding/:side/export": "$side.export", "POST /onboarding/:side/submissions": "$side.create", "GET /onboarding/:side/submissions/:id": "$side.view", "PUT /onboarding/:side/submissions/:id/fields": "$side.edit", "PATCH /onboarding/:side/submissions/:id": "$side.edit", "POST /onboarding/:side/submissions/:id/notes": "$side.edit",
@@ -116,6 +119,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /files": "own", "GET /files/:id": "own", "GET /meta/reference": "own", "GET /meta/help": "own", "GET /events": "own",
   "GET /subscription": "own", "POST /subscription/request": "own", "POST /subscription/ask": "own",
 };
+
+/** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import"])];
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

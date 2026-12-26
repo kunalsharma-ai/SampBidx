@@ -560,7 +560,7 @@ export class BidsController {
   @RequireFeature("approvals", "view")
   @Get("approvals/pending")
   async pending(@CurrentUser() u: AuthUser) {
-    const where = await bidWhere(this.prisma, u, { status: "approval_pending" });
+    const where = await bidWhere(this.prisma, u, { status: "approval_pending", archivedAt: null });
     const bids = await this.prisma.bid.findMany({ where, include: { client: { select: { name: true } }, approvals: { where: { status: "PENDING" }, take: 1, orderBy: { createdAt: "desc" } } }, orderBy: { updatedAt: "asc" } });
     return bids.map((b) => ({ id: b.id, ref: b.ref, title: b.title, level: b.approvals[0]?.level ?? "ADMIN", client: b.client.name, currency: b.currency, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() : null, submittedAt: b.approvals[0]?.createdAt, warnings: (b.approvals[0]?.warnings as { code: string; requiresApproval: boolean }[] | undefined)?.filter((w) => can(u, "view_margins") || !["LOW_MARGIN", "BELOW_COST", "MISSING_COST"].includes(w.code)) ?? [] }));
   }

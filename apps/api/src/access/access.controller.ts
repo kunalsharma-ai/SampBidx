@@ -72,7 +72,7 @@ export class ConsoleAccessController {
   async users(@Query() q: Query_) {
     const f = parse(z.object({ q: z.string().trim().max(120).optional(), client: z.string().optional(), role: z.enum(["PRIMARY", "SUPER_ADMIN", "ADMIN", "MEMBER"]).optional(), status: z.enum(["ACTIVE", "INVITED", "SUSPENDED", "INACTIVE", "ARCHIVED"]).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(40) }), q);
     const owners = (await this.prisma.tenant.findMany({ where: { primaryAdminId: { not: null } }, select: { primaryAdminId: true } })).map((t) => t.primaryAdminId as string);
-    const c = f.q ? { contains: f.q, mode: "insensitive" as const } : null; const base: Prisma.UserWhereInput = { isPlatform: false, tenantId: { not: null } };
+    const c = f.q ? { contains: f.q, mode: "insensitive" as const } : null; const base: Prisma.UserWhereInput = { isPlatform: false, tenantId: { not: null }, deletedAt: null };
     const st: Record<string, Prisma.UserWhereInput> = { ACTIVE: { status: "ACTIVE", activatedAt: { not: null } }, INVITED: { status: "ACTIVE", activatedAt: null }, SUSPENDED: { status: "INACTIVE", suspendedAt: { not: null } }, INACTIVE: { status: "INACTIVE", suspendedAt: null }, ARCHIVED: { status: "ARCHIVED" } };
     const where: Prisma.UserWhereInput = { AND: [base, f.client ? { tenantId: f.client } : {}, f.role === "PRIMARY" ? { id: { in: owners } } : f.role ? { role: f.role } : {}, f.status ? st[f.status] : {}, c ? { OR: [{ name: c }, { email: c }, { tenant: { name: c } }] } : {}] };
     const count = (w: Prisma.UserWhereInput) => this.prisma.user.count({ where: { AND: [base, w] } });

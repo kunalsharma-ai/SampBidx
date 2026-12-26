@@ -99,25 +99,26 @@ export const countryOf = (v: string) => { const k = v.toLowerCase(); if (!codes.
 export type ClientType = "CLIENT" | "PROSPECT" | "PARTNER" | "BOTH";
 const TYPES: Record<string, ClientType> = { client: "CLIENT", customer: "CLIENT", active: "CLIENT", "active client": "CLIENT", won: "CLIENT", prospect: "PROSPECT", lead: "PROSPECT", potential: "PROSPECT", opportunity: "PROSPECT", partner: "PARTNER", reseller: "PARTNER", both: "BOTH", "client and vendor": "BOTH", "vendor and client": "BOTH", "client vendor": "BOTH" };
 export interface ContactInput { name: string; email: string | null; phone: string | null; designation: string | null; department: string | null }
-export interface ClientRow { company: Record<string, string | null> & { name: string; type: ClientType }; contact: ContactInput | null; /** The row cannot be imported */ errors: string[]; /** Imported, but without this value */ notes: string[] }
+export interface ClientRow { company: Record<string, string | null> & { name: string; type: ClientType }; contact: ContactInput | null; /** The row cannot be imported */ errors: string[]; /** Imported, but without this value */ notes: string[]; /** Fields the errors and notes are about */ bad: string[] }
 
 /** One row of the file. A value SampBidX cannot use is left out and named; nothing is guessed. */
 export function readClientRow(cells: string[], map: Record<string, number>): ClientRow {
-  const errors: string[] = [], notes: string[] = [];
+  const errors: string[] = [], notes: string[] = [], bad: string[] = [];
   const v = (k: string) => { const i = map[k]; const s = i === undefined ? "" : String(cells[i] ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim(); return /^(n\/?a|null|none|-+|–|—)$/i.test(s) ? "" : s; };
   const company = { name: v("name").replace(/\s+/g, " "), type: "CLIENT" } as ClientRow["company"];
-  for (const c of CLIENT_COLUMNS) { const s = v(c.key); if (s.length > c.max) errors.push(`${c.label} is longer than ${c.max} characters`); }
+  for (const c of CLIENT_COLUMNS) { const s = v(c.key); if (s.length > c.max) { bad.push(c.key); errors.push(`${c.label} is longer than ${c.max} characters`); } }
+  if (company.name.length < 2) bad.push("name");
   if (!company.name) errors.push("Company name is missing"); else if (company.name.length < 2) errors.push("Company name is too short");
   for (const c of CLIENT_COLUMNS) if (c.group !== "Contact" && !["name", "type", "country", "currency", "website"].includes(c.key)) company[c.key] = v(c.key) || null;
-  const type = v("type"); if (type) { const t = TYPES[headKey(type)]; if (t) company.type = t; else notes.push(`Relationship "${type.slice(0, 60)}" is not known, saved as Client`); }
-  const site = v("website"); company.website = null; if (site) { if (normDomain(site)) company.website = site; else notes.push(`Website "${site.slice(0, 60)}" is not a web address, left out`); }
-  const country = v("country"), code = country ? countryOf(country) : null; company.country = code; if (country && !code) notes.push(`Country "${country.slice(0, 60)}" is not known, left out`);
-  const cur = v("currency"), cc = cur ? currencyOf(cur) : null; company.currency = cc; if (cur && !cc) notes.push(`Currency "${cur.slice(0, 40)}" is not known, saved as USD`);
+  const type = v("type"); if (type) { const t = TYPES[headKey(type)]; if (t) company.type = t; else { bad.push("type"); notes.push(`Relationship "${type.slice(0, 60)}" is not known, saved as Client`); } }
+  const site = v("website"); company.website = null; if (site) { if (normDomain(site)) company.website = site; else { bad.push("website"); notes.push(`Website "${site.slice(0, 60)}" is not a web address, left out`); } }
+  const country = v("country"), code = country ? countryOf(country) : null; company.country = code; if (country && !code) { bad.push("country"); notes.push(`Country "${country.slice(0, 60)}" is not known, left out`); }
+  const cur = v("currency"), cc = cur ? currencyOf(cur) : null; company.currency = cc; if (cur && !cc) { bad.push("currency"); notes.push(`Currency "${cur.slice(0, 40)}" is not known, saved as USD`); }
   const mail = v("contactEmail").replace(/^mailto:/i, "").toLowerCase(), first = mail.split(/[;,\s]+/).filter(Boolean)[0] ?? "", okMail = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>".]{2,}$/.test(first);
-  if (mail && !okMail) notes.push(`Email "${mail.slice(0, 60)}" is not valid, left out`); else if (first && first !== mail) notes.push(`Only the first email address (${first}) is used`);
+  if (mail && !okMail) { bad.push("contactEmail"); notes.push(`Email "${mail.slice(0, 60)}" is not valid, left out`); } else if (first && first !== mail) notes.push(`Only the first email address (${first}) is used`);
   const email = okMail ? first : null, phone = v("contactPhone") || null, person = v("contactName");
   const contact = person || email || phone ? { name: person || email || company.name.slice(0, 120), email, phone, designation: v("designation") || null, department: v("department") || null } : null;
-  return { company, contact, errors, notes };
+  return { company, contact, errors, notes, bad };
 }
 
 /** The same person: the same email, or the same name where one of the two has no email. */

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ClientDocuments } from "./ClientDocuments";
 import { ClientRfqLink } from "./Portal";
 import { useState } from "react";
-import { Archive, Cloud, History, Pencil, Plus, RotateCcw, Search, Send, Truck } from "lucide-react";
+import { Cloud, History, Pencil, Plus, Search, Send, Truck } from "lucide-react";
 import { Badge, Button, Empty, Modal, PageHeader, Skeleton, StatusBadge, errorText, useToast } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
@@ -15,6 +15,7 @@ import { APP } from "@/lib/routing";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { countryByCode } from "@sampbidx/core";
 import { LogoUpload } from "./quote/LogoUpload";
+import { RecordActions, WithArchive } from "./records";
 
 type Company = { id: string; code: string; type: string; name: string; website: string | null; industry: string | null; country: string | null; currency: string; clientGroup: string | null; countriesCovered: string[]; qualityScore: number | null; contactCount: number; bidCount: number };
 type FromSampforce = { archived: boolean; owner: { name?: string; email?: string } | null; differences: { field: string; label: string; value: string }[] };
@@ -33,6 +34,7 @@ export function CompaniesPanel({ base }: { base: string }) {
   return (
     <div>
       <PageHeader title="Vendors" subtitle="Shared directory for your whole organisation, with duplicate checks." actions={<>{canUse(me, "clients") && <Link href={`${APP}/clients`}><Button variant="ghost">Go to clients</Button></Link>}{canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New vendor</Button>}</>} />
+      <WithArchive kind="vendor" onChanged={() => mutate()} onOpen={(r) => setOpen(r.id)}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="card flex flex-1 items-center gap-2 px-3 py-2"><Search className="size-4 muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, code or website" className="flex-1 bg-transparent text-sm outline-none" aria-label="Search companies" /></div>
       </div>
@@ -52,6 +54,7 @@ export function CompaniesPanel({ base }: { base: string }) {
           ))}
         </div>
       )}
+      </WithArchive>
       {creating && <CompanyForm kind="vendors" onClose={() => setCreating(false)} onSaved={() => { setCreating(false); mutate(); }} />}
       {open && <CompanyDetail id={open} base={base} onClose={() => setOpen(null)} onChanged={() => mutate()} />}
     </div>
@@ -70,7 +73,7 @@ export function CompanyDetail({ id, base, onClose, onChanged }: { id: string; ba
   if (edit && c) return <CompanyForm kind="vendors" company={c} contact={edit.contact} onClose={() => setEdit(null)} onSaved={async () => { await reload(); onChanged(); setEdit(null); }} />;
   return (
     <Modal open onClose={onClose} wide title={c ? <span className="flex flex-wrap items-center gap-2"><span data-no-translate>{c.name}</span><Badge>{c.code}</Badge>{c.type !== "VENDOR" && c.type !== "CLIENT" && <Badge tone="accent">{relationLabel(c.type)}</Badge>}{c.archivedAt && <Badge tone="warn">Archived</Badge>}</span> : "Loading"}
-      footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}{canDo(me, c.type === "VENDOR" ? "vendors" : "clients", "delete") && (c.archivedAt ? <Button variant="ghost" loading={busy === "archive"} icon={<RotateCcw className="size-4" />} onClick={() => act("archive", async () => { await post(`/companies/${id}/archive`, { archived: false }); return "Restored"; })}>Restore</Button> : <Button variant="ghost" icon={<Archive className="size-4" />} onClick={async () => { try { await post(`/companies/${id}/archive`, { archived: true }); toast({ tone: "ok", text: "Archived" }); onChanged(); onClose(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Archive</Button>)}{c.type !== "VENDOR" && canUse(me, "sampforce", "edit") && sf?.sampforce?.status === "CONNECTED" && <Button variant="soft" loading={busy === "push"} icon={<Send className="size-4" />} onClick={() => act("push", async () => { await post("/integrations/sampforce/push", { kind: "client", id }); return "Sent to SampForce"; })}>Send to SampForce</Button>}{mayEdit && <Button icon={<Pencil className="size-4" />} onClick={() => setEdit({})}>Edit details</Button>}</>}>
+      footer={c && <>{c.type !== "VENDOR" && <SampConnectButton type="client" id={id} />}<RecordActions kind={c.type === "VENDOR" ? "vendor" : "client"} id={id} archived={!!c.archivedAt} onDone={async () => { await reload(); onChanged(); }} onGone={() => { onChanged(); onClose(); }} />{c.type !== "VENDOR" && canUse(me, "sampforce", "edit") && sf?.sampforce?.status === "CONNECTED" && <Button variant="soft" loading={busy === "push"} icon={<Send className="size-4" />} onClick={() => act("push", async () => { await post("/integrations/sampforce/push", { kind: "client", id }); return "Sent to SampForce"; })}>Send to SampForce</Button>}{mayEdit && <Button icon={<Pencil className="size-4" />} onClick={() => setEdit({})}>Edit details</Button>}</>}>
       {!c ? <Skeleton className="h-60" /> : (
         <>
         {c.type !== "VENDOR" && !!c.sources.length && <div className="mb-5 flex flex-wrap items-center gap-2 text-xs"><span className="muted">Came from</span>{c.sources.map((s) => <SourceBadge key={s} source={s} />)}</div>}
