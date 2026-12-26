@@ -1,0 +1,78 @@
+/* Revenue & Performance Hub. Every area has its own two colours; all of them share the hero, the tiles and the 3D pieces. */
+.hub-overview { --d1: #1d4ed8; --d2: #0891b2; --ink1: #0b1f5c; --ink2: #0a4a6b; --glow: #6ea8ff; --glow2: #4fdcf0; }
+.mode-dark .hub-overview { --d1: #6ea8ff; --d2: #4fdcf0; }
+.hub-mine { --d1: #5b3fd6; --d2: #0e7fb8; --ink1: #1c1763; --ink2: #0b3f73; --glow: #a99bff; --glow2: #58ccff; }
+.mode-dark .hub-mine { --d1: #a99bff; --d2: #58ccff; }
+.hub-people { --d1: #0f766e; --d2: #1d4ed8; --ink1: #063f45; --ink2: #122a6e; --glow: #3fdcc8; --glow2: #7fb0ff; }
+.mode-dark .hub-people { --d1: #3fdcc8; --d2: #7fb0ff; }
+.hub-ownership { --d1: #0e7490; --d2: #4338ca; --ink1: #07384f; --ink2: #221f73; --glow: #4bd6f2; --glow2: #a3a0ff; }
+.mode-dark .hub-ownership { --d1: #4bd6f2; --d2: #a3a0ff; }
+.hub-sampforce { --d1: #c2410c; --d2: #1d4ed8; --ink1: #762508; --ink2: #14256e; --glow: #ffa35c; --glow2: #7eb2ff; }
+.mode-dark .hub-sampforce { --d1: #ffa35c; --d2: #7eb2ff; }
+.hub-money { --d1: #047857; --d2: #0369a1; --ink1: #053f33; --ink2: #08365c; --glow: #45e0a5; --glow2: #5cc2ff; }
+.mode-dark .hub-money { --d1: #45e0a5; --d2: #5cc2ff; }
+.hub-commission { --d1: #0b6b5c; --d2: #a16207; --ink1: #06363b; --ink2: #3b2c0a; --glow: #46dcc0; --glow2: #f5c451; }
+.mode-dark .hub-commission { --d1: #46dcc0; --d2: #f5c451; }
+.hub-incentive { --d1: #7e22ce; --d2: #0e7490; --ink1: #361063; --ink2: #0a3d58; --glow: #cf9bff; --glow2: #4fd8f0; }
+.mode-dark .hub-incentive { --d1: #cf9bff; --d2: #4fd8f0; }
+.hub-target { --d1: #1e40af; --d2: #047857; --ink1: #0c2263; --ink2: #064a3d; --glow: #7eaaff; --glow2: #4fe0a8; }
+.mode-dark .hub-target { --d1: #7eaaff; --d2: #4fe0a8; }
+.hub-board { --d1: #1e3a8a; --d2: #a16207; --ink1: #081a45; --ink2: #1c2f73; --glow: #ffd15c; --glow2: #6fb4ff; }
+.mode-dark .hub-board { --d1: #ffd15c; --d2: #6fb4ff; }
+.hub-champion { --d1: #6d28d9; --d2: #a16207; --ink1: #25105a; --ink2: #4a2a08; --glow: #ffd15c; --glow2: #c4a2ff; }
+.mode-dark .hub-champion { --d1: #ffd15c; --d2: #c4a2ff; }
+.hub-reports { --d1: #1f4b99; --d2: #0e7490; --ink1: #0c2146; --ink2: #0a3c4f; --glow: #8db8f5; --glow2: #54d3e8; }
+.mode-dark .hub-reports { --d1: #8db8f5; --d2: #54d3e8; }
+.hub-rules { --d1: #334b8f; --d2: #0e7490; --ink1: #141f47; --ink2: #0b3546; --glow: #a7b8f0; --glow2: #5ad0e4; }
+.mode-dark .hub-rules { --d1: #a7b8f0; --d2: #5ad0e4; }
+[data-look="theme"] .hub { --d1: var(--accent); --d2: var(--accent-2); --ink1: var(--hero-1); --ink2: var(--hero-2); }
+.hub { min-width: 0; }
+.hub-hero { box-shadow: 0 30px 60px -38px var(--ink1), inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+.hub-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(46% 90% at 84% 8%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 70%), radial-gradient(40% 80% at 8% 110%, color-mix(in srgb, var(--glow2) 24%, transparent), transparent 70%); }
+.hub-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.35; background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px); background-size: 34px 34px; mask-image: linear-gradient(200deg, #000, transparent 62%); }
+.hub-card { transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease; }
+.hub-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--d1) 55%, var(--border)); box-shadow: 0 24px 40px -30px color-mix(in srgb, var(--d1) 70%, transparent); }
+.hub-soft { background: color-mix(in oklab, var(--d1) 10%, transparent); color: var(--d1); }
+@keyframes hub-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.hub-float { animation: hub-float 6s ease-in-out infinite; transform-box: fill-box; }
+@keyframes hub-grow { from { transform: scaleX(0); } }
+.hub-grow { transform-origin: left; animation: hub-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+[dir="rtl"] .hub-grow { transform-origin: right; }
+@keyframes hub-shine { 0%, 62% { transform: translateX(-130%) skewX(-18deg); } 100% { transform: translateX(260%) skewX(-18deg); } }
+.hub-shine { position: relative; overflow: hidden; }
+.hub-shine::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent); animation: hub-shine 5.5s ease-in-out infinite; pointer-events: none; }
+@keyframes hub-unlock { 0% { transform: scale(0.3) rotateY(-200deg); opacity: 0; } 65% { transform: scale(1.12) rotateY(18deg); opacity: 1; } 100% { transform: none; } }
+.hub-unlock { animation: hub-unlock 1.1s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+/* Podium: a front with a lit top, like a cut block of metal */
+.hub-step { position: relative; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, var(--m1), var(--m2) 55%, var(--m3)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -30px 40px -20px rgba(0, 0, 0, 0.28); }
+.hub-step.hub-shine { overflow: visible; }
+.hub-step.hub-shine::after { animation-name: hub-sweep; inset: 0; width: auto; background-size: 60% 100%; background-repeat: no-repeat; background-position: -160% 0; }
+@keyframes hub-sweep { 0%, 62% { background-position: -160% 0; } 100% { background-position: 300% 0; } }
+.hub-step::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 16px; background: linear-gradient(180deg, var(--m0), var(--m1)); clip-path: polygon(7% 0, 93% 0, 100% 100%, 0 100%); }
+.hub-gold { --m0: #fff3c4; --m1: #fbd75b; --m2: #dc9f16; --m3: #8f5f06; --mt: #4a2f00; }
+.hub-silver { --m0: #ffffff; --m1: #dfe6f1; --m2: #9fadc2; --m3: #5b6a82; --mt: #1e293b; }
+.hub-bronze { --m0: #ffe2c9; --m1: #eaa773; --m2: #b9672f; --m3: #6f3712; --mt: #3c1a05; }
+.hub-ring { background: conic-gradient(from 210deg, var(--m0), var(--m2), var(--m1), var(--m3), var(--m0)); }
+/* SampForce: light runs from step to step, columns grow, a line joins what happened on a day */
+.sf-way { --late: 0s; position: absolute; border-radius: 9px; overflow: hidden; background: rgba(255, 255, 255, 0.18); inset-inline-start: calc(2.3rem - 2px); top: -1.55rem; width: 4px; height: 1.35rem; }
+.sf-way::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent, #fff, transparent); animation: sf-down 2.4s var(--late) linear infinite; }
+@keyframes sf-down { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@media (min-width: 48rem) {
+  .sf-way { top: calc(3rem - 2px); inset-inline-start: calc(-50% + 3.1rem); width: calc(100% - 5.7rem); height: 4px; }
+  .sf-way::after { background: linear-gradient(90deg, transparent, #fff, transparent); animation-name: sf-along; }
+  [dir="rtl"] .sf-way::after { animation-direction: reverse; }
+}
+@keyframes sf-along { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.sf-off { opacity: 0.4; } .sf-off::after { display: none; }
+.sf-ring { animation: sf-ring 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+@keyframes sf-ring { from { stroke-dasharray: 0 200; } }
+.sf-column { transform-origin: bottom; animation: sf-up 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+@keyframes sf-up { from { transform: scaleY(0); } }
+.sf-day + .sf-day { margin-top: 0.75rem; }
+.sf-item:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(1.25rem - 1px); top: 2.5rem; bottom: -0.25rem; width: 2px; background: var(--border); }
+.sf-item:last-child { padding-bottom: 0.5rem; }
+@media (prefers-reduced-motion: reduce) { .sf-way::after, .sf-ring, .sf-column { animation: none; } .sf-way::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hub-float, .hub-grow, .hub-shine::after, .hub-unlock { animation: none; } .hub-shine::after { display: none; } .hub-card:hover { transform: none; } }
+/* Nothing moves in the picture while somebody fills in a form */
+:root:has(:is(input, textarea, select):focus) .hub-art *, :root:has([role="dialog"]) .hub-art * { animation-play-state: paused; }
+@media print { .hub-hero { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

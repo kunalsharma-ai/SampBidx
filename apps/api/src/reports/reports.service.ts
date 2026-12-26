@@ -1,3 +1,6 @@
+import { companyClock, dayText, fileDay, stamp } from "../company/clock";
+import { companyFormat } from "../company/limits";
+import { reasonOf } from "../company/limits";
 import { closedTenantIds } from "../common/organisation";
 import { hasIndustry } from "../ops/query";
 import { backgroundJobs } from "../common/jobs";
@@ -6,7 +9,7 @@ import { createHash, randomBytes } from "crypto";
 import { join } from "path";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
-import { applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, PERIODS, Period, QuoteResult, REPORTS, resolvePeriod, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef, escapeHtml, mailButton, mailFacts, mailSmall } from "@sampbidx/core";
+import { applyCalculated, bidMetrics, BID_STATUS_LABELS, BidStatus, CATEGORY_KEYS, CATEGORY_LABEL, ColumnDef, countryByCode, groupRows, localParts, LOST_REASONS, WON_REASONS, type Outcome, PERIODS, Period, QuoteResult, REPORTS, resolvePeriod, daySpan, localToday, Row, sortRows, Source, SOURCE_COLUMNS, zonedTime, toBase, type CalcField, type DateBasis, type ReportDef, escapeHtml, mailButton, mailFacts, mailSmall } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { FxService } from "../fx/fx";
 import { can, type AuthUser } from "../common/context";
@@ -16,6 +19,8 @@ import { NotifyService } from "../notifications/notify.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { DocumentsService } from "../documents/documents.service";
 import { zip } from "../common/zip";
+import { BiFacts, type FINANCIAL } from "../bi/bi.facts";
+import { BiService } from "../bi/bi.service";
 
 const FONTS = join(__dirname, "..", "..", "assets", "fonts");
 const DECIDED = ["won", "lost", "partially_won", "converted_to_project", "cancelled", "no_bid", "expired"];
@@ -24,19 +29,26 @@ const LINK_DAYS = 7;
 export interface ReportParams {
   period?: Period; from?: string | null; to?: string | null; basis?: DateBasis; compare?: boolean;
   status?: string[]; category?: string[]; clientIds?: string[]; clientGroup?: string; ownerIds?: string[]; workspaceIds?: string[];
-  industry?: string; country?: string; search?: string; sentBefore?: string; minRevision?: string; hasDiscount?: string;
+  industry?: string; country?: string; search?: string;
+  /** These narrow every report to the bids that match, whatever the report lists */
+  vendorIds?: string[]; bidRef?: string; methodology?: string; projectState?: string[]; financial?: (typeof FINANCIAL)[number]; tat?: string;
+  /** The filters of an Analytics page, as in its address */
+  bi?: Record<string, string>;
+  sentBefore?: string; minRevision?: string; hasDiscount?: string;
   columns?: string[]; groupBy?: string | null; sort?: { key: string; dir: "asc" | "desc" }[]; calculated?: CalcField[];
 }
-export interface ReportConfig { key: string; name: string; source: Source; params: ReportParams; def?: ReportDef }
+export interface ReportConfig { key: string; name: string; source: Source; params: ReportParams; def?: ReportDef; /** Set when the report is a page of Analytics */ page?: string }
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+/** The recorded choice decides the wording, so one reason never appears twice after a label was reworded. */
+const reasonText = (o: Outcome | null, text: string | null, won: boolean) => (o?.primary && o.primary !== "custom" ? ((won ? WON_REASONS : LOST_REASONS) as Record<string, string>)[o.primary] ?? text : text);
 const num = (v: unknown) => (v == null || v === "" ? null : String(v));
 
 @Injectable()
 export class ReportsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Reports");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService, private fx: FxService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private docs: DocumentsService, private fx: FxService, private facts: BiFacts, private bi: BiService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -68,8 +80,10 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       const s = await this.prisma.savedReport.findFirst({ where: { id, tenantId: u.tenantId as string, archivedAt: null, OR: [{ ownerId: u.id }, { shared: true }] } });
       if (!s) throw new NotFoundException("Saved report not found");
       const cfg = s.config as ReportParams;
+      if (s.source === "analytics") { this.bi.check(u, (s.baseKey ?? "").slice(3)); return { key, name: s.name, source: "bids", page: s.baseKey!.slice(3), params: { bi: { ...cfg.bi, ...params.bi } } }; }
       return { key, name: s.name, source: s.source as Source, params: { ...cfg, ...this.clean(params) } };
     }
+    if (key.startsWith("bi:")) { const page = this.bi.check(u, key.slice(3)); return { key, name: page.name, source: "bids", page: page.key, params: { bi: params.bi ?? {} } }; }
     if (key === "custom") {
       const src = (params as { source?: Source }).source;
       if (!src || !SOURCE_COLUMNS[src]) throw new BadRequestException("Choose a data source");
@@ -85,6 +99,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
 
   /** Runs a report with the person's own scope and permissions. */
   async run(u: AuthUser, cfg: ReportConfig, opts: { limit?: number } = {}) {
+    if (cfg.page) throw new BadRequestException("Open this page in Analytics");
     if (!this.sourceAllowed(u, cfg.source)) throw new ForbiddenException("You do not have access to this report's data");
     const a = this.allowed(u);
     if (cfg.def?.needs?.some((n) => !a[n])) throw new ForbiddenException("This report needs commercial access you do not have");
@@ -92,7 +107,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     const fy = Number((t.settings as { financialYearStart?: number }).financialYearStart ?? 4);
     const p = cfg.params;
     const period = PERIODS.includes(p.period as Period) ? (p.period as Period) : "all";
-    const range = resolvePeriod(period, new Date(), fy, { from: p.from, to: p.to });
+    // Once the company has chosen its time zone, a day starts and ends there; before that it is a UTC day.
+    const own = companyFormat(t.settings); const days = resolvePeriod(period, own ? localToday(new Date(), own.timeZone) : new Date(), fy, { from: p.from, to: p.to }, own?.weekStart ?? 1);
+    const range = own ? { ...daySpan(days.from, days.to, own.timeZone), previous: days.previous ? (daySpan(days.previous.from, days.previous.to, own.timeZone) as { from: Date; to: Date }) : null } : days;
     let rows = await this.dataset(u, cfg.source, p, range);
     const cols = this.visibleColumns(u, cfg.source);
     const calc = (p.calculated ?? []).filter((c) => /^[a-z]\w{0,30}$/i.test(c.key) && !cols.some((x) => x.key === c.key)).slice(0, 10);
@@ -126,13 +143,19 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ------------------------------------------------------------------ Data sources
+  /** The bids that match the filters which hang on other records, found the same way as in Analytics. Null means no such filter. */
+  private async matching(u: AuthUser, p: ReportParams) {
+    if (!p.vendorIds?.length && !p.bidRef && !p.methodology && !p.projectState?.length && !p.financial && !p.tat) return null;
+    const d = await this.facts.load(u, { period: "all", vendorId: p.vendorIds?.join(","), bidRef: p.bidRef, methodology: p.methodology, projectState: p.projectState?.join(","), financial: p.financial, tat: p.tat }); return d.bids.map((b) => b.id);
+  }
   async dataset(u: AuthUser, source: Source, p: ReportParams, range: { from: Date | null; to: Date | null }): Promise<Row[]> {
     const tid = u.tenantId as string;
     const inRange = (d: Date | null | undefined) => !range.from || (!!d && d >= range.from && (!range.to || d < range.to));
     const a = this.allowed(u);
     const people = new Map((await this.prisma.user.findMany({ where: { tenantId: tid }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     const wsNames = new Map((await this.prisma.workspace.findMany({ where: { tenantId: tid }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
-    const scopeBids = async () => this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, clientId: true, client: { select: { name: true } } } });
+    const only = await this.matching(u, p); const mine = only ? { OR: [{ rfqId: { in: only } }, { id: { in: only } }] } : {};
+    const scopeBids = async () => this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null, AND: [mine] }), select: { id: true, ref: true, clientId: true, client: { select: { name: true } } } });
 
     if (source === "bids" || source === "components") {
       const where = await bidWhere(this.prisma, u, {
@@ -143,7 +166,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         ...(p.ownerIds?.length ? { ownerId: { in: p.ownerIds } } : {}),
         ...(p.workspaceIds?.length ? { workspaceId: { in: p.workspaceIds } } : {}),
         // Under AND, because OR already limits the bids to those the person may see.
-        AND: [...(p.industry ? [{ OR: hasIndustry([p.industry]) }] : []), ...(p.search ? [{ OR: [{ ref: { contains: p.search, mode: "insensitive" as const } }, { title: { contains: p.search, mode: "insensitive" as const } }] }] : [])],
+        AND: [mine, ...(p.industry ? [{ OR: hasIndustry([p.industry]) }] : []), ...(p.search ? [{ OR: [{ ref: { contains: p.search, mode: "insensitive" as const } }, { title: { contains: p.search, mode: "insensitive" as const } }] }] : [])],
         ...(p.clientGroup ? { client: { clientGroup: p.clientGroup } } : {}),
         ...(p.country ? { countries: { some: { country: p.country } } } : {}),
         ...(p.minRevision ? { revision: { gte: Number(p.minRevision) || 1 } } : {}),
@@ -151,7 +174,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       const fx = await this.fx.table(tid);
       const bids = await this.prisma.bid.findMany({
         where, orderBy: { createdAt: "desc" },
-        select: { id: true, ref: true, title: true, category: true, industry: true, status: true, currency: true, ownerId: true, workspaceId: true, revision: true, quotedValue: true, awardedValue: true, outcomeReason: true, pricingResult: true, createdAt: true,
+        select: { id: true, ref: true, title: true, category: true, industry: true, status: true, currency: true, ownerId: true, workspaceId: true, revision: true, quotedValue: true, awardedValue: true, outcome: true, outcomeReason: true, pricingResult: true, createdAt: true,
           client: { select: { name: true, clientGroup: true } }, rfq: { select: { createdAt: true } }, countries: { select: { country: true } }, history: { select: { to: true, at: true }, orderBy: { at: "asc" } } },
       });
       const ids = bids.map((b) => b.id);
@@ -190,7 +213,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
           receivedAt: iso(received), createdAt: iso(b.createdAt), sentAt: iso(sent), decidedAt: iso(decided),
           turnaroundHours: sent ? Math.round(((sent.getTime() - received.getTime()) / 3600_000) * 10) / 10 : null,
           responseDays: sent && decided ? Math.round((decided.getTime() - sent.getTime()) / 86400_000) : null,
-          reason: b.outcomeReason, followUps: fupByBid.get(b.id) ?? 0, lastRemark: lastRemark.get(b.id) ?? null, projectConverted: projectSet.has(b.id) || b.status === "converted_to_project" ? "Yes" : "No",
+          reason: reasonText(b.outcome as Outcome | null, b.outcomeReason, outcome.includes("on")), followUps: fupByBid.get(b.id) ?? 0, lastRemark: lastRemark.get(b.id) ?? null, projectConverted: projectSet.has(b.id) || b.status === "converted_to_project" ? "Yes" : "No",
           responded: replied.has(b.id) ? 1 : 0,
         };
         if (a.selling) Object.assign(base, { quotedValueBase: toBase(quoted, b.currency, fx), awardedValueBase: toBase(num(b.awardedValue ?? (["won", "converted_to_project"].includes(b.status) ? quoted : null)), b.currency, fx) });
@@ -206,7 +229,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
 
     if (source === "rfqs") {
       const rfqs = await this.prisma.rfq.findMany({
-        where: await rfqWhere(this.prisma, u, { archivedAt: null, ...(p.clientIds?.length ? { clientId: { in: p.clientIds } } : {}), ...(p.status?.length ? { status: { in: p.status } } : {}) }),
+        where: await rfqWhere(this.prisma, u, { archivedAt: null, ...(only ? { id: { in: only } } : {}), ...(p.clientIds?.length ? { clientId: { in: p.clientIds } } : {}), ...(p.status?.length ? { status: { in: p.status } } : {}) }),
         orderBy: { createdAt: "desc" }, select: { id: true, ref: true, title: true, source: true, priority: true, status: true, assigneeId: true, workspaceId: true, createdAt: true, dueAt: true, client: { select: { name: true } }, bids: { select: { history: { where: { to: "quotation_sent" }, select: { at: true }, orderBy: { at: "asc" }, take: 1 } } } },
       });
       return rfqs.filter((r) => inRange(r.createdAt)).map((r) => {
@@ -220,7 +243,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     const bidIds = [...bidMap.keys()];
     if (source === "vendor_quotes") {
       const vendors = new Map((await this.prisma.company.findMany({ where: { tenantId: tid, type: "VENDOR" }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
-      const invites = await this.prisma.vendorInvite.findMany({ where: { tenantId: tid, vendorRfq: { bidId: { in: bidIds } } }, include: { vendorRfq: { select: { ref: true, bidId: true, sentAt: true } }, quotes: { orderBy: { version: "desc" }, take: 1 } } });
+      const invites = await this.prisma.vendorInvite.findMany({ where: { tenantId: tid, ...(p.vendorIds?.length ? { vendorId: { in: p.vendorIds } } : {}), vendorRfq: { bidId: { in: bidIds } } }, include: { vendorRfq: { select: { ref: true, bidId: true, sentAt: true } }, quotes: { orderBy: { version: "desc" }, take: 1 } } });
       const rows: Row[] = [];
       for (const i of invites) {
         const q = i.quotes[0];
@@ -282,7 +305,8 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   async createExport(u: AuthUser, key: string, params: ReportParams, format: string, structure = "SHEETS", scheduleId?: string) {
     if (!["xlsx", "csv", "pdf", "html", "json", "zip"].includes(format)) throw new BadRequestException("Unsupported format");
     const cfg = await this.resolve(u, key, params);
-    if (!this.sourceAllowed(u, cfg.source)) throw new ForbiddenException("You do not have access to this report's data");
+    if (cfg.page) { if (!can(u, "dashboard_export")) throw new ForbiddenException("You cannot download analytics"); if (!["xlsx", "csv", "pdf"].includes(format)) throw new BadRequestException("Analytics pages can be downloaded as Excel, PDF or CSV"); }
+    else if (!this.sourceAllowed(u, cfg.source)) throw new ForbiddenException("You do not have access to this report's data");
     const ex = await this.prisma.reportExport.create({ data: { tenantId: u.tenantId as string, userId: u.id, reportKey: key, name: cfg.name, format, structure: ["SHEETS", "COMBINED", "FILES"].includes(structure) ? structure : "SHEETS", params: params as object, scheduleId } });
     await this.audit.log(u, "report.export", { entityType: "report", entityId: ex.id, details: { report: key, format, structure } });
     return ex;
@@ -291,21 +315,26 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   /** Builds the file in the background with the requester's permissions as they are now. */
   async process(id: string) {
     const ex = await this.prisma.reportExport.findUnique({ where: { id } });
+    const t = ex && (await this.prisma.tenant.findUnique({ where: { id: ex.tenantId }, select: { settings: true } }));
+    return companyClock.run(companyFormat(t?.settings), () => this.build(id));
+  }
+  private async build(id: string) {
+    const ex = await this.prisma.reportExport.findUnique({ where: { id } });
     if (!ex || ex.status !== "QUEUED") return null;
     await this.prisma.reportExport.update({ where: { id }, data: { status: "RUNNING", progress: 10 } });
     try {
       const u = await this.docs.actingUser(ex.userId);
       if (!u || !can(u, "reports")) throw new ForbiddenException("The requester no longer has access to reports");
       const cfg = await this.resolve(u, ex.reportKey, ex.params as ReportParams);
-      const res = await this.run(u, cfg);
+      const res = cfg.page ? null : await this.run(u, cfg);
       await this.prisma.reportExport.update({ where: { id }, data: { progress: 60 } });
       const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: ex.tenantId } });
       const company = (t.branding as { displayName?: string }).displayName || t.name;
-      const file = await this.render(res, ex.format, ex.structure, { company, by: u.name, at: new Date() });
+      const file = res ? await this.render(res, ex.format, ex.structure, { company, by: u.name, at: new Date() }) : await this.bi.file(u, cfg.page!, cfg.params.bi ?? {}, ex.format, company);
       const att = await this.prisma.attachment.create({ data: { tenantId: ex.tenantId, ownerId: ex.userId, scope: "report", name: file.name, mime: file.mime, size: file.data.length, data: new Uint8Array(file.data) } });
       const token = randomBytes(24).toString("base64url");
-      const done = await this.prisma.reportExport.update({ where: { id }, data: { status: "DONE", progress: 100, rows: res.total, attachmentId: att.id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + LINK_DAYS * 86400_000), finishedAt: new Date() } });
-      if (!ex.scheduleId) await this.notify.send([ex.userId], { category: "announcement", type: "report.ready", params: { name: ex.name, format: ex.format.toUpperCase() }, link: "/reports?tab=exports", tenantId: ex.tenantId });
+      const done = await this.prisma.reportExport.update({ where: { id }, data: { status: "DONE", progress: 100, rows: res?.total ?? null, attachmentId: att.id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + LINK_DAYS * 86400_000), finishedAt: new Date() } });
+      if (!ex.scheduleId) await this.notify.send([ex.userId], { category: "announcement", type: "report.ready", params: { name: ex.name, format: ex.format.toUpperCase() }, link: "/analytics/reports?tab=exports", tenantId: ex.tenantId });
       return { ...done, token, attachment: att };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -316,7 +345,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
 
   private fmt(v: unknown, c: ColumnDef) {
     if (v == null || v === "") return "";
-    if (c.type === "date") return String(v).slice(0, 10);
+    if (c.type === "date") return /T.*Z$/.test(String(v)) ? dayText(new Date(String(v))) : String(v).slice(0, 10);
     if (c.key === "status" && typeof v === "string") return BID_STATUS_LABELS[v as BidStatus] ?? v;
     if (c.key === "category" || c.key === "masterCategory") return CATEGORY_LABEL[String(v)] ?? String(v);
     return String(v);
@@ -339,7 +368,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async render(res: Awaited<ReturnType<ReportsService["run"]>>, format: string, structure: string, meta: { company: string; by: string; at: Date }): Promise<{ name: string; mime: string; data: Buffer }> {
-    const base = `${res.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-")}-${meta.at.toISOString().slice(0, 10)}`;
+    const base = `${res.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-")}-${fileDay(meta.at)}`;
     const cols = res.columns;
     const byCat = res.source === "bids" ? CATEGORY_KEYS.map((k) => ({ key: k, label: CATEGORY_LABEL[k], rows: res.rows.filter((r) => r.category === k) })).filter((c) => c.rows.length) : [];
     const groupCols: ColumnDef[] = res.groupBy ? [{ key: res.groupBy, label: cols.find((c) => c.key === res.groupBy)?.label ?? res.groupBy, type: "text" }, { key: "count", label: "Count", type: "number" }, ...(res.groups?.[0] && "winRate" in res.groups[0] ? [{ key: "won", label: "Won", type: "number" as const }, { key: "lost", label: "Lost", type: "number" as const }, { key: "winRate", label: "Win rate %", type: "percent" as const }] : []), ...cols.filter((c) => ["money", "number", "hours"].includes(c.type) && c.key !== res.groupBy)] : [];
@@ -367,8 +396,8 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       if (withSummary && (res.metrics || res.groups)) {
         const ws = wb.addWorksheet("Executive Summary");
         ws.addRow([res.name]).font = { bold: true, size: 14 };
-        ws.addRow([`${meta.company} · generated ${meta.at.toISOString().slice(0, 16).replace("T", " ")} UTC by ${meta.by}`]);
-        ws.addRow([`Period: ${res.range.from?.slice(0, 10) ?? "start"} to ${res.range.to?.slice(0, 10) ?? "today"}`]);
+        ws.addRow([`${meta.company} · generated ${stamp(meta.at)} by ${meta.by}`]);
+        ws.addRow([`Period: ${res.range.from ? dayText(new Date(res.range.from)) : "start"} to ${res.range.to ? dayText(new Date(res.range.to)) : "today"}`]);
         ws.addRow([]);
         for (const [k, v] of this.metricRows(res)) ws.addRow([k, v]);
         ws.getColumn(1).width = 40; ws.getColumn(2).width = 40;
@@ -403,7 +432,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     const W = doc.page.width - 72;
     doc.rect(0, 0, doc.page.width, 70).fill("#0F172A");
     doc.fillColor("#FFFFFF").font("bold").fontSize(18).text(res.name, 36, 22);
-    doc.font("body").fontSize(9).text(`${meta.company} · ${meta.at.toISOString().slice(0, 16).replace("T", " ")} UTC · ${meta.by} · ${res.total} rows`, 36, 46);
+    doc.font("body").fontSize(9).text(`${meta.company} · ${stamp(meta.at)} · ${meta.by} · ${res.total} rows`, 36, 46);
     doc.fillColor("#0F172A").moveDown(2);
     doc.y = 90;
     const table = (cs: ColumnDef[], rs: Row[]) => {
@@ -467,9 +496,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(now = new Date()) {
-    const queued = await this.prisma.reportExport.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "QUEUED", createdAt: { lt: new Date(now.getTime() - 30_000) } }, take: 5 });
+    const queued = await this.prisma.reportExport.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "reports") }, status: "QUEUED", createdAt: { lt: new Date(now.getTime() - 30_000) } }, take: 5 });
     for (const q of queued) await this.process(q.id);
-    const due = await this.prisma.reportSchedule.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", nextRunAt: { lte: now } }, take: 20 });
+    const due = await this.prisma.reportSchedule.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "reports") }, status: "ACTIVE", nextRunAt: { lte: now } }, take: 20 });
     for (const s of due) await this.runSchedule(s.id, now);
   }
 
@@ -499,9 +528,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         const html = `<p>Hello ${escapeHtml(user.name)},</p>${s.delivery === "EMAIL" ? "<p>Your scheduled report is attached to this e-mail.</p>" : "<p>Your scheduled report is ready to download.</p>"}${mailFacts([["Report", escapeHtml(s.name)], ["Contents", escapeHtml(done.name)], ["Format", escapeHtml(s.format.toUpperCase())], ...(s.delivery === "EMAIL" ? [] : [["Link valid for", `${LINK_DAYS} days`] as [string, string]])])}${s.delivery === "EMAIL" ? "" : mailButton(escapeHtml(link), "Download the report")}${mailSmall("It was generated with your own access level.")}`;
         const sent = await this.smtp.send(s.tenantId, s.ownerId, { to: [user.email], subject, text, html, attachments: s.delivery === "EMAIL" ? [{ filename: done.attachment.name, content: Buffer.from(done.attachment.data), contentType: done.attachment.mime }] : undefined }, { kind: "REPORT" });
         emailed = sent.ok;
-        await this.notify.send([rid], { category: "announcement", type: "report.ready", params: { name: s.name, format: s.format.toUpperCase() }, link: "/reports?tab=exports", tenantId: s.tenantId });
+        await this.notify.send([rid], { category: "announcement", type: "report.ready", params: { name: s.name, format: s.format.toUpperCase() }, link: "/analytics/reports?tab=exports", tenantId: s.tenantId });
         results.push(`${r.name}: ${emailed ? "emailed" : "in-app link (email not sent)"}`);
-      } catch (e) { failed = true; results.push(`${rid}: ${e instanceof Error ? e.message : String(e)}`); }
+      } catch (e) { failed = true; results.push(`${rid}: ${reasonOf(e)}`); }
     }
     await this.prisma.reportSchedule.update({ where: { id }, data: { lastRunAt: now, lastStatus: failed ? "PARTIAL" : "OK", lastError: results.join("; ").slice(0, 1000), nextRunAt: this.nextRun(s, now) } });
   }

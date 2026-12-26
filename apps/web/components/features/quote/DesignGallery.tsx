@@ -15,7 +15,7 @@ export function DesignGallery({ value, onChange, standard, small }: { value: str
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/pdf-designs/${t.key}.webp`} alt="" width={360} height={509} loading="lazy" className="w-full" />
             <div className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-800"><span className="size-2.5 shrink-0 rounded-full" style={{ background: `linear-gradient(135deg,${t.from},${t.to})` }} /><span className="truncate" data-no-translate>{t.name}</span>{standard === t.key && !small && <span className="ms-auto rounded bg-slate-100 px-1 text-[10px] text-slate-600">Default</span>}</div>
-            {on && <span className="absolute end-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-(--accent) text-white shadow"><Check className="size-3.5" /></span>}
+            {on && <span className="absolute end-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-(--accent) text-(--accent-ink) shadow"><Check className="size-3.5" /></span>}
           </button>
         );
       })}

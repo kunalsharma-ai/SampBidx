@@ -2,12 +2,13 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { Archive, ArrowDown, ArrowUp, Download, Eye, GitBranch, History, Lock, Pause, Play, Plus, RotateCcw, Search, ShieldCheck, Trash2, Undo2, Workflow as WfIcon, X } from "lucide-react";
-import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
+import { cx, fmtDate, fmtDateTime, timeAgo, numLocale } from "@/lib/format";
 import { fmtSize } from "@/lib/upload";
 import { ActivityPanel } from "./Activity";
+import { RecordActions, WithArchive } from "./records";
 
 const human = (s: string) => s.replace(/[._]/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
@@ -20,7 +21,7 @@ function Bars({ rows, label, value, color = "from-(--accent) to-(--accent)/60" }
         <div key={r.k} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
           <span className="truncate" title={r.k}>{r.k}</span>
           <div className="h-4 overflow-hidden rounded-md bg-(--accent)/8"><motion.div initial={{ width: 0 }} animate={{ width: `${(r.n / max) * 100}%` }} transition={{ duration: 0.6, delay: i * 0.04 }} className={cx("h-full rounded-md bg-gradient-to-r shadow-[inset_0_-2px_0_rgba(0,0,0,.15)]", color)} /></div>
-          <span className="tabular-nums">{value ? value(r.n) : r.n.toLocaleString()}</span>
+          <span className="tabular-nums">{value ? value(r.n) : r.n.toLocaleString(numLocale())}</span>
         </div>))}</div>}
     </div>
   );
@@ -72,7 +73,7 @@ export function ActivityMonitor() {
             <Bars label="By module" rows={data.byModule.map((m) => ({ k: human(m.module), n: m.count }))} color="from-sky-500 to-sky-400/60" />
             <Bars label="By team" rows={data.byWorkspace.map((w) => ({ k: w.workspace, n: w.count }))} color="from-violet-500 to-violet-400/60" />
           </div>
-          {data.logins.recentFailed.length > 0 && <div className="card p-5"><div className="mb-2 text-sm font-semibold">Recent failed sign-ins</div><table className="w-full text-sm">{data.logins.recentFailed.map((l, i) => <tr key={i} className="border-t"><td className="py-1.5">{l.email}</td><td className="muted">{l.reason ? human(l.reason) : "Failed"}</td><td className="muted">{l.ip ?? ""}</td><td className="text-right muted">{fmtDateTime(l.at)}</td></tr>)}</table></div>}
+          {data.logins.recentFailed.length > 0 && <div className="card p-5"><div className="mb-2 text-sm font-semibold">Recent failed sign-ins</div><div className="scroll-thin overflow-x-auto"><table className="w-full text-sm">{data.logins.recentFailed.map((l, i) => <tr key={i} className="border-t"><td className="py-1.5">{l.email}</td><td className="muted">{l.reason ? human(l.reason) : "Failed"}</td><td className="muted">{l.ip ?? ""}</td><td className="text-right muted">{fmtDateTime(l.at)}</td></tr>)}</table></div></div>}
         </div>
       )}
     </div>
@@ -85,7 +86,7 @@ type Settings = { retentionDays: number; autoArchive: boolean; autoDeleteDays: n
 type ArchList = { rows: Arch[]; settings: Settings; eligible: number; active: number; people: { id: string; name: string }[]; totals: { archives: number; size: number; rawSize: number }; canFull: boolean };
 type LogRow = { id: string; at: string; actorEmail: string | null; action: string; entityType: string | null; entityId: string | null; ip: string | null; archiveId?: string };
 
-const MODULES = ["auth", "bid", "rfq", "user", "team", "procurement", "report", "followup", "contract", "security", "integration", "smtp", "portal", "workflow"];
+const MODULES = ["auth", "bid", "rfq", "user", "team", "procurement", "report", "followup", "contract", "security", "integration", "smtp", "portal", "workflow", "owner", "ownership", "revenue", "commission", "incentive", "target", "ranking", "performance"];
 
 async function downloadPost(path: string, body: object, name: string) {
   const r = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-sbx-csrf": "1" }, body: JSON.stringify(body) });
@@ -140,7 +141,7 @@ export function ArchiveManager() {
                 <tr key={a.id} className="border-t">
                   <td className="p-3"><input type="checkbox" aria-label="Select" checked={sel.includes(a.id)} onChange={(e) => setSel(e.target.checked ? [...sel, a.id] : sel.filter((x) => x !== a.id))} /></td>
                   <td className="p-3"><div className="font-semibold">{fmtDate(a.fromAt)} – {fmtDate(a.toAt)}</div><div className="font-mono text-[11px] muted" title={a.sha256}>SHA-256 {a.sha256.slice(0, 16)}…</div></td>
-                  <td className="p-3 tabular-nums">{a.rows.toLocaleString()}</td>
+                  <td className="p-3 tabular-nums">{a.rows.toLocaleString(numLocale())}</td>
                   <td className="p-3">{fmtSize(a.size)}<div className="text-xs muted">{Math.round((1 - a.size / Math.max(1, a.rawSize)) * 100)}% smaller</div></td>
                   <td className="p-3 text-xs">{a.modules.slice(0, 5).map(human).join(", ")}{a.modules.length > 5 ? ` +${a.modules.length - 5}` : ""}</td>
                   <td className="p-3">{a.legalHold && <Badge tone="bad">Legal hold</Badge>} {a.protectedUntil && <Badge tone="warn">Protected until {fmtDate(a.protectedUntil)}</Badge>}{!a.legalHold && !a.protectedUntil && <span className="text-xs muted">Standard</span>}{a.recycledAt && <div className="text-xs muted">Recycled {timeAgo(a.recycledAt)}</div>}</td>
@@ -161,7 +162,7 @@ export function ArchiveManager() {
 }
 
 function LogTable({ rows }: { rows: LogRow[] }) {
-  return <div className="max-h-[60vh] overflow-auto rounded-xl border"><table className="w-full text-xs"><thead className="sticky top-0 bg-(--surface)"><tr className="text-left">{["When", "Who", "Action", "Record", "IP"].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr></thead>
+  return <div className="max-h-[60vh] overflow-auto rounded-xl border"><table className="w-full text-xs"><thead className="sticky top-0 z-1 bg-(--surface-solid)"><tr className="text-left">{["When", "Who", "Action", "Record", "IP"].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr></thead>
     <tbody>{rows.map((r) => <tr key={`${r.archiveId ?? ""}${r.id}`} className="odd:bg-(--accent)/3"><td className="whitespace-nowrap border-b px-3 py-1.5">{fmtDateTime(r.at)}</td><td className="border-b px-3 py-1.5">{r.actorEmail ?? "System"}</td><td className="border-b px-3 py-1.5 font-mono">{r.action}</td><td className="border-b px-3 py-1.5">{[r.entityType, r.entityId?.slice(0, 8)].filter(Boolean).join(" ")}</td><td className="border-b px-3 py-1.5">{r.ip ?? ""}</td></tr>)}</tbody></table></div>;
 }
 
@@ -170,7 +171,7 @@ function ArchivePreview({ a, onClose }: { a: Arch; onClose: () => void }) {
   return (
     <Modal wide open onClose={onClose} title={`Archive ${fmtDate(a.fromAt)} – ${fmtDate(a.toAt)}`}>
       {!data ? <Skeleton className="h-64" /> : <>
-        <div className="mb-3 flex items-center gap-2 text-sm">{data.integrity === "VERIFIED" ? <Badge tone="ok"><ShieldCheck className="mr-1 inline size-3.5" />Integrity verified</Badge> : <Badge tone="bad">Checksum mismatch</Badge>}<span className="muted">Showing {data.rows.length} of {data.total.toLocaleString()} records</span></div>
+        <div className="mb-3 flex items-center gap-2 text-sm">{data.integrity === "VERIFIED" ? <Badge tone="ok"><ShieldCheck className="mr-1 inline size-3.5" />Integrity verified</Badge> : <Badge tone="bad">Checksum mismatch</Badge>}<span className="muted">Showing {data.rows.length} of {data.total.toLocaleString(numLocale())} records</span></div>
         <LogTable rows={data.rows} />
       </>}
     </Modal>
@@ -199,7 +200,7 @@ function ArchiveJobs() {
   if (!data) return <Skeleton className="h-48" />;
   if (!data.length) return <Empty icon={<History className="size-6" />} title="No archive jobs yet" />;
   return <div className="card overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Started</th><th className="p-3">Kind</th><th className="p-3">Result</th><th className="p-3">Records</th><th className="p-3">Note</th></tr></thead>
-    <tbody>{data.map((j) => <tr key={j.id} className="border-t"><td className="p-3">{fmtDateTime(j.startedAt)}</td><td className="p-3">{human(j.kind)}</td><td className="p-3"><Badge tone={j.status === "DONE" ? "ok" : j.status === "FAILED" ? "bad" : "neutral"}>{human(j.status)}</Badge></td><td className="p-3">{j.rows.toLocaleString()}</td><td className="p-3 text-xs">{j.error ?? ""}</td></tr>)}</tbody></table></div>;
+    <tbody>{data.map((j) => <tr key={j.id} className="border-t"><td className="p-3">{fmtDateTime(j.startedAt)}</td><td className="p-3">{human(j.kind)}</td><td className="p-3"><Badge tone={j.status === "DONE" ? "ok" : j.status === "FAILED" ? "bad" : "neutral"}>{human(j.status)}</Badge></td><td className="p-3">{j.rows.toLocaleString(numLocale())}</td><td className="p-3 text-xs">{j.error ?? ""}</td></tr>)}</tbody></table></div>;
 }
 
 function Deletions() {
@@ -220,10 +221,10 @@ function ArchiveSettings({ s, onSaved }: { s: Settings; onSaved: () => void }) {
   return (
     <div className="card max-w-2xl space-y-4 p-5">
       <Field label="Keep activity in the live log for (days)" hint="Older records are archived."><Input type="number" min={1} max={365} value={f.retentionDays} onChange={(e) => setF({ ...f, retentionDays: Number(e.target.value) })} /></Field>
-      <Toggle checked={f.autoArchive} onChange={(v) => setF({ ...f, autoArchive: v })} label="Archive automatically every night" />
+      <ToggleRow checked={f.autoArchive} onChange={(v) => setF({ ...f, autoArchive: v })} label="Archive automatically every night" />
       <Field label="Protected retention (days)" hint="Security, sign-in, user, contract, purchase order and invoice records cannot be deleted before this. Minimum 365."><Input type="number" min={365} max={3650} value={f.protectedRetentionDays} onChange={(e) => setF({ ...f, protectedRetentionDays: Number(e.target.value) })} /></Field>
       <Field label="Recycle bin keeps archives for (days)"><Input type="number" min={7} max={365} value={f.recycleDays} onChange={(e) => setF({ ...f, recycleDays: Number(e.target.value) })} /></Field>
-      <div className="rounded-xl border p-3"><Toggle checked={f.autoDeleteDays != null} onChange={(v) => setF({ ...f, autoDeleteDays: v ? 1095 : null })} label="Move old archives to the recycle bin automatically" />
+      <div className="rounded-xl border p-3"><ToggleRow checked={f.autoDeleteDays != null} onChange={(v) => setF({ ...f, autoDeleteDays: v ? 1095 : null })} label="Move old archives to the recycle bin automatically" />
         {f.autoDeleteDays != null && <Field className="mt-3" label="After (days)" hint="Archives under legal hold or protected retention are always skipped."><Input type="number" min={30} max={3650} value={f.autoDeleteDays} onChange={(e) => setF({ ...f, autoDeleteDays: Number(e.target.value) })} /></Field>}
         <p className="mt-2 text-xs muted">Off by default. Permanent deletion always needs a Super Admin to re-enter their password.</p></div>
       <Button onClick={async () => { try { await put("/archive/settings", f); toast({ tone: "ok", text: "Retention settings saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save settings</Button>
@@ -239,7 +240,7 @@ function PurgeModal({ ids, onClose, onDone }: { ids: string[]; onClose: () => vo
       <div className="space-y-4">
         <p className="text-sm">This cannot be undone. A record of the deletion, with each archive&apos;s checksum, is kept in the deletion record.</p>
         <Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-        <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field required label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />I understand these archives will be gone for good.</label>
       </div>
     </Modal>
@@ -276,7 +277,7 @@ export function StorageDashboard() {
           <p className="mt-3 text-xs muted">Not counted here: {data.notTracked.join("; ")}.</p>
         </div>
       </div>
-      <div className="card mt-5 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Area</th><th className="p-3 text-right">Items</th><th className="p-3 text-right">Size</th></tr></thead><tbody>{data.areas.map((a) => <tr key={a.key} className="border-t"><td className="p-3">{a.label}</td><td className="p-3 text-right tabular-nums">{a.files.toLocaleString()}</td><td className="p-3 text-right tabular-nums">{fmtSize(a.bytes)}</td></tr>)}</tbody></table></div>
+      <div className="card mt-5 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Area</th><th className="p-3 text-right">Items</th><th className="p-3 text-right">Size</th></tr></thead><tbody>{data.areas.map((a) => <tr key={a.key} className="border-t"><td className="p-3">{a.label}</td><td className="p-3 text-right tabular-nums">{a.files.toLocaleString(numLocale())}</td><td className="p-3 text-right tabular-nums">{fmtSize(a.bytes)}</td></tr>)}</tbody></table></div>
     </div>
   );
 }
@@ -293,7 +294,7 @@ export function ConsoleStorage() {
         <div className="card p-4"><div className="text-xs muted">Log archives</div><div className="text-2xl font-extrabold">{fmtSize(data.tenants.reduce((a, t) => a + t.archiveBytes, 0))}</div></div>
       </div>
       <div className="card overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-3">Client</th><th className="p-3 text-right">Files</th><th className="p-3 text-right">Archives</th><th className="p-3 text-right">Live log records</th><th className="p-3">Plan limit</th></tr></thead>
-        <tbody>{data.tenants.map((t) => { const used = t.fileBytes + t.archiveBytes; const pct = t.limitGb ? (used / (t.limitGb * 1024 ** 3)) * 100 : null; return <tr key={t.id} className="border-t"><td className="p-3 font-semibold">{t.name}</td><td className="p-3 text-right">{fmtSize(t.fileBytes)}</td><td className="p-3 text-right">{fmtSize(t.archiveBytes)}</td><td className="p-3 text-right">{t.activeLogs.toLocaleString()}</td><td className="p-3">{t.limitGb ? <div className="flex items-center gap-2"><div className="h-2 w-28 overflow-hidden rounded bg-white/10"><div className={cx("h-full", (pct ?? 0) > 85 ? "bg-red-500" : "bg-(--accent)")} style={{ width: `${Math.min(100, pct ?? 0)}%` }} /></div><span className="text-xs">{pct!.toFixed(1)}% of {t.limitGb} GB</span></div> : <span className="muted">No limit</span>}</td></tr>; })}</tbody></table></div>
+        <tbody>{data.tenants.map((t) => { const used = t.fileBytes + t.archiveBytes; const pct = t.limitGb ? (used / (t.limitGb * 1024 ** 3)) * 100 : null; return <tr key={t.id} className="border-t"><td className="p-3 font-semibold">{t.name}</td><td className="p-3 text-right">{fmtSize(t.fileBytes)}</td><td className="p-3 text-right">{fmtSize(t.archiveBytes)}</td><td className="p-3 text-right">{t.activeLogs.toLocaleString(numLocale())}</td><td className="p-3">{t.limitGb ? <div className="flex items-center gap-2"><div className="h-2 w-28 overflow-hidden rounded bg-white/10"><div className={cx("h-full", (pct ?? 0) > 85 ? "bg-red-500" : "bg-(--accent)")} style={{ width: `${Math.min(100, pct ?? 0)}%` }} /></div><span className="text-xs">{pct!.toFixed(1)}% of {t.limitGb} GB</span></div> : <span className="muted">No limit</span>}</td></tr>; })}</tbody></table></div>
     </div>
   );
 }
@@ -313,21 +314,23 @@ export function WorkflowsCenter() {
   const { data, mutate } = useApi<WfList>("/workflows");
   const [open, setOpen] = useState<Wf | "new" | null>(null);
   const toast = useToast();
-  const edit = canUse(me, "workflows", "edit"), full = canUse(me, "workflows", "full");
+  const edit = canDo(me, "workflows", "edit"), full = canUse(me, "workflows", "full");
   const act = async (w: Wf, action: string, version?: number) => { try { await patch(`/workflows/${w.id}`, { action, version }); toast({ tone: "ok", text: action === "activate" ? "Workflow is live" : action === "pause" ? "Paused" : "Rolled back" }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
     <div>
       <PageHeader title="Workflows" subtitle="Automate routine steps: when something happens, check conditions, then notify, assign, change stage, start follow-ups, request approval, generate reports or add remarks. Test before you turn one on." actions={edit && <Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>New workflow</Button>} />
-      {!data ? <Skeleton className="h-64" /> : !data.rows.length ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new bid arrives with high priority, notify the Admins." /> : (
+      <WithArchive kind="workflow" onChanged={() => mutate()}>
+      {!data ? <Skeleton className="h-64" /> : !data.rows.some((w) => w.status !== "ARCHIVED") ? <Empty icon={<WfIcon className="size-6" />} title="No workflows yet" text="Start with one rule, for example: when a new bid arrives with high priority, notify the Admins." /> : (
         <div className="grid gap-4 md:grid-cols-2">{data.rows.filter((w) => w.status !== "ARCHIVED").map((w) => (
           <div key={w.id} className="card p-5">
             <div className="flex items-center gap-2"><GitBranch className="size-4 text-(--accent)" /><button className="font-bold hover:underline" onClick={() => setOpen(w)}>{w.name}</button><Badge tone={W_TONE[w.status] ?? "neutral"}>{human(w.status)}</Badge><span className="ms-auto text-xs muted">v{w.version}</span></div>
             <div className="mt-1 text-sm muted">When: {data.triggers[w.trigger] ?? w.trigger}{w.trigger === "schedule.daily" ? ` at ${w.config.time}` : ""}</div>
             <ol className="mt-3 space-y-1 text-sm">{w.steps.slice(0, 5).map((s, i) => <li key={s.id} className="flex items-center gap-2"><span className="grid size-5 place-items-center rounded-full bg-(--surface-2) text-[10px] font-bold">{i + 1}</span>{data.actions[s.type] ?? s.type}</li>)}{w.steps.length > 5 && <li className="text-xs muted">+{w.steps.length - 5} more</li>}</ol>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs muted"><span>Runs: {Object.entries(w.runs).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(", ") || "none"}</span>{w.lastRunAt && <span>· last {timeAgo(w.lastRunAt)}</span>}</div>
-            {full && <div className="mt-3 flex gap-2">{w.status === "ACTIVE" ? <Button size="sm" variant="ghost" icon={<Pause className="size-4" />} onClick={() => act(w, "pause")}>Pause</Button> : <Button size="sm" icon={<Play className="size-4" />} onClick={() => act(w, "activate")}>Activate</Button>}</div>}
+            {full && <div className="mt-3 flex gap-2">{w.status === "ACTIVE" ? <Button size="sm" variant="ghost" icon={<Pause className="size-4" />} onClick={() => act(w, "pause")}>Pause</Button> : <Button size="sm" icon={<Play className="size-4" />} onClick={() => act(w, "activate")}>Activate</Button>}<RecordActions size="sm" kind="workflow" id={w.id} archived={false} onDone={() => mutate()} /></div>}
           </div>))}</div>
       )}
+      </WithArchive>
       {open && data && <WorkflowEditor w={open === "new" ? null : open} meta={data} canEdit={edit} canFull={full} onRollback={(v) => open !== "new" && act(open, "rollback", v)} onClose={() => setOpen(null)} onDone={() => { setOpen(null); mutate(); }} />}
     </div>
   );
@@ -362,7 +365,7 @@ function WorkflowEditor({ w, meta, canEdit, canFull, onRollback, onClose, onDone
               <div key={s.id}>
                 <div className="mx-auto h-6 w-0.5 bg-(--border)" />
                 <motion.div layout className={cx("rounded-2xl border p-4", s.type === "condition" && "border-amber-400 bg-amber-50/40", s.type === "delay" && "border-sky-300 bg-sky-50/40")}>
-                  <div className="mb-2 flex items-center gap-2"><span className="grid size-6 place-items-center rounded-full bg-(--accent) text-xs font-bold text-white">{i + 1}</span>
+                  <div className="mb-2 flex items-center gap-2"><span className="grid size-6 place-items-center rounded-full bg-(--accent) text-xs font-bold text-(--accent-ink)">{i + 1}</span>
                     <Select className="w-56" value={s.type} onChange={(e) => setStep(i, { type: e.target.value, config: {} })}>{Object.entries(meta.actions).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
                     <span className="ms-auto flex">{i > 0 && <Button size="sm" variant="ghost" aria-label="Move up" icon={<ArrowUp className="size-4" />} onClick={() => move(i, -1)} />}{i < f.steps.length - 1 && <Button size="sm" variant="ghost" aria-label="Move down" icon={<ArrowDown className="size-4" />} onClick={() => move(i, 1)} />}<Button size="sm" variant="ghost" aria-label="Remove step" icon={<X className="size-4" />} onClick={() => setF({ ...f, steps: f.steps.filter((_, j) => j !== i) })} /></span></div>
                   <StepConfig s={s} meta={meta} set={(k, v) => setCfg(i, k, v)} />

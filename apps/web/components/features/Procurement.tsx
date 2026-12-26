@@ -1,23 +1,27 @@
 "use client";
+import { One, COUNTRY_OPTIONS } from "@/components/features/ops/bits";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Award, Ban, Bell, CheckCircle2, ClipboardList, Copy, FileText, Gavel, Handshake, Plus, Receipt, RefreshCw, Scale, Search, Send, ShieldCheck, ShoppingCart, Sparkles, Truck, Users } from "lucide-react";
+import { ArrowLeft, Award, Ban, Bell, CheckCircle2, ClipboardList, Copy, FileText, Gavel, Handshake, Receipt, RefreshCw, Scale, Search, Send, ShieldCheck, ShoppingCart, Sparkles, Truck, Users } from "lucide-react";
 import { DEFAULT_WEIGHTS, PO_TRANSITIONS, countryByCode, type CountryComparison, type PoStatus, type Weights } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles } from "@/components/ui";
 import { post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo, fromField, toField } from "@/lib/format";
 import { fileUrl, uploadFiles, type UploadedFile } from "@/lib/upload";
+import { ArchivedBanner, RecordActions } from "./records";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 type Req = { country: string; sampleSize: number; loi?: number | null; ir?: number | null; audience?: string; notes?: string };
 type QLine = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
-type Quote = { id: string; version: number; currency: string; lines: QLine[]; timelineDays: number | null; paymentTerms: string | null; validUntil: string | null; notes: string | null; source: string; createdAt: string };
+type Quote = { id: string; version: number; currency: string; lines: QLine[]; timelineDays: number | null; paymentTerms: string | null; validUntil: string | null; notes: string | null; source: string; createdAt: string; totalCost?: string | null; additionalCharges?: string | null; taxes?: string | null; sampleAvailable?: number | null; feasibilityNote?: string | null };
 type Invite = { id: string; vendorId: string; vendor?: { name: string; code: string; qualityScore: number | null; deliveryScore: number | null; riskLevel: string | null }; email: string; contactName: string | null; countries: string[]; status: string; sentAt: string; emailedAt: string | null; viewedAt: string | null; respondedAt: string | null; lastReminderAt: string | null; declineReason: string | null; quotes: Quote[] };
 type Neg = { id: string; inviteId: string | null; kind: string; amount: string | null; currency: string | null; country: string | null; note: string | null; visibleToVendor: boolean; byVendor: boolean; createdAt: string };
 type Invoice = { id: string; number: string; amount: string | null; currency: string; status: string; note: string | null; submittedAt: string; paidAt: string | null; paymentRef: string | null; attachmentIds: string[] };
 type PO = { id: string; ref: string; inviteId: string; vendorId: string; vendor?: string; status: string; currency: string; total: string | null; lines: { country?: string; description: string; quantity: number; unitCost: string; total: string }[] | null; issuedAt: string; dueDate: string | null; deliveries: { at: string; delivered: number; note: string | null }[]; history: { at: string; from?: string; to: string; note?: string | null; byVendor?: boolean }[]; invoices: Invoice[] };
-type Rfq = {
+type Rfq = { archivedAt?: string | null;
   id: string; ref: string; title: string; brief: string; requirements: Req[]; deadline: string; status: string; rankFeedback: boolean; sentAt: string | null; createdAt: string;
   bid: { id: string; ref: string; title: string; currency: string; status: string; client: string }; attachments: UploadedFile[];
   invites: Invite[]; negotiations: Neg[]; purchaseOrders: PO[]; comparison: CountryComparison[] | null; weights: Weights; canSeeCosts: boolean; canEdit: boolean;
@@ -32,26 +36,7 @@ export const human = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().repla
 const cname = (c: string) => countryByCode(c)?.name ?? c;
 const sumQuote = (q?: Quote) => (q ? q.lines.reduce((a, l) => a + Number(l.cpi ?? 0) * Number(l.feasible ?? 0), 0) : 0);
 
-/** Procurement home: vendor requests, vendor directory with scorecards, purchase orders. */
-export function ProcurementHome({ base }: { base: string }) {
-  const { data: me } = useMe();
-  const [tab, setTab] = useState<"requests" | "vendors" | "pos">("requests");
-  const [creating, setCreating] = useState(false);
-  const canEdit = canUse(me, "procurement", "edit");
-  return (
-    <div className="space-y-5">
-      <PageHeader title="Vendor procurement" subtitle="Ask vendors for feasibility and prices without revealing your client, compare their offers, negotiate and issue purchase orders."
-        actions={canEdit && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New vendor request</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: "requests", label: "Vendor requests" }, { key: "vendors", label: "Vendors and scorecards" }, { key: "pos", label: "Purchase orders" }]} />
-      {tab === "requests" && <RequestList base={base} />}
-      {tab === "vendors" && <VendorDirectory />}
-      {tab === "pos" && <PoList base={base} />}
-      {creating && <NewRequestModal base={base} onClose={() => setCreating(false)} />}
-    </div>
-  );
-}
-
-function RequestList({ base }: { base: string }) {
+export function RequestList({ base }: { base: string }) {
   const [status, setStatus] = useState("");
   const { data, isLoading } = useApi<RfqRow[]>(`/procurement/rfqs${status ? `?status=${status}` : ""}`);
   const counts = useMemo(() => ({ open: data?.filter((r) => r.status === "SENT").length ?? 0, quotes: data?.reduce((a, r) => a + r.quoted, 0) ?? 0, awarded: data?.filter((r) => r.status === "AWARDED").length ?? 0 }), [data]);
@@ -73,7 +58,7 @@ function RequestList({ base }: { base: string }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+export function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return <div className="card p-4"><div className="text-xs muted">{label}</div><div className="mt-1 text-2xl font-semibold">{value}</div>{hint && <div className="text-xs muted">{hint}</div>}</div>;
 }
 
@@ -112,18 +97,18 @@ export function VendorDirectory({ pick, onPick, preset }: { pick?: boolean; onPi
   );
 }
 
-function PoList({ base }: { base: string }) {
+export function PoList({ base }: { base: string }) {
   const [status, setStatus] = useState("");
-  const { data, isLoading } = useApi<(PO & { vendorRfqId: string })[]>(`/procurement/purchase-orders${status ? `?status=${status}` : ""}`);
+  const { data, isLoading, mutate } = useApi<(PO & { vendorRfqId: string })[]>(`/procurement/purchase-orders${status ? `?status=${status}` : ""}`);
   return (
     <div className="space-y-3">
       <div className="flex justify-end"><Select className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>{Object.keys(PO_TRANSITIONS).map((s) => <option key={s} value={s}>{human(s)}</option>)}</Select></div>
       {isLoading && <Skeleton className="h-32" />}
       {data?.length === 0 && <Empty icon={<ShoppingCart className="size-6" />} title="No purchase orders" text="Purchase orders are issued to selected vendors from a vendor request." />}
       {!!data?.length && (
-        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>PO</th><th>Vendor</th><th>Total</th><th>Issued</th><th>Due</th><th>Invoices</th><th>Status</th></tr></thead>
+        <div className="card overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>PO</th><th>Vendor</th><th>Total</th><th>Issued</th><th>Due</th><th>Invoices</th><th>Status</th><th /></tr></thead>
           <tbody>{data.map((p) => (
-            <tr key={p.id}><td className="font-mono"><Link className="text-(--accent) hover:underline" href={`${base}/procurement/${p.vendorRfqId}?tab=pos`}>{p.ref}</Link></td><td>{p.vendor}</td><td>{p.total == null ? <span className="muted">Hidden</span> : fmtMoney(p.total, p.currency)}</td><td>{fmtDate(p.issuedAt)}</td><td>{fmtDate(p.dueDate)}</td><td>{p.invoices.length}</td><td><Badge tone={PO_TONE[p.status]}>{human(p.status)}</Badge></td></tr>
+            <tr key={p.id}><td className="font-mono"><Link className="text-(--accent) hover:underline" href={`${base}/procurement/${p.vendorRfqId}?tab=pos`}>{p.ref}</Link></td><td>{p.vendor && <CompanyName name={p.vendor} />}</td><td>{p.total == null ? <span className="muted">Hidden</span> : fmtMoney(p.total, p.currency)}</td><td>{fmtDate(p.issuedAt)}</td><td>{fmtDate(p.dueDate)}</td><td>{p.invoices.length}</td><td><Badge tone={PO_TONE[p.status]}>{human(p.status)}</Badge></td><td className="text-end"><RecordActions compact size="sm" kind="purchase_order" id={p.id} archived={false} onDone={() => mutate()} /></td></tr>
           ))}</tbody></table></div>
       )}
     </div>
@@ -137,7 +122,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
   const { data: bids } = useApi<{ id: string; ref: string; title: string; status: string }[]>(fixedBid ? null : "/bids");
   const [bidId, setBidId] = useState(fixedBid ?? "");
   const [draft, setDraft] = useState<{ title: string; brief: string; removed: { kind: string; value: string }[]; requirements: Req[]; original: string } | null>(null);
-  const [deadline, setDeadline] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
+  const [deadline, setDeadline] = useState(() => toField(new Date(Date.now() + 3 * 86400000)));
   const [rank, setRank] = useState(false);
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -148,7 +133,7 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
     if (!draft) return;
     setBusy(true);
     try {
-      const r = await post<{ id: string; removed: unknown[] }>("/procurement/rfqs", { bidId, title: draft.title, brief: draft.brief, requirements: draft.requirements.map((r) => ({ ...r, loi: r.loi ?? null, ir: r.ir ?? null })), deadline: new Date(deadline).toISOString(), rankFeedback: rank, attachmentIds: files.map((f) => f.id) });
+      const r = await post<{ id: string; removed: unknown[] }>("/procurement/rfqs", { bidId, title: draft.title, brief: draft.brief, requirements: draft.requirements.map((r) => ({ ...r, loi: r.loi ?? null, ir: r.ir ?? null })), deadline: fromField(deadline).toISOString(), rankFeedback: rank, attachmentIds: files.map((f) => f.id) });
       toast({ tone: "ok", text: r.removed.length ? `Saved. ${r.removed.length} more client details were removed.` : "Vendor request saved as a draft" });
       router.push(`${base}/procurement/${r.id}`);
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
@@ -165,17 +150,17 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
           <div className="overflow-x-auto rounded-xl border"><table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR %</th><th>Audience</th></tr></thead>
             <tbody>{draft.requirements.map((r, i) => (
               <tr key={r.country}><td>{cname(r.country)}</td>
-                <td><input aria-label="Sample" className="w-20 rounded-md border bg-transparent px-2 py-1" inputMode="numeric" value={r.sampleSize} onChange={(e) => setReq(i, { sampleSize: Number(e.target.value) || 0 })} /></td>
-                <td><input aria-label="LOI" className="w-16 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={r.loi ?? ""} onChange={(e) => setReq(i, { loi: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                <td><input aria-label="IR" className="w-16 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={r.ir ?? ""} onChange={(e) => setReq(i, { ir: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                <td><input aria-label="Audience" className="w-56 rounded-md border bg-transparent px-2 py-1" value={r.audience ?? ""} onChange={(e) => setReq(i, { audience: e.target.value })} />{r.notes && <div className="mt-1 max-w-72 whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>
+                <td><input aria-label="Sample" className="w-20 inp inp-cell" inputMode="numeric" value={r.sampleSize} onChange={(e) => setReq(i, { sampleSize: Number(e.target.value) || 0 })} /></td>
+                <td><input aria-label="LOI" className="w-16 inp inp-cell" inputMode="decimal" value={r.loi ?? ""} onChange={(e) => setReq(i, { loi: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+                <td><input aria-label="IR" className="w-16 inp inp-cell" inputMode="decimal" value={r.ir ?? ""} onChange={(e) => setReq(i, { ir: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+                <td><input aria-label="Audience" className="w-56 inp inp-cell" value={r.audience ?? ""} onChange={(e) => setReq(i, { audience: e.target.value })} />{r.notes && <div className="mt-1 max-w-72 whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>
             ))}</tbody></table></div>
           {!draft.requirements.length && <div className="text-sm text-red-600">This bid has no countries yet. Add them on the bid first.</div>}
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Response deadline"><Input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
-            <Field label="Attachments" hint="Only attach files that do not identify the client."><input type="file" multiple className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles([...files, ...(await uploadFiles(e.target.files, "procurement"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />{files.map((f) => <div key={f.id} className="text-xs muted">{f.name}</div>)}</Field>
+            <Field label="Attachments" hint="Only attach files that do not identify the client."><DropZone small multiple label="Attachments" title="Drop files here, or click to choose" onFiles={async (l) => { try { setFiles([...files, ...(await uploadFiles(l, "procurement"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /><PickedFiles files={files} onRemove={(i) => setFiles(files.filter((_, k) => k !== i))} /></Field>
           </div>
-          <Toggle checked={rank} onChange={setRank} label="Tell each vendor their price rank per country (never other vendors' names or prices)" />
+          <ToggleRow checked={rank} onChange={setRank} label="Tell each vendor their price rank per country (never other vendors' names or prices)" />
         </>}
       </div>
     </Modal>
@@ -190,13 +175,13 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
   const { data: r, mutate } = useApi<Rfq>(`/procurement/rfqs/${id}?${qs}`);
   const [tab, setTab] = useState<"vendors" | "compare" | "negotiation" | "pos" | "brief">((initialTab as "pos") ?? "vendors");
   const [inviting, setInviting] = useState(false);
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(""); const router = useRouter();
   if (!r) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast({ tone: "ok", text: ok }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
   const quoted = r.invites.filter((i) => i.quotes.length).length;
   return (
     <div className="space-y-5">
-      <Link href={`${base}/procurement`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Vendor procurement</Link>
+      <Link href={`${base}/vendors/requests`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Vendor Dashboard</Link>
       <PageHeader title={<>{r.title} <Badge tone={RFQ_TONE[r.status]}>{human(r.status)}</Badge></>}
         subtitle={<><span className="font-mono">{r.ref}</span> · for bid <Link className="text-(--accent) hover:underline" href={`${base}/bids/${r.bid.id}`}>{r.bid.ref}</Link> ({r.bid.client}, internal only) · deadline {fmtDateTime(r.deadline)}</>}
         actions={r.canEdit && <>
@@ -204,7 +189,9 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
           {r.status === "DRAFT" && <Button variant="primary" icon={<Send className="size-4" />} loading={busy === "send"} onClick={() => act("send", async () => { const s = await post<{ vendors: number; emailed: number }>(`/procurement/rfqs/${id}/send`); if (!s.emailed) toast({ tone: "info", text: "E-mail is not connected, so copy each vendor's link from the Vendors tab." }); }, "Request is now open to vendors")}>Send to vendors</Button>}
           {r.status === "SENT" && <Button variant="ghost" icon={<Ban className="size-4" />} loading={busy === "close"} onClick={() => act("close", () => post(`/procurement/rfqs/${id}/close`, {}), "Closed for new quotations")}>Close</Button>}
           {["DRAFT", "SENT"].includes(r.status) && <Button variant="danger" loading={busy === "cancel"} onClick={() => act("cancel", () => post(`/procurement/rfqs/${id}/close`, { cancel: true }), "Request cancelled")}>Cancel</Button>}
+          {!r.archivedAt && <RecordActions kind="vendor_request" id={id} archived={false} onDone={() => router.push(`${base}/vendors/requests`)} />}
         </>} />
+      {r.archivedAt && <ArchivedBanner kind="vendor_request" id={id} onDone={() => mutate()} onGone={() => router.push(`${base}/vendors/requests`)} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Vendors invited" value={r.invites.length} /><Stat label="Viewed" value={r.invites.filter((i) => i.viewedAt).length} /><Stat label="Quoted" value={quoted} /><Stat label="Declined" value={r.invites.filter((i) => i.status === "DECLINED").length} /><Stat label="Purchase orders" value={r.purchaseOrders.length} />
       </div>
@@ -215,7 +202,7 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
       {tab === "pos" && <PoPanel r={r} onChange={mutate} />}
       {tab === "brief" && (
         <div className="card space-y-3 p-5"><div className="whitespace-pre-wrap text-sm">{r.brief || <span className="muted">No brief.</span>}</div>
-          <table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR</th><th>Audience</th></tr></thead><tbody>{r.requirements.map((q) => <tr key={q.country}><td>{cname(q.country)}</td><td>{q.sampleSize}</td><td>{q.loi ?? "—"}</td><td>{q.ir ?? "—"}</td><td>{q.audience || "—"}{q.notes && <div className="whitespace-pre-line text-xs muted">{q.notes}</div>}</td></tr>)}</tbody></table>
+          <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR</th><th>Audience</th></tr></thead><tbody>{r.requirements.map((q) => <tr key={q.country}><td>{cname(q.country)}</td><td>{q.sampleSize}</td><td>{q.loi ?? "—"}</td><td>{q.ir ?? "—"}</td><td>{q.audience || "—"}{q.notes && <div className="whitespace-pre-line text-xs muted">{q.notes}</div>}</td></tr>)}</tbody></table></div>
           {r.attachments.map((f) => <a key={f.id} className="block text-sm text-(--accent)" href={fileUrl(f.id)}>{f.name}</a>)}
           <div className="text-xs muted">Vendors {r.rankFeedback ? "see their own price rank per country" : "do not see any ranking"}.</div>
         </div>
@@ -276,7 +263,7 @@ function InvitesPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
 }
 
 /** Quotation entry, used by staff (received by e-mail or phone) and by vendors in the portal. */
-export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline, upload }: { title: string; requirements: Req[]; last?: Quote; onClose?: () => void; onSubmit: (b: unknown) => Promise<void>; inline?: boolean; upload?: (f: FileList) => Promise<UploadedFile[]> }) {
+export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline, upload }: { title: string; requirements: Req[]; last?: Quote; onClose?: () => void; onSubmit: (b: unknown) => Promise<void>; inline?: boolean; upload?: (f: File[]) => Promise<UploadedFile[]> }) {
   const toast = useToast();
   const [currency, setCurrency] = useState(last?.currency ?? "USD");
   const [lines, setLines] = useState<QLine[]>(() => requirements.map((q) => { const p = last?.lines.find((l) => l.country === q.country); return { country: q.country, feasible: p?.feasible ?? q.sampleSize, cpi: p?.cpi ?? "", setupFee: p?.setupFee ?? "", note: p?.note ?? "" }; }));
@@ -284,13 +271,15 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
   const [terms, setTerms] = useState(last?.paymentTerms ?? "");
   const [valid, setValid] = useState(last?.validUntil?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(last?.notes ?? "");
+  const [more, setMore] = useState({ totalCost: last?.totalCost ?? "", additionalCharges: last?.additionalCharges ?? "", taxes: last?.taxes ?? "", sampleAvailable: last?.sampleAvailable != null ? String(last.sampleAvailable) : "", feasibilityNote: last?.feasibilityNote ?? "", receivedAt: "" });
+  const extra = (k: keyof typeof more, label: string, hint?: string) => <Field label={label} hint={hint}><Input inputMode="decimal" value={more[k]} onChange={(e) => setMore({ ...more, [k]: e.target.value.replace(/[^\d.]/g, "") })} /></Field>;
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (i: number, p: Partial<QLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const submit = async () => {
     setBusy(true);
     try {
-      await onSubmit({ currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
+      await onSubmit({ totalCost: more.totalCost || null, additionalCharges: more.additionalCharges || null, taxes: more.taxes || null, sampleAvailable: more.sampleAvailable ? Math.round(Number(more.sampleAvailable)) : null, feasibilityNote: more.feasibilityNote || null, ...(!inline && more.receivedAt ? { receivedAt: fromField(more.receivedAt).toISOString() } : {}), currency, timelineDays: timeline ? Number(timeline) : null, paymentTerms: terms || null, validUntil: valid || null, notes: notes || null, attachmentIds: files.map((f) => f.id), lines: lines.filter((l) => l.cpi !== "" || l.feasible).map((l) => ({ country: l.country, feasible: l.feasible === null || l.feasible === undefined ? null : Number(l.feasible), cpi: l.cpi === "" ? null : l.cpi, setupFee: l.setupFee === "" ? null : l.setupFee, note: l.note || undefined })) });
       toast({ tone: "ok", text: "Quotation saved" });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
@@ -300,19 +289,24 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
       <div className="overflow-x-auto rounded-xl border"><table className="tbl text-sm"><thead><tr><th>Country</th><th>Needed</th><th>You can deliver</th><th>Price per complete</th><th>Set-up fee</th><th>Note</th></tr></thead>
         <tbody>{lines.map((l, i) => (
           <tr key={l.country}><td>{cname(l.country)}</td><td>{requirements[i]?.sampleSize ?? "—"}</td>
-            <td><input aria-label="Feasible completes" className="w-24 rounded-md border bg-transparent px-2 py-1" inputMode="numeric" value={l.feasible ?? ""} onChange={(e) => set(i, { feasible: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-            <td><input aria-label="Price per complete" className="w-24 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={l.cpi ?? ""} onChange={(e) => set(i, { cpi: e.target.value })} /></td>
-            <td><input aria-label="Set-up fee" className="w-24 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={l.setupFee ?? ""} onChange={(e) => set(i, { setupFee: e.target.value })} /></td>
-            <td><input aria-label="Note" className="w-48 rounded-md border bg-transparent px-2 py-1" value={l.note ?? ""} onChange={(e) => set(i, { note: e.target.value })} /></td></tr>
+            <td><input aria-label="Feasible completes" className="w-24 inp inp-cell" inputMode="numeric" value={l.feasible ?? ""} onChange={(e) => set(i, { feasible: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+            <td><input aria-label="Price per complete" className="w-24 inp inp-cell" inputMode="decimal" value={l.cpi ?? ""} onChange={(e) => set(i, { cpi: e.target.value })} /></td>
+            <td><input aria-label="Set-up fee" className="w-24 inp inp-cell" inputMode="decimal" value={l.setupFee ?? ""} onChange={(e) => set(i, { setupFee: e.target.value })} /></td>
+            <td><input aria-label="Note" className="w-48 inp inp-cell" value={l.note ?? ""} onChange={(e) => set(i, { note: e.target.value })} /></td></tr>
         ))}</tbody></table></div>
       <div className="grid gap-3 md:grid-cols-4">
-        <Field label="Currency"><Input maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} /></Field>
+        <Field label="Currency"><CurrencyOne plain value={currency} onChange={(v) => setCurrency(v)} /></Field>
         <Field label="Field time (days)"><Input inputMode="numeric" value={timeline} onChange={(e) => setTimeline(e.target.value)} /></Field>
         <Field label="Payment terms"><Input placeholder="e.g. 30 days net" value={terms} onChange={(e) => setTerms(e.target.value)} /></Field>
         <Field label="Valid until"><Input type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>
       </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        {extra("additionalCharges", "Additional charges", "Programming, translation and similar")}{extra("taxes", "Taxes")}{extra("totalCost", "Total project cost", "Only if it differs from the sum")}{extra("sampleAvailable", "Total sample available")}
+        <Field label="Feasibility remarks" className={inline ? "md:col-span-4" : "md:col-span-3"}><Input value={more.feasibilityNote} onChange={(e) => setMore({ ...more, feasibilityNote: e.target.value })} /></Field>
+        {!inline && <Field label="Received at" hint="Empty: now"><Input type="datetime-local" value={more.receivedAt} onChange={(e) => setMore({ ...more, receivedAt: e.target.value })} /></Field>}
+      </div>
       <Field label="Notes and assumptions"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-      {upload && <Field label="Supporting files"><input type="file" multiple className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles([...files, ...(await upload(e.target.files))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />{files.map((f) => <div key={f.id} className="text-xs muted">{f.name}</div>)}</Field>}
+      {upload && <Field label="Supporting files"><DropZone small multiple label="Supporting files" title="Drop files here, or click to choose" onFiles={async (l) => { try { setFiles([...files, ...(await upload(l))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /><PickedFiles files={files} onRemove={(i) => setFiles(files.filter((_, k) => k !== i))} /></Field>}
       {inline && <Button variant="primary" loading={busy} onClick={submit}>{last ? "Submit revised quotation" : "Submit quotation"}</Button>}
     </div>
   );
@@ -357,7 +351,7 @@ function ComparePanel({ r, weights, setWeights, onChange, base }: { r: Rfq; weig
               <div className="overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Vendor</th><th>Price</th><th>Feasible</th><th>Total</th><th>Score</th><th>Why</th>{r.canEdit && r.status !== "AWARDED" && <th>Use</th>}</tr></thead>
                 <tbody>{c.cells.map((x) => (
                   <tr key={x.inviteId} className={cx(x.inviteId === c.recommended && "bg-emerald-500/5")}>
-                    <td className="font-semibold">{x.vendorName} {x.inviteId === c.recommended && <Badge tone="ok">Recommended</Badge>} {x.inviteId === c.backup && <Badge tone="info">Backup</Badge>}</td>
+                    <td className="font-semibold"><CompanyName name={x.vendorName} /> {x.inviteId === c.recommended && <Badge tone="ok">Recommended</Badge>} {x.inviteId === c.backup && <Badge tone="info">Backup</Badge>}</td>
                     <td>{fmtMoney(x.cpi, x.currency)}</td><td>{x.feasible ?? "—"} <span className="text-xs muted">({Math.round(x.coverage * 100)}%)</span></td><td>{fmtMoney(x.total, x.currency)}</td>
                     <td><div className="flex items-center gap-2"><div className="h-1.5 w-16 overflow-hidden rounded-full bg-(--surface-2)"><div className="h-full bg-(--accent)" style={{ width: `${x.score}%` }} /></div>{x.score}</div></td>
                     <td className="max-w-72 text-xs muted">{x.reasons.join(" · ")}</td>
@@ -406,9 +400,9 @@ function NegotiationPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
           <div className="font-bold">Add an entry</div>
           <Field label="Vendor"><Select value={inviteId} onChange={(e) => setInviteId(e.target.value)}>{r.invites.map((i) => <option key={i.id} value={i.id}>{i.vendor?.name}</option>)}</Select></Field>
           <Field label="Type"><Select value={kind} onChange={(e) => setKind(e.target.value)}><option value="COUNTER">Counteroffer</option><option value="TARGET">Target price</option><option value="AGREED">Agreed price</option><option value="NOTE">Note</option></Select></Field>
-          {kind !== "NOTE" && <div className="grid grid-cols-2 gap-2"><Field label="Amount per complete"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><Field label="Country"><Input maxLength={2} value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} /></Field></div>}
+          {kind !== "NOTE" && <div className="grid grid-cols-2 gap-2"><Field label="Amount per complete"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><Field label="Country"><One label="Country" options={COUNTRY_OPTIONS} value={country} onChange={setCountry} /></Field></div>}
           <Field label="Note"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <Toggle checked={visible} onChange={setVisible} label="Visible to the vendor" />
+          <ToggleRow checked={visible} onChange={setVisible} label="Visible to the vendor" />
           <Button variant="primary" icon={<Handshake className="size-4" />} loading={busy} onClick={async () => { setBusy(true); try { await post(`/procurement/invites/${inviteId}/negotiate`, { kind, amount: kind === "NOTE" ? undefined : amount, country: country || undefined, note: note || undefined, visibleToVendor: visible }); setAmount(""); setNote(""); onChange(); toast({ tone: "ok", text: "Recorded" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Record</Button>
         </div>
       )}
@@ -438,7 +432,7 @@ function PoPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
           </div>
           <div className="grid gap-4 p-4 lg:grid-cols-3">
             <div className="text-sm lg:col-span-2">
-              {p.lines && <table className="tbl text-sm"><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th className="text-right">Total</th></tr></thead><tbody>{p.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.quantity}</td><td>{fmtMoney(l.unitCost, p.currency)}</td><td className="text-right">{fmtMoney(l.total, p.currency)}</td></tr>)}</tbody></table>}
+              {p.lines && <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th className="text-right">Total</th></tr></thead><tbody>{p.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.quantity}</td><td>{fmtMoney(l.unitCost, p.currency)}</td><td className="text-right">{fmtMoney(l.total, p.currency)}</td></tr>)}</tbody></table></div>}
               <div className="mt-3 font-semibold">Invoices</div>
               {!p.invoices.length && <div className="muted">None yet. The vendor submits invoices in their portal after delivery.</div>}
               {p.invoices.map((iv) => (
@@ -478,13 +472,13 @@ function IssuePoModal({ r, inv, onClose, onDone }: { r: Rfq; inv: Invite; onClos
       setBusy(false);
     }}>Issue purchase order</Button></>}>
       <div className="space-y-3">
-        <table className="tbl text-sm"><thead><tr><th>Description</th><th>Qty</th><th>Unit cost ({q?.currency})</th><th className="text-right">Total</th></tr></thead>
+        <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Description</th><th>Qty</th><th>Unit cost ({q?.currency})</th><th className="text-right">Total</th></tr></thead>
           <tbody>{lines.map((l, i) => (
-            <tr key={i}><td><input aria-label="Description" className="w-56 rounded-md border bg-transparent px-2 py-1" value={l.description} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></td>
-              <td><input aria-label="Quantity" className="w-20 rounded-md border bg-transparent px-2 py-1" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} /></td>
-              <td><input aria-label="Unit cost" className="w-24 rounded-md border bg-transparent px-2 py-1" value={l.unitCost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} /></td>
+            <tr key={i}><td><input aria-label="Description" className="w-56 inp inp-cell" value={l.description} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></td>
+              <td><input aria-label="Quantity" className="w-20 inp inp-cell" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} /></td>
+              <td><input aria-label="Unit cost" className="w-24 inp inp-cell" value={l.unitCost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} /></td>
               <td className="text-right">{fmtMoney(Number(l.quantity || 0) * Number(l.unitCost || 0), q?.currency)}</td></tr>
-          ))}</tbody></table>
+          ))}</tbody></table></div>
         <div className="text-right font-bold">Total {fmtMoney(total, q?.currency)}</div>
         <div className="grid gap-3 md:grid-cols-2"><Field label="Terms"><Input value={terms} onChange={(e) => setTerms(e.target.value)} /></Field><Field label="Delivery due"><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field></div>
       </div>

@@ -1,30 +1,53 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
-import { Download, FileUp, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
-import { bandLabel, countryByCode, listColumns, marketOf, parseBand, priceSegment, SCOPE_LABEL, segmentFeasibility, segmentId, type Band, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast } from "@/components/ui";
+import { useMemo, useState } from "react";
+import { AlertTriangle, Download, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { bandLabel, countryByCode, listColumns, listTargets, marketOf, parseBand, priceSegment, SCOPE_LABEL, segmentFeasibility, segmentId, type Band, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast, DropZone } from "@/components/ui";
 import { post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtMoney, timeAgo } from "@/lib/format";
+import { readPdfTable } from "@/lib/pdf-table";
+import { uploadFiles } from "@/lib/upload";
+import { canDo, useApi, useMe } from "@/lib/hooks";
+import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
-import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
-import { CURRENCIES } from "../bids/ClientPick";
+import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service, serviceOptions } from "./Services";
 
 type Kind = "CLIENT" | "VENDOR";
-export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string };
+export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string; columns?: { head: string; as: string | null }[]; file?: File };
 type CardLike = { id: string; kind: Kind; currency: string; status: string; segments: RateSegment[]; markets: RateMarket[]; canEdit: boolean };
-const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString("en-US")}` : `${f[0].toLocaleString("en-US")} to ${f[1].toLocaleString("en-US")}`);
+const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString(numLocale())}` : `${f[0].toLocaleString(numLocale())} to ${f[1].toLocaleString(numLocale())}`);
 const readFile = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 
-export function FileReaderBox({ kind, target, service, onRead }: { kind: Kind; service?: string; target?: { panel: string; name: string }; onRead: (p: Parsed) => void }) {
-  const ref = useRef<HTMLInputElement>(null); const { act, busy } = useAct(); const [name, setName] = useState("");
+type Sent = { name: string; dataBase64?: string; rows?: string[][] };
+/** Reads a rate card file and shows what was understood. For price lists every column can be corrected by hand. */
+export function FileReaderBox({ kind, target, service, list, onRead }: { kind: Kind; service?: string; /** A price list for all surveys */ list?: boolean; target?: { panel: string; name: string }; onRead: (p: Parsed | null) => void }) {
+  const { act, busy } = useAct(); const [sent, setSent] = useState<{ body: Sent; file: File } | null>(null); const [columns, setColumns] = useState<NonNullable<Parsed["columns"]>>([]); const [chosen, setChosen] = useState<Record<string, string>>({}); const [open, setOpen] = useState(false);
+  const read = (body: Sent, file: File, by: Record<string, string>) => act("read", async () => {
+    const p = await post<Parsed>(list ? "/rate-cards/import" : service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), ...body, ...(target ? { target } : {}), ...(Object.keys(by).length ? { columns: by } : {}) });
+    setSent({ body, file }); setChosen(by); setColumns(p.segments.length ? [] : p.columns ?? []); if (!p.segments.length && !p.lines?.length) setOpen(true); onRead({ ...p, file });
+  });
+  const targets = listTargets(service); const pdf = !!sent?.body.rows;
   return (
-    <div className="rounded-xl border border-dashed p-5 text-center"><input ref={ref} hidden type="file" accept=".html,.htm,.docx,.xlsx,.csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void act("read", async () => { onRead(await post<Parsed>(service ? "/rate-cards/service/read" : "/rate-cards/import-segments", { kind, ...(service ? { service } : {}), name: f.name, dataBase64: await readFile(f), ...(target ? { target } : {}) })); setName(f.name); }); }} />
-      <Button variant="soft" loading={!!busy} icon={<FileUp className="size-4" />} onClick={() => ref.current?.click()}>{name ? "Choose another file" : "Choose a file"}</Button>
-      <p className="mt-2 text-xs muted">{name ? <span data-no-translate>{name}</span> : "HTML, Word (.docx), Excel (.xlsx) or CSV"}</p></div>
+    <div className="space-y-3">
+      <DropZone small label="Rate card file" accept=".html,.htm,.docx,.xlsx,.xls,.csv,.pdf" busy={!!busy} title={sent ? "Choose another file" : "Drop the rate card here, or click to choose"} text={sent?.file.name || "Excel (.xlsx, .xls), CSV, Word (.docx), HTML or PDF"} onFiles={([f]) => act("open", async () => { onRead(null); setSent(null); setColumns([]); const body: Sent = /\.pdf$/i.test(f.name) ? { name: f.name, rows: await readPdfTable(f) } : { name: f.name, dataBase64: await readFile(f) }; await read(body, f, {}); })} />
+      {pdf && <p className="flex items-start gap-2 rounded-xl bg-(--surface-2) p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--warn)" /><span>A PDF has no real table. Compare the prices below with your file before you save.</span></p>}
+      {sent && columns.length > 0 && (
+        <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="rounded-xl border p-3"><summary className="cursor-pointer select-none text-sm font-bold">Columns of your file</summary>
+          <p className="mt-1 text-xs muted">Change what a column means if it was read wrongly. Nothing is saved yet.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{columns.map((c) => (
+            <label key={c.head} className="min-w-0 text-xs"><span className="mb-1 block truncate font-semibold" data-no-translate>{c.head}</span><Select aria-label={c.head} disabled={!!busy} value={c.as ?? ""} onChange={(e) => {
+              const v = e.target.value; const by = { ...chosen, [c.head]: v };
+              // Two columns cannot mean the same: the one that had it before is left out.
+              for (const o of columns) if (v && o.head !== c.head && o.as === v) by[o.head] = "";
+              void read(sent.body, sent.file, by);
+            }}><option value="">Leave out</option>{targets.map((t) => <option key={t.k} value={t.k}>{t.label}</option>)}</Select></label>))}</div>
+        </details>)}
+    </div>
   );
 }
+/** Stores the original file, so that it can be opened again from the card. A file that cannot be stored never stops the prices. */
+export async function keepOriginal(p: Parsed | null): Promise<string | undefined> { try { return p?.file ? (await uploadFiles([p.file], "ratecard"))[0]?.id : undefined; } catch { return undefined; } }
 export function Summary({ p }: { p: Parsed }) {
   const panels = [...new Set(p.segments.map((s) => s.panel))];
   return (
@@ -37,7 +60,7 @@ export function Summary({ p }: { p: Parsed }) {
 
 /** A whole segment-wise card from one file, as a new draft. */
 export function UploadCardModal({ kind, base, service: first = null, onClose }: { kind: Kind; base: string; service?: Service | null; onClose: () => void }) {
-  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canUse(me, "rate_cards", "full");
+  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canDo(me, "rate_cards", "approve");
   const services = useServiceList(); const [key, setKey] = useState(first?.key ?? ""); const service = services.find((x) => x.key === key) ?? (first?.key === key ? first : null);
   const [f, setF] = useState({ name: "", scope: kind === "CLIENT" ? "MASTER" : "INDIVIDUAL", companyId: "", currency: "USD", validFrom: "", validTo: "" });
   const { data: companies } = useApi<{ id: string; name: string; code: string }[]>(`/companies?kind=${kind === "VENDOR" ? "vendors" : "clients"}`); const one = f.scope === "INDIVIDUAL";
@@ -46,7 +69,7 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
     setBusy(approve ? "approve" : "draft");
     let id = "";
     try {
-      id = (await post<{ id: string }>("/rate-cards", { kind, ...f, service: key || null, lines: p!.lines ?? [], companyId: one ? f.companyId : null, validFrom: f.validFrom || null, validTo: f.validTo || null, segments: p!.segments.map((s) => ({ ...s, source: p!.source })), markets: p!.markets })).id;
+      id = (await post<{ id: string }>("/rate-cards", { kind, ...f, sourceFileId: await keepOriginal(p), service: key || null, lines: p!.lines ?? [], companyId: one ? f.companyId : null, validFrom: f.validFrom || null, validTo: f.validTo || null, segments: p!.segments.map((s) => ({ ...s, source: p!.source })), markets: p!.markets })).id;
       if (approve) await post(`/rate-cards/${id}/approve`, {});
       toast({ tone: "ok", text: approve ? "Rate card approved. Bids use its prices now." : "Rate card saved as a draft. Approve it to use it in bids." });
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); if (!id) { setBusy(""); return; } }
@@ -55,13 +78,13 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
   return (
     <Modal open wide onClose={onClose} title={kind === "CLIENT" ? "Upload a rate card" : "Upload a vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={approves ? "outline" : "primary"} disabled={!ready || !!busy} loading={busy === "draft"} onClick={() => save(false)}>Save as draft</Button>{approves && <Button disabled={!ready || !!busy} loading={busy === "approve"} onClick={() => save(true)}>Save and approve</Button>}</>}>
       <div className="space-y-4">
-        <Field label="Service"><One label="Service" options={services.map((x) => ({ value: x.key, label: x.name }))} placeholder="All surveys (price per complete)" value={key} onChange={(v) => { setKey(v); setP(null); }} /></Field>
+        <Field label="Service"><One label="Service" options={serviceOptions(services)} placeholder="All surveys (price per complete)" value={key} onChange={(v) => { setKey(v); setP(null); }} /></Field>
         {!isSurveyService(key) ? <p className="text-sm muted"><span>One row is one price, with these columns:</span> <span data-no-translate>{listColumns(key).map((c) => c.label).join(", ")}</span>. <a download className="font-semibold text-(--accent)" href={templateUrl(service ?? { key, name: "" })}>Download the template</a></p> : <p className="text-sm muted">Each segment has its own table: interview length in the rows, incidence in the columns. In Excel, use the columns Panel, Segment, LOI and one column per incidence band. In Word and HTML, a table without a Segment column takes its name from the heading above it.</p>}
-        <FileReaderBox key={key} kind={kind} service={key || undefined} onRead={(x) => { setP(x); setF((o) => ({ ...o, name: o.name || x.source.replace(/\.\w+$/, "").replace(/\s*\(\d+\)$/, "").replace(/_+/g, " ").trim().slice(0, 120) })); }} />
+        <FileReaderBox key={key} kind={kind} service={key || undefined} onRead={(x) => { setP(x); if (x) setF((o) => ({ ...o, name: o.name || x.source.replace(/\.\w+$/, "").replace(/\s*\(\d+\)$/, "").replace(/_+/g, " ").trim().slice(0, 120) })); }} />
         {p && <><Summary p={p} />{!!p.lines?.length && <ListPreview service={key} lines={p.lines} />}<div className="grid gap-4 sm:grid-cols-2"><Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           {kind === "CLIENT" ? <Field label="Who gets these prices"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["MASTER", "INDIVIDUAL", "SHARED", "GROUP"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field> : null}
           {one && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><One label={kind === "VENDOR" ? "Vendor" : "Client"} options={(companies ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.code }))} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
-          <Field label="Currency"><One label="Currency" clearable={false} options={opts(CURRENCIES)} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div></>}
+          <Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div></>}
       </div>
     </Modal>
   );
@@ -70,7 +93,7 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
 function UploadInto({ c, target, onClose, onDone }: { c: CardLike; target?: { panel: string; name: string }; onClose: () => void; onDone: (id?: string) => void }) {
   const [p, setP] = useState<Parsed | null>(null); const { act, busy } = useAct(); const known = p?.segments.filter((s) => c.segments.some((x) => x.id === s.id)).length ?? 0;
   return (
-    <Modal open onClose={onClose} title={target ? `Upload ${target.name}` : "Upload segments"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.segments.length} loading={!!busy} onClick={() => act("s", async () => { await post(`/rate-cards/${c.id}/segments`, { segments: p!.segments, ...(p!.markets.length ? { markets: p!.markets } : {}), source: p!.source }); onDone(p!.segments[0]?.id); }, "Segments saved")}>Save segments</Button></>}>
+    <Modal open onClose={onClose} title={target ? `Upload ${target.name}` : "Upload segments"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.segments.length} loading={!!busy} onClick={() => act("s", async () => { await post(`/rate-cards/${c.id}/segments`, { segments: p!.segments, ...(p!.markets.length ? { markets: p!.markets } : {}), source: p!.source, sourceFileId: await keepOriginal(p) }); onDone(p!.segments[0]?.id); }, "Segments saved")}>Save segments</Button></>}>
       <div className="space-y-4"><p className="text-sm muted">{target ? "Only this segment is replaced. All others stay as they are." : "Segments in the file are added or replaced. All others stay as they are."}</p><FileReaderBox kind={c.kind} target={target} onRead={setP} />{p && <><Summary p={p} />{known > 0 && <p className="text-xs muted"><span>Existing segments that will be replaced:</span> {known}</p>}</>}</div>
     </Modal>
   );

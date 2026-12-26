@@ -22,7 +22,7 @@ const st = (k: string) => STATUS[k] ?? { tone: "neutral" as const, text: k };
 function Stat({ icon, label, value, tone, i }: { icon: React.ReactNode; label: string; value: React.ReactNode; tone?: string; i: number }) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} className="card p-4">
-      <div className="flex items-center gap-2 text-xs muted"><span style={{ color: tone ?? "var(--accent)" }}>{icon}</span>{label}</div>
+      <div className="flex items-center gap-2 text-xs muted wrap-anywhere"><span style={{ color: tone ?? "var(--accent)" }}>{icon}</span>{label}</div>
       <div className="mt-1 text-2xl font-extrabold tabular-nums">{value}</div>
     </motion.div>
   );
@@ -58,7 +58,7 @@ export function SampGuardCenter() {
             ))}
           </div>
           {c.lastError && c.status === "ERROR" && <div className="card flex items-start gap-2 border-(--bad)/40 p-3 text-sm text-(--bad)"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{c.lastError}</div>}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
             <Stat i={0} icon={<Inbox className="size-4" />} label="Website enquiries" value={s.enquiries} />
             <Stat i={1} icon={<UserPlus className="size-4" />} label="New registrations" value={s.registrations} />
             <Stat i={2} icon={<ShieldCheck className="size-4" />} label="Pending verification" value={s.pendingVerification} tone="var(--warn)" />

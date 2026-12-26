@@ -1,0 +1,52 @@
+/* Company Setup: royal blue, electric blue, navy, violet and cyan on white and soft grey. Prefix: co- */
+.co { --co-royal: #2f5bff; --co-electric: #1d9bf0; --co-navy: #0a1440; --co-violet: #7c4dff; --co-cyan: #22c8e6; --co-ok: #10b981; --co-warn: #f59e0b; --co-bad: #ef4444; --co-soft: #64748b; }
+.co-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: radial-gradient(120% 140% at 88% -10%, #7c4dff 0%, transparent 46%), radial-gradient(90% 120% at 60% 120%, #1d9bf088 0%, transparent 55%), linear-gradient(118deg, #070d2c 8%, #122a86 62%, #2f5bff); box-shadow: 0 24px 60px -30px #122a86; }
+.co-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.5; background-image: linear-gradient(#ffffff12 1px, transparent 1px), linear-gradient(90deg, #ffffff12 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(80% 90% at 78% 40%, #000, transparent); }
+.co-hero .muted { color: #cfdcff; }
+.co-cover { position: absolute; inset: 0; z-index: -2; background-size: cover; background-position: center; }
+.co-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, #070d2cf2 22%, #0d1e63cc 58%, #1b2f8f8f); }
+.co-orb { position: absolute; z-index: -1; border-radius: 50%; filter: blur(38px); opacity: 0.5; animation: co-float 14s ease-in-out infinite alternate; }
+@keyframes co-float { to { transform: translate3d(-34px, 22px, 0) scale(1.12); } }
+.co-glass { background: linear-gradient(140deg, #ffffff24, #ffffff0d); border: 1px solid #ffffff2e; border-radius: 20px; backdrop-filter: blur(12px); }
+/* In a layer, so that `sticky` on the same element wins. */
+@layer base { .co-card { position: relative; } }
+.co-card { overflow: hidden; border-radius: 22px; border: 1px solid var(--border); background: var(--surface-solid); box-shadow: 0 14px 36px -30px #0a144099; }
+a.co-card, button.co-card { transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s; }
+a.co-card:hover, button.co-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--tone, var(--co-royal)) 55%, transparent); box-shadow: 0 22px 44px -28px color-mix(in srgb, var(--tone, var(--co-royal)) 70%, transparent); }
+.co-tint { background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 13%, var(--surface-solid)), var(--surface-solid) 62%); }
+.co-edge::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: linear-gradient(var(--tone), color-mix(in srgb, var(--tone) 35%, transparent)); }
+.co-ic { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 14px; color: #fff; background: linear-gradient(140deg, var(--tone, var(--co-royal)), color-mix(in srgb, var(--tone, var(--co-royal)) 55%, #0a1440)); box-shadow: 0 10px 22px -12px var(--tone, var(--co-royal)); }
+.co-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; padding: 3px 10px; font-size: 0.72rem; font-weight: 700; line-height: 1.35; color: color-mix(in srgb, var(--tone) 78%, var(--text)); background: color-mix(in srgb, var(--tone) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 32%, transparent); }
+.co-hero .co-chip { color: #fff; background: color-mix(in srgb, var(--tone) 48%, #ffffff1c); border-color: #ffffff3d; }
+.co-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); flex: none; }
+.co-hero .co-chip i { background: #fff; }
+.co-chip.live i { animation: co-beat 2.2s ease-in-out infinite; }
+@keyframes co-beat { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 25%, transparent); } }
+.co-bar { height: 9px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--tone) 15%, var(--surface-2)); }
+.co-bar > span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 60%, #22c8e6), var(--tone)); position: relative; overflow: hidden; }
+.co-bar > span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #ffffff70, transparent); transform: translateX(-100%); animation: co-shine 3.6s ease-in-out infinite; }
+@keyframes co-shine { 55%, 100% { transform: translateX(100%); } }
+.co-tower { animation: co-lift 7s ease-in-out infinite; transform-box: fill-box; }
+.co-tower:nth-child(2n) { animation-delay: -3s; }
+@keyframes co-lift { 50% { transform: translateY(-5px); } }
+.co-win { animation: co-lamp 6s steps(1) infinite; }
+@keyframes co-lamp { 0%, 100% { opacity: 0.95; } 45% { opacity: 0.25; } 70% { opacity: 0.8; } }
+.co-flow { stroke-dasharray: 5 7; animation: co-dash 1.6s linear infinite; }
+@keyframes co-dash { to { stroke-dashoffset: -24; } }
+.co-line { width: 2px; height: 34px; margin-inline: auto; background: repeating-linear-gradient(180deg, var(--co-electric) 0 6px, transparent 6px 12px); background-size: 2px 12px; animation: co-run 0.9s linear infinite; }
+@keyframes co-run { to { background-position-y: 12px; } }
+.co-plan { color: #fff; background: radial-gradient(110% 120% at 100% 0, #7c4dffcc, transparent 55%), linear-gradient(135deg, #0a1440, #1c3fd0 70%, #1d9bf0); border: 0; }
+.co-plan .muted { color: #cfdcff; }
+.co-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.co-tab { flex: none; display: inline-flex; align-items: center; gap: 7px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-solid); padding: 7px 12px; font-size: 0.82rem; font-weight: 650; }
+.co-tab[aria-selected="true"], .co-tab[aria-pressed="true"] { color: #fff; border-color: transparent; background: linear-gradient(120deg, #2f5bff, #7c4dff); }
+.co-step { position: relative; display: flex; width: 100%; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 14px; text-align: start; }
+.co-step:hover { background: var(--surface-2); }
+.co-step[aria-current="step"] { background: color-mix(in srgb, var(--co-royal) 11%, transparent); }
+.co-step b { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; font-size: 0.8rem; border: 2px solid var(--border); background: var(--surface-solid); }
+.co-step[data-s="completed"] b { color: #fff; border-color: transparent; background: linear-gradient(135deg, #10b981, #0d9488); }
+.co-step[aria-current="step"] b { border-color: var(--co-royal); color: var(--co-royal); }
+.co-step[aria-current="step"][data-s="completed"] b { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .co-orb, .co-chip.live i, .co-bar > span::after, .co-tower, .co-win, .co-flow, .co-line { animation: none; } }
+/* "18 / 25" reads from left to right in every language. */
+[data-n] { direction: ltr; unicode-bidi: isolate; }

@@ -1,26 +1,21 @@
 "use client";
+import { flagWelcome } from "@/lib/welcome";
 import { ClipboardEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Check, Eye, EyeOff, Lock, X } from "lucide-react";
+import { Check, Lock, X } from "lucide-react";
 import { passwordProblems } from "@sampbidx/core";
-import { api, put } from "@/lib/api";
-import { homeFor, takeTarget } from "@/lib/routing";
+import { api, put, ApiError } from "@/lib/api";
+import { startFor, leaveFor, markSignedIn, takeReturn, takeTarget } from "@/lib/routing";
 import { cx } from "@/lib/format";
 import type { Me } from "@/lib/types";
-import { readAuthAppearance } from "./AuthShell";
+import { AuthField, CapsNote, EyeButton, useCapsLock } from "./fields";
+import { AUTH_PALETTES, DEFAULT_LOOK, readLook } from "./look";
 
 export const PW_RULES = ["Use at least 12 characters", "Add an uppercase letter", "Add a lowercase letter", "Add a number", "Add a symbol"];
 
-export function PasswordInput({ value, onChange, autoComplete = "current-password", id, invalid, autoFocus, placeholder }: { value: string; onChange: (v: string) => void; autoComplete?: string; id?: string; invalid?: boolean; autoFocus?: boolean; placeholder?: string }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <Lock className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" />
-      <input id={id} type={show ? "text" : "password"} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} placeholder={placeholder}
-        aria-invalid={invalid || undefined} className={cx("inp w-full ps-9 pe-10", invalid && "border-(--bad)!")} />
-      <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 muted hover:text-(--text)">{show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button>
-    </div>
-  );
+export function PasswordField({ label, value, onChange, autoComplete = "new-password", error, autoFocus, required }: { label: string; value: string; onChange: (v: string) => void; autoComplete?: string; error?: string; autoFocus?: boolean; required?: boolean }) {
+  const [show, setShow] = useState(false); const caps = useCapsLock();
+  return <AuthField label={label} required={required} icon={<Lock />} type={show ? "text" : "password"} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} error={error} note={<CapsNote on={caps.on} />} trailing={<EyeButton shown={show} onToggle={() => setShow((x) => !x)} />} {...caps.props} />;
 }
 
 export function StrengthMeter({ password, context = [] }: { password: string; context?: string[] }) {
@@ -90,20 +85,29 @@ export function Alert({ tone = "bad", children }: { tone?: "bad" | "ok" | "info"
   return <motion.div role={tone === "bad" ? "alert" : "status"} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="rounded-(--radius-sm) border px-3 py-2 text-sm" style={{ borderColor: `color-mix(in srgb, ${c} 45%, transparent)`, background: `color-mix(in srgb, ${c} 10%, transparent)`, color: c }}>{children}</motion.div>;
 }
 
-export const GREET_FLAG = "sbx-greet";
+/** What the browser says when the server accepted the details but the sign-in did not stay. */
+const NOT_KEPT = "Your details are correct, but this browser did not keep the sign-in. Allow cookies for this site, open it with https, and try again.";
 
 /**
- * After the first factor succeeds: mark that a welcome greeting is due, carry the appearance
- * chosen on the sign-in page over to the account if the person has not set one, and open the application.
+ * After the server has accepted a sign-in. The next page is always loaded in full: whatever the page before still held in memory
+ * ("not signed in", or data of another person) would otherwise send the person straight back to the sign-in form.
  */
-export async function finishSignIn(stage: string, isConsole: boolean, push: (href: string) => void) {
-  sessionStorage.setItem(GREET_FLAG, String(Date.now()));
-  if (stage === "PASSWORD_CHANGE") return push(`/create-password${isConsole ? "?console=1" : ""}`);
-  if (stage === "MFA") return push(`/verify${isConsole ? "?console=1" : ""}`);
-  const me = await api<Me>("/auth/me");
-  const a = readAuthAppearance();
-  if (a && me.appearancePolicy?.canCustomise && me.preferences.theme === "signature" && me.preferences.colorMode === "system" && (a.theme !== "signature" || a.colorMode !== "system")) {
-    await put("/auth/preferences", { ...me.preferences, theme: a.theme, colorMode: a.colorMode }).catch(() => undefined);
-  }
-  push((me.level !== "console" && takeTarget()) || homeFor(me.level));
+export async function finishSignIn(stage: string, isConsole: boolean) {
+  const portal = isConsole ? "console" : "app", q = isConsole ? "?console=1" : "";
+  if (stage === "PASSWORD_CHANGE") return leaveFor(`/create-password${q}`);
+  if (stage === "MFA") return leaveFor(`/verify${q}`);
+  const me = await api<Me>("/auth/me", { timeout: 15_000 }).catch((e) => { throw e instanceof ApiError && e.status === 401 ? new ApiError(0, NOT_KEPT) : e; });
+  if ((me.level === "console") !== isConsole) throw new ApiError(0, NOT_KEPT);
+  flagWelcome(me.welcome);
+  markSignedIn(portal, true);
+  // Colours chosen on the sign-in page become the person's own the first time, unless the organisation decides them.
+  const a = readLook(portal), theme = AUTH_PALETTES.find((x) => x.key === a?.palette)?.theme;
+  if (a && theme && me.appearancePolicy?.canCustomise && me.preferences.theme === "signature" && me.preferences.colorMode === "system" && (a.palette !== DEFAULT_LOOK[portal].palette || a.colorMode !== "system"))
+    await put("/auth/preferences", { ...me.preferences, theme: a.palette !== DEFAULT_LOOK[portal].palette ? theme : me.preferences.theme, colorMode: a.colorMode }).catch(() => undefined);
+  leaveFor((me.level !== "console" && takeTarget()) || takeReturn(portal) || startFor(me));
+}
+
+/** Shown over the form while the workspace loads. It never makes anybody wait: the next page is already on its way. */
+export function Entering({ on, title, text }: { on: boolean; title: string; text: string }) {
+  return on ? <div className="px-enter" role="status"><svg viewBox="0 0 80 80" aria-hidden><circle pathLength="1" cx="40" cy="40" r="34" /><path pathLength="1" d="M25 41 L36 52 L56 30" /></svg><b>{title}</b><span>{text}</span><i aria-hidden /></div> : null;
 }

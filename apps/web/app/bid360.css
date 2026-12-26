@@ -1,0 +1,83 @@
+/* The 360° dashboard of one bid. The banner is a dark stage in the colours of the role or the organisation, so its own
+   text and state colours are set here once; the cards below follow the page and carry one colour per area. */
+.b3-hero {
+  --text: #ffffff; --muted: rgba(255, 255, 255, .78); --surface-2: rgba(255, 255, 255, .16); --border: rgba(255, 255, 255, .18);
+  --b3-ok: #5eead4; --b3-warn: #fcd34d; --b3-bad: #fda4af; --b3-off: #cbd5e1;
+  position: relative; isolation: isolate; overflow: hidden; color: var(--text); border-radius: var(--radius); container-type: inline-size;
+  background: linear-gradient(118deg, color-mix(in oklab, var(--accent) 46%, #050918), color-mix(in oklab, var(--accent-2) 20%, #070c20) 58%, color-mix(in oklab, var(--accent-3) 26%, #060a1c));
+  box-shadow: 0 30px 60px -34px color-mix(in oklab, var(--accent) 70%, #020617);
+}
+.b3-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255, 255, 255, .055) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .055) 1px, transparent 1px); background-size: 38px 38px; mask-image: linear-gradient(100deg, transparent 20%, #000); }
+.b3-glow { position: absolute; z-index: -1; width: 460px; height: 460px; border-radius: 50%; opacity: .5; pointer-events: none; animation: b3-drift 16s ease-in-out infinite alternate; }
+.b3-glow.a { inset-block-start: -260px; inset-inline-end: -90px; background: radial-gradient(closest-side, color-mix(in oklab, var(--accent-2) 72%, transparent), transparent); }
+.b3-glow.b { inset-block-end: -320px; inset-inline-start: 12%; background: radial-gradient(closest-side, color-mix(in oklab, var(--accent-3) 60%, transparent), transparent); animation-duration: 21s; animation-delay: -6s; }
+@keyframes b3-drift { to { transform: translate3d(-46px, 34px, 0) scale(1.12); } }
+
+.b3-title { font-weight: 800; letter-spacing: -.02em; line-height: 1.14; font-size: clamp(1.3rem, 3.3cqi, 2.35rem); overflow-wrap: anywhere; text-wrap: balance; }
+.b3-title[data-long] { font-size: clamp(1.1rem, 2.4cqi, 1.65rem); }
+.b3-client { font-weight: 800; font-size: clamp(1rem, 1.9cqi, 1.3rem); overflow-wrap: anywhere; }
+.b3-pill { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; border-radius: 999px; padding: .22rem .7rem; font-size: .75rem; font-weight: 700; background: rgba(255, 255, 255, .13); border: 1px solid rgba(255, 255, 255, .2); }
+.b3-tiles { display: grid; gap: .65rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.b3-tile { min-width: 0; border-radius: calc(var(--radius) * .66); padding: .7rem .8rem; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .17); transition: background .2s, transform .2s; }
+.b3-tile:hover { background: rgba(255, 255, 255, .15); transform: translateY(-2px); }
+.b3-tile dt { display: flex; align-items: center; gap: .4rem; font-size: .72rem; font-weight: 600; color: var(--muted); }
+.b3-value { font-weight: 800; line-height: 1.2; font-size: clamp(1rem, 2cqi, 1.45rem); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@container (min-width: 760px) { .b3-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.5fr); } .b3-tile { padding: .85rem 1rem; } }
+.b3-digits { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.b3-digit { display: inline-flex; align-items: baseline; gap: .1rem; min-width: 2.3em; justify-content: center; border-radius: .5rem; padding: .12rem .35rem; background: color-mix(in srgb, currentColor 16%, transparent); font-weight: 800; font-variant-numeric: tabular-nums; }
+.b3-digit small { font-size: .62em; font-weight: 700; opacity: .85; }
+.b3-digit > span { display: inline-block; animation: b3-tick .32s ease-out; }
+@keyframes b3-tick { from { transform: translateY(-.35em); opacity: .2; } }
+
+/* Cards */
+.b3 { container-type: inline-size; }
+/* Two columns, each filled from the top, so that a short card never leaves a hole beside a long one. In one column the
+   cards follow the order of their importance. */
+.b3-cols { display: flex; flex-direction: column; gap: 1.1rem; }
+.b3-col { display: contents; } .b3-col > * { order: var(--o, 0); }
+@container (min-width: 860px) { .b3-cols { flex-direction: row; } .b3-col { display: flex; flex-direction: column; gap: 1.1rem; flex: var(--w, 1) 1 0; min-width: 0; } .b3-col > * { order: 0; flex: 1 0 auto; } }
+.b3-card { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 14px 34px -28px color-mix(in oklab, var(--tone) 60%, #0f172a); transition: border-color .25s, box-shadow .25s; animation: b3-in .5s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
+.b3-card:hover { border-color: color-mix(in oklab, var(--tone) 42%, var(--border)); box-shadow: 0 22px 44px -28px color-mix(in oklab, var(--tone) 80%, #0f172a); }
+.b3-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .9rem 1.1rem; border-bottom: 1px solid var(--border); background: linear-gradient(100deg, color-mix(in oklab, var(--tone) 13%, transparent), transparent 62%); }
+.b3-sign { display: grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: .7rem; color: #fff; background: linear-gradient(140deg, var(--tone), color-mix(in oklab, var(--tone) 62%, #0f172a)); box-shadow: 0 8px 16px -9px var(--tone); }
+.b3-ink { color: color-mix(in oklab, var(--tone) 72%, var(--text)); }
+.b3-box { min-width: 0; border-radius: calc(var(--radius) * .55); padding: .7rem .85rem; background: color-mix(in oklab, var(--tone, var(--accent)) 7%, var(--surface-2)); }
+.b3-way { display: flex; flex-wrap: wrap; gap: .5rem; } .b3-way > * { flex: 1 1 150px; }
+.b3-facts { display: grid; gap: .85rem 1.1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--col, 148px)), 1fr)); }
+.b3-facts dd, .b3-wrap { overflow-wrap: anywhere; }
+@keyframes b3-in { from { opacity: 0; transform: translateY(16px); } }
+
+/* Progress */
+.b3-bar { height: .55rem; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.b3-bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transform-origin: 0 50%; animation: b3-grow 1.1s cubic-bezier(.2, .8, .2, 1) both; }
+[dir="rtl"] .b3-bar > i { transform-origin: 100% 50%; }
+@keyframes b3-grow { from { transform: scaleX(0); } }
+.b3-steps { display: grid; gap: .3rem; }
+.b3-step { --c: var(--muted); position: relative; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr); gap: .2rem .7rem; width: 100%; padding: .5rem .55rem; border-radius: .9rem; text-align: start; transition: background .2s; }
+.b3-step:hover { background: var(--surface-2); } .b3-step[aria-pressed="true"] { background: color-mix(in oklab, var(--c) 13%, var(--surface-2)); }
+.b3-step[data-s="done"] { --c: var(--ok); } .b3-step[data-s="active"] { --c: var(--accent); } .b3-step[data-s="delayed"] { --c: var(--bad); }
+.b3-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 2px solid var(--c); background: var(--surface-solid); color: var(--c); }
+.b3-step[data-s="done"] .b3-dot { color: #fff; border-color: transparent; background: linear-gradient(140deg, color-mix(in oklab, var(--ok) 86%, #052e2b), color-mix(in oklab, var(--ok) 62%, #052e2b)); }
+.b3-step:is([data-s="pending"], [data-s="skipped"]) .b3-dot { border-color: color-mix(in oklab, var(--muted) 40%, transparent); border-style: dashed; }
+.b3-step:is([data-s="active"], [data-s="delayed"]) .b3-dot::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--c); animation: b3-pulse 2.2s ease-out infinite; }
+@keyframes b3-pulse { to { transform: scale(1.55); opacity: 0; } }
+@container (min-width: 540px) and (max-width: 859.9px) { .b3-steps { grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
+/* Seven in a row where they fit, all thirteen on a very wide page; everywhere else they stand below each other. */
+@container (min-width: 860px) {
+  .b3-steps { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem 0; align-items: stretch; }
+  .b3-steps > li { position: relative; display: flex; }
+  .b3-steps > li:not(:first-child)::before { content: ""; position: absolute; top: 1.5rem; inset-inline: -50% 50%; height: 2px; background: color-mix(in oklab, var(--muted) 26%, transparent); }
+  .b3-steps > li[data-on]:not(:first-child)::before { background: color-mix(in oklab, var(--ok) 70%, transparent); }
+  .b3-step { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; text-align: center; padding: .5rem .3rem; }
+}
+@container (min-width: 860px) and (max-width: 1439.9px) { .b3-steps > li:nth-child(8)::before { display: none; } }
+@container (min-width: 1440px) { .b3-steps { grid-template-columns: repeat(13, minmax(0, 1fr)); } }
+
+/* Quick actions */
+.b3-act { --tone: var(--accent); display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: .35rem .85rem .35rem .4rem; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-solid); font-size: .82rem; font-weight: 650; transition: transform .18s, border-color .18s, box-shadow .18s; }
+.b3-act:hover { transform: translateY(-2px); border-color: color-mix(in oklab, var(--tone) 60%, transparent); box-shadow: 0 12px 22px -16px var(--tone); }
+.b3-act > i { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; color: #fff; background: linear-gradient(140deg, var(--tone), color-mix(in oklab, var(--tone) 62%, #0f172a)); }
+.b3-act:disabled { opacity: .6; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) { .b3-glow, .b3-card, .b3-digit > span, .b3-bar > i, .b3-step .b3-dot::after { animation: none; } .b3-tile:hover, .b3-act:hover { transform: none; } }
+.b3-box, .b3-tile { hyphens: auto; }

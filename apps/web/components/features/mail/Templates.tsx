@@ -1,23 +1,32 @@
 "use client";
+import Link from "next/link";
+import { APP } from "@/lib/routing";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Braces, Code2, Copy, Eye, FileText, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, ToggleRow, errorText, useToast } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cx, timeAgo } from "@/lib/format";
 import { RichEditor } from "./Composer";
+import { One } from "../ops/bits";
 import type { MailLevel } from "./common";
 
-interface Template {
+interface Template { designed?: boolean;
   id: string; key?: string | null; name: string; category: string; description?: string; subject: string; html: string; active: boolean; builtIn: boolean; customised: boolean;
   scope: string; sharedWith: string[]; ownerUserId: string | null; mine?: boolean; updatedAt: string | null;
 }
 interface Resp { templates: Template[]; placeholders: { key: string; label: string; sample: string }[]; canCreate: boolean; level: MailLevel }
 
-const CATS: Record<string, { label: string; color: string }> = {
+/** Groups of ready e-mails, the same names in every list. A group an organisation made itself keeps its own name. */
+export const CATS: Record<string, { label: string; color: string }> = {
+  CLIENT: { label: "For clients", color: "#2563eb" }, VENDOR: { label: "For vendors", color: "#0d9488" }, FOLLOW_UP: { label: "Follow-up", color: "#d97706" },
   ACCOUNT: { label: "Account", color: "#6366f1" }, RFQ: { label: "New requests", color: "#0ea5e9" }, BIDDING: { label: "Bidding", color: "#f59e0b" }, INTERNAL: { label: "Internal", color: "#10b981" }, GENERAL: { label: "General", color: "#64748b" },
 };
+
+export const catOf = (k: string) => CATS[k] ?? { label: k, color: "#64748b" };
+/** The usual groups first, then those the organisation named itself. */
+const catsOf = (list: Template[]) => [...Object.keys(CATS), ...new Set(list.map((t) => t.category).filter((c) => !CATS[c]))];
 
 /** The finished e-mail with sample values, in the organisation's own design. */
 const previewOf = (t: { subject: string; html: string; key?: string | null }) => post<{ subject: string; html: string }>("/mail/preview", { subject: t.subject, html: t.html, templateKey: t.key ?? null, includeSignature: false });
@@ -55,15 +64,15 @@ export function TemplatesPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1"><Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><Input className="ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates" /></div>
         <div className="scroll-thin flex gap-1.5 overflow-x-auto">
-          <button onClick={() => setCat("")} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", !cat && "border-(--accent) bg-(--accent) text-white")}>All</button>
-          {Object.entries(CATS).filter(([k]) => isSuper || k !== "ACCOUNT").map(([k, v]) => <button key={k} onClick={() => setCat(k)} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", cat === k && "text-white")} style={cat === k ? { background: v.color, borderColor: v.color } : undefined}>{v.label}</button>)}
+          <button onClick={() => setCat("")} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", !cat && "border-(--accent) bg-(--accent) text-(--accent-ink)")}>All</button>
+          {catsOf(data.templates).filter((k) => data.templates.some((t) => t.category === k)).map((k) => [k, catOf(k)] as const).map(([k, v]) => <button key={k} onClick={() => setCat(k)} className={cx("rounded-full border px-3 py-1.5 text-xs font-semibold", cat === k && "text-white")} style={cat === k ? { background: v.color, borderColor: v.color } : undefined}>{v.label}</button>)}
         </div>
         {data.canCreate && <Button icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New template</Button>}
       </div>
       {!list.length ? <Empty icon={<FileText className="size-6" />} title="No templates here" text={data.canCreate ? "Create one, or change the filter." : "A Super Admin has not shared templates with you yet."} /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {list.map((t, i) => {
-            const c = CATS[t.category] ?? CATS.GENERAL;
+            const c = catOf(t.category);
             return (
               <motion.div key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 9) * 0.03 }} className={cx("card group relative flex flex-col overflow-hidden p-4", !t.active && "opacity-60")}>
                 <span className="absolute inset-x-0 top-0 h-1" style={{ background: c.color }} />
@@ -72,7 +81,7 @@ export function TemplatesPanel() {
                     <div className="truncate font-bold" data-no-translate={!t.builtIn || undefined}>{t.name}</div>
                     <div className="mt-0.5 truncate text-xs muted" data-no-translate>{t.subject}</div>
                   </div>
-                  {canChange(t) && <Toggle checked={t.active} onChange={(v) => toggle(t, v)} label="Active" />}
+                  {canChange(t) && <ToggleRow checked={t.active} onChange={(v) => toggle(t, v)} label="Active" />}
                 </div>
                 {t.description && <p className="mt-2 line-clamp-2 text-xs muted">{t.description}</p>}
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -82,8 +91,8 @@ export function TemplatesPanel() {
                 </div>
                 <div className="mt-auto flex gap-1 pt-4">
                   <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => open(t)}>Preview</Button>
-                  {canChange(t) && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>}
-                  {!canChange(t) && data.canCreate && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Copy</Button>}
+                  {canChange(t) && (t.designed ? <Link href={`${APP}/studio/editor/${t.id}`}><Button size="sm" variant="ghost" icon={<Pencil className="size-4" />}>Edit design</Button></Link> : <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEdit(t)}>Edit</Button>)}
+                  {!t.designed && data.canCreate && t.category !== "ACCOUNT" && t.category !== "FOLLOW_UP" && <Button size="sm" variant="ghost" icon={<Copy className="size-4" />} onClick={() => setEdit({ ...t, id: "", builtIn: false, customised: false, key: null, name: `${t.name} (copy)`, mine: true })}>Duplicate</Button>}
                   {canChange(t) && (t.customised || !t.builtIn) && <Button size="sm" variant="ghost" className="ms-auto" icon={t.builtIn ? <RotateCcw className="size-4" /> : <Trash2 className="size-4" />} onClick={() => remove(t)}>{t.builtIn ? "Restore" : "Delete"}</Button>}
                 </div>
                 {t.updatedAt && <div className="mt-1 text-[0.65rem] muted">Changed {timeAgo(t.updatedAt)}</div>}
@@ -92,7 +101,7 @@ export function TemplatesPanel() {
           })}
         </div>
       )}
-      {edit && <TemplateEditor t={edit === "new" ? null : edit} isSuper={isSuper} placeholders={data.placeholders} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); mutate(); }} />}
+      {edit && <TemplateEditor cats={catsOf(data.templates)} t={edit === "new" ? null : edit} isSuper={isSuper} placeholders={data.placeholders} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); mutate(); }} />}
       <Modal wide open={!!view} onClose={() => setView(null)} title={view?.name ?? ""}>
         {view && <><div className="mb-3 font-semibold" data-no-translate>{shown?.subject ?? view.subject}</div>{shown ? <iframe title="Template preview" sandbox="allow-same-origin" className="h-[68vh] w-full rounded-(--radius-sm) border bg-white" srcDoc={shown.html} /> : <Skeleton className="h-[68vh]" />}</>}
       </Modal>
@@ -100,7 +109,7 @@ export function TemplatesPanel() {
   );
 }
 
-function TemplateEditor({ t, isSuper, placeholders, onClose, onSaved }: { t: Template | null; isSuper: boolean; placeholders: Resp["placeholders"]; onClose: () => void; onSaved: () => void }) {
+function TemplateEditor({ t, cats, isSuper, placeholders, onClose, onSaved }: { t: Template | null; cats: string[]; isSuper: boolean; placeholders: Resp["placeholders"]; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({ name: t?.name ?? "", category: t?.category ?? "GENERAL", subject: t?.subject ?? "", html: t?.html ?? "", sharedWith: t?.sharedWith ?? ["admin", "member"], active: t?.active ?? true });
   const [mode, setMode] = useState<"visual" | "html">("visual");
@@ -135,7 +144,7 @@ function TemplateEditor({ t, isSuper, placeholders, onClose, onSaved }: { t: Tem
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name" error={errors.name}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-            <Field label="Category"><Select value={f.category} disabled={!!t?.builtIn} onChange={(e) => setF({ ...f, category: e.target.value })}>{Object.entries(CATS).filter(([k]) => isSuper || k !== "ACCOUNT").map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select></Field>
+            <Field label="Category" error={errors.category}><One label="Category" clearable={false} disabled={!!t?.builtIn} options={[...new Set([...cats, f.category])].filter((k) => k !== "FOLLOW_UP" && (isSuper || k !== "ACCOUNT")).map((k) => ({ value: k, label: catOf(k).label }))} value={f.category} onChange={(category) => setF({ ...f, category })} onAdd={async (x) => x.trim()} /></Field>
           </div>
           <Field label="Subject" error={errors.subject}><Input value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
           <div>

@@ -1,6 +1,6 @@
 # Email and SMTP
 
-One email service (`apps/api/src/smtp`) sends everything: sign-in and password emails, notifications, RFQ and bid emails, follow-ups, reports and emails people write in the composer. There is no second mail path.
+One email service (`apps/api/src/smtp`) sends everything: sign-in and password emails, notifications, RFQ and bid emails, follow-ups, reports and emails people write in the composer. There is no second mail path. E-mail chains, automatic follow-ups and the Email Center are described in [FOLLOW-UPS.md](FOLLOW-UPS.md).
 
 ## Connections
 
@@ -48,6 +48,10 @@ Adding a Super Admin, Admin or Member, or creating a client, makes an account wi
 Every email uses one design (`packages/core/src/mailDesign.ts`): the organisation's logo or initials, a coloured header with a picture, one clear button and details in cards. Messages people write themselves go out on the organisation's letterhead. The organisation's colour replaces the default one, except where the colour has a meaning (green, amber, red), and is darkened when white text would be hard to read.
 
 The pictures travel inside the message, so they show without loading anything from a server. They are drawn by `apps/api/scripts/mail-art.cjs`. Texts are edited under **Email > Templates**, where **Preview** shows the finished email. Quotations made in the visual mailer keep the theme chosen there.
+
+## Designed templates
+
+Templates from the design studio are chosen in the composer like any other. Their layout stays as designed; people fill in the values and can take them from a bid. See [DESIGN-STUDIO.md](DESIGN-STUDIO.md).
 
 ## When a connection fails
 

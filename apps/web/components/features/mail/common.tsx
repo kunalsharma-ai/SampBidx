@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Hourglass, KeyRound, 
 import { Badge } from "@/components/ui";
 import { cx } from "@/lib/format";
 import { APP } from "@/lib/routing";
-import type { SmtpProviderPreset } from "@sampbidx/core";
+import type { MailPurpose, SmtpProviderPreset } from "@sampbidx/core";
 
 export type MailLevel = "super" | "admin" | "member";
 export interface Connection {
@@ -43,7 +43,7 @@ export interface EffPolicy { level: MailLevel; mode: "ORG_ONLY" | "PERSONAL" | "
 export interface Usage { orgToday: number; orgMonth: number; mineToday: number; workspaceToday: number; scheduled: number }
 export interface Overview {
   level: MailLevel; policy: EffPolicy; config: Connection | null; organisation: Connection | null; personal: Connection[]; sending: Connection | null;
-  settings: { source: "ORG" | "PERSONAL"; signatureHtml: string | null; replyTo: string | null; confirmBeforeSend: boolean }; usage: Usage;
+  settings: { source: "ORG" | "PERSONAL"; signatureHtml: string | null; replyTo: string | null; confirmBeforeSend: boolean; copyToMe?: boolean }; usage: Usage;
   providers: SmtpProviderPreset[]; canConfigure: boolean;
   oauth: { redirectUri: string; providers: Record<string, { name: string; console: string; smtp: { host: string }; imap: { host: string } }> };
 }
@@ -53,6 +53,9 @@ export interface Message {
   senderName?: string | null; secret: boolean; html?: string | null; /** The message as the recipient sees it */ view?: string | null; text?: string | null; replyTo: string | null; attachmentIds: string[]; events: { type: string; at: string; detail?: string; source?: string; recipient?: string }[];
   smtpResponse: string | null; messageId: string | null; sentById: string | null; source: string | null; configId: string | null; signatureHtml: string | null;
   attachments?: { id: string; name: string; mime: string; size: number }[]; sender?: { name: string; email: string } | null;
+  starred?: boolean; archived?: boolean; bidId?: string | null; bid?: { id: string; ref: string; title: string; client: { id: string; name: string } } | null; purpose?: MailPurpose | null; conversationId?: string | null;
+  templateKey?: string | null; templateId?: string | null;
+  followUp?: { on?: boolean | null; at?: string | null; template?: string | null; assigneeId?: string | null; chain?: "continue" | "new" | null } | null;
 }
 
 export const CONNECTION_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral" | "info"; icon: typeof CheckCircle2 }> = {
@@ -97,7 +100,7 @@ export function SectionNav({ active, sections }: { active: Section; sections: { 
       {sections.map((s) => (
         <Link key={s.key} href={`${APP}/email/${s.key}`} className={cx("relative flex shrink-0 items-center gap-2 rounded-[calc(var(--radius)-4px)] px-3.5 py-2 text-sm font-semibold transition-colors", active === s.key ? "text-(--text)" : "muted hover:text-(--text)")}>
           {active === s.key && <motion.span layoutId="mail-section" className="absolute inset-0 rounded-[calc(var(--radius)-4px)] bg-(--surface-solid) shadow-sm ring-1 ring-(--border)" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}
-          <span className="relative flex items-center gap-2">{s.icon}{s.label}{!!s.badge && <span className="rounded-full bg-(--accent) px-1.5 text-[0.65rem] font-bold text-white">{s.badge}</span>}</span>
+          <span className="relative flex items-center gap-2">{s.icon}{s.label}{!!s.badge && <span className="rounded-full bg-(--accent) px-1.5 text-[0.65rem] font-bold text-(--accent-ink)">{s.badge}</span>}</span>
         </Link>
       ))}
     </nav>

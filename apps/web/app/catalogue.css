@@ -1,0 +1,29 @@
+/* The cards of the service catalogue. --tone is the colour of the industry or product; text always keeps the colours of the theme, so it stays readable in every design. */
+.cat { --deep: #0b1b4d; }
+.cat-hero { position: relative; overflow: hidden; border-radius: 22px; color: #fff; background: radial-gradient(120% 160% at 0% 0%, #2563eb 0%, transparent 52%), radial-gradient(110% 150% at 100% 100%, #7c3aed 0%, transparent 55%), linear-gradient(120deg, #0b1b4d, #1d3fb8); box-shadow: 0 24px 48px -28px #1d4ed8; }
+.cat-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 38%, #ffffff1f 50%, transparent 62%); background-size: 260% 100%; animation: cat-shine 9s ease-in-out infinite; }
+.cat-hero p { color: #dbe6ff; }
+@keyframes cat-shine { 0%, 55% { background-position: 130% 0; } 100% { background-position: -60% 0; } }
+.cat-grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); perspective: 1400px; }
+.cat-card { --t: color-mix(in oklab, var(--tone, var(--accent)) 100%, transparent); position: relative; display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 0.7rem; padding: 1rem; text-align: start; border-radius: 20px; border: 1.5px solid color-mix(in oklab, var(--t) 20%, var(--border)); background: radial-gradient(130% 90% at 100% 0%, color-mix(in oklab, var(--t) 13%, transparent), transparent 62%), var(--surface-solid); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s, border-color .22s; }
+button.cat-card:hover:not(:disabled) { transform: translateY(-4px) rotateX(3deg); border-color: var(--t); box-shadow: 0 22px 34px -24px var(--t); }
+button.cat-card:active:not(:disabled) { transform: translateY(-1px) scale(.985); }
+.cat-card:focus-visible, .cat-chip:focus-visible, .cat-row:focus-visible { outline: 3px solid color-mix(in oklab, var(--t, var(--accent)) 55%, transparent); outline-offset: 2px; }
+.cat-card[aria-checked="true"], .cat-card[data-on="true"] { border-color: var(--t); background: radial-gradient(130% 110% at 100% 0%, color-mix(in oklab, var(--t) 24%, transparent), transparent 70%), var(--surface-solid); box-shadow: 0 0 0 3px color-mix(in oklab, var(--t) 22%, transparent), 0 20px 34px -26px var(--t); }
+.cat-card[data-off="true"] { opacity: .72; filter: saturate(.35); }
+.cat-icon { display: grid; flex: none; place-items: center; overflow: hidden; color: #fff; border-radius: 15px; background: linear-gradient(145deg, color-mix(in oklab, var(--tone, var(--accent)) 78%, #fff), var(--tone, var(--accent)) 48%, color-mix(in oklab, var(--tone, var(--accent)) 74%, #000)); box-shadow: inset 0 1px 0 #ffffff66, inset 0 -3px 6px #0000002e, 0 10px 18px -10px var(--tone, var(--accent)); transition: transform .25s; }
+.cat-card:hover .cat-icon { transform: translateY(-2px) rotate(-3deg); }
+.cat-tick { display: grid; width: 1.55rem; height: 1.55rem; flex: none; place-items: center; border-radius: 999px; border: 1.5px solid color-mix(in oklab, var(--text) 24%, transparent); color: transparent; transition: background-color .18s, transform .18s; }
+[aria-checked="true"] > .cat-top .cat-tick, [data-on="true"] > .cat-top .cat-tick, .cat-row[aria-checked="true"] .cat-tick { color: #fff; border-color: transparent; background: var(--tone, var(--accent)); transform: scale(1.06); }
+.cat-row { --t: var(--tone, var(--accent)); display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: .7rem; padding: .7rem .8rem; text-align: start; border-radius: 15px; border: 1.5px solid var(--border); background: var(--surface-solid); transition: border-color .18s, transform .18s, box-shadow .18s; }
+.cat-row:hover { border-color: var(--t); transform: translateY(-1px); }
+.cat-row[aria-checked="true"] { border-color: var(--t); background: color-mix(in oklab, var(--t) 8%, var(--surface-solid)); }
+.cat-chip { --t: var(--tone, var(--accent)); display: inline-flex; max-width: 100%; align-items: center; gap: .35rem; padding: .32rem .7rem; border-radius: 999px; border: 1.5px solid var(--border); background: var(--surface-solid); font-size: .78rem; font-weight: 600; text-align: start; overflow-wrap: anywhere; transition: border-color .16s, background-color .16s; }
+button.cat-chip:hover { border-color: var(--t); }
+.cat-chip[aria-pressed="true"], .cat-chip[data-on="true"] { border-color: var(--t); background: color-mix(in oklab, var(--t) 14%, var(--surface-solid)); }
+.cat-panel { border-radius: 20px; border: 1px solid color-mix(in oklab, var(--tone, var(--accent)) 24%, var(--border)); background: var(--surface-solid); }
+.cat-matrix { max-height: 70vh; overflow: auto; }
+.cat-matrix thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-solid); }
+.cat-matrix tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface-solid); }
+.cat-matrix thead th:first-child { inset-inline-start: 0; z-index: 3; }
+@media (prefers-reduced-motion: reduce) { .cat-hero::after { animation: none; } .cat-card, .cat-icon, .cat-row { transition: none; } button.cat-card:hover:not(:disabled), .cat-row:hover, .cat-card:hover .cat-icon { transform: none; } }

@@ -27,7 +27,7 @@ const lastSide = (): Side | null => { try { const v = localStorage.getItem(LAST)
 
 function SideToggle({ base, side, tab, access }: { base: string; side: Side; tab: string; access: HubAccess }) {
   return (
-    <nav aria-label="Side" className="inline-flex gap-1 rounded-(--radius-sm) border bg-(--surface-2) p-1">
+    <nav aria-label="Side" className="inline-flex max-w-full flex-wrap gap-1 rounded-(--radius-sm) border bg-(--surface-2) p-1">
       {SIDES.map((s) => {
         const a = access[s], on = s === side;
         const body = <>{a.state === "locked" ? <Lock className="size-4" /> : s === "clients" ? <Building2 className="size-4" /> : <Truck className="size-4" />}<span>{s === "clients" ? "New Clients" : "New Vendors"}</span>{a.unread > 0 && <UnreadCount n={a.unread} />}</>;

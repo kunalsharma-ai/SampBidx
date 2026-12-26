@@ -37,4 +37,4 @@ pnpm --filter @sampbidx/core test   # 34 engine tests
 pnpm --filter @sampbidx/api test    # 30 end-to-end API tests; needs PostgreSQL and a database whose name ends in _test
 ```
 
-More documentation: [Feature matrix](docs/FEATURE_MATRIX.md) · [Permissions](docs/PERMISSIONS.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing report](docs/TESTING.md)
+More documentation: [Feature matrix](docs/FEATURE_MATRIX.md) · [Public website](docs/WEBSITE.md) · [Permissions](docs/PERMISSIONS.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) · [Testing report](docs/TESTING.md)

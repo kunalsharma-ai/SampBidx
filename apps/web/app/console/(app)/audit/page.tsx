@@ -25,9 +25,9 @@ export default function AuditPage() {
             <tbody>{audit.data.map((r) => <tr key={r.id}><td className="whitespace-nowrap text-xs">{fmtDateTime(r.at)}</td><td><Badge tone="accent">{r.action.replace("platform.", "").replace(/_/g, " ")}</Badge></td><td className="text-xs">{r.actorEmail ?? "Automatic"}</td><td className="font-mono text-xs">{r.entityType ? `${r.entityType}:${(r.entityId ?? "").slice(0, 12)}` : "—"}</td><td className="max-w-md truncate font-mono text-[0.7rem] muted" title={JSON.stringify(r.details)}>{r.details ? JSON.stringify(r.details).slice(0, 140) : ""}</td></tr>)}</tbody>
           </table>
         )) : (!logins.data ? <div className="p-4"><Skeleton className="h-60" /></div> : (
-          <table className="tbl text-sm"><thead><tr><th>When</th><th>Result</th><th>Account</th><th>IP</th><th>Device</th></tr></thead>
+          <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>When</th><th>Result</th><th>Account</th><th>IP</th><th>Device</th></tr></thead>
             <tbody>{logins.data.map((l) => <tr key={l.id}><td className="whitespace-nowrap text-xs">{fmtDateTime(l.at)}</td><td>{l.success ? <span className="flex items-center gap-1 text-emerald-300"><CheckCircle2 className="size-4" />Signed in</span> : <span className="flex items-center gap-1 text-rose-300"><XCircle className="size-4" />{l.reason ?? "Failed"}</span>}</td><td className="text-xs">{l.email}</td><td className="font-mono text-xs">{l.ip}</td><td className="max-w-xs truncate text-xs muted">{l.userAgent}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         ))}
       </div>
     </div>
