@@ -106,9 +106,40 @@ describe("TAT of a bid", () => {
 describe("Bid Dashboard", () => {
   it("counts what its lists show", async () => {
     const s = (await sup.get("/desk/bids/summary")).body; expect(s.figures.received).toBe(await prisma.rfq.count({ where: { tenantId } }));
-    for (const k of ["received", "new", "unassigned", "evaluation", "awaiting_vendor", "quotation_prep", "awaiting_approval", "submitted", "won", "lost", "rejected", "only_cancelled", "desk_overdue", "tat_met", "tat_approaching", "tat_overdue"]) { const r = await sup.get(`/desk/bids?metric=${k}`); expect(r.status, k).toBe(200); expect(r.body.total, k).toBe(s.figures[k]); }
+    for (const k of Object.keys(s.figures)) { const r = await sup.get(`/desk/bids?metric=${k}`); expect(r.status, k).toBe(200); expect(r.body.total, k).toBe(s.figures[k]); }
+    for (const k of ["received", "new", "evaluation", "awaiting_costing", "submitted", "won", "lost", "pending", "cancelled"]) expect(s.figures[k], k).toBeTypeOf("number");
+    for (const k of ["tat_met", "tat_missed", "tat_approaching", "tat_overdue"]) expect((await sup.get(`/desk/bids?metric=${k}`)).status, k).toBe(200); // TAT management opens these
     expect(s.received.day.at(-1).count).toBe(s.figures.received); const last = s.received.day.at(-1); expect((await sup.get(`/desk/bids?receivedFrom=${last.from}&receivedTo=${last.to}`)).body.total).toBe(last.count);
-    expect(s.statuses.reduce((a: number, x: { count: number }) => a + x.count, 0)).toBe(s.figures.received); expect(s.urgent.length).toBeGreaterThan(0);
+    expect(s.statuses.reduce((a: number, x: { count: number }) => a + x.count, 0)).toBe(s.figures.received); expect(JSON.stringify(s)).not.toMatch(/"tat|clock|compliance/i);
+    for (const step of s.conversion.slice(1)) expect((await sup.get(`/desk/bids?stage=${step.stages.join(",")}`)).body.total, step.key).toBe(step.count);
+  });
+  it("adds up values over currencies, only for people who may see them", async () => {
+    const [a, b, c] = await prisma.bid.findMany({ where: { tenantId, archivedAt: null, rfqId: { not: null } }, orderBy: { createdAt: "asc" }, take: 3 }); const keep = [a, b, c].map((x) => ({ id: x.id, quotedValue: x.quotedValue, currency: x.currency, submittedAt: x.submittedAt, status: x.status, decidedAt: x.decidedAt, awardedValue: x.awardedValue }));
+    await prisma.exchangeRate.create({ data: { tenantId, base: "USD", currency: "EUR", rate: 2, effectiveDate: new Date("2020-01-01"), source: "MANUAL" } });
+    await prisma.bid.updateMany({ where: { tenantId }, data: { quotedValue: null } });
+    await prisma.bid.update({ where: { id: a.id }, data: { quotedValue: 1000, currency: "USD", submittedAt: new Date() } }); await prisma.bid.update({ where: { id: b.id }, data: { quotedValue: 700, currency: "EUR" } }); await prisma.bid.update({ where: { id: c.id }, data: { quotedValue: 5, currency: "JPY" } });
+    const s = (await sup.get("/desk/bids/summary")).body; expect(s.value).toMatchObject({ currency: "USD", submitted: 1000, open: 2400, missingRates: ["JPY"] }); expect(s.value.months.at(-1)).toMatchObject({ value: 1000, count: 1 }); expect(s.value.top.map((x: { value: number }) => x.value)).toEqual([1400, 1000]);
+    const today = s.submitted.day.at(-1); expect(today.count).toBe(1); expect((await sup.get(`/desk/bids?submittedFrom=${today.from}&submittedTo=${today.to}`)).body.total).toBe(1);
+    const order = async (q: string) => (await sup.get(`/desk/bids?pageSize=200&${q}`)).body.items as { value: string | null; priority: string; lastActivityAt: string }[];
+    expect((await order("sort=value&dir=desc")).slice(0, 2).map((x) => Number(x.value))).toEqual([700, 1000]); expect((await order("sort=value&dir=asc")).slice(0, 2).map((x) => Number(x.value))).toEqual([1000, 700]);
+    const act = (await order("sort=activity&dir=desc")).map((x) => +new Date(x.lastActivityAt)); expect(act).toEqual([...act].sort((x, y) => y - x));
+    await giveTeam(sup, teamId, { view_selling: "none" }); const m = (await mem.get("/desk/bids/summary")).body; expect(m.value).toBeNull(); expect(m.clients.every((x: object) => !("value" in x))).toBe(true); expect((await mem.get("/desk/bids")).body.items.every((x: object) => !("value" in x))).toBe(true); await giveTeam(sup, teamId, { view_selling: "view" });
+    for (const { id, ...data } of keep) await prisma.bid.update({ where: { id }, data }); await prisma.exchangeRate.deleteMany({ where: { tenantId, currency: "EUR" } });
+  });
+  it("compares with the period before", async () => {
+    const r = await prisma.rfq.findFirstOrThrow({ where: { tenantId }, orderBy: { createdAt: "asc" } }); const n = await prisma.rfq.count({ where: { tenantId } }); await prisma.rfq.update({ where: { id: r.id }, data: { receivedAt: new Date(Date.now() - 40 * 86400_000) } });
+    const all = (await sup.get("/desk/bids/summary")).body; expect(all.figures.received).toBe(n); expect(all.compare).toMatchObject({ days: 30, values: { received: { now: n - 1, before: 1 } } });
+    const month = (await sup.get("/desk/bids/summary?period=last_30_days")).body; expect(month.compare).toMatchObject({ days: null, values: { received: { now: n - 1, before: 1 } } }); expect(month.figures.received).toBe(n - 1);
+    await prisma.rfq.update({ where: { id: r.id }, data: { receivedAt: r.receivedAt } });
+  });
+  it("shows the bids that matter and what happened, within the reach of each person", async () => {
+    const g = (await sup.get("/desk/bids/spotlight")).body as { key: string; metric: string | null; total: number; items: { id: string; reason: string | null }[] }[]; expect(g.map((x) => x.key)).toEqual(["attention", "priority", "recent", "waiting", "submitted"]);
+    for (const x of g.filter((y) => y.metric)) expect((await sup.get(`/desk/bids?metric=${x.metric}`)).body.total, x.key).toBe(x.total); expect(g[0].items.every((x) => x.reason)).toBe(true);
+    const feed = (await sup.get("/desk/bids/activity")).body as { kind: string; at: string; bid: { ref: string } }[]; expect(feed.length).toBeGreaterThan(0); expect(feed.map((x) => +new Date(x.at))).toEqual(feed.map((x) => +new Date(x.at)).sort((a, b) => b - a));
+    for (const k of ["received", "assigned", "status", "costing", "submitted", "result", "people"]) { const r = await sup.get(`/desk/bids/activity?kind=${k}`); expect(r.status, k).toBe(200); expect(r.body.every((x: { kind: string }) => x.kind === k), k).toBe(true); }
+    expect((await other.get("/desk/bids/activity")).body).toEqual([]); expect((await mem2.get("/desk/bids/activity")).body).toEqual([]);
+    const own = new Set(((await mem.get("/desk/bids?pageSize=200")).body.items as { ref: string }[]).map((x) => x.ref)); expect(((await mem.get("/desk/bids/activity")).body as typeof feed).every((x) => own.has(x.bid.ref))).toBe(true);
+    await giveTeam(sup, teamId, { bid_dashboard: "none" }); expect((await mem.get("/desk/bids/activity")).status).toBe(403); expect((await mem.get("/desk/bids/spotlight")).status).toBe(403); await giveTeam(sup, teamId, { bid_dashboard: "view" });
   });
   it("follows the countries of a bid, also after they change", async () => {
     const values = { methodology: "Online survey (CAWI)", audience: "Car owners", sampleSize: 300, ir: 40, loi: 12 };

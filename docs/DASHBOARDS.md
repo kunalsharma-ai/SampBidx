@@ -11,6 +11,16 @@ The Dashboards section of the menu ([NAVIGATION.md](NAVIGATION.md)). The dashboa
 
 **Procurement and Vendor rate history are pages of Vendor Management** (`/app/vendors/requests`, `/orders`, `/compare`, `/rates`). `/app/procurement`, `/app/vendor-rates` and the old `?tab=` addresses lead there, and links to a single request (`/app/procurement/:id`) work as before. Rate history still needs "See purchase costs". TAT management is under Administration & Integrations, same address.
 
+## Bid Dashboard
+
+- It shows no TAT. The clock of a bid is on the bid and in TAT management, which also lists the approaching and overdue bids.
+- **Cards.** Received, submitted, won, lost and cancelled follow the chosen period and show the change against the period before. For "All time" the change compares the last 30 days with the 30 days before. New, under review, awaiting costing and pending describe the present. "Pending" means open without a result, "Awaiting costing" covers vendor and internal costing, "Cancelled" includes bids that were declined.
+- **Every number is a list.** `OpsQuery` counts and lists with the same condition, so a card, a chart part or a tab opens exactly the bids it counted. Days chosen in a chart (`receivedFrom`, `submittedFrom`, `closedFrom`) take the place of the period of the page.
+- **Money** needs the right to see selling prices, otherwise the API leaves it out. Values are added up in the currency of the organisation with its exchange rates. Currencies without a rate are named on the page and not included.
+- **Bids that matter now** (`GET /desk/bids/spotlight`): needs attention (no owner, a deadline passed or ending within a day), high priority, just received, high value, waiting for an answer, just submitted.
+- **Recent activity** (`GET /desk/bids/activity?kind=`): built from the stage history, assignments, vendor costings and the audit log, only for bids the reader may open. Vendor names need vendor access; amounts are never part of an entry.
+- **Row and quick actions** lead to the existing pages and dialogs and only show when the person may use them.
+
 ## Turnaround time
 
 - The client's TAT starts when the bid was received and ends when it is submitted or closed. Nothing resets it. Only an extension moves the deadline, with a reason, and the first deadline stays on record.
