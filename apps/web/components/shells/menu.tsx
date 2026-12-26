@@ -42,7 +42,7 @@ const REQUESTS = ["bids", "rfqs"];
 const STUDIO = "design_studio";
 
 export const MENU: SectionDef[] = [
-  { key: "menu.overview", icon: LayoutDashboard, tone: ["#8b7bff", "#5b8cff"], entries: [
+  { key: "menu.overview", icon: LayoutDashboard, tone: ["#a5a1ff", "#5b8cff"], entries: [
     one("menu.home", LayoutDashboard, "", "dashboard", { quick: true }),
     { key: "menu.activities", icon: ListChecks, pages: [
       { path: "/tasks", label: "menu.tasks", feature: "rfqs" },
@@ -58,7 +58,7 @@ export const MENU: SectionDef[] = [
       { path: "/support", label: "menu.support", feature: "support_chat" },
     ] },
   ] },
-  { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38bdf8", "#6366f1"], entries: [
+  { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
     one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),
     one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true }),
     { key: "menu.pmDashboard", icon: BriefcaseBusiness, pages: [
@@ -110,7 +110,7 @@ export const MENU: SectionDef[] = [
       { path: "/vendors/ranking", label: "menu.ranking", feature: "vendors", needs: ["vendor_dashboard"] },
     ] },
   ] },
-  { key: "menu.analytics", icon: ChartNoAxesCombined, tone: ["#f472b6", "#a855f7"], entries: [
+  { key: "menu.analytics", icon: ChartNoAxesCombined, tone: ["#e58bff", "#8b5cf6"], entries: [
     one("menu.anExecutive", ChartPie, "/analytics", "bi_overview"),
     one("menu.anBids", ChartColumn, "/analytics/bids", "bi_bids"),
     one("menu.anWonLost", Trophy, "/analytics/won-lost", "lost_analysis"),
@@ -123,7 +123,7 @@ export const MENU: SectionDef[] = [
     one("menu.anClients", Building2, "/analytics/clients", "bi_clients"),
     one("menu.anReports", FileText, "/analytics/reports", "reports"),
   ] },
-  { key: "menu.studio", icon: WandSparkles, tone: ["#ff7ab6", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
+  { key: "menu.studio", icon: WandSparkles, tone: ["#ff8095", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
     { key: "menu.stEmails", icon: LayoutTemplate, pages: [
       { path: "/studio/emails", label: "menu.stEmails", feature: STUDIO },
       { path: "/templates", label: "menu.stText", feature: "templates" },
@@ -148,7 +148,7 @@ export const MENU: SectionDef[] = [
     ] },
     one("menu.stHistory", History, "/studio/history", STUDIO),
   ] },
-  { key: "menu.admin", icon: Settings2, tone: ["#94a3b8", "#60a5fa"], entries: [
+  { key: "menu.admin", icon: Settings2, tone: ["#bbe35a", "#65a30d"], entries: [
     { key: "menu.users", icon: Users, pages: [
       { path: "/people/overview", label: "menu.usOverview", feature: "users" },
       { path: "/people", label: "menu.usAll", feature: "users" },

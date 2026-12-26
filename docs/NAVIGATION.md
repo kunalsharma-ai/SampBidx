@@ -2,6 +2,17 @@
 
 The application menu has exactly seven sections. The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
 
+## How the menu looks and works
+
+- **Always open.** Every section shows its entries right below its name. There are no dropdowns. A section name is a heading; only Templates & Design Studio has a start page behind it.
+- **Section icons on top** jump to a section of the list. The section and the entry of the open page are highlighted and scrolled into view.
+- **Colours.** Each section has a pair (`tone` in `menu.tsx`). The menu takes the pair of the open section; themes and festivals change the ground, not the pairs. Both colours need a contrast of at least 7 with the dark ink of the highlighted name.
+- **Minimized** the menu shows one icon per section, with its name and entries beside it on pointing, focus or tap. The choice is remembered per person on the device.
+- **Rearrange menu** changes the order of sections, and of entries inside their section, by dragging, with the arrow buttons or the arrow keys. It is saved per person on the server (`preferences.menu`, `PUT /auth/preferences/menu`) and applies on all their devices. Only names are saved: access, addresses, the phone's quick bar and the start page stay the same. Entries added later appear behind their usual neighbour.
+- Animations stop when the person or the device asks for less motion.
+
+Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/src/menuArrange.ts` (order), `.side*` and `.arr*` in `globals.css`.
+
 ## Rules for new features
 
 1. A new feature becomes an entry of one of the seven sections, or a page behind an existing entry. Never add another section; the seventh, Templates & Design Studio, was asked for by the owner.

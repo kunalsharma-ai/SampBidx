@@ -7,7 +7,7 @@ import { useMe } from "@/lib/hooks";
 
 type Step = { sel: string; title: string; text: string };
 const COMMON: Step[] = [
-  { sel: 'nav[aria-label="Main menu"]', title: "Your menu", text: "Everything you can use is here, in a few sections. Choose a section to open it. What your plan or administrator has not given you is hidden." },
+  { sel: 'nav[aria-label="Main menu"]', title: "Your menu", text: "Everything you can use is here, in a few sections with everything in them below. You can minimize the menu and put it in your own order. What your plan or administrator has not given you is hidden." },
   { sel: 'button[aria-label="Search pages"]', title: "Jump anywhere", text: "Press Ctrl+K (⌘K on Mac) and type a page name to go straight there." },
   { sel: '[data-tour="tools"]', title: "Look, language and alerts", text: "Change colours and dark mode, switch language, and open your notifications. Set quiet hours under Account > Notifications." },
   { sel: "main h1", title: "The ⓘ icons", text: "Every page has an information icon next to its title. It explains what the page does, who can use it and what happens when you use it." },

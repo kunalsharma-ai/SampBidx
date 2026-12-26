@@ -61,7 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {!dress.themed && <><div className="blob start-[-120px] top-[120px] size-[380px] bg-(--accent-2)/30" />
       <div className="blob end-[-160px] top-[-80px] size-[480px] bg-(--accent)/25" style={{ animationDelay: "-6s" }} /></>}
       <div className="relative flex min-h-screen">
-        <AppSidebar sections={sections} place={place} mobileOpen={open} setMobileOpen={setOpen}
+        <AppSidebar sections={sections} who={me?.id} own={me?.preferences?.menu} still={me?.preferences?.animation === "off"} place={place} mobileOpen={open} setMobileOpen={setOpen}
           brand={(c) => c ? <Mark size={36} className="mx-auto" /> : <Link href={home} className="block">{logo}{me && <span className="mt-2 block truncate text-xs font-semibold text-(--side-muted)" data-no-translate>{brand?.displayName || me.tenant?.name}</span>}</Link>}
           narrow={(me?.look?.theme?.spec.collapsed ?? false) && dress.themed} footer={me && <><FestivalSide event={dress.event} /><ScopeLine me={me} /></>} />
         <div className="relative min-w-0 flex-1">
