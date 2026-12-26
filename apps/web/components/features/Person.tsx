@@ -134,7 +134,7 @@ function Transfer({ p, onClose, onDone }: { p: Detail; onClose: () => void; onDo
   return (
     <Modal open onClose={onClose} title="Hand over ownership?" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!password} onClick={async () => { setBusy(true); try { await post("/org/ownership/transfer", { userId: p.id, password }); toast({ tone: "ok", text: "Ownership handed over" }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); } }}>Hand over</Button></>}>
       <p className="mb-4 text-sm"><b data-no-translate>{p.name}</b> <span className="muted">becomes the primary Super Admin. You stay a Super Admin, and other Super Admins can then change your account. Only the new owner can hand ownership back.</span></p>
-      <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+      <Field required label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
     </Modal>
   );
 }

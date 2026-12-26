@@ -1,7 +1,8 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useState } from "react";
-import { CheckCircle2, Copy, FileSignature, Link2, Plus, RefreshCw, Send, ShieldOff, XCircle } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { CheckCircle2, Copy, FileSignature, Link2, Plus, RefreshCw, Send, ShieldOff, XCircle, FileText, CalendarDays, Paperclip } from "lucide-react";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles, FormSection } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
@@ -143,7 +144,7 @@ function NewChangeOrder({ bidId, onClose, onDone }: { bidId: string; onClose: ()
   return (
     <Modal open onClose={onClose} title="New change order" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={async () => { setBusy(true); try { await post(`/bids/${bidId}/change-orders`, f); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Create</Button></>}>
       <div className="space-y-4">
-        <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Add Brazil, n=300" /></Field>
+        <Field required label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Add Brazil, n=300" /></Field>
         <Field label="Reason"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Client request on 12 Dec call" /></Field>
         <Field label="What changes" hint="Countries, sample, LOI, deliverables or timeline."><Textarea value={f.changes} onChange={(e) => setF({ ...f, changes: e.target.value })} /></Field>
         <p className="text-xs muted">Pricing starts from the last accepted version. Edit the lines after creating it.</p>
@@ -247,22 +248,24 @@ function ContractModal({ c, types, canEdit, onClose, onDone }: { c: Ctr | null; 
   return (
     <Modal wide open onClose={onClose} title={c ? `${c.ref} · v${c.version}` : "New contract"} footer={<><Button variant="ghost" onClick={onClose}>Close</Button>{canEdit && <Button loading={busy} onClick={save}>{c ? "Save" : "Create"}</Button>}</>}>
       {material && <div className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">This contract is active or accepted. Saving creates version {c!.version + 1}, which needs approval and acceptance again.</div>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="space-y-4"><FormSection title="Contract" icon={FileText} tone="company" cols={2}>
         <Field label="Type"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-        <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field required label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
         <Field label="Party"><Select value={f.companyId} onChange={(e) => setF({ ...f, companyId: e.target.value })}><option value="">None</option><optgroup label="Clients">{clients?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup><optgroup label="Vendors">{vendors?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup></Select></Field>
-        <div className="grid grid-cols-[1fr_6rem] gap-2"><Field label="Value"><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field><Field label="Currency"><Input maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field></div>
+        <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2"><Field label="Value"><Input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field><Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
+        </FormSection><FormSection title="Dates" icon={CalendarDays} tone="time" cols={2}>
         <Field label="Start date"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
         <Field label="End date"><Input type="date" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>
         <Field label="Renewal reminder date"><Input type="date" value={f.renewalDate} onChange={(e) => setF({ ...f, renewalDate: e.target.value })} /></Field>
-        <div className="flex flex-col justify-end gap-2"><Toggle checked={f.autoRenew} onChange={(v) => setF({ ...f, autoRenew: v })} label="Renew automatically for the same term" /><Toggle checked={f.confidential} onChange={(v) => setF({ ...f, confidential: v })} label="Confidential (owner and full-access users only)" /></div>
+        <div className="flex flex-col justify-end gap-2"><ToggleRow checked={f.autoRenew} onChange={(v) => setF({ ...f, autoRenew: v })} label="Renew automatically for the same term" /><ToggleRow checked={f.confidential} onChange={(v) => setF({ ...f, confidential: v })} label="Confidential (owner and full-access users only)" /></div>
+        </FormSection><FormSection title="Terms and files" icon={Paperclip} tone="text" cols={2}>
         <Field className="md:col-span-2" label="Terms"><Textarea className="min-h-32" value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></Field>
         <Field className="md:col-span-2" label="Pricing rules" hint="Rates, discounts or caps agreed in this contract."><Textarea className="min-h-16" value={f.pricingNotes} onChange={(e) => setF({ ...f, pricingNotes: e.target.value })} /></Field>
         <Field className="md:col-span-2" label="Signed copies and attachments">
           <div className="flex flex-wrap items-center gap-2">{files.map((x) => <span key={x.id} className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs"><a href={fileUrl(x.id)} className="hover:underline">{x.name}</a>{canEdit && <button aria-label="Remove" onClick={() => setFiles(files.filter((y) => y.id !== x.id))}><XCircle className="size-3.5" /></button>}</span>)}
-            {canEdit && <label className="cursor-pointer rounded-lg border px-2 py-1 text-xs hover:bg-(--surface-2)">Add file<input type="file" multiple className="hidden" onChange={async (e) => { if (!e.target.files) return; try { setFiles([...files, ...(await uploadFiles(e.target.files, "contract"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /></label>}</div>
+            </div>{canEdit && <DropZone small multiple className="mt-2" label="Signed copies and attachments" title="Drop files here, or click to choose" text="Up to 8 MB each" onFiles={async (l) => { try { setFiles([...files, ...(await uploadFiles(l, "contract"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />}
         </Field>
-      </div>
+      </FormSection></div>
       {c && c.versions.length > 0 && <div className="mt-4 text-xs muted">Earlier versions: {c.versions.map((v) => `v${v.version} (${fmtDate(v.at)})`).join(", ")}</div>}
     </Modal>
   );
@@ -301,7 +304,7 @@ export function ClientPortal({ token }: { token: string }) {
   const q = data.quote, c = data.contract;
   const ACTS: Record<string, string> = { ACCEPT: "Accept quotation", PARTIAL: "Accept some countries", REJECT: "Decline", REVISION: "Ask for a revision", FEEDBACK: "Send feedback", PO_UPLOAD: "Upload purchase order" };
   const identity = <div className="grid gap-3 sm:grid-cols-2"><Field label="Your name"><Input value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} /></Field><Field label="Your work e-mail" hint="Must be the address your account team has on file."><Input type="email" value={who.email} onChange={(e) => setWho({ ...who, email: e.target.value })} /></Field></div>;
-  const fileInput = (n: number) => <Field label="Attachments" hint={`Up to ${n} files, 8 MB each.`}><input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, n))} className="text-sm" /></Field>;
+  const fileInput = (n: number) => <Field label="Attachments" hint={`Up to ${n} files, 8 MB each.`}><DropZone small multiple label="Attachments" title="Drop files here, or click to choose" onFiles={(l) => setFiles([...files, ...l].slice(0, n))} /><PickedFiles files={files} onRemove={(i) => setFiles(files.filter((_, k) => k !== i))} /></Field>;
   return (
     <Shell head={<div className="flex items-center gap-3">{data.company.logoUrl ? <img src={data.company.logoUrl} alt="" className="h-10 w-auto" /> : <img src="/brand/sampbidx-icon.svg" alt="" className="size-10" />}<div><div className="text-lg font-semibold">{data.company.name}</div><div className="text-sm muted">Client portal · {data.client}</div></div></div>}>
       {done && <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><CheckCircle2 className="mr-2 inline size-4" />{done}</div>}

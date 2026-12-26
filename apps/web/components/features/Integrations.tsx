@@ -312,7 +312,7 @@ function SampforceActions({ busy, run, toast }: { busy: string | null; run: RunF
       <div className="card space-y-4 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><ArrowUpFromLine className="size-4" />Send to SAMPFORCE</h3>
         <Field label="What to send"><Select value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setId(""); }}><option value="client">Client</option><option value="profile">Company profile</option><option value="bid">Bid information</option><option value="document">Quotation document</option></Select></Field>
-        <Field label="Record"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</Select></Field>
+        <Field required label="Record"><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">Choose…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</Select></Field>
         <Button variant="primary" icon={<Send className="size-4" />} disabled={!id} loading={busy === "push"} onClick={() => run("push", async () => { setRes(null); const r = await post<PushResult>("/integrations/sampforce/push", { kind, id }); setRes(r); toast({ tone: "ok", text: r.replayed ? "SAMPFORCE already had this exact version" : r.created ? "Created in SAMPFORCE" : "Updated in SAMPFORCE" }); })}>Send</Button>
         {res && <PushSummary r={res} />}
       </div>
@@ -329,7 +329,7 @@ function SamptrekActions({ base, busy, run, toast }: { base: string; busy: strin
       <h3 className="flex items-center gap-2 font-semibold"><ArrowUpFromLine className="size-4" />Send a won bid to SAMPTREK</h3>
       <p className="text-sm text-[var(--muted)]">Creates the project in SAMPTREK. Status, progress, payment and closure updates then appear under <Link className="underline" href={`${base}/projects`}>Projects</Link> and on the <Link className="underline" href={`${base}/dashboards/projects`}>PM Dashboard</Link>, where you also find the sync history.</p>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Won bid" className="md:col-span-2"><Select value={f.bidId} onChange={(e) => setF({ ...f, bidId: e.target.value })}><option value="">Choose…</option>{won.map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
+        <Field required label="Won bid" className="md:col-span-2"><Select value={f.bidId} onChange={(e) => setF({ ...f, bidId: e.target.value })}><option value="">Choose…</option>{won.map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
         <Field label="Project name (optional)"><Input value={f.projectName} onChange={(e) => setF({ ...f, projectName: e.target.value })} /></Field>
         <Field label="Location (optional)"><Input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
         <Field label="Start date"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>

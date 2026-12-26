@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { BookOpen, CheckCircle2, Lock, Plus, Scale } from "lucide-react";
 import { TERMS_CATEGORIES } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
@@ -62,8 +62,8 @@ function ClauseModal({ c, canApprove, onClose, onSaved }: { c: Partial<Clause>; 
         {f.category === "client" && <Field label="Client"><Select value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value })}><option value="">Choose…</option>{clients?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>}
         <div className="grid grid-cols-2 gap-3"><Field label="Effective from"><Input type="date" value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} /></Field><Field label="Effective to"><Input type="date" value={f.effectiveTo} onChange={(e) => setF({ ...f, effectiveTo: e.target.value })} /></Field></div>
         <Field label="Comparable values for conflict checks" hint="One per line, e.g. payment_days=30"><Textarea rows={2} value={f.topics} onChange={(e) => setF({ ...f, topics: e.target.value })} /></Field>
-        {canApprove && <Toggle checked={f.mandatory} onChange={(v) => setF({ ...f, mandatory: v })} label="Mandatory: cannot be edited or removed without full access" />}
-        <Toggle checked={f.legalReviewed} onChange={(v) => setF({ ...f, legalReviewed: v })} label="Reviewed by legal" />
+        {canApprove && <ToggleRow checked={f.mandatory} onChange={(v) => setF({ ...f, mandatory: v })} label="Mandatory: cannot be edited or removed without full access" />}
+        <ToggleRow checked={f.legalReviewed} onChange={(v) => setF({ ...f, legalReviewed: v })} label="Reviewed by legal" />
         {c.versions && c.versions.length > 0 && <div className="text-xs muted">Earlier versions: {c.versions.map((v) => `v${v.version} (${fmtDate(v.at)})`).join(", ")}</div>}
       </div>
     </Modal>

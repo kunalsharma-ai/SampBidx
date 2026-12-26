@@ -1,4 +1,5 @@
 "use client";
+import { MasterOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -236,7 +237,7 @@ function SignatureEditor({ base, t, onChange }: { base: string; t: Tpl; onChange
         <div className="card space-y-3 p-4">
           <div className="grid grid-cols-2 gap-3"><Field label="Signature name"><Input value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} /></Field>
             <Field label="Level"><Select disabled={!full} value={meta.scope} onChange={(e) => setMeta({ ...meta, scope: e.target.value })}>{(lib?.scopes ?? ["USER"]).map((s) => <option key={s} value={s}>{s === "USER" ? "Personal" : human(s)}</option>)}</Select></Field></div>
-          {meta.scope === "DEPARTMENT" && <Field label="Department"><Input value={meta.department} onChange={(e) => setMeta({ ...meta, department: e.target.value })} /></Field>}
+          {meta.scope === "DEPARTMENT" && <Field label="Department"><MasterOne list="departments" label="Department" value={meta.department} onChange={(v) => setMeta({ ...meta, department: v })} /></Field>}
           {meta.scope === "BRAND" && <Field label="Brand"><Input value={meta.brand} onChange={(e) => setMeta({ ...meta, brand: e.target.value })} /></Field>}
           {["CAMPAIGN", "CLIENT", "USER", "BRAND"].includes(meta.scope) && <div className="grid grid-cols-2 gap-3"><Field label="Active from"><Input type="date" value={meta.validFrom} onChange={(e) => setMeta({ ...meta, validFrom: e.target.value })} /></Field><Field label="Expires"><Input type="date" value={meta.validTo} onChange={(e) => setMeta({ ...meta, validTo: e.target.value })} /></Field></div>}
           <Field label="Design"><div className="grid grid-cols-2 gap-2">{lib?.signatureLayouts.map((l) => <button key={l.key} onClick={() => setStyle(l.key)} className={cx("rounded-xl border p-2 text-left text-xs", style === l.key && "border-(--accent) bg-(--accent)/10")}><b>{l.name}</b><div className="muted">{l.description}</div></button>)}</div></Field>

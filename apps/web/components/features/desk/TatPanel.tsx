@@ -3,11 +3,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlarmClockPlus, ChevronDown, Settings2, Truck } from "lucide-react";
 import { formatMinutes, type TatCalendar, type TatSettings } from "@sampbidx/core";
-import { Button, Field, Input, Select, Textarea, Modal, errorText, useToast } from "@/components/ui";
+import { Button, Field, Input, Select, Textarea, Modal, errorText, useToast, CardTitle } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { cx, fmtDateTime } from "@/lib/format";
-import { fromLocal, toLocal } from "../ops/bits";
+import { fromLocal, toLocal, One } from "../ops/bits";
 import { REAL_TIME, TatChip, TatRing, useClock, type Clock } from "./time";
 
 type One = { id: string; ref: string; clock: Clock | null; originalDeadline: string | null; clientDeadline: string | null; calendar: TatCalendar; canEdit: boolean; milestones: { key: string; label: string; at: string | null; minutes: number | null }[]; events: { id: string; kind: string; from: string | null; to: string | null; minutes: number | null; rule: string | null; reason: string | null; by: string | null; at: string }[]; vendors: { id: string; requestId: string; ref: string; vendor: string; clock: Clock; minutes: number | null }[] };
@@ -22,7 +22,7 @@ export function TatPanel({ id, base }: { id: string; base: string }) {
     <section className="desk-tat desk-panel mb-5 overflow-hidden" aria-label="Turnaround time">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4 p-4 md:p-5">
         {d.clock ? <><TatRing clock={d.clock} calendar={d.calendar} size={112} /><div className="min-w-52 flex-1"><Head clock={d.clock} calendar={d.calendar} /><dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm md:grid-cols-4"><Fact l="Received" v={fmtDateTime(d.clock.startedAt)} /><Fact l="Assigned TAT" v={`${formatMinutes(d.clock.minutes ?? 0)}${d.clock.basis === "working" ? " of working time" : ""}`} n={d.clock.manual ? "Own TAT" : d.clock.rule ?? undefined} /><Fact l="TAT deadline" v={fmtDateTime(d.clock.deadline)} n={extended ? `First: ${fmtDateTime(d.originalDeadline)}` : undefined} /><Used clock={d.clock} calendar={d.calendar} /></dl></div></> :
-          <div className="flex-1"><h2 className="font-bold">No turnaround time</h2><p className="text-sm muted">This bid is older than the TAT, or its rule is switched off. {d.canEdit && "You can give it a time of its own, which starts now."}</p></div>}
+          <div className="flex-1"><CardTitle>No turnaround time</CardTitle><p className="text-sm muted">This bid is older than the TAT, or its rule is switched off. {d.canEdit && "You can give it a time of its own, which starts now."}</p></div>}
         <div className="flex flex-wrap items-center gap-2">{d.canEdit && (d.clock ? <><Button size="sm" icon={<AlarmClockPlus className="size-4" />} onClick={() => setDlg("extend")}>Extend</Button>{!extended && <Button size="sm" variant="outline" icon={<Settings2 className="size-4" />} onClick={() => setDlg("set")}>Own TAT</Button>}</> : <Button size="sm" onClick={() => setDlg("set")}>Set a TAT</Button>)}<Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>Steps and history<ChevronDown className={cx("size-4 transition-transform", open && "rotate-180")} /></Button></div>
       </div>
       {open && <div className="grid gap-6 border-t p-5 lg:grid-cols-3">
@@ -35,7 +35,7 @@ export function TatPanel({ id, base }: { id: string; base: string }) {
   );
 }
 const Fact = ({ l, v, n }: { l: string; v: string; n?: string }) => <div className="min-w-0"><dt className="text-xs muted">{l}</dt><dd className="font-semibold tabular-nums">{v}</dd>{n && <dd className="truncate text-xs muted" title={n}>{n}</dd>}</div>;
-function Head({ clock, calendar }: { clock: Clock; calendar: TatCalendar }) { const c = useClock(clock, calendar); return <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-extrabold">Turnaround time</h2><span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-white" style={{ background: c.state === "stopped" ? "var(--v0)" : c.solid ? "var(--tat-over)" : `color-mix(in oklab, ${c.color} 80%, black)` }}>{c.label}</span></div>; }
+function Head({ clock, calendar }: { clock: Clock; calendar: TatCalendar }) { const c = useClock(clock, calendar); return <div className="flex flex-wrap items-center gap-2"><CardTitle>Turnaround time</CardTitle><span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-white" style={{ background: c.state === "stopped" ? "var(--v0)" : c.solid ? "var(--tat-over)" : `color-mix(in oklab, ${c.color} 80%, black)` }}>{c.label}</span></div>; }
 function Used({ clock, calendar }: { clock: Clock; calendar: TatCalendar }) { const c = useClock(clock, calendar); return <Fact l="Used" v={formatMinutes(c.elapsedMinutes)} n={`${c.percent}%`} />; }
 
 function ChangeTat({ d, kind, onClose, onDone }: { d: One; kind: "extend" | "set"; onClose: () => void; onDone: (x: One) => void }) {

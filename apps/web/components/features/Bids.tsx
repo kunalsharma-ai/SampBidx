@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -28,7 +28,7 @@ import { DocumentsPanel, SmartMailer } from "./Mailer";
 import { BidRemarks } from "./FollowUps";
 import { InsightsPanel, OutcomeCard, OutcomeModal } from "./Outcome";
 import type { AwardLine } from "@sampbidx/core";
-import { Countdown, LockBanner, One, PriorityBadge, ReasonModal, useAct, useLock, usePopover, useQuery } from "./ops/bits";
+import { Countdown, LockBanner, PriorityBadge, ReasonModal, useAct, useLock, usePopover, useQuery } from "./ops/bits";
 import { CostingPanel, QuoteDetailsPanel, SubmissionPanel, VendorPanel } from "./ops/Commercial";
 import { FollowUpTasks } from "./ops/Work";
 import { ArchivedBanner, RecordActions } from "./records";
@@ -231,7 +231,7 @@ function ApproveModal({ bid, canApprove, onClose, onDone }: { bid: Bid; canAppro
         {warnings.length > 0 && <div className="space-y-1.5">{warnings.map((w, i) => <div key={i} className={cx("flex items-start gap-2 rounded-lg px-3 py-2", w.requiresApproval ? "bg-[color-mix(in_oklab,var(--bad)_10%,transparent)]" : "bg-(--surface-2)")}><AlertTriangle className={cx("mt-0.5 size-4 shrink-0", w.requiresApproval ? "text-(--bad)" : "text-(--warn)")} />{w.message}</div>)}</div>}
         {exceptions.length > 0 && canApprove && <label className="flex items-center gap-2"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />I have reviewed these exceptions and approve them</label>}
         {!canApprove && <p className="muted">You can return or reject this quotation. Approving needs full approval access.</p>}
-        <Field label="Comment" hint="Required to return or reject"><Textarea className="min-h-16" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+        <Field required label="Comment" hint="Required to return or reject"><Textarea className="min-h-16" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
       </div>
     </Modal>
   );

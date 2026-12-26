@@ -153,7 +153,11 @@ export const MENU: SectionDef[] = [
     one("menu.roles", KeyRound, "/access", undefined, { superOnly: true }),
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
     one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
-    one("menu.masterData", Database, "/master-data", ["bids", "rfqs", "clients"], { also: ["/industries", "/catalog"] }),
+    { key: "menu.masterData", icon: Database, pages: [
+      { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
+      { path: "/import", label: "menu.import", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
+      { path: "/import/history", label: "menu.importHistory", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
+    ] },
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
       { path: "/settings/currency", label: "menu.currency", superOnly: true },

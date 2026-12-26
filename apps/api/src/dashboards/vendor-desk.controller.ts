@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import type { Response } from "express";
 import { Prisma } from "@prisma/client";
 import {
-  companyKey, countryByCode, domainOf, formatMinutes, guessVendorColumns, MANUAL_AFTER_QUOTE, MANUAL_BEFORE_QUOTE, OPEN_RESPONSES, priceSpread, reliability, EMPTY_STATS, vendorResponse, VENDOR_CHANNELS, VENDOR_COLUMNS, VENDOR_PRIORITIES, VENDOR_RESPONSES, VENDOR_STATUSES,
+  countryByCode, formatMinutes, MANUAL_AFTER_QUOTE, MANUAL_BEFORE_QUOTE, OPEN_RESPONSES, priceSpread, reliability, EMPTY_STATS, vendorResponse, VENDOR_CHANNELS, VENDOR_COLUMNS, VENDOR_PRIORITIES, VENDOR_RESPONSES, VENDOR_STATUSES,
   type VendorResponse, PERIODS, resolvePeriod, type Period,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -11,9 +11,8 @@ import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { rateLimit } from "../common/ratelimit";
-import { readTable, sendTable } from "../common/table";
+import { sendTable } from "../common/table";
 import { archivedBids, bidWhere } from "../common/scope";
-import { nextRef } from "../common/counters";
 import { CompaniesService } from "../directory/companies.service";
 import { NotifyService } from "../notifications/notify.service";
 import { OwnershipService } from "../ops/ownership.guard";
@@ -115,7 +114,7 @@ export class VendorDeskController {
     const tenantId = this.tid(u); const ranking = await this.desk.ranking(tenantId); const range = await this.statsFilter(u, { ...f, methodology: undefined, country: undefined });
     const [vendors, stats] = await Promise.all([this.prisma.company.findMany({ where: this.where(u, f), include: { contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1 } } }), this.desk.stats(tenantId, range)]);
     let rows = vendors.map((v) => { const s = stats.get(v.id) ?? { ...EMPTY_STATS, lastAt: null }; const c = v.contacts[0]; return {
-      id: v.id, code: v.code, name: v.name, logoUrl: v.logoUrl, website: v.website, status: v.vendorStatus, priority: v.vendorPriority, locked: v.priorityLocked, country: v.country, city: v.city, countriesCovered: v.countriesCovered, methodologies: v.methodologies, specializations: v.specializations.length ? v.specializations : v.industry ? [v.industry] : [], audiences: v.audiences, panelSize: v.panelSize, sampleCapabilities: v.sampleCapabilities,
+      id: v.id, code: v.code, name: v.name, logoUrl: v.logoUrl, website: v.website, status: v.vendorStatus, priority: v.vendorPriority, locked: v.priorityLocked, country: v.country, state: v.state, city: v.city, registeredAddress: v.registeredAddress, services: v.services, taxId: can(u, "vendors", "edit") ? v.taxId : null, registrationNo: v.registrationNo, countriesCovered: v.countriesCovered, methodologies: v.methodologies, specializations: v.specializations.length ? v.specializations : v.industry ? [v.industry] : [], audiences: v.audiences, panelSize: v.panelSize, sampleCapabilities: v.sampleCapabilities,
       preferredChannel: v.preferredChannel, paymentTerms: v.paymentTerms, currency: v.currency, availability: v.availability, qualityScore: v.qualityScore, deliveryScore: v.deliveryScore, riskLevel: v.riskLevel, notes: v.notes, createdAt: v.createdAt, contact: c ? { name: c.name, email: c.email, phone: c.phone } : null,
       stats: s, score: reliability(s, v.qualityScore, ranking).score, responseRate: pct(s.answered, s.sent),
     }; });
@@ -146,105 +145,9 @@ export class VendorDeskController {
     if (report === "performance") return sendTable(res, format, `Vendor performance ${day}`, ["Vendor ID", "Vendor", "Priority", "Reliability score", "Requests received", "Answered", "Response rate", "Average response", "In time", "Costings", "Declined", "Selected", "Orders", "Completed", "Open issues", "Last interaction"],
       rows.map((r) => [r.code, r.name, prio(r.priority), r.score ?? "", r.stats.sent, r.stats.answered, r.responseRate === null ? "" : `${r.responseRate}%`, r.stats.avgResponseMinutes === null ? "" : formatMinutes(r.stats.avgResponseMinutes), r.stats.onTime, r.stats.quoted, r.stats.declined, r.stats.selected, r.stats.orders, r.stats.completed, r.stats.issues, r.stats.lastAt ?? ""]), [], { company: t.name, by: u.name });
     // The same columns as the import, so an exported list can be changed and read back in.
-    const cell = (r: (typeof rows)[number], k: string): unknown => ({ code: r.code, name: r.name, contactName: r.contact?.name, email: r.contact?.email, phone: r.contact?.phone, country: r.country ? names([r.country]) : "", city: r.city, website: r.website, countriesCovered: names(r.countriesCovered), methodologies: r.methodologies.join(", "), specializations: r.specializations.join(", "), audiences: r.audiences.join(", "), panelSize: r.panelSize ?? "", sampleCapabilities: r.sampleCapabilities, preferredChannel: r.preferredChannel ? VENDOR_CHANNELS[r.preferredChannel as keyof typeof VENDOR_CHANNELS] : "", paymentTerms: r.paymentTerms, currency: r.currency, status: VENDOR_STATUSES[r.status as keyof typeof VENDOR_STATUSES] ?? r.status, priority: r.priority ?? "", notes: r.notes })[k];
-    const cols = format === "pdf" ? VENDOR_COLUMNS.filter((c) => !["website", "sampleCapabilities", "notes", "panelSize", "preferredChannel"].includes(c.k)) : VENDOR_COLUMNS;
+    const cell = (r: (typeof rows)[number], k: string): unknown => ({ code: r.code, name: r.name, contactName: r.contact?.name, email: r.contact?.email, phone: r.contact?.phone, country: r.country ? names([r.country]) : "", state: r.state, city: r.city, registeredAddress: r.registeredAddress, services: r.services.join(", "), taxId: r.taxId, registrationNo: r.registrationNo, website: r.website, countriesCovered: names(r.countriesCovered), methodologies: r.methodologies.join(", "), specializations: r.specializations.join(", "), audiences: r.audiences.join(", "), panelSize: r.panelSize ?? "", sampleCapabilities: r.sampleCapabilities, preferredChannel: r.preferredChannel ? VENDOR_CHANNELS[r.preferredChannel as keyof typeof VENDOR_CHANNELS] : "", paymentTerms: r.paymentTerms, currency: r.currency, status: VENDOR_STATUSES[r.status as keyof typeof VENDOR_STATUSES] ?? r.status, priority: r.priority ?? "", notes: r.notes })[k];
+    const cols = format === "pdf" ? VENDOR_COLUMNS.filter((c) => !["website", "sampleCapabilities", "notes", "panelSize", "preferredChannel", "registeredAddress", "state", "taxId", "registrationNo", "services"].includes(c.k)) : VENDOR_COLUMNS;
     return sendTable(res, format, `Vendors ${day}`, cols.map((c) => c.label), rows.map((r) => cols.map((c) => cell(r, c.k))), [], { company: t.name, by: u.name });
-  }
-
-  @Get("template")
-  async template(@CurrentUser() u: AuthUser, @Query("format") format = "xlsx", @Res() res: Response) {
-    this.need(u, "vendor_import", "edit", "You cannot import vendors");
-    return sendTable(res, format === "csv" ? "csv" : "xlsx", "Vendor import template", VENDOR_COLUMNS.map((c) => c.label), [VENDOR_COLUMNS.map((c) => c.example)], [{ name: "How to fill it in", header: ["Column", "Needed", "How to write it"], rows: VENDOR_COLUMNS.map((c) => [c.label, c.required ? "Yes" : "No", c.k === "code" ? "Leave empty for new vendors. An existing Vendor ID updates that vendor." : c.k === "audiences" ? "B2B, B2C, HCP" : c.k === "priority" ? "1 Strategic, 2 Preferred, 3 Regular, 4 Backup" : c.k === "status" ? "Active or Inactive" : c.k === "currency" ? "Three letters, such as USD" : c.k === "preferredChannel" ? Object.values(VENDOR_CHANNELS).join(", ") : c.many ? "Several entries separated by commas" : c.k === "country" ? "Name or two-letter code" : ""]) }]);
-  }
-
-  // ---------------------------------------------------------------- Import
-  /**
-   * Reads a list with thousands of rows in one go. A dry run checks every row and saves nothing.
-   * Known vendors (same ID, e-mail, web address or name) are skipped or, when the person chooses so, updated. No row can create a second one.
-   */
-  @RequireFeature("vendor_import", "edit")
-  @Post("import")
-  async import(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    this.need(u, "vendors", "edit", "You cannot add vendors"); rateLimit(`vendor-import:${u.id}`, 40, 10 * 60_000, "Too many imports. Please wait a few minutes.");
-    const b = parse(z.object({ name: z.string().max(200), dataBase64: z.string().min(1).max(11_500_000), mapping: z.record(z.string(), z.number().int().min(-1).max(100)).optional(), dryRun: z.boolean().default(true), existing: z.enum(["skip", "update"]).default("skip") }), body);
-    const all = (await readTable(b.name, b.dataBase64)).filter((r) => r.some((c) => c.trim()));
-    if (all.length < 2) throw new BadRequestException("The file needs a header row and at least one vendor");
-    if (all.length > 10_001) throw new BadRequestException("Import at most 10,000 vendors at a time");
-    const headers = all[0].map((h) => h.trim()); const map = Object.fromEntries(Object.entries(b.mapping ?? guessVendorColumns(headers)).filter(([k, i]) => i >= 0 && i < headers.length && VENDOR_COLUMNS.some((c) => c.k === k)));
-    const unmapped = VENDOR_COLUMNS.filter((c) => c.required && map[c.k] === undefined).map((c) => c.label);
-    const columns = VENDOR_COLUMNS.map((c) => ({ k: c.k, label: c.label, required: !!c.required }));
-    if (unmapped.length) { if (!b.dryRun) throw new BadRequestException(`Choose the column for: ${unmapped.join(", ")}`); return { headers, columns, mapping: map, unmapped, sample: all.slice(1, 4), summary: null, results: [] }; }
-    const tenantId = this.tid(u);
-    const known = await this.prisma.company.findMany({ where: { tenantId, archivedAt: null }, select: { id: true, code: true, name: true, website: true, type: true, contacts: { select: { email: true } } } });
-    const byCode = new Map(known.map((k) => [k.code.toLowerCase(), k])), byKey = new Map(known.map((k) => [companyKey(k.name), k])), byDomain = new Map(known.filter((k) => domainOf(k.website)).map((k) => [domainOf(k.website)!, k])), byMail = new Map(known.flatMap((k) => k.contacts.filter((c) => c.email).map((c) => [c.email!.toLowerCase(), k] as const)));
-    const inFile = new Map<string, number>(); type Known = (typeof known)[number];
-    const channels = new Map(Object.entries(VENDOR_CHANNELS).flatMap(([k, v]) => [[k.toLowerCase(), k], [v.toLowerCase(), k], [v.toLowerCase().replace("-", ""), k]]));
-    const mail = z.string().email();
-    type Result = { row: number; name: string; email: string; status: "ready" | "update" | "duplicate" | "error" | "created" | "updated"; errors: string[]; duplicate?: string };
-    const results: Result[] = []; const fresh: { at: Result; data: Omit<Prisma.CompanyCreateManyInput, "code" | "tenantId">; contact: { name: string; email: string; phone: string | null } }[] = []; const changes: { at: Result; id: string; data: Prisma.CompanyUpdateInput; contact: { name: string; email: string; phone: string | null } }[] = [];
-    for (let i = 1; i < all.length; i++) {
-      const cell = (k: string) => (map[k] === undefined ? "" : (all[i][map[k]] ?? "").replace(/^'(?=[=+\-@])/, "").trim()); const many = (k: string) => [...new Set(cell(k).split(/[,;|\n]/).map((x) => x.trim()).filter(Boolean))];
-      const errors: string[] = []; const name = cell("name"), email = cell("email").toLowerCase();
-      if (name.length < 2) errors.push("Company name is missing"); else if (name.length > 200) errors.push("Company name is longer than 200 characters");
-      if (!email) errors.push("E-mail is missing"); else if (!mail.safeParse(email).success) errors.push(`"${email}" is not a valid e-mail address`);
-      const country = (v: string) => { const c = byName.get(v.toLowerCase()); if (!c) errors.push(`Unknown country "${v}"`); return c; };
-      const home = cell("country") ? country(cell("country")) : undefined; const covers = many("countriesCovered").map(country).filter((x): x is string => !!x);
-      const aud = many("audiences").flatMap((x) => x.split("/")).map((x) => x.trim().toUpperCase()).map((x) => (["HEALTHCARE", "HEALTHCARE PROFESSIONALS", "PHYSICIANS"].includes(x) ? "HCP" : x)); aud.filter((x) => !["B2B", "B2C", "HCP"].includes(x)).forEach((x) => errors.push(`Unknown audience "${x}". Use B2B, B2C or HCP`));
-      const cur = cell("currency").toUpperCase(); if (cur && !/^[A-Z]{3}$/.test(cur)) errors.push(`Currency "${cell("currency")}" is not a three-letter code`);
-      const pr = cell("priority").match(/^[pP]?(?:riority\s*)?([1-4])\b/)?.[1] ?? Object.entries(VENDOR_PRIORITIES).find(([, v]) => v.name.toLowerCase() === cell("priority").toLowerCase())?.[0]; if (cell("priority") && !pr) errors.push(`Priority "${cell("priority")}" is not 1 to 4`);
-      const st = cell("status").toLowerCase(); const active = !st || ["active", "yes", "1", "true"].includes(st) ? "ACTIVE" : ["inactive", "no", "0", "false"].includes(st) ? "INACTIVE" : null; if (!active) errors.push(`Status "${cell("status")}" is not Active or Inactive`);
-      const panel = cell("panelSize").replace(/[, ]/g, ""); if (panel && !/^\d{1,9}$/.test(panel)) errors.push(`Panel size "${cell("panelSize")}" is not a whole number`);
-      const ch = cell("preferredChannel") ? channels.get(cell("preferredChannel").toLowerCase()) : null; if (ch === undefined) errors.push(`Unknown way of communication "${cell("preferredChannel")}"`);
-      const at: Result = { row: i + 1, name, email, status: "ready", errors }; results.push(at);
-      if (errors.length) { at.status = "error"; continue; }
-      const web = domainOf(cell("website")); const ids = [`n:${companyKey(name) || name.toLowerCase()}`, `m:${email}`, ...(web ? [`w:${web}`] : [])];
-      const code = cell("code").toLowerCase(); const hit: Known | undefined = (code ? byCode.get(code) : undefined) ?? byMail.get(email) ?? (web ? byDomain.get(web) : undefined) ?? byKey.get(companyKey(name) || "-");
-      const twin = ids.map((k) => inFile.get(k)).find(Boolean); ids.forEach((k) => { if (!inFile.has(k)) inFile.set(k, i + 1); });
-      if (twin) { at.status = "duplicate"; at.duplicate = `Row ${twin} of this file`; continue; }
-      const vendorHit = hit && ["VENDOR", "BOTH"].includes(hit.type);
-      if (hit && (b.existing === "skip" || !vendorHit)) { at.status = "duplicate"; at.duplicate = `${hit.code} ${hit.name}${vendorHit ? "" : " (a client)"}`; continue; }
-      const opt = <T,>(k: string, v: T) => (cell(k) ? { [k]: v } : {}); // an empty cell never wipes what is already known
-      const data = { name, ...opt("website", cell("website").slice(0, 300)), ...(home ? { country: home } : {}), ...opt("city", cell("city").slice(0, 120)), ...opt("countriesCovered", [...new Set(covers)]), ...opt("methodologies", many("methodologies").map((x) => x.slice(0, 80))), ...opt("specializations", many("specializations").map((x) => x.slice(0, 120))), ...opt("audiences", [...new Set(aud)]), ...(panel ? { panelSize: Number(panel) } : {}), ...opt("sampleCapabilities", cell("sampleCapabilities").slice(0, 2000)), ...(ch ? { preferredChannel: ch } : {}), ...opt("paymentTerms", cell("paymentTerms").slice(0, 200)), ...(cur ? { currency: cur } : {}), ...(st ? { vendorStatus: active! } : {}), ...opt("notes", cell("notes").slice(0, 5000)) };
-      const contact = { name: cell("contactName").slice(0, 120) || name.slice(0, 120), email, phone: cell("phone").slice(0, 40) || null };
-      if (vendorHit) { at.status = "update"; at.duplicate = `${hit.code} ${hit.name}`; changes.push({ at, id: hit.id, data: { ...data, ...(pr ? { vendorPriority: Number(pr) } : {}) }, contact }); }
-      else fresh.push({ at, data: { type: "VENDOR", ...data, vendorPriority: pr ? Number(pr) : 3, createdById: u.id }, contact });
-    }
-    if (!b.dryRun) {
-      // In portions, so one long transaction never blocks the others who are working.
-      for (let i = 0; i < fresh.length; i += 500) {
-        const part = fresh.slice(i, i + 500);
-        await this.prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vendor-import:${tenantId}`}))`;
-          // Another import may have finished in the meantime.
-          const taken = new Set((await tx.contact.findMany({ where: { tenantId, email: { in: part.map((p) => p.contact.email) }, company: { archivedAt: null, type: VENDOR_TYPES } }, select: { email: true } })).map((c) => c.email!.toLowerCase()));
-          const ok = part.filter((p) => { if (!taken.has(p.contact.email)) return true; p.at.status = "duplicate"; p.at.duplicate = "Added by somebody else in the meantime"; return false; }); if (!ok.length) return;
-          const codes = await this.codes(tx, tenantId, ok.length);
-          const made = await tx.company.createManyAndReturn({ data: ok.map((p, n) => ({ ...p.data, tenantId, code: codes[n] })), select: { id: true, code: true } }); const id = new Map(made.map((m) => [m.code, m.id]));
-          await tx.contact.createMany({ data: ok.map((p, n) => ({ ...p.contact, tenantId, companyId: id.get(codes[n])!, isPrimary: true })) });
-          await tx.vendorActivity.createMany({ data: ok.map((_, n) => ({ tenantId, vendorId: id.get(codes[n])!, kind: "REGISTERED", text: `Imported from ${b.name}`, byId: u.id })) });
-          ok.forEach((p) => { p.at.status = "created"; });
-        }, { timeout: 60_000 });
-      }
-      for (const c of changes) try {
-        await this.prisma.$transaction(async (tx) => {
-          const old = await tx.company.findFirstOrThrow({ where: { id: c.id, tenantId }, select: { vendorPriority: true, priorityLocked: true, contacts: { select: { email: true } } } }); if (old.priorityLocked) delete c.data.vendorPriority;
-          await tx.company.update({ where: { id: c.id }, data: c.data });
-          if (!old.contacts.some((x) => x.email?.toLowerCase() === c.contact.email)) await tx.contact.create({ data: { ...c.contact, tenantId, companyId: c.id, isPrimary: !old.contacts.length } });
-          await tx.vendorActivity.create({ data: { tenantId, vendorId: c.id, kind: "UPDATED", text: `Updated from ${b.name}`, details: { fields: Object.keys(c.data) }, byId: u.id } });
-        }); c.at.status = "updated";
-      } catch (e) { c.at.status = "error"; c.at.errors = [(e as Error).message.slice(0, 200)]; }
-    }
-    const count = (k: Result["status"]) => results.filter((r) => r.status === k).length;
-    const summary = { rows: results.length, ready: count("ready"), update: count("update"), duplicates: count("duplicate"), errors: count("error"), created: count("created"), updated: count("updated") };
-    if (!b.dryRun) await this.audit.log(u, "vendors.imported", { entityType: "company", details: { file: b.name, ...summary } });
-    // Problems first; the screen shows a part of a long list and offers the whole report as a file.
-    const order = { error: 0, duplicate: 1, update: 2, ready: 3, created: 4, updated: 5 } as const;
-    return { headers, columns, mapping: map, unmapped, sample: all.slice(1, 4), summary, results: results.sort((a, z2) => order[a.status] - order[z2.status] || a.row - z2.row).slice(0, 10_000) };
-  }
-  private async codes(tx: Prisma.TransactionClient, tenantId: string, n: number) {
-    const out: string[] = []; const used = new Set((await tx.company.findMany({ where: { tenantId, code: { startsWith: "VN" } }, select: { code: true } })).map((c) => c.code));
-    while (out.length < n) { const c = await nextRef(tx, tenantId, "company", "VN"); if (!used.has(c)) out.push(c); }
-    return out;
   }
 
   // ---------------------------------------------------------------- Changes to many vendors

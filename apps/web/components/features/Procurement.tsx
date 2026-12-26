@@ -1,12 +1,14 @@
 "use client";
+import { One, COUNTRY_OPTIONS } from "@/components/features/ops/bits";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Award, Ban, Bell, CheckCircle2, ClipboardList, Copy, FileText, Gavel, Handshake, Plus, Receipt, RefreshCw, Scale, Search, Send, ShieldCheck, ShoppingCart, Sparkles, Truck, Users } from "lucide-react";
+import { ArrowLeft, Award, Ban, Bell, CheckCircle2, ClipboardList, Copy, FileText, Gavel, Handshake, Receipt, RefreshCw, Scale, Search, Send, ShieldCheck, ShoppingCart, Sparkles, Truck, Users } from "lucide-react";
 import { DEFAULT_WEIGHTS, PO_TRANSITIONS, countryByCode, type CountryComparison, type PoStatus, type Weights } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles } from "@/components/ui";
 import { post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { useApi } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { fileUrl, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ArchivedBanner, RecordActions } from "./records";
@@ -147,17 +149,17 @@ export function NewRequestModal({ base, onClose, bidId: fixedBid }: { base: stri
           <div className="overflow-x-auto rounded-xl border"><table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR %</th><th>Audience</th></tr></thead>
             <tbody>{draft.requirements.map((r, i) => (
               <tr key={r.country}><td>{cname(r.country)}</td>
-                <td><input aria-label="Sample" className="w-20 rounded-md border bg-transparent px-2 py-1" inputMode="numeric" value={r.sampleSize} onChange={(e) => setReq(i, { sampleSize: Number(e.target.value) || 0 })} /></td>
-                <td><input aria-label="LOI" className="w-16 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={r.loi ?? ""} onChange={(e) => setReq(i, { loi: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                <td><input aria-label="IR" className="w-16 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={r.ir ?? ""} onChange={(e) => setReq(i, { ir: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                <td><input aria-label="Audience" className="w-56 rounded-md border bg-transparent px-2 py-1" value={r.audience ?? ""} onChange={(e) => setReq(i, { audience: e.target.value })} />{r.notes && <div className="mt-1 max-w-72 whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>
+                <td><input aria-label="Sample" className="w-20 inp inp-cell" inputMode="numeric" value={r.sampleSize} onChange={(e) => setReq(i, { sampleSize: Number(e.target.value) || 0 })} /></td>
+                <td><input aria-label="LOI" className="w-16 inp inp-cell" inputMode="decimal" value={r.loi ?? ""} onChange={(e) => setReq(i, { loi: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+                <td><input aria-label="IR" className="w-16 inp inp-cell" inputMode="decimal" value={r.ir ?? ""} onChange={(e) => setReq(i, { ir: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+                <td><input aria-label="Audience" className="w-56 inp inp-cell" value={r.audience ?? ""} onChange={(e) => setReq(i, { audience: e.target.value })} />{r.notes && <div className="mt-1 max-w-72 whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>
             ))}</tbody></table></div>
           {!draft.requirements.length && <div className="text-sm text-red-600">This bid has no countries yet. Add them on the bid first.</div>}
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Response deadline"><Input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
-            <Field label="Attachments" hint="Only attach files that do not identify the client."><input type="file" multiple className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles([...files, ...(await uploadFiles(e.target.files, "procurement"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />{files.map((f) => <div key={f.id} className="text-xs muted">{f.name}</div>)}</Field>
+            <Field label="Attachments" hint="Only attach files that do not identify the client."><DropZone small multiple label="Attachments" title="Drop files here, or click to choose" onFiles={async (l) => { try { setFiles([...files, ...(await uploadFiles(l, "procurement"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /><PickedFiles files={files} onRemove={(i) => setFiles(files.filter((_, k) => k !== i))} /></Field>
           </div>
-          <Toggle checked={rank} onChange={setRank} label="Tell each vendor their price rank per country (never other vendors' names or prices)" />
+          <ToggleRow checked={rank} onChange={setRank} label="Tell each vendor their price rank per country (never other vendors' names or prices)" />
         </>}
       </div>
     </Modal>
@@ -260,7 +262,7 @@ function InvitesPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
 }
 
 /** Quotation entry, used by staff (received by e-mail or phone) and by vendors in the portal. */
-export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline, upload }: { title: string; requirements: Req[]; last?: Quote; onClose?: () => void; onSubmit: (b: unknown) => Promise<void>; inline?: boolean; upload?: (f: FileList) => Promise<UploadedFile[]> }) {
+export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline, upload }: { title: string; requirements: Req[]; last?: Quote; onClose?: () => void; onSubmit: (b: unknown) => Promise<void>; inline?: boolean; upload?: (f: File[]) => Promise<UploadedFile[]> }) {
   const toast = useToast();
   const [currency, setCurrency] = useState(last?.currency ?? "USD");
   const [lines, setLines] = useState<QLine[]>(() => requirements.map((q) => { const p = last?.lines.find((l) => l.country === q.country); return { country: q.country, feasible: p?.feasible ?? q.sampleSize, cpi: p?.cpi ?? "", setupFee: p?.setupFee ?? "", note: p?.note ?? "" }; }));
@@ -286,13 +288,13 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
       <div className="overflow-x-auto rounded-xl border"><table className="tbl text-sm"><thead><tr><th>Country</th><th>Needed</th><th>You can deliver</th><th>Price per complete</th><th>Set-up fee</th><th>Note</th></tr></thead>
         <tbody>{lines.map((l, i) => (
           <tr key={l.country}><td>{cname(l.country)}</td><td>{requirements[i]?.sampleSize ?? "—"}</td>
-            <td><input aria-label="Feasible completes" className="w-24 rounded-md border bg-transparent px-2 py-1" inputMode="numeric" value={l.feasible ?? ""} onChange={(e) => set(i, { feasible: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-            <td><input aria-label="Price per complete" className="w-24 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={l.cpi ?? ""} onChange={(e) => set(i, { cpi: e.target.value })} /></td>
-            <td><input aria-label="Set-up fee" className="w-24 rounded-md border bg-transparent px-2 py-1" inputMode="decimal" value={l.setupFee ?? ""} onChange={(e) => set(i, { setupFee: e.target.value })} /></td>
-            <td><input aria-label="Note" className="w-48 rounded-md border bg-transparent px-2 py-1" value={l.note ?? ""} onChange={(e) => set(i, { note: e.target.value })} /></td></tr>
+            <td><input aria-label="Feasible completes" className="w-24 inp inp-cell" inputMode="numeric" value={l.feasible ?? ""} onChange={(e) => set(i, { feasible: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+            <td><input aria-label="Price per complete" className="w-24 inp inp-cell" inputMode="decimal" value={l.cpi ?? ""} onChange={(e) => set(i, { cpi: e.target.value })} /></td>
+            <td><input aria-label="Set-up fee" className="w-24 inp inp-cell" inputMode="decimal" value={l.setupFee ?? ""} onChange={(e) => set(i, { setupFee: e.target.value })} /></td>
+            <td><input aria-label="Note" className="w-48 inp inp-cell" value={l.note ?? ""} onChange={(e) => set(i, { note: e.target.value })} /></td></tr>
         ))}</tbody></table></div>
       <div className="grid gap-3 md:grid-cols-4">
-        <Field label="Currency"><Input maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} /></Field>
+        <Field label="Currency"><CurrencyOne plain value={currency} onChange={(v) => setCurrency(v)} /></Field>
         <Field label="Field time (days)"><Input inputMode="numeric" value={timeline} onChange={(e) => setTimeline(e.target.value)} /></Field>
         <Field label="Payment terms"><Input placeholder="e.g. 30 days net" value={terms} onChange={(e) => setTerms(e.target.value)} /></Field>
         <Field label="Valid until"><Input type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>
@@ -303,7 +305,7 @@ export function QuoteForm({ title, requirements, last, onClose, onSubmit, inline
         {!inline && <Field label="Received at" hint="Empty: now"><Input type="datetime-local" value={more.receivedAt} onChange={(e) => setMore({ ...more, receivedAt: e.target.value })} /></Field>}
       </div>
       <Field label="Notes and assumptions"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-      {upload && <Field label="Supporting files"><input type="file" multiple className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles([...files, ...(await upload(e.target.files))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />{files.map((f) => <div key={f.id} className="text-xs muted">{f.name}</div>)}</Field>}
+      {upload && <Field label="Supporting files"><DropZone small multiple label="Supporting files" title="Drop files here, or click to choose" onFiles={async (l) => { try { setFiles([...files, ...(await upload(l))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /><PickedFiles files={files} onRemove={(i) => setFiles(files.filter((_, k) => k !== i))} /></Field>}
       {inline && <Button variant="primary" loading={busy} onClick={submit}>{last ? "Submit revised quotation" : "Submit quotation"}</Button>}
     </div>
   );
@@ -397,9 +399,9 @@ function NegotiationPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
           <div className="font-bold">Add an entry</div>
           <Field label="Vendor"><Select value={inviteId} onChange={(e) => setInviteId(e.target.value)}>{r.invites.map((i) => <option key={i.id} value={i.id}>{i.vendor?.name}</option>)}</Select></Field>
           <Field label="Type"><Select value={kind} onChange={(e) => setKind(e.target.value)}><option value="COUNTER">Counteroffer</option><option value="TARGET">Target price</option><option value="AGREED">Agreed price</option><option value="NOTE">Note</option></Select></Field>
-          {kind !== "NOTE" && <div className="grid grid-cols-2 gap-2"><Field label="Amount per complete"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><Field label="Country"><Input maxLength={2} value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} /></Field></div>}
+          {kind !== "NOTE" && <div className="grid grid-cols-2 gap-2"><Field label="Amount per complete"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><Field label="Country"><One label="Country" options={COUNTRY_OPTIONS} value={country} onChange={setCountry} /></Field></div>}
           <Field label="Note"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <Toggle checked={visible} onChange={setVisible} label="Visible to the vendor" />
+          <ToggleRow checked={visible} onChange={setVisible} label="Visible to the vendor" />
           <Button variant="primary" icon={<Handshake className="size-4" />} loading={busy} onClick={async () => { setBusy(true); try { await post(`/procurement/invites/${inviteId}/negotiate`, { kind, amount: kind === "NOTE" ? undefined : amount, country: country || undefined, note: note || undefined, visibleToVendor: visible }); setAmount(""); setNote(""); onChange(); toast({ tone: "ok", text: "Recorded" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Record</Button>
         </div>
       )}
@@ -471,9 +473,9 @@ function IssuePoModal({ r, inv, onClose, onDone }: { r: Rfq; inv: Invite; onClos
       <div className="space-y-3">
         <table className="tbl text-sm"><thead><tr><th>Description</th><th>Qty</th><th>Unit cost ({q?.currency})</th><th className="text-right">Total</th></tr></thead>
           <tbody>{lines.map((l, i) => (
-            <tr key={i}><td><input aria-label="Description" className="w-56 rounded-md border bg-transparent px-2 py-1" value={l.description} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></td>
-              <td><input aria-label="Quantity" className="w-20 rounded-md border bg-transparent px-2 py-1" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} /></td>
-              <td><input aria-label="Unit cost" className="w-24 rounded-md border bg-transparent px-2 py-1" value={l.unitCost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} /></td>
+            <tr key={i}><td><input aria-label="Description" className="w-56 inp inp-cell" value={l.description} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></td>
+              <td><input aria-label="Quantity" className="w-20 inp inp-cell" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} /></td>
+              <td><input aria-label="Unit cost" className="w-24 inp inp-cell" value={l.unitCost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} /></td>
               <td className="text-right">{fmtMoney(Number(l.quantity || 0) * Number(l.unitCost || 0), q?.currency)}</td></tr>
           ))}</tbody></table>
         <div className="text-right font-bold">Total {fmtMoney(total, q?.currency)}</div>

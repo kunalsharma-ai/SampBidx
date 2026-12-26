@@ -99,9 +99,8 @@ export class RecordKinds {
   sees(u: AuthUser, kind: RecordKind): boolean {
     const f: Record<RecordKind, string> = {
       client: "clients", vendor: "vendors", bid: "rfqs", user: "users", team: "users", rate_card: "rate_cards", template: "templates", terms: "terms", contract: "contracts", vendor_request: "procurement", purchase_order: "procurement",
-      client_onboarding: "client_onboarding", vendor_onboarding: "vendor_onboarding", workflow: "workflows", report: "reports", email_template: "design_studio", design_document: "design_studio", theme: "design_studio", component: "design_studio", master: "",
+      client_onboarding: "client_onboarding", vendor_onboarding: "vendor_onboarding", workflow: "workflows", report: "reports", email_template: "design_studio", design_document: "design_studio", theme: "design_studio", component: "design_studio", master: "master_data",
     };
-    if (kind === "master") return u.level !== "member" && ["bids", "rfqs", "clients", "vendors"].some((x) => can(u, x));
     if (kind === "team") return u.level === "super";
     return can(u, f[kind]) || (kind === "bid" && can(u, "bids"));
   }
@@ -350,7 +349,7 @@ export class RecordKinds {
     table: "masterItem", archived: { active: false, origin: { notIn: ["DEFAULT", "PREDEFINED"] } }, canArchiveHere: false, order: [{ list: "asc" }, { value: "asc" }],
     where: (u) => ({ tenantId: u.tenantId }), search: (q) => ({ value: has(q) }),
     target: (m) => ({ id: m.id, name: m.value, ref: null, detail: m.list, archivedAt: m.active ? null : m.updatedAt, row: m }),
-    problem: (u, t, del) => (u.level === "member" || !can(u, "bids", "edit") ? "Admins and Super Admins rename and remove entries" : del && ["DEFAULT", "PREDEFINED"].includes(t.row.origin) ? `${t.name} is a predefined entry. It can be removed from the lists but not deleted.` : null),
+    problem: (u, t, del) => (!can(u, "master_data", "full") ? "Removing entries needs full access to Master Data." : del && ["DEFAULT", "PREDEFINED"].includes(t.row.origin) ? `${t.name} is a predefined entry. It can be removed from the lists but not deleted.` : null),
     set: async (tx, _u, t) => { await tx.masterItem.update({ where: { id: t.id }, data: { active: true } }); },
     remove: async (r, tx, u, all) => { r.note("Records that use this value keep it as text."); await tx.masterItem.deleteMany({ where: { tenantId: u.tenantId as string, id: { in: all.map((t) => t.id) } } }); },
     log: { entity: "MasterItem", archived: "master.removed", restored: "master.restored", deleted: "master.deleted_permanently" },

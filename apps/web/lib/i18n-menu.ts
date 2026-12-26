@@ -10,6 +10,7 @@ const KEYS = [
   "menu.users", "menu.people", "menu.teams", "menu.codes", "menu.roles", "menu.tat", "menu.integrations", "menu.system", "menu.biddingRules", "menu.masterData", "menu.currency", "menu.branding", "menu.escalations", "menu.workflows", "menu.storage", "menu.audit", "menu.activityLog", "menu.archive",
   "menu.account", "menu.more", "menu.close", "menu.path", "menu.related",
   "menu.studio", "menu.stEmails", "menu.stText", "menu.stEditor", "menu.stThemes", "menu.stCustomizer", "menu.stFestivals", "menu.stBranding", "menu.stParts", "menu.stRules", "menu.stEffects", "menu.stDocuments", "menu.stSchedule", "menu.stAutomatic", "menu.stHistory",
+  "menu.import", "menu.importHistory",
 ] as const;
 
 const WORDS: Record<string, string[]> = {
@@ -24,6 +25,7 @@ const WORDS: Record<string, string[]> = {
     "Users & members", "People", "Teams", "Sign-up codes", "Roles & permissions", "TAT configuration", "SAMPTREK & integrations", "System configuration", "Bidding rules", "Master Data", "Currency", "Branding", "Escalations", "Workflows", "Storage", "Audit logs", "Activity log", "Log archive",
     "My account", "Menu", "Close menu", "Where you are", "Related pages",
     "Templates & Design Studio", "Email Template Library", "Text templates", "Email Design Studio", "Application Theme Gallery", "Application Theme Customizer", "Festival & Special Event Themes", "Organization Branding Studio", "Signatures & shared parts", "Who may do what", "Animation & Visual Effects Studio", "Document & Business Templates", "Template & Theme Scheduler", "Automatic emails", "Design History & Version Management",
+    "Import", "Import history",
   ],
   hi: [
     "अवलोकन", "डैशबोर्ड", "बिड प्रबंधन", "वेंडर प्रबंधन", "एनालिटिक्स और बिज़नेस इंटेलिजेंस", "प्रशासन और इंटीग्रेशन",
@@ -36,6 +38,7 @@ const WORDS: Record<string, string[]> = {
     "उपयोगकर्ता और सदस्य", "लोग", "टीमें", "साइन-अप कोड", "भूमिकाएँ और अनुमतियाँ", "TAT सेटिंग", "SAMPTREK और इंटीग्रेशन", "सिस्टम सेटिंग", "बिड नियम", "मास्टर डेटा", "मुद्रा", "ब्रांडिंग", "एस्केलेशन", "वर्कफ़्लो", "स्टोरेज", "ऑडिट लॉग", "गतिविधि लॉग", "लॉग संग्रह",
     "मेरा खाता", "मेनू", "मेनू बंद करें", "आप यहाँ हैं", "संबंधित पृष्ठ",
     "टेम्पलेट और डिज़ाइन स्टूडियो", "ईमेल टेम्पलेट लाइब्रेरी", "टेक्स्ट टेम्पलेट", "ईमेल डिज़ाइन स्टूडियो", "ऐप थीम गैलरी", "ऐप थीम कस्टमाइज़र", "त्योहार और विशेष अवसर थीम", "संगठन ब्रांडिंग स्टूडियो", "हस्ताक्षर और साझा भाग", "कौन क्या कर सकता है", "एनिमेशन और विज़ुअल इफ़ेक्ट स्टूडियो", "दस्तावेज़ और व्यवसाय टेम्पलेट", "टेम्पलेट और थीम शेड्यूलर", "स्वचालित ईमेल", "डिज़ाइन इतिहास और संस्करण",
+    "आयात", "आयात इतिहास",
   ],
   fr: [
     "Vue d'ensemble", "Tableaux de bord", "Gestion des offres", "Gestion des fournisseurs", "Analyses et informatique décisionnelle", "Administration et intégrations",
@@ -48,6 +51,7 @@ const WORDS: Record<string, string[]> = {
     "Utilisateurs et membres", "Personnes", "Équipes", "Codes d'inscription", "Rôles et autorisations", "Configuration du TAT", "SAMPTREK et intégrations", "Configuration du système", "Règles d'offres", "Données de référence", "Devise", "Image de marque", "Escalades", "Automatisations", "Stockage", "Journaux d'audit", "Journal d'activité", "Archive des journaux",
     "Mon compte", "Menu", "Fermer le menu", "Où vous êtes", "Pages liées",
     "Modèles et studio de design", "Bibliothèque de modèles d’e-mail", "Modèles de texte", "Studio de design d’e-mails", "Galerie de thèmes", "Personnalisation du thème", "Thèmes de fêtes et d’événements", "Studio de marque", "Signatures et éléments partagés", "Qui peut faire quoi", "Animations et effets visuels", "Modèles de documents", "Planification des modèles et thèmes", "E-mails automatiques", "Historique et versions",
+    "Importer", "Historique des imports",
   ],
   es: [
     "Resumen", "Paneles", "Gestión de ofertas", "Gestión de proveedores", "Analítica e inteligencia de negocio", "Administración e integraciones",
@@ -60,6 +64,7 @@ const WORDS: Record<string, string[]> = {
     "Usuarios y miembros", "Personas", "Equipos", "Códigos de registro", "Roles y permisos", "Configuración del TAT", "SAMPTREK e integraciones", "Configuración del sistema", "Reglas de ofertas", "Datos maestros", "Moneda", "Marca", "Escalados", "Flujos de trabajo", "Almacenamiento", "Registros de auditoría", "Registro de actividad", "Archivo de registros",
     "Mi cuenta", "Menú", "Cerrar menú", "Dónde está", "Páginas relacionadas",
     "Plantillas y estudio de diseño", "Biblioteca de plantillas de correo", "Plantillas de texto", "Estudio de diseño de correos", "Galería de temas", "Personalizar el tema", "Temas de fiestas y eventos", "Estudio de marca", "Firmas y partes compartidas", "Quién puede hacer qué", "Animaciones y efectos visuales", "Plantillas de documentos", "Programación de plantillas y temas", "Correos automáticos", "Historial y versiones",
+    "Importar", "Historial de importaciones",
   ],
   ar: [
     "نظرة عامة", "لوحات المعلومات", "إدارة العروض", "إدارة الموردين", "التحليلات وذكاء الأعمال", "الإدارة والتكاملات",
@@ -72,6 +77,7 @@ const WORDS: Record<string, string[]> = {
     "المستخدمون والأعضاء", "الأشخاص", "الفرق", "رموز التسجيل", "الأدوار والأذونات", "إعداد TAT", "SAMPTREK والتكاملات", "إعداد النظام", "قواعد العروض", "البيانات الرئيسية", "العملة", "الهوية", "التصعيد", "سير العمل", "التخزين", "سجلات التدقيق", "سجل النشاط", "أرشيف السجلات",
     "حسابي", "القائمة", "إغلاق القائمة", "موقعك الحالي", "صفحات ذات صلة",
     "القوالب واستوديو التصميم", "مكتبة قوالب البريد", "قوالب نصية", "استوديو تصميم البريد", "معرض سمات التطبيق", "تخصيص سمة التطبيق", "سمات الأعياد والمناسبات", "استوديو هوية المؤسسة", "التوقيعات والأجزاء المشتركة", "من يمكنه فعل ماذا", "استوديو الحركة والمؤثرات", "قوالب المستندات والأعمال", "جدولة القوالب والسمات", "رسائل تلقائية", "سجل التصميم والإصدارات",
+    "استيراد", "سجل الاستيراد",
   ],
   de: [
     "Überblick", "Dashboards", "Angebotsverwaltung", "Lieferantenverwaltung", "Analysen & Business Intelligence", "Verwaltung & Integrationen",
@@ -84,6 +90,7 @@ const WORDS: Record<string, string[]> = {
     "Benutzer & Mitglieder", "Personen", "Teams", "Registrierungscodes", "Rollen & Rechte", "TAT-Einstellungen", "SAMPTREK & Integrationen", "Systemeinstellungen", "Angebotsregeln", "Stammdaten", "Währung", "Branding", "Eskalationen", "Workflows", "Speicher", "Prüfprotokolle", "Aktivitätsprotokoll", "Protokollarchiv",
     "Mein Konto", "Menü", "Menü schließen", "Wo Sie sind", "Verwandte Seiten",
     "Vorlagen & Design-Studio", "E-Mail-Vorlagen", "Textvorlagen", "E-Mail-Design-Studio", "Design-Galerie", "Design anpassen", "Fest- und Anlass-Designs", "Marken-Studio", "Signaturen & gemeinsame Teile", "Wer darf was", "Animationen & Effekte", "Dokument- und Geschäftsvorlagen", "Planer für Vorlagen & Designs", "Automatische E-Mails", "Design-Verlauf & Versionen",
+    "Import", "Importverlauf",
   ],
 };
 
