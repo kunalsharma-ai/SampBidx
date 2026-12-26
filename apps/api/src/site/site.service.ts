@@ -61,7 +61,9 @@ export class SiteService {
   // ---------- Content ----------
   async settings(): Promise<Record<string, SiteData>> {
     const saved = new Map((await this.prisma.siteSetting.findMany()).map((s) => [s.key, s.data as SiteData]));
-    return Object.fromEntries(SITE_SETTINGS.map((g) => [g.key, { ...SITE_DEFAULTS[g.key], ...saved.get(g.key) }]));
+    // The address of the deployment stands in the Console form until another one is saved there.
+    const support = { ...SITE_DEFAULTS.support, email: process.env.SITE_SUPPORT_EMAIL?.trim().toLowerCase() || "" };
+    return Object.fromEntries(SITE_SETTINGS.map((g) => [g.key, { ...(g.key === "support" ? support : SITE_DEFAULTS[g.key]), ...saved.get(g.key) }]));
   }
 
   /** Features that are not built, switched off or locked for the whole platform. */

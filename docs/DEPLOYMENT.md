@@ -22,6 +22,7 @@
 | `PUBLIC_API_ORIGIN` | Public origin of the API, if different from `WEB_ORIGIN`. Used for the SampGuard redirect URI and events URL |
 | `SYSTEM_SMTP_HOST`, `SYSTEM_SMTP_PORT`, `SYSTEM_SMTP_USER`, `SYSTEM_SMTP_PASSWORD`, `SYSTEM_SMTP_FROM`, `SYSTEM_SMTP_SECURE` | Optional platform mail server, used when none is saved under **Console > Email**. Host and `FROM` are both needed. New clients can only be invited when one of the two works |
 | `SMTP_EHLO_NAME` | Optional name the server gives itself when it talks to a mail server. Default: the domain of `WEB_ORIGIN` |
+| `SITE_SUPPORT_EMAIL` | Where enquiries of the public website go. Used until another address is saved under **Console > Public website > Settings**. `docker-compose-prod.yml` sets `bidsupport@sampledge.com` |
 | `CONSOLE_HOST` | Optional. Host name for the Console only (for example `console.example.com`). Console pages then return 404 on every other host, and the Console host serves nothing else. Set it for the web app |
 | `CONSOLE_ALLOWED_IPS` | Optional. Comma-separated IPs or IPv4 CIDR ranges allowed to sign in to and use the Console |
 | `CONSOLE_SESSION_HOURS` | Console session length. Default 8 |
