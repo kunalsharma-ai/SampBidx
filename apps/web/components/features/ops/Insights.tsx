@@ -1,5 +1,6 @@
 "use client";
 import { CurrencyOne } from "@/components/features/MasterPick";
+import { Communication } from "../mail/Chain";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, BarChart3, Download, History, ThumbsDown, TrendingDown, TrendingUp, Truck, Users } from "lucide-react";
@@ -37,6 +38,7 @@ export function ClientHistory({ base, id, embedded }: { base: string; id: string
         {tab === "rates" && <table className="tbl text-sm"><thead><tr><th>Bid</th><th>Item</th><th>Country</th><th>Quantity</th><th>Unit price</th><th>Result</th><th>Date</th></tr></thead><tbody>{d.rates.map((r, i) => <tr key={i}><td><Link href={`${base}/bids/${r.bidId}`} className="whitespace-nowrap font-mono text-xs font-semibold text-(--accent)">{r.ref}</Link></td><td data-no-translate>{r.label}</td><td>{r.country ? countryNames([r.country]) : "–"}</td><td className="tabular-nums">{r.quantity}</td><td className="tabular-nums font-semibold">{fmtMoney(r.unitPrice, r.currency)}</td><td>{st(r.status)}</td><td className="whitespace-nowrap">{fmtDate(r.at)}</td></tr>)}</tbody></table>}
         {tab === "talk" && (!d.discussions.length ? <Empty icon={<History className="size-7" />} title="Nothing recorded yet" text="Client remarks on bids and follow-ups appear here." /> : <ul className="divide-y">{d.discussions.map((x) => <li key={x.id} className="p-4 text-sm"><div className="flex flex-wrap items-center gap-2"><Badge tone="info">{x.kind}</Badge>{x.ref && <Link href={x.rfqId ? `${base}/rfqs/${x.rfqId}` : `${base}/bids/${x.bidId}`} className="whitespace-nowrap font-mono text-xs font-semibold text-(--accent)">{x.ref}</Link>}<span className="ms-auto text-xs muted"><span data-no-translate>{x.by}</span>, {timeAgo(x.at)}</span></div><p className="mt-1.5 whitespace-pre-wrap" data-no-translate>{x.text}</p></li>)}</ul>)}
       </div>
+      {canUse(me, "bids") && <div className="mt-6"><h2 className="mb-3 text-lg font-extrabold">E-mail history</h2><Communication clientId={id} /></div>}
       {c.contacts.length > 0 && <Panel title="Contacts" className="mt-5"><ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3" data-no-translate>{c.contacts.map((x, i) => <li key={i} className="rounded-xl border p-3"><b>{x.name}</b><div className="text-xs muted">{[x.designation, x.email].filter(Boolean).join(" · ")}</div></li>)}</ul></Panel>}
     </div>
   );

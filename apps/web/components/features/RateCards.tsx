@@ -12,6 +12,7 @@ import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 import { RecordActions, WithArchive } from "./records";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 type Kind = "CLIENT" | "VENDOR";
 type Row = { service: string | null; id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
@@ -213,7 +214,7 @@ function AssignPanel({ c, onChange }: { c: Card; onChange: () => void }) {
       <div className="card p-4">
         <div className="mb-2 font-bold">Assigned clients</div>
         {!c.assignments.length && <div className="text-sm muted">Not assigned to any client yet.</div>}
-        {c.assignments.map((a) => <div key={a.id} className="flex items-center justify-between border-b py-2 text-sm last:border-0"><div>{a.client?.name ?? `Group: ${a.clientGroup}`} {Object.keys(a.overrides ?? {}).length > 0 && <Badge tone="info">{Object.keys(a.overrides).length} overrides</Badge>}</div>{c.canEdit && a.clientId && <Button size="sm" variant="ghost" onClick={async () => { try { await post(`/rate-cards/${c.id}/assign`, { clientIds: [a.clientId], remove: true }); onChange(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Remove</Button>}</div>)}
+        {c.assignments.map((a) => <div key={a.id} className="flex items-center justify-between border-b py-2 text-sm last:border-0"><div>{a.client ? <CompanyName id={a.clientId} name={a.client.name} /> : `Group: ${a.clientGroup}`} {Object.keys(a.overrides ?? {}).length > 0 && <Badge tone="info">{Object.keys(a.overrides).length} overrides</Badge>}</div>{c.canEdit && a.clientId && <Button size="sm" variant="ghost" onClick={async () => { try { await post(`/rate-cards/${c.id}/assign`, { clientIds: [a.clientId], remove: true }); onChange(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Remove</Button>}</div>)}
       </div>
       {c.canEdit && (
         <div className="card space-y-3 p-4">

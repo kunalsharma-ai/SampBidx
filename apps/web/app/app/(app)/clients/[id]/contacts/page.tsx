@@ -1,4 +1,4 @@
-"use client";
-import { Suspense, use } from "react";
-import { ContactDirectory } from "@/components/features/contacts/ContactDirectory";
-export default function P({ params }: { params: Promise<{ id: string }> }) { const { id } = use(params); return <Suspense><ContactDirectory id={id} /></Suspense>; }
+import { redirect } from "next/navigation";
+
+/** The contacts are a part of the client's own page. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) { redirect(`/app/clients/${encodeURIComponent((await params).id)}?tab=contacts`); }

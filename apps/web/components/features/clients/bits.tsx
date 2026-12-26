@@ -5,6 +5,7 @@ import { ClipboardSignature, Cloud, FileSpreadsheet, FileStack, Handshake, PenLi
 import { CLIENT_SOURCES, clientSourceLabel, type ClientSource } from "@sampbidx/core";
 import { AppMark } from "@/components/brand/AppBrand";
 import { cx } from "@/lib/format";
+import { useWide } from "../logos/Mark";
 
 /** Icon and colour of every way a client can arrive. Used on tiles, badges and filters alike. */
 export const SOURCE_LOOK: Record<ClientSource, { Icon: LucideIcon; tone: string }> = {
@@ -37,9 +38,9 @@ export const toneOf = (name: string) => TONES[[...name.trim().toLowerCase()].red
 export const initials = (name: string) => { const w = name.trim().split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? "") + (w[1]?.[0] ?? "")).toUpperCase() || "?"; };
 
 export function Avatar({ name, logo, className }: { name: string; logo?: string | null; className?: string }) {
-  const [a, b] = toneOf(name);
+  const [a, b] = toneOf(name); const wide = useWide();
   /* eslint-disable-next-line @next/next/no-img-element */
-  if (logo) return <span className={cx("grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-black/10", className ?? "size-11")}><img src={logo} alt="" className="max-h-full max-w-full object-contain" /></span>;
+  if (logo) return <span className={cx("grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-black/10", className ?? "size-11")} style={wide.style}><img ref={wide.ref} onLoad={wide.onLoad} src={logo} alt="" className="max-h-full max-w-full object-contain" /></span>;
   return <span aria-hidden data-no-translate className={cx("grid shrink-0 place-items-center rounded-xl font-extrabold text-white", className ?? "size-11 text-sm")} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>{initials(name)}</span>;
 }
 

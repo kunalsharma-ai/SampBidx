@@ -32,7 +32,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /ops/rfqs/:id/vendors": "vendor_coordination.create", "POST /ops/bids/:id/submissions": "submissions.create", "POST /ops/follow-ups": "follow_up_tasks.create",
   "PATCH /bi/bids/:id/reason": "bids.edit", "GET /bi/records/export": "dashboard_export.view", "GET /bi/pages/:key/export": "dashboard_export.view",
   "GET /desk/bids/export": "dashboard_export.view bids.export", "GET /ops/analytics/export": "rfqs.view bids.export",
-  "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
+  "GET /bids/:id/360/summary": "bid_360_summary.export", "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
   "POST /bids/:id/change-orders": "change_orders.create", "POST /change-orders/:id/:step": "change_orders.approve",
   "POST /bids/:id/remarks": "bids.edit", "POST /bids/:id/client-reply": "bids.edit", "GET /bids/:id/mentionable": "bids.view",
   // ---------------------------------------------------------------- TAT, projects, vendors
@@ -50,7 +50,15 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /companies": "own", "GET /companies/:id": "$company.view", "POST /companies/check-duplicates": "own", "POST /companies": "$company.create", "PUT /companies/:id/logo": "$company.edit", "PATCH /companies/:id": "$company.edit", "POST /companies/:id/archive": "$company.delete",
   "GET /companies/:companyId/contacts": "client_contacts.view", "POST /companies/:companyId/contacts": "client_contacts.create", "GET /companies/:companyId/contacts/:id/history": "client_contacts.view", "PATCH /companies/:companyId/contacts/:id": "client_contacts.edit",
   "POST /companies/:companyId/contacts/:id/primary": "client_contacts.manage", "POST /companies/:companyId/contacts/:id/status": "client_contacts.delete", "DELETE /companies/:companyId/contacts/:id": "client_contacts.delete",
-  "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
+  "GET /companies/:id/logo": "$company.view", "POST /companies/:id/logo/fetch": "$company.edit", "POST /companies/:id/logo/site": "$company.edit",
+  // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
+  "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
+  "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.view", "PATCH /companies/:id/documents/:docId": "$company.view", "POST /companies/:id/documents/:docId/archive": "$company.view",
+  // ---------------------------------------------------------------- Client 360 and Vendor 360. "own": the rights depend on the side in the address and on what is asked for, the handlers check them (profile360/facts.ts)
+  "GET /partner360/:side/alerts": "own", "POST /partner360/:side/alerts/:id/seen": "own", "GET /partner360/:side/alert-rules": "partner_rules.view", "PUT /partner360/:side/alert-rules": "partner_rules.configure", "GET /partner360/:side/portfolio": "own", "GET /partner360/:side/papers": "own", "GET /partner360/clients/people": "client_contacts.view",
+  "GET /partner360/:side/:id": "own", "GET /partner360/:side/:id/analytics": "own", "GET /partner360/:side/:id/records": "own", "GET /partner360/:side/:id/records/export": "own", "GET /partner360/:side/:id/report": "own", "GET /partner360/:side/:id/timeline": "own", "PUT /partner360/:side/:id/cover": "own",
+  "GET /partner360/:side/:id/terms": "own", "POST /partner360/:side/:id/terms": "own", "GET /partner360/:side/:id/papers": "own", "POST /partner360/:side/:id/papers": "own", "PATCH /partner360/:side/:id/papers/:paper": "own", "POST /partner360/:side/:id/papers/:paper/version": "own", "POST /partner360/:side/:id/papers/:paper/archive": "own",
+  "GET /partner360/vendors/:id/prices": "vendor_rate_history.view", "POST /partner360/vendors/:id/bank/reveal": "vendor_bank.view", "PUT /partner360/vendors/:id/bank": "vendor_bank.edit",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
   // ---------------------------------------------------------------- classes of clients and vendors. "own": the feature depends on the side in the address, the handler checks it
   "GET /partners/badges": "own", "GET /partners/:side/list": "own", "GET /partners/:side/choices": "own", "GET /partners/:side/overview": "own", "GET /partners/:side/compare": "own", "GET /partners/:side/:id": "own", "GET /partners/:side/export/columns": "own", "GET /partners/:side/export/file": "own",
@@ -72,6 +80,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /mailer/quotation/:bidId/preview": "mailer.view", "POST /mailer/quotation/:bidId/send": "mailer.manage", "POST /mailer/suppressions": "mailer.configure", "DELETE /mailer/suppressions/:id": "mailer.configure",
   "POST /schedule/:id/send-now": "scheduling.manage", "PUT /schedule/rules": "scheduling.configure", "POST /schedule/bulk": "scheduling.manage",
   "POST /followups/preview": "follow_ups.view", "POST /followups": "follow_ups.create", "PATCH /followups/:id": "follow_ups.edit", "POST /followups/opportunities": "follow_ups.view", "POST /followups/bulk": "follow_ups.create", "POST /followups/consolidated": "follow_ups.create", "POST /followups/classify": "follow_ups.view",
+  "PATCH /mail/messages/:id": "smtp.view", "PUT /follow-up-center/policy": "own", "DELETE /follow-up-center/policy/:version": "follow_up_policy.edit", "PATCH /follow-up-center/items/:id": "own", "POST /follow-up-center/templates": "own", "PUT /follow-up-center/templates/:id": "own", "DELETE /follow-up-center/templates/:id": "follow_up_templates.delete",
+  "POST /conversations": "bids.edit", "PUT /bids/:id/conversation": "bids.edit",
   "POST /mail/messages": "smtp.create", "POST /mail/send": "smtp.create", "POST /mail/messages/:id/duplicate": "smtp.create", "POST /mail/preview": "smtp.view", "PUT /mail/settings": "smtp.view", "POST /mail/templates": "smtp.create",
   "POST /smtp/configs": "smtp.manage", "PUT /smtp/configs/:id": "smtp.manage", "DELETE /smtp/configs/:id": "smtp.manage", "POST /smtp/configs/:id/activate": "smtp.manage", "POST /smtp/configs/:id/deactivate": "smtp.manage", "POST /smtp/configs/:id/default": "smtp.manage", "POST /smtp/configs/:id/test": "smtp.manage", "POST /smtp/configs/:id/test-email": "smtp.manage", "POST /smtp/configs/:id/disconnect": "smtp.manage", "POST /smtp/configs/:id/events-url": "smtp.manage", "PUT /smtp/configs/:id/oauth": "smtp.manage", "POST /smtp/configs/:id/oauth/start": "smtp.manage",
   "PUT /smtp": "smtp.configure", "PUT /smtp/policy": "smtp.configure", "PUT /smtp/policy/users/:userId": "smtp.configure", "PUT /smtp/policy/workspaces/:workspaceId": "smtp.configure", "POST /smtp/test-connection": "smtp.configure", "POST /smtp/test-email": "smtp.configure", "PUT /smtp/oauth": "smtp.configure", "POST /smtp/oauth/start": "smtp.configure", "POST /smtp/disconnect": "smtp.configure",
@@ -144,7 +154,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
 };
 
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
-export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export"])];
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export", "client_terms.edit", "vendor_terms.edit", ...["client_documents", "vendor_documents"].flatMap((f) => ["create", "edit", "delete"].map((x) => `${f}.${x}`)),
+  // Follow-Up Center: which right a change needs depends on what is changed
+  "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure"])];
 
 export interface RouteRule { key: string; action: AccessAction; optional?: boolean }
 

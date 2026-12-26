@@ -11,6 +11,7 @@ import { parse, z } from "../common/zod";
 import { CompaniesService } from "../directory/companies.service";
 import { ContactsService } from "../directory/contacts.service";
 import { logoBody, storeLogo } from "../documents/logo";
+import { LogosService } from "../logos/logos.service";
 import { READ_TEXT, RfqService } from "../ops/rfq.service";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
 
@@ -21,7 +22,7 @@ const MAX_DRAFTS = 50, MAX_DRAFT = 600_000;
 /** What the bid form needs beside the bid itself: the next number, clients, segments and live prices. */
 @Controller("bid-form")
 export class BidFormController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private seg: SegmentRatesService, private rfqs: RfqService, private contacts: ContactsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private seg: SegmentRatesService, private rfqs: RfqService, private contacts: ContactsService, private logos: LogosService) {}
 
   private async client(u: AuthUser, id: string) {
     const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string, type: { not: "VENDOR" }, archivedAt: null }, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] } } });
@@ -66,6 +67,7 @@ export class BidFormController {
   async addContact(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     await this.client(u, id);
     const made = await this.contacts.add(u, id, body);
+    await this.logos.changed(id);
     return { contactId: made.id, client: this.brief(await this.client(u, id)) };
   }
   /** The client's logo from the bid form. Adding a missing one is part of adding a client; replacing one needs the right to change clients. */
@@ -77,6 +79,7 @@ export class BidFormController {
     if ((c.logoUrl || !dataBase64) && !can(u, "clients", "edit")) throw new ForbiddenException("You do not have permission to change this logo");
     const logoUrl = dataBase64 ? await storeLogo(this.prisma, c.tenantId, u.id, dataBase64) : null;
     await this.prisma.company.update({ where: { id }, data: { logoUrl } });
+    await this.logos.byHand(c, logoUrl);
     await this.audit.log(u, logoUrl ? "company.logo_uploaded" : "company.logo_removed", { entityType: "company", entityId: id });
     return { logoUrl };
   }

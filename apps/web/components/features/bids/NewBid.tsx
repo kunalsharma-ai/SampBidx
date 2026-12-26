@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TatChoice } from "../desk/TatPanel";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload, Building2, ClipboardList, Globe2, Paperclip, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload, Building2, ClipboardList, Globe2, Paperclip, MessagesSquare, type LucideIcon } from "lucide-react";
 import { BID_CATEGORIES, countryByCode, formatPeople, formatQuantity, isPassed, knownFormat, qualitativeInText, specParts } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast, FormSection, type SectionTone } from "@/components/ui";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
@@ -22,7 +22,9 @@ import { TargetGroups, useGroups } from "./TargetGroups";
 import { RecipientBoard } from "../contacts/RecipientBoard";
 import { useBidRecipients, type KeptRecipients } from "../contacts/useBidRecipients";
 
-type Read = {
+/** The client's own mail, so that the quotation and the follow-ups answer it. */
+type ClientMail = { source: string; messageId: string; subject: string; fromEmail?: string | null; fromName?: string | null };
+type Read = { chain?: ClientMail | null;
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
   category: string | null; industry: string | null; languages: string[]; methodology: string | null; gender: string | null; segment: string | null; countrySamples: Record<string, number>; dueDate: string | null; budget: string | null; currency: string | null; duration: string | null; conflicts: string[]; missing: string[];
 };
@@ -46,7 +48,7 @@ export function NewBid({ base }: { base: string }) {
   return <BidForm key={n} base={base} draft={own} onSaved={setOwn} />;
 }
 
-type Kept = { f: Form; client: ClientValue; rows: Spec[]; own: OwnPrices; groups: ReturnType<typeof useGroups>["pending"]; files: FileMeta[]; paste: string; step?: number; mail?: KeptRecipients | null };
+type Kept = { f: Form; client: ClientValue; rows: Spec[]; own: OwnPrices; groups: ReturnType<typeof useGroups>["pending"]; files: FileMeta[]; paste: string; step?: number; mail?: KeptRecipients | null; chain?: ClientMail | null };
 /** The one form for a new bid: number, client, project, countries with live card prices. A request that came in from outside opens here filled in (?from=). What is typed is kept as a draft all the time. */
 function BidForm({ base, draft, onSaved }: { base: string; draft: string | null; onSaved: (id: string) => void }) {
   const from = useSearchParams().get("from"); const router = useRouter(); const toast = useToast(); const { data: me } = useMe();
@@ -60,11 +62,12 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   const prices = useCardPrices(rows, { clientId: client.clientId || null, currency: f.currency, category: f.category });
   const groups = useGroups(rows, setRows, f.category);
   const mail = useBidRecipients(client, setClient);
-  const kept: Kept = { f, client, rows, own, groups: groups.pending, files, paste, step, mail: mail.kept };
+  const [chain, setChain] = useState<ClientMail | null>(null);
+  const kept: Kept = { chain, f, client, rows, own, groups: groups.pending, files, paste, step, mail: mail.kept };
   const [opened] = useState(draft);
   const saver = useBidDraft<Kept>({ id: opened, from, ready: !from || !!rq, value: kept, title: f.title, client: client.clientId ? names?.find((x) => x.id === client.clientId)?.name ?? null : null, onSaved, onOpen: (k) => {
     // A draft from an earlier day gets today's date where its own has passed.
-    setF({ ...EMPTY, ...k.f, ...(from ? {} : { receivedAt: isPastDay(k.f.receivedAt) ? nowLocal() : k.f.receivedAt }), dueAt: isPastDay(k.f.dueAt) ? dayEnd() : k.f.dueAt }); setClient(k.client); setRows(k.rows); setOwn(k.own); groups.restore(k.groups); setFiles(k.files); setPaste(k.paste); setStep(k.step ?? 1); mail.restore(k.mail ?? null);
+    setF({ ...EMPTY, ...k.f, ...(from ? {} : { receivedAt: isPastDay(k.f.receivedAt) ? nowLocal() : k.f.receivedAt }), dueAt: isPastDay(k.f.dueAt) ? dayEnd() : k.f.dueAt }); setClient(k.client); setRows(k.rows); setOwn(k.own); groups.restore(k.groups); setFiles(k.files); setPaste(k.paste); setChain(k.chain ?? null); setStep(k.step ?? 1); mail.restore(k.mail ?? null);
   } });
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value })); const put = (k: keyof Form) => (v: string) => setF((o) => ({ ...o, [k]: v }));
 
@@ -79,10 +82,14 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [rq]);
 
+  // "New bid" on the page of a client: that client is chosen already
+  const pre = useSearchParams().get("client"); const taken = useRef(false);
+  useEffect(() => { if (!pre || from || opened || taken.current) return; taken.current = true; void api<Client>(`/bid-form/clients/${encodeURIComponent(pre)}`).then((c) => { const now = c.contacts.filter((x) => x.status !== "INACTIVE"); setClient({ clientId: c.id, ...fromContact(now.find((x) => x.isPrimary) ?? now[0]) }); setF((o) => ({ ...o, currency: c.currency || o.currency, industry: o.industry || (c.industry ?? ""), relationshipOwnerId: c.relationshipOwnerId ?? o.relationshipOwnerId })); }).catch((e) => toast({ tone: "bad", text: errorText(e) })); }, [pre, from, opened, toast]);
+
   const take = async (body: object, text: string) => {
     setBusy("read");
     try {
-      const r = await post<Read>("/bid-form/read", body); setRead(r); if (text) setPaste(text); else setPaste(r.body); setFiles((x) => [...x, ...r.attachments]);
+      const r = await post<Read>("/bid-form/read", body); setRead(r); if (r.chain) setChain(r.chain); if (text) setPaste(text); else setPaste(r.body); setFiles((x) => [...x, ...r.attachments]);
       const or = (v: unknown, old: string) => s(v) || old;
       setF((o) => ({ ...o, title: o.title || (r.subject ?? "").replace(/^((re|fw|fwd)\s*:\s*)+/i, "").slice(0, 200), category: or(r.category, o.category), industry: or(r.industry, o.industry), currency: or(r.currency, o.currency), dueAt: r.dueDate && !isPastDay(`${r.dueDate}T18:00`) ? `${r.dueDate}T18:00` : o.dueAt, budget: or(r.budget, o.budget), description: o.description || r.body }));
       const cat = r.category ?? f.category; const known = r.methodology ? knownFormat(r.methodology) : null; const q = qualitativeInText(r.body); const single = r.countries.length === 1;
@@ -113,7 +120,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
         specs: rows.map(({ country, values, overridden, locked }) => ({ country, overridden, locked, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "" && v !== null)) })),
         ...(mail.value.to.length ? { recipients: mail.value } : {}),
         ...(typed.length ? { prices: Object.fromEntries(typed) } : {}),
-        request: {
+        request: { ...(chain ? { chain } : {}),
           relationshipOwnerId: f.relationshipOwnerId || undefined, estimatedValue: f.estimatedValue || null, expectedRevenue: f.expectedRevenue || null,
           ...(from ? {} : { source: read ? "PASTE" : "MANUAL", sourceText: paste || null, emailSubject: read?.subject ?? null, senderName: read?.senderName ?? null, senderEmail: read?.senderEmail ?? null }),
           contactName: client.contactName || null, contactEmail: client.contactEmail || null, contactPhone: client.contactPhone || null, projectCategory: f.projectCategory || null, priority: f.priority, ...(from ? {} : { receivedAt: fromLocal(f.receivedAt) ?? undefined }), budget: f.budget || null, description: f.description || null, attachmentIds: files.map((x) => x.id),
@@ -156,6 +163,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             </div>
           </div>
         </details>
+        {chain && <div className="card flex flex-wrap items-center gap-3 border-(--accent)! p-4 text-sm" data-chain-found><MessagesSquare className="size-5 shrink-0 text-(--accent)" /><div className="min-w-0 flex-1"><b>The bid will answer the client&apos;s e-mail</b><div className="text-xs muted"><span>Same conversation:</span> <span className="font-semibold" data-no-translate>{chain.subject}</span></div></div><Button size="sm" variant="ghost" onClick={() => setChain(null)}>Do not use</Button></div>}
         <Part title="Client" done={!!client.clientId && !!f.relationshipOwnerId} hint="Choose the company and the contact person. E-mail and phone fill in by themselves.">
           <ClientPick value={client} onChange={setClient} start={start} onClient={(c) => setF((o) => ({ ...o, currency: read?.currency || c.currency, industry: o.industry || c.industry || "", relationshipOwnerId: o.relationshipOwnerId || (owners.items.some((x) => x.id === c.relationshipOwnerId) ? c.relationshipOwnerId! : "") }))} />
           <div className="mt-4 border-t pt-4"><OwnerPick value={f.relationshipOwnerId} onChange={put("relationshipOwnerId")} /></div>

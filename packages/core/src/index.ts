@@ -72,3 +72,8 @@ export * from "./profile";
 export * from "./work";
 export * from "./companySetup";
 export * from "./site";
+export * from "./companyLogos";
+export * from "./followUpTemplates";
+export * from "./followUpPolicy";
+export * from "./bid360";
+export * from "./profile360";

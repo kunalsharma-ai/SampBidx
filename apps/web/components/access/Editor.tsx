@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CalendarClock, ChevronDown, Lock, RotateCcw, Search, TriangleAlert } from "lucide-react";
-import { ACTION_INFO, actionsAt, tidyActions, type AccessAction } from "@sampbidx/core";
+import { actionInfo, actionsAt, tidyActions, type AccessAction } from "@sampbidx/core";
 import { Badge, Button, Skeleton, Toggle } from "@/components/ui";
 import { FeatureIcon } from "@/lib/icons";
 import { cx, fmtDateTime, timeAgo, toField, fromField } from "@/lib/format";
@@ -119,7 +119,7 @@ function FeatureRow({ f, p, now, missing }: { f: Feature; p: EditorProps; now: S
         </div>}
       </div>
       {!now.locked && f.actions.length > 1 && <div className="mt-2.5 flex flex-wrap gap-1.5 sm:ps-14">{f.actions.map((a) => { const I = ACTION_ICON[a]; const on = now.actions.includes(a); const off = !edit || (!can.includes(a) && !on); return (
-        <motion.button key={a} type="button" whileTap={off ? undefined : { scale: 0.92 }} aria-pressed={on} disabled={off} title={!can.includes(a) ? "You do not have this yourself" : ACTION_INFO[a].text} onClick={() => toggle(a)} className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors disabled:cursor-default", on ? "border-transparent text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))]" : "muted hover:border-(--accent)", off && !on && "opacity-45")}><I className="size-3.5" />{ACTION_INFO[a].name}</motion.button>); })}</div>}
+        <motion.button key={a} type="button" whileTap={off ? undefined : { scale: 0.92 }} aria-pressed={on} disabled={off} title={!can.includes(a) ? "You do not have this yourself" : actionInfo(f.key, a).text} onClick={() => toggle(a)} className={cx("inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition-colors disabled:cursor-default", on ? "border-transparent text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))]" : "muted hover:border-(--accent)", off && !on && "opacity-45")}><I className="size-3.5" />{actionInfo(f.key, a).name}</motion.button>); })}</div>}
       {(now.until || timing) && edit && <Until value={now.until} onChange={(until) => { set(toGrant(f, now.actions, until ? { until } : {})); setTiming(false); }} />}
     </div>
   );

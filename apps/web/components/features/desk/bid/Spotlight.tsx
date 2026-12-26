@@ -10,8 +10,9 @@ import { cx, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { countryNames, PriorityBadge } from "../../ops/bits";
 import { Failed } from "../../ops/Work";
 import { Flag } from "../../PhoneInput";
-import { Initials, shortMoney } from "./visuals";
+import { shortMoney } from "./visuals";
 import type { Row, Show, Summary } from "./types";
+import { CompanyMark } from "@/components/features/logos/Mark";
 
 type Card = Row & { reason: string | null };
 type Group = { key: string; metric: string | null; total: number; items: Card[] };
@@ -48,7 +49,7 @@ function BidCard({ r, base, group, tone }: { r: Card; base: string; group: strin
     <Link href={r.bidId ? `${base}/bids/${r.bidId}` : `${base}/rfqs/${r.id}`} style={{ ["--tone" as string]: tone }} className="bid-tile group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-(--surface-solid) p-4 ps-5">
       <span aria-hidden className="absolute inset-y-0 start-0 w-1" style={{ background: `linear-gradient(180deg, ${tone}, transparent)` }} />
       {r.reason && <span className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.7rem] font-bold text-(--tat-bad)" style={{ background: "color-mix(in oklab, var(--tat-bad) 11%, transparent)" }}><Siren className="size-3" /><span>{r.reason}</span></span>}
-      <span className="flex items-start gap-3"><Initials square name={r.client ?? r.title} className="size-9 text-xs" /><span className="min-w-0 flex-1"><b className="line-clamp-2 text-sm leading-snug group-hover:underline" data-no-translate>{r.title}</b><span className="mt-0.5 block truncate text-xs muted" data-no-translate>{r.client ?? r.ref}</span></span>{group !== "priority" && ["URGENT", "HIGH"].includes(r.priority) ? <PriorityBadge p={r.priority} /> : group === "priority" ? <PriorityBadge p={r.priority} /> : null}</span>
+      <span className="flex items-start gap-3"><CompanyMark name={r.client ?? r.title} className="size-9 text-xs" /><span className="min-w-0 flex-1"><b className="line-clamp-2 text-sm leading-snug group-hover:underline" data-no-translate>{r.title}</b><span className="mt-0.5 block truncate text-xs muted" data-no-translate>{r.client ?? r.ref}</span></span>{group !== "priority" && ["URGENT", "HIGH"].includes(r.priority) ? <PriorityBadge p={r.priority} /> : group === "priority" ? <PriorityBadge p={r.priority} /> : null}</span>
       <span className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"><span className="font-semibold">{r.stageLabel}</span>{r.countries.length > 0 && <span className="inline-flex items-center gap-1" title={countryNames(r.countries)}>{r.countries.slice(0, 3).map((c) => <Flag key={c} code={c} />)}{r.countries.length > 3 && <span className="muted">+{r.countries.length - 3}</span>}</span>}{r.value && <b className="ms-auto tabular-nums">{fmtMoney(r.value, r.currency ?? "USD")}</b>}</span>
       <span className="mt-auto flex items-center justify-between gap-2 pt-3 text-xs muted"><span className="inline-flex min-w-0 items-center gap-1.5"><UserRound className="size-3.5 shrink-0" />{r.executive ? <Who name={r.executive} size={20} /> : <span>Unassigned</span>}</span><span className="shrink-0" title={fmtDateTime(when[1])}><span>{when[0]}</span> <span className="tabular-nums">{exact ? fmtDateTime(when[1]) : timeAgo(when[1])}</span></span></span>
     </Link>

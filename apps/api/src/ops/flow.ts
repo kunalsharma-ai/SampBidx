@@ -1,3 +1,4 @@
+import { PlansService } from "../followups/plans.service";
 import { Prisma } from "@prisma/client";
 import { createHash } from "crypto";
 import { applyTat, endTat } from "../dashboards/clock";
@@ -21,6 +22,7 @@ export async function recordBidStatus(tx: Tx, h: { bidId: string; from?: string 
   if (changed && SUBMITTED.includes(h.to)) await tx.bid.updateMany({ where: { id: h.bidId, submittedAt: null }, data: { submittedAt: now } });
   if (changed && DECIDED.includes(h.to)) await tx.bid.update({ where: { id: h.bidId }, data: { decidedAt: now } });
   else if (changed && h.to !== "converted_to_project") await tx.bid.updateMany({ where: { id: h.bidId, decidedAt: { not: null } }, data: { decidedAt: null } });
+  if (changed) await PlansService.bidStatus(tx, h.bidId, h.to, h.byId);
   const bid = await tx.bid.findUnique({ where: { id: h.bidId }, select: { rfqId: true } });
   if (bid?.rfqId) await syncRfqStage(tx, bid.rfqId, h.byId, h.note ?? undefined);
 }

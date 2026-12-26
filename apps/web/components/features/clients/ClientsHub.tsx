@@ -20,6 +20,8 @@ import { ClassBadge, shortMoney } from "../partners/look";
 import { AppMark } from "@/components/brand/AppBrand";
 import { Avatar, RELATIONS, SOURCE_LOOK, SourceBadge, SourceIcon, relationLabel, tint, toneOf } from "./bits";
 import { ArchivedList, BulkRemove, mayRemove } from "../records";
+import { CompanyMark } from "@/components/features/logos/Mark";
+import { LogosButton } from "../logos/LogosDialog";
 
 type Row = { id: string; code: string; type: string; name: string; website: string | null; logoUrl: string | null; industry: string | null; country: string | null; city: string | null; currency: string; sources: string[]; createdAt: string; archivedAt: string | null; sampforceArchived: boolean; contacts: number; bids: number; contact: { name: string; email: string | null; designation: string | null } | null; facts: { requests: number | null; won: number | null; awardedValue: number | null; lastAt: string | null } | null; owner: { id: string; name: string } | null };
 type Waiting = { id: string; ref: string; name: string; contactName: string | null; email: string | null; country: string | null; status: string; source: string; receivedAt: string; known: boolean };
@@ -44,7 +46,7 @@ export const sampforceState = (s: string): [string, "ok" | "warn" | "bad" | "neu
 
 /** Filters that come from recorded business, also as part of the address: ?class=platinum, ?owner=… */
 const FACTS = ["class", "group", "owner", "region", "category", "minRequests", "maxRequests", "minValue", "maxValue", "from", "to"];
-export function ClientsHub() {
+export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, which shows the figures, the submissions and the ways in elsewhere */ embedded?: boolean }) {
   const { data: me } = useMe(); const router = useRouter(); const params = useSearchParams();
   const [q, setQ] = useState(""); const [asked, setAsked] = useState(""); const [source, setSource] = useState<ClientSource | "">(""); const [type, setType] = useState(""); const [industry, setIndustry] = useState(""); const [country, setCountry] = useState(""); const [sort, setSort] = useState("name"); const [missing, setMissing] = useState(false); const [archived, setArchived] = useState(false);
   const [facts, setFacts] = useState<Q>(() => Object.fromEntries(FACTS.filter((k) => params.get(k)).map((k) => [k, params.get(k)!]))); const setFact: SetQ = (n) => setFacts((p) => Object.fromEntries(Object.entries({ ...p, ...n }).filter(([, v]) => v)) as Q); const { data: ch } = useChoices("clients", canUse(me, "client_intelligence") || canUse(me, "client_export")); const sees = !!ch?.sees; const factsKey = filterQuery(facts);
@@ -55,7 +57,7 @@ export function ClientsHub() {
   const find = new URLSearchParams({ page: String(page), pageSize: "24", sort, ...(asked ? { q: asked } : {}), ...(source ? { source } : {}), ...(type ? { type } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}), ...(missing ? { missing: "contact" } : {}), ...(archived ? { view: "archived" } : facts) });
   const { data, error, mutate } = useApi<Page<Row> & { base?: string }>(`/clients?${find}`); const goto = (id: string) => router.push(`${APP}/clients/${id}`); const { data: o, mutate: reload } = useOverview();
   // The Onboarding Hub and other pages link to a client with ?open=<id>
-  const open = params.get("open"); const show = (id: string | null) => router.replace(id ? `${APP}/clients?open=${id}` : `${APP}/clients`, { scroll: false });
+  const open = params.get("open"); const show = (id: string | null) => router.replace(`${APP}/dashboards/clients?tab=clients${id ? `&open=${id}` : ""}`, { scroll: false });
   const changed = () => { void mutate(); void reload(); }; const { busy, sync } = useSampforceSync(changed);
   const mayEdit = canDo(me, "clients", "edit") || canDo(me, "clients", "create"), mayImport = canDo(me, "client_import", "import"), filtered = !!(asked || source || type || industry || country || missing || factsKey); const count = [type, industry, country, missing].filter(Boolean).length + Object.keys(facts).length;
   const clear = () => { setQ(""); setAsked(""); setSource(""); setType(""); setIndustry(""); setCountry(""); setMissing(false); setFacts({}); };
@@ -65,9 +67,9 @@ export function ClientsHub() {
   if (error && !data) return <Empty title="Clients are not available" text={errorText(error)} />;
   return (
     <div>
-      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={<>{sees && <Link href={`${APP}/clients/intelligence`}><Button variant="outline" tabIndex={-1} icon={<ChartNoAxesCombined className="size-4" />}>Client intelligence</Button></Link>}<ExportButton side="clients" q={{ ...facts, ...(asked ? { q: asked } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}) }} />{mayImport && <Link href={`${APP}/clients/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import clients</Button></Link>}{mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link>}</>} />
-      <Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
-      {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}
+      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={<>{sees && <Link href={`${APP}/clients/intelligence`}><Button variant="outline" tabIndex={-1} icon={<ChartNoAxesCombined className="size-4" />}>Client intelligence</Button></Link>}<LogosButton side="clients" onChanged={changed} /><ExportButton side="clients" q={{ ...facts, ...(asked ? { q: asked } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}) }} />{mayImport && <Link href={`${APP}/clients/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import clients</Button></Link>}{mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link>}</>} />
+      {!embedded && <><Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
+      {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}</>}
 
       <div className="card mb-5 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -106,6 +108,15 @@ export function ClientsHub() {
   );
 }
 
+/** The ways clients arrive, as a part of another page. */
+export function ClientWays({ onPick, onSources }: { onPick: () => void; onSources: () => void }) {
+  const { data: me } = useMe(); const { data: o, mutate } = useOverview(); const { busy, sync } = useSampforceSync(() => mutate());
+  return <Ways o={o} mayImport={canDo(me, "client_import", "import")} mayEdit={canDo(me, "clients", "edit") || canDo(me, "clients", "create")} busy={busy} sync={sync} source="" onSource={(s) => (s === "MANUAL" ? onPick : onSources)()} />;
+}
+/** Submissions of the client form that wait for somebody. Nothing when there are none. */
+export function ClientWaiting({ onDone }: { onDone: () => void }) {
+  const router = useRouter(); const { data: o, mutate } = useOverview(); if (!o?.form?.waiting) return null; return <WaitingForms o={o} onDone={() => { void mutate(); onDone(); }} onOpen={(id) => router.push(`${APP}/clients/${id}`)} />;
+}
 const Count = ({ n }: { n?: number }) => <span className="text-xs tabular-nums opacity-75">{(n ?? 0).toLocaleString(numLocale())}</span>;
 function Chip({ on, tone = "var(--accent)", onClick, children }: { on: boolean; tone?: string; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" aria-pressed={on} onClick={onClick} style={tint(tone)} className={cx("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[0.8rem] font-semibold transition", on ? "pick-solid border-transparent!" : "bg-(--surface-solid) hover:border-(--pick)!")}>{children}</button>;
@@ -166,7 +177,7 @@ function Card({ c, base, onOpen }: { c: Row; base?: string; onOpen: () => void }
   return (
     <button type="button" onClick={onOpen} className="card group relative flex h-full w-full flex-col overflow-hidden p-5 text-start transition hover:-translate-y-1 hover:shadow-xl">
       <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 origin-left scale-x-50 transition-transform duration-300 group-hover:scale-x-100 rtl:origin-right" style={{ background: `linear-gradient(90deg, ${a}, ${b})` }} />
-      <span className="flex items-start gap-3"><Avatar name={c.name} logo={c.logoUrl} className="size-12 text-base" /><span className="min-w-0 flex-1"><b className="line-clamp-2 leading-snug break-words" data-no-translate>{c.name}</b><span className="mt-0.5 block truncate text-xs muted"><span data-no-translate>{c.code}</span>{c.industry && <> · <span>{c.industry}</span></>}</span></span>
+      <span className="flex items-start gap-3"><CompanyMark id={c.id} name={c.name} logo={c.logoUrl} className="size-12 rounded-xl! text-base" /><span className="min-w-0 flex-1"><b className="line-clamp-2 leading-snug break-words" data-no-translate>{c.name}</b><span className="mt-0.5 block truncate text-xs muted"><span data-no-translate>{c.code}</span>{c.industry && <> · <span>{c.industry}</span></>}</span></span>
         <span className="flex shrink-0 gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></span>
       <span className="mt-3 block empty:hidden"><ClassBadge inside side="clients" id={c.id} currency={base} /></span>
       <span className="mt-3 block space-y-1.5 text-sm">
@@ -183,7 +194,7 @@ function List({ items, base, sees, onOpen, pick, flip }: { items: Row[]; base?: 
     <div className="card overflow-hidden"><div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr>{flip && <th className="w-8" />}<th>Client</th>{sees && <><th>Classification</th><th>Requests</th><th>Awarded</th><th>Relationship Owner</th></>}<th>Source</th><th>Industry</th><th>Location</th><th>Contact</th><th>Bids</th></tr></thead><tbody>
       {items.map((c) => <tr key={c.id} className="cursor-pointer" onClick={() => onOpen(c.id)}>
         {flip && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${c.name}`} className="size-4 accent-(--accent)" checked={pick.includes(c.id)} onChange={() => flip(c.id)} /></td>}
-        <td><button type="button" className="flex items-center gap-3 text-start" onClick={(e) => { e.stopPropagation(); onOpen(c.id); }}><Avatar name={c.name} logo={c.logoUrl} className="size-9 text-xs" /><span className="min-w-0"><b className="block max-w-64 truncate" data-no-translate>{c.name}</b><span className="text-xs muted" data-no-translate>{c.code}</span></span></button></td>
+        <td><button type="button" className="flex items-center gap-3 text-start" onClick={(e) => { e.stopPropagation(); onOpen(c.id); }}><CompanyMark id={c.id} name={c.name} logo={c.logoUrl} className="size-9 text-xs" /><span className="min-w-0"><b className="block max-w-64 truncate" data-no-translate>{c.name}</b><span className="text-xs muted" data-no-translate>{c.code}</span></span></button></td>
         {sees && <><td><ClassBadge side="clients" id={c.id} currency={base} size="sm" /></td><td className="tabular-nums">{c.facts?.requests ?? "–"}</td><td className="whitespace-nowrap tabular-nums">{c.facts?.won ?? "–"}{!!c.facts?.awardedValue && <span className="block text-xs muted">{shortMoney(c.facts.awardedValue, base)}</span>}</td><td className="whitespace-nowrap" data-no-translate>{c.owner?.name ?? "–"}</td></>}
         <td><span className="flex gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></td><td>{c.industry ?? <span className="muted">—</span>}</td><td className="whitespace-nowrap"><span className="flex items-center gap-2" data-no-translate>{c.country && <Flag code={c.country} />}{place(c) || "—"}</span></td>
         <td>{c.contact ? <span className="block max-w-56" data-no-translate><span className="block truncate">{c.contact.name}</span><span className="block truncate text-xs muted">{c.contact.email}</span></span> : <span className="text-xs text-(--warn)">No contact yet</span>}</td><td className="tabular-nums">{c.bids}</td></tr>)}

@@ -6,10 +6,10 @@ Every client and vendor gets a class from recorded business. Nothing is typed in
 
 | Page | Address | What it does |
 |---|---|---|
-| Clients | `/app/clients` | Labels on every card and row, filters, export, import |
+| Clients | `/app/dashboards/clients?tab=clients` | Labels on every card and row, filters, export, import |
 | Client intelligence | `/app/clients/intelligence` | Dashboard, ranking and list (`?view=list`), comparison (`?view=compare&compare=id,id`) |
 | Classification rules | `/app/clients/rules` | Classes and conditions for clients |
-| Client profile | `/app/clients/:id` | Class with its reasons, figures, charts, bids and requests, timeline, history |
+| Client profile | `/app/clients/:id` | The Client 360 dashboard, see [PROFILE-360.md](PROFILE-360.md); the class with its reasons is the tab Classification |
 | Vendor directory | `/app/vendors` | Labels, filters, export, import |
 | Vendor intelligence | `/app/vendors/intelligence` | As for clients, with the score out of 100 |
 | Evaluations | `/app/vendors/evaluations` | Ratings waiting for a decision, approved and refused |
