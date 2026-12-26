@@ -58,7 +58,7 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
       <div className="mb-6 grid gap-4 lg:grid-cols-[1.6fr_1fr_1fr]">
         <SeatsLine seats={c.usage} />
         <div className="card p-4"><div className="text-xs muted">Plan</div><div className="text-lg font-bold">{c.plan?.name ?? "None"}</div><div className="text-xs muted">{c.allocation.length} features allocated</div></div>
-        <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-amber-300" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
+        <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-(--accent-3)" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
       </div>
       <div className="mb-5"><Tabs<TabKey> value={tab} onChange={setTab} tabs={[{ key: "subscription", label: "Subscription" }, { key: "capacity", label: "Capacity" }, { key: "features", label: "Feature allocation" }, { key: "company", label: "Company, billing and usage" }, { key: "owner", label: "Primary Super Admin" }, { key: "activity", label: "Activity" }]} /></div>
       {tab === "subscription" && <Subscription c={c} onSaved={mutate} />}
@@ -69,7 +69,7 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
       {tab === "activity" && (
         <div className="card divide-y divide-white/5">
           {!c.activity.length && <p className="p-6 text-sm muted">No console changes recorded for this client yet.</p>}
-          {c.activity.map((a) => <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm"><span className="size-2 rounded-full bg-amber-400" /><span className="font-semibold">{a.action.replace("platform.", "").replace(/_/g, " ")}</span><span className="muted">{a.actorEmail}</span><span className="ml-auto text-xs muted" title={fmtDateTime(a.at)}>{timeAgo(a.at)}</span></div>)}
+          {c.activity.map((a) => <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm"><span className="size-2 rounded-full bg-(--accent-3)" /><span className="font-semibold">{a.action.replace("platform.", "").replace(/_/g, " ")}</span><span className="muted">{a.actorEmail}</span><span className="ml-auto text-xs muted" title={fmtDateTime(a.at)}>{timeAgo(a.at)}</span></div>)}
         </div>
       )}
       <ArchiveModal c={c} open={ask === "archive"} onClose={() => setAsk(null)} onDone={() => { setAsk(null); mutate(); }} />

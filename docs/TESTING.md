@@ -17,6 +17,7 @@ The API tests cover:
 - **Imports** (`imports.e2e.test.ts`, 15 tests): the four kinds, columns, duplicates, corrections, rights, history, reports, the same file twice and saving all or nothing.
 - **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
+- **Role dashboards** (`role-dashboards.e2e.test.ts`): tiles and figures disappear with their right, stay inside the organisation, and a saved layout opens nothing.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
 ## Manual run
@@ -109,6 +110,10 @@ Not tested, because it needs systems outside this repository:
 - In Chromium: every menu link as Super Admin, Admin and Member; dragging sections and entries with the mouse, moving them with the keyboard, the same order on a phone, reset, another person's menu unchanged; light, glass, dark and festival themes; six languages with Arabic from right to left; phone, tablet and low screens; reduced motion; Console menu unchanged.
 - Not tested: Safari, Firefox, a real phone.
 
+## Sign-in, sign-up and trials (26 December 2026)
+- API: `apps/api/test/auth-portals.e2e.test.ts` covers separate sign-ins of the Console and the application in one browser, correct sign-ins that never count as attempts, free accounts from sign-up to the first dashboard, trial length, one client's trial, a failing mail server and refused privilege tricks.
+- Browser: `node scripts/check-sign-in.mjs` repeats the situations in which correct details used to fail (see the head of the file). It needs a running test system and Playwright.
+
 ## User & Access Management (26 December 2026)
 
 - `access-management.e2e.test.ts` (29) and `accessManagement.test.ts` (10). One case walks every address of the API and checks that it needs the right feature and action. Others cover the chain of administrators, changes reaching people below, single actions, temporary access, templates, requests, suspend, terminate, restore, forced sign-out, limits of the Console, change of owner, a history that cannot be edited, and refused attempts.
@@ -122,9 +127,41 @@ Not tested, because it needs systems outside this repository:
 - In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
 
+## Integrations hub (26 December 2026)
+
+- `integration-hub.e2e.test.ts` (24): SampForce requests to bids, chosen and automatic, a document that failed first, the status told back; won bid to SampTrek once, with approval, release and retry; both onboarding forms from submission to the client and vendor lists; keys for other systems; mapping; logs without secrets; health; disconnecting keeps every record. All 573 API tests and 284 core tests passed.
+- In Chromium: the two real form files were connected through the hub, filled in, signed, sent, approved and added to the lists. All ten pages at desktop, tablet and phone size, in German and Arabic, as Super Admin and Member.
+- After joining PR 24 to 30 and 32 to 34: all 736 API tests in four parallel parts and all 319 core tests passed. New cases: a request whose bid was deleted for good is deleted with it and does not come back, and two applications may use the same request number.
+- SampForce and SampTrek were simulated servers that follow the published SampForce API and the SampTrek document. Not tested: real SampForce, SampTrek or SampConnect servers, the forms on a public website, Safari, Firefox, Docker on a server.
+
+## Team Status and My Profile (26 December 2026)
+
+- `team-status-profile.e2e.test.ts` (23) and `profile.test.ts`: online, away and offline from real sessions, several sessions, status by hand with an end time, numbers per role, limits per team, other organisations refused, pictures and certificates checked by content, private lines never sent, e-mail change by code, phone change by password, two editors at once. The whole API suite passed (575); the one test added afterwards passes with its file. All 282 core tests passed.
+- The migration was rolled back and applied again.
+- In Chromium with 24 invented people: two browsers side by side (one signs in, turns busy, writes a message, changes the name, leaves), a second tab, search and filters, cropping pictures, the whole editor with preview and publishing, a colleague who sees no private line, the page while the server is stopped and after it is back, dark mode, Arabic from right to left, German, phone width 390.
+- Not tested: Safari, Firefox, a real phone, a live mailbox for the e-mail code.
+
+### Team Status and My Profile joined with the combined version (26 December 2026)
+
+- After joining PR 24 to PR 30: all 686 API tests in four parallel parts and all 298 core tests passed, type checks and the web build pass. New cases: a phone number the person entered stays out of SampConnect until it is shared, and permanent deletion erases profile, pictures and status.
+
+## New sign-in portals with all of the above (26 December 2026)
+
+- PR 24 to 30, 32, 33 and 34 in one branch: all 712 API tests and 304 core tests passed.
+- In Chromium: all 16 checks of `scripts/check-sign-in.mjs`, a complete sign-up on desktop and phone, every menu page as Console Admin and Super Admin, and the sign-in pages in 77 combinations of page and screen size.
+- Not tested: Safari, Firefox, a live mail server, a real captcha, Docker on a server.
+
+## Client and vendor intelligence (26 December 2026)
+
+- `partners.test.ts` (16) and `partners.e2e.test.ts` (16): classes from real records, 20 requests without an award, the cheapest vendor, missing exchange rates, missing data, approved evaluations only, up and down with waiting times, classes set by hand, rules with preview, exports, and rights with other organisations and Members. All 677 API tests and 304 core tests passed, together with PR 24 to 30.
+- In Chromium with a sample organisation of 12 clients and 9 vendors: every new page on desktop and phone size, dark mode and Arabic; tooltip, filters, clickable figures, comparison, preview of changed rules, Excel and PDF downloads, and the same pages as a Member.
+- Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, organisations with thousands of clients in the browser.
+- After joining PR 24 to 35 (integrations, role designs, team status, sign-in portals, QuickCalc): all 757 API tests in four parallel parts and all 479 core tests passed, type checks and the web build pass, and the two older migrations were applied to a database that already had the newest one.
+
 ## Company Setup (26 December 2026)
 
 - `company-setup.e2e.test.ts` (24) and `companySetup.test.ts`: rights of the four roles, separation of companies, every limit kept by the database, own limits of one company, warnings, invoices and receipts, requests and answers, time zone in pages and files, setup steps, history.
 - All 685 API tests and 300 core tests passed on top of PR 24 to 30. The migration was rolled back and applied again.
 - In Chromium with invented data: the eight steps from start to finish with logo, banner, office and time zone, the first page after signing in, a new invoice, payment, limits, answering a request, editing a plan and the warning levels in the Console. Desktop, tablet (820) and phone (390), light and dark, Arabic from right to left.
 - Not tested: Safari, Firefox, a real phone, Docker on a server.
+- After joining PR 24 to 36: all 781 API tests in three parallel parts and all 491 core tests passed, type checks and the web build pass. Signing in on the new portal opens the chosen first page, and the home pages of the roles and Team Status use the time zone and number format of the company.

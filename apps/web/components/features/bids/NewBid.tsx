@@ -8,7 +8,7 @@ import { BID_CATEGORIES, countryByCode, formatPeople, formatQuantity, isPassed, 
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast, FormSection, type SectionTone } from "@/components/ui";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
-import { fmtMoney } from "@/lib/format";
+import { fmtMoney, numLocale } from "@/lib/format";
 import { FileList, FileMeta, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, toLocal } from "../ops/bits";
 import { DupList, type Dup } from "../ops/RfqForm";
 import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
@@ -142,7 +142,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
               {!read ? <p className="text-xs muted">Values are read by fixed rules inside SampBidX. Anything not in the text stays empty.</p> : <div className="space-y-2 text-xs">
                 {read.senderEmail && <p><b data-no-translate>{read.senderName} {read.senderEmail}</b> {read.client ? <Badge tone="ok">Known client</Badge> : <Badge tone="warn">New client: use + below</Badge>}</p>}
                 {read.languages.length > 1 && <p><span className="muted">Languages found:</span> <b>{read.languages.join(", ")}</b>. <span>Choose one for each country.</span></p>}
-                {read.sampleSize && read.countries.length > 1 && !Object.keys(read.countrySamples).length && <p><span className="muted">Sample found:</span> <b>{read.sampleSize.toLocaleString("en-US")}</b>. <span>Split it across the countries below.</span></p>}
+                {read.sampleSize && read.countries.length > 1 && !Object.keys(read.countrySamples).length && <p><span className="muted">Sample found:</span> <b>{read.sampleSize.toLocaleString(numLocale())}</b>. <span>Split it across the countries below.</span></p>}
                 {talks && read.countries.length > 1 && !Object.keys(talks.byCountry).length && (talks.sessions || talks.interviews) && <p><span className="muted">Found for the whole project:</span> <b>{[talks.sessions && `${talks.sessions} groups`, talks.interviews && `${talks.interviews} interviews`].filter(Boolean).join(", ")}</b>. <span>Split it across the countries below.</span></p>}
                 {read.dueDate && isPastDay(`${read.dueDate}T18:00`) && <p className="flex gap-1.5 text-(--warn)"><AlertTriangle className="size-3.5 shrink-0" /><span>The deadline in the text has already passed.</span></p>}
                 {read.conflicts.map((c) => <p key={c} className="flex gap-1.5 text-(--warn)"><AlertTriangle className="size-3.5 shrink-0" />{c}</p>)}

@@ -37,7 +37,7 @@ export function Review({ job, onClose, onDone }: { job: Job; onClose: () => void
           {nothing && <p className="rounded-xl border p-3 text-sm muted">Nothing changes for these people today. The setting is still recorded.</p>}
           {plan.people.map((p) => (
             <section key={p.id} className="rounded-2xl border p-3.5" style={p.ok ? undefined : { borderColor: mix("var(--bad)", 50) }}>
-              <div className="flex flex-wrap items-center gap-3"><Avatar name={p.name} role={p.role} status={p.status} size={38} /><div className="min-w-0 flex-1"><b className="block truncate" data-no-translate>{p.name}</b><span className="block truncate text-xs muted" data-no-translate>{p.email}</span></div>
+              <div className="flex flex-wrap items-center gap-3"><Avatar id={p.id} name={p.name} role={p.role} status={p.status} size={38} /><div className="min-w-0 flex-1"><b className="block truncate" data-no-translate>{p.name}</b><span className="block truncate text-xs muted" data-no-translate>{p.email}</span></div>
                 {p.toRole && p.toRole !== p.role ? <span className="flex items-center gap-2"><RolePill role={p.role} /><ArrowRight className="size-4 muted rtl:rotate-180" /><RolePill role={p.toRole} /></span> : p.toStatus ? <span className="flex items-center gap-2 text-sm font-bold"><span className="muted">{STATUS_WORD[p.status]}</span><ArrowRight className="size-4 muted rtl:rotate-180" /><span>{STATUS_WORD[p.toStatus]}</span></span> : <RolePill role={p.role} />}
                 {p.ok ? <CheckCircle2 className="size-5 text-(--ok)" /> : <Ban className="size-5 text-(--bad)" />}</div>
               {p.problem && <p className="mt-2 text-sm font-semibold text-(--bad)">{p.problem}</p>}

@@ -7,7 +7,7 @@ import { Badge, Button, Field, Input, Modal, Select, Textarea, errorText, usePop
 import { AnimatedNumber } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { del, post } from "@/lib/api";
-import { cx, fmtDateTime, toField, fromField } from "@/lib/format";
+import { cx, fmtDateTime, toField, fromField, numLocale } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles } from "@/lib/upload";
 import { COUNTRIES, countryByCode, PRIORITY_LABELS } from "@sampbidx/core";
 import { masterLook } from "../MasterLook";
@@ -69,13 +69,13 @@ export const LOAD_TONE: Record<string, string> = { over: "var(--bad)", busy: "va
 /** A figure that opens the list it was counted from. */
 export function Metric({ label, value, href, tone = "var(--accent)", icon, sub, decimals = 0, suffix, text }: { label: string; value?: number; href?: string; tone?: string; icon?: ReactNode; sub?: ReactNode; decimals?: number; suffix?: string; text?: string }) {
   const body = (
-    <div className={cx("card group h-full p-4 transition", href && "hover:-translate-y-0.5 hover:border-(--accent)")} style={{ borderInlineStartWidth: 4, borderInlineStartColor: tone }}>
+    <div className="gauge-tile h-full" style={{ ["--tone" as string]: tone }}>
       <div className="flex items-start justify-between gap-2"><span className="text-[0.74rem] font-semibold leading-tight muted">{label}</span>{icon && <span style={{ color: tone }}>{icon}</span>}</div>
       <div className="mt-1.5 text-2xl font-extrabold tabular-nums tracking-tight">{text ?? <AnimatedNumber value={value ?? 0} decimals={decimals} suffix={suffix} />}</div>
       {sub && <div className="mt-0.5 text-[0.7rem] muted">{sub}</div>}
     </div>
   );
-  return href ? <Link href={href} className="block h-full rounded-(--radius) focus-visible:outline-2 focus-visible:outline-(--accent)">{body}</Link> : body;
+  return href ? <Link href={href} className="block h-full rounded-xl transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-(--accent)">{body}</Link> : body;
 }
 
 /* ---------------------------------------------------------------- Searchable dropdown */
@@ -105,7 +105,7 @@ export function Picker({ options, value, onChange, placeholder = "Choose", multi
         <ChevronDown className={cx("size-4 shrink-0 muted transition-transform duration-200", open && "rotate-180")} />
       </button>
       {show(<div style={look ? { "--pick": look.tone } as React.CSSProperties : undefined}>
-        {look && <div className="pick-head flex items-center gap-2 px-3 py-2"><span aria-hidden className="grid size-4 shrink-0 place-items-center">{look.icon}</span><b className="min-w-0 flex-1 truncate text-sm">{look.title}</b><span className="shrink-0 text-xs font-semibold tabular-nums">{total.toLocaleString("en-US")}</span></div>}
+        {look && <div className="pick-head flex items-center gap-2 px-3 py-2"><span aria-hidden className="grid size-4 shrink-0 place-items-center">{look.icon}</span><b className="min-w-0 flex-1 truncate text-sm">{look.title}</b><span className="shrink-0 text-xs font-semibold tabular-nums">{total.toLocaleString(numLocale())}</span></div>}
         {/* The search text, the entries and "Add new" start on one line: 0.75rem from the edge, icons and boxes in a column of their own. */}
         <div className="flex items-center gap-2 border-b px-3"><Search className="size-4 shrink-0 muted" /><input ref={input} value={q} aria-label="Search the list" aria-controls={id} onChange={(e) => { setQ(e.target.value); setAt(0); setAsk(false); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); step(Math.min(at + 1, shown.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); step(Math.max(at - 1, 0)); } else if (e.key === "Enter") { e.preventDefault(); if (remote?.busy) return; if (shown[at]) choose(shown[at].value); else void add(); } }} placeholder={ask ? "Type the new name" : onAdd ? "Search or type new" : "Type to search"} className="bare min-w-0 flex-1 bg-transparent py-2.5 text-sm" /></div>
         <ul id={id} ref={list} role="listbox" aria-multiselectable={multiple} className="scroll-thin max-h-56 overflow-y-auto py-1">

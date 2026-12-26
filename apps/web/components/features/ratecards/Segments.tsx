@@ -7,14 +7,14 @@ import { bandLabel, countryByCode, listColumns, marketOf, parseBand, priceSegmen
 import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast, DropZone } from "@/components/ui";
 import { post } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtMoney, timeAgo } from "@/lib/format";
+import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
 import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
 
 type Kind = "CLIENT" | "VENDOR";
 export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string };
 type CardLike = { id: string; kind: Kind; currency: string; status: string; segments: RateSegment[]; markets: RateMarket[]; canEdit: boolean };
-const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString("en-US")}` : `${f[0].toLocaleString("en-US")} to ${f[1].toLocaleString("en-US")}`);
+const range = (f: [number, number]) => (f[0] === f[1] ? `up to ${f[1].toLocaleString(numLocale())}` : `${f[0].toLocaleString(numLocale())} to ${f[1].toLocaleString(numLocale())}`);
 const readFile = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 
 export function FileReaderBox({ kind, target, service, onRead }: { kind: Kind; service?: string; target?: { panel: string; name: string }; onRead: (p: Parsed) => void }) {

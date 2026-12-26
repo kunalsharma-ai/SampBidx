@@ -75,13 +75,22 @@ export class ProjectDeskController {
   @Get("summary")
   async summary(@CurrentUser() u: AuthUser, @Query() query: Record<string, string>) {
     const f = parse(LIST, clean(query)); const now = new Date();
-    const rows = await this.prisma.projectTracking.findMany({ where: await this.where(u, f, ["state", "group"]), select: { state: true, expectedCompletion: true, closedAt: true, actualCompletion: true, clientName: true, projectManager: true, progress: true, bidId: true } }); const n = (x: (r: (typeof rows)[number]) => boolean) => rows.filter(x).length;
+    const rows = await this.prisma.projectTracking.findMany({ where: await this.where(u, f, ["state", "group"]), select: { state: true, startDate: true, createdAt: true, lastUpdateAt: true, lastSyncAt: true, expectedCompletion: true, closedAt: true, actualCompletion: true, clientName: true, projectManager: true, progress: true, bidId: true } }); const n = (x: (r: (typeof rows)[number]) => boolean) => rows.filter(x).length;
     const months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + i, 1)).toISOString().slice(0, 7));
     const ended = rows.filter((r) => ["COMPLETED", "CLOSED"].includes(r.state) && (r.closedAt ?? r.actualCompletion)).map((r) => (r.closedAt ?? r.actualCompletion)!.toISOString().slice(0, 7));
+    const DAY = 86_400_000, month = (d: Date | null | undefined) => d?.toISOString().slice(0, 7), mean = (l: number[]) => (l.length ? Math.round(l.reduce((x, y) => x + y, 0) / l.length) : null);
+    const late = rows.filter((r) => projectDeadline(r, now) === "overdue" && r.expectedCompletion).map((r) => Math.max(1, Math.ceil((+now - +r.expectedCompletion!) / DAY)));
+    const done = rows.filter((r) => ["COMPLETED", "CLOSED"].includes(r.state)).map((r) => ({ ...r, doneAt: r.actualCompletion ?? r.closedAt })), dated = done.filter((r) => r.doneAt && r.expectedCompletion);
+    const reported = rows.map((r) => r.lastSyncAt ?? r.lastUpdateAt).filter((d): d is Date => !!d).sort((x, y) => +y - +x)[0] ?? null;
     const all = await this.prisma.projectTracking.findMany({ where: await this.scope(u), select: { projectManager: true, clientName: true, bidId: true } }); const names = new Map((await this.prisma.bid.findMany({ where: { id: { in: all.map((r) => r.bidId).filter(Boolean) as string[] } }, select: { id: true, client: { select: { name: true } } } })).map((b) => [b.id, b.client.name]));
     return {
       figures: { total: rows.length, new: n((r) => r.state === "NEW"), inProgress: n((r) => r.state === "IN_PROGRESS"), onHold: n((r) => r.state === "ON_HOLD"), awaiting: n((r) => r.state === "AWAITING_ACTION"), completed: n((r) => r.state === "COMPLETED"), closed: n((r) => r.state === "CLOSED"), cancelled: n((r) => r.state === "CANCELLED"), overdue: n((r) => projectDeadline(r, now) === "overdue"), soon: n((r) => projectDeadline(r, now) === "soon"), unlinked: this.everything(u) ? n((r) => !r.bidId) : 0 },
       states: (Object.keys(PROJECT_STATES) as ProjectState[]).map((k) => ({ key: k, label: PROJECT_STATES[k], count: n((r) => r.state === k) })),
+      trend: months.map((m) => ({ month: m, started: n((r) => month(r.startDate ?? r.createdAt) === m), completed: done.filter((r) => month(r.doneAt) === m).length })),
+      overdue: { buckets: ([["1 to 7 days", 1, 7], ["8 to 30 days", 8, 30], ["More than 30 days", 31, Infinity]] as [string, number, number][]).map(([label, from, to]) => ({ label, count: late.filter((d) => d >= from && d <= to).length })), averageDays: mean(late), longestDays: late.length ? Math.max(...late) : null },
+      /** On time only counts projects that reported both dates. Nothing is estimated. */
+      closing: { awaitingClosure: n((r) => r.state === "COMPLETED"), closed: n((r) => r.state === "CLOSED"), onTimePercent: dated.length ? Math.round((dated.filter((r) => r.doneAt!.toISOString().slice(0, 10) <= r.expectedCompletion!.toISOString().slice(0, 10)).length / dated.length) * 100) : null, measured: dated.length, averageDays: mean(done.filter((r) => r.doneAt && r.startDate && r.doneAt >= r.startDate).map((r) => (+r.doneAt! - +r.startDate!) / DAY)) },
+      reportedAt: reported,
       closures: months.map((m) => ({ month: m, count: ended.filter((x) => x === m).length })),
       managers: [...new Set(all.map((r) => r.projectManager).filter(Boolean) as string[])].sort(), clients: [...new Set(all.map((r) => (r.bidId ? names.get(r.bidId) : null) ?? r.clientName).filter(Boolean) as string[])].sort(),
       connection: await this.connection(u),

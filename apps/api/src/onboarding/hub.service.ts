@@ -3,8 +3,8 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import type { OnboardingDelivery, OnboardingIntegration, OnboardingSubmission, Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "crypto";
 import {
-  asText, atLeast, levelOfRole, categoryFor, duplicateKeys, duplicateReasons, flattenAnswers, hubField, hubStatusLabel, looksSensitive, mapAnswers, maskValue, OWN_FORM_MAP, readPath, referenceSide, sideKind, toCountryCode, words,
-  type AccessLevel, type Answer, type FieldMap, type HubProfile, type OnboardingKind, type ProfileValue,
+  applyProfileRules, frDocMap, frFormKind, readFrForm, asText, atLeast, levelOfRole, categoryFor, duplicateKeys, duplicateReasons, flattenAnswers, hubField, hubStatusLabel, looksSensitive, mapAnswers, maskValue, OWN_FORM_MAP, readPath, referenceSide, sideKind, toCountryCode, words,
+  type AccessLevel, type Answer, type FieldMap, type HubProfile, type MapRules, type OnboardingKind, type ProfileValue,
 } from "@sampbidx/core";
 import { wasDeleted } from "../records/deleted";
 import { formSource } from "../records/removal";
@@ -30,7 +30,7 @@ type Tx = Prisma.TransactionClient;
 export type Source = "WEBHOOK" | "PULL" | "IMPORT" | "MANUAL" | "INTERNAL" | "LINK" | "API";
 export type StoreState = "STORED" | "UPDATED" | "DUPLICATE";
 export interface IncomingFile { field: string | null; name: string; size: number; sha256: string | null; data: Buffer | null }
-export interface Prepared { formRef: string | null; submittedAt: Date | null; original: unknown; answers: Answer[]; files: IncomingFile[]; hash: string; isTest: boolean }
+export interface Prepared { formRef: string | null; submittedAt: Date | null; original: unknown; answers: Answer[]; files: IncomingFile[]; hash: string; isTest: boolean; /** Where the answers and files of a known form belong, unless the connection says otherwise */ map?: FieldMap; docMap?: Record<string, string> }
 export interface PullConfig { enabled?: boolean; url?: string; keyHeader?: string; keyEnc?: string; keyLast4?: string; itemsPath?: string; idPath?: string; intervalMinutes?: number; lastRunAt?: string; lastResult?: string }
 export interface Duplicate { id: string; reasons: string[] }
 
@@ -154,11 +154,13 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     const { [fileKey ?? "\0"]: _files, ...rest } = body;
     const original = strip(rest, []) as Record<string, unknown>;
     const { [refKey ?? "\0"]: _ref, [timeKey ?? "\0"]: _time, test: _test, ...answersIn } = original;
-    const answers = flattenAnswers(answersIn);
+    // Repeats are recognised by what was sent, so a better reading of the forms never makes an old submission look changed
+    const sent = flattenAnswers(answersIn);
+    const known = frFormKind(original) === kind ? readFrForm(kind, answersIn as Record<string, unknown>) : null, answers = known?.answers ?? sent;
     if (!answers.length) throw new UnprocessableEntityException("The body has no answers");
-    const hash = sha(JSON.stringify([answers.map((a) => [a.path, a.value]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), files.map((f) => [f.field, f.name, f.data ? sha(f.data) : f.sha256 ?? f.size])]));
+    const hash = sha(JSON.stringify([sent.map((a) => [a.path, a.value]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), files.map((f) => [f.field, f.name, f.data ? sha(f.data) : f.sha256 ?? f.size])]));
     if (fileKey) original[fileKey] = files.map((f) => ({ field: f.field, name: f.name, size: f.size, sha256: f.sha256 }));
-    return { formRef, submittedAt, original, answers, files, hash, isTest };
+    return { formRef, submittedAt, original, answers, files, hash, isTest, ...(known ? { map: known.map, docMap: frDocMap(files.map((f) => f.field)) } : {}) };
   }
 
   // ---------------------------------------------------------------- profile
@@ -197,8 +199,10 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   // ---------------------------------------------------------------- storing
 
   /** Stores a submission once. The same content again is a duplicate; changed content updates the record but keeps a person's edits. */
-  async store(tenantId: string, kind: OnboardingKind, p: Prepared, o: { source: Source; integration?: Pick<OnboardingIntegration, "id" | "fieldMap" | "autoMap" | "docMap"> | null; fieldMap?: FieldMap; auto?: boolean; actorId?: string | null; assigneeId?: string | null }): Promise<{ state: StoreState; submission: OnboardingSubmission }> {
-    const mapped = mapAnswers(kind, p.answers, o.fieldMap ?? ((o.integration?.fieldMap ?? {}) as FieldMap), o.auto ?? o.integration?.autoMap ?? true);
+  async store(tenantId: string, kind: OnboardingKind, p: Prepared, o: { source: Source; integration?: Pick<OnboardingIntegration, "id" | "fieldMap" | "autoMap" | "docMap" | "fieldRules"> | null; fieldMap?: FieldMap; auto?: boolean; actorId?: string | null; assigneeId?: string | null }): Promise<{ state: StoreState; submission: OnboardingSubmission }> {
+    const read = mapAnswers(kind, p.answers, { ...p.map, ...(o.fieldMap ?? ((o.integration?.fieldMap ?? {}) as FieldMap)) }, o.auto ?? o.integration?.autoMap ?? true);
+    const { profile, problems } = applyProfileRules(read.profile, (o.integration?.fieldRules ?? {}) as MapRules), mapped = { ...read, profile };
+    const docMap = { ...p.docMap, ...((o.integration?.docMap ?? {}) as Record<string, string>) };
     const r = await this.prisma.$transaction(async (tx) => {
       // One at a time per form reference (or per content where the form has none), so repeats sent together cannot both be new.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${kind}:${p.formRef ?? p.hash}`}, 0))`;
@@ -212,7 +216,8 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
         const changed = Object.keys({ ...before, ...mapped.profile }).filter((k) => asText(before[k]) !== asText(mapped.profile[k]));
         const s = await tx.onboardingSubmission.update({ where: { id: old.id }, data: { ...this.columns(next, p.formRef), formProfileEnc: seal(mapped.profile), originalEnc: seal(p.original), extraEnc: seal(mapped.extra), contentHash: p.hash, submittedAt: p.submittedAt ?? old.submittedAt, unread: true } });
         await this.act(tx, s, "updated_by_form", { note: changed.length ? `Changed: ${changed.map((k) => hubField(k)?.label ?? k).join(", ")}${changed.some((k) => k in edited) ? ". Fields edited here were kept." : ""}` : "Other answers or files changed" });
-        await this.addFiles(tx, s, p.files, (o.integration?.docMap ?? {}) as Record<string, string>);
+        await this.addFiles(tx, s, p.files, docMap);
+      if (problems.length) await this.act(tx, s, "mapping_warning", { note: problems.map((x) => x.message).join(". ") });
         await this.refreshDuplicates(tx, s);
         return { state: "UPDATED" as const, submission: s };
       }
@@ -222,7 +227,8 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
         submittedAt: p.submittedAt ?? new Date(), createdById: o.actorId, assigneeId: o.assigneeId,
       } });
       await this.act(tx, s, "received", { to: o.source, actorId: o.actorId });
-      await this.addFiles(tx, s, p.files, (o.integration?.docMap ?? {}) as Record<string, string>);
+      await this.addFiles(tx, s, p.files, docMap);
+      if (problems.length) await this.act(tx, s, "mapping_warning", { note: problems.map((x) => x.message).join(". ") });
       await this.refreshDuplicates(tx, s);
       return { state: "STORED" as const, submission: s };
     }, TX);
@@ -311,7 +317,9 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     const up = await this.prisma.onboardingDelivery.update({ where: { id: d.id }, data: { ...data, ...(data.state === "FAILED" ? {} : { payloadEnc: null, nextAttemptAt: null }) }, omit: { payloadEnc: true } });
     if (d.integrationId) {
       const good = ["STORED", "UPDATED", "DUPLICATE"].includes(up.state), bad = ["FAILED", "REJECTED"].includes(up.state);
-      if (good || bad) await this.prisma.onboardingIntegration.update({ where: { id: d.integrationId }, data: good ? { lastSuccessAt: new Date(), receivedCount: { increment: 1 } } : { lastFailureAt: new Date(), lastError: up.error, failedCount: { increment: 1 } } });
+      // Anybody can send something to a form address, so a refusal there does not mean that the connection has a problem
+      if (up.via === "browser" && up.state === "REJECTED") await this.prisma.onboardingIntegration.update({ where: { id: d.integrationId }, data: { lastError: up.error, failedCount: { increment: 1 } } });
+      else if (good || bad) await this.prisma.onboardingIntegration.update({ where: { id: d.integrationId }, data: good ? { lastSuccessAt: new Date(), receivedCount: { increment: 1 } } : { lastFailureAt: new Date(), lastError: up.error, failedCount: { increment: 1 } } });
     }
     return up;
   }
@@ -443,7 +451,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
         if (c.lastRunAt && new Date(c.lastRunAt).getTime() + (c.intervalMinutes ?? 60) * 60_000 > now.getTime()) continue;
         if (await this.sideActive(i.tenantId, i.kind)) await this.pull(i).catch(() => undefined);
       }
-      const late = await this.prisma.onboardingSubmission.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, followUpAt: { lte: now }, followUpNotifiedAt: null, mergedIntoId: null, archivedAt: null, status: { notIn: ["DRAFT", "ADDED", "REJECTED"] } }, take: 200 });
+      const late = await this.prisma.onboardingSubmission.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, followUpAt: { lte: now }, followUpNotifiedAt: null, mergedIntoId: null, archivedAt: null, status: { notIn: ["DRAFT", "ADDED", "REJECTED", "DUPLICATE"] } }, take: 200 });
       for (const s of late) {
         await this.prisma.onboardingSubmission.update({ where: { id: s.id }, data: { followUpNotifiedAt: now } });
         if (!(await this.sideActive(s.tenantId, s.kind))) continue;

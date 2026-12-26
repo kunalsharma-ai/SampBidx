@@ -89,7 +89,7 @@ export class IntegrationsController {
       options: z.record(z.string(), z.union([z.boolean(), z.number()])).default({}),
       enabled: z.boolean().default(true),
     }), body);
-    if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SAMPCONNECT accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
+    if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SampConnect accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
     if (b.authType === "OAUTH2" && p.key !== "samptrek") throw new BadRequestException({ message: `${p.name} does not use OAuth 2.0`, fields: [{ path: "authType", message: "Choose another way" }] });
     const c2 = b.credentials;
     if (b.authType === "OAUTH2" && c2 && Object.values(c2).some(Boolean) && !(c2.clientId && c2.clientSecret)) throw new BadRequestException({ message: "Enter both the client ID and the client secret", fields: [{ path: c2.clientId ? "clientSecret" : "clientId", message: "Required" }] });
@@ -136,7 +136,7 @@ export class IntegrationsController {
   @Put(":provider/webhook-secret")
   async saveSecret(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Body() body: unknown) {
     const p = this.provider(u, key, "full");
-    if (!p.providerSecret) throw new BadRequestException(`SampBidX creates the secret for ${p.name}`);
+    if (!p.providerSecret) throw new BadRequestException(`SampBidx creates the secret for ${p.name}`);
     const b = parse(z.object({ secret: z.string().trim().min(16, "Paste the whole signing secret").max(500) }), body);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new BadRequestException("Save the connection settings first");
@@ -164,7 +164,7 @@ export class IntegrationsController {
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new NotFoundException("Not configured");
     if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
-    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", credentialsEnc: null, webhookSecretEnc: null, lastError: null, ...(p.key === "sampconnect" ? { options: {} } : {}) } });
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", disconnectedAt: new Date(), syncingSince: null, lastFailureCode: null, credentialsEnc: null, webhookSecretEnc: null, lastError: null, ...(p.key === "sampconnect" ? { options: {} } : {}) } });
     await this.prisma.integrationUserLink.deleteMany({ where: { tenantId: c.tenantId, provider: p.key } });
     await this.audit.log(u, "integration.disconnected", { entityType: "Integration", entityId: p.key });
     return this.get(u, key);
@@ -183,17 +183,17 @@ export class IntegrationsController {
     const l = await this.prisma.integrationLog.findFirst({ where: { id, tenantId: u.tenantId as string } });
     if (!l) throw new NotFoundException("Log entry not found");
     this.provider(u, l.provider, "edit");
-    const r = await this.svc.retry(u.tenantId as string, id);
+    const r = await this.svc.retry(u.tenantId as string, id, u.id);
     await this.audit.log(u, "integration.retried", { entityType: "IntegrationLog", entityId: id, details: { provider: l.provider, action: l.action } });
     return r;
   }
 
-  // ----- SAMPFORCE
+  // ----- SampForce
   @Post("sampforce/sync")
   async sync(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.provider(u, "sampforce", "edit");
     const b = parse(z.object({ what: z.array(z.enum(["rfqs", "clients", "profiles"])).min(1).default(["clients", "profiles", "rfqs"]) }), body ?? {});
-    const r = await this.svc.sampforcePull(u.tenantId as string, u.id, b.what).catch((e) => { throw new BadRequestException((e as Error).message); });
+    const r = await this.svc.sampforcePull(u.tenantId as string, u.id, b.what).catch((e) => { throw e instanceof HttpException ? e : new BadRequestException((e as Error).message); });
     await this.audit.log(u, "integration.sync", { entityType: "Integration", entityId: "sampforce", details: { ...r, what: b.what } });
     return r;
   }
@@ -212,19 +212,21 @@ export class IntegrationsController {
     return r;
   }
 
-  // ----- SAMPTREK
+  // ----- SampTrek
   @Post("samptrek/push/:bidId")
   async pushProject(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string, @Body() body: unknown) {
     this.provider(u, "samptrek", "edit");
+    const o = ((await this.svc.conn(u.tenantId as string, "samptrek"))?.options ?? {}) as { needsRelease?: boolean };
+    if (o.needsRelease && u.level === "member") throw new ForbiddenException("A Super Admin or an Admin releases won bids for SampTrek");
     const extra = parse(z.object({ projectName: z.string().trim().max(200).optional(), description: z.string().max(5000).optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), expectedCompletion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), location: z.string().max(300).optional(), documentUrls: z.array(z.string().url().startsWith("https://")).max(20).optional() }), body ?? {});
     const ok = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } });
     if (!ok) throw new NotFoundException("Bid not found");
-    const r = await this.svc.samptrekPush(u.tenantId as string, bidId, { ...extra, startDate: extra.startDate || undefined, expectedCompletion: extra.expectedCompletion || undefined });
+    const r = await this.svc.samptrekPush(u.tenantId as string, bidId, { ...extra, startDate: extra.startDate || undefined, expectedCompletion: extra.expectedCompletion || undefined }, { byId: u.id });
     await this.audit.log(u, "integration.push", { entityType: "Integration", entityId: "samptrek", details: { bidId } });
     return r;
   }
 
-  // ----- SAMPCONNECT
+  // ----- SampConnect
   /** Opens the chat of one bid, RFQ or client. The service checks that this person may see the record. */
   @HttpCode(200)
   @Post("sampconnect/open")
@@ -276,7 +278,7 @@ export class IntegrationsController {
   }
 }
 
-/** Projects > SAMPTREK Tracking. Read-only visibility into execution; SAMPTREK stays the system of record. */
+/** Projects > SampTrek Tracking. Read-only visibility into execution; SampTrek stays the system of record. */
 @RequireFeature("samptrek", "view")
 @Controller("projects")
 export class ProjectsController {
@@ -336,9 +338,9 @@ export class ProjectsController {
 
 /**
  * Inbound webhooks from Sampledge applications.
- * Signed with HMAC-SHA256 over "<timestamp>.<raw body>" using the secret shown once in SampBidX.
+ * Signed with HMAC-SHA256 over "<timestamp>.<raw body>" using the secret shown once in SampBidx.
  * Headers: X-Samp-Timestamp (unix seconds), X-Samp-Event-Id (unique), X-Samp-Signature: sha256=<hex>.
- * SAMPCONNECT signs the same text but sends Sampledge-Signature: t=<unix seconds>,v1=<hex>, with the event id and type inside the signed body.
+ * SampConnect signs the same text but sends Sampledge-Signature: t=<unix seconds>,v1=<hex>, with the event id and type inside the signed body.
  */
 @Controller("hooks")
 export class WebhooksController {
@@ -380,6 +382,10 @@ export class WebhooksController {
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event || "unknown"}`, status: "SKIPPED", externalId: eventId, message: "Event type not handled" });
       return { ignored: true };
     }
+    if (((c.mapping as { eventsOff?: string[] }).eventsOff ?? []).includes(event) || (p.key === "sampforce" && !event.startsWith("rfq.") && !this.svc.rulesOf(c).clients)) {
+      await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "SKIPPED", externalId: eventId, message: "This kind of message is switched off in SampBidx" });
+      return { ok: true, ignored: true };
+    }
     const d = body.data ?? {};
     try {
       if (p.key === "sampconnect") {
@@ -388,7 +394,7 @@ export class WebhooksController {
       }
       let result: unknown = null;
       if (p.key === "sampforce") {
-        result = event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, null) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), null);
+        result = event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, c) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), c);
       } else if (p.key === "samptrek") {
         result = await this.projects.event(tenant.id, event, d);
       }

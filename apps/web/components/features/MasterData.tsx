@@ -6,7 +6,7 @@ import { PLACE_LISTS, countryByCode } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, errorText } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { patch } from "@/lib/api";
-import { cx, fmtMoney } from "@/lib/format";
+import { cx, fmtMoney, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Pager, useAct, useQuery } from "./ops/bits";
 import { MASTER_GROUPS, masterLook } from "./MasterLook";
 import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList, CurrencyOne } from "./MasterPick";
@@ -34,20 +34,20 @@ export function MasterData() {
   return (
     <div>
       <PageHeader title="Master Data" subtitle="The lists behind every dropdown. Anything you add here shows in the bid form at once, and the other way round."
-        actions={<div className="card flex items-center gap-3 px-4 py-2.5"><Database className="size-5 text-(--accent)" /><span className="text-sm"><b className="tabular-nums">{all.toLocaleString("en-US")}</b> <span className="muted">entries ready to choose</span></span></div>} />
+        actions={<div className="card flex items-center gap-3 px-4 py-2.5"><Database className="size-5 text-(--accent)" /><span className="text-sm"><b className="tabular-nums">{all.toLocaleString(numLocale())}</b> <span className="muted">entries ready to choose</span></span></div>} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
         <nav aria-label="Lists" className="card scroll-thin flex gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-visible">{groups.map((g) => (
           <div key={g.title} className="contents lg:block lg:space-y-0.5 lg:pb-2">
             <div className="hidden items-center gap-2 px-3 pb-1 pt-2 text-[0.7rem] font-bold uppercase tracking-wide muted lg:flex"><g.icon className="size-3.5 shrink-0" /><span>{g.title}</span></div>
             {g.lists.map((l) => { const { Icon, tone } = masterLook(l.key); const on = l.key === cur.key; return (
               <button key={l.key} aria-current={on} onClick={() => open(l.key)} style={{ "--pick": tone } as React.CSSProperties} className={cx("flex shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-start text-sm font-semibold transition lg:w-full", on ? "pick-add" : "hover:bg-(--surface-2)")}>
-                <span aria-hidden className={cx("grid size-7 shrink-0 place-items-center rounded-lg", on ? "pick-solid" : "pick-tile")}><Icon className="size-4" /></span><span className="whitespace-nowrap lg:min-w-0 lg:flex-1 lg:whitespace-normal lg:leading-tight">{l.label}</span><span className="shrink-0 text-xs tabular-nums muted">{l.total.toLocaleString("en-US")}</span>
+                <span aria-hidden className={cx("grid size-7 shrink-0 place-items-center rounded-lg", on ? "pick-solid" : "pick-tile")}><Icon className="size-4" /></span><span className="whitespace-nowrap lg:min-w-0 lg:flex-1 lg:whitespace-normal lg:leading-tight">{l.label}</span><span className="shrink-0 text-xs tabular-nums muted">{l.total.toLocaleString(numLocale())}</span>
               </button>); })}
           </div>))}</nav>
         <div className="card overflow-hidden" style={{ "--pick": look.tone } as React.CSSProperties}>
-          <div className="pick-head flex items-center gap-4 border-b p-5"><span aria-hidden className="pick-solid grid size-12 shrink-0 place-items-center rounded-2xl shadow-lg"><look.Icon className="size-6" /></span><div className="min-w-0 flex-1"><h2 className="text-xl font-extrabold">{cur.label}</h2><p className="text-sm text-(--text) opacity-80">{cur.hint}</p></div><div className="shrink-0 text-end"><div className="text-2xl font-extrabold tabular-nums">{cur.total.toLocaleString("en-US")}</div><div className="text-xs font-semibold">entries</div></div></div>
+          <div className="pick-head flex items-center gap-4 border-b p-5"><span aria-hidden className="pick-solid grid size-12 shrink-0 place-items-center rounded-2xl shadow-lg"><look.Icon className="size-6" /></span><div className="min-w-0 flex-1"><h2 className="text-xl font-extrabold">{cur.label}</h2><p className="text-sm text-(--text) opacity-80">{cur.hint}</p></div><div className="shrink-0 text-end"><div className="text-2xl font-extrabold tabular-nums">{cur.total.toLocaleString(numLocale())}</div><div className="text-xs font-semibold">entries</div></div></div>
           <div className="space-y-3 border-b p-5">
-            {mayAdd && !cur.fixed && <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(); }}><Input className="min-w-48 flex-1" aria-label="New entry" placeholder="Type a new entry" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} /><Button type="submit" icon={<Plus className="size-4" />} disabled={!text.trim() || (place && !country)} loading={busy === "add"}>Add new</Button>{canUse(me, "master_import", "edit") && mayAdd && <Link href={`/app/import?kind=master-data&list=${cur.key}`}><Button type="button" variant="outline" icon={<FileUp className="size-4" />}>Import a list</Button></Link>}{place && !country && text.trim() && <p className="w-full text-xs text-(--warn)">Choose the country below first</p>}</form>}
+            {mayAdd && !cur.fixed && <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(); }}><Input className="min-w-48 flex-1" aria-label="New entry" placeholder="Type a new entry" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} /><Button type="submit" icon={<Plus className="size-4" />} disabled={!text.trim() || (place && !country)} loading={busy === "add"}>Add new</Button>{canUse(me, "master_import", "edit") && mayAdd && <Link href={`/app/master-data/import?list=${cur.key}`}><Button type="button" variant="outline" icon={<FileUp className="size-4" />}>Import a list</Button></Link>}{place && !country && text.trim() && <p className="w-full text-xs text-(--warn)">Choose the country below first</p>}</form>}
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex min-w-48 flex-1 items-center gap-2 rounded-(--radius-sm) border px-3 py-2"><Search className="size-4 shrink-0 muted" /><input aria-label="Search this list" placeholder="Search this list" className="min-w-0 flex-1 bg-transparent text-sm outline-none" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} /></div>
               {cur.key === "designations" && <MasterOne className="w-full sm:w-80" list="departments" label="Department" placeholder="All departments" value={dep} onChange={(v) => { setDep(v); setPage(1); }} />}
@@ -82,7 +82,7 @@ type Usage = { companies: number; bids: number; known: boolean };
 function UsedBy({ u }: { u?: Usage }) {
   if (!u) return <Skeleton className="h-11" />;
   const n = u.companies + u.bids; if (!u.known && !n) return null;
-  return <p role="status" className={cx("flex items-start gap-2.5 rounded-xl border p-3 text-sm", n > 0 && "border-(--warn)!")}><Link2 className={cx("mt-0.5 size-4 shrink-0", n ? "text-(--warn)" : "text-(--ok)")} />{n ? <span><b className="tabular-nums">{n.toLocaleString("en-US")}</b> <span>records use this entry now.</span> <span className="muted tabular-nums">{[u.companies && `Clients and vendors: ${u.companies}`, u.bids && `Bids: ${u.bids}`].filter(Boolean).join(", ")}</span></span> : <span>No record uses this entry.</span>}</p>;
+  return <p role="status" className={cx("flex items-start gap-2.5 rounded-xl border p-3 text-sm", n > 0 && "border-(--warn)!")}><Link2 className={cx("mt-0.5 size-4 shrink-0", n ? "text-(--warn)" : "text-(--ok)")} />{n ? <span><b className="tabular-nums">{n.toLocaleString(numLocale())}</b> <span>records use this entry now.</span> <span className="muted tabular-nums">{[u.companies && `Clients and vendors: ${u.companies}`, u.bids && `Bids: ${u.bids}`].filter(Boolean).join(", ")}</span></span> : <span>No record uses this entry.</span>}</p>;
 }
 function RemoveEntry({ x, onClose, onRemove, busy }: { x: MasterEntry; onClose: () => void; onRemove: () => void; busy: boolean }) {
   const u = useApi<Usage>(`/master/usage/${encodeURIComponent(x.id)}`);

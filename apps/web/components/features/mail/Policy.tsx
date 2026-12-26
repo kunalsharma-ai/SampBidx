@@ -5,7 +5,7 @@ import { Building2, Gauge, KeyRound, Lock, PauseCircle, Search, ShieldCheck, Sli
 import { Badge, Button, Field, Input, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, toField, fromField } from "@/lib/format";
+import { cx, toField, fromField, numLocale } from "@/lib/format";
 import { DEFAULT_EMAIL_FEATURES, EMAIL_FEATURE_KEYS, type EmailFeatureFlags, type EmailMode } from "@sampbidx/core";
 import { TEAM_KIND } from "@/lib/people";
 import { QuotaBar, type Usage } from "./common";
@@ -91,7 +91,7 @@ export function PolicyPanel() {
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <section className="card p-5">
           <h3 className="mb-1 flex items-center gap-2 font-bold"><Gauge className="size-5 text-(--accent)" />Sending limits</h3>
-          <p className="mb-4 text-xs muted">0 means no limit of your own. Provider limits set on each connection are always respected as well{data.platform.maxDailyPerTenant ? `, and SampBidX allows at most ${data.platform.maxDailyPerTenant.toLocaleString()} a day` : ""}. Sign-in and password emails are never blocked by these limits.</p>
+          <p className="mb-4 text-xs muted">0 means no limit of your own. Provider limits set on each connection are always respected as well{data.platform.maxDailyPerTenant ? `, and SampBidX allows at most ${data.platform.maxDailyPerTenant.toLocaleString(numLocale())} a day` : ""}. Sign-in and password emails are never blocked by these limits.</p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Per day (organisation)"><Input type="number" min={0} value={p.dailyLimit} onChange={num("dailyLimit")} /></Field>
             <Field label="Per month (organisation)"><Input type="number" min={0} value={p.monthlyLimit} onChange={num("monthlyLimit")} /></Field>

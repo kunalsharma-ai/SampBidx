@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Download, Loader2, Pencil, Rows3, SearchCheck, Table2 } from "lucide-react";
 import { IMPORTS, PLACE_LISTS, importFields, manyValues, type ImportChoice, type ImportField, type ImportKind, type ImportState } from "@sampbidx/core";
 import { AnimatedNumber, Button, Field, FormSection, Input, Textarea, errorText, useToast } from "@/components/ui";
-import { cx } from "@/lib/format";
+import { cx, numLocale } from "@/lib/format";
 import { MasterMany, MasterOne } from "../MasterPick";
 import { MODES, STATE_LOOK, STATE_ORDER, choicesFor, count, downloadPost, recordHref, type CheckResult, type Choices, type RowResult } from "./bits";
 import { tint } from "../clients/bits";
@@ -46,7 +46,7 @@ export function CheckRows({ kind, list, r, c, busy, onChange, body, fileName, on
         {!rows.length && <p className="p-8 text-center text-sm muted">No rows here any more.</p>}
         {rows.length > size && <button type="button" onClick={() => setSize(size + 200)} className="w-full border-t py-3 text-sm font-bold text-(--accent) hover:bg-(--surface-2)">Show more rows</button>}</div>
       <div className={cx("card z-10 flex flex-wrap items-center gap-3 bg-(--surface-solid)! p-4", edit === null && "dock-aware sticky bottom-20 md:bottom-3")}><Button variant="ghost" onClick={onBack}>Back to the columns</Button><span className="min-w-0 flex-1 basis-48 text-sm"><AnimatePresence>{s.check > 0 && <motion.span exit={{ opacity: 0 }} className="block font-semibold text-(--warn)"><span>Rows without a decision, left out:</span> {s.check}</motion.span>}{s.failed > 0 && <motion.span exit={{ opacity: 0 }} className="block muted"><span>Rows that need correction, left out:</span> <b>{s.failed}</b></motion.span>}</AnimatePresence></span>
-        <Button size="lg" disabled={!work || !!busy} onClick={onNext}>{work ? <><span>Continue with</span><span className="tabular-nums">{work.toLocaleString("en-US")}</span><span>{count(work, kind)}</span><ArrowRight className="size-4 rtl:rotate-180" /></> : <span>Nothing to import</span>}</Button></div>
+        <Button size="lg" disabled={!work || !!busy} onClick={onNext}>{work ? <><span>Continue with</span><span className="tabular-nums">{work.toLocaleString(numLocale())}</span><span>{count(work, kind)}</span><ArrowRight className="size-4 rtl:rotate-180" /></> : <span>Nothing to import</span>}</Button></div>
     </div>
   );
 }

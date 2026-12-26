@@ -5,7 +5,7 @@ import { Badge, Button, Input, Item, PageHeader, Skeleton, Stagger, ToggleRow, u
 import { put } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, numLocale } from "@/lib/format";
 import { useAct } from "../ops/bits";
 import { sampforceState, useOverview, useSampforceSync } from "./ClientsHub";
 import { SOURCE_LOOK, tint } from "./bits";
@@ -33,7 +33,7 @@ export function ClientSources() {
         </Panel>}
         <Panel k="IMPORT" Icon={FileSpreadsheet} title="File import" text="Bring a list from Excel, another CRM or an old database." state={<Badge>Excel or CSV</Badge>} n={o.bySource.IMPORT}>
           <ul className="space-y-2 text-sm">{["Any order of columns, any headings", "Duplicates are found before saving", "A report for the rows that need work"].map((t) => <li key={t} className="flex items-center gap-2.5"><CheckCircle2 className="size-4 shrink-0 text-(--pick)" />{t}</li>)}</ul>
-          <div className="flex flex-wrap gap-2">{mayImport && <Link href={`${APP}/import?kind=clients`}><Button>Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Button></Link>}{mayImport && <a href="/api/imports/clients/template?format=xlsx" download><Button variant="soft" tabIndex={-1}>Download the template</Button></a>}</div>
+          <div className="flex flex-wrap gap-2">{mayImport && <Link href={`${APP}/clients/import`}><Button>Import a file<ArrowRight className="size-4 rtl:rotate-180" /></Button></Link>}{mayImport && <a href="/api/imports/clients/template?format=xlsx" download><Button variant="soft" tabIndex={-1}>Download the template</Button></a>}</div>
         </Panel>
         {o.form && <Panel k="FORM" Icon={ClipboardSignature} title="Client form" text="Send one link. New clients enter their own details, you approve them." state={<Badge tone={o.form.open ? "ok" : "neutral"}>{o.form.open ? "Form is open" : "Form is closed"}</Badge>} n={o.bySource.FORM}>
           {o.form.canShare ? !form ? <Skeleton className="h-32" /> : <>
@@ -56,7 +56,7 @@ function Panel({ k, Icon, title, text, state, n, children }: { k: keyof typeof S
   return (
     <Item className="h-full"><section style={tint(SOURCE_LOOK[k].tone)} className="card relative flex h-full flex-col gap-4 overflow-hidden p-6">
       <span aria-hidden className="absolute -end-10 -top-14 size-44 rounded-full bg-(--pick) opacity-[0.08]" />
-      <header className="relative flex items-start gap-4"><span className="pick-solid grid size-13 shrink-0 place-items-center rounded-2xl shadow-lg"><Icon className="size-6" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-extrabold">{title}</h2>{state}</div><p className="mt-0.5 text-sm muted">{text}</p></div><div className="text-end"><b className="block text-2xl font-extrabold tabular-nums">{n.toLocaleString("en-US")}</b><span className="text-xs muted">clients</span></div></header>
+      <header className="relative flex items-start gap-4"><span className="pick-solid grid size-13 shrink-0 place-items-center rounded-2xl shadow-lg"><Icon className="size-6" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-extrabold">{title}</h2>{state}</div><p className="mt-0.5 text-sm muted">{text}</p></div><div className="text-end"><b className="block text-2xl font-extrabold tabular-nums">{n.toLocaleString(numLocale())}</b><span className="text-xs muted">clients</span></div></header>
       <div className="relative flex flex-1 flex-col justify-end gap-4">{children}</div>
     </section></Item>
   );

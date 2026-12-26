@@ -17,7 +17,9 @@ export const KIND_LOOK: Record<ImportKind, { Icon: LucideIcon; tone: string; to:
 };
 export const grad = (k: ImportKind) => ({ background: `linear-gradient(135deg, ${KIND_LOOK[k].tone}, ${KIND_LOOK[k].to})` });
 export const homeOf = (k: ImportKind, list?: string | null) => `${APP}${{ clients: "/clients", vendors: "/vendors", bids: "/bids/requests", "master-data": `/master-data${list ? `?list=${list}` : ""}` }[k]}`;
-export const recordHref = (k: ImportKind, id: string) => (k === "clients" ? `${APP}/clients?open=${id}` : k === "vendors" ? `${APP}/dashboards/vendors/${id}` : k === "bids" ? `${APP}/rfqs/${id}` : null);
+/** Every import lives next to the list it fills. */
+export const importHref = (k: ImportKind, sub = "") => `${APP}${{ clients: "/clients", vendors: "/vendors", bids: "/bids", "master-data": "/master-data" }[k]}/import${sub}`;
+export const recordHref = (k: ImportKind, id: string) => (k === "clients" ? `${APP}/clients/${id}` : k === "vendors" ? `${APP}/dashboards/vendors/${id}` : k === "bids" ? `${APP}/rfqs/${id}` : null);
 
 export const STATE_LOOK: Record<ImportState, { label: string; tone: string; Icon: LucideIcon }> = {
   new: { label: "New", tone: "#15803d", Icon: Plus }, fill: { label: "Changes a record", tone: "#4f46e5", Icon: Wand2 }, person: { label: "Another contact", tone: "#0284c7", Icon: UserPlus }, check: { label: "You decide", tone: "#d97706", Icon: HelpCircle },

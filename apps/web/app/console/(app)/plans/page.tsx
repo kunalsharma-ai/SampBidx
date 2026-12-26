@@ -12,7 +12,7 @@ import { patch, post } from "@/lib/api";
 type Limits = { users: number; storageGb: number } & Partial<LimitValues>;
 type Plan = { id: string; name: string; description: string; status: string; price: string; currency: string; billingCycle: string; customCycleDays: number | null; trialDays: number; discountPercent: string; features: string[]; limits: Limits; forTenantId: string | null; clients: number; version: number; category: string; listed: boolean };
 const CYCLE: Record<string, string> = { MONTHLY: "month", QUARTERLY: "quarter", ANNUAL: "year", CUSTOM: "custom cycle" };
-const GLOWS = ["from-amber-400/25 to-orange-500/5", "from-cyan-400/25 to-sky-500/5", "from-fuchsia-400/25 to-violet-500/5", "from-emerald-400/25 to-teal-500/5"];
+const GLOWS = ["from-(--accent-3)/25 to-(--accent-3)/5", "from-cyan-400/25 to-sky-500/5", "from-fuchsia-400/25 to-violet-500/5", "from-emerald-400/25 to-teal-500/5"];
 
 export default function PlansPage() {
   const { data, mutate, isLoading } = useApi<Plan[]>("/console/plans");

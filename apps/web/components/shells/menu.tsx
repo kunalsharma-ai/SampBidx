@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Award, BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, Database, FileInput, FileStack, FileText, Gauge, Gem, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -40,6 +40,7 @@ const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | st
 };
 const REQUESTS = ["bids", "rfqs"];
 const STUDIO = "design_studio";
+const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 export const MENU: SectionDef[] = [
   { key: "menu.overview", icon: LayoutDashboard, tone: ["#a5a1ff", "#5b8cff"], entries: [
@@ -49,6 +50,8 @@ export const MENU: SectionDef[] = [
       { path: "/activities", label: "menu.recent", feature: "dashboard" },
       { path: "/access/mine", label: "menu.myAccess" },
     ] },
+    one("menu.teamStatus", Radio, "/team-status", "team_status", { also: ["/profile/*"] }),
+    one("menu.myProfile", CircleUserRound, "/profile"),
     one("menu.notifications", Bell, "/notifications", "notifications"),
     { key: "menu.messages", icon: MessagesSquare, pages: [
       { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
@@ -85,13 +88,26 @@ export const MENU: SectionDef[] = [
     ] },
     { key: "menu.clients", icon: Building2, badge: "clients", pages: [
       { path: "/clients", label: "menu.clients", feature: "clients" },
+      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
       { path: "/clients/sources", label: "menu.clientSources", feature: "clients" },
       { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
       { path: "/contracts", label: "menu.contracts", feature: "contracts" },
     ] },
+    { key: "menu.clientIntel", icon: Gem, pages: [
+      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
+      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
+    ] },
   ] },
   { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
-    one("menu.vendorDirectory", BookUser, "/vendors", "vendors", { also: ["/dashboards/vendors/*"] }),
+    { key: "menu.vendorDirectory", icon: BookUser, pages: [
+      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors", also: ["/dashboards/vendors/*"] },
+      { path: "/vendors/import", label: "menu.vendorImport", feature: "vendor_import", edit: true, needs: ["vendors"], deep: true },
+    ] },
+    { key: "menu.vendorIntel", icon: Award, pages: [
+      { path: "/vendors/intelligence", label: "menu.vendorIntel", feature: "vendor_performance", needs: ["vendors"] },
+      { path: "/vendors/evaluations", label: "menu.evaluations", feature: "vendor_performance", needs: ["vendors"] },
+      { path: "/vendors/rules", label: "menu.scoreRules", feature: "partner_rules", needs: ["vendors", "vendor_performance"] },
+    ] },
     { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
       { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
       { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
@@ -180,11 +196,21 @@ export const MENU: SectionDef[] = [
       { path: "/access/history", label: "menu.roHistory", feature: "users" },
     ] },
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
-    one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
+    { key: "menu.integrations", icon: Plug, pages: [
+      { path: "/integrations", label: "menu.inOverview", feature: CONNECTED },
+      { path: "/integrations/apps", label: "menu.inApps", feature: CONNECTED },
+      { path: "/integrations/sampforce", label: "menu.inForce", feature: "sampforce" },
+      { path: "/integrations/samptrek", label: "menu.inTrek", feature: "samptrek" },
+      { path: "/integrations/sampconnect", label: "menu.inConnect", feature: "sampconnect" },
+      { path: "/integrations/client-form", label: "menu.inClientForm", feature: "client_onboarding" },
+      { path: "/integrations/vendor-form", label: "menu.inVendorForm", feature: "vendor_onboarding" },
+      { path: "/integrations/data", label: "menu.inData", feature: CONNECTED },
+      { path: "/integrations/api", label: "menu.inApi", superOnly: true },
+      { path: "/integrations/logs", label: "menu.inLogs", feature: CONNECTED },
+    ] },
     { key: "menu.masterData", icon: Database, pages: [
       { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
-      { path: "/import", label: "menu.import", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
-      { path: "/import/history", label: "menu.importHistory", feature: ["client_import", "vendor_import", "bid_import", "master_import"] },
+      { path: "/master-data/import", label: "menu.import", feature: "master_import", edit: true, deep: true, also: ["/import"] },
     ] },
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },

@@ -1,4 +1,5 @@
 "use client";
+import { Who } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
@@ -318,7 +319,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
                   {r.classificationLabel && <Badge tone={r.needsReview ? "warn" : "info"}>{r.classificationLabel}{r.needsReview ? " · needs review" : ""}</Badge>}
                   {r.priority !== "NORMAL" && <Badge tone={["HIGH", "URGENT"].includes(r.priority) ? "bad" : "neutral"}><Flag className="me-1 size-3" />{human(r.priority)}</Badge>}
                   {r.tags.filter((t) => t !== r.classificationLabel).map((t) => <Badge key={t}>#{t}</Badge>)}
-                  <span className="muted">{r.by} · {timeAgo(r.createdAt)}{r.editedAt ? ` · edited (${r.history.filter((h) => h.text).length} earlier version${r.history.length > 1 ? "s" : ""})` : ""}</span>
+                  <span className="flex min-w-0 items-center gap-1 muted"><Who name={r.by} size={20} /> · {timeAgo(r.createdAt)}{r.editedAt ? ` · edited (${r.history.filter((h) => h.text).length} earlier version${r.history.length > 1 ? "s" : ""})` : ""}</span>
                   {r.nextActionAt && <span className="ms-auto font-medium">Next action {r.nextActionAt.slice(0, 10)}</span>}
                 </div>
                 <p data-no-translate className="whitespace-pre-wrap text-sm">{r.text}</p>

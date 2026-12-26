@@ -156,7 +156,7 @@ describe("Connection", () => {
     await save({ endpoints: { health: "/api/health/ready" } });
     const ready = await test();
     expect(ready.status).toBe("CONNECTION_ERROR");
-    expect(ready.lastError).toContain("not as the SAMPCONNECT integration API");
+    expect(ready.lastError).toContain("not as the SampConnect integration API");
   });
   it("a key of another Sampledge application is refused by name", async () => {
     await save({ credentials: { token: TREK_KEY } });
@@ -194,8 +194,8 @@ describe("Record chats", () => {
     expect(sent.record).toMatchObject({ type: "bid", id: ids.bid, url: `https://bids.example.com/bids/${ids.bid}` });
     expect(sent.record.title.startsWith("BID-1 Shopper study")).toBe(true);
     expect(sent.record.title.length).toBeLessThanOrEqual(160);
-    expect(sent.topic).toBe("SampBidX bid BID-1");
-    expect(hits("launch").at(-1)!.body).toEqual({ user: { externalUserId: ids.Ena }, conversationId: "conv-1", view: "tab", deviceName: "SampBidX" });
+    expect(sent.topic).toBe("SampBidx bid BID-1");
+    expect(hits("launch").at(-1)!.body).toEqual({ user: { externalUserId: ids.Ena }, conversationId: "conv-1", view: "tab", deviceName: "SampBidx" });
   });
   it("the manager joins the same chat and the owner stays in it", async () => {
     expect((await open(mgr, "bid", ids.bid)).body.url).toContain("c=conv-1");
@@ -441,7 +441,7 @@ describe("Chat directory", () => {
     expect(await names(sup)).not.toContain("Ivy Invited");
   });
   it("tells who has no SAMPCONNECT account, and a refusal there does not break the connection", async () => {
-    expect((await chat(sup, { kind: "person", id: ids.Eli })).body.message).toContain("Eli Exec has no active SAMPCONNECT account");
+    expect((await chat(sup, { kind: "person", id: ids.Eli })).body.message).toContain("Eli Exec has no active SampConnect account");
     sc.dmRefused = true;
     expect((await chat(sup, { kind: "person", id: ids.Max })).status).toBe(400);
     sc.dmRefused = false;

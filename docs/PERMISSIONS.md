@@ -84,6 +84,11 @@ The section (`bi`) and each of its pages are separate rights. Money, purchase co
 
 Feature `design_studio`: Admins edit, Members view by default. Eight rights for Admins and Members (see, use, create personal templates, change assigned ones, send tests, fill in fields, personal theme, personal signature) are set by a Super Admin. Organisation themes, events, schedules, automatic e-mails and shared parts are for Super Admins only, and the API checks it.
 
+## Client and vendor intelligence
+
+`client_intelligence`, `client_value`, `client_export`, `client_ownership`, `vendor_performance`, `vendor_ratings`, `vendor_export`, `partner_classes` and `partner_rules` are separate rights, see [CLIENT-VENDOR-INTELLIGENCE.md](CLIENT-VENDOR-INTELLIGENCE.md#rights).
+By default Members see classes and may write evaluations; they see no amounts, rules or exports. Admins may do everything except change the rules.
+
 ## Company Setup
 
 `company_setup`: View opens the pages, Edit changes the profile, Full changes regional settings and preferences and shows prices and invoices. Super Admins have Full, Admins View, Members nothing.
