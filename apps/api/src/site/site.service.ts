@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { SiteEntry } from "@prisma/client";
-import { DEFAULT_FREE_SIGNUP, SITE_KINDS, SITE_SETTINGS, matchScore, siteWords, subscriptionRules, type SiteBundle, type SiteData, type SiteHit, type SiteItem, type SitePlan } from "@sampbidx/core";
+import { DEFAULT_FREE_SIGNUP, SITE_KINDS, SITE_PAGES, SITE_SETTINGS, matchScore, siteWords, subscriptionRules, type SiteBundle, type SiteData, type SiteHit, type SiteItem, type SitePlan } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { keyedHash } from "../common/crypto";
@@ -25,6 +25,8 @@ interface Content { entries: SiteEntry[]; settings: Record<string, SiteData>; of
  * The public website as visitors see it: published entries whose features are switched on, settings with their defaults,
  * and the plans the Console chose. Nothing here ever reads an organisation's data.
  */
+type Words = { say: Record<string, string>; closed: RegExp | null };
+
 @Injectable()
 export class SiteService {
   private kept = new Map<boolean, { at: number; content: Promise<Content> }>();
@@ -84,13 +86,15 @@ export class SiteService {
   }
 
   /** Sentences about sign-up, trial and the end of a subscription, written from the rules that really apply. */
-  private async words(): Promise<Record<string, string>> {
+  /** The sentences that follow the rules of the platform, and the pages that no text may link to at the moment. */
+  private async words(settings: Record<string, SiteData>): Promise<Words> {
     const [auth, plan, state] = await Promise.all([this.account.settings(), this.free.plan(), this.prisma.systemState.findUnique({ where: { id: 1 } })]);
     const s = subscriptionRules((state?.settings as { subscription?: unknown } | null)?.subscription), r = { ...DEFAULT_FREE_SIGNUP, ...auth };
     const open = auth.publicSignup, atOnce = open && r.autoApprove && !!plan;
     const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
     const reminders = [...s.reminderDays];
-    return {
+    const shut = [...SITE_PAGES.filter(([k]) => k !== "home" && settings.pages[k] !== true).map(([, path]) => path), ...(open ? [] : ["/signup"])];
+    return { closed: shut.length ? new RegExp(`\\[([^\\]]+)\\]\\((?:${shut.join("|")})(?:[/?#][^)\\s]*)?\\)`, "g") : null, say: {
       signup: open
         ? `Choose [Create account](/signup) and fill in your name, your company and a password. You receive a 6-digit code by e-mail to confirm your address. ${atOnce ? "Your workspace then opens at once, and you are its Super Admin." : "The SampBidx team then checks the request and opens your workspace."}`
         : "New accounts are opened by the SampBidx team at the moment. [Write to us](/contact?topic=sales) and tell us about your company. If a colleague invited you, use the link in the invitation e-mail.",
@@ -98,14 +102,14 @@ export class SiteService {
         ? `A new account starts on the plan *${plan!.name}*${r.trialEnabled ? `, with a trial of ${days(r.trialDays)}` : " and has no end date"}. The [pricing page](/pricing) shows what it contains.`
         : "Please [ask the SampBidx team](/contact?topic=sales) which options are open for new accounts.",
       expiry: `${reminders.length ? `You are reminded in time, first ${days(reminders[0])} before the end. ` : ""}${s.graceDays ? `After the end you can go on working for ${days(s.graceDays)}. ` : ""}${s.lockMode === "READ_ONLY" ? "Then the workspace can be read but not changed until the subscription is renewed." : "Then the workspace is locked until the subscription is renewed."} Your data is not deleted. The Super Admin can ask for the renewal from the application at any time.`,
-    };
+    } };
   }
-  private fill<T>(v: T, w: Record<string, string>): T {
-    if (typeof v === "string") return v.replace(/\{\{(signup|trial|expiry)\}\}/g, (_, k: string) => w[k]) as T;
+  private fill<T>(v: T, w: Words): T {
+    if (typeof v === "string") { const t = v.replace(/\{\{(signup|trial|expiry)\}\}/g, (_, k: string) => w.say[k]); return (w.closed ? t.replace(w.closed, "$1") : t) as T; }
     if (Array.isArray(v)) return v.map((x) => this.fill(x, w)) as T;
     return v && typeof v === "object" ? (Object.fromEntries(Object.entries(v).map(([k, x]) => [k, this.fill(x, w)])) as T) : v;
   }
-  private item(e: SiteEntry, w: Record<string, string>): SiteItem {
+  private item(e: SiteEntry, w: Words): SiteItem {
     const { needs: _n, ...data } = this.fill(e.live as SiteData, w);
     // The date a reader sees is the day the text last changed for visitors.
     return { key: e.key, data, updated: (e.publishedAt ?? e.createdAt).toISOString() };
@@ -129,7 +133,7 @@ export class SiteService {
   }
 
   async bundle(preview = false): Promise<SiteBundle> {
-    const [c, w, auth] = await Promise.all([this.content(preview), this.words(), this.account.settings()]);
+    const c = await this.content(preview), [w, auth] = await Promise.all([this.words(c.settings), this.account.settings()]);
     const entries: SiteBundle["entries"] = Object.fromEntries(SITE_KINDS.map((k) => [k.key, []]));
     for (const e of c.entries) {
       const it = this.item(e, w);
@@ -152,7 +156,7 @@ export class SiteService {
   async bySlug(kind: "ARTICLE" | "PAGE", slug: string, preview = false): Promise<SiteItem | null> {
     const c = await this.content(preview), e = c.entries.find((x) => x.kind === kind && (x.live as SiteData).slug === slug);
     if (!e) return null;
-    const it = this.item(e, await this.words());
+    const it = this.item(e, await this.words(c.settings));
     if (kind === "PAGE") { const own = await this.legalText(slug); if (own) it.data = { ...it.data, body: own }; }
     return it;
   }
@@ -164,7 +168,7 @@ export class SiteService {
   }
 
   async search(q: string, preview = false): Promise<SiteHit[]> {
-    const c = await this.content(preview), w = await this.words(), hits: (SiteHit & { score: number })[] = [];
+    const c = await this.content(preview), w = await this.words(c.settings), hits: (SiteHit & { score: number })[] = [];
     for (const e of c.entries) {
       if ((e.kind !== "FAQ" && e.kind !== "ARTICLE") || (e.kind === "FAQ" ? c.settings.pages.faq : c.settings.pages.knowledge) !== true) continue;
       const d = this.fill(e.live as SiteData, w), title = String(d.title), score = matchScore(q, { title, keywords: list(d.keywords).join(" "), text: siteWords(d) });

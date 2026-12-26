@@ -34,7 +34,7 @@ function Group({ g, saved, onSaved, options }: { g: SiteSettingGroup; saved: Sit
   const save = async () => {
     setBusy(true); setBad([]);
     try { onSaved(await put<All>(`${SITE_API}/settings/${g.key}`, d)); toast({ tone: "ok", text: "Saved. The website uses it within seconds." }); }
-    catch (e) { if (e instanceof ApiError) setBad(e.fields); toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); }
+    catch (e) { const p = e instanceof ApiError ? e.fields : []; setBad(p); toast({ tone: "bad", text: p.length > 0 ? "Some fields need your attention. They are marked in red." : errorText(e) }); } finally { setBusy(false); }
   };
   const fields = g.fields.filter((f) => !(g.key === "pricing" && ["plans", "highlight"].includes(f.key)) && !(g.key === "look" && f.key === "theme"));
   return (

@@ -226,3 +226,15 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | Summary as PDF, Excel or CSV | Built | Holds only what the person may see |
 | Each part switched by Console, role and person | Built | |
 | Research and finance contact, contribution per person | Not in this part | Comes with the performance system |
+
+## Public website
+
+| Feature | State | Note |
+|---|---|---|
+| Homepage, features, solutions, workflow, product tour, plans, contact, legal texts | Built | Real screens with an invented company. English only. See [WEBSITE.md](WEBSITE.md) |
+| Help & Support from published answers, FAQs, Help Centre, knowledge base, search | Built | Says that it is automatic; no live agent |
+| Enquiries with files, number, notification and mail to the support address | Built | Mail needs the platform mail server and an address |
+| Everything on the website managed in the Console, with drafts, preview, order and archive | Built | Console > Public website |
+| Seven themes, light, dark and like the device | Built | |
+| Guided demos of real screens | Built | A video replaces a demo when its address is entered |
+| Recorded product videos | Not in this part | None exist yet |

@@ -128,3 +128,7 @@ Addresses that only forward: `/app/clients`, `/app/clients/sources`, `/app/clien
 - Dashboards > Client Dashboard > **Client intelligence**: `/app/clients/intelligence`, Classification rules `/app/clients/rules`. Import clients is a page of Clients: `/app/clients/import`.
 - Vendor Management > **Vendor intelligence**: `/app/vendors/intelligence`, Evaluations `/app/vendors/evaluations`, Classes and score rules `/app/vendors/rules`. Import vendors is a page of the Vendor directory: `/app/vendors/import`.
 - Everything about clients is in the Client Dashboard and everything about vendors in the Vendor Dashboard, see [PROFILE-360.md](PROFILE-360.md).
+
+## Public website
+
+`/` and the pages listed in [WEBSITE.md](WEBSITE.md) are open to everybody and have a menu of their own, managed under Console > Public website. The application menu does not change.

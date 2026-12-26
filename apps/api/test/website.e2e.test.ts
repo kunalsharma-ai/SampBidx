@@ -192,4 +192,9 @@ describe("support enquiries", () => {
   });
 });
 
+it("takes links to a closed page out of the texts", async () => {
+  const pages = ok<Record<string, SiteData>>(await owner.get("/console/site/settings")).pages, faq = async () => JSON.stringify(ok<{ entries: object }>(await guest.get("/public/site")).entries);
+  expect(await faq()).toContain("](/pricing)"); ok(await owner.put("/console/site/settings/pages").send({ ...pages, pricing: false }));
+  expect(await faq()).not.toContain("](/pricing"); expect(await faq()).toContain("The pricing page shows"); ok(await owner.put("/console/site/settings/pages").send(pages));
+});
 it("knows a page for every kind of entry", () => { for (const k of SITE_KINDS) expect(k.fields.some((f) => f.key === k.title), k.key).toBe(true); });

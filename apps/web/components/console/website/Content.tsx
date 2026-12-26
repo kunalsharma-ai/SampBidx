@@ -72,7 +72,7 @@ function Editor({ id, kind, options, onClose, onSaved, onOpen }: { id: string | 
   // The form follows the server until somebody types; after that only a deliberate action replaces it.
   useEffect(() => { if (e && !d) take(e); }, [e]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = !!d && (id ? JSON.stringify(d) !== from.current : Object.keys(d).some((x) => k.fields.find((f) => f.key === x)?.type !== "date"));
-  const run = async (name: string, f: () => Promise<void>) => { setBusy(name); setBad([]); try { await f(); } catch (x) { const p = x instanceof ApiError ? x.fields : []; setBad(p); toast({ tone: "bad", text: errorText(x) }); } finally { setBusy(""); setSure(""); } };
+  const run = async (name: string, f: () => Promise<void>) => { setBusy(name); setBad([]); try { await f(); } catch (x) { const p = x instanceof ApiError ? x.fields : []; setBad(p); toast({ tone: "bad", text: p.length > 0 ? "Some fields need your attention. They are marked in red." : errorText(x) }); } finally { setBusy(""); setSure(""); } };
   const save = (publish: boolean) => run(publish ? "publish" : "save", async () => {
     const r = id ? await put<Entry>(`${SITE_API}/entries/${id}`, { data: d, publish, updatedAt: e?.updatedAt }) : await post<Entry>(`${SITE_API}/entries`, { kind, data: d, publish });
     toast({ tone: "ok", text: publish ? "Published. The website shows it now." : "Draft saved. The website has not changed." }); onSaved();
