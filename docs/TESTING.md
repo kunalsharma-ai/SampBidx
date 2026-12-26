@@ -153,6 +153,7 @@ Not tested, because it needs systems outside this repository:
 - With 1,050 invented employees, 39,000 bids and 480,000 log entries in one organisation: live page about 1.2 seconds when nothing is shared yet and 0.2 to 0.4 seconds after that, comparison and person about 1 to 2 seconds, monthly report about 2.5 seconds, timeline under 0.1 seconds. Twenty requests for the whole organisation at the same moment took 5 seconds together.
 - In Chromium with 13 invented people: every page for the roles, phone (390), tablet (820), dark mode, German, Arabic and Hindi.
 - Not tested: Safari, Firefox, a real phone, a live mailbox. The long definitions of the figures are still English in the other languages.
+- After joining PR 24 to 38: all 825 API tests in three parallel parts and all 526 core tests passed, type checks and the web build pass, and the migrations equal the schema. In Chromium the pages of the roles, the Console and a phone width were looked at again.
 
 ## New sign-in portals with all of the above (26 December 2026)
 
