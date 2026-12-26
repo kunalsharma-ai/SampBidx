@@ -1,4 +1,5 @@
 "use client";
+import { TermsAttachment, useTermsMail } from "./terms/TermsAttachment";
 import { Recipients, inLine, savedRoles, startRoles, type MailContact, type Roles } from "./Recipients";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Palette, Paperclip, X, Send, ShieldCheck } from "lucide-react";
@@ -100,7 +101,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const { data: info, mutate: reloadInfo } = useApi<ComposeInfo>(`/bids/${bid.id}/compose?purpose=QUOTATION`); const [chain, setChain] = useState<ChainKind>("continue"); const [follow, setFollow] = useState<FollowUpPick>(NO_FOLLOW_UP); const [conv, setConv] = useState<string | null>(null);
   const locked = chain === "continue" && info?.conversation ? info.conversation.replySubject : null;
  const to = inLine(roles, "to"), cc = inLine(roles, "cc"), bcc = inLine(roles, "bcc");
-  const [attachPdf, setAttachPdf] = useState(true);
+  const [attachPdf, setAttachPdf] = useState(true); const [attachTerms, setAttachTerms] = useState(true); const termsMail = useTermsMail(bid.id);
   const [design, setDesign] = useState<string | null>(guided?.theme ?? null);
   const [prices, setPrices] = useState(true);
   const [when, setWhen] = useState<"now" | "at" | "auto">("now");
@@ -156,7 +157,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const send = async () => {
     setBusy(true); setFailed("");
     try {
-      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { chain, followUp: follow, to, cc, bcc, subject: locked ?? subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? fromField(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
+      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { chain, followUp: follow, to, cc, bcc, subject: locked ?? subject, blocks, visual, signatureId: signatureId || null, attachPdf, attachTerms, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? fromField(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
       toast({ tone: "ok", text: r.scheduled ? `Scheduled for ${fmtDateTime(r.sendAt)}` : "Accepted by your mail server for delivery" });
       onSent(); onClose();
     } catch (e) { setFailed(errorText(e)); if (guided) window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -164,7 +165,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   };
   const canSchedule = canDo(me, "scheduling", "edit");
   const label = when === "now" ? (guided ? "Send to client" : "Send now") : "Schedule"; const icon = when === "now" ? <Send className="size-4" /> : <CalendarClock className="size-4" />;
-  const why = !to.length ? "Choose at least one person for To" : !(locked ?? subject).trim() ? "Enter a subject" : when === "at" && !sendAt ? "Choose the time" : null;
+  const why = !to.length ? "Choose at least one person for To" : !(locked ?? subject).trim() ? "Enter a subject" : when === "at" && !sendAt ? "Choose the time" : attachTerms && termsMail?.problem ? "The terms and conditions are not complete" : null;
   const form = (<>
     {failed && <div role="alert" className="mb-4 rounded-xl border border-(--bad) bg-(--surface-solid) p-4 text-sm"><b className="text-(--bad)">The e-mail was not sent</b><p className="mt-1">{failed}</p></div>}
     {info ? <div className={cx("mb-4", guided && "card p-5")}><ChainChoice info={info} value={chain} onChange={setChain} chosen={conv} onChoose={async (id) => { setConv(id); try { await put(`/bids/${bid.id}/conversation`, { conversationId: id }); await reloadInfo(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }} reload={() => reloadInfo()} /></div> : <Skeleton className="mb-4 h-28" />}
@@ -176,6 +177,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
             {blocks.filter((b) => b.type === "paragraph" || b.type === "heading").map((b) => <div key={b.id} className="flex items-start gap-1">{b.type === "heading" ? <Input aria-label="Heading" className="font-semibold" value={shown(b.text)} onChange={(e) => editText(b.id, e.target.value)} /> : <Textarea aria-label="Paragraph" rows={Math.min(9, Math.max(2, shown(b.text).split("\n").reduce((a, l) => a + Math.max(1, Math.ceil(l.length / 34)), 0)))} value={shown(b.text)} onChange={(e) => editText(b.id, e.target.value)} />}<Button size="sm" variant="ghost" aria-label="Remove this text" icon={<X className="size-3.5" />} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))} /></div>)}
             <ReadyTexts use="quotation" onAdd={addText} />
           </div>
+          <TermsAttachment bidId={bid.id} value={attachTerms} onChange={setAttachTerms} />
           <details className="rounded-xl border p-3"><summary className="cursor-pointer select-none text-sm font-semibold">More options</summary><div className="mt-3 space-y-3">
           <Field label="Ready-made message"><Select value={source} onChange={(e) => choose(e.target.value)}>{approvedTpls.length > 0 && <optgroup label="Your approved templates">{approvedTpls.map((t) => <option key={t.id} value={`tpl:${t.id}`}>{t.name}{t.isDefault ? " (default)" : ""}</option>)}</optgroup>}<optgroup label="Pre-built styles">{lib?.emailStyles.map((s) => <option key={s.key} value={`style:${s.key}`}>{s.name}</option>)}</optgroup></Select></Field>
           <div className="grid grid-cols-2 gap-2"><Field label="Design"><Select value={visual} onChange={(e) => setVisual(e.target.value)}>{lib?.visualStyles.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}</Select></Field>

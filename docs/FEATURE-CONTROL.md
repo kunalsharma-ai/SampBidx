@@ -41,7 +41,7 @@ A rule is one row of `ControlRule`: a part, a scope and what happens.
 
 Nothing is deleted, whatever is closed. Closing something critical first answers 409 with the plan: companies, people, pages and dependent features. The page shows it and asks for confirmation. Sign-in, sign-out and the Console itself cannot be closed.
 
-**Fields saved with their whole form.** 388 of the 871 saved fields belong to forms that replace the whole record. Leaving one out would empty it, so these can be renamed, required and checked, but hidden or locked only with the whole form. They carry a lock in the list.
+**Fields saved with their whole form.** 407 of the 886 saved fields belong to forms that replace the whole record. Leaving one out would empty it, so these can be renamed, required and checked, but hidden or locked only with the whole form. They carry a lock in the list.
 
 ## Own fields
 

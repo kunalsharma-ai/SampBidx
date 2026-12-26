@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, SECOND_EDITION, masterKey, masterList, masterLooseKey, masterProblem, masterTidy, sortMaster, type ControlState, type ControlViewer } from "@sampbidx/core";
+import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, SECOND_EDITION, THIRD_EDITION, masterKey, masterList, masterLooseKey, masterProblem, masterTidy, sortMaster, type ControlState, type ControlViewer } from "@sampbidx/core";
 import { Prisma, type MasterItem } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -15,7 +15,7 @@ type Db = PrismaService | Prisma.TransactionClient;
 type Row = { value: string; note?: string | null; data?: object; origin: string };
 
 /** Edition of assets/master/predefined.json. Raise it when entries are added there; every organisation then gets the new ones once. */
-const EDITION = 2;
+const EDITION = 3;
 interface Predefined {
   industries: string[]; businessCategories: string[]; companyTypes: string[]; companySizes: string[]; departmentIndustries: string[];
   /** Name, positions in departmentIndustries, 0 when it starts as a removed entry */
@@ -50,6 +50,8 @@ export async function ensureMaster(prisma: PrismaService, tenantId: string) {
   if (!t.masterSeededAt) await firstFill(prisma, tenantId);
   if (t.masterListsVersion < EDITION) await addPredefined(prisma, tenantId);
 }
+/** The built-in entries of a list. */
+const startOf = (key: string, values = masterList(key)?.defaults ?? []): Row[] => values.map((value) => ({ value, origin: "DEFAULT" }));
 /** Adds the predefined entries that are not there yet. Existing entries, also renamed and removed ones, stay as they are. */
 async function addPredefined(prisma: PrismaService, tenantId: string) {
   await prisma.$transaction(async (tx) => {
@@ -60,6 +62,7 @@ async function addPredefined(prisma: PrismaService, tenantId: string) {
       const own = [...await tx.company.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } }), ...await tx.bid.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } })];
       for (const key of SECOND_EDITION) await insert(tx, tenantId, key, [...own.map((x) => ({ value: masterTidy(key, x.currency), origin: "MOVED" })).filter((x) => !masterProblem(key, x.value) && !masterList(key)?.defaults.includes(x.value)), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
     }
+    if (from < 3) for (const key of THIRD_EDITION) await insert(tx, tenantId, key, startOf(key));
     if (from >= 1) { await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } }); return; }
     const used = await tx.company.findMany({ where: { tenantId, OR: [{ paymentTerms: { not: null } }, { clientCategory: { not: null } }] }, select: { paymentTerms: true, clientCategory: true } });
     const moved: Record<string, (string | null)[]> = { paymentTerms: used.map((c) => c.paymentTerms), businessCategories: used.map((c) => c.clientCategory) };
@@ -93,7 +96,7 @@ async function firstFill(prisma: PrismaService, tenantId: string) {
     const central = await tx.centralEntry.findMany();
     for (const l of MASTER_LISTS) {
       // A set of categories the organisation chose itself replaces the built-in one.
-      const start: Row[] = (l.key === "projectCategories" && cats?.length ? cats : l.defaults).map((value) => ({ value, origin: "DEFAULT" }));
+      const start = startOf(l.key, l.key === "projectCategories" && cats?.length ? cats : l.defaults);
       await insert(tx, tenantId, l.key, [...(moved[l.key] ?? []), ...start, ...central.filter((c) => c.list === l.key).map((c) => ({ value: c.value, note: c.note, origin: "CONSOLE" }))]);
     }
     await tx.tenant.update({ where: { id: tenantId }, data: { masterSeededAt: new Date() } });

@@ -1,3 +1,4 @@
+import { TermsEngine } from "../terms/engine.service";
 import { mailButton, mailFacts, mailSmall, renderMailTemplate } from "@sampbidx/core";
 import { closedTenantIds } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
@@ -20,7 +21,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Procurement");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private smtp: SmtpService, private design: DesignService, private data: MailDataService) {}
+  constructor(private prisma: PrismaService, private smtp: SmtpService, private design: DesignService, private data: MailDataService, private terms: TermsEngine) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -53,7 +54,9 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
       const m = renderMailTemplate(chosen.subject, chosen.html, { ...(await this.data.organisation(tenantId)), ...(await this.data.sender(userId)), ...(await this.data.invite(tenantId, inviteId, url)) });
       if (!m.unknown.length && !m.missing.length && m.html.includes(esc(url))) { subject = m.subject; html = m.html; text = m.text.includes(url) ? m.text : `${m.text}\n\n${url}`; }
     }
-    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER", templateId: chosen?.id ?? null, automatic }, queue ? { deliver: "queue" } : {});
+    // Vendor terms only: the engine reads nothing of the client for them. A reminder does not repeat them.
+    const terms = kind === "reminder" ? null : await this.terms.vendorDocument(userId, tenantId, inviteId, kind === "po" ? "PO" : "RFQ");
+    const r = await this.smtp.send(tenantId, userId, { to: [inv.email], subject, text, html }, { attachmentIds: terms ? [terms.file.id] : [], kind: kind === "po" ? "VENDOR_PO" : kind === "invite" ? "VENDOR_RFQ" : "VENDOR_REMINDER", templateId: chosen?.id ?? null, automatic }, queue ? { deliver: "queue" } : {});
     if (r.ok) await this.prisma.vendorInvite.update({ where: { id: inviteId }, data: kind === "reminder" ? { lastReminderAt: new Date() } : kind === "invite" ? { emailedAt: new Date() } : {} });
     return r.ok;
   }
