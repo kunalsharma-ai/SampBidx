@@ -7,7 +7,7 @@ export interface AccessTemplateDef { key: string; name: string; description: str
 
 type Short = AccessLevel | AccessAction[];
 const make = (m: Record<string, Short>): Grants => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, cleanGrant(k, typeof v === "string" ? { level: v, visibility: "visible" } : { level: "full", visibility: "visible", actions: v })]));
-const BASICS: Record<string, Short> = { dashboard: "view", appearance: "full", languages: "full", notifications: ["view"] };
+const BASICS: Record<string, Short> = { dashboard: "view", appearance: "full", welcome_experience: "edit", languages: "full", notifications: ["view"] };
 
 /** The 360° dashboard of a bid, for roles that open bids. Prices, costs and margins follow their own rights. */
 const BID_360: Record<string, Short> = Object.fromEntries(BID360_FEATURES.map((k) => [k, "view"]));

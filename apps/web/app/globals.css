@@ -13,6 +13,7 @@
 @import "./portals.css";
 @import "./roles.css";
 @import "./studio.css";
+@import "./welcome.css";
 @import "./bid360.css";
 
 @custom-variant dark (&:where(.ws-console, .ws-console *));

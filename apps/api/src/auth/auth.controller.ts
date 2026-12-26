@@ -1,9 +1,10 @@
 import { companyFormat } from "../company/limits";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy, type LanguageCode } from "@sampbidx/core";
+import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, WELCOME_MODES, type UserPreferences, type AppearancePolicy, type LanguageCode } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { DesignService } from "../design/design.service";
+import { WelcomeService } from "../welcome/welcome.service";
 import { PresenceService } from "../people/presence.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
@@ -29,29 +30,10 @@ const setupSchema = z.object({
 
 const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your username").max(254), password: z.string().min(1, "Enter your password").max(256), remember: z.boolean().default(false) });
 
-export interface GreetingSettings { enabled: boolean; durationSeconds: number; messages: Record<string, string> }
-export const DEFAULT_GREETING: GreetingSettings = {
-  enabled: true, durationSeconds: 4,
-  messages: {
-    console: "Welcome to SampBidX Console Control. The platform is ready.",
-    super: "Welcome back. Your organisation, people and bidding operations are ready.",
-    admin: "Welcome back. Your teams and bidding operations are ready.",
-    member: "Welcome back. Let's make today productive!",
-  },
-};
-export function sanitizeGreeting(raw: unknown): GreetingSettings {
-  const g = (raw && typeof raw === "object" ? raw : {}) as Partial<GreetingSettings>;
-  const d = Number(g.durationSeconds);
-  const messages = { ...DEFAULT_GREETING.messages };
-  for (const k of Object.keys(messages)) { const m = g.messages?.[k]; if (typeof m === "string" && m.trim()) messages[k] = m.trim().slice(0, 240); }
-  return { enabled: g.enabled !== false, durationSeconds: Number.isFinite(d) ? Math.min(10, Math.max(1.5, d)) : DEFAULT_GREETING.durationSeconds, messages };
-}
-const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreeting(raw); return { enabled: g.enabled, durationSeconds: g.durationSeconds, message: g.messages[level] }; };
-
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService, private welcome: WelcomeService) {}
 
 
   @Public()
@@ -127,17 +109,18 @@ export class AuthController {
     const sys = await this.prisma.systemState.findUnique({ where: { id: 1 } });
     // Until somebody picks a language, the one of the company applies.
     const companyLanguage = (user.tenant?.settings as { regional?: { language?: LanguageCode } } | undefined)?.regional?.language;
+    const prefs = sanitizePreferences({ ...(companyLanguage ? { language: companyLanguage } : {}), ...(user.preferences as object) }), look = user.tenantId ? await this.design.look(user.tenantId, user) : null;
     return {
-      greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, photo: user.personal?.photoId ?? null, profileCompletion: user.personal?.completion ?? 0, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.mayManageAdmins, mayManageSuperAdmins: u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding, regional: companyFormat(user.tenant.settings), startPage: (user.tenant.settings as { startPage?: Record<string, string> }).startPage?.[u.level] ?? null } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
-      preferences: this.applyPolicy(sanitizePreferences({ ...(companyLanguage ? { language: companyLanguage } : {}), ...(user.preferences as object) }), pol),
+      preferences: this.applyPolicy(prefs, pol),
       appearancePolicy: pol,
-      look: user.tenantId ? await this.design.look(user.tenantId, user) : null,
+      look,
+      welcome: await this.welcome.planFor(u, prefs, sys?.settings, look),
     };
   }
 
@@ -228,10 +211,10 @@ export class AuthController {
 
   @Put("preferences")
   async preferences(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const { menu: _, ...prefs } = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
+    const { menu: _, welcome: __, ...prefs } = this.applyPolicy(sanitizePreferences((body ?? {}) as object), await this.policyFor(u));
     // The studio keeps the chosen theme and signature here as well, and the menu its order; they are changed there, not by this form.
-    const had = (await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences as { appTheme?: unknown; designSignature?: unknown; menu?: unknown } | null; const menu = sanitizeMenuArrangement(had?.menu);
-    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...(prefs as object), ...(had?.appTheme ? { appTheme: had.appTheme } : {}), ...(had?.designSignature ? { designSignature: had.designSignature } : {}), ...(menu ? { menu } : {}) } as object } });
+    const had = (await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences as { appTheme?: unknown; designSignature?: unknown; menu?: unknown; welcome?: unknown } | null; const menu = sanitizeMenuArrangement(had?.menu);
+    await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...(prefs as object), ...(had?.appTheme ? { appTheme: had.appTheme } : {}), ...(had?.designSignature ? { designSignature: had.designSignature } : {}), ...(had?.welcome ? { welcome: had.welcome } : {}), ...(menu ? { menu } : {}) } as object } });
     return { ...prefs, ...(menu ? { menu } : {}) };
   }
 
@@ -243,5 +226,19 @@ export class AuthController {
     const { menu: _, ...rest } = ((await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { preferences: true } })).preferences ?? {}) as Record<string, unknown>;
     await this.prisma.user.update({ where: { id: u.id }, data: { preferences: { ...rest, ...(menu ? { menu } : {}) } as object } });
     return { menu };
+  }
+
+  /** The own welcome after signing in: full, short, off, or null to follow the Console. The feature is checked by the guard, the Console's permission for own choices here. */
+  @Put("preferences/welcome")
+  async ownWelcome(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    return this.welcome.choose(u, parse(z.object({ mode: z.enum(WELCOME_MODES).nullable() }), body).mode);
+  }
+
+  /** Logo and background of the welcome, for everybody who is signed in. */
+  @Get("welcome/media/:id")
+  async welcomeMedia(@CurrentUser() u: AuthUser, @Param("id") id: string, @Res() res: Response) {
+    const f = await this.welcome.media(id, u.isPlatform);
+    res.setHeader("Content-Type", f.mime); res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Cache-Control", "private, max-age=2592000, immutable");
+    res.end(Buffer.from(f.data));
   }
 }
