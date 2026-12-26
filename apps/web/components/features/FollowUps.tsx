@@ -349,7 +349,7 @@ export function BidRemarks({ bidId, bidStatus, canEdit, base }: { bidId: string;
   );
 }
 
-function ReplyModal({ bidId, labels, onClose, onDone }: { bidId: string; labels: Record<string, string>; onClose: () => void; onDone: () => void }) {
+export function ReplyModal({ bidId, labels, onClose, onDone }: { bidId: string; labels: Record<string, string>; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [text, setText] = useState("");
   const [from, setFrom] = useState("");

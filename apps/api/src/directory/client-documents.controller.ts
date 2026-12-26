@@ -1,8 +1,8 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser } from "../common/decorators";
-import type { AuthUser } from "../common/context";
+import { can, mayDo, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { FilesService } from "../files/files.service";
 import { wordText } from "../ratecards/word-tables";
@@ -21,14 +21,16 @@ export class ClientDocumentsController {
   private async company(u: AuthUser, id: string, action: "view" | "edit") {
     const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId ?? "-" }, select: { id: true, type: true, tenantId: true } });
     if (!c) throw new NotFoundException("Not found");
-    this.companies.assertAccess(u, c.type, action);
+    this.companies.assertAccess(u, c.type, "view");
+    const sides = [...(c.type !== "VENDOR" ? ["client_documents"] : []), ...(["VENDOR", "BOTH"].includes(c.type) ? ["vendor_documents"] : [])];
+    if (!sides.some((f) => (action === "view" ? can(u, f) : mayDo(u, f, "edit")))) throw new ForbiddenException(action === "view" ? "You do not have permission to open agreements and documents" : "You do not have permission to change agreements and documents");
     return c;
   }
 
   @Get()
   async list(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const c = await this.company(u, id, "view");
-    const rows = await this.prisma.clientDocument.findMany({ where: { tenantId: c.tenantId, companyId: id, archivedAt: null }, orderBy: { createdAt: "desc" } });
+    const rows = await this.prisma.clientDocument.findMany({ where: { tenantId: c.tenantId, companyId: id, archivedAt: null, replacedById: null }, orderBy: { createdAt: "desc" } });
     const [files, people] = await Promise.all([this.files.meta(rows.flatMap((r) => r.attachmentId ?? [])), this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.createdById) } }, select: { id: true, name: true } })]);
     return rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, text: r.text, createdAt: r.createdAt, by: people.find((p) => p.id === r.createdById)?.name ?? null, file: files.find((f) => f.id === r.attachmentId) ?? null }));
   }

@@ -32,7 +32,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /ops/rfqs/:id/vendors": "vendor_coordination.create", "POST /ops/bids/:id/submissions": "submissions.create", "POST /ops/follow-ups": "follow_up_tasks.create",
   "PATCH /bi/bids/:id/reason": "bids.edit", "GET /bi/records/export": "dashboard_export.view", "GET /bi/pages/:key/export": "dashboard_export.view",
   "GET /desk/bids/export": "dashboard_export.view bids.export", "GET /ops/analytics/export": "rfqs.view bids.export",
-  "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
+  "GET /bids/:id/360/summary": "bid_360_summary.export", "GET /bids/:id/documents/download": "pdf_documents.export", "POST /bids/:id/documents": "pdf_documents.create",
   "POST /bids/:id/change-orders": "change_orders.create", "POST /change-orders/:id/:step": "change_orders.approve",
   "POST /bids/:id/remarks": "bids.edit", "POST /bids/:id/client-reply": "bids.edit", "GET /bids/:id/mentionable": "bids.view",
   // ---------------------------------------------------------------- TAT, projects, vendors
@@ -53,7 +53,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /companies/:id/logo": "$company.view", "POST /companies/:id/logo/fetch": "$company.edit", "POST /companies/:id/logo/site": "$company.edit",
   // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
   "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
-  "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.edit", "PATCH /companies/:id/documents/:docId": "$company.edit", "POST /companies/:id/documents/:docId/archive": "$company.edit",
+  "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.view", "PATCH /companies/:id/documents/:docId": "$company.view", "POST /companies/:id/documents/:docId/archive": "$company.view",
+  // ---------------------------------------------------------------- Client 360 and Vendor 360. "own": the rights depend on the side in the address and on what is asked for, the handlers check them (profile360/facts.ts)
+  "GET /partner360/:side/alerts": "own", "POST /partner360/:side/alerts/:id/seen": "own", "GET /partner360/:side/alert-rules": "partner_rules.view", "PUT /partner360/:side/alert-rules": "partner_rules.configure", "GET /partner360/:side/portfolio": "own", "GET /partner360/:side/papers": "own", "GET /partner360/clients/people": "client_contacts.view",
+  "GET /partner360/:side/:id": "own", "GET /partner360/:side/:id/analytics": "own", "GET /partner360/:side/:id/records": "own", "GET /partner360/:side/:id/records/export": "own", "GET /partner360/:side/:id/report": "own", "GET /partner360/:side/:id/timeline": "own", "PUT /partner360/:side/:id/cover": "own",
+  "GET /partner360/:side/:id/terms": "own", "POST /partner360/:side/:id/terms": "own", "GET /partner360/:side/:id/papers": "own", "POST /partner360/:side/:id/papers": "own", "PATCH /partner360/:side/:id/papers/:paper": "own", "POST /partner360/:side/:id/papers/:paper/version": "own", "POST /partner360/:side/:id/papers/:paper/archive": "own",
+  "GET /partner360/vendors/:id/prices": "vendor_rate_history.view", "POST /partner360/vendors/:id/bank/reveal": "vendor_bank.view", "PUT /partner360/vendors/:id/bank": "vendor_bank.edit",
   "GET /master": "own", "GET /master/:list/items": "own", "GET /master/usage/:id": "own", "POST /master/:list": "master_data.create", "PATCH /master/:id": "master_data.edit",
   // ---------------------------------------------------------------- classes of clients and vendors. "own": the feature depends on the side in the address, the handler checks it
   "GET /partners/badges": "own", "GET /partners/:side/list": "own", "GET /partners/:side/choices": "own", "GET /partners/:side/overview": "own", "GET /partners/:side/compare": "own", "GET /partners/:side/:id": "own", "GET /partners/:side/export/columns": "own", "GET /partners/:side/export/file": "own",
@@ -152,7 +157,7 @@ export const ROUTE_ACCESS: Record<string, string> = {
 };
 
 /** Actions that a handler checks itself, because one address serves many kinds: archive and deletion (records/kinds.ts) and imports (imports/imports.service.ts). */
-export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export",
+export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACTIONS).flat(), "permanent_delete.delete", "client_import.import", "vendor_import.import", "bid_import.import", "master_import.import", "client_export.export", "vendor_export.export", "client_terms.edit", "vendor_terms.edit", ...["client_documents", "vendor_documents"].flatMap((f) => ["create", "edit", "delete"].map((x) => `${f}.${x}`)),
   // Follow-Up Center: which right a change needs depends on what is changed
   "follow_up_policy.create", "follow_up_policy.configure", "follow_up_policy.edit", "follow_up_templates.create", "follow_up_templates.edit", "follow_up_templates.approve", "follow_up_control.manage", "follow_up_control.edit", "follow_up_control.approve", "follow_up_control.configure",
   // Taking the terms off a mail and allowing terms other than the rules: decided where a mail is sent
