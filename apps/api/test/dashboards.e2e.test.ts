@@ -60,7 +60,7 @@ beforeAll(async () => {
   clientId = (await sup.post("/companies").send({ type: "CLIENT", name: "Zenith Beverages", currency: "USD", contacts: [{ name: "Marta Lopez", email: "marta@zenith.example", isPrimary: true }] })).body.id;
   client2 = (await sup.post("/companies").send({ type: "CLIENT", name: "Orion Foods", currency: "USD", contacts: [{ name: "Ivo Orion", email: "ivo@orion.example", isPrimary: true }] })).body.id;
 });
-afterAll(async () => { await app.close(); trek.close(); await prisma.$disconnect(); });
+afterAll(async () => { delete process.env.INTEGRATIONS_ALLOW_PRIVATE; delete process.env.INTEGRATIONS_ALLOW_HTTP; await app.close(); trek.close(); await prisma.$disconnect(); });
 
 describe("TAT of a bid", () => {
   it("starts by itself with the time of the methodology", async () => {
