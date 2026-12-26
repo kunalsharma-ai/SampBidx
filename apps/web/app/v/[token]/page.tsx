@@ -3,7 +3,7 @@ import { use, useState } from "react";
 import { CheckCircle2, Clock, FileText, Lock, MessageSquare, Receipt, ShieldCheck, Truck, XCircle } from "lucide-react";
 import { countryByCode } from "@sampbidx/core";
 import { QuoteForm, PO_TONE, human } from "@/components/features/Procurement";
-import { Badge, Button, Empty, Field, Input, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Skeleton, Tabs, Textarea, errorText, useToast, DropZone, PickedFiles } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
@@ -14,8 +14,8 @@ type Quote = { id: string; version: number; currency: string; lines: { country: 
 type PO = { id: string; ref: string; status: string; currency: string; lines: { description: string; quantity: number; unitCost: string; total: string }[]; total: string; terms: string | null; dueDate: string | null; issuedAt: string; deliveries: { at: string; delivered: number; note: string | null }[]; invoices: { id: string; number: string; amount: string; currency: string; status: string; note: string | null; submittedAt: string; paidAt: string | null; paymentRef: string | null }[] };
 interface View {
   organisation: string; logoUrl: string | null; vendor: string;
-  rfq: { ref: string; title: string; brief: string; deadline: string; status: string; requirements: Req[]; attachments: UploadedFile[] };
-  invite: { status: string; declineReason: string | null }; open: boolean; quotes: Quote[];
+  rfq: { ref: string; title: string; brief: string; deadline: string; status: string; requirements: Req[]; attachments: UploadedFile[]; requestedCosting?: string | null; methodology?: string | null };
+  invite: { status: string; declineReason: string | null }; acknowledged?: boolean; open: boolean; quotes: Quote[];
   negotiation: { id: string; kind: string; amount: string | null; currency: string | null; country: string | null; note: string | null; byVendor: boolean; createdAt: string }[];
   rank: { country: string; position: number; of: number }[] | null; purchaseOrders: PO[];
 }
@@ -52,11 +52,13 @@ export default function VendorPortal({ params }: { params: Promise<{ token: stri
             {data.invite.status === "SELECTED" && <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-sm"><CheckCircle2 className="size-4 text-emerald-600" />You were selected for this work. Purchase orders appear under Orders.</div>}
             {data.invite.status === "NOT_SELECTED" && <div className="mt-3 rounded-lg bg-(--surface-2) p-3 text-sm">Thank you for quoting. Another offer was chosen this time.</div>}
             {data.invite.status === "DECLINED" && <div className="mt-3 rounded-lg bg-(--surface-2) p-3 text-sm">You declined this request{data.invite.declineReason ? `: “${data.invite.declineReason}”` : "."}</div>}
+            {data.open && !data.quotes.length && data.invite.status !== "DECLINED" && (data.acknowledged ? <div className="mt-3 flex items-center gap-2 text-sm muted"><CheckCircle2 className="size-4 text-emerald-600" />You confirmed that you received this request.</div> : <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-(--surface-2) p-3 text-sm"><span className="flex-1">Let the buyer know that you received this request and are looking at it.</span><Button size="sm" icon={<CheckCircle2 className="size-4" />} onClick={() => run(() => post(`${base}/acknowledge`), "Thank you. The buyer can see it.")}>Confirm receipt</Button></div>)}
           </div>
           <Tabs value={tab} onChange={setTab} tabs={[{ key: "request", label: "Request" }, { key: "quote", label: data.quotes.length ? `Your quotation (v${data.quotes[0].version})` : "Your quotation" }, { key: "messages", label: "Negotiation" }, { key: "orders", label: `Orders${data.purchaseOrders.length ? ` (${data.purchaseOrders.length})` : ""}` }]} />
           {tab === "request" && (
             <div className="card space-y-4 p-5">
               <div className="whitespace-pre-wrap text-sm">{data.rfq.brief || "No additional brief."}</div>
+              {(data.rfq.methodology || data.rfq.requestedCosting) && <dl className="grid gap-3 rounded-xl bg-(--surface-2) p-4 text-sm sm:grid-cols-2">{data.rfq.methodology && <div><dt className="text-xs muted">Methodology</dt><dd className="font-semibold">{data.rfq.methodology}</dd></div>}{data.rfq.requestedCosting && <div><dt className="text-xs muted">Please quote</dt><dd className="font-semibold">{data.rfq.requestedCosting}</dd></div>}</dl>}
               <table className="tbl text-sm"><thead><tr><th>Country</th><th>Quantity needed</th><th>LOI (min)</th><th>Incidence</th><th>Audience</th></tr></thead><tbody>{data.rfq.requirements.map((r) => <tr key={r.country}><td>{cname(r.country)}</td><td>{r.sampleSize}</td><td>{r.loi ?? "—"}</td><td>{r.ir != null ? `${r.ir}%` : "—"}</td><td>{r.audience || "—"}{r.notes && <div className="whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>)}</tbody></table>
               {data.rfq.attachments.map((f) => <div key={f.id} className="flex items-center gap-2 text-sm"><FileText className="size-4 muted" />{f.name}</div>)}
               {data.rank && <div className="rounded-lg border p-3 text-sm"><div className="mb-1 font-semibold">Your price position</div>{data.rank.map((r) => <div key={r.country}>{cname(r.country)}: {r.position === 1 ? "lowest price" : `#${r.position}`} of {r.of} offers</div>)}<div className="mt-1 text-xs muted">Other vendors' names and prices are never shared.</div></div>}
@@ -111,7 +113,7 @@ function VendorPo({ p, base, run }: { p: PO; base: string; run: (fn: () => Promi
         {p.deliveries.map((d, i) => <div key={i} className="text-xs muted">{fmtDateTime(d.at)} · {d.delivered} delivered{d.note ? ` · ${d.note}` : ""}</div>)}
         {["DELIVERED", "INVOICED"].includes(p.status) && invoiced < Number(p.total) && (
           <div className="flex flex-wrap items-end gap-2 border-t pt-3"><Field label="Invoice number"><Input value={inv.number} onChange={(e) => setInv({ ...inv, number: e.target.value })} /></Field><Field label={`Amount (${p.currency})`}><Input inputMode="decimal" value={inv.amount} placeholder={String(Number(p.total) - invoiced)} onChange={(e) => setInv({ ...inv, amount: e.target.value })} /></Field>
-            <Field label="Invoice file"><input type="file" className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles(await uploadFiles(e.target.files, "vendor", `${base}/files`)); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /></Field>
+            <Field label="Invoice file"><DropZone small label="Invoice file" title="Drop the invoice here, or click to choose" onFiles={async (l) => { try { setFiles(await uploadFiles(l, "vendor", `${base}/files`)); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /><PickedFiles files={files} onRemove={() => setFiles([])} /></Field>
             <Button variant="primary" icon={<Receipt className="size-4" />} onClick={() => run(() => post(`${base}/po/${p.id}/invoice`, { ...inv, attachmentIds: files.map((f) => f.id) }), "Invoice submitted")}>Submit invoice</Button></div>
         )}
         {p.invoices.map((i) => <div key={i.id} className="flex flex-wrap items-center gap-2 text-sm"><Receipt className="size-4 muted" />{i.number} · {fmtMoney(i.amount, i.currency)} <Badge tone={i.status === "PAID" ? "ok" : i.status === "REJECTED" ? "bad" : "info"}>{human(i.status)}</Badge>{i.note && <span className="muted">“{i.note}”</span>}{i.paidAt && <span className="text-xs muted">paid {fmtDate(i.paidAt)}{i.paymentRef ? ` · ${i.paymentRef}` : ""}</span>}</div>)}

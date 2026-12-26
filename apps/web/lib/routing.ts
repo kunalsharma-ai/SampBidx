@@ -4,6 +4,24 @@ export const APP = "/app";
 export const homeFor = (level: Level) => (level === "console" ? "/console" : APP);
 export const loginFor = (level?: Level) => (level === "console" ? "/console/login" : "/login");
 
+type Portal = "console" | "app";
+const OPEN = (p: Portal) => `sbx-signed-in-${p}`, BACK = (p: Portal) => `sbx-return-${p}`;
+/** Leaves for another page with a full page load. Everything the browser still remembers of the person before (or of being signed out) goes with it. */
+export const leaveFor = (href: string) => window.location.replace(href);
+export const markSignedIn = (p: Portal, on: boolean) => { try { if (on) localStorage.setItem(OPEN(p), "1"); else { localStorage.removeItem(OPEN(p)); sessionStorage.removeItem(BACK(p)); } } catch { /* private window */ } };
+/** The sign-in address for somebody whose session is missing. Says so if there was one, and remembers the page they were on, in this tab only. */
+export function signInAgain(p: Portal): string {
+  const href = loginFor(p === "console" ? "console" : "super");
+  try {
+    if (!localStorage.getItem(OPEN(p))) return href;
+    localStorage.removeItem(OPEN(p)); sessionStorage.setItem(BACK(p), window.location.pathname);
+    return `${href}?ended=1`;
+  } catch { return href; }
+}
+export function takeReturn(p: Portal): string | null {
+  try { const v = sessionStorage.getItem(BACK(p)); sessionStorage.removeItem(BACK(p)); return v && (p === "console" ? /^\/console(\/(?!login|setup)[\w-]+)*$/ : /^\/app(\/[\w-]+)*$/).test(v) ? v : null; } catch { return null; }
+}
+
 /** Addresses of the earlier separate workspaces, still found in bookmarks, e-mails and old notifications. */
 const EARLIER = /^\/(super|manager|exec|app)(?=\/|$)/;
 const MOVED: [RegExp, string][] = [[/^\/workspaces(?=\/|$)/, "/teams"]];

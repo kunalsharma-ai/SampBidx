@@ -37,7 +37,7 @@ export class FollowUpsController {
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   private async sequences(u: AuthUser, where: Record<string, unknown> = {}) {
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true, ref: true, title: true, status: true, client: { select: { id: true, name: true } } } });
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, client: { select: { id: true, name: true } } } });
     const map = new Map(bids.map((b) => [b.id, b]));
     const rows = await this.prisma.followUpSequence.findMany({ where: { tenantId: this.tid(u), OR: [{ bidId: { in: [...map.keys()] } }, { createdById: u.id }], ...where }, orderBy: [{ status: "asc" }, { nextAt: "asc" }], include: { events: { orderBy: { at: "desc" }, take: 20 } }, take: 500 });
     return rows.map((s) => ({ ...s, bid: s.bidId ? map.get(s.bidId) ?? null : null, targetLabel: FOLLOWUP_TARGET_LABEL[s.target as keyof typeof FOLLOWUP_TARGET_LABEL] }));

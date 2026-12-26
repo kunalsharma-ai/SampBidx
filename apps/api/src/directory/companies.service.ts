@@ -1,10 +1,12 @@
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import { identityKeys, MATCH_REASON, type ClientSource } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { logoAddress } from "../documents/logo";
+import { LogosService } from "../logos/logos.service";
 import { nextRef } from "../common/counters";
 
 export const contactSchema = z.object({
@@ -49,19 +51,34 @@ export const companySchema = z.object({
   qualityScore: z.number().int().min(0).max(100).optional().nullable(),
   deliveryScore: z.number().int().min(0).max(100).optional().nullable(),
   riskLevel: z.enum(["LOW", "MEDIUM", "HIGH"]).optional().nullable(),
+  audiences: z.array(z.enum(["B2B", "B2C", "HCP"])).optional(),
+  specializations: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
+  panelSize: z.number().int().min(0).max(1_000_000_000).optional().nullable(),
+  sampleCapabilities: z.string().trim().max(2000).optional().nullable(),
+  preferredChannel: z.enum(["EMAIL", "PHONE", "WHATSAPP", "PORTAL", "OTHER"]).optional().nullable(),
+  availability: z.enum(["AVAILABLE", "LIMITED", "UNAVAILABLE"]).optional(),
   contacts: z.array(contactSchema).max(100).default([]),
   confirmDuplicate: z.boolean().default(false),
 });
 
 export const isVendorType = (t: string) => t === "VENDOR" || t === "BOTH";
 export const isClientType = (t: string) => t !== "VENDOR";
-const normDomain = (w?: string | null) => (w ? w.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0] : null);
-const normName = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(pvtltd|privatelimited|ltd|llc|inc|gmbh|limited|corp|co)$/g, "");
+type Db = PrismaService | Prisma.TransactionClient;
+
+/** Everything that adds companies waits for the others of the same organisation, so two sources never create the same one at the same moment. */
+export const lockCompanies = (tx: Prisma.TransactionClient, tenantId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`companies:${tenantId}`}))`;
+/** The next free company number. Vendors added through onboarding used their own counter earlier, so numbers that are taken are skipped. */
+export async function nextCompanyCode(tx: Prisma.TransactionClient, tenantId: string, type: string) {
+  let code: string;
+  do code = await nextRef(tx, tenantId, "company", isClientType(type) ? "CL" : "VN");
+  while (await tx.company.findFirst({ where: { tenantId, code }, select: { id: true } }));
+  return code;
+}
 
 /** Creates clients and vendors. Used by the Clients and Vendors pages and by the Onboarding Hub, so both follow the same rules. */
 @Injectable()
 export class CompaniesService {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private logos: LogosService) {}
 
   assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     const need = action === "view" ? "view" : action === "archive" ? "full" : "edit";
@@ -69,33 +86,35 @@ export class CompaniesService {
     if (!ok) throw new ForbiddenException("You do not have permission to do this");
   }
 
-  async findDuplicates(tenantId: string, name: string, website?: string | null, excludeId?: string) {
-    const domain = normDomain(website);
-    const key = normName(name);
-    const candidates = await this.prisma.company.findMany({ where: { tenantId, archivedAt: null, ...(excludeId ? { id: { not: excludeId } } : {}) }, select: { id: true, code: true, name: true, website: true, type: true } });
-    return candidates.filter((c) => (key.length >= 3 && normName(c.name) === key) || (domain && normDomain(c.website) === domain));
+  /** Companies that are probably the same, with the reason. The same rules hold for the form, files, SampForce and the Onboarding Hub. */
+  async findDuplicates(tenantId: string, name: string, website?: string | null, excludeId?: string, more: { taxId?: string | null; registrationNo?: string | null } = {}, db: Db = this.prisma) {
+    const keys = new Map(identityKeys({ name, website, ...more }).map((k) => [k.key, k.reason]));
+    const rows = await db.company.findMany({ where: { tenantId, archivedAt: null, ...(excludeId ? { id: { not: excludeId } } : {}) }, select: { id: true, code: true, name: true, website: true, type: true, taxId: true, registrationNo: true } });
+    return rows.flatMap(({ taxId, registrationNo, ...c }) => { const hit = identityKeys({ ...c, taxId, registrationNo }).find((k) => keys.has(k.key)); return hit ? [{ ...c, reason: MATCH_REASON[hit.reason] }] : []; });
   }
 
   /** Pass `tx` to create the company inside a larger transaction. */
-  async create(u: AuthUser, body: unknown, tx?: Prisma.TransactionClient, o: { fromBid?: boolean } = {}) {
+  async create(u: AuthUser, body: unknown, tx?: Prisma.TransactionClient, o: { fromBid?: boolean; source?: ClientSource } = {}) {
     const b = parse(companySchema, body);
     if (!o.fromBid) this.assertAccess(u, b.type, "create");
-    const dups = await this.findDuplicates(u.tenantId as string, b.name, b.website);
-    if (dups.length && !b.confirmDuplicate) throw new BadRequestException({ message: "This company may already exist", duplicates: dups });
     if (b.contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");
     const { contacts, confirmDuplicate: _confirm, ...data } = b;
+    let dups: { id: string }[] = [];
     const make = async (t: Prisma.TransactionClient) => {
-      // Vendors added through onboarding used their own counter earlier, so skip numbers that are already taken.
-      let code: string;
-      do code = await nextRef(t, u.tenantId as string, "company", isClientType(b.type) ? "CL" : "VN");
-      while (await t.company.findFirst({ where: { tenantId: u.tenantId as string, code }, select: { id: true } }));
+      await lockCompanies(t, u.tenantId as string);
+      dups = await this.findDuplicates(u.tenantId as string, b.name, b.website, undefined, b, t);
+      if (dups.length && !b.confirmDuplicate) throw new BadRequestException({ message: "This company may already exist", duplicates: dups });
+      const code = await nextCompanyCode(t, u.tenantId as string, b.type);
       return t.company.create({
-        data: { ...data, logoUrl: data.logoUrl || null, tenantId: u.tenantId as string, code, createdById: u.id, contacts: { create: contacts.map(({ id: _id, ...ct }) => ({ ...ct, email: ct.email || null, tenantId: u.tenantId as string })) } },
+        data: { ...data, logoUrl: data.logoUrl || null, tenantId: u.tenantId as string, code, sources: [o.source ?? (o.fromBid ? "BID" : "MANUAL")], createdById: u.id, contacts: { create: contacts.map(({ id: _id, ...ct }) => ({ ...ct, email: ct.email || null, tenantId: u.tenantId as string })) } },
         include: { contacts: true },
       });
     };
     const c = tx ? await make(tx) : await this.prisma.$transaction(make);
+    if (isVendorType(c.type)) await (tx ?? this.prisma).vendorActivity.create({ data: { tenantId: c.tenantId, vendorId: c.id, kind: "REGISTERED", text: o.fromBid ? "Added from a bid" : null, byId: u.id } });
     await this.audit.log(u, "company.created", { entityType: "company", entityId: c.id, details: { name: c.name, type: c.type, duplicateConfirmed: dups.length > 0 } });
+    // Inside a larger transaction the company is not there yet for others; the background job finds it a moment later.
+    if (!tx && !c.logoUrl) await this.logos.ask(c.id);
     return c;
   }
 }

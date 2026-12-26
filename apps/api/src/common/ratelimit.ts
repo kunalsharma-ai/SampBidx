@@ -6,9 +6,10 @@ import { HttpException, HttpStatus } from "@nestjs/common";
  */
 const buckets = new Map<string, number[]>();
 
-export function rateLimit(key: string, max: number, windowMs: number, message = "Too many attempts. Please wait a few minutes and try again.") {
+/** Counts one attempt. The answer is a function that takes it back, for limits that should count failures only. */
+export function rateLimit(key: string, max: number, windowMs: number, message = "Too many attempts. Please wait a few minutes and try again."): () => void {
   // Automated test suites sign in hundreds of times from one address; they switch limits on where they test them.
-  if (process.env.NODE_ENV === "test" && process.env.TEST_RATE_LIMITS !== "on") return;
+  if (process.env.NODE_ENV === "test" && process.env.TEST_RATE_LIMITS !== "on") return () => undefined;
   const now = Date.now();
   const hits = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
   if (hits.length >= max) {
@@ -19,6 +20,7 @@ export function rateLimit(key: string, max: number, windowMs: number, message = 
   hits.push(now);
   buckets.set(key, hits);
   if (buckets.size > 50_000) for (const [k, v] of buckets) if (!v.some((t) => now - t < windowMs)) buckets.delete(k);
+  return () => { const l = buckets.get(key); const i = l?.lastIndexOf(now) ?? -1; if (l && i >= 0) l.splice(i, 1); };
 }
 
 /** Tests reset limits between scenarios. */

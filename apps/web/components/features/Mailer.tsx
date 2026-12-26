@@ -5,7 +5,7 @@ import { CalendarClock, Download, FileText, Palette, Paperclip, X, Send, ShieldC
 import { fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime } from "@/lib/format";
 import { DesignGallery } from "./quote/DesignGallery";
 import { LogoUpload } from "./quote/LogoUpload";
@@ -50,7 +50,7 @@ export function DocumentsPanel({ bidId, client, approved, canEdit }: { bidId: st
           {lib ? <DesignGallery value={theme} onChange={setDesign} standard={lib.defaultPdfTheme} /> : <Skeleton className="h-60" />}
           <div className="grid gap-3 sm:grid-cols-2">
             <LogoUpload label="Left side of the header: your logo" name={own?.displayName || me?.tenant?.name || ""} value={own?.logoUrl} path="/org/logo" canEdit={canUse(me, "branding", "edit")} onSaved={() => reloadMe()} />
-            <LogoUpload label="Right side of the header: client logo" name={client.name} value={company?.logoUrl} path={`/companies/${client.id}/logo`} canEdit={canUse(me, "clients", "edit")} onSaved={() => reloadClient()} />
+            <LogoUpload label="Right side of the header: client logo" name={client.name} value={company?.logoUrl} company={canUse(me, "clients") ? client.id : undefined} path={`/companies/${client.id}/logo`} canEdit={canDo(me, "clients", "edit")} onSaved={() => reloadClient()} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Document type"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{lib && Object.entries(lib.documentTypes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
@@ -150,7 +150,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
     } catch (e) { setFailed(errorText(e)); if (guided) window.scrollTo({ top: 0, behavior: "smooth" }); }
     setBusy(false);
   };
-  const canSchedule = canUse(me, "scheduling", "edit");
+  const canSchedule = canDo(me, "scheduling", "edit");
   const label = when === "now" ? (guided ? "Send to client" : "Send now") : "Schedule"; const icon = when === "now" ? <Send className="size-4" /> : <CalendarClock className="size-4" />;
   const why = !to.length ? "Choose at least one person for To" : !subject.trim() ? "Enter a subject" : when === "at" && !sendAt ? "Choose the time" : null;
   const form = (<>
