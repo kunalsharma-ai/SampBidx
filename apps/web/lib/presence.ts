@@ -79,6 +79,7 @@ export function useHeartbeat(me: Me | undefined) {
 type Listed = { people: { id: string; status?: PresenceStatus; since?: string | null }[] };
 /** Keeps every list of people on the page current: one status at a time, or by asking again. */
 export function usePresenceSync(on: boolean) {
+  const { cache } = useSWRConfig();
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lists = [FACES, BOARD, CONSOLE_BOARD];
   const refetch = () => { lists.forEach((k) => void mutateAll(k)); void mutateAll((k) => typeof k === "string" && k.startsWith(PERSON)); };
@@ -90,11 +91,12 @@ export function usePresenceSync(on: boolean) {
     const e = d as { refresh?: boolean; id?: string; status?: PresenceStatus; since?: string } | null;
     if (!e?.id) { soon(); return; }
     void mutateAll(`${PERSON}${e.id}`);
-    for (const k of lists) void mutateAll(k, (old: Listed | undefined) => {
-      if (!old) return old;
-      if (!old.people.some((p) => p.id === e.id)) { soon(); return old; }
-      return { ...old, people: old.people.map((p) => (p.id === e.id && p.status !== undefined ? { ...p, status: e.status, since: e.since } : p)) };
-    }, { revalidate: false });
+    for (const k of lists) {
+      const now = cache.get(k) as { data?: Listed; isValidating?: boolean } | undefined;
+      // Writing into a list while it loads would make SWR drop the answer, so that one is asked for again.
+      if (now?.isValidating || (now?.data && !now.data.people.some((p) => p.id === e.id))) { soon(); continue; }
+      if (now?.data) void mutateAll(k, { ...now.data, people: now.data.people.map((p) => (p.id === e.id && p.status !== undefined ? { ...p, status: e.status, since: e.since } : p)) }, { revalidate: false });
+    }
   });
   useRealtime("presence.me", () => { void mutateAll(MINE); });
   useReconnect(() => { refetch(); void mutateAll(MINE); });

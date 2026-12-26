@@ -86,7 +86,7 @@ export function ProfileLayout({ v, live, actions, onPhoto, onBanner }: { v: Prof
         <Banner look={v.look} photo={v.banner} className={centre ? "h-44 md:h-56" : "h-32 md:h-48"}>{onBanner && <button type="button" onClick={onBanner} className="absolute end-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-bold text-white backdrop-blur transition hover:bg-black/75"><Camera className="size-3.5" /><span>Banner</span></button>}</Banner>
         <div className={cx("relative flex flex-wrap gap-x-5 gap-y-3 px-5 pb-6 md:px-7", centre && "flex-col items-center text-center")}>
           <div className="relative shrink-0" style={{ marginTop: -size / 2 }}><Avatar name={v.name} photo={v.photo} status={live?.status} hideStatus={!live} size={size} ring="var(--surface-solid)" />{onPhoto && <button type="button" onClick={onPhoto} aria-label="Change profile picture" title="Change profile picture" className="absolute end-0 top-0 grid size-9 place-items-center rounded-full border-2 border-(--surface-solid) text-white shadow transition hover:scale-110" style={{ background: "var(--pa)" }}><Camera className="size-4" /></button>}</div>
-          <div className={cx("min-w-0 flex-1 basis-64 pt-3", centre && "pt-0")}>
+          <div className={cx("min-w-0", centre ? "w-full" : "flex-1 basis-64 pt-3")}>
             <h2 className="break-words text-2xl font-extrabold tracking-tight md:text-3xl" data-no-translate>{v.name}</h2>
             {v.fullName !== v.name && <div className="text-xs muted" data-no-translate>{v.fullName}</div>}
             {v.headline && <p className="mt-1 text-sm md:text-base" data-no-translate>{v.headline}</p>}

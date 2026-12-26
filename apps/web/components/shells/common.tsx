@@ -2,6 +2,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Command, KeyRound, Lock, LogOut, Search, Smile, UserCircle2 } from "lucide-react";
 import { useMe } from "@/lib/hooks";
@@ -174,7 +175,8 @@ export function UserChip({ me, level, accountHref, profileHref }: { me: Me; leve
           </motion.div>
         )}
       </AnimatePresence>
-      <StatusDialog open={dialog} onClose={() => setDialog(false)} />
+      {/* The blurred header would otherwise become the frame of the dialog. */}
+      {dialog && createPortal(<StatusDialog open onClose={() => setDialog(false)} />, box.current?.closest(".ws") ?? document.body)}
     </div>
   );
 }

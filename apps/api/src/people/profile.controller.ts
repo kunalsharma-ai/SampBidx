@@ -93,7 +93,7 @@ export class ProfileController {
   private async usePicture(u: AuthUser, kind: keyof typeof PICTURES, id: string | null) {
     const { column, scope } = PICTURES[kind];
     await this.prisma.$transaction([
-      this.prisma.profile.upsert({ where: { userId: u.id }, create: { userId: u.id, ...sealProfile(sanitizeProfile({})), [column]: id }, update: { [column]: id } }),
+      this.prisma.profile.upsert({ where: { userId: u.id }, create: { userId: u.id, version: 0, ...sealProfile(sanitizeProfile({})), [column]: id }, update: { [column]: id } }),
       this.prisma.attachment.deleteMany({ where: { ownerId: u.id, scope, ...(id ? { id: { not: id } } : {}) } }),
     ]);
     const x = await this.person(u.id);
@@ -170,7 +170,7 @@ export class ProfileController {
     await this.auth.confirmPassword(await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } }), b.password);
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: u.id }, data: { phone: b.phone || null } }),
-      this.prisma.profile.upsert({ where: { userId: u.id }, create: { userId: u.id, ...sealProfile(sanitizeProfile({})), ownPhone: true }, update: { ownPhone: true } }),
+      this.prisma.profile.upsert({ where: { userId: u.id }, create: { userId: u.id, version: 0, ...sealProfile(sanitizeProfile({})), ownPhone: true }, update: { ownPhone: true } }),
     ]);
     const x = await this.person(u.id);
     await this.prisma.profile.update({ where: { userId: u.id }, data: { completion: profileCompletion(openProfile(x.personal), account(x)).percent } });

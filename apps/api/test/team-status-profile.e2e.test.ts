@@ -195,7 +195,12 @@ describe("Profile", () => {
     expect((await mate.get(`/files/${second}`)).status).not.toBe(200);
     for (const bad of [Buffer.from("<svg xmlns='http://www.w3.org/2000/svg' onload='x()'/>").toString("base64"), png(20, 20), Buffer.from("MZ not a picture").toString("base64"), png(5000, 100)]) expect((await put("photo", bad)).status).toBe(400);
     expect((await mem.get("/auth/me")).body.photo).toBe(second); expect((await see(sup, "mem"))!.photo).toBe(second); expect((await sup.get("/profile/faces")).body.people.find((x: Row) => x.id === ids.mem).photo).toBe(second);
-    await ok(mem.delete("/profile/picture/photo") as never); expect((await see(sup, "mem"))!.photo).toBeNull(); expect(await prisma.attachment.count({ where: { scope: "profile_photo" } })).toBe(0);
+    await ok(mem.delete("/profile/picture/photo") as never); expect((await see(sup, "mem"))!.photo).toBeNull(); expect(await prisma.attachment.count({ where: { scope: "profile_photo", ownerId: ids.mem } })).toBe(0);
+  });
+  it("lets somebody upload a first picture in the middle of editing", async () => {
+    const before = (await far.get("/profile")).body as { version: number; profile: object };
+    await ok(far.put("/profile/picture/photo").send({ dataBase64: png(200, 200) }) as never);
+    await ok(far.put("/profile").send({ version: before.version, name: "Fay Far", profile: before.profile }) as never);
   });
   it("opens a certificate only for those who see the skill it belongs to", async () => {
     const f = await ok(mem.post("/profile/certificates").send({ name: "cert.pdf", dataBase64: Buffer.from("%PDF-1.4\n%%EOF").toString("base64") }) as never, 201) as { id: string; name: string };

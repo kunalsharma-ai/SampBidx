@@ -24,10 +24,13 @@ interface ConsoleBoard { at: string; people: Person[]; organisations: { id: stri
 function useNow(ms: number) { const [now, setNow] = useState(() => Date.now()); useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms]); return now; }
 const span = (from: string | null, now: number) => { if (!from) return null; const m = Math.floor((now - new Date(from).getTime()) / 60_000); return m < 1 ? "just now" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`; };
 
+/** "3s ago" in the language of the page. */
+const ago = (s: number) => new Intl.RelativeTimeFormat(`${document.documentElement.lang || "en"}-u-nu-latn`, { style: "narrow" }).format(-s, "second");
+
 /** Says plainly whether the figures are live, and how old they are when they are not. */
 function LiveSign({ at, failed }: { at: number; failed: boolean }) {
   const c = useConnection(); const now = useNow(1000); const s = Math.max(0, Math.round((now - at) / 1000)); const live = c.live && !failed && s < 90;
-  const age = s < 60 ? `${s} s ago` : timeAgo(new Date(at));
+  const age = s < 60 ? ago(s) : timeAgo(new Date(at));
   return (
     <span role="status" className={cx("inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold", !live && "border-(--warn)")}>
       {live ? <StatusDot status="ONLINE" size={9} live /> : <WifiOff className="size-3.5 text-(--warn)" />}<span>{live ? "Live" : "Not live, reconnecting"}</span><span className="font-medium muted tabular-nums" aria-hidden><span>updated</span> <span>{age}</span></span>

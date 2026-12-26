@@ -33,7 +33,7 @@ export function StatusDot({ status, size = 12, className, live }: { status: Pres
  */
 export function Avatar({ id, find, name, photo, status, size = 36, hideStatus, className, ring }: { id?: string | null; find?: boolean; name: string; photo?: string | null; status?: PresenceStatus; size?: number; hideStatus?: boolean; className?: string; ring?: string }) {
   const own = photo !== undefined; const { byId, byName } = useFaces((!!id || !!find) && !(own && (status || hideStatus)));
-  const f = id ? byId.get(id) : find ? byName.get(name) : undefined; const src = own ? photo : f?.photo; const s = status ?? f?.status; const dot = Math.max(9, Math.round(size * 0.29));
+  const f = id ? byId.get(id) : find ? byName.get(name) : undefined; const src = own ? photo : f?.photo; const s = status ?? f?.status; const dot = Math.min(22, Math.max(9, Math.round(size * 0.27)));
   return (
     <span className={cx("relative inline-grid shrink-0", className)} style={{ width: size, height: size }}>
       <span className="grid size-full place-items-center overflow-hidden rounded-full" style={ring ? { boxShadow: `0 0 0 3px ${ring}` } : undefined}>
