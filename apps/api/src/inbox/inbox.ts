@@ -41,7 +41,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   private async tick() {
-    const due = await this.prisma.mailboxConfig.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, enabled: true, status: "CONNECTED" } });
+    const due = await this.prisma.mailboxConfig.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "mail_inbox") }, enabled: true, status: "CONNECTED" } });
     for (const c of due) if (!c.lastPolledAt || Date.now() - c.lastPolledAt.getTime() >= c.pollMinutes * 60_000) await this.poll(c.tenantId).catch((e) => this.log.warn(`${c.tenantId}: ${String(e)}`));
   }
 
@@ -196,7 +196,7 @@ function present(c: MailboxConfig | null) {
   return { ...rest, hasPassword: !!passwordEnc };
 }
 
-/** Settings > Communication > Inbox. Super Admins connect the mailbox and work the unmatched queue. */
+/** Overview > Messages > Inbox replies. Super Admins connect the mailbox and work the unmatched queue. */
 @SuperOnly()
 @RequireFeature("smtp", "full")
 @Controller("inbox")

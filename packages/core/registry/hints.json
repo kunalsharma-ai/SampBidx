@@ -1,0 +1,115 @@
+{
+  "forms": {
+    "company/forms#ProfileFields": [
+      "PUT /company/profile"
+    ],
+    "company/forms#RegionalFields": [
+      "PUT /company/regional"
+    ],
+    "company/forms#PreferenceFields": [
+      "PUT /company/preferences"
+    ],
+    "access/Directory#AddPerson": [
+      "POST /org/users"
+    ],
+    "access/Roles#RoleFields": [
+      "POST /org/users",
+      "PUT /org/users/:id/role"
+    ],
+    "access/Person#Profile": [
+      "PATCH /org/users/:id"
+    ],
+    "access/Templates#TemplateForm": [
+      "POST /org/access/templates",
+      "PUT /org/access/templates/:id"
+    ],
+    "desk/VendorForms#VendorForm": [
+      "POST /companies",
+      "PATCH /companies/:id",
+      "POST /desk/vendors"
+    ],
+    "contacts/ContactDialog#ContactDialog": [
+      "POST /companies/:companyId/contacts",
+      "PATCH /companies/:companyId/contacts/:id"
+    ],
+    "ops/RfqForm#RfqFields": [
+      "POST /rfqs",
+      "PATCH /rfqs/:id",
+      "POST /bids"
+    ],
+    "bids/NewBid#BidForm": [
+      "POST /bids"
+    ],
+    "followups/Policy#Policy": [
+      "PUT /follow-up-center/policy"
+    ],
+    "followups/Policy#RuleForm": [
+      "PUT /follow-up-center/policy"
+    ],
+    "partners/PartnerRules#Row": [
+      "PUT /partners/:side/rules"
+    ],
+    "partners/PartnerRules#Editor": [
+      "PUT /partners/:side/rules"
+    ],
+    "partners/PartnerRules#Score": [
+      "PUT /partners/:side/rules"
+    ],
+    "people/MyProfile#Personal": [
+      "PUT /profile"
+    ],
+    "people/Entries#ListEditor": [
+      "PUT /profile"
+    ],
+    "people/Entries#SkillsEditor": [
+      "PUT /profile"
+    ],
+    "hub/Record#Workflow": [
+      "PATCH /onboarding/:side/submissions/:id"
+    ],
+    "desk/TatDesk#RuleEditor": [
+      "PUT /tat/settings"
+    ],
+    "studio/Customizer#ThemeCustomizer": [
+      "POST /design/themes",
+      "PUT /design/themes/:id"
+    ],
+    "studio/Festivals#EventForm": [
+      "POST /design/events",
+      "PUT /design/events/:id"
+    ],
+    "studio/Parts#SignatureForm": [
+      "POST /design/components",
+      "PUT /design/components/:id",
+      "PUT /design/signature"
+    ],
+    "MasterData#EditEntry": [
+      "PATCH /master/:id"
+    ],
+    "MasterData#MasterData": [
+      "POST /master/:list"
+    ],
+    "Procurement#QuoteForm": [
+      "POST /procurement/invites/:id/quote"
+    ],
+    "Outcome#OutcomeModal": [
+      "POST /bids/:id/outcome"
+    ],
+    "people/TeamStatus#Rules": [
+      "PUT /team-status/settings"
+    ]
+  },
+  "bodies": {
+    "POST /desk/vendors": {
+      "like": "POST /companies",
+      "add": [
+        "priority?",
+        "status?",
+        "contact.name",
+        "contact.email",
+        "contact.phone?",
+        "contact.designation?"
+      ]
+    }
+  }
+}
