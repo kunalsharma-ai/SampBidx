@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCheck, CornerUpLeft, FileText, Forward, MessagesSquare, Paperclip, Plus, Search, Send, Settings2, Users, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Toggle, errorText, useToast } from "@/components/ui";
-import { post, put } from "@/lib/api";
+import { ApiError, post, put } from "@/lib/api";
+import { openConnect, useConnect } from "@/lib/connect";
 import { useApi, useMe, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { useRealtime } from "@/lib/realtime";
@@ -51,7 +52,10 @@ export function WorkspaceChat() {
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const lastTyping = useRef(0);
-  const canSend = canUse(me, "workspace_chat", "edit");
+  const { status, on } = useConnect();
+  // SampConnect is the chat now: what was written here stays to read.
+  const moved = status?.teamChatOpen === false;
+  const canSend = canUse(me, "workspace_chat", "edit") && !moved;
 
   useEffect(() => { if (!active && convs?.length) setActive(convs[0].id); }, [convs, active]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [thread?.messages.length, active]);
@@ -101,9 +105,10 @@ export function WorkspaceChat() {
       <PageHeader title={t("nav.chat")} subtitle="Direct, group, bid and project conversations with the people you work with."
         actions={<>
           <Button variant="soft" icon={<Search className="size-4" />} onClick={() => setSearchOpen(true)}>{t("btn.search")}</Button>
-          {me?.level === "super" && <Button variant="soft" icon={<Settings2 className="size-4" />} onClick={() => setPolicyOpen(true)}>Chat rules</Button>}
+          {me?.level === "super" && !moved && <Button variant="soft" icon={<Settings2 className="size-4" />} onClick={() => setPolicyOpen(true)}>Chat rules</Button>}
           {canSend && <Button icon={<Plus className="size-4" />} onClick={() => setNewOpen(true)}>{t("btn.new")}</Button>}
         </>} />
+      {moved && <div role="status" className="card flex flex-wrap items-center gap-3 p-4 text-sm"><MessagesSquare className="size-5 text-(--accent)" /><p className="min-w-52 flex-1">Team Chat has moved to SampConnect. Your old conversations stay here to read.</p>{on && <Button size="sm" onClick={() => openConnect()}>Open SampConnect</Button>}</div>}
       <div className="card grid h-[calc(100vh-240px)] min-h-[520px] overflow-hidden md:grid-cols-[320px_1fr]">
         <aside className="flex min-h-0 flex-col border-e">
           <div className="border-b p-3"><Input placeholder="Filter conversations" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
@@ -126,11 +131,11 @@ export function WorkspaceChat() {
                 </li>
               );
             })}
-            {convs && !shown.length && <li className="p-6 text-center text-sm muted">No conversations yet. Start one with “New”.</li>}
+            {convs && !shown.length && <li className="p-6 text-center text-sm muted">{moved ? "No conversations" : "No conversations yet. Start one with “New”."}</li>}
           </ul>
         </aside>
         <section className="flex min-h-0 flex-col">
-          {!thread ? <Empty icon={<MessagesSquare className="size-6" />} title="Choose a conversation" text="Or start a new one with someone in your team." /> : (
+          {!thread ? <Empty icon={<MessagesSquare className="size-6" />} title="Choose a conversation" text={moved ? undefined : "Or start a new one with someone in your team."} /> : (
             <>
               <div className="flex items-center gap-3 border-b px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -178,7 +183,7 @@ export function WorkspaceChat() {
                     <Button onClick={send} loading={busy} icon={<Send className="size-4" />} aria-label={t("btn.send")}>{t("btn.send")}</Button>
                   </div>
                 </div>
-              ) : <p className="border-t p-3 text-center text-xs muted">You can read conversations. A Super Admin has not given you permission to send messages.</p>}
+              ) : <p className="border-t p-3 text-center text-xs muted">{moved ? "This conversation can only be read." : "You can read conversations. A Super Admin has not given you permission to send messages."}</p>}
             </>
           )}
         </section>
@@ -280,6 +285,10 @@ export function useOpenContextChat(base: string) {
   const toast = useToast();
   return useMemo(() => async (kind: "BID" | "PROJECT", bidId: string) => {
     try { const r = await post<{ id: string }>("/chat/context", { kind, bidId }); router.push(`${base}/chat?c=${r.id}`); }
-    catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    catch (e) {
+      const moved = e instanceof ApiError && e.body.code === "TEAM_CHAT_MOVED";
+      toast({ tone: moved ? "info" : "bad", text: errorText(e) });
+      if (moved) openConnect();
+    }
   }, [base, router, toast]);
 }

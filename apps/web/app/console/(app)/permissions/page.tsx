@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Ban, CheckCircle2, Megaphone, Palette, PlugZap, ScrollText, ShieldCheck } from "lucide-react";
 import { LANGUAGES, PALETTES, type AppearancePolicy } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { ConsoleSampConnect } from "@/components/features/sampconnect/ConsoleSampConnect";
 import { IntegrationStatusBadge, STATUS_META } from "@/components/features/Integrations";
 import { FeatureIcon } from "@/lib/icons";
 import { useApi } from "@/lib/hooks";
@@ -11,7 +12,7 @@ import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
 interface Feat { key: string; name: string; description: string | null; icon: string | null; module: string; enabled: boolean; locked: boolean; deleted: boolean }
 interface Tenant { id: string; name: string; status: string; plan: string | null; features: Record<string, { allowed: boolean; source: string }> }
-type Tab = "features" | "health" | "logs" | "appearance" | "announcements";
+type Tab = "features" | "sampconnect" | "health" | "logs" | "appearance" | "announcements";
 
 /** Console: Feature & Integration Permissions. */
 export default function PermissionsPage() {
@@ -19,8 +20,9 @@ export default function PermissionsPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Feature & Integration Permissions" subtitle="Switch features on or off for the whole platform or per client. A client can only use and hand out what is allowed here." />
-      <Tabs tabs={[{ key: "features", label: "Features by client" }, { key: "health", label: "Integration health" }, { key: "logs", label: "Integration logs" }, { key: "appearance", label: "Appearance policy" }, { key: "announcements", label: "Announcements" }]} value={tab} onChange={setTab} />
+      <Tabs tabs={[{ key: "features", label: "Features by client" }, { key: "sampconnect", label: "SampConnect" }, { key: "health", label: "Integration health" }, { key: "logs", label: "Integration logs" }, { key: "appearance", label: "Appearance policy" }, { key: "announcements", label: "Announcements" }]} value={tab} onChange={setTab} />
       {tab === "features" && <Matrix />}
+      {tab === "sampconnect" && <ConsoleSampConnect />}
       {tab === "health" && <Health />}
       {tab === "logs" && <Logs />}
       {tab === "appearance" && <AppearanceEditor />}
