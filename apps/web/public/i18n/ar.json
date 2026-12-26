@@ -4980,5 +4980,7 @@
 "Study": "الدراسة",
 "Capabilities": "القدرات",
 "Dates and budget": "التواريخ والميزانية",
-"Received date": "تاريخ الاستلام"
+"Received date": "تاريخ الاستلام",
+"rows are left out. You can download them with the reason, correct them and upload them again.": "صفوف مستبعدة. يمكنك تنزيلها مع السبب وتصحيحها ورفعها مجدداً.",
+"row is left out. You can download it with the reason, correct it and upload it again.": "صف مستبعد. يمكنك تنزيله مع السبب وتصحيحه ورفعه مجدداً."
 }

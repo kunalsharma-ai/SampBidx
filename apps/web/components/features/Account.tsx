@@ -42,7 +42,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
   return (
     <div>
       <PageHeader title="My account and security" subtitle={me?.email} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
         <section className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Change password</h2>
           <div className="space-y-3">

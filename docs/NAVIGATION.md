@@ -28,7 +28,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | | Costing & quotation | Approvals |
 | | Rate cards | `/app/rate-cards` |
 | | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
-| | Clients | Clients (with new client and import), Client sources, Client onboarding, Contracts |
+| | Clients | Clients (with new client), Client sources, Client onboarding, Contracts |
 | Vendor Management | Vendor directory | `/app/vendors` |
 | | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
 | | Vendor RFQs | Requests `/app/vendors/requests`, Orders `/app/vendors/orders` |
@@ -50,7 +50,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | | Roles & permissions | `/app/access` |
 | | TAT configuration | `/app/dashboards/tat` |
 | | SAMPTREK & integrations | `/app/integrations` |
-| | Master Data | `/app/master-data` |
+| | Master Data | Lists `/app/master-data`, Import `/app/import`, Import history `/app/import/history` |
 | | System configuration | Bidding rules, Currency, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
 

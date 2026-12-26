@@ -69,7 +69,8 @@
 html, body { height: 100%; }
 body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .ws { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
-.ws * { border-color: var(--border); }
+/* In the base layer, so that fields, sections and border classes can have a colour of their own. */
+@layer base { .ws * { border-color: var(--border); } }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
 /* A field without a frame of its own, inside something that shows the focus already */
 .bare, .bare:focus-visible { outline: none; }

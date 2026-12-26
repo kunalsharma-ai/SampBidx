@@ -68,7 +68,11 @@ See the table in [DASHBOARDS.md](DASHBOARDS.md#rights). Members start with View 
 
 ## Clients
 
-View on Clients opens the list and the sources. Edit is needed to add, change, import, archive or link a client. Approving a client form also needs Full on Client Onboarding.
+View on Clients opens the list and the sources. Edit is needed to add, change, archive or link a client; a file also needs Import Clients. Approving a client form also needs Full on Client Onboarding.
+
+## Imports and Master Data
+
+Import Clients, Import Vendors, Import Bids and Import Master Data are four separate rights, see [IMPORTS.md](IMPORTS.md#rights). Master Data has its own right: View chooses entries and opens the lists, Edit adds entries (also from inside a form), Full renames, deactivates and restores them.
 
 ## Analytics & Business Intelligence
 

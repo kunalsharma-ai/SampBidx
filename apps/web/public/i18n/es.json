@@ -4980,5 +4980,7 @@
 "Study": "Estudio",
 "Capabilities": "Capacidades",
 "Dates and budget": "Fechas y presupuesto",
-"Received date": "Fecha de recepción"
+"Received date": "Fecha de recepción",
+"rows are left out. You can download them with the reason, correct them and upload them again.": "filas se omiten. Puede descargarlas con el motivo, corregirlas y volver a subirlas.",
+"row is left out. You can download it with the reason, correct it and upload it again.": "fila se omite. Puede descargarla con el motivo, corregirla y volver a subirla."
 }

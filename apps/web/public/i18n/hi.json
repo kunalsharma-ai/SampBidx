@@ -4980,5 +4980,7 @@
 "Study": "अध्ययन",
 "Capabilities": "क्षमताएँ",
 "Dates and budget": "तिथियाँ और बजट",
-"Received date": "प्राप्ति तिथि"
+"Received date": "प्राप्ति तिथि",
+"rows are left out. You can download them with the reason, correct them and upload them again.": "पंक्तियाँ छोड़ी गई हैं। उन्हें कारण सहित डाउनलोड करें, ठीक करें और फिर अपलोड करें।",
+"row is left out. You can download it with the reason, correct it and upload it again.": "पंक्ति छोड़ी गई है। उसे कारण सहित डाउनलोड करें, ठीक करें और फिर अपलोड करें।"
 }
