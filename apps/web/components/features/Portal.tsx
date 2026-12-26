@@ -5,7 +5,7 @@ import { CheckCircle2, Copy, FileSignature, Link2, Plus, RefreshCw, Send, Shield
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles, FormSection } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo, numLocale } from "@/lib/format";
+import { cx, fmtDate, fmtDateTime, fmtMoney, fmtRate, timeAgo, numLocale } from "@/lib/format";
 import { isPassed } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { uploadFiles, fileUrl, type UploadedFile } from "@/lib/upload";
@@ -314,7 +314,7 @@ export function ClientPortal({ token }: { token: string }) {
             <div className="ms-auto flex flex-col items-end gap-2"><Badge tone={q.expired ? "bad" : q.status === "awaiting_your_decision" ? "info" : ["won", "partially_won", "converted_to_project"].includes(q.status) ? "ok" : "neutral"}>{q.expired ? "Expired" : human(q.status)}</Badge>{q.pdf && <a className="text-sm font-semibold text-(--accent) hover:underline" href={`/api${base}/pdf`}>Download PDF{q.documentRef ? ` (${q.documentRef})` : ""}</a>}</div></div>
           {q.pricing ? (
             <div className="mt-5 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs muted"><th className="p-2">Item</th><th className="p-2">Country</th><th className="p-2 text-right">Quantity</th><th className="p-2 text-right">Unit price</th><th className="p-2 text-right">Total</th></tr></thead>
-              <tbody>{q.pricing.lines.map((l, i) => <tr key={i} className="border-t"><td className="p-2">{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="p-2">{l.country ?? ""}</td><td className="p-2 text-right">{Number(l.quantity).toLocaleString(numLocale())}</td><td className="p-2 text-right">{fmtMoney(l.unitPrice, q.pricing!.currency)}</td><td className="p-2 text-right">{fmtMoney(l.lineTotal, q.pricing!.currency)}</td></tr>)}</tbody>
+              <tbody>{q.pricing.lines.map((l, i) => <tr key={i} className="border-t"><td className="p-2">{l.label} <FeasibilityBadge value={l.feasibility} /></td><td className="p-2">{l.country ?? ""}</td><td className="p-2 text-right">{Number(l.quantity).toLocaleString(numLocale())}</td><td className="p-2 text-right">{fmtRate(l.unitPrice, q.pricing!.currency)}</td><td className="p-2 text-right">{fmtMoney(l.lineTotal, q.pricing!.currency)}</td></tr>)}</tbody>
             </table><QuoteTotals q={q.pricing} className="ms-auto mt-4 w-80 max-w-full px-2" /></div>
           ) : <p className="mt-4 text-sm muted">This quotation is being updated. Your contact will share the new version.</p>}
           {data.project && <div className="mt-5 rounded-xl border p-4 text-sm"><div className="font-semibold">Project status</div>{human(data.project.projectStatus)} · {human(data.project.progressStatus)} <span className="muted">(updated {fmtDate(data.project.updatedAt)})</span></div>}

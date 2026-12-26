@@ -8,3 +8,5 @@ node render.mjs                     # all pictures; or: node render.mjs prop-bid
 ```
 
 Needs Playwright with Chromium. `SAMPLES=6` gives a quick draft. Each picture is drawn dozens of times with moved lights and averaged, which makes the soft shadows.
+
+The scene `hero-site` is the picture at the top of the public website. After rendering, crop it to its visible part and save it as `apps/web/public/site/hero.webp`; no copy is kept in `public/art`.

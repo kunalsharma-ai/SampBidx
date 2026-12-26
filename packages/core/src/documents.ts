@@ -67,7 +67,11 @@ export const VISUAL_STYLES: Theme[] = [
   { key: "carnival", name: "Carnival", description: "Indigo header with orange accents.", primary: "#4338CA", accent: "#F97316", text: "#1E1B4B", muted: "#6B7280", bg: "#F5F3FF", headerBg: "#4338CA", font: "'Trebuchet MS', Arial, sans-serif", radius: 12, tableHeaderBg: "#4338CA", tableHeaderText: "#FFFFFF", layout: "band" },
   { key: "white_label", name: "Custom White-Label", description: "Uses your own brand colours and logo only.", primary: "#334155", accent: "#334155", text: "#0F172A", muted: "#64748B", bg: "#FFFFFF", headerBg: "#FFFFFF", font: "Arial, sans-serif", radius: 6, tableHeaderBg: "#F1F5F9", tableHeaderText: "#0F172A", layout: "minimal" },
 ];
+/** A plain letter: no logo, no colours. Not in the gallery, because a switch in the composer chooses it. */
+export const PLAIN_VISUAL = "plain";
+const PLAIN_THEME: Theme = { ...VISUAL_STYLES[1], key: PLAIN_VISUAL, name: "Plain letter", description: "Without logo and colours.", primary: "#1F2937", accent: "#1F2937", text: "#1F2937", muted: "#4B5563" };
 export const themeByKey = (k?: string | null, brandAccent?: string | null): Theme => {
+  if (k === PLAIN_VISUAL) return PLAIN_THEME;
   const t = VISUAL_STYLES.find((v) => v.key === k) ?? VISUAL_STYLES[2];
   return t.key === "white_label" && brandAccent ? { ...t, primary: brandAccent, accent: brandAccent } : t;
 };
@@ -112,7 +116,7 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const ql = linesFor(s, isQual);
   const other = s.quote.lines.filter((l) => !isQuant(l.component) && !isQual(l.component));
   // A passed country stays in the table, so the client sees that it was considered.
-  const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(2));
+  const price = (l: QuoteLineView) => (isPassed(l.feasibility) ? "—" : new Decimal(l.unitPrice).toFixed(Math.max(2, new Decimal(l.unitPrice).decimalPlaces())));
   const remark = (l: QuoteLineView) => (l.feasibility === BEST_EFFORTS || l.feasibility === PASS ? ` (${l.feasibility})` : "");
   const country = (l: QuoteLineView) => spec.get(l.country ?? "")?.countryName ?? l.country;
   const read = (l: QuoteLineView, part: string) => { const v = lineValues(spec.get(l.country ?? "")?.values ?? {}, l.group, s.category); return { l, v, x: formatOf(v, part) }; };
@@ -188,17 +192,37 @@ export function quoteTablesText(s: QuoteSnapshot) {
 export const letterDate = (d: string | Date) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 export function placeholderValues(s: QuoteSnapshot | null, t: Theme, extra: Record<string, string> = {}): Record<string, string> {
   if (!s) return { company_name: extra.company_name ?? "", sender_name: extra.sender_name ?? "", ...extra };
+  const total = money(s.quote.grandTotal, s.quote.currency), countries = s.countries.map((c) => c.countryName ?? c.country).join(", "), validity = s.validUntil ? letterDate(s.validUntil) : "";
   return {
+    // The names that the templates for clients use for the same values.
+    recipient_name: s.contactName ?? s.clientName, organization_name: s.companyName, bid_id: s.ref, bid_title: s.title, country: countries, quotation_amount: total, valid_until: validity,
     client_name: s.clientName, contact_name: s.contactName ?? s.clientName, company_name: s.companyName, project_name: s.title, bid_ref: s.ref,
-    category: s.categoryLabel ?? s.category, countries: s.countries.map((c) => c.countryName ?? c.country).join(", "),
+    category: s.categoryLabel ?? s.category, countries,
     discount: nonZero(s.quote.discountTotal) ? money(s.quote.discountTotal, s.quote.currency) : "", tax: nonZero(s.quote.taxTotal) ? money(s.quote.taxTotal, s.quote.currency) : "",
-    grand_total: money(s.quote.grandTotal, s.quote.currency), grand_total_words: amountInWords(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity: s.validUntil ? letterDate(s.validUntil) : "", proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
+    grand_total: total, grand_total_words: amountInWords(s.quote.grandTotal, s.quote.currency), advance: s.quote.advance ? money(s.quote.advance.amount, s.quote.currency) : "", balance_due: s.quote.advance ? money(s.quote.advance.balance, s.quote.currency) : "", validity, proposal_link: s.proposalLink ?? "", sender_name: s.senderName ?? "",
     terms: (s.terms ?? []).map((x) => x.title).join(", "), ...extra,
   };
 }
 const HTML_PLACEHOLDERS = new Set(["quotation_table", "quantitative_table", "qualitative_table", "product_table", "client_logo", "signature"]);
 export function fillText(text: string, vals: Record<string, string>) {
-  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (HTML_PLACEHOLDERS.has(k) ? m : vals[k] ?? ""));
+  return text.replace(/\{\{\s*(\w+)\s*(?:\|([^{}]*))?\}\}/g, (m, k, other) => (HTML_PLACEHOLDERS.has(k) ? m : vals[k] || (other ?? "").trim()));
+}
+/** Placeholders in the texts of an e-mail that have no value and no other text for that case. Such an e-mail must not leave. */
+export function openPlaceholders(texts: (string | null | undefined)[], vals: Record<string, string>): string[] {
+  return [...new Set(texts.flatMap((t) => [...(t ?? "").matchAll(/\{\{\s*(\w+)\s*(\|[^{}]*)?\}\}/g)]).filter(([, k, other]) => !HTML_PLACEHOLDERS.has(k) && !vals[k] && !other).map(([, k]) => k))];
+}
+/** A letter written as HTML as blocks of the quotation e-mail. Its table of facts gives way to the price table, its closing to the signature. */
+export function letterBlocks(html: string): Block[] {
+  const plain = (x: string) => x.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").trim();
+  const src = html.replace(/\{\{#if[\s\S]*?\{\{\/if\}\}/g, "").replace(/<table[\s\S]*?<\/table>(?![\s\S]*?<\/table>)|<table[\s\S]*<\/table>/gi, "\n<!--table-->\n"); const out: Omit<Block, "id">[] = [];
+  for (const [, tag, inner] of src.matchAll(/<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const text = /^[uo]l$/i.test(tag) ? [...inner.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((m) => `• ${plain(m[1])}`).join("\n") : plain(inner); if (!text) continue;
+    // The signature already names the sender and the company.
+    out.push(/^h/i.test(tag) ? { type: "heading", level: 2, text } : { type: "paragraph", text: /\{\{\s*sender_name/.test(text) ? text.split("\n")[0] : text });
+  }
+  // The greeting and the first sentence are one block, so that the price table comes after what introduces it.
+  if (out[0]?.type === "paragraph" && out[1]?.type === "paragraph" && /^[^\n]{1,80},$/.test(out[0].text ?? "")) out.splice(0, 2, { type: "paragraph", text: `${out[0].text}\n\n${out[1].text}` });
+  return withIds([...out, { type: "signature" }]);
 }
 
 /** Minimal allow-list sanitiser for custom HTML blocks: keeps formatting tags, drops scripts, handlers and javascript: links. */
@@ -275,7 +299,7 @@ export function renderBlocksHtml(blocks: Block[], ctx: RenderContext): string {
     }
   }
   if (ctx.note?.trim()) out.push(`<div style="margin-top:20px;padding-top:12px;border-top:1px solid #E5E7EB;font-family:${t.font};font-size:11px;line-height:1.55;color:${t.muted}"><b style="color:${t.text}">Note: Terms and conditions</b><br>${esc(ctx.note.trim()).replace(/\n/g, "<br>")}</div>`);
-  const header = mailHeader(ctx.snapshot, t, vals.company_name ?? "", abs);
+  const header = t.key === PLAIN_VISUAL ? "" : mailHeader(ctx.snapshot, t, vals.company_name ?? "", abs);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${t.bg}"><tr><td align="center"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;${t.layout === "card" ? `border-radius:${t.radius}px;border:1px solid #E5E7EB;` : ""}">${header}<tr><td style="padding:24px">${out.join("")}</td></tr></table></td></tr></table>`;
 }
 

@@ -137,3 +137,7 @@ Addresses that only forward: `/app/clients`, `/app/clients/sources`, `/app/clien
 - Console: *Industries and services* (`/console/master-data`) and the tab *Industries and services* of a client (`/console/clients/:id?tab=catalogue`).
 
 - Everything about clients is in the Client Dashboard and everything about vendors in the Vendor Dashboard, see [PROFILE-360.md](PROFILE-360.md).
+
+## Public website
+
+`/` and the pages listed in [WEBSITE.md](WEBSITE.md) are open to everybody and have a menu of their own, managed under Console > Public website. The application menu does not change.

@@ -173,6 +173,13 @@ import { CompanyService } from "./company/company.service";
 import { ConsoleCompanyController } from "./company/console-company.controller";
 import { UsageInterceptor } from "./company/usage.interceptor";
 
+import { SiteService } from "./site/site.service";
+import { EnquiryService } from "./site/enquiries";
+import { PublicSiteController } from "./site/public-site.controller";
+import { ConsoleSiteController } from "./site/console-site.controller";
+import { BidCostingController } from "./costing/costing.controller";
+import { CostingService } from "./costing/costing.service";
+import { VendorPricingController } from "./costing/vendor-pricing.controller";
 import { ConsoleWorkController } from "./work/work.console";
 import { WorkController } from "./work/work.controller";
 import { WorkJobs } from "./work/work.jobs";
@@ -199,7 +206,7 @@ import { TermsLibraryService } from "./terms/library.service";
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
-    CalculatorController, ControlController, CustomFieldsController,
+    CalculatorController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
@@ -210,8 +217,9 @@ import { TermsLibraryService } from "./terms/library.service";
     ConsoleWelcomeController, PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
+    SiteService, EnquiryService,
     TermsEngine, TermsExceptions, TermsLibraryService,
-    SegmentRatesService, MasterService, CatalogueService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
+    SegmentRatesService, MasterService, CatalogueService, BidPricingService, CostingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
     PrismaService, Bid360Service, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,

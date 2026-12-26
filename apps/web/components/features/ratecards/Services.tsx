@@ -8,7 +8,7 @@ import { put } from "@/lib/api";
 import { useAct } from "../ops/bits";
 import { useMaster } from "../MasterPick";
 import { EntryIcon, toneOf, useCatalogue } from "../catalogue/look";
-import { FileReaderBox, Summary, type Parsed } from "./Segments";
+import { FileReaderBox, keepOriginal, Summary, type Parsed } from "./Segments";
 
 export type Service = { key: string; name: string; part: BidPart; /** Industry and product of a service from the catalogue */ industry?: string; industryKey?: string; product?: string };
 /** Every service a card can be for, with the key the card is found by: the services and methodologies of market research, and those of every other industry this organisation has. */
@@ -59,7 +59,7 @@ export function ListPreview({ service, lines }: { service: string; lines: RateLi
 export function ReplaceList({ c, onClose, onDone }: { c: { id: string; kind: "CLIENT" | "VENDOR"; service: string; name: string }; onClose: () => void; onDone: () => void }) {
   const [p, setP] = useState<Parsed | null>(null); const { act, busy } = useAct();
   return (
-    <Modal open wide onClose={onClose} title="Upload a new price list" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.lines?.length} loading={!!busy} onClick={() => act("s", async () => { await put(`/rate-cards/${c.id}`, { lines: p!.lines }); onDone(); }, "Saved")}>Replace the prices</Button></>}>
+    <Modal open wide onClose={onClose} title="Upload a new price list" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!p?.lines?.length} loading={!!busy} onClick={() => act("s", async () => { await put(`/rate-cards/${c.id}`, { lines: p!.lines, sourceFileId: await keepOriginal(p) }); onDone(); }, "Saved")}>Replace the prices</Button></>}>
       <div className="space-y-4"><p className="text-sm muted">All prices of this card are replaced. The version in use stays until you approve the new one.</p><FileReaderBox kind={c.kind} service={c.service} onRead={setP} />{p && <Summary p={p} />}{!!p?.lines?.length && <ListPreview service={c.service} lines={p.lines} />}</div>
     </Modal>
   );

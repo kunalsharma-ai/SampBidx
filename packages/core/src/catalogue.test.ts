@@ -43,7 +43,7 @@ describe("Rate cards of catalogue services", () => {
   it("does not take rows with different units for doubles", () => expect(detectConflicts([{ id: "a", rate: "1", unit: "Hour" }, { id: "b", rate: "2", unit: "Day" }])).toHaveLength(0));
   it("reads a price list by its headings, or by the columns a person assigned", () => {
     expect(listColumns("cat:web").map((c) => c.label)).toContain("Unit"); const known = parseServiceList([["Country", "Unit", "Price"], ["Germany", "per Month", "120"], ["Germany", "", "10"]], "cat:web"); expect(known.lines).toMatchObject([{ country: "DE", unit: "Month", rate: "120" }]); expect(known.errors).toHaveLength(1);
-    const odd = [["Land", "Abrechnung", "Betrag"], ["Germany", "Hour", "45"]]; const first = parseServiceList(odd, "cat:web"); expect(first.lines).toHaveLength(0); expect(Object.keys(first.columns!)).toEqual(["Land", "Abrechnung", "Betrag"]);
+    const odd = [["Land", "Abrechnung", "Betrag"], ["Germany", "Hour", "45"]]; const first = parseServiceList(odd, "cat:web"); expect(first.lines).toHaveLength(0); expect(first.columns!.map((c) => c.head)).toEqual(["Land", "Abrechnung", "Betrag"]);
     expect(parseServiceList(odd, "cat:web", { Land: "country", Abrechnung: "unit", Betrag: "rate" }).lines).toMatchObject([{ country: "DE", unit: "Hour", rate: "45" }]); expect(parseServiceList(odd, "cat:web", { Land: "country", Abrechnung: "unit", Betrag: "id" }).lines).toHaveLength(0);
   });
 });

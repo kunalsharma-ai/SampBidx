@@ -1,19 +1,24 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import Decimal from "decimal.js";
-import { bandLabel, countryByCode, findSegment, fxConvert, htmlTables, parseCsv, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, rateKeysFor, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
+import { bandLabel, countryByCode, industryList, matchCard, type BidFacts, findSegment, fxConvert, htmlTables, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, rateKeysFor, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, splitCsv, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
+import { PrismaService } from "../common/prisma.service";
 import { wordTables } from "./word-tables";
+import { xlsTables } from "./xls";
 import { RateCardService, type ActiveCard } from "./ratecards.service";
 
-export type RateRow = Partial<Omit<PriceQuery, "country">> & { country: string };
+export type RateRow = Partial<Omit<PriceQuery, "country">> & { country: string; /** What else is known about the bid, for cards that are made for something special */ facts?: Partial<BidFacts> };
+/** A row in the words of a card's conditions. What is not known stays empty, and a card that needs it is not used. */
+export const factsOf = (r: RateRow): BidFacts => ({ industries: [], currency: "", methodology: null, service: r.service ?? null, loi: r.loi ?? null, ir: r.ir ?? null, sample: r.qty ?? null, ...r.facts, country: r.country });
+const allowed = (c: ActiveCard, r: RateRow) => !Object.keys(c.match ?? {}).length || matchCard({ ...c, service: null }, factsOf(r)).fits;
 export interface RateHit { rate: string; currency: string; source: string; estimated: boolean; explanation: string; scope: string; cardRate: string; cardCurrency: string }
 
 type Found = Omit<RateHit, "cardRate" | "cardCurrency"> & { feasibility: [number, number] | null };
 /** Finds the price of each country of a bid on the segment-wise cards, and reads and writes their files. */
 @Injectable()
 export class SegmentRatesService {
-  constructor(private cards: RateCardService, private fx: FxService) {}
+  constructor(private cards: RateCardService, private fx: FxService, private prisma: PrismaService) {}
 
   /**
    * The best rate for one row. Cards of its own service come first; what is sold per complete can also use the general survey card.
@@ -21,8 +26,8 @@ export class SegmentRatesService {
    */
   hit(cards: ActiveCard[], r: RateRow, mode: PricingMode = "hybrid"): Found | null { const x = this.find(cards, r, mode); return x && "rate" in x ? x : null; }
 
-  private find(cards: ActiveCard[], r: RateRow, mode: PricingMode): Found | { missing: string[] } | null {
-    let missing: { missing: string[] } | null = null;
+  find(all: ActiveCard[], r: RateRow, mode: PricingMode): Found | { missing: string[] } | null {
+    const cards = all.filter((c) => allowed(c, r)); let missing: { missing: string[] } | null = null;
     // A card for a service of one product comes before the card of the service itself.
     for (const name of r.service ? rateKeysFor(r.service) : []) {
       const own = cards.filter((c) => c.service === name); if (!own.length) continue;
@@ -51,11 +56,18 @@ export class SegmentRatesService {
     return m ? { rate: m.rate, currency: m.currency, source: m.source, estimated: m.estimated, explanation: m.explanation, scope: m.scope, feasibility: null } : null;
   }
 
+  /** What the client and the bid say about themselves. */
+  async facts(tenantId: string, clientId: string | null, bidId?: string): Promise<Partial<BidFacts>> {
+    const [client, bid] = await Promise.all([clientId ? this.prisma.company.findFirst({ where: { id: clientId, tenantId }, select: { clientCategory: true, industry: true } }) : null, bidId ? this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, select: { industry: true, currency: true, workspaceId: true, rfq: { select: { projectCategory: true } } } }) : null]);
+    const team = bid?.workspaceId ? await this.prisma.workspace.findUnique({ where: { id: bid.workspaceId }, select: { name: true } }) : null;
+    return { industries: industryList(bid?.industry ?? client?.industry), clientCategory: client?.clientCategory ?? null, projectType: bid?.rfq?.projectCategory ?? null, businessUnit: team?.name ?? null, ...(bid ? { currency: bid.currency } : {}) };
+  }
+
   /** Client prices for a bid that is being written, in the bid's currency. */
   async quote(tenantId: string, clientId: string | null, currency: string, rows: RateRow[], bidId?: string) {
     const cards = clientId ? await this.cards.clientCards(tenantId, clientId, bidId) : await this.cards.masterCards(tenantId);
-    const table = await this.fx.table(tenantId);
-    return rows.map((r) => {
+    const [table, known] = await Promise.all([this.fx.table(tenantId), this.facts(tenantId, clientId, bidId)]);
+    return rows.map((x) => { const r = { ...x, facts: { ...known, ...x.facts } };
       const key = r.key ?? r.country;
       // Rate cards are a help, not a condition: without any, people enter the price themselves.
       if (!cards.length) return { key, country: r.country, rate: null, feasibility: null, problem: "by_hand" };
@@ -77,33 +89,37 @@ export class SegmentRatesService {
     return [...seen.values()];
   }
 
-  async read(name: string, dataBase64: string, target?: { panel: string; name: string }): Promise<SegmentParse> {
-    const buf = Buffer.from(dataBase64, "base64"); const ext = name.toLowerCase().split(".").pop();
-    if (ext === "html" || ext === "htm") {
+  /** The tables of an uploaded file. A PDF is turned into rows on the person's own screen, so it arrives as `rows`. */
+  async tables(name: string, buf: Buffer, rows?: string[][]): Promise<TableSheet[]> {
+    const ext = name.toLowerCase().split(".").pop(); const title = name.replace(/\.\w+$/, "");
+    if (rows) return [{ name: title, rows }];
+    if (ext === "html" || ext === "htm") return htmlTables(buf.toString("utf8"));
+    if (ext === "csv" || ext === "txt") return [{ name: title, rows: splitCsv(buf.toString("utf8").replace(/^\ufeff/, "")) }];
+    if (ext === "docx") return wordTables(buf);
+    if (ext === "xls") return xlsTables(buf);
+    if (ext === "xlsx") return this.workbook(buf);
+    if (ext === "doc") throw new BadRequestException("Old .doc files cannot be read. Open the file and save it as .docx, then upload it again.");
+    throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx, .xls), CSV or a PDF with text");
+  }
+
+  async read(name: string, dataBase64: string, target?: { panel: string; name: string }, rows?: string[][]): Promise<SegmentParse> {
+    const buf = Buffer.from(dataBase64, "base64");
+    if (/\.html?$/i.test(name)) {
       const r = parseRateHtml(buf.toString("utf8"));
       if (!target || !r.segments.length) return r;
       const one = findSegment(r.segments, segmentLabel(target)) ?? (r.segments.length === 1 ? { ...r.segments[0], ...target } : null);
       return one ? { segments: [one], markets: [], errors: [] } : { segments: [], markets: [], errors: [{ row: 1, message: `This file has no segment called ${segmentLabel(target)}` }] };
     }
-    if (ext === "csv" || ext === "txt") return parseTableSheets([{ name: name.replace(/\.\w+$/, ""), rows: parseCsv(buf.toString("utf8").replace(/^\ufeff/, "")) }], target);
-    if (ext === "docx") return parseTableSheets(await wordTables(buf), target);
-    if (ext === "doc" || ext === "xls") throw new BadRequestException(`Old .${ext} files cannot be read. Open the file and save it as .${ext}x, then upload it again.`);
-    if (ext !== "xlsx") throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx) or CSV");
-    return parseTableSheets(await this.workbook(buf), target);
+    return parseTableSheets(await this.tables(name, buf, rows), target);
   }
 
-  /** The price list of a service, from the first table of the file that has prices. */
-  async readList(name: string, dataBase64: string, service: string, columns?: Record<string, string>): Promise<ListParse> {
-    const buf = Buffer.from(dataBase64, "base64"); const ext = name.toLowerCase().split(".").pop(); let sheets: TableSheet[];
-    if (ext === "html" || ext === "htm") sheets = htmlTables(buf.toString("utf8"));
-    else if (ext === "csv" || ext === "txt") { const t = buf.toString("utf8").replace(/^\ufeff/, ""); const first = t.split("\n")[0]; const semi = first.split(";").length > first.split(",").length; sheets = [{ name, rows: semi ? t.split(/\r?\n/).map((r) => r.split(";").map((c) => c.trim().replace(/^"(.*)"$/, "$1"))) : parseCsv(t) }]; }
-    else if (ext === "docx") sheets = await wordTables(buf);
-    else if (ext === "doc" || ext === "xls") throw new BadRequestException(`Old .${ext} files cannot be read. Open the file and save it as .${ext}x, then upload it again.`);
-    else if (ext === "xlsx") sheets = await this.workbook(buf);
-    else throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx) or CSV");
-    const read = sheets.map((x) => parseServiceList(x.rows, service, columns)); const good = read.filter((x) => x.lines.length);
-    if (!good.length) return read[0] ?? { lines: [], errors: [{ row: 1, message: "No table was found in this file" }], ignored: [] };
-    return { lines: good.flatMap((x, i) => x.lines.map((l) => ({ ...l, id: `${i}-${l.id}` }))).slice(0, 5000), errors: good.flatMap((x) => x.errors), ignored: [...new Set(good.flatMap((x) => x.ignored))], columns: Object.assign({}, ...good.map((x) => x.columns)) as Record<string, string> };
+  /** The price list of a service, from the tables of the file that have prices. `chosen` says by hand what a column is. */
+  async readList(name: string, dataBase64: string, service: string | null, chosen?: Record<string, string>, rows?: string[][]): Promise<ListParse> {
+    const sheets = await this.tables(name, Buffer.from(dataBase64, "base64"), rows);
+    const read = sheets.map((x) => parseServiceList(x.rows, service, chosen)); const good = read.filter((x) => x.lines.length);
+    if (!good.length) return read.find((x) => x.columns?.length) ?? { lines: [], errors: [{ row: 1, message: "No table was found in this file" }], ignored: [], columns: [] };
+    const heads = new Map(good.flatMap((x) => x.columns ?? []).map((c) => [c.head, c]));
+    return { lines: good.flatMap((x, i) => x.lines.map((l) => ({ ...l, id: `${i}-${l.id}` }))).slice(0, 5000), errors: good.flatMap((x) => x.errors).slice(0, 200), ignored: [...new Set(good.flatMap((x) => x.ignored))], columns: [...heads.values()] };
   }
 
   private async workbook(buf: Buffer): Promise<TableSheet[]> {

@@ -34,6 +34,8 @@ export const fmtMoney = (v: string | number | null | undefined, currency = "USD"
     return `${currency} ${fmtNumber(n)}`;
   }
 };
+/** A price per unit, with the further decimals it was given with. */
+export const fmtRate = (v: string | number, currency = "USD") => { const more = (String(v).split(".")[1] ?? "").replace(/0+$/, "").length; if (more <= 2) return fmtMoney(v, currency); try { return new Intl.NumberFormat(numLocale(), { style: "currency", currency, maximumFractionDigits: Math.min(5, more) }).format(Number(v)); } catch { return `${currency} ${v}`; } };
 export const fmtMoneyMap = (m: Record<string, string> | null | undefined) => {
   if (!m) return "—";
   const e = Object.entries(m);

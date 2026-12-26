@@ -62,7 +62,7 @@ export function StepsEditor({ steps, onChange, bidId }: { steps: Step[]; onChang
           <div className="mt-2 space-y-2">
             <ReadyTexts use="followup" onAdd={(t) => set(i, { body: addToLetter(s.body ?? "", t) })} />
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <ToggleRow checked={!!s.prices} onChange={(v) => set(i, { prices: v, ...(v ? {} : { attachPdf: false }) })} label="Show the price table in the e-mail" />
+              <ToggleRow checked={!!s.prices} onChange={(v) => set(i, { prices: v, attachPdf: v })} label="Show the price table in the e-mail" />
               {s.prices && <ToggleRow checked={!!s.attachPdf} onChange={(v) => set(i, { attachPdf: v })} label="Attach quotation PDF" />}
               {s.prices && <Select aria-label="Design" className="w-48" value={s.visual ?? "modern_corporate"} onChange={(e) => set(i, { visual: e.target.value })}>{VISUAL_STYLES.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}</Select>}
               {bidId && <Button size="sm" variant="ghost" className="ms-auto" icon={<Eye className="size-4" />} onClick={() => setShow(s)}>Preview</Button>}

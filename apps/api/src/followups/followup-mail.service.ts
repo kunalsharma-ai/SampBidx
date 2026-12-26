@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { FOLLOW_UP_TEMPLATES, defaultMailTemplate, renderMailTemplate } from "@sampbidx/core";
+import { FOLLOW_UP_TEMPLATES, defaultMailTemplate, namesPrice, renderMailTemplate } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { MailDataService } from "../design/mail-data";
 import { SmtpService } from "../smtp/smtp.service";
@@ -22,7 +22,7 @@ export class FollowUpMailService {
   async draft(tenantId: string, bidId: string, userId: string, step: PlanStep | undefined, done: number) {
     const t = await this.template(tenantId, step?.template); const { vars } = await this.data.all(tenantId, userId, { bidId });
     const r = renderMailTemplate(t.subject, t.html, { ...vars, follow_up_number: String(done + 1) });
-    return { subject: r.subject.slice(0, 250), body: r.text, html: r.html, step: done, templateKey: t.key, templateId: t.id, missing: [...r.missing, ...r.unknown] };
+    return { subject: r.subject.slice(0, 250), body: r.text, html: r.html, step: done, templateKey: t.key, templateId: t.id, missing: [...r.missing, ...r.unknown], pdf: namesPrice(t.subject, t.html) };
   }
 
   async signature(tenantId: string, userId: string) {

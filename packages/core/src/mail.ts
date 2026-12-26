@@ -5,6 +5,7 @@
  */
 
 import { mailButton as btn, mailCode, mailFacts as facts, mailLink, mailNote as note, mailPlainLink as plainLink, mailSmall as small, mailSteps as steps, type MailArt, type MailLook, type MailTone } from "./mailDesign";
+import { BUSINESS_TEMPLATES } from "./businessTemplates";
 import { FOLLOW_UP_TEMPLATES, type FollowUpStage } from "./followUpTemplates";
 
 // ------------------------------------------------------------------ providers
@@ -242,14 +243,19 @@ export const MAIL_PLACEHOLDERS: MailPlaceholder[] = [
   { key: "follow_up_number", label: "Number of this follow-up", sample: "2", group: "bid" },
   { key: "previous_email_date", label: "Date of the last e-mail to the client", sample: "14 Jan 2027", group: "bid" },
   { key: "next_follow_up_date", label: "Date of the next follow-up", sample: "19 Jan 2027", group: "bid" },
+  { key: "company_logo", label: "Address of your logo", sample: "", group: "organisation" },
+  { key: "recipient_company", label: "Recipient's company", sample: "Orbit Foods", group: "recipient" },
+  { key: "proposal_link", label: "Link to the proposal", sample: "https://app.example.com/portal", group: "bid" },
   { key: "company_contact_details", label: "Your phone, e-mail and website", sample: "+44 20 5550 0142 | hello@northwind.example", group: "organisation" },
 ];
 const GROUP_OF: Record<string, PlaceholderGroup> = { user_name: "recipient", user_email: "recipient", new_email: "recipient", company_name: "organisation", workspace_name: "organisation", bid_id: "bid", bid_title: "bid", bid_status: "bid", rfq_id: "bid", rfq_title: "bid", rfq_status: "bid", client_name: "bid", assigned_manager: "bid", assigned_by: "bid", deadline: "bid", decision: "bid", decision_note: "bid", sender_name: "sender", message: "other", link: "other" };
 for (const p of MAIL_PLACEHOLDERS) p.group ??= GROUP_OF[p.key] ?? "account";
 /** Two names for the same thing: whichever has a value fills the other. */
-const ALIASES: [string, string][] = [["organization_name", "company_name"], ["recipient_name", "user_name"], ["recipient_email", "user_email"], ["vendor_deadline", "deadline"], ["client_contact_name", "recipient_name"], ["employee_name", "sender_name"], ["employee_email", "sender_email"], ["project_name", "bid_title"]];
+const ALIASES: [string, string][] = [["organization_name", "company_name"], ["recipient_name", "user_name"], ["recipient_email", "user_email"], ["vendor_deadline", "deadline"], ["client_contact_name", "recipient_name"], ["employee_name", "sender_name"], ["employee_email", "sender_email"], ["project_name", "bid_title"], ["company_logo", "organization_logo"], ["proposal_link", "portal_link"]];
 export const MAIL_PLACEHOLDER_KEYS = new Set(MAIL_PLACEHOLDERS.map((p) => p.key));
 
+/** Whether an e-mail names the price of a bid. Such an e-mail takes the quotation along. */
+export const namesPrice = (...texts: (string | null | undefined)[]) => texts.some((t) => /\{\{\s*(quotation_amount|grand_total|quotation_table)\b/i.test(t ?? ""));
 /** {{key}} or {{key|text to use when it is empty}} */
 const PH = /\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|([^{}]*))?\}\}/g;
 const IF = /\{\{\s*#if\s+([a-zA-Z0-9_.]+)(?:\s+(is|not)\s+([^{}]*?))?\s*\}\}/;
@@ -338,7 +344,7 @@ export function renderMailTemplate(subject: string, html: string, values: MailVa
   return { subject: fill(subject, false), html: outHtml, text: htmlToText(outHtml), unknown, missing };
 }
 
-export type MailTemplateCategory = "ACCOUNT" | "RFQ" | "BIDDING" | "INTERNAL" | "GENERAL" | "FOLLOW_UP";
+export type MailTemplateCategory = "ACCOUNT" | "RFQ" | "BIDDING" | "INTERNAL" | "GENERAL" | "FOLLOW_UP" | "CLIENT" | "VENDOR";
 /** look: the coloured header. A template without one goes out as a letter on the organisation's letterhead. */
 export interface DefaultMailTemplate { key: string; category: MailTemplateCategory; name: string; subject: string; html: string; description: string; look?: MailLook; stage?: FollowUpStage }
 
@@ -383,6 +389,7 @@ export const DEFAULT_MAIL_TEMPLATES: DefaultMailTemplate[] = [
   { key: "INTERNAL_NOTIFICATION", category: "INTERNAL", name: "Internal notification", description: "A message between teams.", subject: "{{sender_name}}: update from {{workspace_name}}", look: look("chat", "violet", "Team update", "News from {{workspace_name}}"), html: `${hello}${note("{{message}}")}<p><b>{{sender_name}}</b><br>{{workspace_name}}</p>` },
   { key: "GENERAL", category: "GENERAL", name: "General business communication", description: "A plain business e-mail to start from.", subject: "Update from {{company_name}}", html: `<p>Dear {{user_name}},</p><p>{{message}}</p><p>Kind regards,<br><b>{{sender_name}}</b><br>{{company_name}}</p>` },
   ...FOLLOW_UP_TEMPLATES,
+  ...BUSINESS_TEMPLATES,
 ];
 
 /** The filled title of a header. When a value is missing, `otherwise` is shown. */

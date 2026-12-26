@@ -8,6 +8,7 @@ import { ConsoleSetupService } from "./auth/console-setup.service";
 import { FreeSignupService } from "./auth/free-signup.service";
 import { ControlService } from "./controls/control.service";
 import { CatalogService } from "./common/catalog.service";
+import { SiteService } from "./site/site.service";
 import { SETUP_CODE_TTL_HOURS } from "./common/constants";
 
 export async function configureApp(app: INestApplication, opts: { quiet?: boolean } = {}) {
@@ -33,6 +34,7 @@ export async function configureApp(app: INestApplication, opts: { quiet?: boolea
   await app.get(CatalogService).seed();
   await app.get(ControlService).sync();
   await app.get(FreeSignupService).ensurePlan();
+  await app.get(SiteService).seed();
   const setup = app.get(ConsoleSetupService);
   const reset = await setup.resetFromEnvIfRequested();
   if (reset && !opts.quiet) new Logger("Setup").warn(`CONSOLE_RESET_TOKEN: removed ${reset.removed.length} Console Admin account(s) and reopened /console/setup. You can remove CONSOLE_RESET_TOKEN now; this value will not reset again.`);

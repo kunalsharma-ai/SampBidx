@@ -223,9 +223,9 @@ export class Removal {
 
   async rateCards(where: Prisma.RateCardWhereInput, itself = false) {
     const { tx, tenantId } = this;
-    const cards = await tx.rateCard.findMany({ where: { AND: [{ tenantId }, where] }, select: { id: true, sourceFileId: true } }); const ids = cards.map((c) => c.id);
+    const cards = await tx.rateCard.findMany({ where: { AND: [{ tenantId }, where] }, select: { id: true, sourceFileId: true, versions: true } }); const ids = cards.map((c) => c.id);
     if (!ids.length) return;
-    for (const c of cards) this.file(c.sourceFileId);
+    for (const c of cards) { this.file(c.sourceFileId); for (const v of c.versions as { sourceFileId?: string | null }[]) this.file(v.sourceFileId); }
     await tx.contract.updateMany({ where: { tenantId, rateCardId: { in: ids } }, data: { rateCardId: null } });
     await tx.rateCard.updateMany({ where: { tenantId, parentId: { in: ids } }, data: { parentId: null } });
     const r = await tx.rateCard.deleteMany({ where: { id: { in: ids } } }); if (!itself) this.took("rate cards", r);

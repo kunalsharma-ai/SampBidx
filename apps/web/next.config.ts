@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     return [
       // Only the shared onboarding form may stand inside another website (its embed code). It has no signed-in session to abuse.
       { source: "/((?!f/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      { source: "/site/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       { source: "/art/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] },
       {
       source: "/:path*",

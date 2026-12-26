@@ -59,6 +59,8 @@ export class FilesService {
     // Onboarding documents open through the Onboarding Hub, which checks the side and records every download.
     if (f.scope === "onboarding_hub") return false;
     if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
+    // Files sent with a question from the public website belong to the Console team.
+    if (f.scope === "site_enquiry") return u.isPlatform;
     // Papers of a client follow the rights for that client, also for the person who uploaded them.
     if (f.scope === "company_file") return !u.isPlatform && u.tenantId === f.tenantId && can(u, "company_setup", "view");
     if (f.ownerId === u.id && f.scope !== "client_document") return true;
@@ -91,7 +93,18 @@ export class FilesService {
       }
       return false;
     }
-    if (f.scope === "procurement") return can(u, "procurement", "view");
+    if (f.scope === "procurement") {
+      if (can(u, "procurement", "view")) return true; if (!can(u, "vendor_pricing")) return false;
+      // Files of vendor requests and quotations, for the bids this person may open.
+      const has = { has: f.id }; const tenantId = u.tenantId as string; const [r, q, n] = await Promise.all([this.prisma.vendorRfq.findFirst({ where: { tenantId, attachmentIds: has }, select: { bidId: true } }), this.prisma.vendorQuote.findFirst({ where: { tenantId, attachmentIds: has }, select: { invite: { select: { vendorRfq: { select: { bidId: true } } } } } }), this.prisma.negotiationEntry.findFirst({ where: { tenantId, attachmentIds: has, inviteId: { not: null } }, select: { inviteId: true } })]);
+      const bidId = r?.bidId ?? q?.invite.vendorRfq.bidId ?? (n ? (await this.prisma.vendorInvite.findUnique({ where: { id: n.inviteId as string }, select: { vendorRfq: { select: { bidId: true } } } }))?.vendorRfq.bidId : null);
+      return !!bidId && !!(await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true } }));
+    }
+    // The original of a rate card, for people who may see that kind of card.
+    if (f.scope === "ratecard") {
+      const c = (await this.prisma.$queryRaw<{ kind: string }[]>`SELECT kind FROM "RateCard" WHERE "tenantId" = ${u.tenantId} AND ("sourceFileId" = ${f.id} OR versions @> ${JSON.stringify([{ sourceFileId: f.id }])}::jsonb) LIMIT 1`)[0];
+      return !!c && can(u, "rate_cards", "view") && can(u, c.kind === "VENDOR" ? "view_costs" : "view_selling");
+    }
     if (f.scope === "documents") {
       if (!can(u, "pdf_documents", "view") || !can(u, "view_selling")) return false;
       const d = await this.prisma.quoteDocument.findFirst({ where: { attachmentId: f.id, tenantId: u.tenantId as string } });

@@ -4,10 +4,11 @@ import { One } from "./ops/bits";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
-import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type RateLine, type RateMarket, type RateSegment, readRateKey } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast, DropZone } from "@/components/ui";
-import { MarketsPanel, SegmentsPanel, UploadCardModal } from "./ratecards/Segments";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, GitCompareArrows, History, Plus, Power, Send, Trash2, Upload, Users } from "lucide-react";
+import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type CardBasis, type CardMatch, type CardRule, type RateLine, type RateMarket, type RateSegment, readRateKey } from "@sampbidx/core";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { FileReaderBox, keepOriginal, MarketsPanel, SegmentsPanel, Summary, UploadCardModal, type Parsed } from "./ratecards/Segments";
+import { CompareVersions, RulesPanel } from "./ratecards/Rules";
 import { isSurveyService, serviceOptions, ReplaceList, ServicePanel, useServiceList, type Service } from "./ratecards/Services";
 import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
@@ -16,14 +17,14 @@ import { RecordActions, WithArchive } from "./records";
 import { CompanyName } from "@/components/features/logos/Mark";
 
 type Kind = "CLIENT" | "VENDOR";
-type Row = { service: string | null; id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
+type Row = { service: string | null; id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; active: boolean; updatedAt: string };
 type Card = {
   archivedAt: string | null;
   service: string | null;
   id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; companyId: string | null; company: { id: string; name: string; code: string } | null; bidId: string | null; currency: string; version: number; status: string;
-  validFrom: string | null; validTo: string | null; minimumCharge: string | null; terms: string | null; lines: RateLine[]; segments: RateSegment[]; markets: RateMarket[]; missingRule: string; syncMode: string; versions: { version: number; lines: RateLine[]; segments?: RateSegment[]; approvedAt: string; note: string | null }[];
+  validFrom: string | null; validTo: string | null; minimumCharge: string | null; terms: string | null; lines: RateLine[]; segments: RateSegment[]; markets: RateMarket[]; missingRule: string; syncMode: string; versions: { version: number; lines: RateLine[]; segments?: RateSegment[]; approvedAt: string; note: string | null; sourceFileId?: string | null }[];
   assignments: { id: string; clientId: string | null; clientGroup: string | null; client: { name: string; code: string } | null; overrides: Record<string, string> }[]; conflicts: { a: string; b: string; reason: string }[];
-  canEdit: boolean; canApprove: boolean; updatedAt: string;
+  canEdit: boolean; canApprove: boolean; updatedAt: string; active: boolean; basis: CardBasis; match: CardMatch; rules: CardRule[]; priority: number; sourceFileId: string | null; files: { id: string; name: string }[];
 };
 const STATUS_TONE: Record<string, "neutral" | "info" | "ok" | "warn" | "bad"> = { DRAFT: "neutral", PENDING: "info", APPROVED: "ok", EXPIRED: "warn" };
 const RULES: Record<string, string> = { exact: "Exact match only", nearest: "Nearest slab (marked estimated)", round_up: "Round up to next slab", round_down: "Round down to previous slab", interpolate: "Interpolate between slabs", manual: "Ask for a manual rate" };
@@ -65,7 +66,7 @@ export function RateCardList({ base }: { base: string }) {
           <tbody>{data.map((r) => (
             <tr key={r.id}><td><Link className="font-semibold text-(--accent) hover:underline" href={`${base}/rate-cards/${r.id}`}>{r.name}</Link><div className="text-xs muted">{SCOPE_LABEL[r.scope]}</div></td><td>{serviceName(services, r.service)}</td>
               <td>{r.company ?? (r.assigned ? `${r.assigned} assignment(s)` : "—")}</td><td>{r.segmentCount > 0 ? <><b>{r.segmentCount}</b> segments{r.marketCount > 0 && <>, <b>{r.marketCount}</b> countries</>}<div className="max-w-72 truncate text-xs muted" data-no-translate>{r.panels.join(", ")}</div>{r.lineCount > 0 && <div className="text-xs muted">{r.lineCount} more rates</div>}</> : r.lineCount} {r.conflicts > 0 && <Badge tone="warn">{r.conflicts} conflicts</Badge>}</td>
-              <td className="text-xs">{r.validFrom || r.validTo ? `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` : "Open-ended"}</td><td>v{r.version}</td><td><Badge tone={STATUS_TONE[r.status]}>{human(r.status)}</Badge></td></tr>
+              <td className="text-xs">{r.validFrom || r.validTo ? `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` : "Open-ended"}</td><td>v{r.version}</td><td><Badge tone={STATUS_TONE[r.status]}>{human(r.status)}</Badge>{!r.active && <> <Badge tone="warn">Switched off</Badge></>}</td></tr>
           ))}</tbody></table></div>
       )}
       </WithArchive>
@@ -81,7 +82,7 @@ function CompanyPicker({ kind, value, onChange }: { kind: "clients" | "vendors";
   return <Select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose…</option>{(data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</Select>;
 }
 
-function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: string; onClose: () => void; lines?: RateLine[] }) {
+function CardModal({ kind, base, onClose, lines = [], from = null }: { kind: Kind; base: string; onClose: () => void; lines?: RateLine[]; from?: Parsed | null }) {
   const router = useRouter();
   const toast = useToast();
   const [f, setF] = useState({ service: "", name: "", scope: "INDIVIDUAL", companyId: "", currency: "USD", missingRule: "nearest", validFrom: "", validTo: "" });
@@ -89,7 +90,7 @@ function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: stri
   return (
     <Modal open onClose={onClose} title={kind === "CLIENT" ? "New client rate card" : "New vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={async () => {
       setBusy(true);
-      try { const c = await post<{ id: string }>("/rate-cards", { kind, ...f, service: f.service || null, companyId: f.companyId || null, validFrom: f.validFrom || null, validTo: f.validTo || null, lines }); router.push(`${base}/rate-cards/${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+      try { const c = await post<{ id: string }>("/rate-cards", { kind, ...f, service: f.service || null, companyId: f.companyId || null, validFrom: f.validFrom || null, validTo: f.validTo || null, lines, sourceFileId: await keepOriginal(from) }); router.push(`${base}/rate-cards/${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
       setBusy(false);
     }}>Create</Button></>}>
       <div className="space-y-3">
@@ -106,23 +107,15 @@ function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: stri
 }
 
 function ImportModal({ kind, base, onClose }: { kind: Kind; base: string; onClose: () => void }) {
-  const toast = useToast();
-  const [res, setRes] = useState<{ lines: RateLine[]; errors: { row: number; message: string }[]; source: { file: string; sheet?: string } } | null>(null);
-  const [create, setCreate] = useState(false);
-  if (create && res) return <CardModal kind={kind} base={base} lines={res.lines} onClose={onClose} />;
+  const [p, setP] = useState<Parsed | null>(null); const [create, setCreate] = useState(false); const lines = p?.lines ?? [];
+  if (create && p) return <CardModal kind={kind} base={base} lines={lines} from={p} onClose={onClose} />;
   return (
-    <Modal open onClose={onClose} wide title="Import rates" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!res?.lines.length} onClick={() => setCreate(true)}>Use {res?.lines.length ?? 0} valid rates</Button></>}>
+    <Modal open onClose={onClose} wide title="Import rates" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!lines.length} onClick={() => setCreate(true)}>Use {lines.length} valid rates</Button></>}>
       <div className="space-y-3">
-        <p className="text-sm muted">Upload a CSV or Excel (.xlsx) sheet with columns such as Country, Audience, LOI min, LOI max, IR min, IR max, Qty min, Qty max and Rate. PDF, Word and scanned images are not read automatically; type those rates in the builder.</p>
-        <DropZone small label="Rate card file" accept=".csv,.xlsx,.txt" title={res ? "Choose another file" : "Drop the rate card here, or click to choose"} text="CSV or Excel (.xlsx)" onFiles={async ([file]) => {
-          const b64 = await new Promise<string>((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1] ?? ""); fr.readAsDataURL(file); });
-          try { setRes(await post("/rate-cards/import", { kind, name: file.name, dataBase64: b64 })); } catch (er) { setRes(null); toast({ tone: "bad", text: errorText(er) }); }
-        }} />
-        {res && <>
-          <div className="flex gap-3 text-sm"><Badge tone="ok">{res.lines.length} valid</Badge>{res.errors.length > 0 && <Badge tone="bad">{res.errors.length} rows need fixing</Badge>}<span className="muted">{res.source.file}{res.source.sheet ? ` · sheet ${res.source.sheet}` : ""}</span></div>
-          {res.errors.length > 0 && <div className="max-h-32 overflow-auto rounded-lg border p-2 text-xs">{res.errors.map((e, i) => <div key={i}>Row {e.row}: {e.message}</div>)}</div>}
-          <div className="max-h-64 overflow-auto rounded-lg border"><table className="tbl text-xs"><thead><tr>{GENERAL_COLS.map((c) => <th key={c.k}>{c.label}</th>)}</tr></thead><tbody>{res.lines.slice(0, 200).map((l) => <tr key={l.id}>{GENERAL_COLS.map((c) => <td key={c.k}>{String(l[c.k] ?? "")}</td>)}</tr>)}</tbody></table></div>
-        </>}
+        <p className="text-sm muted">Upload a list with one price in each row and columns such as Country, Audience, LOI, IR, Quantity and Rate. You see what was read before anything is saved.</p>
+        <FileReaderBox list kind={kind} onRead={setP} />
+        {p && <Summary p={p} />}
+        {lines.length > 0 && <div className="max-h-64 overflow-auto rounded-lg border"><table className="tbl text-xs"><thead><tr>{GENERAL_COLS.map((c) => <th key={c.k}>{c.label}</th>)}</tr></thead><tbody>{lines.slice(0, 200).map((l) => <tr key={l.id}>{GENERAL_COLS.map((c) => <td key={c.k} data-no-translate>{String(l[c.k] ?? "")}</td>)}</tr>)}</tbody></table></div>}
       </div>
     </Modal>
   );
@@ -132,7 +125,7 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
   const router = useRouter();
   const toast = useToast();
   const { data: c, mutate } = useApi<Card>(`/rate-cards/${id}`);
-  const [chosen, setTab] = useState<"segments" | "markets" | "rates" | "assign" | "versions" | "terms" | null>(null);
+  const [chosen, setTab] = useState<"segments" | "markets" | "rates" | "rules" | "assign" | "versions" | "terms" | null>(null); const [compare, setCompare] = useState<number | null>(null);
   const [lines, setLines] = useState<RateLine[] | null>(null);
   const [busy, setBusy] = useState(""); const services = useServiceList(); const [again, setAgain] = useState(false);
   if (!c) return <Skeleton className="h-96" />;
@@ -146,22 +139,25 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
   const named = (l: RateLine): RateLine => { const t = (l.country ?? "").trim(); if (!t || /^(all|all countries)$/i.test(t)) return { ...l, country: null }; const code = countryCode(t); if (!code) throw new Error(`Unknown country "${t}"`); return { ...l, country: code }; };
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast({ tone: "ok", text: ok }); setLines(null); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
   const approve = () => act("approve", () => post(`/rate-cards/${id}/approve`, { acknowledgeConflicts: c.conflicts.length > 0 && window.confirm(`${c.conflicts.length} conflicting slabs. Approve anyway?`) }), "Approved");
+  const fileOf = (x?: string | null) => { const f = c.files.find((y) => y.id === x); return f && <> · <a className="font-semibold text-(--accent) hover:underline" href={`/api/files/${f.id}`} download data-no-translate>{f.name}</a></>; };
   return (
     <div className="space-y-5">
       <Link href={`${base}/rate-cards`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Rate cards</Link>
       <PageHeader title={<>{c.name} <Badge tone={STATUS_TONE[c.status]}>{human(c.status)}</Badge> <span className="text-base font-normal muted">v{c.version}</span></>}
-        subtitle={<>{serviceName(services, c.service)} · {c.kind === "CLIENT" ? "Selling rates" : "Purchase rates"} · {SCOPE_LABEL[c.scope]}{c.company ? ` · ${c.company.name}` : ""} · {c.currency} · {RULES[c.missingRule]}</>}
+        subtitle={<>{serviceName(services, c.service)} · {c.kind === "VENDOR" ? "Purchase rates" : c.basis === "COST" ? "Own cost" : "Selling rates"} · {SCOPE_LABEL[c.scope]}{c.company ? ` · ${c.company.name}` : ""} · {c.currency} · {RULES[c.missingRule]}{fileOf(c.sourceFileId)}</>}
         actions={<>
           <a href={`/api/rate-cards/${id}/${c.segments.length ? "segments" : "export"}.xlsx`} download><Button variant="ghost" icon={<Download className="size-4" />}>Excel</Button></a>
           {c.canEdit && <Button variant="ghost" icon={<Copy className="size-4" />} onClick={() => act("dup", async () => { const d = await post<{ id: string }>(`/rate-cards/${id}/duplicate`); router.push(`${base}/rate-cards/${d.id}`); }, "Duplicated")}>Duplicate</Button>}
           {c.canEdit && !c.canApprove && c.status === "DRAFT" && !dirty && <Button icon={<Send className="size-4" />} loading={busy === "submit"} onClick={() => act("submit", () => post(`/rate-cards/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
           {c.canApprove && c.status === "PENDING" && !dirty && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "approve"} onClick={approve}>Approve</Button>}
           {c.canApprove && c.status === "PENDING" && <Button variant="ghost" onClick={() => act("reject", () => post(`/rate-cards/${id}/approve`, { reject: true }), "Returned to draft")}>Return</Button>}
+          {c.canApprove && <Button variant="ghost" icon={<Power className="size-4" />} loading={busy === "power"} onClick={() => act("power", () => post(`/rate-cards/${id}/active`, { active: !c.active }), c.active ? "Switched off. New bids do not use this card." : "Switched on")}>{c.active ? "Switch off" : "Switch on"}</Button>}
           {c.canEdit && <RecordActions kind="rate_card" id={id} archived={!!c.archivedAt} onDone={() => router.push(`${base}/rate-cards`)} />}
         </>} />
       {c.status === "DRAFT" && !dirty && (c.versions.length > 0 || c.canApprove) && <div className="card flex flex-wrap items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" /><span className="min-w-0 flex-1">{c.versions.length > 0 ? <>Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</> : "Bids use this card once it is approved."}</span>{c.canApprove && (c.segments.length > 0 || c.lines.length > 0) && <Button size="sm" loading={busy === "approve"} onClick={approve}>Approve and use in bids</Button>}</div>}
+      {!c.active && <div className="card flex items-center gap-2 p-3 text-sm"><Power className="size-4 text-(--warn)" /><span>This card is switched off. It prices no new bids. Bids that already use it keep their prices.</span></div>}
       {c.conflicts.length > 0 && <div className="card flex items-start gap-2 border-amber-500/40 p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 text-amber-600" /><div><b>{c.conflicts.length} conflicting or duplicate slabs</b>{c.conflicts.slice(0, 5).map((x, i) => <div key={i} className="muted">{x.reason}</div>)}</div></div>}
-      <Tabs value={tab} onChange={setTab} tabs={[...(survey ? [{ key: "segments" as const, label: `Segments (${c.segments.length})` }, { key: "markets" as const, label: `Countries (${c.markets.length})` }] : []), { key: "rates", label: `${survey ? "Other rates" : "Price list"} (${rows.length})` }, ...(c.kind === "CLIENT" && ["SHARED", "GROUP"].includes(c.scope) ? [{ key: "assign" as const, label: `Assigned clients (${c.assignments.length})` }] : []), { key: "versions", label: `Versions (${c.versions.length})` }, { key: "terms", label: "Terms and validity" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[...(survey ? [{ key: "segments" as const, label: `Segments (${c.segments.length})` }, { key: "markets" as const, label: `Countries (${c.markets.length})` }] : []), { key: "rates", label: `${survey ? "Other rates" : "Price list"} (${rows.length})` }, ...(c.kind === "CLIENT" && ["SHARED", "GROUP"].includes(c.scope) ? [{ key: "assign" as const, label: `Assigned clients (${c.assignments.length})` }] : []), { key: "rules" as const, label: "Conditions and charges" }, { key: "versions", label: `Versions (${c.versions.length})` }, { key: "terms", label: "Terms and validity" }]} />
       {tab === "segments" && <SegmentsPanel c={c} onSaved={() => void mutate()} />}
       {tab === "markets" && <MarketsPanel c={c} onSaved={() => void mutate()} />}
       {tab === "rates" && (
@@ -178,10 +174,12 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
         </div>
       )}
       {again && c.service && <ReplaceList c={{ id: c.id, kind: c.kind, service: c.service, name: c.name }} onClose={() => setAgain(false)} onDone={() => { setAgain(false); setLines(null); void mutate(); }} />}
+      {tab === "rules" && <RulesPanel key={`${c.version}-${c.updatedAt}`} c={c} onSaved={() => void mutate()} />}
+      {compare !== null && <CompareVersions id={c.id} from={compare} versions={c.versions.map((v) => v.version)} current={c.status === "APPROVED" ? null : c.version} currency={c.currency} onClose={() => setCompare(null)} />}
       {tab === "assign" && <AssignPanel c={c} onChange={mutate} />}
       {tab === "versions" && (
         <div className="card p-4">{!c.versions.length && <div className="text-sm muted">No approved versions yet.</div>}
-          {[...c.versions].reverse().map((v) => <div key={v.version} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm last:border-0"><div><b>v{v.version}</b> · {v.segments?.length ? `${v.segments.length} segments` : `${v.lines.length} rates`} · approved {fmtDateTime(v.approvedAt)}{v.note ? ` · ${v.note}` : ""}</div>{c.canApprove && v.version !== c.version && <Button size="sm" variant="ghost" onClick={() => act("rb", () => post(`/rate-cards/${id}/rollback`, { version: v.version }), `Rolled back to v${v.version}`)}>Roll back to this</Button>}</div>)}
+          {[...c.versions].reverse().map((v) => <div key={v.version} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm last:border-0"><div><b>v{v.version}</b> · {v.segments?.length ? `${v.segments.length} segments` : `${v.lines.length} rates`} · approved {fmtDateTime(v.approvedAt)}{v.note ? ` · ${v.note}` : ""}{fileOf(v.sourceFileId)}</div><div className="flex gap-1">{(c.versions.length > 1 || c.status !== "APPROVED") && <Button size="sm" variant="ghost" icon={<GitCompareArrows className="size-3.5" />} onClick={() => setCompare(v.version)}>Compare</Button>}{c.canApprove && v.version !== c.version && <Button size="sm" variant="ghost" onClick={() => act("rb", () => post(`/rate-cards/${id}/rollback`, { version: v.version }), `Rolled back to v${v.version}`)}>Roll back to this</Button>}</div></div>)}
         </div>
       )}
       {tab === "terms" && <TermsPanel c={c} onSaved={mutate} />}
