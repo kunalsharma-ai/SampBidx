@@ -22,6 +22,7 @@
 | `PUBLIC_API_ORIGIN` | Public origin of the API, if different from `WEB_ORIGIN`. Used for the SampGuard redirect URI and events URL |
 | `SYSTEM_SMTP_HOST`, `SYSTEM_SMTP_PORT`, `SYSTEM_SMTP_USER`, `SYSTEM_SMTP_PASSWORD`, `SYSTEM_SMTP_FROM`, `SYSTEM_SMTP_SECURE` | Optional platform mail server, used when none is saved under **Console > Email**. Host and `FROM` are both needed. New clients can only be invited when one of the two works |
 | `SMTP_EHLO_NAME` | Optional name the server gives itself when it talks to a mail server. Default: the domain of `WEB_ORIGIN` |
+| `SITE_SUPPORT_EMAIL` | Where enquiries of the public website go. Used until another address is saved under **Console > Public website > Settings**. `docker-compose-prod.yml` sets `bidsupport@sampledge.com` |
 | `CONSOLE_HOST` | Optional. Host name for the Console only (for example `console.example.com`). Console pages then return 404 on every other host, and the Console host serves nothing else. Set it for the web app |
 | `CONSOLE_ALLOWED_IPS` | Optional. Comma-separated IPs or IPv4 CIDR ranges allowed to sign in to and use the Console |
 | `CONSOLE_SESSION_HOURS` | Console session length. Default 8 |
@@ -72,6 +73,22 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f apps/api/prisma/rollback/202612241
 Records stay. Lost are access for single people and role changes made since the upgrade; archived accounts and organisations become suspended; people who never activated need a password reset; clients in their grace period are closed. Restoring the backup is the exact way back.
 
 The bundled nginx configuration allows 115 MB on the onboarding routes. If another proxy sits in front, raise its upload limit for `/api/v1/hooks/onboarding/` and `/api/onboarding/` too.
+
+## Upgrading to the dashboards
+
+`pnpm db:migrate`, then start the new API and web together. The migration `20261226120000_dashboards_tat` adds columns, tables and indexes, lets a project exist without a bid, and keeps every record. To return to the previous version, read and run `apps/api/prisma/rollback/20261226120000_dashboards_tat.sql` after a backup. Existing bids get no turnaround time by themselves. See [DASHBOARDS.md](DASHBOARDS.md).
+
+## Upgrading to the Revenue & Performance Hub
+
+`pnpm db:migrate`, then start the new API and web together. The migration `20261227200000_performance_hub` adds tables, columns and rights and keeps every record. To return to the previous version, read and run `apps/api/prisma/rollback/20261227200000_performance_hub.sql` after a backup; it removes the directory, revenue entries, statements, targets and rankings.
+
+Afterwards:
+
+1. Fill the Relationship Owner Directory: **Revenue & Performance Hub > Relationship Owner Directory > Add several**. Or set `RELATIONSHIP_OWNERS="organisation-address=First Person;Second Person"` before the start: the names are added once, only while the directory is empty.
+2. Link each name with the person's account, so that they see their own figures.
+3. Give existing bids an owner under **Business ownership > Bids without an owner**. Nothing is guessed.
+
+See [PERFORMANCE-HUB.md](PERFORMANCE-HUB.md).
 
 ## Sign-in addresses
 

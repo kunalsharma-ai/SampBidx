@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./work.css";
+import "./ep.css";
+import "./company.css";
+import "./hub.css";
+import "./catalogue.css";
+import "./profile360.css";
+import { COVER } from "@/lib/welcome";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
@@ -11,8 +18,9 @@ export const viewport: Viewport = { themeColor: "#0f172a", width: "device-width"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: COVER }} />
         <Providers>{children}</Providers>
       </body>
     </html>

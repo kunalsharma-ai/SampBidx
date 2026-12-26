@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { detectConflicts, lookupRate, parseRateCsv, resolveRate, type RateLine } from "./rateCards";
+import { detectConflicts, lookupRate, resolveRate, splitCsv, type RateLine } from "./rateCards";
+import { parseServiceList } from "./serviceRates";
+import { pdfRows } from "./pdfTable";
 
 const lines: RateLine[] = [
   { id: "a", country: "DE", loiMin: 0, loiMax: 10, irMin: 50, irMax: 100, rate: "4.00" },
@@ -50,8 +52,17 @@ describe("conflicts and import", () => {
     expect(detectConflicts([{ id: "a", country: "DE", loiMin: 0, loiMax: 15, rate: "4" }, { id: "b", country: "DE", loiMin: 10, loiMax: 20, rate: "5" }])).toHaveLength(1);
   });
   it("parses CSV with common column names", () => {
-    const r = parseRateCsv("Country,LOI Min,LOI Max,IR Min,IR Max,CPI\nDE,0,10,50,100,4.50\nFR,0,10,50,100,\"5.25\"\n");
+    const r = parseServiceList(splitCsv("Country,LOI Min,LOI Max,IR Min,IR Max,CPI\nDE,0,10,50,100,4.50\nFR,0,10,50,100,\"5.25\"\n"), null);
     expect(r.lines).toHaveLength(2);
     expect(r.lines[1]).toMatchObject({ country: "FR", rate: "5.25", loiMax: 10 });
+  });
+  it("lets a person say what a column means, and shows the headings when no price is found", () => {
+    const rows = [["Market", "Tarif", "Old"], ["Germany", "4.50", "3"], ["Atlantis", "5", "3"]];
+    const first = parseServiceList(rows, null); expect(first.lines).toEqual([]); expect(first.columns).toEqual([{ head: "Market", as: "country" }, { head: "Tarif", as: null }, { head: "Old", as: null }]);
+    const own = parseServiceList(rows, null, { Tarif: "rate", Old: "" }); expect(own.lines).toMatchObject([{ country: "DE", rate: "4.50" }]); expect(own.errors).toHaveLength(1); expect(own.ignored).toEqual([]);
+  });
+  it("finds the rows and columns of a PDF table from the place of its texts", () => {
+    const t = (text: string, x: number, y: number, width = text.length * 5) => ({ text, x, y, width, height: 10 });
+    expect(pdfRows([t("Our prices 2027", 20, 760), t("Country", 20, 700), t("LOI", 150, 700), t("Price", 250, 700), t("United", 20, 680), t("Kingdom", 53, 680), t("10-15", 148, 680.5), t("4.50", 252, 680), t("Japan", 20, 660), t("6.00", 252, 660)])).toEqual([["Our prices 2027", "", ""], ["Country", "LOI", "Price"], ["United Kingdom", "10-15", "4.50"], ["Japan", "", "6.00"]]);
   });
 });

@@ -1,9 +1,10 @@
 "use client";
+import { OwnWelcome } from "@/components/features/welcome/OwnChoice";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Laptop, ShieldCheck, Smartphone } from "lucide-react";
 import { NotificationPrefs } from "@/components/features/Notifications";
-import { Badge, Button, Field, Input, PageHeader, Select, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Field, Input, Select, Toggle, errorText, useToast } from "@/components/ui";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
@@ -41,17 +42,17 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
   const problems = pw.next ? passwordProblems(pw.next) : [];
   return (
     <div>
-      <PageHeader title="My account and security" subtitle={me?.email} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Change password</h2>
           <div className="space-y-3">
-            <Field label="Current password"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-            <Field label="New password" error={problems[0]}><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <Field required label="Current password"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+            <Field required label="New password" error={problems[0]}><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
             <Button onClick={changePassword} loading={busy} disabled={!pw.current || !pw.next || problems.length > 0}>Update password</Button>
           </div>
         </section>
         <TwoStepSection />
+        <UsernameSection />
         {showThemes && prefs && (
           <section className="card p-6 lg:col-span-2">
             <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Display <InfoTip id="preferences.theme" /></h2>
@@ -63,6 +64,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
             <p className="mt-4 text-xs muted">Light, dark or system mode, colour palettes, custom colours and language are in the header menus at the top of every page.</p>
           </section>
         )}
+        <OwnWelcome />
         <div className="lg:col-span-2"><NotificationPrefs /></div>
         <section className="card p-6 lg:col-span-2">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Signed-in devices <InfoTip id="auth.sessions" /></h2>
@@ -92,13 +94,34 @@ function MfaOff({ onDone }: { onDone: () => void }) {
   const toast = useToast();
   return (
     <div className="flex items-end gap-2">
-      <Field label="Password to turn off" className="flex-1"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+      <Field required label="Password to turn off" className="flex-1"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
       <Button variant="outline" disabled={!pw} onClick={async () => { try { await post("/auth/mfa/disable", { password: pw }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Turn off</Button>
     </div>
   );
 }
 
 /** Two-step verification on/off for the signed-in person. Used in My Security and in Console Settings. */
+/** A short name for signing in, beside the email. The Console Admin uses it on the Console's own sign-in page. */
+function UsernameSection() {
+  const { data: me, mutate } = useMe(); const toast = useToast();
+  const [name, setName] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const value = name ?? me?.username ?? "";
+  const save = async () => {
+    setBusy(true);
+    try { await put("/auth/username", { username: value.trim().toLowerCase() }); await mutate(); setName(null); toast({ tone: "ok", text: value.trim() ? "Username saved" : "Username removed" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setBusy(false);
+  };
+  return (
+    <section className="card p-6">
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Username</h2>
+      <div className="space-y-3">
+        <Field label="Username" hint="3 to 32 lowercase letters, numbers, dots, dashes or underscores. You can always sign in with your email too."><Input autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={32} value={value} onChange={(e) => setName(e.target.value)} /></Field>
+        <Button onClick={save} loading={busy} disabled={name === null || name.trim().toLowerCase() === (me?.username ?? "")}>Save username</Button>
+      </div>
+    </section>
+  );
+}
+
 export function TwoStepSection({ className = "card p-6" }: { className?: string }) {
   const { data: me, mutate } = useMe();
   const toast = useToast();
@@ -137,7 +160,7 @@ export function TwoStepSection({ className = "card p-6" }: { className?: string 
           <div className="min-w-48 flex-1 space-y-3">
             <p className="text-sm">Scan the code, or enter this key: <code className="break-all rounded bg-(--surface-2) px-1.5 py-0.5 text-xs" data-no-translate>{mfa.secret}</code></p>
             <p className="text-xs muted">Enter the 6-digit code your app shows for SampBidX now. It changes every 30 seconds. If you scanned an earlier SampBidX code, delete that entry in the app first.</p>
-            <Field label="6-digit code"><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={8} /></Field>
+            <Field required label="6-digit code"><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={8} /></Field>
             <div className="flex flex-wrap gap-2">
               <Button onClick={confirmMfa} loading={busy} disabled={code.length < 6}>Turn on</Button>
               <Button variant="outline" disabled={busy} onClick={() => startMfa(true)}>Show a new QR code</Button>
