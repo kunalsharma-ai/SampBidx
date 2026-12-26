@@ -7,8 +7,11 @@ export const DEFAULT_RULES: WorkingRules = { timezone: "UTC", workingDays: [1, 2
 export type Recurrence = { every: "day" | "week" | "month"; interval: number; until?: string | null; count?: number | null } | null;
 
 /** Local parts of an instant in a time zone. weekday: 0 = Sunday. */
+/** Making a formatter is slow, and calendars ask thousands of times. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
 export function localParts(d: Date, tz: string) {
-  const f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" });
+  let f = clocks.get(tz);
+  if (!f) clocks.set(tz, f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }));
   const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
   const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
   return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minute: Number(p.minute), weekday: wd };

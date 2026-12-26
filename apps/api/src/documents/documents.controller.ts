@@ -1,18 +1,22 @@
+import { followZone } from "../company/limits";
 import { recordBidStatus } from "../ops/flow";
 import { OwnershipService } from "../ops/ownership.guard";
+import { RecipientsService, savedRecipients } from "../bids/recipients";
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import QRCode from "qrcode";
 import {
-  BLOCK_TYPES, DEFAULT_RULES, DOCUMENT_TYPES, EMAIL_STYLES, PDF_LAYOUTS, PDF_THEMES, PLACEHOLDERS, SIGNATURE_LAYOUTS, SIGNATURE_SCOPES, TERMS_CATEGORIES, TERMS_LIBRARY, VISUAL_STYLES,
-  combineTerms, nextWorkingSlot, renderBlocksHtml, renderSignatureHtml, termsCategoriesFor, themeByKey, withIds, type Block, type SignatureData, type SignatureLayout, type WorkingRules,
+  BLOCK_TYPES, DEFAULT_RULES, DOCUMENT_TYPES, EMAIL_STYLES, PDF_LAYOUTS, PDF_THEMES, PLACEHOLDERS, SIGNATURE_LAYOUTS, SIGNATURE_SCOPES, VISUAL_STYLES,
+  nextWorkingSlot, renderBlocksHtml, renderSignatureHtml, themeByKey, withIds, type Block, type SignatureData, type SignatureLayout, type WorkingRules,
+  addressesOf, contactCategory,
 } from "@sampbidx/core";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
-import { bidWhere } from "../common/scope";
+import { archivedBids, bidWhere } from "../common/scope";
 import { DocumentsService } from "./documents.service";
 import { DEFAULT_SECTIONS, SECTION_KEYS } from "./pdf";
 
@@ -39,7 +43,7 @@ const IMAGE_MIME = /^image\/(png|jpeg|gif|webp)$/;
 @RequireFeature("templates", "view")
 @Controller("templates")
 export class TemplatesController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private records: RecordsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
   private edit(u: AuthUser, t?: { kind: string; scope: string | null; userId: string | null }) {
     // Everyone with template access may keep their own personal signature
@@ -177,8 +181,7 @@ export class TemplatesController {
   async archive(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.edit(u, await this.one(u, id));
     const { restore } = parse(z.object({ restore: z.boolean().default(false) }), body ?? {});
-    await this.prisma.template.update({ where: { id }, data: { archivedAt: restore ? null : new Date(), isDefault: false } });
-    await this.audit.log(u, restore ? "template.restored" : "template.archived", { entityType: "Template", entityId: id });
+    await this.records.one(u, "template", id, !restore);
     return { ok: true };
   }
 
@@ -266,91 +269,10 @@ export class PublicDocsController {
   }
 }
 
-// ---------------------------------------------------------------------------------- terms
-const termsSchema = z.object({ category: z.enum(TERMS_CATEGORIES), title: z.string().trim().min(2).max(200), body: z.string().trim().min(2).max(20000), mandatory: z.boolean().default(false), topics: z.record(z.string(), z.string().max(60)).default({}), clientId: z.string().nullable().optional(), industry: z.string().max(80).nullable().optional(), effectiveFrom: z.coerce.date().nullable().optional(), effectiveTo: z.coerce.date().nullable().optional(), legalReviewed: z.boolean().optional(), sortOrder: z.number().int().optional() });
-
-@RequireFeature("terms", "view")
-@Controller("terms")
-export class TermsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService) {}
-  private tid(u: AuthUser) { return u.tenantId as string; }
-  private async one(u: AuthUser, id: string) { const t = await this.prisma.termsDoc.findFirst({ where: { id, tenantId: this.tid(u) } }); if (!t) throw new NotFoundException("Clause not found"); return t; }
-
-  @Get()
-  async list(@CurrentUser() u: AuthUser, @Query("category") category?: string, @Query("archived") archived?: string) {
-    const rows = await this.prisma.termsDoc.findMany({ where: { tenantId: this.tid(u), ...(category ? { category } : {}), archivedAt: archived === "1" ? { not: null } : null }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }] });
-    const clients = new Map((await this.prisma.company.findMany({ where: { id: { in: rows.map((r) => r.clientId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
-    return { items: rows.map((r) => ({ ...r, client: r.clientId ? clients.get(r.clientId) : null })), library: TERMS_LIBRARY.length, canEdit: can(u, "terms", "edit"), canApprove: can(u, "terms", "full") };
-  }
-
-  @Post()
-  async create(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    if (!can(u, "terms", "edit")) throw new ForbiddenException("You cannot edit terms");
-    const b = parse(termsSchema, body);
-    if (b.mandatory && !can(u, "terms", "full")) throw new ForbiddenException("Only full access can create mandatory clauses");
-    if (b.clientId && !(await this.prisma.company.findFirst({ where: { id: b.clientId, tenantId: this.tid(u) } }))) throw new BadRequestException("Client not found");
-    const t = await this.prisma.termsDoc.create({ data: { tenantId: this.tid(u), ...b, topics: b.topics as object, createdById: u.id } });
-    await this.audit.log(u, "terms.created", { entityType: "TermsDoc", entityId: t.id, details: { title: t.title, category: t.category } });
-    return t;
-  }
-
-  /** Adds the pre-built clauses as drafts (skips titles that already exist in the category). */
-  @Post("load-library")
-  async loadLibrary(@CurrentUser() u: AuthUser) {
-    if (!can(u, "terms", "full")) throw new ForbiddenException("Loading the library needs full access");
-    const existing = await this.prisma.termsDoc.findMany({ where: { tenantId: this.tid(u) }, select: { category: true, title: true } });
-    const have = new Set(existing.map((e) => `${e.category}:${e.title.toLowerCase()}`));
-    const add = TERMS_LIBRARY.filter((t) => !have.has(`${t.category}:${t.title.toLowerCase()}`));
-    await this.prisma.termsDoc.createMany({ data: add.map((t, i) => ({ tenantId: this.tid(u), category: t.category, title: t.title, body: t.body, mandatory: !!t.mandatory, topics: (t.topics ?? {}) as object, createdById: u.id, sortOrder: i })) });
-    await this.audit.log(u, "terms.library_loaded", { details: { added: add.length } });
-    return { added: add.length };
-  }
-
-  @Put(":id")
-  async update(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const t = await this.one(u, id);
-    if (!can(u, "terms", "edit")) throw new ForbiddenException("You cannot edit terms");
-    if (t.mandatory && !can(u, "terms", "full")) throw new ForbiddenException("This clause is mandatory and locked");
-    const b = parse(termsSchema.partial(), body);
-    if (b.mandatory !== undefined && b.mandatory !== t.mandatory && !can(u, "terms", "full")) throw new ForbiddenException("Only full access can change whether a clause is mandatory");
-    const newVersion = t.status === "APPROVED" && (b.body !== undefined || b.title !== undefined || b.topics !== undefined);
-    await this.prisma.termsDoc.update({ where: { id }, data: { ...b, ...(b.topics ? { topics: b.topics as object } : {}), ...(newVersion ? { status: "DRAFT", version: t.version + 1, versions: [...(t.versions as object[]), { version: t.version, title: t.title, body: t.body, at: new Date() }] as object, legalReviewed: false } : {}) } });
-    await this.audit.log(u, "terms.updated", { entityType: "TermsDoc", entityId: id, details: { fields: Object.keys(b), newVersion } });
-    return this.one(u, id);
-  }
-
-  @Post(":id/approve")
-  async approve(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    if (!can(u, "terms", "full")) throw new ForbiddenException("Approving terms needs full access");
-    const t = await this.one(u, id);
-    await this.prisma.termsDoc.update({ where: { id }, data: { status: "APPROVED" } });
-    await this.audit.log(u, "terms.approved", { entityType: "TermsDoc", entityId: id, details: { version: t.version } });
-    return this.one(u, id);
-  }
-
-  @Post(":id/archive")
-  async archive(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const t = await this.one(u, id);
-    if (!can(u, "terms", t.mandatory ? "full" : "edit")) throw new ForbiddenException(t.mandatory ? "Mandatory clauses can only be removed with full access" : "You cannot edit terms");
-    const { restore } = parse(z.object({ restore: z.boolean().default(false) }), body ?? {});
-    await this.prisma.termsDoc.update({ where: { id }, data: { archivedAt: restore ? null : new Date() } });
-    await this.audit.log(u, restore ? "terms.restored" : "terms.archived", { entityType: "TermsDoc", entityId: id });
-    return { ok: true };
-  }
-
-  @Get("for-bid/:bidId")
-  async forBid(@CurrentUser() u: AuthUser, @Param("bidId") bidId: string) {
-    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), select: { id: true, tenantId: true, category: true, clientId: true, quoteDetails: true, pricingResult: true } });
-    if (!bid) throw new NotFoundException("Bid not found");
-    const items = await this.docs.applicableTerms(bid.tenantId, bid);
-    return { categories: termsCategoriesFor(bid.category), items, ...combineTerms(items.map((i) => ({ ...i, topics: i.topics as Record<string, string> }))) };
-  }
-}
-
 // ---------------------------------------------------------------------------------- PDFs, mailer, scheduling
 @Controller()
 export class MailerController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private own: OwnershipService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private docs: DocumentsService, private own: OwnershipService, private recipients: RecipientsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("pdf_documents", "view")
@@ -399,7 +321,9 @@ export class MailerController {
     if (!can(u, "view_selling")) throw new ForbiddenException("Quotations need access to selling prices");
     const b = parse(z.object({ blocks: z.array(blockSchema).max(80), visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional() }), body);
     const r = await this.docs.render(u, bidId, b);
-    return { html: r.html, text: r.text, signatureId: r.signatureId, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
+    // `recipients` is what was chosen for this bid, or the suggestion from the directory. The composer starts from it.
+    const recipients = await this.recipients.read(u, bidId, can(u, "bids", "edit"));
+    return { html: r.html, text: r.text, signatureId: r.signatureId, recipients, contacts: r.contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email, designation: c.designation, status: c.status, category: contactCategory(c), defaultTo: c.defaultTo || c.isPrimary, defaultCc: c.defaultCc })), withoutEmail: r.contacts.filter((c) => !c.email).map((c) => c.name), latestDocument: r.latestDocument, values: r.values, hash: r.snapshot.hash };
   }
 
   /** Send now, at a chosen time, or automatically at the next working slot. */
@@ -409,8 +333,9 @@ export class MailerController {
     const emails = z.array(z.string().trim().toLowerCase().email("Enter valid e-mail addresses")).max(20);
     const b = parse(z.object({
       to: emails.min(1, "Add at least one recipient"), cc: emails.default([]), bcc: emails.default([]), subject: z.string().trim().min(1).max(300), blocks: z.array(blockSchema).min(1).max(80),
-      visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional(), attachPdf: z.boolean().default(true), documentType: z.string().default("QUOTATION"), pdfTheme: z.string().max(40).optional(),
+      visual: z.string().max(40).default("modern_corporate"), signatureId: z.string().nullable().optional(), attachPdf: z.boolean().default(true), attachTerms: z.boolean().default(true), documentType: z.string().default("QUOTATION"), pdfTheme: z.string().max(40).optional(),
       when: z.enum(["now", "at", "auto"]).default("now"), sendAt: z.coerce.date().optional(), timezone: z.string().max(60).optional(),
+      chain: z.enum(["continue", "new"]).nullable().optional(), followUp: z.object({ on: z.boolean().nullable().optional(), at: z.string().datetime({ offset: true }).nullable().optional(), template: z.string().max(80).nullable().optional(), assigneeId: z.string().uuid().nullable().optional() }).nullable().optional(),
       recurrence: z.object({ every: z.enum(["day", "week", "month"]), interval: z.number().int().min(1).max(12), until: z.string().nullable().optional(), count: z.number().int().min(1).max(52).nullable().optional() }).nullable().optional(),
     }), body);
     await this.own.assertBid(u, bidId);
@@ -423,7 +348,7 @@ export class MailerController {
     if (!sendAt) throw new BadRequestException("Choose when to send");
     if (sendAt < new Date(Date.now() - 60_000)) throw new BadRequestException("The send time is in the past");
     if (b.when === "at") sendAt = nextWorkingSlot(sendAt, { ...rules, timezone: tz, startHour: 0, endHour: 24, workingDays: rules.weekendRule === "allow" ? [0, 1, 2, 3, 4, 5, 6] : rules.workingDays });
-    const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, documentType: b.documentType, pdfTheme: b.pdfTheme ?? (await this.docs.defaultTheme(this.tid(u))), snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
+    const j = await this.prisma.scheduledSend.create({ data: { tenantId: this.tid(u), bidId, sendAt, timezone: tz, mode: b.when === "auto" ? "AUTO" : "MANUAL", recurrence: (b.recurrence ?? undefined) as object | undefined, to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, blocks: b.blocks as object, visual: b.visual, chain: b.chain ?? null, followUp: (b.followUp ?? undefined) as object | undefined, signatureId: b.signatureId ?? null, attachPdf: b.attachPdf, attachTerms: b.attachTerms, documentType: b.documentType, pdfTheme: b.pdfTheme ?? (await this.docs.defaultTheme(this.tid(u))), snapshotHash: snapshot.hash ?? "", createdById: u.id, history: [{ at: new Date(), event: "scheduled", by: u.id, sendAt }] as object } });
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: bidId } });
     if (bid.status === "approved") await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id: bidId }, data: { status: "scheduled" } });
@@ -441,7 +366,8 @@ export class MailerController {
   @RequireFeature("scheduling", "view")
   @Get("schedule")
   async list(@CurrentUser() u: AuthUser, @Query("from") from?: string, @Query("to") to?: string, @Query("status") status?: string) {
-    const where = { tenantId: this.tid(u), ...(from || to ? { sendAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}), ...(status ? { status: { in: status.split(",") } } : {}), ...(u.level === "super" || can(u, "scheduling", "full") ? {} : { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } }) };
+    const old = (await archivedBids(this.prisma, this.tid(u))).bids;
+    const where = { tenantId: this.tid(u), NOT: { bidId: { in: old } }, ...(from || to ? { sendAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}), ...(status ? { status: { in: status.split(",") } } : {}), ...(u.level === "super" || can(u, "scheduling", "full") ? {} : { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } }) };
     const rows = await this.prisma.scheduledSend.findMany({ where, orderBy: { sendAt: "asc" }, take: 500 });
     const bids = new Map((await this.prisma.bid.findMany({ where: { id: { in: rows.map((r) => r.bidId) } }, select: { id: true, ref: true, title: true, client: { select: { name: true } } } })).map((b) => [b.id, b]));
     const users = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.createdById) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
@@ -478,7 +404,7 @@ export class MailerController {
     await this.own.assertBid(u, j.bidId);
     const history = j.history as object[];
     try {
-      await this.docs.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION" });
+      await this.docs.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION", chain: j.chain, followUp: j.followUp as object | null });
     } catch (e) {
       await this.prisma.scheduledSend.update({ where: { id }, data: { lastError: (e as Error).message, history: [...history, { at: new Date(), event: "send_now_failed", by: u.id, error: (e as Error).message }] as object } });
       throw e;
@@ -497,7 +423,7 @@ export class MailerController {
     const b = parse(z.object({ timezone: z.string().max(60).refine((tz) => { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }, "Unknown time zone"), workingDays: z.array(z.number().int().min(0).max(6)).min(1), startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24), holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(400), weekendRule: z.enum(["next_working_day", "allow"]) }), body);
     if (b.endHour <= b.startHour) throw new BadRequestException("Working hours must end after they start");
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: this.tid(u) } });
-    await this.prisma.tenant.update({ where: { id: t.id }, data: { settings: { ...(t.settings as object), scheduling: b } as object } });
+    await this.prisma.tenant.update({ where: { id: t.id }, data: { settings: { ...(t.settings as object), scheduling: b, ...followZone(t.settings, "tat", b.timezone) } as object } });
     await this.audit.log(u, "schedule.rules_updated", { details: b });
     return b;
   }
@@ -514,10 +440,10 @@ export class MailerController {
     for (const bidId of b.bidIds) {
       try {
         const { snapshot, contacts } = await this.docs.snapshot(u, bidId);
-        const to = contacts.filter((c) => c.email && (c.defaultTo || c.isPrimary)).map((c) => c.email as string);
+        const chosen = await savedRecipients(this.prisma, bidId), r = chosen ? addressesOf(chosen) : { to: contacts.filter((c) => c.email && c.status !== "INACTIVE" && (c.defaultTo || c.isPrimary)).map((c) => c.email as string), cc: [], bcc: [] }, to = r.to;
         if (!to.length) throw new BadRequestException("The client has no primary contact e-mail");
         const subj = subject.replace(/\{\{\s*bid_ref\s*\}\}/g, snapshot.ref).replace(/\{\{\s*project_name\s*\}\}/g, snapshot.title).replace(/\{\{\s*\w+\s*\}\}/g, "").slice(0, 300);
-        await this.send(u, bidId, { to, cc: [], bcc: [], subject: subj, blocks, visual: b.visual, when: b.when, sendAt: b.sendAt });
+        await this.send(u, bidId, { ...r, subject: subj, blocks, visual: b.visual, when: b.when, sendAt: b.sendAt });
         out.push({ bidId, ok: true });
       } catch (e) { out.push({ bidId, ok: false, error: (e as Error).message }); }
     }

@@ -1,4 +1,9 @@
 "use client";
 import { use } from "react";
-import { IntegrationDetail } from "@/components/features/Integrations";
-export default function P({ params }: { params: Promise<{ provider: string }> }) { const { provider } = use(params); return <IntegrationDetail base="/app" provider={provider} />; }
+import { notFound } from "next/navigation";
+import { ApplicationPage } from "@/components/features/integrations/AppPage";
+export default function P({ params }: { params: Promise<{ provider: string }> }) {
+  const { provider } = use(params);
+  if (provider !== "sampforce" && provider !== "samptrek" && provider !== "sampconnect") notFound();
+  return <ApplicationPage provider={provider} />;
+}
