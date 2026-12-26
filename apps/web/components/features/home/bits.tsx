@@ -45,9 +45,9 @@ export function NotesPanel({ level, title = "Notifications", take = 6 }: { level
 export function HubTile({ href, title, value, line, section, className = "hub-tile", stack }: { /** Picture above the title at every width */ stack?: boolean; href: string; title: string; value?: ReactNode; line?: ReactNode; section: Section; className?: string }) {
   return (
     <Item className="h-full"><Link href={href} className={cx(className, "h-full")} style={tone(section.c1, section.c2)}>
-      <span className={cx("mb-1.5 flex flex-col items-start justify-between gap-1", !stack && "sm:flex-row sm:gap-2")}><Prop name={section.prop} size={68} fluid className={cx("-ms-1 size-13", stack ? "sm:size-16" : "sm:order-last sm:-me-1.5 sm:-mt-1.5 sm:size-17")} /><span className="min-w-0 text-sm font-bold leading-snug">{title}</span></span>
+      <span className={cx("mb-1.5 flex flex-col items-start justify-between gap-1", !stack && "sm:flex-row sm:gap-2")}><Prop name={section.prop} size={68} fluid className={cx("-ms-1 size-13", stack ? "sm:size-16" : "sm:order-last sm:-me-1.5 sm:-mt-1.5 sm:size-17")} /><span className="min-w-0 max-w-full hyphens-auto text-[0.8rem] font-bold leading-snug min-[375px]:text-sm">{title}</span></span>
       {value !== undefined && <span className="mt-auto block text-2xl font-extrabold tabular-nums tracking-tight">{value}</span>}
-      {line && <span className={cx("block text-xs leading-snug muted", value === undefined && "mt-auto")}>{line}</span>}
+      {line && <span className={cx("block hyphens-auto text-xs leading-snug muted", value === undefined && "mt-auto")}>{line}</span>}
     </Link></Item>
   );
 }

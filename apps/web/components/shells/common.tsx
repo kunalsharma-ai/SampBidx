@@ -17,6 +17,7 @@ import type { Level, Me } from "@/lib/types";
 import { CalcCommand } from "@/components/features/calculator/CalcCommand";
 import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
+import { Layer, useDialog } from "@/components/ui/layer";
 import { cx } from "@/lib/format";
 
 export interface NavItem { href: string; label: string; icon: ReactNode; feature?: string | string[]; section?: string; superOnly?: boolean }
@@ -124,11 +125,10 @@ export function CommandPalette({ items }: { items: { href: string; label: string
   const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const router = useRouter();
+  const router = useRouter(); const box = useDialog(open, () => setOpen(false));
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((o) => !o); }
-      if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -136,23 +136,23 @@ export function CommandPalette({ items }: { items: { href: string; label: string
   const list = items.filter((i) => `${i.label} ${i.hint ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <button onClick={() => setOpen(true)} className="flex h-9 items-center gap-2 rounded-(--radius-sm) border bg-(--surface) px-3 text-sm muted transition hover:text-(--text)">
-        <Search className="size-4" /><span className="hidden lg:inline">{t("hdr.search")}</span><kbd className="ms-2 hidden items-center gap-0.5 rounded border px-1.5 text-[0.65rem] lg:inline-flex"><Command className="size-3" />K</kbd>
+      <button onClick={() => setOpen(true)} aria-label={t("hdr.search")} className="flex h-9 shrink-0 items-center gap-2 rounded-(--radius-sm) border bg-(--surface) px-3 text-sm muted transition hover:text-(--text)">
+        <Search className="size-4" /><span className="hidden min-[1400px]:inline">{t("hdr.search")}</span><kbd className="ms-2 hidden items-center gap-0.5 rounded border px-1.5 text-[0.65rem] min-[1400px]:inline-flex"><Command className="size-3" />K</kbd>
       </button>
-      <AnimatePresence>
+      <Layer open={open}><AnimatePresence>
         {open && (
-          <motion.div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 p-4 pt-[12vh] backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
-            <motion.div initial={{ y: -10, scale: 0.98 }} animate={{ y: 0, scale: 1 }} className="card w-full max-w-lg overflow-hidden bg-(--surface-solid)!" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center gap-2 border-b px-4"><Search className="size-4 muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…" className="h-12 flex-1 bg-transparent outline-none" aria-label="Search pages" /></div>
+          <motion.div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 p-4 pt-[12dvh] backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
+            <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("hdr.search")} initial={{ y: -10, scale: 0.98 }} animate={{ y: 0, scale: 1 }} className="card bare flex max-h-[80dvh] w-full max-w-lg flex-col overflow-hidden bg-(--surface-solid)! text-(--text)" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2 border-b px-4"><Search className="size-4 muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…" className="h-12 min-w-0 flex-1 bg-transparent outline-none" aria-label="Search pages" /></div>
               <CalcCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />
-              <ul className="max-h-80 overflow-y-auto p-2">
+              <ul className="max-h-80 min-h-0 overflow-y-auto p-2">
                 {list.map((i) => <li key={i.href}><button onClick={() => { setOpen(false); setQ(""); router.push(i.href); }} className="w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-(--surface-2)">{i.label}{i.hint && <span className="block text-xs muted">{i.hint}</span>}</button></li>)}
                 {!list.length && <li className="px-3 py-6 text-center text-sm muted">No matches</li>}
               </ul>
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence></Layer>
     </>
   );
 }
@@ -168,7 +168,7 @@ export function UserChip({ me, level, accountHref, profileHref }: { me: Me; leve
   useEffect(() => {
     if (!open) return;
     const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[aria-modal=true]")) setOpen(false); };
     document.addEventListener("mousedown", out); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
   }, [open]);
@@ -181,7 +181,7 @@ export function UserChip({ me, level, accountHref, profileHref }: { me: Me; leve
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div role="dialog" aria-label={t("hdr.myProfile")} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="card scroll-thin absolute end-0 top-11 z-50 max-h-[calc(100dvh-5rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto bg-(--surface-solid)! p-2 text-(--text)">
+          <motion.div role="dialog" aria-label={t("hdr.myProfile")} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="card scroll-thin absolute end-0 top-11 z-50 max-h-[calc(100dvh-4.5rem-var(--below))] w-80 max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:w-auto overflow-y-auto bg-(--surface-solid)! p-2 text-(--text)">
             <div className="flex items-center gap-3 px-2 py-2"><Avatar name={me.name} photo={me.photo ?? null} size={44} hideStatus /><div className="min-w-0"><div className="truncate font-bold" data-no-translate>{me.name}</div><div className="truncate text-xs muted" data-no-translate>{me.email}</div>{live && <StatusPill status={live.status} className="mt-1" />}</div></div>
             {live && (live.mood || live.message) && <div className="mx-2 mb-2 rounded-xl bg-(--surface-2) px-3 py-2 text-xs"><MoodLine mood={live.mood} message={live.message} /></div>}
             {live && <div className="border-y px-1 py-2"><StatusChoices small value={live.manual} onPick={(status) => void setStatus({ status, minutes: null })} /><button className={cx(entry, "mt-1")} onClick={() => { setDialog(true); setOpen(false); }}><Smile className="size-4" /><span>Mood, message and time limit</span></button></div>}

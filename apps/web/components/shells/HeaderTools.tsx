@@ -24,7 +24,7 @@ function Popover({ button, children, width = "w-80", label }: { button: (open: b
   useEffect(() => {
     if (!open) return;
     const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[aria-modal=true]")) setOpen(false); };
     document.addEventListener("mousedown", f);
     document.addEventListener("keydown", k);
     return () => { document.removeEventListener("mousedown", f); document.removeEventListener("keydown", k); };
@@ -38,7 +38,7 @@ function Popover({ button, children, width = "w-80", label }: { button: (open: b
       <AnimatePresence>
         {open && (
           <motion.div role="dialog" aria-label={label} initial={{ opacity: 0, y: 6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.15 }}
-            className={cx("card absolute end-0 top-11 z-50 max-h-[80vh] overflow-y-auto bg-(--surface-solid)! p-3 scroll-thin", width)}>
+            className={cx("card absolute end-0 top-11 z-50 max-h-[calc(100dvh-4.5rem-var(--below))] overflow-y-auto bg-(--surface-solid)! p-3 text-(--text) scroll-thin max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:w-auto", width)}>
             {children(() => setOpen(false))}
           </motion.div>
         )}

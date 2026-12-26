@@ -53,12 +53,12 @@ function Matrix() {
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="text-xs text-[var(--muted)]"><th className="sticky start-0 bg-[var(--panel)] p-3 text-start font-medium">Client</th>{feats.map((f) => <th key={f.key} className="p-2 text-center font-medium" title={f.name}><div className="mx-auto w-20 text-[11px] leading-tight">{f.name}</div></th>)}</tr></thead>
+          <thead><tr className="text-xs text-[var(--muted)]"><th className="sticky start-0 z-1 bg-(--surface-solid) p-3 text-start font-medium">Client</th>{feats.map((f) => <th key={f.key} className="p-2 text-center font-medium" title={f.name}><div className="mx-auto w-20 text-[11px] leading-tight">{f.name}</div></th>)}</tr></thead>
           <tbody>
             {data.tenants.length === 0 && <tr><td colSpan={feats.length + 1}><Empty title="No clients yet" /></td></tr>}
             {data.tenants.map((t) => (
               <tr key={t.id} className="border-t border-[var(--line)]">
-                <td className="sticky start-0 bg-[var(--panel)] p-3"><div className="font-medium">{t.name}</div><div className="text-xs text-[var(--muted)]">{t.plan ?? "No plan"}</div></td>
+                <td className="sticky start-0 z-1 bg-(--surface-solid) p-3"><div className="font-medium">{t.name}</div><div className="text-xs text-[var(--muted)]">{t.plan ?? "No plan"}</div></td>
                 {feats.map((f) => {
                   const a = t.features[f.key];
                   const k = `${t.id}:${f.key}`;
@@ -124,12 +124,12 @@ function Logs() {
       </div>
       {!data && <Skeleton className="h-40" />}
       {data?.length === 0 && <Empty icon={<ScrollText className="size-6" />} title="No integration activity yet" />}
-      <table className="w-full text-sm"><tbody>{data?.map((l) => (
+      <div className="scroll-thin overflow-x-auto"><table className="w-full text-sm"><tbody>{data?.map((l) => (
         <tr key={l.id} className="border-b border-[var(--line)] last:border-0">
           <td className="p-3 whitespace-nowrap text-xs text-[var(--muted)]">{fmtDateTime(l.createdAt)}</td><td className="p-3">{l.tenant}</td><td className="p-3 uppercase text-xs">{l.provider}</td><td className="p-3">{l.action}</td>
           <td className="p-3"><Badge tone={l.status === "SUCCESS" ? "ok" : l.status === "FAILED" ? "bad" : "neutral"}>{l.status.toLowerCase()}</Badge></td><td className="p-3 text-xs">{l.message}</td>
         </tr>
-      ))}</tbody></table>
+      ))}</tbody></table></div>
     </div>
   );
 }

@@ -46,7 +46,7 @@ function DesignCards({ activity, world, allowed, canCreate, onLook }: { activity
           <button type="button" onClick={() => onLook(d.key)} aria-label={`Preview ${a.name}, ${d.name}`} className="block w-full"><MailThumb label={`${a.name}, ${d.name}`} height={300} html={() => mailHtml(readyDoc(activity, d.key), world, a.subject).html} /></button>
           <div className="flex flex-1 flex-col border-t p-4">
             <h3 className="font-bold">{d.name}</h3><p className="mt-1 flex-1 text-xs leading-relaxed muted">{d.description}</p>
-            <div className="mt-3 flex gap-2"><Button size="sm" variant="soft" icon={<Eye className="size-3.5" />} onClick={() => onLook(d.key)}>Preview</Button>{canCreate && <Button size="sm" loading={busy === d.key} icon={<Brush className="size-3.5" />} onClick={() => create({ activity, design: d.key }, d.key)}>Use and edit</Button>}</div>
+            <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="soft" icon={<Eye className="size-3.5" />} onClick={() => onLook(d.key)}>Preview</Button>{canCreate && <Button size="sm" loading={busy === d.key} icon={<Brush className="size-3.5" />} onClick={() => create({ activity, design: d.key }, d.key)}>Use and edit</Button>}</div>
           </div>
         </article>
       ))}

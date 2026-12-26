@@ -32,10 +32,10 @@ export function CurrencyCenter() {
         <div className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><ArrowRightLeft className="size-5 text-(--accent)" />Rates in use today</h2>
           {current.length ? (
-            <table className="w-full text-sm">
+            <div className="scroll-thin overflow-x-auto"><table className="w-full text-sm">
               <thead><tr className="text-start text-xs muted"><th className="pb-2 text-start">Currency</th><th className="pb-2 text-start">1 unit is worth</th><th className="pb-2 text-start">Effective from</th><th className="pb-2 text-start">Source</th></tr></thead>
               <tbody>{current.map((r) => <tr key={r.currency} className="border-t border-(--border)"><td className="py-2 font-bold">{r.currency}</td><td className="py-2 font-mono">{r.rate} {data.base}</td><td className="py-2">{fmtDate(r.effectiveDate)}</td><td className="py-2"><Badge tone={r.source === "ECB" ? "ok" : "neutral"}>{SOURCE[r.source] ?? r.source}</Badge></td></tr>)}</tbody>
-            </table>
+            </table></div>
           ) : <Empty icon={<Coins className="size-6" />} title="No exchange rates yet" text={`Totals in other currencies are listed separately until a rate to ${data.base} is added. SampBidX never guesses a rate.`} />}
         </div>
         <div className="space-y-5">
@@ -56,10 +56,10 @@ export function CurrencyCenter() {
       <div className="card p-6">
         <CardTitle className="mb-4">Rate history</CardTitle>
         {data.history.length ? (
-          <table className="w-full text-sm">
+          <div className="scroll-thin overflow-x-auto"><table className="w-full min-w-md text-sm">
             <thead><tr className="text-xs muted"><th className="pb-2 text-start">Currency</th><th className="pb-2 text-start">Rate</th><th className="pb-2 text-start">Effective from</th><th className="pb-2 text-start">Source</th>{data.canEdit && <th />}</tr></thead>
             <tbody>{data.history.map((h) => <tr key={h.id} className="border-t border-(--border)"><td className="py-2 font-bold">{h.currency}</td><td className="py-2 font-mono">{h.rate}</td><td className="py-2">{fmtDate(h.effectiveDate)}</td><td className="py-2">{SOURCE[h.source] ?? h.source}</td>{data.canEdit && <td className="py-2 text-end"><Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === h.id} onClick={() => remove(h.id)}>Delete</Button></td>}</tr>)}</tbody>
-          </table>
+          </table></div>
         ) : <p className="text-sm muted">No rates recorded.</p>}
       </div>
     </div>

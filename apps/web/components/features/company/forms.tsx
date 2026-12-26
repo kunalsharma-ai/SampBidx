@@ -37,7 +37,7 @@ export type Draft<T extends object> = ReturnType<typeof useDraft<T>>;
 /** Stays at the bottom while something is not saved. */
 export function SaveBar({ f, disabled, confirm }: { f: { dirty: boolean; busy: boolean; save: (quiet?: boolean, force?: boolean) => Promise<boolean>; reset: () => void }; disabled?: boolean; /** Values nobody saved yet, to be confirmed as they are */ confirm?: boolean }) {
   if ((!f.dirty && !confirm) || disabled) return null;
-  return <div className="sticky bottom-20 z-20 mx-auto flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-2xl border bg-(--surface-solid) p-3 ps-5 shadow-2xl md:bottom-4" role="status"><span className="min-w-0 flex-1 text-sm font-semibold">{f.dirty ? "You have changes that are not saved." : "Check these settings and save them once."}</span>{f.dirty && <Button variant="ghost" disabled={f.busy} onClick={f.reset}>Discard</Button>}<Button loading={f.busy} onClick={() => void f.save(false, confirm)}>Save changes</Button></div>;
+  return <div className="dock-aware sticky bottom-20 z-20 mx-auto flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-2xl border bg-(--surface-solid) p-3 ps-5 shadow-2xl md:bottom-4" role="status"><span className="min-w-0 flex-1 text-sm font-semibold">{f.dirty ? "You have changes that are not saved." : "Check these settings and save them once."}</span>{f.dirty && <Button variant="ghost" disabled={f.busy} onClick={f.reset}>Discard</Button>}<Button loading={f.busy} onClick={() => void f.save(false, confirm)}>Save changes</Button></div>;
 }
 
 // ------------------------------------------------------------------ company profile

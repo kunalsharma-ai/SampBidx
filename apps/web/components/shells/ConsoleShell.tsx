@@ -62,11 +62,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           footer={<div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs"><ShieldCheck className="size-5 text-emerald-300" /><div><div className="font-semibold text-white">Secure session</div><div className="text-slate-400">{me?.mfaEnabled ? "Two-step on" : "Turn on two-step"}</div></div></div>} />
         <div className="relative flex min-w-0 flex-1 flex-col">
           <SectionRibbon {...sec} />
-          <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b px-4 backdrop-blur-xl md:px-8" style={{ background: "var(--header-bg, color-mix(in srgb, var(--bg) 70%, transparent))" }}>
+          <header className="tight-head sticky top-0 z-30 flex h-16 items-center gap-3 border-b px-4 backdrop-blur-xl md:px-8" style={{ background: "var(--header-bg, color-mix(in srgb, var(--bg) 70%, transparent))" }}>
             <MenuButton onClick={() => setOpen(true)} />
-            <Mark size={30} className="lg:hidden" />
+            <Mark size={30} className="max-[429px]:hidden lg:hidden" />
             <CommandPalette items={nav.map((n) => ({ href: n.href, label: n.label }))} />
-            <div className="ms-auto flex items-center gap-3 text-xs muted">
+            <div className="ms-auto flex items-center gap-2 text-xs muted sm:gap-3">
               <span className="hidden items-center gap-2 xl:flex"><span className="pulse-dot size-2 rounded-full bg-emerald-400" />Live · <Clock /></span>
               {me && <HeaderTools level="console" />}
               {me && <UserChip me={me} level="console" accountHref="/console/account" profileHref="/console/profile" />}

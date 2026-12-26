@@ -56,18 +56,18 @@ export default function FeaturesPage() {
               </div>
               <div className="divide-y divide-white/5">
                 {items.map((f, i) => (
-                  <div key={f.key} className={cx("grid items-center gap-3 px-5 py-3 md:grid-cols-[minmax(0,1fr)_auto_auto_auto]", !f.enabled && "opacity-60")}>
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex flex-col"><button aria-label="Move up" disabled={i === 0} onClick={() => move(f, -1)} className="muted hover:text-white disabled:opacity-20"><ArrowUp className="size-3.5" /></button><button aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(f, 1)} className="muted hover:text-white disabled:opacity-20"><ArrowDown className="size-3.5" /></button></div>
+                  <div key={f.key} className={cx("flex flex-wrap items-center gap-3 px-5 py-3", !f.enabled && "opacity-60")}>
+                    <div className="flex min-w-0 grow basis-full items-center gap-3 xl:basis-96">
+                      <div className="flex shrink-0 flex-col"><button aria-label="Move up" disabled={i === 0} onClick={() => move(f, -1)} className="muted hover:text-white disabled:opacity-20"><ArrowUp className="size-3.5" /></button><button aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(f, 1)} className="muted hover:text-white disabled:opacity-20"><ArrowDown className="size-3.5" /></button></div>
                       <span className="grid size-9 shrink-0 place-items-center rounded-xl border bg-white/5 text-(--accent-3)"><FeatureIcon name={f.icon} /></span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold">{f.name}{!f.implemented && <Badge tone="warn">Configuration only</Badge>}{f.locked && <Badge tone="bad"><Lock className="size-3" />Locked</Badge>}{f.dependsOn.length > 0 && <Badge>Needs {f.dependsOn.map((k) => features?.find((x) => x.key === k)?.name ?? k).join(", ")}</Badge>}</div>
                         <div className="truncate text-xs muted"><span className="font-mono">{f.key}</span> · {f.clients} clients · v{f.version}{f.description ? ` · ${f.description}` : ""}</div>
                       </div>
                     </div>
-                    <div className="flex gap-1">{LEVELS.map((l) => { const on = f.levels.includes(l.k); return <button key={l.k} onClick={() => { const nl = on ? f.levels.filter((x) => x !== l.k) : [...f.levels, l.k]; if (nl.length) run(() => patch(`/console/features/${f.key}`, { levels: nl })); }} className={cx("rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition", on ? "border-(--accent-3)/50 bg-(--accent-3)/15 text-(--accent-3)" : "muted hover:border-white/30")} aria-pressed={on} title={`Available at ${l.l} level`}>{l.l}</button>; })}</div>
+                    <div className="flex flex-wrap gap-1">{LEVELS.map((l) => { const on = f.levels.includes(l.k); return <button key={l.k} onClick={() => { const nl = on ? f.levels.filter((x) => x !== l.k) : [...f.levels, l.k]; if (nl.length) run(() => patch(`/console/features/${f.key}`, { levels: nl })); }} className={cx("rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition", on ? "border-(--accent-3)/50 bg-(--accent-3)/15 text-(--accent-3)" : "muted hover:border-white/30")} aria-pressed={on} title={`Available at ${l.l} level`}>{l.l}</button>; })}</div>
                     <Select aria-label="Highest access" className="h-8! w-28 py-0! text-xs" value={f.maxLevel} onChange={(e) => run(() => patch(`/console/features/${f.key}`, { maxLevel: e.target.value }))}><option value="view">Up to view</option><option value="edit">Up to edit</option><option value="full">Full</option></Select>
-                    <div className="flex items-center gap-2">
+                    <div className="ms-auto flex items-center gap-2">
                       <Toggle label={`Enable ${f.name}`} checked={f.enabled} onChange={(v) => run(() => patch(`/console/features/${f.key}`, { enabled: v }), v ? "Feature enabled for all allocated clients" : "Feature disabled everywhere")} />
                       <button aria-label={f.locked ? "Unlock" : "Lock"} title={f.locked ? "Unlock so clients can change it" : "Lock so clients see it but cannot change its distribution"} onClick={() => run(() => patch(`/console/features/${f.key}`, { locked: !f.locked }))} className="rounded-lg p-1.5 hover:bg-white/10">{f.locked ? <Lock className="size-4 text-rose-300" /> : <Unlock className="size-4 muted" />}</button>
                       <button aria-label="Edit" onClick={() => setEdit(f)} className="rounded-lg p-1.5 hover:bg-white/10"><Pencil className="size-4" /></button>

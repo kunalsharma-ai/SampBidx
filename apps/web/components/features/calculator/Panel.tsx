@@ -39,7 +39,7 @@ export function Bubble({ calc, look }: { calc: Calc; look: Look }) {
         <img src={ART} alt="" width={50} height={50} draggable={false} />
       </button>
       {text && <span className="qc-orb-text" aria-hidden dir="ltr">{text.length > 14 ? `${text.slice(0, 13)}…` : text}</span>}
-      <button type="button" className="qc-orb-close" aria-label={t("close")} onClick={() => calc.setView("closed")}><X className="size-3" /></button>
+      <button type="button" className="qc-orb-close" data-layout-ok aria-label={t("close")} onClick={() => calc.setView("closed")}><X className="size-3" /></button>
     </motion.div>
   );
 }

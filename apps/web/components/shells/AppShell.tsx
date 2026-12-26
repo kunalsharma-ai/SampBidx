@@ -53,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
-    <div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
+    <div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-(--below) ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
       <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       <LogoIntro dark={look.mode === "dark"} />
       {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
@@ -69,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="relative min-w-0 flex-1">
           <SectionRibbon c1={c1} c2={c2} name={place?.section.key ?? ""} />
           <header className="sticky top-0 z-30 border-b backdrop-blur-xl" style={{ background: "var(--header-bg, color-mix(in srgb, var(--surface-solid) 75%, transparent))" }}>
-            <div className={cx(WIDTH, "flex h-16 items-center gap-3")}>
+            <div className={cx(WIDTH, "tight-head flex h-16 items-center gap-3")}>
               <MenuButton onClick={() => setOpen(true)} />
               <Crumbs place={place} pathname={pathname} />
               <div className="ms-auto flex shrink-0 items-center gap-2 md:gap-3">

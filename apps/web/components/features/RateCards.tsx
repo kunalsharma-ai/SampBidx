@@ -239,12 +239,12 @@ export function RateSuggestModal({ bidId, onClose, onApply }: { bidId: string; o
       {isLoading && <Skeleton className="h-40" />}
       {data && <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-3"><span>Pricing mode</span><Select className="w-56" value={mode || data.mode} onChange={(e) => setMode(e.target.value)}><option value="strict">Strict: approved card rates only</option><option value="hybrid">Hybrid: cards first, estimates marked</option><option value="judgment">Judgment: suggestions only</option></Select><span className="muted">{data.clientCards.length ? `Using ${data.clientCards.map((c) => `${c.name} v${c.version}`).join(", ")}` : "No approved client rate card applies to this client."}</span></div>
-        <table className="tbl"><thead><tr><th>Country</th><th>Sample</th><th>Selling rate</th><th>Best vendor cost</th></tr></thead>
+        <div className="scroll-thin overflow-x-auto"><table className="tbl"><thead><tr><th>Country</th><th>Sample</th><th>Selling rate</th><th>Best vendor cost</th></tr></thead>
           <tbody>{data.countries.map((c) => (
             <tr key={`${c.country}${c.group ?? ""}`}><td>{c.country}{c.groupName && <div className="text-xs muted" data-no-translate>{c.groupName}</div>}</td><td>{c.sampleSize}{c.unit !== "completes" && <span className="muted"> {c.unit}</span>}</td>
               <td>{c.selling ? <><b>{c.selling.rate} {c.selling.currency}</b> {c.selling.estimated && <Badge tone="warn">Estimated</Badge>}<div className="text-xs muted">{c.selling.explanation}</div></> : <span className="muted">No rate</span>}</td>
               <td>{c.cost ? <><b>{c.cost.rate} {c.cost.currency}</b> · {c.cost.vendor} {c.cost.estimated && <Badge tone="warn">Estimated</Badge>}<div className="text-xs muted">{c.cost.explanation}</div></> : <span className="muted">—</span>}</td></tr>
-          ))}</tbody></table>
+          ))}</tbody></table></div>
         <div className="text-xs muted">Rates in a currency other than {data.currency} are not applied. Nothing is saved until you save pricing.</div>
       </div>}
     </Modal>

@@ -149,9 +149,9 @@ export function Registrations() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {data.map((r) => (
             <div key={r.id} className="card p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div><div className="text-lg font-extrabold">{r.companyName ?? r.name}</div><div className="text-sm muted">{r.name}{r.data.designation ? ` · ${r.data.designation}` : ""}</div></div>
-                <div className="flex flex-col items-end gap-1">{r.automatic && <Badge tone="ok">Opened automatically</Badge>}<Badge tone="accent">{SRC[r.source] ?? r.source}</Badge><div className="font-mono text-xs muted">{r.ref}</div></div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 basis-52"><div className="text-lg font-extrabold">{r.companyName ?? r.name}</div><div className="text-sm muted">{r.name}{r.data.designation ? ` · ${r.data.designation}` : ""}</div></div>
+                <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end sm:gap-1">{r.automatic && <Badge tone="ok">Opened automatically</Badge>}<Badge tone="accent">{SRC[r.source] ?? r.source}</Badge><div className="font-mono text-xs muted">{r.ref}</div></div>
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                 <dt className="muted">Email</dt><dd className="break-all">{r.email} {r.emailVerifiedAt ? <Badge tone="ok">verified</Badge> : <Badge tone="warn">not verified</Badge>}</dd>
@@ -227,7 +227,7 @@ export function Invitations({ embedded }: { embedded?: boolean }) {
       {embedded ? <div className="flex justify-end">{add}</div> : <PageHeader title="Sign-up codes" subtitle="For people whose details you do not have yet: they sign up by themselves with a code, which decides their role and team. A code uses a place only once somebody signs up. To invite someone by name, use People." actions={add} />}
       <div className="card overflow-x-auto p-5">
         {!rows ? null : rows.length === 0 ? <Empty icon={<Ticket className="size-6" />} title={embedded ? "No open codes" : "No codes yet"} text="Create a code and share it, or send it by e-mail through your connected mail server." /> : (
-          <table className="w-full text-sm">
+          <div className="scroll-thin overflow-x-auto"><table className="w-full text-sm">
             <thead className="text-xs muted"><tr>{["Code", "Role", "Team", "For", "Sent by", "Expires", "State"].map((h) => <th key={h} className="pb-2 pe-3 text-start">{h}</th>)}<th /></tr></thead>
             <tbody>{rows.map((i) => (
               <tr key={i.id} className="border-t">
@@ -241,7 +241,7 @@ export function Invitations({ embedded }: { embedded?: boolean }) {
                 <td className="py-2 text-end">{i.state === "open" && canEdit && <Button size="sm" variant="ghost" icon={<XCircle className="size-3.5" />} onClick={async () => { try { await post(`/org/invitations/${i.id}/revoke`); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Withdraw</Button>}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></div>
         )}
       </div>
       {fields.data && (

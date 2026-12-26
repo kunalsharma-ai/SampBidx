@@ -18,7 +18,7 @@ export function ChartCard({ title, note, action, children, table, className }: {
   const [t, setT] = useState(false);
   return (
     <section className={cx("desk-panel flex min-w-0 flex-col p-5", className)}>
-      <div className="mb-4 flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><h3 className="font-bold leading-tight">{title}</h3>{note && <p className="mt-0.5 text-xs muted">{note}</p>}</div>{action && <div className="order-last w-full sm:order-none sm:w-auto">{action}</div>}
+      <div className="mb-4 flex flex-wrap items-start gap-2"><div className="min-w-0 grow basis-36"><h3 className="font-bold leading-tight">{title}</h3>{note && <p className="mt-0.5 text-xs muted">{note}</p>}</div>{action && <div className="order-last w-full sm:order-none sm:w-auto">{action}</div>}
         {table && <button type="button" aria-pressed={t} aria-label={t ? `Show ${title} as a chart` : `Show ${title} as a table`} title={t ? "Show as a chart" : "Show as a table"} className="grid size-7 place-items-center rounded-lg muted hover:bg-(--surface-2) hover:text-(--text)" onClick={() => setT(!t)}>{t ? <ChartNoAxesColumn className="size-4" /> : <Table2 className="size-4" />}</button>}</div>
       <div className="min-w-0 flex-1">{t && table ? <div className="scroll-thin max-h-72 overflow-auto"><table className="tbl text-xs"><thead><tr>{table.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? "tabular-nums" : ""}>{c ?? "–"}</td>)}</tr>)}</tbody></table></div> : children}</div>
     </section>

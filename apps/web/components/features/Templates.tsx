@@ -169,7 +169,7 @@ function BodyEditor({ base, t, onChange }: { base: string; t: Tpl; onChange: () 
           <div><div className="mb-1 text-xs font-semibold muted">Placeholders</div><div className="flex flex-wrap gap-1">{lib?.placeholders.map((p) => <button key={p.key} title={p.label} className="rounded bg-(--surface-2) px-1.5 py-0.5 font-mono text-[11px] hover:bg-(--accent)/15" onClick={() => cur && ["heading", "paragraph", "html"].includes(cur.type) && setCur({ text: `${cur.text ?? ""}{{${p.key}}}` })}>{`{{${p.key}}}`}</button>)}</div></div>
         </div>
         <div className="space-y-3">
-          <div className="card divide-y">{blocks.map((b, i) => (
+          <div className="card divide-y overflow-hidden">{blocks.map((b, i) => (
             <div key={b.id} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (drag === null || drag === i) return; const n = [...blocks]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); setBlocks(n); setDrag(null); }}
               className={cx("flex cursor-pointer items-center gap-2 px-3 py-2 text-sm", sel === b.id && "bg-(--accent)/10")} onClick={() => setSel(b.id)}>
               <GripVertical className="size-4 shrink-0 cursor-grab muted" /><Badge>{BLOCK_LABEL[b.type]}</Badge><span className="flex-1 truncate muted">{b.text ?? b.label ?? b.url ?? ""}</span>{b.showFor?.length ? <Badge tone="info">{b.showFor.join("/")}</Badge> : null}

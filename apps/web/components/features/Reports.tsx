@@ -166,7 +166,7 @@ function ResultTable({ res }: { res: Result }) {
   return (
     <div className="overflow-auto rounded-xl border">
       <table className="w-full text-xs">
-        <thead className="sticky top-0 bg-(--surface)"><tr>{res.columns.map((c) => <th key={c.key} className="whitespace-nowrap border-b px-3 py-2 text-start font-semibold">{c.label}</th>)}</tr></thead>
+        <thead className="sticky top-0 z-1 bg-(--surface-solid)"><tr>{res.columns.map((c) => <th key={c.key} className="whitespace-nowrap border-b px-3 py-2 text-start font-semibold">{c.label}</th>)}</tr></thead>
         <tbody>{res.rows.map((r, i) => <tr key={i} className="odd:bg-(--accent)/3">{res.columns.map((c) => <td key={c.key} className={cx("whitespace-nowrap border-b px-3 py-1.5", ["money", "number", "percent", "hours"].includes(c.type) && "text-end tabular-nums")}>{cell(r[c.key], c)}</td>)}</tr>)}</tbody>
       </table>
       {!res.rows.length && <div className="p-6 text-center text-sm muted">No records match these filters.</div>}

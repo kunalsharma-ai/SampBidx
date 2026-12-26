@@ -73,7 +73,7 @@ export function ActivityMonitor() {
             <Bars label="By module" rows={data.byModule.map((m) => ({ k: human(m.module), n: m.count }))} color="from-sky-500 to-sky-400/60" />
             <Bars label="By team" rows={data.byWorkspace.map((w) => ({ k: w.workspace, n: w.count }))} color="from-violet-500 to-violet-400/60" />
           </div>
-          {data.logins.recentFailed.length > 0 && <div className="card p-5"><div className="mb-2 text-sm font-semibold">Recent failed sign-ins</div><table className="w-full text-sm">{data.logins.recentFailed.map((l, i) => <tr key={i} className="border-t"><td className="py-1.5">{l.email}</td><td className="muted">{l.reason ? human(l.reason) : "Failed"}</td><td className="muted">{l.ip ?? ""}</td><td className="text-right muted">{fmtDateTime(l.at)}</td></tr>)}</table></div>}
+          {data.logins.recentFailed.length > 0 && <div className="card p-5"><div className="mb-2 text-sm font-semibold">Recent failed sign-ins</div><div className="scroll-thin overflow-x-auto"><table className="w-full text-sm">{data.logins.recentFailed.map((l, i) => <tr key={i} className="border-t"><td className="py-1.5">{l.email}</td><td className="muted">{l.reason ? human(l.reason) : "Failed"}</td><td className="muted">{l.ip ?? ""}</td><td className="text-right muted">{fmtDateTime(l.at)}</td></tr>)}</table></div></div>}
         </div>
       )}
     </div>
@@ -162,7 +162,7 @@ export function ArchiveManager() {
 }
 
 function LogTable({ rows }: { rows: LogRow[] }) {
-  return <div className="max-h-[60vh] overflow-auto rounded-xl border"><table className="w-full text-xs"><thead className="sticky top-0 bg-(--surface)"><tr className="text-left">{["When", "Who", "Action", "Record", "IP"].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr></thead>
+  return <div className="max-h-[60vh] overflow-auto rounded-xl border"><table className="w-full text-xs"><thead className="sticky top-0 z-1 bg-(--surface-solid)"><tr className="text-left">{["When", "Who", "Action", "Record", "IP"].map((h) => <th key={h} className="border-b px-3 py-2">{h}</th>)}</tr></thead>
     <tbody>{rows.map((r) => <tr key={`${r.archiveId ?? ""}${r.id}`} className="odd:bg-(--accent)/3"><td className="whitespace-nowrap border-b px-3 py-1.5">{fmtDateTime(r.at)}</td><td className="border-b px-3 py-1.5">{r.actorEmail ?? "System"}</td><td className="border-b px-3 py-1.5 font-mono">{r.action}</td><td className="border-b px-3 py-1.5">{[r.entityType, r.entityId?.slice(0, 8)].filter(Boolean).join(" ")}</td><td className="border-b px-3 py-1.5">{r.ip ?? ""}</td></tr>)}</tbody></table></div>;
 }
 

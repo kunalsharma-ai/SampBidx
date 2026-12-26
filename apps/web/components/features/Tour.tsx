@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useDialog } from "@/components/ui/layer";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Compass, X } from "lucide-react";
@@ -40,6 +41,7 @@ export function Tour({ level }: { level: string }) {
   }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { measure(); window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure); }, [measure]);
   const end = () => { setI(null); if (key) localStorage.setItem(key, "done"); };
+  const win = useDialog(i !== null, end);
   const step = i === null ? null : steps[i];
   const pad = 6;
   const TIP_H = 190;
@@ -56,7 +58,7 @@ export function Tour({ level }: { level: string }) {
       {root && createPortal(
         <AnimatePresence>
           {step && (
-            <motion.div key="tour" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100]" role="dialog" aria-label="Guided tour">
+            <motion.div key="tour" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] outline-none" ref={win} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Guided tour">
               <div className="absolute inset-0" onClick={end} style={{ background: box ? "transparent" : "rgba(2,6,23,.55)" }} />
               {box && <motion.div layout className="pointer-events-none absolute rounded-xl ring-4 ring-(--accent)" style={{ top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2, boxShadow: "0 0 0 9999px rgba(2,6,23,.55)" }} />}
               <motion.div layout className="card absolute w-[340px] bg-(--surface-solid)! p-4" style={{ top, left: tipLeft, background: "var(--surface-solid, #fff)", color: "var(--text)" }}>

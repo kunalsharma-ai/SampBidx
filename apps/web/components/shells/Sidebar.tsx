@@ -1,6 +1,7 @@
 "use client";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useDialog } from "@/components/ui/layer";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Lock, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
@@ -131,6 +132,7 @@ export function Sidebar({ nav, variant, root, brand, footer, mobileOpen, setMobi
   const [collapsed, setCollapsed] = useCollapsed(`sbx-side-${variant}`);
   const pathname = usePathname();
   useEffect(() => { setMobileOpen(false); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawer = useDialog(mobileOpen, () => setMobileOpen(false));
   const glow = (
     <div className="pointer-events-none absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${PALETTES[variant].map((p) => p[0]).join(", ")})`, backgroundSize: "200% 100%", animation: "sbx-flow 8s linear infinite" }} />
   );
@@ -153,8 +155,8 @@ export function Sidebar({ nav, variant, root, brand, footer, mobileOpen, setMobi
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden">
             <motion.div className="absolute inset-0 bg-black/50 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileOpen(false)} />
-            <motion.aside initial={{ x: t.dir === "rtl" ? "100%" : "-100%" }} animate={{ x: 0 }} exit={{ x: t.dir === "rtl" ? "100%" : "-100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }}
-              className={cx("relative flex h-full w-[86vw] max-w-[300px] flex-col overflow-hidden shadow-2xl rtl:ms-auto", L.text)} style={{ background: L.bg }}>
+            <motion.aside ref={drawer} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("nav.menu")} initial={{ x: t.dir === "rtl" ? "100%" : "-100%" }} animate={{ x: 0 }} exit={{ x: t.dir === "rtl" ? "100%" : "-100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }}
+              className={cx("relative flex h-full w-[86vw] max-w-[300px] flex-col overflow-hidden shadow-2xl outline-none rtl:ms-auto", L.text)} style={{ background: L.bg }}>
               {glow}
               <div className="flex items-center gap-2 px-4 pb-3 pt-5"><div className="min-w-0 flex-1">{brand(false)}</div>
                 <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close" className={cx("grid size-8 place-items-center rounded-lg", L.head)}><X className="size-4" /></button></div>

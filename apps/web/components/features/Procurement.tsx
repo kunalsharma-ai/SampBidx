@@ -202,7 +202,7 @@ export function ProcurementDetail({ base, id, initialTab }: { base: string; id: 
       {tab === "pos" && <PoPanel r={r} onChange={mutate} />}
       {tab === "brief" && (
         <div className="card space-y-3 p-5"><div className="whitespace-pre-wrap text-sm">{r.brief || <span className="muted">No brief.</span>}</div>
-          <table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR</th><th>Audience</th></tr></thead><tbody>{r.requirements.map((q) => <tr key={q.country}><td>{cname(q.country)}</td><td>{q.sampleSize}</td><td>{q.loi ?? "—"}</td><td>{q.ir ?? "—"}</td><td>{q.audience || "—"}{q.notes && <div className="whitespace-pre-line text-xs muted">{q.notes}</div>}</td></tr>)}</tbody></table>
+          <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Country</th><th>Sample</th><th>LOI</th><th>IR</th><th>Audience</th></tr></thead><tbody>{r.requirements.map((q) => <tr key={q.country}><td>{cname(q.country)}</td><td>{q.sampleSize}</td><td>{q.loi ?? "—"}</td><td>{q.ir ?? "—"}</td><td>{q.audience || "—"}{q.notes && <div className="whitespace-pre-line text-xs muted">{q.notes}</div>}</td></tr>)}</tbody></table></div>
           {r.attachments.map((f) => <a key={f.id} className="block text-sm text-(--accent)" href={fileUrl(f.id)}>{f.name}</a>)}
           <div className="text-xs muted">Vendors {r.rankFeedback ? "see their own price rank per country" : "do not see any ranking"}.</div>
         </div>
@@ -432,7 +432,7 @@ function PoPanel({ r, onChange }: { r: Rfq; onChange: () => void }) {
           </div>
           <div className="grid gap-4 p-4 lg:grid-cols-3">
             <div className="text-sm lg:col-span-2">
-              {p.lines && <table className="tbl text-sm"><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th className="text-right">Total</th></tr></thead><tbody>{p.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.quantity}</td><td>{fmtMoney(l.unitCost, p.currency)}</td><td className="text-right">{fmtMoney(l.total, p.currency)}</td></tr>)}</tbody></table>}
+              {p.lines && <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th className="text-right">Total</th></tr></thead><tbody>{p.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.quantity}</td><td>{fmtMoney(l.unitCost, p.currency)}</td><td className="text-right">{fmtMoney(l.total, p.currency)}</td></tr>)}</tbody></table></div>}
               <div className="mt-3 font-semibold">Invoices</div>
               {!p.invoices.length && <div className="muted">None yet. The vendor submits invoices in their portal after delivery.</div>}
               {p.invoices.map((iv) => (
@@ -472,13 +472,13 @@ function IssuePoModal({ r, inv, onClose, onDone }: { r: Rfq; inv: Invite; onClos
       setBusy(false);
     }}>Issue purchase order</Button></>}>
       <div className="space-y-3">
-        <table className="tbl text-sm"><thead><tr><th>Description</th><th>Qty</th><th>Unit cost ({q?.currency})</th><th className="text-right">Total</th></tr></thead>
+        <div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Description</th><th>Qty</th><th>Unit cost ({q?.currency})</th><th className="text-right">Total</th></tr></thead>
           <tbody>{lines.map((l, i) => (
             <tr key={i}><td><input aria-label="Description" className="w-56 inp inp-cell" value={l.description} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} /></td>
               <td><input aria-label="Quantity" className="w-20 inp inp-cell" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} /></td>
               <td><input aria-label="Unit cost" className="w-24 inp inp-cell" value={l.unitCost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, unitCost: e.target.value } : x)))} /></td>
               <td className="text-right">{fmtMoney(Number(l.quantity || 0) * Number(l.unitCost || 0), q?.currency)}</td></tr>
-          ))}</tbody></table>
+          ))}</tbody></table></div>
         <div className="text-right font-bold">Total {fmtMoney(total, q?.currency)}</div>
         <div className="grid gap-3 md:grid-cols-2"><Field label="Terms"><Input value={terms} onChange={(e) => setTerms(e.target.value)} /></Field><Field label="Delivery due"><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field></div>
       </div>

@@ -45,7 +45,7 @@ function AppCard({ c, changed, full }: { c: Card; changed: () => void; full?: bo
       {full && <div className="mt-4 border-t pt-4"><Explain app={c.key} /></div>}
       {c.sandbox && on && <p className="mt-2 text-xs font-semibold text-(--warn)">This is a test environment, not the live data.</p>}
       {c.lastError && !on && c.state !== "NOT_CONNECTED" && c.state !== "DISCONNECTED" && <p className="mt-3 break-words rounded-(--radius-sm) bg-(--surface-2) p-2.5 text-xs" data-no-translate>{c.lastError}</p>}
-      <div className="mt-4 grid grid-cols-4 gap-2 rounded-(--radius-sm) bg-(--surface-2) p-3"><Metric label="Received" value={c.received} /><Metric label="Transferred" value={c.synced} /><Metric label="Waiting" value={c.pending} tone={c.pending ? "warn" : undefined} /><Metric label="Failed" value={c.failed} tone={c.failed ? "bad" : undefined} /></div>
+      <div className="mt-4 grid grid-cols-2 gap-2 min-[400px]:grid-cols-4 rounded-(--radius-sm) bg-(--surface-2) p-3"><Metric label="Received" value={c.received} /><Metric label="Transferred" value={c.synced} /><Metric label="Waiting" value={c.pending} tone={c.pending ? "warn" : undefined} /><Metric label="Failed" value={c.failed} tone={c.failed ? "bad" : undefined} /></div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs muted"><span><span>Last success:</span> {c.lastSuccessAt ? timeAgo(c.lastSuccessAt) : <span>never</span>}</span>{c.lastFailureAt && <span><span>Last failure:</span> {timeAgo(c.lastFailureAt)}</span>}</div>
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         {app && c.canConfigure && !on && <ConnectButton provider={c.key} label={c.configured && c.state !== "DISCONNECTED" ? "Connect again" : "Connect Application"} onChanged={changed} />}

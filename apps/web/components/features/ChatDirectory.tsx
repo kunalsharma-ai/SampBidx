@@ -63,9 +63,9 @@ export function ChatDirectory() {
         {data.groups.map((g) => {
           const key = `${g.kind}:${g.id}`;
           return (
-            <div key={key} className="card flex items-center gap-3 p-4">
+            <div key={key} className="card flex flex-wrap items-center gap-3 p-4">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-(--surface-2) text-(--accent)">{GROUP[g.kind].icon}</span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-32">
                 {g.kind === "team" ? <div className="truncate font-semibold" data-no-translate>{g.name}</div> : <div className="font-semibold">{GROUP[g.kind].text}</div>}
                 {g.kind === "team" ? <div className="text-xs muted">{GROUP.team.text}</div> : <div className="truncate text-xs muted" data-no-translate>{g.name}</div>}
                 <div className="text-xs muted"><span className="tabular-nums">{g.people}</span> <span>{g.people === 1 ? "person" : "people"}</span></div>

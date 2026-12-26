@@ -44,7 +44,7 @@
 @media (max-width: 1023.98px) {
   .sc-launcher[aria-expanded="true"] { display: none; }
   .ws-app:has(.sc-launcher) { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
-  .ws-app:has(.sc-launcher) .dock-aware { bottom: calc(140px + env(safe-area-inset-bottom)); }
+  .ws-app:has(.sc-launcher) { --below: calc(140px + env(safe-area-inset-bottom)); }
   /* The bar that ends a theme preview has its button where the launcher is */
   .ws-app:has(.sc-launcher) [data-look-preview] { bottom: calc(140px + env(safe-area-inset-bottom)); }
 }
@@ -55,7 +55,7 @@
   .sc-panel { inset-inline-end: 24px; top: 80px; bottom: 96px; width: 480px; }
   .sc-panel[data-wide="true"] { width: min(1280px, calc(100vw - 48px)); }
   .ws-app:has(.sc-launcher) { padding-bottom: 112px; }
-  .ws-app:has(.sc-launcher) .dock-aware { bottom: 96px; }
+  .ws-app:has(.sc-launcher) { --below: 96px; }
 }
 @media (min-width: 1280px) { .sc-cards { top: auto; bottom: 96px; inset-inline-end: 24px; } }
 

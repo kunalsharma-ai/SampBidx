@@ -26,7 +26,7 @@ type Overview = {
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const uptime = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`);
 
-const Vital = ({ icon, name, value }: { icon: ReactNode; name: string; value: ReactNode }) => <div className="stage-tile flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2"><span className="text-[#e9cf9a]">{icon}</span><span className="min-w-0"><span className="stage-soft block text-[0.7rem] leading-tight">{name}</span><b className="block text-sm tabular-nums leading-tight">{value}</b></span></div>;
+const Vital = ({ icon, name, value }: { icon: ReactNode; name: string; value: ReactNode }) => <div className="stage-tile flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2"><span className="text-[#e9cf9a]">{icon}</span><span className="min-w-0 hyphens-auto"><span className="stage-soft block text-[0.7rem] leading-tight">{name}</span><b className="block text-sm tabular-nums leading-tight">{value}</b></span></div>;
 const Fact = ({ icon, name, value, tone = "var(--accent)" }: { icon: ReactNode; name: string; value: ReactNode; tone?: string }) => <li className="flex items-center gap-3 rounded-xl bg-(--surface-2) px-3 py-2.5"><span style={{ color: tone }}>{icon}</span><span className="min-w-0 flex-1 text-sm">{name}</span><b className="text-end text-sm tabular-nums">{value}</b></li>;
 
 /** The command center of the platform. */

@@ -6,6 +6,7 @@ import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react"
 import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Globe, GripVertical, ImageOff, KeyRound, LayoutTemplate, ListOrdered, Lock, Smile, UserRound, Users, type LucideIcon } from "lucide-react";
 import { ABOUT_PARTS, ageOn, dobProblem, FIELD_LABEL, GENDERS, LIST_SECTIONS, plainOf, PROFILE_BANNERS, PROFILE_CARDS, PROFILE_LAYOUTS, PROFILE_THEMES, profileCompletion, SECTION_LABEL, SHARE, viewProfile, type ListSection, type PrivateField, type ProfileAccount, type ProfileData, type ProfileSection, type Share, type Viewer } from "@sampbidx/core";
 import { Button, Field, Input, Modal, PageHeader, Select, Skeleton, errorText, useToast } from "@/components/ui";
+import { Layer, useDialog } from "@/components/ui/layer";
 import { Failed } from "@/components/features/ops/Work";
 import { COUNTRY_OPTIONS, Picker } from "@/components/features/ops/bits";
 import { MasterOne, PlaceOne } from "@/components/features/MasterPick";
@@ -204,14 +205,14 @@ function Sharing({ p, set, see }: { p: ProfileData; set: (x: Partial<ProfileData
 function Preview({ p, account, live, org, dirty, busy, onClose, onPublish }: { p: ProfileData; account: ProfileAccount; live: LivePresence | null; org: boolean; dirty: boolean; busy: boolean; onClose: () => void; onPublish: () => Promise<boolean> }) {
   const [as, setAs] = useState<Viewer>("ORG"); const { data: mine } = useMyPresence(); const says = mine && (as === "SELF" || mine.audience === "ORG" || (as === "TEAM" && mine.audience === "TEAM"));
   const who: [Viewer, string][] = [["ORG", "Everyone"], ...(org ? [["TEAM", "My team"] as [Viewer, string]] : []), ["SELF", "Me"]];
-  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); const o = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { window.removeEventListener("keydown", k); document.body.style.overflow = o; }; }, [onClose]);
+  const box = useDialog(true, onClose);
   return (
-    <motion.div role="dialog" aria-modal="true" aria-label="Preview" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="scroll-thin fixed inset-0 z-[60] overflow-y-auto" style={{ background: "var(--bg)" }}>
+    <Layer open><motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Preview" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="bare scroll-thin fixed inset-0 z-50 overflow-y-auto" style={{ background: "var(--bg)" }}>
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-(--surface-solid) px-4 py-3 md:px-8"><b className="flex items-center gap-2"><Eye className="size-4" /><span>Preview</span></b>
         <div role="group" aria-label="Seen by" className="flex items-center gap-1 rounded-full border p-1"><span className="ps-2 text-xs muted">Seen by</span>{who.map(([k, l]) => <button key={k} type="button" aria-pressed={as === k} onClick={() => setAs(k)} className={cx("rounded-full px-3 py-1 text-xs font-bold", as === k ? "bg-(--accent) text-(--accent-ink)" : "muted")}>{l}</button>)}</div>
         <div className="ms-auto flex gap-2"><Button size="sm" variant="ghost" onClick={onClose}>{dirty ? "Keep editing" : "Close"}</Button>{dirty && <Button size="sm" loading={busy} onClick={onPublish}>Publish</Button>}</div></div>
       <div className="mx-auto max-w-6xl px-4 py-6 md:px-8"><ProfileLayout key={as} v={viewProfile(p, account, as)} live={live && (says ? live : { ...live, mood: null, message: null })} /></div>
-    </motion.div>
+    </motion.div></Layer>
   );
 }
 

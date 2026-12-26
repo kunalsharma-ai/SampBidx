@@ -141,7 +141,7 @@ export function InsightsPanel({ bidId, currency }: { bidId: string; currency: st
       <div className="card p-5">
         <div className="mb-3 font-bold">Usual price per complete</div>
         {data.prices === null ? <p className="text-sm muted">Prices are hidden for you.</p> : (
-          <table className="w-full text-sm">
+          <div className="scroll-thin overflow-x-auto"><table className="w-full text-sm">
             <thead className="text-xs muted"><tr><th className="pb-2 text-start">Country</th><th className="pb-2 text-end">This bid</th><th className="pb-2 text-end">Usual range</th><th className="pb-2 text-end">Median</th><th className="pb-2 text-end">Median when won</th><th className="pb-2 text-start ps-3">Check</th></tr></thead>
             <tbody>{data.prices.map((p) => <tr key={p.country} className="border-t">
               <td className="py-2 font-semibold">{countryByCode(p.country)?.name ?? p.country}</td>
@@ -149,7 +149,7 @@ export function InsightsPanel({ bidId, currency }: { bidId: string; currency: st
               {p.guidance.available ? <><td className="py-2 text-end">{fmtMoney(p.guidance.low!, currency)} to {fmtMoney(p.guidance.high!, currency)}</td><td className="py-2 text-end">{fmtMoney(p.guidance.median!, currency)}</td><td className="py-2 text-end">{p.guidance.wonMedian ? fmtMoney(p.guidance.wonMedian, currency) : "—"}</td></> : <td colSpan={3} className="py-2 text-end text-xs muted">{p.guidance.reason}</td>}
               <td className="py-2 ps-3">{p.anomaly ? <Badge tone="warn">{p.anomaly.text}</Badge> : p.guidance.available && p.current !== null ? <Badge tone="ok">Within usual range</Badge> : null}</td>
             </tr>)}</tbody>
-          </table>
+          </table></div>
         )}
         <p className="mt-3 text-xs muted">{data.note} Based on approved quotations for the same country, category, interview length and currency.</p>
       </div>

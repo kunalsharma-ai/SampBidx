@@ -7,6 +7,7 @@ import { RecordActions } from "@/components/features/records";
 import { ChatWith } from "@/components/features/sampconnect/ChatWith";
 import { InvitationPanel, type InvitationState } from "@/components/features/Invitation";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { Layer, useDialog } from "@/components/ui/layer";
 import { patch, post, put } from "@/lib/api";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
@@ -30,16 +31,16 @@ type Tab = "access" | "role" | "profile" | "history" | "activity";
 export function PersonPanel({ id, onClose, onChanged, onMail, onOpen }: { id: string; onClose: () => void; onChanged: () => void; onMail: (o: Outcome) => void; onOpen: (id: string) => void }) {
   const desk = useDesk(); const { data: me, mutate: mMe } = useMe(); const { data: p, mutate, error } = useApi<Detail>(desk.at(`users/${id}`), { keepPreviousData: false }); const [tab, setTab] = useState<Tab>("access"); const [job, setJob] = useState<Job | null>(null); const [ask, setAsk] = useState<"password" | "transfer" | "owner" | null>(null); const [busy, setBusy] = useState(""); const toast = useToast();
   const reload = () => { void mutate(); onChanged(); };
-  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && !job && !ask && onClose(); window.addEventListener("keydown", k); document.body.style.overflow = "hidden"; return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ""; }; }, [job, ask, onClose]);
+  const box = useDialog(true, onClose);
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); reload(); toast({ tone: "ok", text: ok }); return true; } catch (e) { toast({ tone: "bad", text: errorText(e) }); return false; } finally { setBusy(""); } };
   const status = (s: "ACTIVE" | "SUSPENDED" | "INACTIVE" | "ARCHIVED", title: string, text: string, confirm: string, danger = false) => setJob({ ids: [id], op: { kind: "status", status: s }, title, text, confirm, danger });
   const now = p && stateOfRow(p); const canOwn = !!p && !desk.client && !!me?.primary && p.role === "SUPER_ADMIN" && p.status === "ACTIVE" && !!p.activatedAt && p.id !== me.id;
   const mayOwn = !!p && !!desk.client && p.role === "SUPER_ADMIN" && !p.primary && p.status === "ACTIVE" && !!p.activatedAt;
   return (
-    <AnimatePresence>
-      <motion.div key="p" className="fixed inset-0 z-40" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+    <Layer open><AnimatePresence>
+      <motion.div key="p" className="fixed inset-0 z-50" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
-        <motion.aside role="dialog" aria-modal="true" aria-label={p?.name ?? "Person"} initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 32 }} className="absolute inset-y-0 end-0 flex w-full max-w-4xl flex-col overflow-hidden bg-(--surface-solid) shadow-2xl">
+        <motion.aside ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={p?.name ?? "Person"} initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 32 }} className="bare absolute inset-y-0 end-0 flex w-full max-w-4xl flex-col overflow-hidden bg-(--surface-solid) shadow-2xl">
           <div className="flex shrink-0 items-center gap-3 border-b px-5 py-1.5"><span className="min-w-0 flex-1 truncate text-sm font-bold" data-no-translate>{p?.name}</span><button onClick={onClose} aria-label="Close" className="-me-2 rounded-full p-2 hover:bg-(--surface-2)"><X className="size-5" /></button></div>
           {error && !p ? <p className="p-10 text-sm">{errorText(error)}</p> : !p ? <div className="space-y-4 p-6"><Skeleton className="h-28" /><Skeleton className="h-96" /></div> : (
             <div className="scroll-thin flex-1 overflow-y-auto">
@@ -75,7 +76,7 @@ export function PersonPanel({ id, onClose, onChanged, onMail, onOpen }: { id: st
       {job && <Review key="r" job={job} onClose={() => setJob(null)} onDone={() => { setJob(null); reload(); }} />}
       {p && <Modal key="w" open={ask === "password"} onClose={() => setAsk(null)} title="Reset this password?" footer={<><Button variant="ghost" onClick={() => setAsk(null)}>Cancel</Button><Button loading={busy === "pw"} onClick={() => run("pw", async () => { const r = await post<{ username: string; link: InvitationState }>(desk.at(`users/${id}/reset-password`)); onClose(); onMail({ email: r.username, kind: "password", mail: r.link }); }, "Password reset")}>Reset and send link</Button></>}><p className="text-sm muted">The present password stops working at once and the person is signed out everywhere. They get an e-mail with a link, valid for 24 hours, to choose a new password.</p></Modal>}
       {p && (ask === "transfer" || ask === "owner") && <Ownership key="o" p={p} onClose={() => setAsk(null)} onDone={() => { setAsk(null); void mMe(); reload(); }} />}
-    </AnimatePresence>
+    </AnimatePresence></Layer>
   );
 }
 const Act = ({ icon, children, onClick, danger, primary, busy }: { icon: ReactNode; children: ReactNode; onClick: () => void; danger?: boolean; primary?: boolean; busy?: boolean }) => <Button size="sm" variant={primary ? "primary" : "outline"} loading={busy} onClick={onClick} icon={<span className="[&>svg]:size-3.5">{icon}</span>} className={cx(danger && "text-(--bad)! hover:border-(--bad)!")}>{children}</Button>;

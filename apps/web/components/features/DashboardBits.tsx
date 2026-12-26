@@ -58,5 +58,5 @@ export function Feed({ items, base }: { items: Dash["recentActivity"]; base: str
 }
 
 export function Panel({ title, children, className, action }: { title: ReactNode; children: ReactNode; className?: string; action?: ReactNode }) {
-  return <Item className={cx("h-full", className)}><div className="card @container h-full p-5"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="panel-title">{title}</h3>{action && <div className="shrink-0">{action}</div>}</div>{children}</div></Item>;
+  return <Item className={cx("h-full", className)}><div className="card @container h-full p-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h3 className="panel-title min-w-0">{title}</h3>{action && <div className="shrink-0">{action}</div>}</div>{children}</div></Item>;
 }

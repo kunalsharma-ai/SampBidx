@@ -10,6 +10,7 @@ import { InfoTip } from "./InfoTip";
 import { Prop, tone } from "@/components/roles";
 import { sectionFor } from "@/lib/sections";
 import { fieldLook } from "./fieldLook";
+import { Layer, useDialog } from "./layer";
 
 export { Select } from "./select";
 export { usePopover } from "./popover";
@@ -19,11 +20,15 @@ export { DropZone, FormSection, PickedFiles, SECTION_TONES, type SectionTone } f
 /** The same action has the same sign everywhere. A button with an icon of its own, or a small one, keeps what it has. */
 const SIGNS: [RegExp, LucideIcon][] = [[/^(save|update|confirm|apply|approve)\b/i, Check], [/^(cancel|close)\b/i, X], [/^(reset|clear|start over|undo)\b/i, RotateCcw], [/^(submit|send)\b/i, Send], [/^(delete|remove)\b/i, Trash2], [/^(add|new|create)\b/i, Plus], [/^download\b/i, Download], [/^back\b/i, ArrowLeft]];
 const signOf = (c: ReactNode) => { const t = typeof c === "string" ? c : Array.isArray(c) && typeof c[0] === "string" ? c[0] : ""; const I = t && SIGNS.find(([r]) => r.test(t.trim()))?.[1]; return I ? <I aria-hidden className={cx("size-4 shrink-0", I === ArrowLeft && "rtl:rotate-180")} /> : null; };
+/** The words inside something, to see how much room it needs. */
+const wordsOf = (n: ReactNode): string => (typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(wordsOf).join("") : isValidElement(n) ? wordsOf((n.props as { children?: ReactNode }).children) : "");
 type Variant = "primary" | "ghost" | "soft" | "danger" | "outline";
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; icon?: ReactNode; size?: "sm" | "md" | "lg" }>(
   function Button({ variant = "primary", loading, icon, size = "md", className, children, disabled, ...p }, ref) {
-    const base = "btn inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap select-none";
+    const base = "btn inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none max-w-full shrink-0 select-none";
     const sizes = { sm: "text-xs px-3 h-8", md: "text-sm px-4 h-10", lg: "text-base px-6 h-12" }[size];
+    // Short texts stay on one line. A long one may take two lines on a phone, and the button grows with it.
+    const long = wordsOf(children).length > 24 ? "max-sm:h-auto max-sm:py-2 max-sm:shrink max-sm:text-balance sm:whitespace-nowrap " + { sm: "max-sm:min-h-8", md: "max-sm:min-h-10", lg: "max-sm:min-h-12" }[size] : "whitespace-nowrap";
     const v = {
       primary: "text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] shadow-[0_8px_24px_-10px_var(--accent)] hover:brightness-110 hover:-translate-y-px",
       soft: "bg-(--surface-2) text-(--text) border border-(--border) hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] hover:-translate-y-px",
@@ -32,7 +37,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       danger: "text-white bg-[linear-gradient(135deg,var(--bad),color-mix(in_oklab,var(--bad)_72%,#7f1d1d))] shadow-[0_8px_24px_-12px_var(--bad)] hover:brightness-110 hover:-translate-y-px",
     }[variant];
     return (
-      <button ref={ref} data-variant={variant} className={cx(base, sizes, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
+      <button ref={ref} data-variant={variant} className={cx(base, sizes, long, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
         {loading ? <Loader2 className="size-4 animate-spin" /> : icon ?? (size === "sm" ? null : signOf(children))}
         {children}
       </button>
@@ -73,7 +78,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 
 /** A switch with its text beside it; the text can be clicked too. */
 export function ToggleRow({ label, ...t }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return <div className="flex items-center gap-2.5 text-sm"><Toggle {...t} label={label} /><span className={t.disabled ? "opacity-60" : "cursor-pointer"} onClick={() => !t.disabled && t.onChange(!t.checked)}>{label}</span></div>;
+  return <div className="flex items-center gap-2.5 text-sm"><Toggle {...t} label={label} /><span className={cx("min-w-0", t.disabled ? "opacity-60" : "cursor-pointer")} onClick={() => !t.disabled && t.onChange(!t.checked)}>{label}</span></div>;
 }
 
 /* ---------- Badges ---------- */
@@ -86,7 +91,9 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
     accent: "bg-[color-mix(in_oklab,var(--accent)_14%,transparent)] text-(--accent) border-[color-mix(in_oklab,var(--accent)_30%,transparent)]",
     info: "bg-[color-mix(in_oklab,var(--accent-3)_14%,transparent)] text-[color-mix(in_oklab,var(--accent-3)_60%,var(--text))] border-[color-mix(in_oklab,var(--accent-3)_30%,transparent)]",
   }[tone];
-  return <span className={cx("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.72rem] font-semibold whitespace-nowrap", t, className)}>{children}</span>;
+  // A word or two stay on one line and keep their width. A sentence wraps inside its badge.
+  const long = wordsOf(children).length > 22;
+  return <span className={cx("inline-flex max-w-full items-center gap-1 border px-2.5 py-0.5 text-[0.72rem] font-semibold", long ? "min-w-0 rounded-xl text-start leading-snug" : "shrink-0 rounded-full whitespace-nowrap", t, className)}>{children}</span>;
 }
 
 const STATUS_TONE: Record<string, "neutral" | "ok" | "warn" | "bad" | "accent" | "info"> = {
@@ -121,31 +128,26 @@ export function CardTitle({ children, className }: { children: string; className
 }
 export function Modal({ open, onClose, title, text, icon, tone: own, children, wide, footer }: { open: boolean; onClose: () => void; title: ReactNode; /** One line below the title */ text?: ReactNode; icon?: LucideIcon; tone?: string; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   const auto = titleLook(title), Icon = icon ?? auto?.Icon, tone = own ?? auto?.tone;
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [open, onClose]);
+  const box = useDialog(open, onClose);
   return (
-    <AnimatePresence>
+    <Layer open={open}><AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
-          <motion.div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+          <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
             initial={{ y: 30, scale: 0.97, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 20, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 30 }}
-            className={cx("card relative flex max-h-[92vh] w-full flex-col overflow-hidden bg-(--surface-solid)!", wide ? "sm:max-w-4xl" : "sm:max-w-lg")}>
-            <div className="modal-head flex items-center gap-3 border-b px-5 py-4 sm:px-6" style={{ "--pick": tone ?? "var(--accent)" } as React.CSSProperties}>
+            className={cx("card bare relative flex max-h-[92dvh] w-full min-w-0 flex-col overflow-hidden bg-(--surface-solid)! text-start font-normal", wide ? "sm:max-w-4xl" : "sm:max-w-lg")}>
+            <div className="modal-head flex shrink-0 items-center gap-3 border-b px-5 py-4 sm:px-6" style={{ "--pick": tone ?? "var(--accent)" } as React.CSSProperties}>
               {Icon && <span aria-hidden className="pick-solid grid size-10 shrink-0 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>}
               <div className="min-w-0 flex-1"><h2 className="text-lg font-extrabold leading-tight break-words">{title}</h2>{text && <p className="mt-0.5 text-sm muted">{text}</p>}</div>
               <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 self-start rounded-full p-1.5 transition hover:rotate-90 hover:bg-(--surface-2)"><X className="size-5" /></button>
             </div>
-            <div className="scroll-thin overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
-            {footer && <div className="modal-foot flex flex-wrap justify-end gap-2 border-t px-5 py-3.5 sm:px-6">{footer}</div>}
+            <div className="scroll-thin min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+            {footer && <div className="modal-foot flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-3.5 sm:px-6">{footer}</div>}
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence></Layer>
   );
 }
 
@@ -173,7 +175,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {items.map((t) => (
               <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 rounded-xl! border-black/10! bg-[var(--surface-solid,#ffffff)]! px-4 py-3 text-sm text-[var(--text,#0f172a)] shadow-xl!">
                 {t.tone === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--ok)" /> : t.tone === "bad" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-(--bad)" /> : <Info className="mt-0.5 size-4 shrink-0 text-(--accent)" />}
-                <span>{t.text}</span>
+                <span className="min-w-0 break-words">{t.text}</span>
               </motion.div>
             ))}
           </AnimatePresence>

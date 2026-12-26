@@ -93,7 +93,7 @@ export function ClientsHub() {
         </div>
       </div>
 
-      {pick.length > 0 && !archived && <div className="card sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-2 bg-(--surface-solid)! px-4 py-2.5 text-sm"><b className="tabular-nums">{pick.length}</b><span className="me-2 font-bold">selected</span><BulkRemove kind="client" ids={pick} onDone={() => { setPick([]); changed(); }} /><Button size="sm" variant="ghost" onClick={() => setPick([])}>Clear</Button></div>}
+      {pick.length > 0 && !archived && <div className="card stick-top mb-4 flex flex-wrap items-center gap-2 bg-(--surface-solid)! px-4 py-2.5 text-sm"><b className="tabular-nums">{pick.length}</b><span className="me-2 font-bold">selected</span><BulkRemove kind="client" ids={pick} onDone={() => { setPick([]); changed(); }} /><Button size="sm" variant="ghost" onClick={() => setPick([])}>Clear</Button></div>}
       {archived ? <ArchivedList kind="client" onChanged={changed} onOpen={(r) => show(r.id)} /> : !data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-44" />)}</div>
         : !data.items.length ? <div className="card">{filtered ? <Empty icon={<Search className="size-7" />} title="No client matches" text="Try another word or remove a filter." action={<Button variant="soft" onClick={() => { clear(); setArchived(false); }}>Show all clients</Button>} /> : <Empty icon={<Building2 className="size-7" />} title="Your client list starts here" text="Connect SampForce, import a file, share your client form, or add the first one yourself." action={mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>Add the first client</Button></Link>} />}</div>
         : <>
