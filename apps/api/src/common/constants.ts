@@ -4,6 +4,8 @@
  */
 
 export const SESSION_COOKIE = "sbx_session";
+/** The Console has its own cookie: signing in to an organisation in the same browser does not end the Console session. */
+export const CONSOLE_SESSION_COOKIE = "sbx_console";
 export const SESSION_TTL_HOURS = 12;
 export const TEMP_PASSWORD_TTL_HOURS = 72;
 export const MAX_FAILED_LOGINS = 5;

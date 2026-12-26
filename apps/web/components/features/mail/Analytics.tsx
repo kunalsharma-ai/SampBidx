@@ -5,7 +5,7 @@ import { Activity, AlertTriangle, CheckCircle2, Clock, Info, MailCheck, MailOpen
 import { Badge, Input, Select, Skeleton } from "@/components/ui";
 import { AreaTrend, Donut, HBars } from "@/components/charts";
 import { useApi } from "@/lib/hooks";
-import { timeAgo } from "@/lib/format";
+import { timeAgo, numLocale } from "@/lib/format";
 import { ConnectionStatus, KIND_LABEL, SCOPE_LABEL, Stat } from "./common";
 
 type Bucket = { key: string; label: string; total: number; accepted?: number; failed?: number; bounced?: number; delivered?: number };
@@ -51,14 +51,14 @@ export function AnalyticsPanel() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total emails" value={t.total.toLocaleString()} sub="Excluding drafts" icon={<Send className="size-3.5" />} />
-        <Stat label="Accepted by SMTP" value={t.accepted.toLocaleString()} sub={`Acceptance ${pct(data.rates.acceptance)}`} tone="#6366f1" icon={<MailCheck className="size-3.5" />} />
-        <Stat label="Failed" value={t.failed.toLocaleString()} sub="Not accepted after all retries" tone="var(--bad)" icon={<MailX className="size-3.5" />} />
-        <Stat label="Pending" value={t.pending.toLocaleString()} sub="Queued, retrying or scheduled" tone="var(--warn)" icon={<Clock className="size-3.5" />} />
-        <Stat label="Delivered" value={data.evidence ? t.delivered.toLocaleString() : "—"} sub={data.evidence ? `Delivery rate ${pct(data.rates.delivery)}` : "Needs provider delivery events"} tone="var(--ok)" icon={<CheckCircle2 className="size-3.5" />} />
-        <Stat label="Bounced" value={data.evidence ? t.bounced.toLocaleString() : t.bounced ? t.bounced.toLocaleString() : "—"} sub={data.evidence ? `Bounce rate ${pct(data.rates.bounce)}` : "From bounce messages received"} tone="#e11d48" icon={<Undo2 className="size-3.5" />} />
-        <Stat label="Opened" value={t.opened ? t.opened.toLocaleString() : "—"} sub={t.opened ? `Open rate ${pct(data.rates.open)}` : "Only from provider open events"} tone="#0ea5e9" icon={<MailOpen className="size-3.5" />} />
-        <Stat label="Cancelled" value={t.cancelled.toLocaleString()} sub="Stopped before sending" icon={<Activity className="size-3.5" />} />
+        <Stat label="Total emails" value={t.total.toLocaleString(numLocale())} sub="Excluding drafts" icon={<Send className="size-3.5" />} />
+        <Stat label="Accepted by SMTP" value={t.accepted.toLocaleString(numLocale())} sub={`Acceptance ${pct(data.rates.acceptance)}`} tone="#6366f1" icon={<MailCheck className="size-3.5" />} />
+        <Stat label="Failed" value={t.failed.toLocaleString(numLocale())} sub="Not accepted after all retries" tone="var(--bad)" icon={<MailX className="size-3.5" />} />
+        <Stat label="Pending" value={t.pending.toLocaleString(numLocale())} sub="Queued, retrying or scheduled" tone="var(--warn)" icon={<Clock className="size-3.5" />} />
+        <Stat label="Delivered" value={data.evidence ? t.delivered.toLocaleString(numLocale()) : "—"} sub={data.evidence ? `Delivery rate ${pct(data.rates.delivery)}` : "Needs provider delivery events"} tone="var(--ok)" icon={<CheckCircle2 className="size-3.5" />} />
+        <Stat label="Bounced" value={data.evidence ? t.bounced.toLocaleString(numLocale()) : t.bounced ? t.bounced.toLocaleString(numLocale()) : "—"} sub={data.evidence ? `Bounce rate ${pct(data.rates.bounce)}` : "From bounce messages received"} tone="#e11d48" icon={<Undo2 className="size-3.5" />} />
+        <Stat label="Opened" value={t.opened ? t.opened.toLocaleString(numLocale()) : "—"} sub={t.opened ? `Open rate ${pct(data.rates.open)}` : "Only from provider open events"} tone="#0ea5e9" icon={<MailOpen className="size-3.5" />} />
+        <Stat label="Cancelled" value={t.cancelled.toLocaleString(numLocale())} sub="Stopped before sending" icon={<Activity className="size-3.5" />} />
       </div>
 
       <div className="flex gap-3 rounded-(--radius) border border-dashed p-4 text-sm">

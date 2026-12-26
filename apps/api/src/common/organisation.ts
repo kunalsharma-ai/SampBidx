@@ -16,15 +16,23 @@ export function closedProblem(status: string): string | null {
   return null;
 }
 
-/** For background jobs: records of closed organisations wait until the organisation is open again. */
-export async function closedTenantIds(db: Db): Promise<string[]> {
-  return (await db.tenant.findMany({ where: { status: { in: [...CLOSED_STATUSES] } }, select: { id: true } })).map((t) => t.id);
+/** Set by the feature library: the organisations that cannot use a feature now. Free functions below have no access to it otherwise. */
+let closedParts: ((feature: string) => Promise<string[]>) | null = null;
+export const listenForClosedParts = (f: typeof closedParts) => { closedParts = f; };
+
+/**
+ * For background jobs: records of closed organisations wait until the organisation is open again. With a feature, organisations
+ * that do not have it, or for which the Console Admin switched it off, are left alone as well. Nothing is deleted: the work continues afterwards.
+ */
+export async function closedTenantIds(db: Db, feature?: string): Promise<string[]> {
+  const closed = (await db.tenant.findMany({ where: { status: { in: [...CLOSED_STATUSES] } }, select: { id: true } })).map((t) => t.id);
+  return feature && closedParts ? [...new Set([...closed, ...(await closedParts(feature))])] : closed;
 }
 
-/** For public links (client portal, vendor portal, downloads): they stop working while the organisation is closed. */
-export async function assertOrganisationOpen(db: Db, tenantId: string) {
+/** For public links (client portal, vendor portal, downloads): they stop working while the organisation is closed or does not have the feature. */
+export async function assertOrganisationOpen(db: Db, tenantId: string, feature?: string) {
   const t = await db.tenant.findUnique({ where: { id: tenantId }, select: { status: true } });
-  if (!t || isClosed(t.status)) throw new NotFoundException("This link is not available at the moment. Contact the company that sent it to you.");
+  if (!t || isClosed(t.status) || (feature && closedParts && (await closedParts(feature)).includes(tenantId))) throw new NotFoundException("This link is not available at the moment. Contact the company that sent it to you.");
 }
 
 export interface Seats { capacity: number; active: number; available: number; overCapacity: boolean; pending: number; inactive: number; archived: number; invited: number }
@@ -36,7 +44,7 @@ export interface Seats { capacity: number; active: number; available: number; ov
  */
 export async function seats(db: Db, catalog: CatalogService, t: Tenant & { plan: Plan | null }): Promise<Seats> {
   const [groups, invited, pending] = await Promise.all([
-    db.user.groupBy({ by: ["status"], where: { tenantId: t.id }, _count: true }),
+    db.user.groupBy({ by: ["status"], where: { tenantId: t.id, deletedAt: null }, _count: true }),
     db.invitation.count({ where: { tenantId: t.id, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } } }),
     db.user.count({ where: { tenantId: t.id, status: "ACTIVE", activatedAt: null } }),
   ]);

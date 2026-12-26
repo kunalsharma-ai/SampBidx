@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
+import { ControlService } from "../controls/control.service";
 import { PROVIDERS, integrationStatus, sanitizePolicy, DEFAULT_APPEARANCE_POLICY } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -10,12 +11,12 @@ import { CLOSED_STATUSES } from "../common/organisation";
 import { NotifyService } from "../notifications/notify.service";
 
 /** The features governed from "Feature & Integration Permissions", in the order of the brief. */
-export const GOVERNED_FEATURES = ["appearance", "notifications", "languages", "support_chat", "workspace_chat", "smtp", "sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
+export const GOVERNED_FEATURES = ["appearance", "notifications", "languages", "support_chat", "smtp", "sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 @Platform()
 @Controller("console")
 export class ConsoleExtrasController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private control: ControlService) {}
 
   /** Global switches plus a client-by-feature allocation matrix. */
   @Get("permissions")
@@ -44,6 +45,7 @@ export class ConsoleExtrasController {
     await this.prisma.feature.update({ where: { key }, data: { enabled: b.enabled } });
     this.catalog.invalidate();
     await this.audit.log(u, b.enabled ? "feature.enabled" : "feature.disabled", { tenantId: null, entityType: "Feature", entityId: key });
+    await this.control.noted(u, [{ feature: key, scope: "GLOBAL", before: { enabled: !b.enabled }, after: { enabled: b.enabled } }]);
     return { ok: true };
   }
 
@@ -63,6 +65,7 @@ export class ConsoleExtrasController {
     if (!b.allowed && b.feature === "smtp") { extra = extra.filter((x) => x !== "mailer"); if (t.plan?.features.includes("mailer")) removed = [...new Set([...removed, "mailer"])]; }
     await this.prisma.tenant.update({ where: { id: tenantId }, data: { extraFeatures: extra, removedFeatures: removed } });
     await this.audit.log(u, b.allowed ? "client.feature_allowed" : "client.feature_blocked", { tenantId, entityType: "Tenant", entityId: tenantId, details: { feature: b.feature } });
+    await this.control.noted(u, [{ feature: b.feature, scope: "TENANT", tenantId, tenantName: t.name, before: { included: this.catalog.booked(t).includes(b.feature) }, after: { included: b.allowed } }]);
     return { ok: true };
   }
 
