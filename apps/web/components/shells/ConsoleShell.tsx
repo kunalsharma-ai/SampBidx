@@ -1,7 +1,7 @@
 "use client";
 import { WelcomeExperience } from "@/components/features/welcome/WelcomeExperience";
 import { ReactNode, useEffect, useState } from "react";
-import { Activity, Award, Boxes, Building2, CalendarClock, CreditCard, Database, DatabaseBackup, Fingerprint, Gauge, Globe, HardDrive, KeySquare, LifeBuoy, LogIn, Mail, Radio, Receipt, Settings2, ShieldCheck, Sparkles, SlidersHorizontal, TrendingUp, UserCog, UserPlus, Users } from "lucide-react";
+import { Activity, Award, Boxes, Building2, CalendarClock, CreditCard, Database, DatabaseBackup, Fingerprint, Gauge, Globe, HardDrive, KeySquare, LifeBuoy, LogIn, Mail, MessageSquareHeart, Radio, Receipt, Settings2, ShieldCheck, Sparkles, SlidersHorizontal, TrendingUp, UserCog, UserPlus, Users } from "lucide-react";
 import { Logo, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -14,6 +14,7 @@ const NAV: NavItem[] = [
   { href: "/console/team-status", label: "nav.teamStatus", icon: <Radio className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/work-status", label: "nav.workStatus", icon: <TrendingUp className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/employee-performance", label: "nav.employeePerformance", icon: <Award className="size-[18px]" />, section: "sec.overview" },
+  { href: "/console/feedback", label: "nav.feedback", icon: <MessageSquareHeart className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/clients", label: "nav.clients", icon: <Building2 className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/users", label: "nav.users", icon: <Users className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/plans", label: "nav.plans", icon: <CreditCard className="size-[18px]" />, section: "sec.commercial" },

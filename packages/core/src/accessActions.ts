@@ -29,6 +29,8 @@ export const FEATURE_ACTION_INFO: Record<string, Partial<Record<AccessAction, { 
   vendor_compare: { view: { name: "Compare quotations", text: "See the quotations side by side" }, approve: { name: "Select preferred", text: "Choose or reject a quotation for the costing" } },
   bid_markup: { view: { name: "Open", text: "See how the price is built" }, edit: { name: "Apply markup", text: "Set markup, margin and contingency" } },
   follow_up_control: { view: { name: "View team", text: "See the figures of each person" }, manage: { name: "Manage assignments", text: "Give follow-ups to another person" }, edit: { name: "Override dates", text: "Change the date of any follow-up" }, approve: { name: "Pause and resume", text: "Pause and resume automatic follow-ups" }, configure: { name: "Manage escalations", text: "Decide when and to whom late follow-ups are reported" } },
+  feedback: { view: { name: "Read", text: "Open the Feedback Centre and the own submissions" }, create: { name: "Send", text: "Send feedback" }, edit: { name: "Answer", text: "Answer, add information and reopen" }, delete: { name: "Withdraw", text: "Take back an own submission" } },
+  feedback_manage: { view: { name: "Read", text: "See the feedback of the company" }, create: { name: "Answer", text: "Write to the person who sent it" }, edit: { name: "Change", text: "Change status and priority and write internal notes" }, manage: { name: "Assign", text: "Make somebody responsible" }, delete: { name: "Archive", text: "Archive and restore feedback" } },
 };
 export const actionInfo = (feature: string, a: AccessAction) => FEATURE_ACTION_INFO[feature]?.[a] ?? ACTION_INFO[a];
 
@@ -128,6 +130,8 @@ const TABLE: Record<string, Need> = {
   rp_ranking: need({ manage: "edit", configure: "full" }),
   rp_export: need({ export: "view" }),
   rp_export_money: need({ export: "view" }),
+  feedback: need({ create: "edit", edit: "edit", delete: "edit" }),
+  feedback_manage: need({ export: "view", create: "edit", edit: "edit", manage: "edit", delete: "full" }),
   api_access: need({ create: "edit", edit: "edit", delete: "edit" }),
 };
 const LOOK: Need = { view: "view" };
