@@ -36,7 +36,7 @@ function Hub() {
   const canSend = canUse(me, "smtp", "edit");
   const sections: { key: Section; label: string; icon: React.ReactNode }[] = [];
   if (p.features.compose && canSend) sections.push({ key: "compose", label: "Compose", icon: <PenSquare className="size-4" /> });
-  if (p.features.history || isSuper) sections.push({ key: "mailbox", label: "Email history", icon: <Inbox className="size-4" /> });
+  if (p.features.history || isSuper) sections.push({ key: "mailbox", label: "Email Center", icon: <Inbox className="size-4" /> });
   sections.push({ key: "templates", label: "Templates", icon: <FileText className="size-4" /> });
   if (isSuper) {
     sections.push({ key: "connections", label: "SMTP configuration", icon: <ServerCog className="size-4" /> });
@@ -51,7 +51,7 @@ function Hub() {
 
   return (
     <div className="space-y-2">
-      <PageHeader title="Email" subtitle={SUBTITLE[ov.level]} actions={<div className="flex items-center gap-2 text-xs"><span className="muted">{isSuper ? "Organisation SMTP" : "Sending through"}</span><ConnectionStatus c={isSuper ? ov.config : ov.sending} /></div>} />
+      <PageHeader title="Email Center" subtitle={SUBTITLE[ov.level]} actions={<div className="flex items-center gap-2 text-xs"><span className="muted">{isSuper ? "Organisation SMTP" : "Sending through"}</span><ConnectionStatus c={isSuper ? ov.config : ov.sending} /></div>} />
       <SectionNav active={active} sections={sections} />
       <AnimatePresence mode="wait">
         <motion.div key={active} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>

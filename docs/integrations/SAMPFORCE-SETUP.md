@@ -21,6 +21,13 @@ the SampForce API wins and SampBidX follows it.
 | 429 + `Retry-After` | SampBidX waits (up to 30 seconds) and retries once with the same key. Rate-limit headers are written to the log. |
 | Error body `{"error":{code,message,requestId,details}}` | Turned into one readable line with the request id, so SampForce support can find it. |
 
+## Clients
+
+Each kind of record (RFQs, clients, profiles) keeps its own starting point for `updated_since`, so a failure in one does
+not skip records of another. How clients are recognised, filled and never overwritten is described in `../CLIENTS.md`.
+The published API shares only some clients (won clients, RFQ senders, companies that came from SampBidX). The request to
+the SampForce team for the full client list is `SAMPFORCE-CLIENTS-MASTER-PROMPT.md`.
+
 ## Steps for a Super Admin
 
 1. Ask the client's SampForce admin for the base URL and a **sandbox** key (Integrations > SampBidx in SampForce).
