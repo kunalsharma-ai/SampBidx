@@ -51,7 +51,7 @@ export function activities(u: AuthUser, d: Loaded, audit: AuditLog[], files: Map
     if (m.status === "FAILED") add(`mf${m.id}`, m.createdAt, "email", "E-mail could not be sent", m.sentById, [about, m.error].filter(Boolean).join(" · "), "bad");
   }
   for (const s of d.scheduled) add(`s${s.id}`, s.createdAt, "email", "Quotation e-mail planned", s.createdById, `${s.subject} · ${list(s.to)}`);
-  for (const s of d.submissions) { add(`u${s.id}`, s.submittedAt, "client", "Submission recorded", s.submittedById, [SUBMISSION_METHODS[s.method as keyof typeof SUBMISSION_METHODS] ?? s.method, s.recipient, s.confirmationRef].filter(Boolean).join(" · "), "ok"); if (s.clientResponse && s.respondedAt) add(`ur${s.id}`, s.respondedAt, "client", "Client response recorded", null, s.clientResponse, "info", "Client"); }
+  for (const s of d.submissions) { add(`u${s.id}`, s.submittedAt, "client", "Submission recorded", s.submittedById, [SUBMISSION_METHODS[s.method as keyof typeof SUBMISSION_METHODS] ?? s.method, s.recipient, s.confirmationRef?.startsWith("<") ? null : s.confirmationRef].filter(Boolean).join(" · "), "ok"); if (s.clientResponse && s.respondedAt) add(`ur${s.id}`, s.respondedAt, "client", "Client response recorded", null, s.clientResponse, "info", "Client"); }
   for (const r of d.remarks) add(`k${r.id}`, r.createdAt, r.kind === "CLIENT_FEEDBACK" ? "client" : "note", r.kind === "CLIENT_FEEDBACK" ? "Client response recorded" : remarkLabel(r.kind), r.byId, r.text, r.kind === "CLIENT_FEEDBACK" ? "info" : null);
   for (const n of d.notes) add(`t${n.id}`, n.createdAt, "note", NOTE_KINDS[n.kind as keyof typeof NOTE_KINDS] ?? n.kind, n.byId, n.text);
   for (const t of d.tasks) { const type = FOLLOWUP_TASK_TYPES[t.type as keyof typeof FOLLOWUP_TASK_TYPES] ?? t.type; add(`f${t.id}`, t.createdAt, "followup", "Follow-up planned", t.createdById, `${type} · ${t.nextAction}`); if (t.status === "COMPLETED") add(`fd${t.id}`, t.completedAt ?? t.updatedAt, "followup", "Follow-up finished", t.assigneeId, [type, t.outcome].filter(Boolean).join(" · "), "ok"); }
@@ -79,7 +79,11 @@ export function documentList(u: AuthUser, d: Loaded, files: Map<string, FileRow>
   // Newest version first, so that each type has exactly one current document.
   const newest = new Set<string>(); if (money) for (const q of [...d.documents].reverse()) { const latest = !newest.has(q.type); newest.add(q.type); file(q.attachmentId, "quotation", DOCUMENT_TYPES[q.type] ?? q.type, shared.has(q.attachmentId) ? "shared" : "internal", { version: q.version, latest, by: q.createdById, at: q.createdAt }); }
   for (const s of d.submissions) for (const id of s.attachmentIds) file(id, "communication", "Proof of submission", "internal", { by: s.submittedById });
-  for (const m of d.mails) { const mine = m.sentById === u.id; if (QUOTE_KINDS.includes(m.kind) && !money && !mine) continue; for (const id of m.attachmentIds) file(id, "communication", "E-mail attachment", wentOut(m) ? "shared" : "internal", { by: m.sentById }); }
+  for (const m of d.mails) { const mine = m.sentById === u.id; if (QUOTE_KINDS.includes(m.kind) && !money && !mine) continue; for (const id of m.attachmentIds) {
+      // The e-mail carries a copy of a quotation that is in the list already: say that the client has it, not list it twice.
+      const same = QUOTE_KINDS.includes(m.kind) ? out.find((x) => x.group === "quotation" && x.fileId !== id && x.name === files.get(id)?.name) : undefined;
+      if (same) { taken.add(id); if (wentOut(m)) same.reach = "shared"; } else file(id, "communication", "E-mail attachment", wentOut(m) ? "shared" : "internal", { by: m.sentById });
+    } }
   for (const r of d.remarks) for (const id of r.attachmentIds) file(id, "communication", remarkLabel(r.kind), r.kind === "CLIENT_FEEDBACK" ? "from_client" : "internal", { by: r.byId });
   for (const id of rfq?.attachmentIds ?? []) file(id, "request", "File of the request", rfq?.source === "MANUAL" ? "internal" : "from_client");
   if (can(u, "vendor_coordination")) for (const v of d.vendors) for (const id of v.attachmentIds) file(id, "supporting", `Vendor: ${v.company}`, "internal");

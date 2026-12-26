@@ -186,8 +186,9 @@ export class Bid360Service {
     const lines = bid.awardLines as unknown as AwardLine[] | null; const last = lastOf(d.history, (h) => h.to === bid.status);
     return {
       status: bid.status, label: BID_STATUS_LABELS[bid.status as BidStatus] ?? bid.status, kind: kind === "won" ? "won" : ["lost", "cancelled", "no_bid"].includes(bid.status) ? "closed" : bid.status === "on_hold" ? "hold" : "pending", currency: bid.currency, quoted: o.money ? str(bid.quotedValue) : null, negotiated: o.money ? str(agreed?.amount) : null, confirmed: o.money ? str(bid.awardedValue) : null, hidden: !o.money,
-      reason: bid.outcomeReason, more: x?.secondary.map((s) => reasons[s] ?? s) ?? [], feedback: x?.clientCommunication ?? null, analysis: x?.internalAnalysis ?? null, competitor: x?.competitor ?? null, by: o.nameOf(last?.byId), closedAt: end, minutes: Math.max(0, Math.round((+(end ?? new Date()) - +start) / 60_000)), running: !end,
-      conversion: bid.status === "converted_to_project" ? "Converted to project" : kind === "won" ? (o.tracking ? "Handed over to SampTrek" : "Won, not converted yet") : null, project: o.tracking?.projectStatus ?? null, awarded: lines?.length ? lines.filter((l) => (l.awardedSample ?? 0) > 0 || Number(l.awardedValue ?? 0) > 0).length : null, scopes: lines?.length ?? null,
+      // An open bid keeps the note of its last change there, which is no reason for a result.
+      reason: kind || isDecided(bid.status) || bid.status === "on_hold" ? bid.outcomeReason : null, more: x?.secondary.map((s) => reasons[s] ?? s) ?? [], feedback: x?.clientCommunication ?? null, analysis: x?.internalAnalysis ?? null, competitor: x?.competitor ?? null, by: o.nameOf(last?.byId), closedAt: end, minutes: Math.max(0, Math.round((+(end ?? new Date()) - +start) / 60_000)), running: !end,
+      conversion: bid.status === "converted_to_project" ? "Converted to project" : kind === "won" ? (o.tracking?.pushStatus === "PUSHED" ? "Handed over to SampTrek" : "Won, not converted yet") : null, project: o.tracking?.projectStatus ?? null, awarded: lines?.length ? lines.filter((l) => (l.awardedSample ?? 0) > 0 || Number(l.awardedValue ?? 0) > 0).length : null, scopes: lines?.length ?? null,
     };
   }
 }
