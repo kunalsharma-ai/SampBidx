@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { BadgeCheck, BadgePercent, Banknote, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
 import type { AccessAction } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -9,8 +9,8 @@ import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
 /**
- * The menu of the application: six sections, and Templates & Design Studio as the seventh, which
- * Kunal approved on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
+ * The menu of the application: six sections, Templates & Design Studio as the seventh and the
+ * Revenue & Performance Hub as the eighth, both asked for by Kunal on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
  * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
@@ -122,6 +122,21 @@ export const MENU: SectionDef[] = [
     one("menu.anEmployees", TrendingUp, "/analytics/employees", "bi_people"),
     one("menu.anClients", Building2, "/analytics/clients", "bi_clients"),
     one("menu.anReports", FileText, "/analytics/reports", "reports"),
+  ] },
+  { key: "menu.hub", icon: Gem, tone: ["#5fa8ff", "#12b5a6"], entries: [
+    one("menu.hbOverview", ChartSpline, "/performance", "rp"),
+    one("menu.hbMine", CircleUserRound, "/performance/me", "rp"),
+    one("menu.hbPeople", UsersRound, "/performance/people", "rp_people", { deep: true }),
+    one("menu.hbOwnership", Handshake, "/performance/ownership", "rp_ownership"),
+    one("menu.hbDirectory", ContactRound, "/performance/directory", "rp_owners"),
+    one("menu.hbRevenue", Banknote, "/performance/revenue", "rp_revenue"),
+    one("menu.hbCommission", BadgePercent, "/performance/commissions", "rp"),
+    one("menu.hbIncentives", Gift, "/performance/incentives", "rp"),
+    one("menu.hbTargets", Target, "/performance/targets", "rp"),
+    one("menu.hbBoard", Medal, "/performance/leaderboard", "rp"),
+    one("menu.hbChampions", Crown, "/performance/champions", "rp"),
+    one("menu.hbReports", FileChartColumn, "/performance/reports", "rp"),
+    one("menu.hbRules", ListOrdered, "/performance/settings", "rp_ranking"),
   ] },
   { key: "menu.studio", icon: WandSparkles, tone: ["#ff8095", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
     { key: "menu.stEmails", icon: LayoutTemplate, pages: [

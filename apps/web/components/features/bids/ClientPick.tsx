@@ -13,7 +13,7 @@ import { LogoUpload, smallLogo } from "../quote/LogoUpload";
 
 export { CURRENCIES };
 export type Contact = { id: string; name: string; designation: string | null; department?: string | null; email: string | null; phone: string | null; isPrimary: boolean };
-export type Client = { id: string;  country: string | null; name: string; currency: string; industry: string | null; logoUrl?: string | null; contacts: Contact[] };
+export type Client = { id: string;  country: string | null; name: string; currency: string; industry: string | null; logoUrl?: string | null; relationshipOwnerId?: string | null; contacts: Contact[] };
 export type ClientValue = { clientId: string; contactId: string; contactName: string; contactEmail: string; contactPhone: string };
 export type NewClientStart = { name?: string; person?: string; email?: string; phone?: string };
 const mainContact = (c: Client) => c.contacts.find((x) => x.isPrimary) ?? c.contacts[0];

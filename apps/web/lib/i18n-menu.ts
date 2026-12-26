@@ -11,6 +11,7 @@ const KEYS = [
   "menu.account", "menu.more", "menu.close", "menu.path", "menu.related",
   "menu.studio", "menu.stEmails", "menu.stText", "menu.stEditor", "menu.stThemes", "menu.stCustomizer", "menu.stFestivals", "menu.stBranding", "menu.stParts", "menu.stRules", "menu.stEffects", "menu.stDocuments", "menu.stSchedule", "menu.stAutomatic", "menu.stHistory",
   "menu.usOverview", "menu.usAll", "menu.usSupers", "menu.usAdmins", "menu.usMembers", "menu.usSuspended", "menu.roTemplates", "menu.roModules", "menu.roRestrict", "menu.roRequests", "menu.roSignIns", "menu.roHistory", "menu.myAccess",
+  "menu.hub", "menu.hbOverview", "menu.hbMine", "menu.hbPeople", "menu.hbOwnership", "menu.hbDirectory", "menu.hbRevenue", "menu.hbCommission", "menu.hbIncentives", "menu.hbTargets", "menu.hbBoard", "menu.hbChampions", "menu.hbRules", "menu.hbReports",
 ] as const;
 
 const WORDS: Record<string, string[]> = {
@@ -26,6 +27,7 @@ const WORDS: Record<string, string[]> = {
     "My account", "Menu", "Close menu", "Where you are", "Related pages",
     "Templates & Design Studio", "Email Template Library", "Text templates", "Email Design Studio", "Application Theme Gallery", "Application Theme Customizer", "Festival & Special Event Themes", "Organization Branding Studio", "Signatures & shared parts", "Who may do what", "Animation & Visual Effects Studio", "Document & Business Templates", "Template & Theme Scheduler", "Automatic emails", "Design History & Version Management",
     "Overview", "All users", "Super Admins", "Admins", "Members", "Suspended & deactivated", "Roles & templates", "Module allocation", "Restrictions & revocation", "Access requests", "Sign-in & activity", "Permission history", "My access",
+    "Revenue & Performance Hub", "Performance overview", "My business performance", "Employee performance", "Business ownership", "Relationship Owner Directory", "Revenue & business tracking", "Commission management", "Incentives & rewards", "Targets & goals", "Leaderboard", "Champions & badges", "Ranking settings", "Performance reports",
   ],
   hi: [
     "अवलोकन", "डैशबोर्ड", "बिड प्रबंधन", "वेंडर प्रबंधन", "एनालिटिक्स और बिज़नेस इंटेलिजेंस", "प्रशासन और इंटीग्रेशन",
@@ -39,6 +41,7 @@ const WORDS: Record<string, string[]> = {
     "मेरा खाता", "मेनू", "मेनू बंद करें", "आप यहाँ हैं", "संबंधित पृष्ठ",
     "टेम्पलेट और डिज़ाइन स्टूडियो", "ईमेल टेम्पलेट लाइब्रेरी", "टेक्स्ट टेम्पलेट", "ईमेल डिज़ाइन स्टूडियो", "ऐप थीम गैलरी", "ऐप थीम कस्टमाइज़र", "त्योहार और विशेष अवसर थीम", "संगठन ब्रांडिंग स्टूडियो", "हस्ताक्षर और साझा भाग", "कौन क्या कर सकता है", "एनिमेशन और विज़ुअल इफ़ेक्ट स्टूडियो", "दस्तावेज़ और व्यवसाय टेम्पलेट", "टेम्पलेट और थीम शेड्यूलर", "स्वचालित ईमेल", "डिज़ाइन इतिहास और संस्करण",
     "अवलोकन", "सभी उपयोगकर्ता", "सुपर एडमिन", "एडमिन", "सदस्य", "निलंबित और निष्क्रिय", "भूमिकाएँ और टेम्पलेट", "मॉड्यूल आवंटन", "प्रतिबंध और वापसी", "एक्सेस अनुरोध", "साइन-इन और गतिविधि", "अनुमति इतिहास", "मेरा एक्सेस",
+    "राजस्व और प्रदर्शन हब", "प्रदर्शन अवलोकन", "मेरा व्यावसायिक प्रदर्शन", "कर्मचारी प्रदर्शन", "व्यवसाय स्वामित्व", "रिलेशनशिप ओनर निर्देशिका", "राजस्व और व्यवसाय ट्रैकिंग", "कमीशन प्रबंधन", "प्रोत्साहन और पुरस्कार", "लक्ष्य", "लीडरबोर्ड", "चैंपियन और बैज", "रैंकिंग सेटिंग्स", "प्रदर्शन रिपोर्ट",
   ],
   fr: [
     "Vue d'ensemble", "Tableaux de bord", "Gestion des offres", "Gestion des fournisseurs", "Analyses et informatique décisionnelle", "Administration et intégrations",
@@ -52,6 +55,7 @@ const WORDS: Record<string, string[]> = {
     "Mon compte", "Menu", "Fermer le menu", "Où vous êtes", "Pages liées",
     "Modèles et studio de design", "Bibliothèque de modèles d’e-mail", "Modèles de texte", "Studio de design d’e-mails", "Galerie de thèmes", "Personnalisation du thème", "Thèmes de fêtes et d’événements", "Studio de marque", "Signatures et éléments partagés", "Qui peut faire quoi", "Animations et effets visuels", "Modèles de documents", "Planification des modèles et thèmes", "E-mails automatiques", "Historique et versions",
     "Vue d'ensemble", "Tous les utilisateurs", "Super Admins", "Admins", "Membres", "Suspendus et désactivés", "Rôles et modèles", "Attribution des modules", "Restrictions et retraits", "Demandes d'accès", "Connexions et activité", "Historique des autorisations", "Mes accès",
+    "Pôle Revenus et performance", "Vue d'ensemble des performances", "Ma performance commerciale", "Performance des employés", "Attribution des affaires", "Annuaire des responsables de relation", "Suivi des revenus et affaires", "Gestion des commissions", "Primes et récompenses", "Objectifs", "Classement", "Champions et badges", "Réglages du classement", "Rapports de performance",
   ],
   es: [
     "Resumen", "Paneles", "Gestión de ofertas", "Gestión de proveedores", "Analítica e inteligencia de negocio", "Administración e integraciones",
@@ -65,6 +69,7 @@ const WORDS: Record<string, string[]> = {
     "Mi cuenta", "Menú", "Cerrar menú", "Dónde está", "Páginas relacionadas",
     "Plantillas y estudio de diseño", "Biblioteca de plantillas de correo", "Plantillas de texto", "Estudio de diseño de correos", "Galería de temas", "Personalizar el tema", "Temas de fiestas y eventos", "Estudio de marca", "Firmas y partes compartidas", "Quién puede hacer qué", "Animaciones y efectos visuales", "Plantillas de documentos", "Programación de plantillas y temas", "Correos automáticos", "Historial y versiones",
     "Resumen", "Todos los usuarios", "Super Admins", "Admins", "Miembros", "Suspendidos y desactivados", "Roles y plantillas", "Asignación de módulos", "Restricciones y retiradas", "Solicitudes de acceso", "Accesos y actividad", "Historial de permisos", "Mi acceso",
+    "Centro de ingresos y rendimiento", "Resumen de rendimiento", "Mi rendimiento comercial", "Rendimiento de empleados", "Titularidad del negocio", "Directorio de responsables de relación", "Seguimiento de ingresos y negocio", "Gestión de comisiones", "Incentivos y recompensas", "Objetivos y metas", "Clasificación", "Campeones e insignias", "Ajustes de clasificación", "Informes de rendimiento",
   ],
   ar: [
     "نظرة عامة", "لوحات المعلومات", "إدارة العروض", "إدارة الموردين", "التحليلات وذكاء الأعمال", "الإدارة والتكاملات",
@@ -78,6 +83,7 @@ const WORDS: Record<string, string[]> = {
     "حسابي", "القائمة", "إغلاق القائمة", "موقعك الحالي", "صفحات ذات صلة",
     "القوالب واستوديو التصميم", "مكتبة قوالب البريد", "قوالب نصية", "استوديو تصميم البريد", "معرض سمات التطبيق", "تخصيص سمة التطبيق", "سمات الأعياد والمناسبات", "استوديو هوية المؤسسة", "التوقيعات والأجزاء المشتركة", "من يمكنه فعل ماذا", "استوديو الحركة والمؤثرات", "قوالب المستندات والأعمال", "جدولة القوالب والسمات", "رسائل تلقائية", "سجل التصميم والإصدارات",
     "نظرة عامة", "جميع المستخدمين", "المشرفون العامون", "المشرفون", "الأعضاء", "الموقوفون والمعطلون", "الأدوار والقوالب", "توزيع الوحدات", "القيود والسحب", "طلبات الوصول", "تسجيل الدخول والنشاط", "سجل الصلاحيات", "صلاحياتي",
+    "مركز الإيرادات والأداء", "نظرة عامة على الأداء", "أدائي التجاري", "أداء الموظفين", "ملكية الأعمال", "دليل مسؤولي العلاقات", "تتبع الإيرادات والأعمال", "إدارة العمولات", "الحوافز والمكافآت", "الأهداف", "لوحة الصدارة", "الأبطال والشارات", "إعدادات الترتيب", "تقارير الأداء",
   ],
   de: [
     "Überblick", "Dashboards", "Angebotsverwaltung", "Lieferantenverwaltung", "Analysen & Business Intelligence", "Verwaltung & Integrationen",
@@ -91,6 +97,7 @@ const WORDS: Record<string, string[]> = {
     "Mein Konto", "Menü", "Menü schließen", "Wo Sie sind", "Verwandte Seiten",
     "Vorlagen & Design-Studio", "E-Mail-Vorlagen", "Textvorlagen", "E-Mail-Design-Studio", "Design-Galerie", "Design anpassen", "Fest- und Anlass-Designs", "Marken-Studio", "Signaturen & gemeinsame Teile", "Wer darf was", "Animationen & Effekte", "Dokument- und Geschäftsvorlagen", "Planer für Vorlagen & Designs", "Automatische E-Mails", "Design-Verlauf & Versionen",
     "Übersicht", "Alle Benutzer", "Super Admins", "Admins", "Mitglieder", "Gesperrt und deaktiviert", "Rollen und Vorlagen", "Modulzuteilung", "Einschränkungen und Entzug", "Zugriffsanfragen", "Anmeldungen und Aktivität", "Berechtigungsverlauf", "Meine Zugriffe",
+    "Umsatz- und Leistungszentrum", "Leistungsübersicht", "Meine Geschäftsleistung", "Mitarbeiterleistung", "Geschäftszuordnung", "Verzeichnis der Kundenverantwortlichen", "Umsatz- und Geschäftsverfolgung", "Provisionsverwaltung", "Prämien und Belohnungen", "Ziele", "Rangliste", "Champions und Abzeichen", "Ranglisten-Einstellungen", "Leistungsberichte",
   ],
 };
 

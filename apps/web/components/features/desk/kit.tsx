@@ -28,9 +28,9 @@ export function Figure({ label, value, icon, tone = "var(--d1)", active, onClick
 export const FigureGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{children}</div>;
 
 /** Excel, CSV or PDF of what the filters show at this moment. */
-export function ExportMenu({ path, query, disabled, label = "Export" }: { path: string; query: string; disabled?: boolean; label?: string }) {
+export function ExportMenu({ path, query, disabled, label = "Export", right = "dashboard_export" }: { right?: string; path: string; query: string; disabled?: boolean; label?: string }) {
   const { data: me } = useMe(); const [open, setOpen] = useState(false); const { anchor, show } = usePopover(open, () => setOpen(false), 200);
-  if (!canUse(me, "dashboard_export")) return null;
+  if (!canUse(me, right)) return null;
   const url = (f: string) => { const p = new URLSearchParams(query); p.delete("page"); p.delete("pageSize"); p.set("format", f); return `/api${path}?${p}`; };
   return <div ref={anchor}><Button variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open} icon={<Download className="size-4" />} onClick={() => setOpen(!open)}>{label}<ChevronDown className="size-3.5" /></Button>
     {show(<div role="menu" className="p-1.5">{([["xlsx", "Excel", <FileSpreadsheet key="x" className="size-4" />], ["pdf", "PDF", <FileText key="p" className="size-4" />], ["csv", "CSV", <FileType2 key="c" className="size-4" />]] as const).map(([f, l, i]) => <a key={f} role="menuitem" href={url(f)} download onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-(--surface-2)">{i}{l}</a>)}</div>)}</div>;
