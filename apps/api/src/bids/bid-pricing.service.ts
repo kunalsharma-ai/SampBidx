@@ -7,15 +7,16 @@ import { FxService } from "../fx/fx";
 import { RateCardService } from "../ratecards/ratecards.service";
 import { opsSettings } from "../ops/settings";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
+import { TermsEngine } from "../terms/engine.service";
 
 
 /** Keeps the price lines that come from the rate cards in step with the countries of the bid. */
 @Injectable()
 export class BidPricingService {
-  constructor(private prisma: PrismaService, private seg: SegmentRatesService, private cards: RateCardService, private fx: FxService) {}
+  constructor(private prisma: PrismaService, private seg: SegmentRatesService, private cards: RateCardService, private fx: FxService, private terms: TermsEngine) {}
 
-  /** Tax for the client's country, fees and advance payment from the bidding rules, in the currency of the bid. */
-  async defaults(tenantId: string, clientId: string, currency: string) {
+  /** Tax for the client's country, fees and advance payment from the bidding rules, in the currency of the bid. An advance that the terms ask for on this bid comes first. */
+  async defaults(tenantId: string, clientId: string, currency: string, bidId?: string) {
     const [{ quoteDefaults: d }, client] = await Promise.all([opsSettings(this.prisma, tenantId), this.prisma.company.findUniqueOrThrow({ where: { id: clientId }, select: { country: true } })]);
     const country = client.country?.toUpperCase() || null;
     const taxes: TaxInput[] = d.taxes.filter((t) => t.country === country).map(({ label, rate }) => ({ label, rate }));
@@ -30,12 +31,13 @@ export class BidPricingService {
     const pmfAmount = convert(d.pmf), setup = convert(d.setupFee);
     const pmf = pmfAmount ? { amount: pmfAmount, per: d.pmf!.per } : null;
     const setupFee: ChargeInput | null = setup ? { label: "Project setup fee", amount: setup, taxable: true } : null;
-    const advance: AdvanceInput | null = d.advancePercent && Number(d.advancePercent) ? { type: "percent", value: d.advancePercent } : null;
+    const percent = (bidId ? await this.terms.advancePercent(tenantId, bidId) : null) ?? d.advancePercent;
+    const advance: AdvanceInput | null = percent && Number(percent) ? { type: "percent", value: percent } : null;
     return { country, countryName: country ? countryByCode(country)?.name ?? country : null, taxes, pmf, setupFee, advance, missingRates: [...missingRates] };
   }
   /** What the pricing of a bid starts with before anybody has saved it. */
-  async start(tenantId: string, clientId: string, currency: string): Promise<Omit<QuoteInput, "currency" | "lines">> {
-    const d = await this.defaults(tenantId, clientId, currency);
+  async start(tenantId: string, clientId: string, currency: string, bidId?: string): Promise<Omit<QuoteInput, "currency" | "lines">> {
+    const d = await this.defaults(tenantId, clientId, currency, bidId);
     return { discounts: [], charges: d.setupFee ? [d.setupFee] : [], taxes: d.taxes, advance: d.advance, minimumCharge: d.pmf?.amount ?? null, minimumPer: d.pmf?.per ?? "project" };
   }
 
@@ -98,7 +100,7 @@ export class BidPricingService {
     }
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
     const ts = tenant.settings as { minMarginPercent?: number; maxDiscountPercent?: number };
-    const input: QuoteInput = { ...(prev ?? (await this.start(tenantId, bid.clientId, bid.currency))), currency: bid.currency, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
+    const input: QuoteInput = { ...(prev ?? (await this.start(tenantId, bid.clientId, bid.currency, bidId))), currency: bid.currency, lines, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
     let result: QuoteResult | null = null;
     // A country that is quoted again may have a line without the cost its method needs. The bid then counts as not priced until somebody completes it.
     try { result = calculateQuote(input); } catch (e) { if (!(e instanceof PricingError)) throw e; }

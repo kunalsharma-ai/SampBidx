@@ -14,7 +14,8 @@ import { savedRecipients } from "../bids/recipients";
 import { PrismaService } from "../common/prisma.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { CatalogService } from "../common/catalog.service";
-import { can, type AuthUser } from "../common/context";
+import { can, mayDo, type AuthUser } from "../common/context";
+import { termsSettings } from "../terms/areas";
 import { nextRef } from "../common/counters";
 import { bidWhere } from "../common/scope";
 import { ConversationsService } from "../followups/conversations";
@@ -23,19 +24,19 @@ import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 
 export { snapshotHash } from "../ops/flow";
-import { bidTerms, statesPayment } from "./terms";
 import { wordLayout, writeWord } from "./word";
 import { projectText, type ProjectText } from "./project";
 import { logoBytes } from "./logo";
+import { TermsEngine } from "../terms/engine.service";
 import { DEFAULT_SECTIONS, SECTION_KEYS, drawPdf, type PdfLogos, type PdfOptions } from "./pdf";
 const webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3000").replace(/\/$/, "");
-export interface SendJob { bidId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; blocks: Block[]; visual: string; signatureId?: string | null; attachPdf: boolean; documentType?: string; pdfTheme?: string; expectedHash?: string | null; kind?: string; purpose?: string | null; chain?: string | null; followUp?: object | null }
+export interface SendJob { bidId: string; to: string[]; cc: string[]; bcc: string[]; subject: string; blocks: Block[]; visual: string; signatureId?: string | null; attachPdf: boolean; /** The terms PDF goes along unless somebody with the right to do so takes it off */ attachTerms?: boolean; documentType?: string; pdfTheme?: string; expectedHash?: string | null; kind?: string; purpose?: string | null; chain?: string | null; followUp?: object | null }
 
 @Injectable()
 export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Scheduler");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService, private subscription: SubscriptionAccess, private chains: ConversationsService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private smtp: SmtpService, private audit: AuditService, private notify: NotifyService, private subscription: SubscriptionAccess, private chains: ConversationsService, private terms: TermsEngine) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -68,14 +69,15 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const active = bid.client.contacts.filter((c) => c.status !== "INACTIVE"), saved = asked ? contactWithMail(bid.client.contacts, [asked]) : undefined;
     // Somebody entered for this bid only is addressed by the name on the bid.
     const contact = saved ?? (asked && bid.rfq?.contactName ? { name: bid.rfq.contactName, email: asked } : undefined) ?? active.find((c) => c.isPrimary) ?? active[0];
-    const terms = await this.applicableTerms(bid.tenantId, bid, (bid.quoteDetails as { termIds?: string[] } | null)?.termIds);
+    // Approved quotations keep the terms of their approval. A preview shows what fits now.
+    const state = await this.terms.forBid(await this.terms.bid(bidId)), terms = state.clauses.filter((c) => c.on), full = state.settings.inProposal === "FULL";
     const s: QuoteSnapshot = {
       ref: bid.ref, title: bid.title, category: bid.category, categoryLabel: BID_CATEGORIES[bid.category as keyof typeof BID_CATEGORIES] ?? bid.category, currency: bid.currency,
       clientName: bid.client.name, contactName: contact?.name, companyName: br.displayName || t.name, clientLogoUrl: bid.client.logoUrl, companyLogoUrl: br.logoUrl ?? null,
       validUntil: bid.validUntil?.toISOString() ?? null, hash: snap.hash, senderName: u.name, senderEmail: u.email, contactEmail: contact?.email,
       company: { address: br.address, email: br.email, phone: br.phone, website: br.website, taxId: br.taxId },
       countries: bid.countries.map((c) => ({ country: c.country, countryName: countryByCode(c.country)?.name ?? c.country, values: c.values as Record<string, unknown> })),
-      quote: clientFacingQuote(snap.result), terms: terms.map((x) => ({ title: x.title, body: x.body })), clientTerms: terms.find((x) => x.uploaded)?.body ?? null,
+      quote: clientFacingQuote(snap.result), terms: full || !terms.length ? terms.map((x) => ({ title: x.title, body: x.body })) : state.settings.inProposal === "NONE" ? [] : [{ title: "Summary", body: `${terms.map((x, i) => `${i + 1}. ${x.title}`).join("\n")}\n\nThe complete terms and conditions are in the separate document that comes with this quotation.` }], clientTerms: terms.find((x) => x.uploaded)?.body ?? null,
     };
     const text = projectText(bid, s.countries); s.facts = text.facts;
     // Two PDFs of the same prices can still say different things, for example after a change of the description or the terms.
@@ -87,10 +89,6 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   async defaultTheme(tenantId: string) {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
     return pdfDesign((t.settings as { pdfTheme?: string } | null)?.pdfTheme ?? DEFAULT_PDF_THEME).key;
-  }
-
-  applicableTerms(tenantId: string, bid: { category: string; clientId: string | null; quoteDetails: unknown; pricingResult: unknown }, chosen?: string[]) {
-    return bidTerms(this.prisma, tenantId, bid.category, bid.clientId, { chosen, ownPayment: statesPayment(bid) });
   }
 
   async signatureHtml(tenantId: string, userId: string, clientId: string | null, overrideId?: string | null) {
@@ -209,19 +207,22 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const r = await this.render(u, job.bidId, { blocks: job.blocks, visual: job.visual, signatureId: job.signatureId });
     const open = openPlaceholders([job.subject, ...job.blocks.flatMap((b) => [b.text, b.label, b.href])], r.values);
     if (open.length) throw new BadRequestException({ message: `These placeholders have no value: ${open.map((k) => `{{${k}}}`).join(", ")}. Fill them in or remove them.`, missing: open });
-    const attachments: { filename: string; content: Buffer; contentType: string }[] = [];
     const attIds: string[] = [];
     if (job.attachPdf) {
       const f = await this.quotationPdf(u, job.bidId, bid.tenantId, snapshot.hash ?? "", job.pdfTheme, job.documentType);
-      attachments.push({ filename: f.name, content: Buffer.from(f.data), contentType: f.mime });
       attIds.push(f.id);
     }
     const purpose = job.purpose ?? ((await this.prisma.emailLog.count({ where: { tenantId: bid.tenantId, bidId: bid.id, kind: { in: ["QUOTATION", "SCHEDULED_QUOTATION"] }, status: { in: ["SENT", "DELIVERED", "BOUNCED"] } } })) && bid.revision > 1 ? "REVISED_QUOTATION" : "QUOTATION");
+    // The terms go with every mail the organisation chose for it. Leaving them out is a right of its own, and it is written down.
+    const settings = await termsSettings(this.prisma, bid.tenantId), withTerms = settings.attachFor.includes(purpose);
+    if (withTerms && job.attachTerms === false && !(settings.mayRemove && mayDo(u, "terms", "manage"))) throw new BadRequestException("The terms and conditions go with every quotation. You cannot leave them out.");
+    const terms = withTerms && job.attachTerms !== false ? await this.terms.document(u, bid.id) : null;
+    if (terms) attIds.push(terms.file.id);
     // In the client's own chain the subject stays theirs: mail programs split a chain when the subject changes.
     const chain = job.chain === "new" ? null : await this.chains.active(bid);
     if (chain) await this.chains.refuseVendors(bid.tenantId, all);
-    const res = await this.smtp.send(bid.tenantId, u.id, { to: job.to, cc: job.cc, bcc: job.bcc, subject: chain ? this.chains.subject(chain) : job.subject, html: r.html, text: r.text, attachments }, { kind: job.kind ?? "QUOTATION", bidId: job.bidId, attachmentIds: attIds, purpose, conversationId: chain?.id ?? null, followUp: job.followUp ?? null });
-    await this.audit.log(u, res.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: job.bidId, details: { to: job.to.length, hash: snapshot.hash, pdf: attIds.length > 0, error: res.ok ? undefined : res.error } });
+    const res = await this.smtp.send(bid.tenantId, u.id, { to: job.to, cc: job.cc, bcc: job.bcc, subject: chain ? this.chains.subject(chain) : job.subject, html: r.html, text: r.text }, { kind: job.kind ?? "QUOTATION", bidId: job.bidId, attachmentIds: attIds, purpose, conversationId: chain?.id ?? null, followUp: job.followUp ?? null });
+    await this.audit.log(u, res.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: job.bidId, details: { to: job.to.length, hash: snapshot.hash, pdf: job.attachPdf, terms: terms?.document.ref ?? (withTerms ? "left out" : null), error: res.ok ? undefined : res.error } });
     if (!res.ok) {
       // The sender is told that it was not sent and tries again, so it must not go out later by itself as well.
       if (res.queued) await this.smtp.withdraw(res.log.id);
@@ -234,7 +235,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
         await tx.bid.update({ where: { id: bid.id }, data: { status: "quotation_sent" } });
         await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: "quotation_sent", byId: u.id, note: `E-mailed to ${job.to.join(", ")}` });
         await tx.bidSubmission.create({ data: { tenantId: bid.tenantId, bidId: bid.id, revision: bid.revision, method: "EMAIL", submittedAt: new Date(), submittedById: u.id, recipient: job.to.join(", ").slice(0, 300), confirmationRef: res.log.messageId?.slice(0, 200), snapshotHash: snapshot.hash ?? "" } });
-        await saveQuoteVersion(tx, bid.id, "SUBMITTED", u.id, snapshot.hash ?? "");
+        await saveQuoteVersion(tx, bid.id, "SUBMITTED", u.id, snapshot.hash ?? "", (bid.approvedSnapshot as { terms?: object }).terms);
       });
     }
     return { ok: true, messageId: res.log.messageId, hash: snapshot.hash };
@@ -253,7 +254,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
       const u = await this.actingUser(j.createdById);
       try {
         if (!u) throw new ConflictException("The person who scheduled this can no longer send it");
-        await this.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION", chain: j.chain, followUp: j.followUp as object | null });
+        await this.sendQuotation(u, { bidId: j.bidId, to: j.to, cc: j.cc, bcc: j.bcc, subject: j.subject, blocks: j.blocks as unknown as Block[], visual: j.visual, signatureId: j.signatureId, attachPdf: j.attachPdf, attachTerms: j.attachTerms, documentType: j.documentType, pdfTheme: j.pdfTheme, expectedHash: j.snapshotHash, kind: "SCHEDULED_QUOTATION", chain: j.chain, followUp: j.followUp as object | null });
         const next = nextOccurrence(j.sendAt, j.recurrence as Recurrence, j.occurrences + 1);
         await this.prisma.scheduledSend.update({ where: { id: j.id }, data: { status: next ? "SCHEDULED" : "SENT", sentAt: new Date(), occurrences: { increment: 1 }, sendAt: next ?? j.sendAt, lastError: null, history: [...history, { at: new Date(), event: "sent" }] as object } });
       } catch (e) {

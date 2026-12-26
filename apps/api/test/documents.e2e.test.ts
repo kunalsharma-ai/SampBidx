@@ -56,7 +56,7 @@ async function approvedBid(title: string) {
   ];
   const p = await mgr.put(`/bids/${id}/pricing`).send({ lines, discounts: [], charges: [], taxes: [{ label: "VAT", rate: "20" }] });
   expect(p.status, JSON.stringify(p.body)).toBe(200);
-  expect((await mgr.post(`/bids/${id}/submit`).send({})).status).toBe(201);
+  const sb = await mgr.post(`/bids/${id}/submit`).send({}); expect(sb.status, JSON.stringify(sb.body)).toBe(201);
   const ap = await sup.post(`/bids/${id}/approve`).send({ acknowledgeWarnings: true });
   expect(ap.status, JSON.stringify(ap.body)).toBe(201);
   return id;
@@ -168,7 +168,14 @@ describe("Terms library", () => {
     expect(fb.items.length).toBeGreaterThan(5);
     const cl = await sup.post("/terms").send({ category: "client", title: "Orbit payment", body: "Orbit pays in 60 days.", clientId, topics: { payment_days: "60" } });
     await sup.post(`/terms/${cl.body.id}/approve`);
-    expect((await mgr.get(`/terms/for-bid/${bidId}`)).body.conflicts.some((c: { topic: string }) => c.topic === "payment_days")).toBe(true);
+    // The approved quotation keeps its terms. On a new one, two mandatory clauses that say something else than the client's clause are shown and stop it.
+    expect((await mgr.get(`/terms/for-bid/${bidId}`)).body.items.some((c: { title: string }) => c.title === "Orbit payment")).toBe(false);
+    const fresh = (await mgr.post("/bids").send({ title: "Fresh", clientId, category: "mixed", countries: ["IN"] })).body.id;
+    const f = (await mgr.get(`/terms/for-bid/${fresh}`)).body; expect(f.conflicts.some((c: { topic: string }) => c.topic === "payment_days")).toBe(true); expect(f.issues.some((x: { code: string; block: boolean }) => x.code === "CONFLICT" && x.block)).toBe(true);
+    // Published as the replacement of both, it settles the matter.
+    const pay = items.filter((x) => x.title === "Payment" && ["quantitative", "qualitative"].includes(x.category)).map((x) => x.id);
+    expect((await sup.put(`/terms/${cl.body.id}`).send({ replaces: pay, reason: "Agreed with Orbit" })).status).toBe(200); expect((await sup.post(`/terms/${cl.body.id}/approve`)).status).toBe(201);
+    expect((await mgr.get(`/terms/for-bid/${fresh}`)).body.issues.filter((x: { block: boolean }) => x.block)).toEqual([]);
   });
 });
 

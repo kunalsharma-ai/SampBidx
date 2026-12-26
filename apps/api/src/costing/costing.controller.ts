@@ -148,7 +148,7 @@ export class BidCostingController {
     const prev = bid.pricingInput as unknown as QuoteInput | null; const byHand = (prev?.lines ?? []).filter((l) => !l.fromCosting && (!l.fromCard || l.ownPrice) && Number(l.value) > 0);
     if (!b.confirm && prev?.costing && prev.costing.method !== b.method) throw new ConflictException({ message: `This bid is priced with ${COST_METHODS[prev.costing.method]}. The new price replaces it. The earlier calculation stays in the history.`, confirm: true });
     if (!b.confirm && !prev?.costing && byHand.length) throw new ConflictException({ message: `${byHand.length === 1 ? "One price was" : `${byHand.length} prices were`} entered by hand on this bid. The new price replaces ${byHand.length === 1 ? "it" : "them"}.`, confirm: true });
-    const limits = await this.svc.limits(bid.tenantId); const start = prev ?? { ...(await this.pricing.start(bid.tenantId, bid.clientId, bid.currency)), currency: bid.currency, lines: [] };
+    const limits = await this.svc.limits(bid.tenantId); const start = prev ?? { ...(await this.pricing.start(bid.tenantId, bid.clientId, bid.currency, bid.id)), currency: bid.currency, lines: [] };
     const lines = withFeasibility([...c.lines, ...(prev?.costing ? prev.lines.filter((l) => !l.fromCosting) : [])], bid.countries);
     const made = await this.prisma.$transaction(async (tx) => {
       // One at a time for each bid, so that two people cannot apply two prices at once.

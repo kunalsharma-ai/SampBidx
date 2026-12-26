@@ -24,6 +24,7 @@ import { FilesService } from "../files/files.service";
 import { ownerForNew } from "../performance/credit";
 import { RFQ_FIELDS, RfqService, type RfqInput } from "../ops/rfq.service";
 import { BidPricingService } from "./bid-pricing.service";
+import { TermsEngine, type FrozenTerms } from "../terms/engine.service";
 import { basisOf } from "../costing/costing.service";
 
 /** What the client asked for, as entered on the bid form. */
@@ -59,7 +60,7 @@ const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase()
 
 @Controller("bids")
 export class BidsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService, private recipients: RecipientsService, private chains: ConversationsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService, private recipients: RecipientsService, private chains: ConversationsService, private terms: TermsEngine) {}
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
@@ -447,6 +448,8 @@ export class BidsController {
     const costing = this.keepCosting(bid.pricingInput as QuoteInput | null, lines);
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string } });
     const ts = tenant.settings as { minMarginPercent?: number; maxDiscountPercent?: number };
+    // Prices that say nothing about an advance payment take the one the terms of this bid ask for.
+    if (b.advance === undefined) { const percent = await this.terms.advancePercent(u.tenantId as string, id); if (percent) b.advance = { type: "percent", value: percent }; }
     const input: QuoteInput = { currency: bid.currency, ...b, lines: withFeasibility(costing.lines, bid.countries), ...costing.marks, minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 };
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
@@ -499,7 +502,7 @@ export class BidsController {
       const first = specParts(country, (bc?.values ?? {}) as Record<string, unknown>, bid.category)[0]; const qty = (first && formatQuantity(first.values, first.part)) || 1;
       lines.push({ id: `l-${country}-${Date.now()}`, label: `${country} sample`, component: bid.category === "qualitative" ? "qualitative" : bid.category === "other" ? "other" : "quantitative", country, quantity: String(qty), unitCost: c.unitCost, method: "margin", value: String(ts.minMarginPercent ?? 25), rateSource: c.source });
     }
-    const input: QuoteInput = { ...(prev ?? (await this.cardPrices.start(bid.tenantId, bid.clientId, bid.currency))), currency: bid.currency, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
+    const input: QuoteInput = { ...(prev ?? (await this.cardPrices.start(bid.tenantId, bid.clientId, bid.currency, bid.id))), currency: bid.currency, lines: withFeasibility(lines, bid.countries), minMarginPercent: ts.minMarginPercent ?? 15, maxDiscountPercent: ts.maxDiscountPercent ?? 20 } as QuoteInput;
     const result = calculateQuote(input);
     const invalidated = await this.prisma.$transaction(async (tx) => {
       await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal } });
@@ -527,7 +530,7 @@ export class BidsController {
   @Get(":id/charge-defaults")
   async chargeDefaults(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const bid = await this.load(u, id);
-    return this.cardPrices.defaults(bid.tenantId, bid.clientId, bid.currency);
+    return this.cardPrices.defaults(bid.tenantId, bid.clientId, bid.currency, bid.id);
   }
 
   // ---------------- Approval ----------------
@@ -548,11 +551,13 @@ export class BidsController {
     const valueBase = inBase === null ? null : Number(inBase);
     const route = approvalRoute(settings.approval, valueBase, exceptions);
     const hash = snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
-    if (route.auto) return this.autoApprove(u, bid, result, hash, route.reason);
+    // The terms are fixed together with the prices. A clause that changes later never reaches this quotation.
+    const terms = await this.terms.freeze(id);
+    if (route.auto) return this.autoApprove(u, bid, result, hash, route.reason, terms);
     await this.prisma.$transaction(async (tx) => {
       const moved = await tx.bid.updateMany({ where: { id, status: "quotation_prepared" }, data: { status: "approval_pending" } });
       if (!moved.count) throw new ConflictException("Someone just changed this bid. Reload and try again.");
-      await saveQuoteVersion(tx, id, "SUBMITTED_FOR_APPROVAL", u.id, hash);
+      await saveQuoteVersion(tx, id, "SUBMITTED_FOR_APPROVAL", u.id, hash, terms);
       await recordCosting(tx, bid, u.id, true);
       await approvalEvent(tx, { tenantId: bid.tenantId, bidId: id, rfqId: bid.rfqId, kind: "QUOTATION", action: "REQUESTED", byId: u.id, comment: b.note, details: { revision: bid.revision, level: route.level, reason: route.reason } });
       await tx.approval.create({ data: { tenantId: bid.tenantId, bidId: id, revision: bid.revision, requestedById: u.id, snapshotHash: hash, warnings: result.warnings as object, comment: b.note, level: route.level, reason: route.reason } });
@@ -570,16 +575,16 @@ export class BidsController {
   }
 
   /** Approval policy: small quotations without commercial exceptions may be approved by the rule the organisation set. The rule is recorded as the approver. */
-  private async autoApprove(u: AuthUser, bid: Awaited<ReturnType<BidsController["load"]>>, result: QuoteResult, hash: string, reason: string) {
+  private async autoApprove(u: AuthUser, bid: Awaited<ReturnType<BidsController["load"]>>, result: QuoteResult, hash: string, reason: string, terms: FrozenTerms) {
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
-      const snapshot = { result, input: bid.pricingInput, details: bid.quoteDetails, hash, approvedAt: now.toISOString(), approvedBy: "Approval policy", revision: bid.revision };
+      const snapshot = { result, input: bid.pricingInput, details: bid.quoteDetails, terms, hash, approvedAt: now.toISOString(), approvedBy: "Approval policy", revision: bid.revision };
       const moved = await tx.bid.updateMany({ where: { id: bid.id, status: "quotation_prepared" }, data: { status: "approved", approvedSnapshot: snapshot as object, approvedAt: now } });
       if (!moved.count) throw new ConflictException("Someone just changed this bid. Reload and try again.");
       await recordCosting(tx, bid, u.id, true);
       await tx.approval.create({ data: { tenantId: bid.tenantId, bidId: bid.id, revision: bid.revision, status: "APPROVED", requestedById: u.id, decidedAt: now, comment: reason, reason, snapshotHash: hash, warnings: result.warnings as object } });
       await approvalEvent(tx, { tenantId: bid.tenantId, bidId: bid.id, rfqId: bid.rfqId, kind: "QUOTATION", action: "AUTO_APPROVED", byId: null, comment: reason, details: { requestedBy: u.id, revision: bid.revision } });
-      await saveQuoteVersion(tx, bid.id, "APPROVED", null, hash);
+      await saveQuoteVersion(tx, bid.id, "APPROVED", null, hash, terms);
       await recordBidStatus(tx, { bidId: bid.id, from: "quotation_prepared", to: "approved", byId: u.id, note: `Approved by the approval policy: ${reason}` });
     });
     await this.audit.log(u, "bid.auto_approved", { entityType: "bid", entityId: bid.id, rfqId: bid.rfqId, details: { hash, grandTotal: result.grandTotal, reason } });
@@ -613,14 +618,16 @@ export class BidsController {
       throw new BadRequestException({ message: "This quotation has commercial exceptions. Review and confirm them to approve.", warnings: this.present(u, result) && (this.present(u, result) as QuoteResult).warnings });
     }
     const now = new Date();
-    const snapshot = { result, input: bid.pricingInput, details: bid.quoteDetails, hash, approvedAt: now.toISOString(), approvedBy: u.email, revision: bid.revision };
+    // The approver decides about the terms as they were submitted.
+    const terms = await this.terms.freeze(id);
+    const snapshot = { result, input: bid.pricingInput, details: bid.quoteDetails, terms, hash, approvedAt: now.toISOString(), approvedBy: u.email, revision: bid.revision };
     await this.prisma.$transaction(async (tx) => {
       // The decision counts only if nothing changed since the checks above, also when two approvers press the button together.
       const decided = await tx.approval.updateMany({ where: { id: approval.id, status: "PENDING" }, data: { status: "APPROVED", decidedById: u.id, decidedAt: now, comment: b.comment ?? approval.comment } });
       const fresh = await tx.bid.findUniqueOrThrow({ where: { id }, select: { status: true, pricingInput: true, pricingResult: true, quoteDetails: true } });
       if (!decided.count || fresh.status !== "approval_pending" || snapshotHash(fresh.pricingInput, fresh.pricingResult, fresh.quoteDetails) !== hash) throw new ConflictException("Someone just changed this quotation. Reload and check it again.");
       await approvalEvent(tx, { tenantId: bid.tenantId, bidId: id, rfqId: bid.rfqId, kind: "QUOTATION", action: "APPROVED", byId: u.id, comment: b.comment, details: { revision: bid.revision, hash, ...(own ? { ownQuotation: true } : {}) } });
-      await saveQuoteVersion(tx, id, "APPROVED", u.id, hash);
+      await saveQuoteVersion(tx, id, "APPROVED", u.id, hash, terms);
       await tx.bid.update({ where: { id }, data: { status: "approved", approvedSnapshot: snapshot as object, approvedAt: now, approvedById: u.id } });
       await recordBidStatus(tx, { bidId: id, from: "approval_pending", to: "approved", byId: u.id, note: b.comment ?? "Approved" });
     });
@@ -690,7 +697,7 @@ export class BidsController {
       if (b.to === "quotation_sent") {
         const hash = (bid.approvedSnapshot as { hash: string }).hash;
         await tx.bidSubmission.create({ data: { tenantId: bid.tenantId, bidId: id, revision: bid.revision, method: "OTHER", submittedAt: new Date(), submittedById: u.id, notes: b.note, snapshotHash: hash } });
-        await saveQuoteVersion(tx, id, "SUBMITTED", u.id, hash);
+        await saveQuoteVersion(tx, id, "SUBMITTED", u.id, hash, (bid.approvedSnapshot as { terms?: object }).terms);
       }
       if (unschedule || ["won", "lost", "partially_won", "no_bid", "cancelled", "on_hold"].includes(b.to)) await tx.scheduledSend.updateMany({ where: { bidId: id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: `Bid moved to ${b.to.replace(/_/g, " ")}` } });
     });
@@ -720,9 +727,10 @@ export class BidsController {
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
     const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}<p style="text-align:right"><i>${esc(amountInWords(q.grandTotal, q.currency))}</i></p>`;
     const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}\nAmount in words: ${amountInWords(q.grandTotal, q.currency)}`;
+    const purpose = bid.revision > 1 ? "REVISED_QUOTATION" : "QUOTATION", terms = await this.terms.forMail(u, id, purpose);
     const chain = b.newChain ? null : await this.chains.active(bid);
     if (chain) await this.chains.refuseVendors(bid.tenantId, [...b.to, ...b.cc, ...b.bcc]);
-    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: chain ? this.chains.subject(chain) : b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id, purpose: "QUOTATION", conversationId: chain?.id ?? null });
+    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: chain ? this.chains.subject(chain) : b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id, attachmentIds: terms ? [terms.file.id] : [], purpose, conversationId: chain?.id ?? null });
     // The person is told that it was not sent, so it must not go out later by itself as well.
     if (!r.ok && r.queued) await this.smtp.withdraw(r.log.id);
     await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
