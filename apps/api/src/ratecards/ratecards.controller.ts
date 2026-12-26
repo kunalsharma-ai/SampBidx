@@ -78,11 +78,11 @@ export class RateCardsController {
   /** Reads the price list of one service. Nothing is saved until the person has seen it. */
   @Post("service/read")
   async readService(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(260), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000) }), body);
+    const b = parse(z.object({ kind: z.enum(["CLIENT", "VENDOR"]), service: z.string().min(1).max(260), name: z.string().max(200), dataBase64: z.string().min(1).max(12_000_000), /** Headings a person assigned to a column by hand */ columns: z.record(z.string().max(300), z.string().max(40)).optional() }), body);
     this.edit(u, b.kind);
     const empty = { segments: [], markets: [], lines: [], errors: [] as { row: number; message: string }[], ignored: [] as string[], source: b.name };
     if (formatByKey(b.service)?.card) { const s = await this.seg.read(b.name, b.dataBase64); if (s.segments.length > 500) throw new BadRequestException("A rate card can hold at most 500 segments"); if (s.segments.length) return { ...empty, ...s, errors: s.errors.slice(0, 200) }; const l = await this.seg.readList(b.name, b.dataBase64, b.service); return l.lines.length ? { ...empty, ...l } : { ...empty, errors: s.errors }; }
-    return { ...empty, ...(await this.seg.readList(b.name, b.dataBase64, b.service)) };
+    return { ...empty, ...(await this.seg.readList(b.name, b.dataBase64, b.service, b.columns)) };
   }
 
   @Get(":id")

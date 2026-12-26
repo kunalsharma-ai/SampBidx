@@ -22,7 +22,8 @@ export function AddService({ industryKey, productKeys, entries, onClose, onDone 
     setBusy(true);
     try {
       const r = await post<{ key: string }>("/catalogue", { kind: "SERVICE", name, description: text || null, industryKeys: industries, categoryKey: cat || null, productKeys: products.filter((k) => offered.some((p) => p.key === k)), subs: lines(subs), active });
-      for (const f of fields) await post("/catalogue", { kind: "FIELD", name: f.name, industryKeys: industries, serviceKeys: [r.key], data: { type: f.type, required: f.required, ...(CHOICE_TYPES.includes(f.type) ? { options: lines(f.options).map((value) => ({ value })) } : {}) } });
+      // The service exists from here on. A question that is refused can be added again on the Master Data page.
+      for (const f of fields) await post("/catalogue", { kind: "FIELD", name: f.name, industryKeys: industries, serviceKeys: [r.key], data: { type: f.type, required: f.required, ...(CHOICE_TYPES.includes(f.type) ? { options: lines(f.options).map((value) => ({ value })) } : {}) } }).catch((e: unknown) => toast({ tone: "bad", text: `${f.name}: ${errorText(e)}` }));
       toast({ tone: "ok", text: "Saved in your catalogue" }); await onDone(r.key);
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);

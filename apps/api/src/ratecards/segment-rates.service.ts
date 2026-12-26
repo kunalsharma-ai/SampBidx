@@ -93,7 +93,7 @@ export class SegmentRatesService {
   }
 
   /** The price list of a service, from the first table of the file that has prices. */
-  async readList(name: string, dataBase64: string, service: string): Promise<ListParse> {
+  async readList(name: string, dataBase64: string, service: string, columns?: Record<string, string>): Promise<ListParse> {
     const buf = Buffer.from(dataBase64, "base64"); const ext = name.toLowerCase().split(".").pop(); let sheets: TableSheet[];
     if (ext === "html" || ext === "htm") sheets = htmlTables(buf.toString("utf8"));
     else if (ext === "csv" || ext === "txt") { const t = buf.toString("utf8").replace(/^\ufeff/, ""); const first = t.split("\n")[0]; const semi = first.split(";").length > first.split(",").length; sheets = [{ name, rows: semi ? t.split(/\r?\n/).map((r) => r.split(";").map((c) => c.trim().replace(/^"(.*)"$/, "$1"))) : parseCsv(t) }]; }
@@ -101,9 +101,9 @@ export class SegmentRatesService {
     else if (ext === "doc" || ext === "xls") throw new BadRequestException(`Old .${ext} files cannot be read. Open the file and save it as .${ext}x, then upload it again.`);
     else if (ext === "xlsx") sheets = await this.workbook(buf);
     else throw new BadRequestException("Upload the rate card as HTML, Word (.docx), Excel (.xlsx) or CSV");
-    const read = sheets.map((x) => parseServiceList(x.rows, service)); const good = read.filter((x) => x.lines.length);
+    const read = sheets.map((x) => parseServiceList(x.rows, service, columns)); const good = read.filter((x) => x.lines.length);
     if (!good.length) return read[0] ?? { lines: [], errors: [{ row: 1, message: "No table was found in this file" }], ignored: [] };
-    return { lines: good.flatMap((x, i) => x.lines.map((l) => ({ ...l, id: `${i}-${l.id}` }))).slice(0, 5000), errors: good.flatMap((x) => x.errors), ignored: [...new Set(good.flatMap((x) => x.ignored))] };
+    return { lines: good.flatMap((x, i) => x.lines.map((l) => ({ ...l, id: `${i}-${l.id}` }))).slice(0, 5000), errors: good.flatMap((x) => x.errors), ignored: [...new Set(good.flatMap((x) => x.ignored))], columns: Object.assign({}, ...good.map((x) => x.columns)) as Record<string, string> };
   }
 
   private async workbook(buf: Buffer): Promise<TableSheet[]> {

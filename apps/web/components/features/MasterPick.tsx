@@ -9,7 +9,7 @@ import { masterLook } from "./MasterLook";
 
 export type MasterEntry = { id: string; value: string; note: string | null; active: boolean; moved: boolean; data: { sku?: string; unit?: string; price?: string; currency?: string; industries?: string[]; departments?: string[]; aka?: string; utc?: string; countries?: string[]; country?: string; state?: string; timeZone?: string } };
 /** Of a `big` list only the numbers are here; its entries are searched on the server. */
-export type MasterList = { key: string; label: string; one: string; hint: string; big: boolean; /** Part of the program: shown, but not changed here */ fixed?: boolean; total: number; removed: number; items: MasterEntry[] };
+export type MasterList = { key: string; label: string; one: string; hint: string; big: boolean; /** Part of the program: shown, but not changed here */ fixed?: boolean; /** Kept by the Console: can be used, not changed */ locked?: boolean; total: number; removed: number; items: MasterEntry[] };
 /** The closed lists of Master Data. Every dropdown and the Master Data page read the same copy, so a new entry shows everywhere at once. */
 export function useMaster(on = true) {
   const r = useApi<{ canManage: boolean; canAdd: boolean; lists: MasterList[] }>(on ? "/master" : null, { dedupingInterval: 20_000 }); const toast = useToast();
@@ -63,7 +63,7 @@ function useList({ list, also, department, industry, country, state }: P, off = 
     found: farData?.items, options, look: { icon: <Icon className="size-4" />, tone, title: masterList(list)?.label ?? "Countries" }, addText: local ? "Use your own" : "Add new",
     remote: big ? { search: setQ, busy: far.isLoading || q !== asked, total: farData?.total ?? options.length } : undefined,
     // Without the right to add, the choices stay and "Add new" goes.
-    onAdd: !local && !own?.canAdd ? undefined : async (t: string) => (local ? t : m.add(list, t, list === "designations" && department ? { data: { departments: [department] } } : place ? { data: { ...(country ? { country } : {}), ...(list === "cities" && state ? { state } : {}) } } : {})),
+    onAdd: !local && (!own?.canAdd || m.list(list)?.locked) ? undefined : async (t: string) => (local ? t : m.add(list, t, list === "designations" && department ? { data: { departments: [department] } } : place ? { data: { ...(country ? { country } : {}), ...(list === "cities" && state ? { state } : {}) } } : {})),
   };
 }
 /** A dropdown over one Master Data list, with "Add new" at the bottom. */

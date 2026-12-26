@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Database, Pencil, Plus, RotateCcw, Search, Trash2, FileUp, Link2 } from "lucide-react";
+import { Database, Lock, Pencil, Plus, RotateCcw, Search, Trash2, FileUp, Link2 } from "lucide-react";
 import { PLACE_LISTS, countryByCode } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, errorText } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, Tabs, errorText } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { patch } from "@/lib/api";
 import { cx, fmtMoney, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Pager, useAct, useQuery } from "./ops/bits";
+import { OurCatalogue } from "./catalogue/OurCatalogue";
 import { MASTER_GROUPS, masterLook } from "./MasterLook";
 import { MasterOne, PlaceOne, useMaster, type MasterEntry, type MasterList, CurrencyOne } from "./MasterPick";
 import { DeleteDialog, mayPurge } from "./records";
@@ -15,6 +16,10 @@ import { DeleteDialog, mayPurge } from "./records";
 type Found = { total: number; page: number; size: number; items: MasterEntry[] };
 /** All closed lists in one place. What is added in a form shows here, and what is added here shows in every form. */
 export function MasterData() {
+  const { q, set } = useQuery(); const services = q.view === "services";
+  return <>{services && <PageHeader title="Master Data" subtitle="Industries, products, services and questions of your bids." />}<div className={services ? "mb-5" : "mb-4"}><Tabs value={services ? "services" : "lists"} onChange={(v) => set({ view: v === "services" ? "services" : null })} tabs={[{ key: "lists", label: "Lists" }, { key: "services", label: "Industries and services" }]} /></div>{services ? <OurCatalogue /> : <Lists />}</>;
+}
+function Lists() {
   const { data: me } = useMe(); const m = useMaster(); const { q, set } = useQuery(); const { act, busy } = useAct();
   const [find, setFind] = useState(""); const [text, setText] = useState(""); const [removed, setRemoved] = useState(false); const [edit, setEdit] = useState<MasterEntry | null>(null); const [off, setOff] = useState<MasterEntry | null>(null); const [drop, setDrop] = useState<string | null>(null);
   const [dep, setDep] = useState(""); const [country, setCountry] = useState(""); const [state, setState] = useState(""); const [page, setPage] = useState(1); const [asked, setAsked] = useState("");
@@ -23,7 +28,7 @@ export function MasterData() {
   const far = useApi<Found>(big ? `/master/${cur.key}/items?${new URLSearchParams({ page: String(page), ...(asked ? { q: asked } : {}), ...(dep ? { department: dep, only: "1" } : {}), ...(country && PLACE_LISTS.includes(cur.key) ? { country } : {}), ...(state && cur.key === "cities" ? { state, only: "1" } : {}), ...(removed ? { removed: "1" } : {}) })}` : null);
   if (m.error && !m.data) return <div className="card p-6 text-sm">{errorText(m.error)}</div>;
   if (!m.data || !cur) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const manage = m.data.canManage; const mayAdd = m.data.canAdd;
+  const locked = !!cur.locked; const manage = m.data.canManage && !locked; const mayAdd = m.data.canAdd && !locked;
   const place = PLACE_LISTS.includes(cur.key); const rows = big ? far.data?.items ?? [] : cur.items.filter((x) => x.active !== removed && `${x.value} ${x.note ?? ""} ${x.data.sku ?? ""} ${x.data.utc ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
   const again = async () => { await Promise.all([m.mutate(), big ? far.mutate() : null]); };
   const add = () => act("add", async () => { if (await m.add(cur.key, text.trim(), place ? { data: { country, ...(cur.key === "cities" && state ? { state } : {}) } } : big && dep ? { data: { departments: [dep] } } : {})) { setText(""); await again(); } });
@@ -67,7 +72,8 @@ export function MasterData() {
             </li>)}</ul>)}
           {big && far.data && far.data.total > 0 && <Pager page={page} pageSize={far.data.size} total={far.data.total} onPage={setPage} />}
           {cur.fixed && <p className="border-t px-5 py-3 text-xs muted">All countries are here already, so nothing has to be added.</p>}
-          {!manage && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">{mayAdd ? "You can add entries. Renaming and removing them needs full access to Master Data." : "You can read these lists. Adding entries needs edit access to Master Data."}</p>}
+          {locked && <p className="flex items-center gap-2 border-t px-5 py-3 text-xs muted"><Lock className="size-3.5 shrink-0" />This list is kept by SampBidx for your organisation. You can choose from it, but not change it.</p>}
+          {!locked && !manage && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">{mayAdd ? "You can add entries. Renaming and removing them needs full access to Master Data." : "You can read these lists. Adding entries needs edit access to Master Data."}</p>}
         </div>
       </div>
       {drop && <DeleteDialog kind="master" ids={[drop]} onClose={() => setDrop(null)} onDone={() => void again()} />}

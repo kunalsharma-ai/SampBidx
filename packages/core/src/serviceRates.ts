@@ -46,13 +46,16 @@ function meaning(h: string, x: BidFormat): keyof RateLine | "band" | "irBand" | 
   return null;
 }
 
-export interface ListParse { lines: RateLine[]; errors: { row: number; message: string }[]; /** Headings that were not understood */ ignored: string[] }
+export interface ListParse { lines: RateLine[]; errors: { row: number; message: string }[]; /** Headings that were not understood */ ignored: string[]; /** Every heading of the file with the column it was read as; empty for none */ columns?: Record<string, string> }
 /** Reads the price list of one service from a table with a header row. Rows that cannot be understood are reported, never guessed. */
-export function parseServiceList(rows: string[][], service: string | null): ListParse {
+export function parseServiceList(rows: string[][], service: string | null, chosen?: Record<string, string>): ListParse {
   const x = formatOfService(service); const errors: ListParse["errors"] = []; const lines: RateLine[] = [];
-  const at = rows.findIndex((r) => r.some((c) => meaning(c ?? "", x) === "rate") && r.filter((c) => (c ?? "").trim()).length > 1);
-  if (at < 0) return { lines, errors: [{ row: 1, message: `No price column found. Name the columns ${listColumns(service).map((c) => c.label).join(", ")}.` }], ignored: [] };
-  const map = rows[at].map((h) => meaning(h ?? "", x));
+  // A heading the person assigned by hand counts before the known names.
+  const allowed = new Set<string>(listColumns(service).map((c) => c.k)); const read = (h: string) => { const c = chosen?.[h.trim()]; return c === undefined ? meaning(h, x) : c && allowed.has(c) ? (c as keyof RateLine) : null; };
+  const at = rows.findIndex((r) => r.some((c) => read(c ?? "") === "rate") && r.filter((c) => (c ?? "").trim()).length > 1);
+  const headings = (row: string[] | undefined) => Object.fromEntries((row ?? []).map((h) => (h ?? "").trim()).filter(Boolean).slice(0, 60).map((h) => [h, String(read(h) ?? "")]));
+  if (at < 0) return { lines, columns: headings(rows.find((r) => r.filter((c) => (c ?? "").trim()).length > 1)), errors: [{ row: 1, message: `No price column found. Name the columns ${listColumns(service).map((c) => c.label).join(", ")}.` }], ignored: [] };
+  const map = rows[at].map((h) => read(h ?? ""));
   rows.slice(at + 1).forEach((r, i) => {
     const row = at + i + 2; if (!r.some((c) => (c ?? "").trim())) return;
     const l: RateLine = { id: `s${row}`, rate: "" }; let bad = "";
@@ -78,7 +81,7 @@ export function parseServiceList(rows: string[][], service: string | null): List
     if (!bad && [[l.loiMin, l.loiMax], [l.irMin, l.irMax], [l.minQty, l.maxQty]].some(([a, b]) => a != null && b != null && a > b)) bad = "A range starts above its end";
     if (bad) errors.push({ row, message: bad }); else lines.push(l);
   });
-  return { lines, errors, ignored: rows[at].filter((h, i) => (h ?? "").trim() && !map[i]).map((h) => h.trim()) };
+  return { lines, errors, columns: headings(rows[at]), ignored: rows[at].filter((h, i) => (h ?? "").trim() && !map[i]).map((h) => h.trim()) };
 }
 
 export interface ServicePrice { rate: string; currency: string; source: string; estimated: boolean; explanation: string; scope: CardForResolve["scope"]; feasibility: [number, number] | null }
