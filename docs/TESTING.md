@@ -40,7 +40,7 @@ After both were combined, a production build was driven in Chromium with a fresh
 - Console setup, first sign-in of every level, and every menu link clicked in all four workspaces (98 links), the remaining pages opened by address, and the main pages at phone width.
 - Pasted e-mail to Won between a Bid Manager and a Bid Executive, including reserved editing, approval and submission.
 - A signed form delivery to approved client, then the client's window (registered address and history) and a new RFQ for that client.
-- Chat, support, client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
+- Client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
 - Fifteen main screens in dark mode, checked by eye and for text contrast.
 - Databases filled by the previous version were upgraded with both migrations: no rows lost and no schema drift. A backup was created and restored.
 
@@ -50,7 +50,7 @@ After both were combined, a production build was driven in Chromium with a fresh
 
 ### SampConnect inside SampBidX (26 December 2026)
 
-- `apps/api/test/sampconnect-partner.e2e.test.ts` (40 tests) runs against a stand-in with the partner API: the key, automatic organisations and people, failures and retries, plan dates, one-time codes, access per person, Console chat, sign-out, security headers and the read-only Team Chat.
+- `apps/api/test/sampconnect-partner.e2e.test.ts` (45 tests) runs against a stand-in with the partner API: the key, automatic organisations and people, failures and retries, plan dates, one-time codes, access per person, Console chat, sign-out, security headers, and Help and support as one chat per client.
 - In Chromium with the stand-in: sizes and positions on desktop, tablet and phone, cards, unread count, messages from wrong windows and addresses, keyboard, reduced motion, camera inside the frame, a blocked tab, direct chat and switching a person off.
 - In Chromium with the real SampConnect code (with the `sampbidx` partner product, production build, MongoDB and Redis on the test machine): both clients and all accounts were made automatically, two colleagues exchanged messages with card and count, the count cleared after reading, a chat opened from People, the Console joined as a guest, plan dates arrived, and the slow, error, dark, Arabic and locked states were checked.
 - Not tested: live servers with a live key, and calls between two people inside the frame.
