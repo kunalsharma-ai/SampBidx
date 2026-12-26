@@ -1,3 +1,5 @@
+import { CompanyService } from "../company/company.service";
+import { optionalLimits } from "../company/console-company.controller";
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { Prisma, type Plan, type Tenant } from "@prisma/client";
 import Decimal from "decimal.js";
@@ -21,12 +23,14 @@ const limitsSchema = z.object({
   users: z.number().int().min(1).max(1000000),
   storageGb: z.number().min(0).max(1000000),
 });
+/** A plan can carry the optional limits of Company Setup as well. For one client they have their own form (console/companies/:id/limits). */
+const planLimits = limitsSchema.extend(optionalLimits.shape);
 const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
 
 @Platform()
 @Controller("console")
 export class ConsoleController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private lifecycle: OrganisationLifecycle, private activation: ActivationService, private subscriptions: SubscriptionService, private company: CompanyService) {}
 
   // ================= Global dashboard =================
   @Get("overview")
@@ -37,7 +41,7 @@ export class ConsoleController {
     const [all, plans, users, activeUsers, bids, rfqs, logins24h, recent, features] = await Promise.all([
       this.prisma.tenant.findMany({ include: { plan: true, _count: { select: { users: true } } } }),
       this.prisma.plan.findMany({ where: { forTenantId: null } }),
-      this.prisma.user.count({ where: { isPlatform: false } }),
+      this.prisma.user.count({ where: { isPlatform: false, deletedAt: null } }),
       this.prisma.user.count({ where: { isPlatform: false, status: "ACTIVE", tenant: { status: { not: "ARCHIVED" } } } }),
       this.prisma.bid.count(),
       this.prisma.rfq.count(),
@@ -46,6 +50,16 @@ export class ConsoleController {
       this.catalog.features(),
     ]);
     const dbLatencyMs = Date.now() - t0;
+    const days14 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13)); const live = { isPlatform: false, deletedAt: null, status: "ACTIVE" as const, tenant: { status: { not: "ARCHIVED" as const } } };
+    const [roles, perClient, twoStep, suspended, attempts, imports] = await Promise.all([
+      this.prisma.user.groupBy({ by: ["role"], where: live, _count: true }), this.prisma.user.groupBy({ by: ["tenantId"], where: live, _count: true }),
+      this.prisma.user.count({ where: { ...live, mfaEnabled: true } }), this.prisma.user.count({ where: { isPlatform: false, deletedAt: null, status: "INACTIVE" } }),
+      this.prisma.loginEvent.findMany({ where: { at: { gte: days14 } }, select: { at: true, success: true }, take: 100_000 }),
+      this.prisma.importRun.aggregate({ _count: true, _sum: { rows: true, added: true, failed: true }, where: { status: "DONE", createdAt: { gte: new Date(+now - 30 * 86400_000) } } }),
+    ]);
+    const inRole = (r: string) => roles.find((x) => x.role === r)?._count ?? 0; const day = (d: Date) => d.toISOString().slice(0, 10);
+    const signIns = Array.from({ length: 14 }, (_, i) => ({ day: day(new Date(+days14 + i * 86400_000)), ok: 0, failed: 0 })); const byDay = new Map(signIns.map((d) => [d.day, d]));
+    for (const a of attempts) { const d = byDay.get(day(a.at)); if (d) d[a.success ? "ok" : "failed"]++; }
     const tenants = all.filter((t) => t.status !== "ARCHIVED");
     const expired = tenants.filter((t) => (t.validUntil && t.validUntil < now) || (t.status === "TRIAL" && t.trialEndsAt && t.trialEndsAt < now));
     // Monthly recurring revenue from active, paid subscriptions, converted per plan currency.
@@ -75,6 +89,11 @@ export class ConsoleController {
       },
       users: { total: users, active: activeUsers, capacity: tenants.reduce((n, t) => n + this.catalog.limits(t).users, 0) },
       activity: { bids, rfqs, logins24h },
+      // Totals only: the Console never sees who the people of a client are.
+      roles: { superAdmins: inRole("SUPER_ADMIN"), admins: inRole("ADMIN"), members: inRole("MEMBER") },
+      usage: tenants.map((t) => ({ id: t.id, name: t.name, status: t.status, active: perClient.find((x) => x.tenantId === t.id)?._count ?? 0, capacity: this.catalog.limits(t).users })).sort((a, b) => b.active / Math.max(1, b.capacity) - a.active / Math.max(1, a.capacity) || a.name.localeCompare(b.name)).slice(0, 8),
+      security: { twoStep, people: activeUsers, inactive: suspended, failed24h: attempts.filter((a) => !a.success && +a.at > +now - 86400_000).length },
+      signIns, imports: { runs: imports._count, rows: imports._sum.rows ?? 0, added: imports._sum.added ?? 0, problems: imports._sum.failed ?? 0 },
       planDistribution: [
         ...plans.map((p) => ({ planId: p.id, name: p.name, status: p.status, clients: tenants.filter((t) => t.planId === p.id).length })),
         { planId: null, name: "Custom plans", status: "ACTIVE", clients: tenants.filter((t) => t.plan?.forTenantId).length },
@@ -245,7 +264,10 @@ export class ConsoleController {
     trialDays: z.number().int().min(0).max(365).default(0),
     discountPercent: z.number().min(0).max(100).default(0),
     features: z.array(z.string()).default([]),
-    limits: limitsSchema.default(DEFAULT_LIMITS),
+    category: z.string().trim().max(60).default(""),
+    /** Shown to clients in Company Setup as a plan they can ask for */
+    listed: z.boolean().default(false),
+    limits: planLimits.default(DEFAULT_LIMITS),
     forTenantId: z.string().uuid().nullable().optional(),
   });
 
@@ -278,6 +300,7 @@ export class ConsoleController {
     if (b.features) await this.checkPlanFeatures(b.features);
     const p = await this.prisma.plan.update({ where: { id }, data: { ...b, features: b.features ? [...new Set(b.features)] : undefined, version: { increment: 1 } } });
     await this.audit.log(u, "platform.plan_updated", { tenantId: null, entityType: "plan", entityId: id, details: { before: { ...before, price: before.price.toString(), discountPercent: before.discountPercent.toString() }, changes: b } });
+    for (const x of await this.prisma.tenant.findMany({ where: { planId: id, status: { in: ["ACTIVE", "TRIAL"] } }, select: { id: true } })) await this.company.announce(x.id);
     return { ...p, price: p.price.toString() };
   }
 
@@ -398,6 +421,8 @@ export class ConsoleController {
     }
     await this.checkPlanFeatures([...(b.extraFeatures ?? []), ...(b.removedFeatures ?? [])]);
     const { reason, ...data } = b;
+    // This form knows the total number of users and the storage. The optional limits stay as they were.
+    if (data.limitOverrides) { const { users: _u, storageGb: _s, ...optional } = before.limitOverrides as Partial<Record<string, number | null>>; data.limitOverrides = { ...optional, ...data.limitOverrides } as typeof data.limitOverrides; }
     const t = await this.prisma.tenant.update({ where: { id }, data: { ...data, contactEmail: data.contactEmail === "" ? null : data.contactEmail }, include: { plan: true } });
     // Lowering the capacity never deactivates anyone. New active users are refused until the client is under it again.
     if ((b.status === "SUSPENDED" || b.status === "INACTIVE") && before.status !== b.status) {
@@ -409,6 +434,7 @@ export class ConsoleController {
     await this.audit.log(u, action, { tenantId: id, entityType: "tenant", entityId: id, details: { reason, changes: data, before: { status: before.status, plan: before.plan?.name, validUntil: before.validUntil, limits: this.catalog.limits(before), features: this.catalog.allocation(before) } } });
     // A new date or status opens or locks the workspaces, and tells the client, straight away.
     if (b.validUntil !== undefined || b.trialEndsAt !== undefined || b.status) await this.subscriptions.process(id);
+    await this.company.refresh(id);
     return { ...t, limits: this.catalog.limits(t), allocation: this.catalog.allocation(t), usage: await this.clientUsage(t) };
   }
 

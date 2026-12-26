@@ -30,11 +30,11 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
     const t = rule.tenantId;
     switch (rule.trigger as EscalationTrigger) {
       case "APPROVAL_WAITING": {
-        const rows = await this.prisma.approval.findMany({ where: { tenantId: t, status: "PENDING", createdAt: { lte: before } }, include: { bid: { select: { id: true, ref: true, title: true, ownerId: true, workspaceId: true } } } });
+        const rows = await this.prisma.approval.findMany({ where: { tenantId: t, status: "PENDING", createdAt: { lte: before }, bid: { archivedAt: null } }, include: { bid: { select: { id: true, ref: true, title: true, ownerId: true, workspaceId: true } } } });
         return rows.map((a) => ({ entityId: a.id, ref: a.bid.ref, title: a.bid.title, ownerId: a.bid.ownerId, workspaceId: a.bid.workspaceId, link: `/bids/${a.bid.id}` }));
       }
       case "RFQ_UNASSIGNED": {
-        const rows = await this.prisma.rfq.findMany({ where: { tenantId: t, assigneeId: null, status: { in: ["NEW", "IN_REVIEW"] }, createdAt: { lte: before } } });
+        const rows = await this.prisma.rfq.findMany({ where: { tenantId: t, archivedAt: null, assigneeId: null, status: { in: ["NEW", "IN_REVIEW"] }, createdAt: { lte: before } } });
         return rows.map((r) => ({ entityId: r.id, ref: r.ref, title: r.title, ownerId: r.ownerId, workspaceId: r.workspaceId, link: `/rfqs/${r.id}` }));
       }
       case "DEADLINE_NOT_SUBMITTED": {
@@ -48,9 +48,9 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
         return out;
       }
       case "VENDOR_NO_RESPONSE": {
-        const rows = await this.prisma.vendorInvite.findMany({ where: { tenantId: t, status: "INVITED", respondedAt: null, sentAt: { lte: before } }, include: { vendorRfq: { select: { ref: true, title: true, bidId: true } } } });
-        const bids = new Map((await this.prisma.bid.findMany({ where: { tenantId: t, id: { in: rows.map((r) => r.vendorRfq.bidId) } }, select: { id: true, ownerId: true, workspaceId: true } })).map((b) => [b.id, b]));
-        return rows.map((v) => ({ entityId: v.id, ref: v.vendorRfq.ref, title: v.vendorRfq.title, ownerId: bids.get(v.vendorRfq.bidId)?.ownerId ?? null, workspaceId: bids.get(v.vendorRfq.bidId)?.workspaceId ?? null, link: `/procurement` }));
+        const rows = await this.prisma.vendorInvite.findMany({ where: { tenantId: t, status: "INVITED", respondedAt: null, sentAt: { lte: before }, vendorRfq: { archivedAt: null } }, include: { vendorRfq: { select: { ref: true, title: true, bidId: true } } } });
+        const bids = new Map((await this.prisma.bid.findMany({ where: { tenantId: t, id: { in: rows.map((r) => r.vendorRfq.bidId) }, archivedAt: null }, select: { id: true, ownerId: true, workspaceId: true } })).map((b) => [b.id, b]));
+        return rows.filter((v) => bids.has(v.vendorRfq.bidId)).map((v) => ({ entityId: v.id, ref: v.vendorRfq.ref, title: v.vendorRfq.title, ownerId: bids.get(v.vendorRfq.bidId)?.ownerId ?? null, workspaceId: bids.get(v.vendorRfq.bidId)?.workspaceId ?? null, link: `/procurement` }));
       }
     }
     return [];
