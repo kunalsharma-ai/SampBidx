@@ -1,0 +1,13 @@
+/** Words of the controls around the menu: jumping, minimizing and rearranging. Every language has every key. */
+const KEYS = ["side.jump", "side.arrange", "side.hint", "side.sections", "side.entries", "side.save", "side.cancel", "side.reset", "side.up", "side.down", "side.drag", "side.saved", "side.failed", "side.moved"] as const;
+
+const WORDS: Record<string, string[]> = {
+  en: ["Go to section", "Rearrange menu", "Drag a row by its handle, or use the arrows. Only you see this order.", "Sections", "Subsections", "Save", "Cancel", "Reset to default", "Move up", "Move down", "Drag to move, or use the arrow keys", "Your menu order is saved", "The order could not be saved. Try again.", "Position"],
+  hi: ["अनुभाग पर जाएँ", "मेनू का क्रम बदलें", "पंक्ति को हैंडल से खींचें या तीर का उपयोग करें। यह क्रम केवल आपको दिखता है।", "अनुभाग", "उप-अनुभाग", "सहेजें", "रद्द करें", "मूल क्रम पर लौटें", "ऊपर ले जाएँ", "नीचे ले जाएँ", "खींचकर या तीर कुंजियों से हिलाएँ", "आपके मेनू का क्रम सहेजा गया", "क्रम सहेजा नहीं जा सका। फिर कोशिश करें।", "स्थान"],
+  fr: ["Aller à la section", "Réorganiser le menu", "Faites glisser une ligne par sa poignée ou utilisez les flèches. Vous seul voyez cet ordre.", "Sections", "Sous-sections", "Enregistrer", "Annuler", "Ordre par défaut", "Monter", "Descendre", "Glisser pour déplacer, ou touches fléchées", "L'ordre de votre menu est enregistré", "L'ordre n'a pas pu être enregistré. Réessayez.", "Position"],
+  es: ["Ir a la sección", "Reordenar el menú", "Arrastre una fila por su asa o use las flechas. Solo usted ve este orden.", "Secciones", "Subsecciones", "Guardar", "Cancelar", "Orden predeterminado", "Subir", "Bajar", "Arrastrar para mover, o usar las flechas", "El orden de su menú está guardado", "No se pudo guardar el orden. Inténtelo de nuevo.", "Posición"],
+  ar: ["الانتقال إلى القسم", "إعادة ترتيب القائمة", "اسحب الصف من مقبضه أو استخدم الأسهم. أنت وحدك ترى هذا الترتيب.", "الأقسام", "الأقسام الفرعية", "حفظ", "إلغاء", "الترتيب الافتراضي", "نقل لأعلى", "نقل لأسفل", "اسحب للنقل أو استخدم مفاتيح الأسهم", "تم حفظ ترتيب قائمتك", "تعذر حفظ الترتيب. حاول مرة أخرى.", "الموضع"],
+  de: ["Zum Bereich", "Menü neu ordnen", "Ziehen Sie eine Zeile am Griff oder nutzen Sie die Pfeile. Nur Sie sehen diese Reihenfolge.", "Bereiche", "Unterbereiche", "Speichern", "Abbrechen", "Standard wiederherstellen", "Nach oben", "Nach unten", "Zum Verschieben ziehen oder Pfeiltasten nutzen", "Ihre Menüreihenfolge ist gespeichert", "Die Reihenfolge konnte nicht gespeichert werden. Bitte erneut versuchen.", "Position"],
+};
+
+export const SIDE_WORDS: Record<string, Record<string, string>> = Object.fromEntries(Object.entries(WORDS).map(([lang, w]) => [lang, Object.fromEntries(KEYS.map((k, i) => [k, w[i]]))]));

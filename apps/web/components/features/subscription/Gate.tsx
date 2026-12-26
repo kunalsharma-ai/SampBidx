@@ -11,6 +11,7 @@ import { useApi, useMe } from "@/lib/hooks";
 import { LOCKED_EVENT, post } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { APP } from "@/lib/routing";
+import { useConnect } from "@/lib/connect";
 import { cx, fmtDay } from "@/lib/format";
 
 type Ticket = { id: string; number: number } | null;
@@ -95,11 +96,12 @@ function MainAction({ a }: { a: Actions }) {
   return <button className="sub-btn sub-btn-main" disabled={!!a.busy || !!s.renewal} onClick={a.renew}>{s.renewal ? <Check className="size-4" /> : <RefreshCw className={cx("size-4", a.busy === "renew" && "animate-spin")} />}{s.renewal ? "Renewal requested" : "Renew"}</button>;
 }
 
-/** SAMPCONNECT when the Console Admin gave its address, else the built-in help desk (Super Admin), else e-mail. */
+/** The SampConnect chat with the SampBidx team; without SampConnect the address or e-mail the Console Admin gave. */
 function SupportAction({ s, chatLabel, onUse }: { s: Subscription; chatLabel: string; onUse?: () => void }) {
   const inner = (label: string) => <><MessagesSquare className="size-4" />{label}</>;
+  const { on } = useConnect();
+  if (on && s.helpDesk) return <Link className="sub-btn sub-btn-soft" href={`${SUPPORT}?open=1`} onClick={onUse}>{inner(chatLabel)}</Link>;
   if (s.supportChatUrl) return <a className="sub-btn sub-btn-soft" href={s.supportChatUrl} target="_blank" rel="noopener noreferrer">{inner(chatLabel)}</a>;
-  if (s.audience === "super" && s.helpDesk) return <Link className="sub-btn sub-btn-soft" href={SUPPORT} onClick={onUse}>{inner("Contact Support")}</Link>;
   if (s.supportEmail) return <a className="sub-btn sub-btn-soft" href={`mailto:${s.supportEmail}`}>{inner("Contact Support")}</a>;
   return null;
 }

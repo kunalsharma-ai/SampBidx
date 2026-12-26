@@ -12,7 +12,7 @@ import { encryptSecret } from "../common/crypto";
 import { rateLimit } from "../common/ratelimit";
 import { assertSafeBaseUrl } from "../integrations/integrations.service";
 import { AuthService } from "../auth/auth.service";
-import { setSessionCookie } from "../auth/auth.controller";
+import { setSessionCookie } from "../common/session-token";
 import { EVENT_TYPES, HEADERS, SampGuardService, envelopeSchema, verifySignature } from "./sampguard.service";
 
 const web = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";

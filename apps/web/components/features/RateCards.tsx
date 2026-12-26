@@ -1,19 +1,22 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, Archive, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, History, Plus, Send, Trash2, Upload, Users } from "lucide-react";
 import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast, DropZone } from "@/components/ui";
 import { MarketsPanel, SegmentsPanel, UploadCardModal } from "./ratecards/Segments";
 import { isSurveyService, ReplaceList, ServicePanel, useServiceList, type Service } from "./ratecards/Services";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
+import { RecordActions, WithArchive } from "./records";
 
 type Kind = "CLIENT" | "VENDOR";
 type Row = { service: string | null; id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; company: string | null; currency: string; version: number; status: string; validFrom: string | null; validTo: string | null; lineCount: number; segmentCount: number; marketCount: number; panels: string[]; assigned: number; versionsCount: number; conflicts: number; updatedAt: string };
 type Card = {
+  archivedAt: string | null;
   service: string | null;
   id: string; kind: Kind; name: string; scope: keyof typeof SCOPE_LABEL; companyId: string | null; company: { id: string; name: string; code: string } | null; bidId: string | null; currency: string; version: number; status: string;
   validFrom: string | null; validTo: string | null; minimumCharge: string | null; terms: string | null; lines: RateLine[]; segments: RateSegment[]; markets: RateMarket[]; missingRule: string; syncMode: string; versions: { version: number; lines: RateLine[]; segments?: RateSegment[]; approvedAt: string; note: string | null }[];
@@ -41,11 +44,12 @@ export function RateCardList({ base }: { base: string }) {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [uploading, setUploading] = useState<{ service: Service | null } | null>(null);
-  const canEdit = canUse(me, "rate_cards", "edit"); const services = useServiceList();
+  const canEdit = canDo(me, "rate_cards", "edit"); const services = useServiceList();
   return (
     <div className="space-y-5">
       <PageHeader title="Rate cards" subtitle="Prices for every service. Approved cards price your bids; edits need approval."
         actions={canEdit && <><Button variant="ghost" onClick={() => setImporting(true)}>Import a price list</Button><Button variant="outline" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New rate card</Button><Button variant="primary" icon={<Upload className="size-4" />} onClick={() => setUploading({ service: null })}>Upload rate card</Button></>} />
+      <WithArchive kind="rate_card">
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={kind} onChange={setKind} tabs={[...(sellOk ? [{ key: "CLIENT" as Kind, label: "Client rate cards" }] : []), ...(vendorOk ? [{ key: "VENDOR" as Kind, label: "Vendor rate cards" }] : [])]} />
         <Input className="ms-auto w-64" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -62,6 +66,7 @@ export function RateCardList({ base }: { base: string }) {
               <td className="text-xs">{r.validFrom || r.validTo ? `${fmtDate(r.validFrom)} – ${fmtDate(r.validTo)}` : "Open-ended"}</td><td>v{r.version}</td><td><Badge tone={STATUS_TONE[r.status]}>{human(r.status)}</Badge></td></tr>
           ))}</tbody></table></div>
       )}
+      </WithArchive>
       {creating && <CardModal kind={kind} base={base} onClose={() => setCreating(false)} />}
       {uploading && <UploadCardModal kind={kind} base={base} service={uploading.service} onClose={() => setUploading(null)} />}
       {importing && <ImportModal kind={kind} base={base} onClose={() => setImporting(false)} />}
@@ -86,11 +91,11 @@ function CardModal({ kind, base, onClose, lines = [] }: { kind: Kind; base: stri
       setBusy(false);
     }}>Create</Button></>}>
       <div className="space-y-3">
-        <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={kind === "CLIENT" ? "e.g. Standard panel rates 2027" : "e.g. Vendor B2C rates"} /></Field>
+        <Field required label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={kind === "CLIENT" ? "e.g. Standard panel rates 2027" : "e.g. Vendor B2C rates"} /></Field>
         <Field label="Service"><Select value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })}><option value="">All surveys (price per complete)</option>{services.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</Select></Field>
         {kind === "CLIENT" && <Field label="Type"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["INDIVIDUAL", "SHARED", "GROUP", "MASTER"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field>}
         {(kind === "VENDOR" || f.scope === "INDIVIDUAL") && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><CompanyPicker kind={kind === "VENDOR" ? "vendors" : "clients"} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
-        <div className="grid grid-cols-3 gap-3"><Field label="Currency"><Input maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
+        <div className="grid gap-3 sm:grid-cols-3"><Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
         <Field label="When a combination is missing"><Select value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
         {lines.length > 0 && <div className="text-sm muted">{lines.length} imported rates will be added as a draft.</div>}
       </div>
@@ -107,8 +112,7 @@ function ImportModal({ kind, base, onClose }: { kind: Kind; base: string; onClos
     <Modal open onClose={onClose} wide title="Import rates" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!res?.lines.length} onClick={() => setCreate(true)}>Use {res?.lines.length ?? 0} valid rates</Button></>}>
       <div className="space-y-3">
         <p className="text-sm muted">Upload a CSV or Excel (.xlsx) sheet with columns such as Country, Audience, LOI min, LOI max, IR min, IR max, Qty min, Qty max and Rate. PDF, Word and scanned images are not read automatically; type those rates in the builder.</p>
-        <input type="file" accept=".csv,.xlsx,.txt" className="text-sm" onChange={async (e) => {
-          const file = e.target.files?.[0]; if (!file) return;
+        <DropZone small label="Rate card file" accept=".csv,.xlsx,.txt" title={res ? "Choose another file" : "Drop the rate card here, or click to choose"} text="CSV or Excel (.xlsx)" onFiles={async ([file]) => {
           const b64 = await new Promise<string>((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1] ?? ""); fr.readAsDataURL(file); });
           try { setRes(await post("/rate-cards/import", { kind, name: file.name, dataBase64: b64 })); } catch (er) { setRes(null); toast({ tone: "bad", text: errorText(er) }); }
         }} />
@@ -151,7 +155,7 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
           {c.canEdit && !c.canApprove && c.status === "DRAFT" && !dirty && <Button icon={<Send className="size-4" />} loading={busy === "submit"} onClick={() => act("submit", () => post(`/rate-cards/${id}/submit`), "Sent for approval")}>Submit for approval</Button>}
           {c.canApprove && c.status === "PENDING" && !dirty && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "approve"} onClick={approve}>Approve</Button>}
           {c.canApprove && c.status === "PENDING" && <Button variant="ghost" onClick={() => act("reject", () => post(`/rate-cards/${id}/approve`, { reject: true }), "Returned to draft")}>Return</Button>}
-          {c.canEdit && <Button variant="ghost" icon={<Archive className="size-4" />} onClick={() => act("arch", async () => { await post(`/rate-cards/${id}/archive`); router.push(`${base}/rate-cards`); }, "Archived")}>Archive</Button>}
+          {c.canEdit && <RecordActions kind="rate_card" id={id} archived={!!c.archivedAt} onDone={() => router.push(`${base}/rate-cards`)} />}
         </>} />
       {c.status === "DRAFT" && !dirty && (c.versions.length > 0 || c.canApprove) && <div className="card flex flex-wrap items-center gap-2 p-3 text-sm"><History className="size-4 text-(--accent)" /><span className="min-w-0 flex-1">{c.versions.length > 0 ? <>Version {c.versions.at(-1)?.version} stays in use for pricing until this draft is approved.</> : "Bids use this card once it is approved."}</span>{c.canApprove && (c.segments.length > 0 || c.lines.length > 0) && <Button size="sm" loading={busy === "approve"} onClick={approve}>Approve and use in bids</Button>}</div>}
       {c.conflicts.length > 0 && <div className="card flex items-start gap-2 border-amber-500/40 p-3 text-sm"><AlertTriangle className="mt-0.5 size-4 text-amber-600" /><div><b>{c.conflicts.length} conflicting or duplicate slabs</b>{c.conflicts.slice(0, 5).map((x, i) => <div key={i} className="muted">{x.reason}</div>)}</div></div>}
@@ -188,7 +192,7 @@ function TermsPanel({ c, onSaved }: { c: Card; onSaved: () => void }) {
   const [f, setF] = useState({ name: c.name, currency: c.currency, terms: c.terms ?? "", minimumCharge: c.minimumCharge ?? "", validFrom: c.validFrom?.slice(0, 10) ?? "", validTo: c.validTo?.slice(0, 10) ?? "", missingRule: c.missingRule });
   return (
     <div className="card max-w-2xl space-y-3 p-5">
-      <div className="grid grid-cols-[1fr_7rem] gap-3"><Field label="Name"><Input disabled={!c.canEdit} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Currency"><Input disabled={!c.canEdit} maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field></div>
+      <div className="grid grid-cols-[1fr_7rem] gap-3"><Field label="Name"><Input disabled={!c.canEdit} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Currency"><CurrencyOne disabled={!c.canEdit} value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field></div>
       <div className="grid grid-cols-2 gap-3"><Field label="Valid from"><Input type="date" disabled={!c.canEdit} value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to" hint="You are notified 14 days before expiry."><Input type="date" disabled={!c.canEdit} value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
       <div className="grid grid-cols-2 gap-3"><Field label={`Minimum charge (${c.currency})`}><Input disabled={!c.canEdit} inputMode="decimal" value={f.minimumCharge} onChange={(e) => setF({ ...f, minimumCharge: e.target.value })} /></Field><Field label="Missing combinations"><Select disabled={!c.canEdit} value={f.missingRule} onChange={(e) => setF({ ...f, missingRule: e.target.value })}>{Object.entries(RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></div>
       <Field label="Terms"><Textarea disabled={!c.canEdit} rows={5} value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></Field>

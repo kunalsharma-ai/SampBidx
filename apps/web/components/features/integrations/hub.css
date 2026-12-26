@@ -1,0 +1,33 @@
+/* Integrations & Connected Applications. Movement always means something: data that flows, a test that runs, a test that passed. */
+.ih-board { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: radial-gradient(60% 90% at 50% 45%, color-mix(in oklab, var(--accent) 9%, transparent), transparent), var(--surface-solid); }
+.ih-lines { position: absolute; inset: 0; width: 100%; height: calc(100% - 2.25rem); }
+[dir="rtl"] .ih-lines { transform: scaleX(-1); }
+.ih-name { position: absolute; top: calc(100% - 2px); inset-inline: -34px; pointer-events: none; }
+@media (max-width: 639px) { .ih-name { inset-inline: -16px; } }
+.ih-lines path { fill: none; vector-effect: non-scaling-stroke; }
+.ih-line { stroke: var(--border); stroke-width: 2; }
+.ih-line.off { stroke-dasharray: 2 7; stroke-linecap: round; stroke: color-mix(in oklab, var(--muted) 45%, transparent); }
+.ih-flow { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 3 15; animation: ih-run 1.5s linear infinite; }
+.ih-flow.back { animation-direction: reverse; }
+@keyframes ih-run { to { stroke-dashoffset: -36; } }
+.ih-node { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; position: relative; border-radius: 18px; padding: 6px; transition: transform .2s; }
+a.ih-node:hover { transform: translateY(-3px); }
+.ih-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ih-logo { position: relative; display: grid; place-items: center; flex: none; background: #fff; border: 1px solid rgba(15, 23, 42, 0.08); box-shadow: 0 8px 20px -12px rgba(15, 23, 42, 0.45); color: #334155; }
+.ih-dot { position: absolute; inset-inline-end: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 99px; border: 3px solid var(--surface-solid); background: var(--muted); }
+.ih-dot.ok { background: var(--ok); } .ih-dot.warn { background: var(--warn); } .ih-dot.bad { background: var(--bad); } .ih-dot.info { background: var(--accent-3); }
+.ih-core { box-shadow: 0 0 0 8px color-mix(in oklab, var(--accent) 10%, transparent), 0 18px 40px -18px rgba(15, 23, 42, 0.5); }
+.ih-wire { position: relative; height: 4px; flex: 1; min-width: 60px; border-radius: 9px; background: var(--surface-2); overflow: hidden; }
+.ih-wire i { position: absolute; inset-block: 0; width: 34%; border-radius: 9px; background: linear-gradient(90deg, transparent, var(--accent)); animation: ih-send 1.1s ease-in-out infinite; }
+.ih-wire i + i { animation-delay: .55s; }
+.ih-wire.done { background: var(--ok); } .ih-wire.failed { background: repeating-linear-gradient(90deg, var(--bad) 0 8px, transparent 8px 14px); }
+@keyframes ih-send { from { transform: translateX(-110%); } to { transform: translateX(330%); } }
+.ih-burst { animation: ih-ring 1s ease-out 2; }
+@keyframes ih-ring { from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ok) 55%, transparent); } to { box-shadow: 0 0 0 26px transparent; } }
+.ih-check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: ih-draw .5s .15s ease-out forwards; }
+@keyframes ih-draw { to { stroke-dashoffset: 0; } }
+.ih-shake { animation: ih-shake .4s ease-in-out; }
+@keyframes ih-shake { 25% { transform: translateX(-5px); } 60% { transform: translateX(4px); } }
+.ih-card { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.ih-card:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--accent) 35%, var(--border)); }
+@media (prefers-reduced-motion: reduce) { .ih-flow, .ih-wire i, .ih-burst, .ih-shake { animation: none; } .ih-check path { animation: none; stroke-dashoffset: 0; } .ih-card:hover, a.ih-node:hover { transform: none; } }
