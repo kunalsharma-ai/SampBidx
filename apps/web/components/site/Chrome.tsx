@@ -78,7 +78,7 @@ export function Header({ logo, menu, resources, login, signup, picker }: { logo:
       <div className="s-wrap">
         <SiteLink href="/" className="logo" aria-label="SampBidx, home">{logo}</SiteLink>
         <nav aria-label="Main menu">
-          {main.map(item)}
+          <SiteLink href="/" className="home" aria-current={path === "/" ? "page" : undefined}>Home</SiteLink>{main.map(item)}
           {resources.length > 0 && <div className="s-drop" ref={ref}><button type="button" className={inRes ? "on" : ""} aria-expanded={more} aria-haspopup="true" onClick={() => setMore(!more)}>Resources<ChevronDown className="size-4" /></button>
             {more && <div className="s-pop res">{resources.map((r) => <SiteLink key={r.title} href={r.href} onClick={() => setMore(false)}><span className="ic"><Icon name={r.icon ?? ""} /></span><span><b>{r.title}</b><small>{r.text}</small></span></SiteLink>)}</div>}</div>}
           {contact.map(item)}

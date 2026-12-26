@@ -37,6 +37,6 @@ export function PlanTable({ s }: { s: SiteBundle }) {
       <thead><tr><th scope="col">What is included</th>{s.plans.map((p) => <th key={p.id} scope="col">{p.name}</th>)}</tr></thead>
       <tbody>{row("People", (p) => (p.users === null ? "On request" : p.users.toLocaleString("en")))}{row("Storage", (p) => (p.storageGb === null ? "On request" : `${p.storageGb} GB`))}{row("Billing", (p) => (p.price === 0 ? "None" : cycle(p) || "By agreement"))}{row("Trial", (p) => (p.trialDays ? `${p.trialDays} days` : "None"))}</tbody>
       {s.modules.map((m) => <tbody key={m.name}><tr className="grp"><th scope="colgroup" colSpan={s.plans.length + 1}>{m.name}</th></tr>{m.features.map((f) => <tr key={f.key}><th scope="row">{f.name}<small>{f.text}</small></th>{s.plans.map((p) => <td key={p.id}>{p.features.includes(f.key) ? <Check className="yes" aria-label="Included" /> : <Minus className="no" aria-label="Not included" />}</td>)}</tr>)}</tbody>)}
-    </table></div>
+    </table>{s.modules.length > 3 && <label className="s-btn soft all"><input type="checkbox" />Show every feature</label>}</div>
   );
 }

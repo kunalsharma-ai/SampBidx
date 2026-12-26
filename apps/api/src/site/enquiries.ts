@@ -86,7 +86,7 @@ export class EnquiryService {
     const ref = enquiryRef(e.number), kind = ENQUIRY_KINDS.find(([k]) => k === e.kind)?.[1] ?? e.kind;
     if (!again) {
       const team = await this.prisma.user.findMany({ where: { isPlatform: true, status: "ACTIVE" }, select: { id: true } });
-      await this.notify.send(team.map((u) => u.id), { category: "support_message", type: "site.enquiry", params: { ref, name: e.name, subject: e.subject }, link: "/console/website/enquiries", tenantId: null, email: false }).catch(() => undefined);
+      await this.notify.send(team.map((u) => u.id), { category: "support_message", type: "site.enquiry", params: { ref, name: e.name, subject: e.subject }, link: "/console/website?tab=enquiries", tenantId: null, email: false }).catch(() => undefined);
     }
     const to = await this.address(e.kind);
     if (!to) return this.prisma.siteEnquiry.update({ where: { id: e.id }, data: { sentTo: null, mailProblem: "No support e-mail address is set" } });

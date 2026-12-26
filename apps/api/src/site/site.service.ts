@@ -122,7 +122,8 @@ export class SiteService {
       return {
         id: p.id, name: p.name, description: p.description, price: settings.prices === true || signup ? Number(p.price) : null, currency: p.currency, cycle: p.billingCycle, cycleDays: p.customCycleDays,
         trialDays: signup ? (auth.trialEnabled ? auth.trialDays : 0) : p.trialDays, discount: settings.prices === true ? Number(p.discountPercent) : 0, users: l.users ?? null, storageGb: l.storageGb ?? null,
-        features: p.features.filter((f) => on.has(f)), signup, highlight: settings.highlight === p.id,
+        // The cards inside the dashboard of one bid are switches for a plan, not features to advertise one by one
+        features: p.features.filter((f) => on.has(f) && !f.startsWith("bid_360_")), signup, highlight: settings.highlight === p.id,
       };
     });
   }

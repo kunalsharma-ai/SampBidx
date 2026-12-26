@@ -20,7 +20,7 @@ export function Hero({ e, buttons, screen }: { e: SiteItem; buttons: SiteButton[
         <Tilt className="stage">
           <div className="floor" aria-hidden />
           {screen && <div className="screen"><Window title={screen.title}><Shot src={screen.image} dark={screen.dark} alt={`${screen.title} of SampBidx, with an invented company`} eager sizes="(max-width: 1100px) 92vw, 760px" /></Window></div>}
-          <img className="island" src={own || "/site/hero.webp"} alt="" width={1200} height={975} fetchPriority="high" />
+          <img className="island" src={own || "/site/hero.webp"} alt="" width={1184} height={961} fetchPriority="high" />
           <div className="float a" aria-hidden><span className="ic"><BadgeCheck className="size-5" /></span><span><b>Quotation approved</b><small>Ready to send</small></span></div>
           <div className="float b" aria-hidden><small>Bids submitted</small><div className="bars">{WEEK.map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${500 + i * 70}ms` }} />)}</div></div>
           <div className="float c" aria-hidden><span className="ic"><Clock3 className="size-5" /></span><span><b>Due in 4 hours</b><span className="meter"><i /></span></span></div>

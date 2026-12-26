@@ -7,7 +7,7 @@ import { frameHeaders } from "./lib/frameHeaders";
  *  - that host serves only the Console (its home opens the Console sign-in).
  * Without CONSOLE_HOST the Console stays at /console/login, which is never linked from the workspace sign-in.
  */
-const SHARED = /^\/(_next|brand|flags|i18n|favicon|apple-touch|android-chrome|api\/)/; // the API checks roles itself
+const SHARED = /^\/(_next|brand|art\/|apps\/|site\/|flags|i18n|favicon|apple-touch|android-chrome|api\/)/; // the API checks roles itself
 
 export async function proxy(req: NextRequest) {
   const res = route(req);

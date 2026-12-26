@@ -48,7 +48,7 @@ export class ConsoleSiteController {
       const own = entries.filter((e) => e.kind === k.key), pub = own.filter((e) => e.status === "PUBLISHED");
       return { key: k.key, published: pub.length, drafts: own.filter((e) => e.status === "DRAFT").length, archived: own.filter((e) => e.status === "ARCHIVED").length, changed: pub.filter(changed).length, hidden: pub.filter((e) => features.hides(e.live as SiteData)).length };
     });
-    return { on: settings.pages.on === true, kinds, enquiries: Object.fromEntries(STATES.map((s) => [s, enquiries.find((x) => x.status === s)?._count ?? 0])), address, mailReady: mail, media };
+    return { on: settings.pages.on === true, kinds, enquiries: Object.fromEntries(STATES.map((s) => [s, enquiries.find((x) => x.status === s)?._count ?? 0])), address, mailReady: mail, media, origin: process.env.WEB_ORIGIN ?? "http://localhost:3000" };
   }
 
   /** What the forms of the Console can choose from. */
