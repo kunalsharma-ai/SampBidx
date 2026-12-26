@@ -10,7 +10,7 @@ export const unusablePassword = () => hashPassword(newToken());
 /** Creates an account that waits for its owner: they open the link in their invitation e-mail and choose a password. */
 export async function createPendingUser(
   tx: Prisma.TransactionClient,
-  data: { tenantId: string; email: string; name: string; role: OrgRole; createdById: string } & Pick<Prisma.UserUncheckedCreateInput, "workspaceId" | "title" | "access" | "manageScope" | "managedTeamIds" | "mayManageAdmins" | "mayManageSuperAdmins" | "department" | "employeeCode" | "phone">,
+  data: { tenantId: string; email: string; name: string; role: OrgRole; createdById: string } & Pick<Prisma.UserUncheckedCreateInput, "managedById" | "workspaceId" | "title" | "access" | "manageScope" | "managedTeamIds" | "mayManageAdmins" | "mayManageSuperAdmins" | "department" | "employeeCode" | "phone">,
 ) {
   return tx.user.create({ data: { ...data, email: data.email.trim().toLowerCase(), name: data.name.trim(), passwordHash: await unusablePassword(), mustChangePassword: false } });
 }

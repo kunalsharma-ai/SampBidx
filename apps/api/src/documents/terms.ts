@@ -7,13 +7,14 @@ export interface BidTerm { id: string; title: string; body: string; category: st
 export const statesPayment = (bid: { quoteDetails: unknown; pricingResult: unknown }) => !!(bid.quoteDetails as { paymentTerms?: string } | null)?.paymentTerms?.trim() || !!(bid.pricingResult as { advance?: unknown } | null)?.advance;
 
 /**
+ * Only for quotations approved before the terms engine: the clauses such a quotation was printed with. New ones keep their terms with the approval (terms/engine.service.ts).
  * The clauses that fit a bid: the approved, current ones of the organisation, or the built-in ones while it has none.
  * `chosen` holds the clauses picked on the bid: without it every clause applies, and mandatory clauses always stay.
  */
-export async function bidTerms(prisma: PrismaService, tenantId: string, category: string, clientId: string | null, o: { chosen?: string[]; ownPayment?: boolean } = {}): Promise<BidTerm[]> {
+export async function earlierTerms(prisma: PrismaService, tenantId: string, category: string, clientId: string | null, o: { chosen?: string[]; ownPayment?: boolean } = {}): Promise<BidTerm[]> {
   const now = new Date();
   const theirs = clientId ? await prisma.clientDocument.findFirst({ where: { tenantId, companyId: clientId, kind: "TERMS", archivedAt: null, text: { not: null } }, include: { company: { select: { name: true } } }, orderBy: { createdAt: "desc" } }) : null;
-  const rows = await prisma.termsDoc.findMany({ where: { tenantId, status: "APPROVED", archivedAt: null, category: { in: [...termsCategoriesFor(category), ...(clientId ? ["client"] : [])] }, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: now } }], AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }] }] }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }] });
+  const rows = await prisma.termsDoc.findMany({ where: { tenantId, status: "APPROVED", seedKey: null, archivedAt: null, category: { in: [...termsCategoriesFor(category), ...(clientId ? ["client"] : [])] }, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: now } }], AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }] }] }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }] });
   // Client-specific clauses replace a general clause with the same title
   const client = rows.filter((r) => r.clientId === clientId && clientId);
   const general = rows.filter((r) => !r.clientId && !client.some((c) => c.title.toLowerCase() === r.title.toLowerCase()));

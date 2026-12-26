@@ -1,6 +1,7 @@
 "use client";
 import { CSSProperties, useEffect, useState } from "react";
 import { PALETTES, contrastRatio, inkFor, type CustomColors } from "@sampbidx/core";
+import { dress, lastOrganisation, rememberOrganisation, useLookClock, useLookPreview, type Dress, type Look, type Place } from "./look";
 import type { Me } from "./types";
 
 export type Mode = "light" | "dark";
@@ -38,7 +39,7 @@ export function appearanceVars(a: AppearanceInput, mode: Mode): CSSProperties {
     if (c.secondary) v["--accent-2"] = c.secondary;
     if (c.accent) v["--accent-3"] = c.accent;
     if (c.background) { v["--bg"] = c.background; v["--bg-2"] = c.background; }
-    if (c.sidebar) v["--sidebar-bg"] = c.sidebar;
+    if (c.sidebar) { v["--sidebar-bg"] = c.sidebar; v["--sidebar-ink"] = inkFor(c.sidebar); }
     if (c.header) v["--header-bg"] = c.header;
     if (c.button) { v["--button-bg"] = c.button; v["--button-ink"] = inkFor(c.button); }
     if (c.text) { v["--text"] = c.text; v["--muted"] = `color-mix(in srgb, ${c.text} 62%, var(--bg))`; }
@@ -55,8 +56,8 @@ export function appearanceVars(a: AppearanceInput, mode: Mode): CSSProperties {
   return v as CSSProperties;
 }
 
-/** Root class and style for a workspace shell. A preview (from the theme menu) wins over saved preferences. */
-export function useAppearance(me: Me | undefined, level: string) {
+/** Root class and style for a workspace shell. A preview (from the theme menu) wins over saved preferences, and a theme of the design studio over a palette. */
+export function useAppearance(me: Me | undefined, level: string, place: Place = "work", again: () => void = () => {}) {
   const systemDark = useSystemDark();
   const [preview, setPreview] = useState<AppearanceInput | null>(null);
   useEffect(() => {
@@ -71,7 +72,25 @@ export function useAppearance(me: Me | undefined, level: string) {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);
-  return { className: `mode-${mode}${mode !== NATIVE_MODE[level] ? " mode-flipped" : ""}`, style: appearanceVars(prefs, mode), mode, previewing: !!preview };
+  const tried = useLookPreview(); useLookClock(me?.look, again);
+  const d = dress(me?.look, tried, mode, place); const still = me?.preferences?.animation;
+  useEffect(() => { document.documentElement.classList.toggle("anim-off", still === "off"); }, [still]);
+  // Type sizes are relative to the page, so the size of a theme is set there. It is put back when the page is left.
+  const size = d.themed ? d.size : null;
+  useEffect(() => { document.documentElement.style.fontSize = size && size !== 16 ? `${(size / 16) * 100}%` : ""; return () => { document.documentElement.style.fontSize = ""; }; }, [size]);
+  return { className: `mode-${d.mode}${d.mode !== NATIVE_MODE[level] ? " mode-flipped" : ""}`, style: d.themed ? d.style : { ...appearanceVars(prefs, d.mode), ...d.style }, mode: d.mode, previewing: !!preview, dress: d };
+}
+
+/** The look of the organisation on the pages before signing in: the one in the address, else the one last used on this device. */
+export function usePublicLook(mode: Mode, slug?: string | null): Dress {
+  const [brand, setBrand] = useState<Look | null>(null); const [n, setN] = useState(0);
+  useEffect(() => {
+    const s = slug ?? lastOrganisation(); if (!s) return; let on = true;
+    fetch(`/api/meta/workspace-brand?slug=${encodeURIComponent(s)}`).then((r) => (r.ok ? r.json() : null)).then((b: { look?: Look; notFound?: boolean } | null) => { if (!on || !b) return; setBrand(b.look ?? null); if (slug && !b.notFound) rememberOrganisation(slug); }).catch(() => { /* the plain sign-in page is always there */ });
+    return () => { on = false; };
+  }, [slug, n]);
+  useLookClock(brand, () => setN((x) => x + 1));
+  return dress(brand, null, mode, "login");
 }
 
 export const startPreview = (a: AppearanceInput | null) => window.dispatchEvent(new CustomEvent("sbx:preview", { detail: a }));

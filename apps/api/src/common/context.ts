@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import type { AccessLevel, EffectiveFeature } from "@sampbidx/core";
+import { grantedActions, type AccessAction, type AccessLevel, type EffectiveFeature } from "@sampbidx/core";
 
 export type Level = "console" | "super" | "admin" | "member";
 
@@ -20,6 +20,8 @@ export interface AuthUser {
   mayManageSuperAdmins: boolean;
   /** Owner of the organisation. */
   isPrimary: boolean;
+  /** The Console Admin working on the people of one organisation: above everybody there, and named as the Console in the history. */
+  asConsole?: boolean;
   access: Record<string, EffectiveFeature>;
   sessionId: string;
   stage: string;
@@ -36,4 +38,10 @@ export function can(u: Pick<AuthUser, "access">, feature: string, level: AccessL
   if (!a) return false;
   const order = ["none", "view", "edit", "full"];
   return order.indexOf(a.level) >= order.indexOf(level);
+}
+
+/** One single action of a feature, for handlers whose action depends on what is changed. The same check as `canDo` on the screens. */
+export function mayDo(u: Pick<AuthUser, "access">, feature: string, action: AccessAction): boolean {
+  const a = u.access[feature];
+  return !!a && a.state === "active" && grantedActions(feature, a).includes(action);
 }

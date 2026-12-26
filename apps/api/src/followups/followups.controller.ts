@@ -12,7 +12,8 @@ import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
-import { FollowUpsService } from "./followups.service";
+import { FollowUpsService, type MailDraft } from "./followups.service";
+import { PlansService, type PlanStep } from "./plans.service";
 import { WorkflowService } from "../workflows/workflows";
 
 const step = z.object({ after: z.number().min(0).max(365), unit: z.enum(["hours", "days", "business_days", "weeks"]), subject: z.string().max(250).optional(), body: z.string().max(20000).optional(), templateId: z.string().uuid().nullish(), attachPdf: z.boolean().optional(), prices: z.boolean().optional(), visual: z.string().max(40).optional() });
@@ -33,11 +34,11 @@ const remarkBody = z.object({
 
 @Controller()
 export class FollowUpsController {
-  constructor(private prisma: PrismaService, private svc: FollowUpsService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private files: FilesService, private workflows: WorkflowService) {}
+  constructor(private prisma: PrismaService, private svc: FollowUpsService, private audit: AuditService, private notify: NotifyService, private smtp: SmtpService, private files: FilesService, private workflows: WorkflowService, private plans: PlansService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   private async sequences(u: AuthUser, where: Record<string, unknown> = {}) {
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true, ref: true, title: true, status: true, client: { select: { id: true, name: true } } } });
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null }), select: { id: true, ref: true, title: true, status: true, client: { select: { id: true, name: true } } } });
     const map = new Map(bids.map((b) => [b.id, b]));
     const rows = await this.prisma.followUpSequence.findMany({ where: { tenantId: this.tid(u), OR: [{ bidId: { in: [...map.keys()] } }, { createdById: u.id }], ...where }, orderBy: [{ status: "asc" }, { nextAt: "asc" }], include: { events: { orderBy: { at: "desc" }, take: 20 } }, take: 500 });
     return rows.map((s) => ({ ...s, bid: s.bidId ? map.get(s.bidId) ?? null : null, targetLabel: FOLLOWUP_TARGET_LABEL[s.target as keyof typeof FOLLOWUP_TARGET_LABEL] }));
@@ -94,10 +95,11 @@ export class FollowUpsController {
     switch (b.action) {
       case "pause": r = await this.prisma.followUpSequence.update({ where: { id }, data: { status: "PAUSED", nextAt: null, stopReason: "Paused by a user" } }); break;
       case "resume": {
-        const pending = await this.svc.stillPending(s);
+        // Going on after a reply is a person's own decision; everything else still has to be open.
+        const pending = await this.svc.stillPending({ ...s, replySeenAt: new Date() });
         if (pending) { r = await this.svc.stop(id, pending, u.id, "COMPLETED"); break; }
         const st = steps[Math.min(s.attempts, steps.length - 1)];
-        r = await this.prisma.followUpSequence.update({ where: { id }, data: { status: "ACTIVE", stopReason: null, nextAt: addInterval(new Date(), s.attempts ? st.after : 0, s.attempts ? st.unit : "hours", rules) } });
+        r = await this.prisma.followUpSequence.update({ where: { id }, data: { status: "ACTIVE", stopReason: null, replySeenAt: new Date(), nextAt: s.origin === "POLICY" ? this.plans.due(s, st as PlanStep, new Date(), await this.plans.policy(s.tenantId)) : addInterval(new Date(), s.attempts ? st.after : 0, s.attempts ? st.unit : "hours", rules) } });
         break;
       }
       case "stop": r = await this.svc.stop(id, "Stopped by a user", u.id); break;
@@ -110,7 +112,7 @@ export class FollowUpsController {
       }
       case "send_now": case "approve": {
         if (b.action === "approve" && s.status !== "AWAITING_APPROVAL") throw new BadRequestException("Nothing waits for approval");
-        const d = b.subject && b.body ? { subject: b.subject, body: b.body } : (s.pendingDraft as { subject: string; body: string } | null) ?? undefined;
+        const d = b.subject && b.body ? { subject: b.subject, body: b.body } : (s.pendingDraft as unknown as MailDraft | null) ?? undefined;
         r = await this.svc.fire(id, { force: true, byId: u.id, draft: d });
         break;
       }
@@ -123,6 +125,7 @@ export class FollowUpsController {
       case "edit": r = await this.prisma.followUpSequence.update({ where: { id }, data: { ...(b.steps ? { steps: b.steps as object[] } : {}), ...(b.maxAttempts ? { maxAttempts: b.maxAttempts } : {}), ...(b.continuous !== undefined ? { continuous: b.continuous } : {}), ...(b.mode ? { mode: s.target === "APPROVAL" ? "REMINDER" : b.mode } : {}) } }); break;
     }
     if (!["send_now", "approve"].includes(b.action)) await this.prisma.followUpEvent.create({ data: { tenantId: s.tenantId, sequenceId: id, kind: b.action.toUpperCase(), byId: u.id, note: b.action === "reschedule" ? b.at : undefined } });
+    await this.plans.sync(this.prisma, id);
     await this.audit.log(u, `followup.${b.action}`, { entityType: "followup", entityId: id });
     return r;
   }
@@ -140,7 +143,7 @@ export class FollowUpsController {
     });
     const ids = bids.map((b) => b.id);
     const [active, replies, supp] = await Promise.all([
-      this.prisma.followUpSequence.findMany({ where: { tenantId: this.tid(u), target: "CLIENT", bidId: { in: ids }, status: { in: ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"] } }, select: { bidId: true, status: true } }),
+      this.prisma.followUpSequence.findMany({ where: { tenantId: this.tid(u), target: "CLIENT", bidId: { in: ids }, status: { in: ["ACTIVE", "PAUSED", "AWAITING_APPROVAL"] } }, select: { bidId: true, status: true, origin: true } }),
       this.prisma.bidRemark.findMany({ where: { tenantId: this.tid(u), bidId: { in: ids }, kind: "CLIENT_FEEDBACK" }, select: { bidId: true, createdAt: true } }),
       this.prisma.suppression.findMany({ where: { tenantId: this.tid(u) }, select: { email: true } }),
     ]);
@@ -159,7 +162,7 @@ export class FollowUpsController {
       if (!reason && !emails.length) reason = "No client contact e-mail";
       if (!reason && emails.every((e) => suppressed.has(e))) reason = "Client contacts opted out or bounced";
       const existing = active.find((a) => a.bidId === b.id);
-      return { id: b.id, ref: b.ref, title: b.title, client: b.client.name, clientId: b.client.id, status: b.status, sentAt: sent, daysSinceSent: sent ? Math.floor((Date.now() - sent.getTime()) / 86400_000) : null, replied, existing: existing?.status ?? null, reason };
+      return { id: b.id, ref: b.ref, title: b.title, client: b.client.name, clientId: b.client.id, status: b.status, sentAt: sent, daysSinceSent: sent ? Math.floor((Date.now() - sent.getTime()) / 86400_000) : null, replied, existing: existing?.status ?? null, automatic: existing?.origin === "POLICY", reason };
     }));
   }
 
@@ -180,7 +183,8 @@ export class FollowUpsController {
     const created: string[] = [], skipped: { ref: string; reason: string }[] = [];
     for (const r of rows) {
       if (r.reason) { skipped.push({ ref: r.ref, reason: r.reason }); continue; }
-      if (r.existing && !b.replace) { skipped.push({ ref: r.ref, reason: "Existing automation kept" }); continue; }
+      // A plan somebody set up stays; the automatic one of the policy gives way to this choice.
+      if (r.existing && !r.automatic && !b.replace) { skipped.push({ ref: r.ref, reason: "Existing automation kept" }); continue; }
       try { await this.svc.create(u, { ...b.sequence, steps: (b.sequence.steps as FollowUpStep[] | undefined) ?? DEFAULT_SEQUENCE, target: "CLIENT", bidId: r.id, replace: b.replace }); created.push(r.ref); }
       catch (e) { skipped.push({ ref: r.ref, reason: e instanceof Error ? e.message : String(e) }); }
     }

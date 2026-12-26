@@ -1,6 +1,8 @@
+import { RecordsService } from "../records/records.service";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { canMoveStage, extractRfq, BID_DRIVEN_STAGES, type RfqStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { markOpened } from "../work/record";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -15,7 +17,7 @@ export const RFQ_STATUSES = ["NEW", "IN_REVIEW", "ASSIGNED", "IN_PROGRESS", "QUO
 
 @Controller("rfqs")
 export class RfqsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private rfqs: RfqService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private rfqs: RfqService, private records: RecordsService) {}
 
   @RequireFeature("rfqs", "view")
   @Post("extract")
@@ -50,7 +52,7 @@ export class RfqsController {
   }
 
   private async load(u: AuthUser, id: string) {
-    const r = await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true, logoUrl: true, currency: true } }, bids: { where: { archivedAt: null }, select: { id: true, ref: true, title: true, status: true, category: true } } } });
+    const r = await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id }), include: { client: { select: { id: true, name: true, logoUrl: true, currency: true } }, bids: { where: { OR: [{ archivedAt: null }, { rfq: { archivedAt: { not: null } } }] }, select: { id: true, ref: true, title: true, status: true, category: true } } } });
     if (!r) throw new NotFoundException("Bid not found");
     return r;
   }
@@ -59,6 +61,7 @@ export class RfqsController {
   @Get(":id")
   async get(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const r = await this.load(u, id);
+    await markOpened(this.prisma, this.audit, u, id);
     const history = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, entityType: "rfq", entityId: id }, orderBy: { at: "desc" }, take: 50 });
     const people = await this.peopleMap(u, [r.assigneeId]);
     const ws = await this.workspaceMap(u, [r.workspaceId]);
@@ -133,9 +136,7 @@ export class RfqsController {
   @Post(":id/archive")
   async archive(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ archived: z.boolean() }), body);
-    await this.load(u, id);
-    await this.prisma.rfq.update({ where: { id }, data: { archivedAt: b.archived ? new Date() : null } });
-    await this.audit.log(u, b.archived ? "rfq.archived" : "rfq.restored", { entityType: "rfq", entityId: id });
+    await this.records.one(u, "bid", id, b.archived);
     return { ok: true };
   }
 

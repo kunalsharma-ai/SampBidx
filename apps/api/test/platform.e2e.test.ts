@@ -83,7 +83,7 @@ describe("Console Admin: features, plans and clients", () => {
   it("creates a plan with capacity limits", async () => {
     const r = await owner.post("/console/plans").send({
       name: "Growth", price: "499.00", currency: "USD", billingCycle: "MONTHLY",
-      features: ["dashboard", "rfqs", "rfq_assignment", "bids", "approvals", "clients", "vendors", "view_selling", "view_costs", "view_margins", "users", "team_performance", "audit", "branding"],
+      features: ["dashboard", "rfqs", "rfq_assignment", "bids", "approvals", "clients", "client_contacts", "vendors", "view_selling", "view_costs", "view_margins", "users", "team_performance", "audit", "branding"],
       limits: { users: 5, storageGb: 10 },
     });
     expect(r.status).toBe(201);

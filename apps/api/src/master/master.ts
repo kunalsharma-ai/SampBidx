@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, masterKey, masterList, masterLooseKey, sortMaster } from "@sampbidx/core";
+import { BIG_LISTS, COUNTRIES, DIAL_CODES, MASTER_LISTS, PLACE_LISTS, countryByCode, NEWER_LISTS, SECOND_EDITION, THIRD_EDITION, masterKey, masterList, masterLooseKey, masterProblem, masterTidy, sortMaster } from "@sampbidx/core";
 import { Prisma, type MasterItem } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -14,7 +14,7 @@ type Db = PrismaService | Prisma.TransactionClient;
 type Row = { value: string; note?: string | null; data?: object; origin: string };
 
 /** Edition of assets/master/predefined.json. Raise it when entries are added there; every organisation then gets the new ones once. */
-const EDITION = 1;
+const EDITION = 3;
 interface Predefined {
   industries: string[]; businessCategories: string[]; companyTypes: string[]; companySizes: string[]; departmentIndustries: string[];
   /** Name, positions in departmentIndustries, 0 when it starts as a removed entry */
@@ -49,11 +49,20 @@ export async function ensureMaster(prisma: PrismaService, tenantId: string) {
   if (!t.masterSeededAt) await firstFill(prisma, tenantId);
   if (t.masterListsVersion < EDITION) await addPredefined(prisma, tenantId);
 }
+/** The built-in entries of a list. */
+const startOf = (key: string, values = masterList(key)?.defaults ?? []): Row[] => values.map((value) => ({ value, origin: "DEFAULT" }));
 /** Adds the predefined entries that are not there yet. Existing entries, also renamed and removed ones, stay as they are. */
 async function addPredefined(prisma: PrismaService, tenantId: string) {
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Tenant" WHERE id = ${tenantId} FOR UPDATE`;
-    if ((await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { masterListsVersion: true } })).masterListsVersion >= EDITION) return;
+    const from = (await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { masterListsVersion: true } })).masterListsVersion; if (from >= EDITION) return;
+    // Every edition is added once, so an entry somebody renamed or removed since then never comes back by itself.
+    if (from < 2) {
+      const own = [...await tx.company.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } }), ...await tx.bid.findMany({ where: { tenantId }, distinct: ["currency"], select: { currency: true } })];
+      for (const key of SECOND_EDITION) await insert(tx, tenantId, key, [...own.map((x) => ({ value: masterTidy(key, x.currency), origin: "MOVED" })).filter((x) => !masterProblem(key, x.value) && !masterList(key)?.defaults.includes(x.value)), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
+    }
+    if (from < 3) for (const key of THIRD_EDITION) await insert(tx, tenantId, key, startOf(key));
+    if (from >= 1) { await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } }); return; }
     const used = await tx.company.findMany({ where: { tenantId, OR: [{ paymentTerms: { not: null } }, { clientCategory: { not: null } }] }, select: { paymentTerms: true, clientCategory: true } });
     const moved: Record<string, (string | null)[]> = { paymentTerms: used.map((c) => c.paymentTerms), businessCategories: used.map((c) => c.clientCategory) };
     for (const key of NEWER_LISTS) await insert(tx, tenantId, key, [...(moved[key] ?? []).flatMap((value) => (value ? [{ value, origin: "MOVED" }] : [])), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
@@ -85,7 +94,7 @@ async function firstFill(prisma: PrismaService, tenantId: string) {
     };
     for (const l of MASTER_LISTS) {
       // A set of categories the organisation chose itself replaces the built-in one.
-      const start: Row[] = (l.key === "projectCategories" && cats?.length ? cats : l.defaults).map((value) => ({ value, origin: "DEFAULT" }));
+      const start = startOf(l.key, l.key === "projectCategories" && cats?.length ? cats : l.defaults);
       await insert(tx, tenantId, l.key, [...(moved[l.key] ?? []), ...start]);
     }
     await tx.tenant.update({ where: { id: tenantId }, data: { masterSeededAt: new Date() } });
@@ -136,8 +145,9 @@ export class MasterService {
   }
 
   /** Adds an entry, or brings a removed one back. Adding something that is already listed simply returns it. */
-  async add(u: AuthUser, list: string, value: string, extra: { note?: string | null; data?: object } = {}) {
+  async add(u: AuthUser, list: string, text: string, extra: { note?: string | null; data?: object } = {}) {
     const def = masterList(list); if (!def) throw new BadRequestException("Unknown list");
+    const value = masterTidy(list, text), wrong = masterProblem(list, value); if (wrong) throw new BadRequestException(wrong);
     const tenantId = u.tenantId as string; await ensureMaster(this.prisma, tenantId);
     const old = await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list, valueKey: masterKey(value) } } });
     if (old?.active) return old;
@@ -195,8 +205,8 @@ const value = z.string().trim().min(1, "Enter a name").max(200);
 export class MasterController {
   constructor(private prisma: PrismaService, private audit: AuditService, private master: MasterService) {}
 
-  private staff(u: AuthUser) { if (!u.tenantId || !(can(u, "bids") || can(u, "rfqs") || can(u, "clients") || can(u, "vendors") || can(u, "client_onboarding") || can(u, "vendor_onboarding"))) throw new ForbiddenException("You cannot open these lists"); }
-  private manage(u: AuthUser) { this.staff(u); if (u.level === "member" || !can(u, "bids", "edit")) throw new ForbiddenException("Admins and Super Admins rename and remove entries"); }
+  private staff(u: AuthUser) { if (!u.tenantId || !(can(u, "bids") || can(u, "rfqs") || can(u, "clients") || can(u, "vendors") || can(u, "client_onboarding") || can(u, "vendor_onboarding") || can(u, "master_data"))) throw new ForbiddenException("You cannot open these lists"); }
+  private manage(u: AuthUser) { this.staff(u); if (!can(u, "master_data", "full")) throw new ForbiddenException("You may not rename or deactivate entries. A Super Admin can give you this right."); }
   private show(u: AuthUser, r: MasterItem) {
     const d = r.data as { price?: string };
     return { id: r.id, value: r.value, note: r.note, active: r.active, moved: r.origin === "MOVED", data: can(u, "view_selling") ? d : { ...d, price: undefined } };
@@ -211,7 +221,7 @@ export class MasterController {
     const big = await this.prisma.masterItem.groupBy({ by: ["list", "active"], where: { tenantId, list: { in: BIG_LISTS } }, _count: { _all: true } });
     const places = await countPlaces(this.prisma, tenantId);
     const count = (list: string, active: boolean) => (PLACE_LISTS.includes(list) ? places(list)[active ? "total" : "removed"] : BIG_LISTS.includes(list) ? big.find((b) => b.list === list && b.active === active)?._count._all ?? 0 : rows.filter((r) => r.list === list && r.active === active).length);
-    return { canManage: u.level !== "member" && can(u, "bids", "edit"), lists: [...MASTER_LISTS.map(({ defaults: _d, ...l }) => ({ ...l, big: BIG_LISTS.includes(l.key), total: count(l.key, true), removed: count(l.key, false), items: sortMaster(l.key, rows.filter((r) => r.list === l.key)).map((r) => this.show(u, r)) })),
+    return { canManage: can(u, "master_data", "full"), canAdd: can(u, "master_data", "edit"), lists: [...MASTER_LISTS.map(({ defaults: _d, ...l }) => ({ ...l, big: BIG_LISTS.includes(l.key), total: count(l.key, true), removed: count(l.key, false), items: sortMaster(l.key, rows.filter((r) => r.list === l.key)).map((r) => this.show(u, r)) })),
       // Countries carry codes, currencies and phone numbers, so they are part of the program and only shown here.
       { key: "countries", label: "Countries", one: "country", hint: "All countries with phone code and currency", big: false, fixed: true, total: COUNTRIES.length, removed: 0, items: sortMaster("countries", COUNTRIES.map((c) => ({ id: c.code, value: c.name, note: [c.code, DIAL_CODES.find((d) => d.code === c.code)?.dial, c.currency].filter(Boolean).join(" · "), active: true, moved: false, data: {} }))) }] };
   }
@@ -229,11 +239,26 @@ export class MasterController {
     return { total: r.total, page: r.page, size: r.size, items: r.rows.map((x) => ({ ...this.show(u, x), fits: x.fits })) };
   }
 
+  /** Where an entry is in use. Shown before somebody renames or deactivates it. */
+  @Get("usage/:id")
+  async usage(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    this.manage(u); const tenantId = u.tenantId as string;
+    let list: string, value: string, country: string | undefined;
+    const item = await this.prisma.masterItem.findFirst({ where: id.includes("|") ? { tenantId, list: id.split("|")[0], valueKey: id } : { tenantId, id } });
+    if (item) { list = item.list; value = item.value; country = (item.data as PlaceData).country; }
+    else { const p = await this.prisma.place.findUnique({ where: { id } }); if (!p) throw new NotFoundException("Entry not found"); list = p.list; value = p.name; country = p.country; }
+    const is = { equals: value, mode: "insensitive" as const };
+    const where: Record<string, Prisma.CompanyWhereInput> = { industries: { OR: [{ industry: is }, { specializations: { has: value } }] }, businessCategories: { clientCategory: is }, companyTypes: { entityType: is }, companySizes: { companySize: is }, paymentTerms: { paymentTerms: is }, currencies: { currency: is }, timeZones: { timeZone: is }, vendorTypes: { services: { has: value } }, methodologies: { methodologies: { has: value } }, departments: { contacts: { some: { department: is } } }, designations: { contacts: { some: { designation: is } } }, states: { state: is, country }, cities: { city: is, country } };
+    const bids: Record<string, Prisma.RfqWhereInput> = { industries: { industry: { contains: value, mode: "insensitive" } }, projectCategories: { projectCategory: is }, currencies: { currency: is }, methodologies: { spec: { path: ["methodology"], string_contains: value } }, audiences: { spec: { path: ["audience"], string_contains: value } } };
+    const [companies, requests] = await Promise.all([where[list] ? this.prisma.company.count({ where: { tenantId, ...where[list] } }) : 0, bids[list] ? this.prisma.rfq.count({ where: { tenantId, ...bids[list] } }) : 0]);
+    return { companies, bids: requests, known: !!(where[list] || bids[list]) };
+  }
+
   /** Used by "Add" inside a dropdown and by the Master Data page. */
   @Post(":list")
   async add(@CurrentUser() u: AuthUser, @Param("list") list: string, @Body() body: unknown) {
     this.staff(u);
-    if (!["bids", "rfqs", "clients", "vendors", "client_onboarding", "vendor_onboarding"].some((k) => can(u, k, "edit"))) throw new ForbiddenException("You can only view these lists");
+    if (!can(u, "master_data", "edit")) throw new ForbiddenException("You may choose from these lists, not add to them. A Super Admin can give you this right.");
     const b = parse(z.object({ value, note: z.string().trim().max(500).nullish(), data }), body);
     if (b.data?.price && !can(u, "view_selling")) throw new ForbiddenException("You cannot set selling prices");
     if (PLACE_LISTS.includes(list)) return this.master.addPlace(u, list as PlaceList, b.value, b.data ?? {});
@@ -250,6 +275,7 @@ export class MasterController {
     const old = await this.prisma.masterItem.findFirst({ where: { id, tenantId, list: { notIn: PLACE_LISTS } } });
     if (!old) throw new NotFoundException("Entry not found");
     if (b.data && !can(u, "view_selling")) throw new ForbiddenException("You cannot set selling prices");
+    if (b.value) { b.value = masterTidy(old.list, b.value); const wrong = masterProblem(old.list, b.value); if (wrong) throw new BadRequestException(wrong); }
     if (b.value && masterKey(b.value) !== old.valueKey && (await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list: old.list, valueKey: masterKey(b.value) } } }))) throw new BadRequestException("This entry already exists. Look under removed entries too.");
     if (b.active === false && old.list === "projectCategories" && (await this.prisma.masterItem.count({ where: { tenantId, list: old.list, active: true, id: { not: id } } })) === 0) throw new BadRequestException("Keep at least one project category");
     const r = await this.prisma.masterItem.update({ where: { id }, data: { ...(b.value ? { value: b.value, valueKey: masterKey(b.value) } : {}), ...(b.note !== undefined ? { note: b.note || null } : {}), ...(b.active !== undefined ? { active: b.active } : {}), ...(b.data ? { data: { ...(old.data as object), ...b.data } } : {}) } });

@@ -31,6 +31,8 @@ export const INDUSTRIES = [
 
 export const DEPARTMENTS = ["Sales", "Bid management", "Operations", "Finance", "Procurement", "Project management", "Leadership", "Marketing", "IT", "Other"] as const;
 
+export const BUSINESS_TYPES = ["Private limited company", "Public limited company", "Limited liability partnership", "Partnership", "Sole proprietorship", "Government body", "Non-profit organisation", "Freelancer or consultant", "Other"] as const;
+
 export const REGISTRATION_FIELDS: RegistrationField[] = [
   { key: "firstName", label: "First name", group: "personal", type: "text", locked: true, defaultRule: "required", max: 60 },
   { key: "lastName", label: "Last name", group: "personal", type: "text", locked: true, defaultRule: "required", max: 60 },
@@ -40,9 +42,10 @@ export const REGISTRATION_FIELDS: RegistrationField[] = [
   { key: "country", label: "Country", group: "personal", type: "country", defaultRule: "required" },
   { key: "language", label: "Preferred language", group: "personal", type: "language", defaultRule: "optional" },
   { key: "companyName", label: "Company name", group: "professional", type: "text", defaultRule: "required", max: 160 },
-  { key: "designation", label: "Designation", group: "professional", type: "text", defaultRule: "required", max: 80 },
+  { key: "designation", label: "Designation", group: "professional", type: "text", defaultRule: "optional", max: 80 },
   { key: "department", label: "Department", group: "professional", type: "select", defaultRule: "optional", options: [...DEPARTMENTS] },
   { key: "industry", label: "Industry", group: "professional", type: "select", defaultRule: "required", options: [...INDUSTRIES] },
+  { key: "businessType", label: "Business type", group: "professional", type: "select", defaultRule: "optional", options: [...BUSINESS_TYPES] },
   { key: "website", label: "Business website", group: "professional", type: "url", defaultRule: "optional", max: 200 },
   { key: "address", label: "Company address", group: "professional", type: "textarea", defaultRule: "optional", max: 300 },
   { key: "state", label: "State or region", group: "professional", type: "text", defaultRule: "optional", max: 80 },
@@ -56,24 +59,33 @@ export const REGISTRATION_FIELDS: RegistrationField[] = [
 
 export type FieldRules = Record<string, FieldRule>;
 
+/** What a new organisation is asked, where that differs from an invited person. The Console can change each of them. */
+export const ORGANISATION_RULES: FieldRules = {
+  state: "required", city: "required", businessType: "required", username: "required",
+  language: "hidden", designation: "hidden", department: "hidden", address: "hidden", postalCode: "hidden", marketing: "hidden",
+};
+
 /** Merges stored rules over the defaults. Locked fields always stay required. */
-export function resolveFieldRules(stored?: Partial<Record<string, unknown>> | null): FieldRules {
+export function resolveFieldRules(stored?: Partial<Record<string, unknown>> | null, newOrganisation = false): FieldRules {
   const out: FieldRules = {};
   for (const f of REGISTRATION_FIELDS) {
     const v = stored?.[f.key];
-    out[f.key] = f.locked ? "required" : v === "required" || v === "optional" || v === "hidden" ? v : f.defaultRule;
+    out[f.key] = f.locked ? "required" : v === "required" || v === "optional" || v === "hidden" ? v : (newOrganisation && ORGANISATION_RULES[f.key]) || f.defaultRule;
   }
   return out;
 }
 
-/** Only keeps known keys and valid values, so a saved rule set can never relax a locked field. */
-export function sanitizeFieldRules(input: unknown): FieldRules {
+/**
+ * Only keeps known keys and valid values, so a saved rule set can never relax a locked field. For the platform, rules equal to
+ * those of a new organisation are left out, so saving the page does not make them binding for invited people too.
+ */
+export function sanitizeFieldRules(input: unknown, newOrganisation = false): FieldRules {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const out: FieldRules = {};
   for (const f of REGISTRATION_FIELDS) {
     if (f.locked) continue;
     const v = raw[f.key];
-    if (v === "required" || v === "optional" || v === "hidden") out[f.key] = v;
+    if (v === "required" || v === "optional" || v === "hidden") { if (!newOrganisation || v !== (ORGANISATION_RULES[f.key] ?? f.defaultRule)) out[f.key] = v; }
   }
   return out;
 }
@@ -91,9 +103,16 @@ export interface FieldProblem { path: string; message: string }
 export function checkRegistration(input: RegistrationInput, rules: FieldRules): { values: Record<string, string | boolean>; problems: FieldProblem[] } {
   const values: Record<string, string | boolean> = {};
   const problems: FieldProblem[] = [];
+  // One "Full name" field instead of two. A single name is a complete name.
+  const whole = typeof input.fullName === "string" ? input.fullName.trim().replace(/\s+/g, " ") : null;
+  if (whole !== null) {
+    if (whole.length < 2 || whole.length > 120) problems.push({ path: "fullName", message: whole ? "Use 2 to 120 characters" : "Enter your full name" });
+    const cut = whole.lastIndexOf(" ");
+    values.firstName = (cut > 0 ? whole.slice(0, cut) : whole).slice(0, 60); if (cut > 0) values.lastName = whole.slice(cut + 1, cut + 61);
+  }
   for (const f of REGISTRATION_FIELDS) {
     const rule = rules[f.key] ?? f.defaultRule;
-    if (rule === "hidden") continue;
+    if (rule === "hidden" || (whole !== null && (f.key === "firstName" || f.key === "lastName"))) continue;
     const raw = input[f.key];
     if (f.type === "checkbox") {
       const on = raw === true || raw === "true";
