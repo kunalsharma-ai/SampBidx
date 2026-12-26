@@ -1,6 +1,6 @@
 # Bid, Vendor and PM Dashboard, and TAT
 
-The first section of the menu. The dashboards use the bids, vendors, requests and orders that already exist. Nothing is stored twice.
+The Dashboards section of the menu ([NAVIGATION.md](NAVIGATION.md)). The dashboards use the bids, vendors, requests and orders that already exist. Nothing is stored twice.
 
 | Entry | Address | Needs |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ The first section of the menu. The dashboards use the bids, vendors, requests an
 | Vendor Dashboard | `/app/dashboards/vendors` | `vendor_dashboard`, `procurement` or `vendor_rate_history` |
 | TAT management | `/app/dashboards/tat` | `tat` |
 
-**Procurement and Vendor rate history are tabs of the Vendor Dashboard.** Their menu entries are gone. `/app/procurement` and `/app/vendor-rates` lead to the tabs, and links to a single request (`/app/procurement/:id`) work as before. Rate history still needs "See purchase costs".
+**Procurement and Vendor rate history are pages of Vendor Management** (`/app/vendors/requests`, `/orders`, `/compare`, `/rates`). `/app/procurement`, `/app/vendor-rates` and the old `?tab=` addresses lead there, and links to a single request (`/app/procurement/:id`) work as before. Rate history still needs "See purchase costs". TAT management is under Administration & Integrations, same address.
 
 ## Turnaround time
 

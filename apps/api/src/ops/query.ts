@@ -48,6 +48,7 @@ export const METRICS: Record<string, RfqMetric | BidMetric | TaskMetric> = {
   won: { on: "bid", group: "period", where: ({ range }) => ({ status: { in: DECIDED_WON }, decidedAt: range }) },
   lost: { on: "bid", group: "period", where: ({ range }) => ({ status: "lost", decidedAt: range }) },
   new: { on: "rfq", group: "now", where: () => ({ stage: { in: ["RECEIVED", "REGISTERED"] } }) },
+  requests: { on: "rfq", group: "now", where: () => ({ stage: { in: OPEN_STAGES }, bids: { none: { archivedAt: null } } }) },
   unassigned: { on: "rfq", group: "now", where: () => ({ assigneeId: null, stage: { in: OPEN_STAGES } }) },
   assigned: { on: "rfq", group: "now", where: () => ({ assigneeId: { not: null }, stage: { in: OPEN_STAGES } }) },
   newly_assigned: { on: "rfq", group: "now", where: () => ({ assigneeId: { not: null }, stage: "ASSIGNED" }) },
