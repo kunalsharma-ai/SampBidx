@@ -1,7 +1,10 @@
 "use client";
+import { ScopeCard } from "./catalogue/ScopeCard";
+import { ServiceLines, isServiceBid } from "./catalogue/ServiceLines";
+import { useCatalogue } from "./catalogue/look";
 import { BidTerms } from "./terms/BidTerms";
-import { AppMark } from "@/components/brand/AppBrand";
 import { Communication } from "./mail/Chain";
+import { AppMark } from "@/components/brand/AppBrand";
 import { Who } from "@/components/ui/Avatar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,7 +18,7 @@ import { SampConnectButton } from "@/components/features/SampConnect";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { cx, fmtDate, fmtDateTime, fmtMoney, fmtRate, timeAgo } from "@/lib/format";
-import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, canTransition, countryByCode, formatLineLabel, formatOf, formatPeople, formatQuantity, isPassed, priceKey, specParts, type BidStatus, type QuoteResult } from "@sampbidx/core";
+import { BID_STATUSES, BID_STATUS_LABELS, BID_CATEGORIES, canTransition, countryByCode, formatLineLabel, formatOf, formatPeople, formatQuantity, isPassed, priceKey, specParts, type BidStatus, type QuoteResult, RESEARCH, type BidScope } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { FeasibilityPanel } from "./Feasibility";
 import { useMaster } from "./MasterPick";
@@ -42,7 +45,7 @@ import { ArchivedBanner, RecordActions } from "./records";
 import { ClassBadge } from "./partners/look";
 import { CompanyMark, CompanyName } from "@/components/features/logos/Mark";
 
-type BidRow = { id: string; ref: string; title: string; status: string; category: string; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
+type BidRow = { id: string; ref: string; title: string; status: string; category: string; industryKey?: string; bidIndustry?: string | null; currency: string; client: { id: string; name: string }; countryCount: number; quotedValue: string | null; dueAt: string | null; validUntil: string | null; updatedAt: string; owner: string | null; revision: number };
 export type Country = { id: string; country: string; values: Record<string, unknown>; overridden: string[]; locked: boolean };
 export type Line = { id?: string; label: string; component?: string; country?: string; group?: string; quantity: string; unitCost?: string | null; method: string; value: string; estimated?: boolean; rateSource?: string; fromCard?: boolean; costFromCard?: boolean; ownPrice?: string; cardFeasibility?: string; /** Comes from the costing of the bid: its price is changed there */ fromCosting?: boolean };
 export type PricingInput = { lines: Line[]; discounts: { label: string; type: string; value: string }[]; minimumCharge?: string | null; minimumPer?: "project" | "country"; countryMinimums?: Record<string, string>; advance?: { type: string; value: string } | null; charges: { label: string; amount: string; taxable?: boolean }[]; taxes: { label: string; rate: string }[]; costing?: { number: number; method: "MANUAL" | "VENDOR" } | null };
@@ -51,7 +54,7 @@ export type ChargeDefaults = { country: string | null; countryName: string | nul
 export type Bid = BidRow & { archivedAt: string | null;
   /** This person may confirm their own quotation without a second one. */
   approvesOwn: boolean;
-  industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; ownerId?: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
+  scope: BidScope | null; industry: string | null; masterSpec: Record<string, unknown>; countries: Country[]; approvedSnapshot: { hash: string } | null; rfqId: string | null; owner: string; ownerId?: string; canChange: boolean; pricingInput: PricingInput | null; pricingResult: Result | null; pricingLocked: boolean; categoryLabel: string; awardedValue: string | null; outcomeReason: string | null; outcome: { primary: string | null; secondary: string[]; custom: string | null; notDisclosed: boolean; clientCommunication: string | null; internalAnalysis: string | null; competitor: string | null } | null; awardLines: AwardLine[] | null;
   history: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[];
   approvals: { id: string; status: string; level: string; reason: string | null; requestedById: string; requestedBy: string; decidedBy: string | null; comment: string | null; createdAt: string; decidedAt: string | null }[];
 };
@@ -76,7 +79,7 @@ export function BidList({ base, title = "Bids and quotations", mine }: { base: s
             <tbody>{data.map((b) => (
               <tr key={b.id} className="cursor-pointer" onClick={() => (window.location.href = `${base}/bids/${b.id}`)}>
                 <td><Link href={`${base}/bids/${b.id}`} className="font-semibold hover:text-(--accent)">{b.title}</Link><div className="text-xs muted"><span className="font-mono">{b.ref}</span>{b.revision > 0 ? ` · rev ${b.revision}` : ""} · updated {timeAgo(b.updatedAt)}</div></td>
-                <td><CompanyName id={b.client.id} name={b.client.name} /><span className="mt-1 block empty:hidden"><ClassBadge side="clients" id={b.client.id} size="sm" quiet /></span></td><td className="text-xs">{BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES]?.split(" ")[0]}</td><td>{b.countryCount}</td>
+                <td><CompanyName id={b.client.id} name={b.client.name} /><span className="mt-1 block empty:hidden"><ClassBadge side="clients" id={b.client.id} size="sm" quiet /></span></td><td className="text-xs">{b.industryKey && b.industryKey !== RESEARCH ? b.bidIndustry : BID_CATEGORIES[b.category as keyof typeof BID_CATEGORIES]?.split(" ")[0]}</td><td>{b.countryCount}</td>
                 <td className="font-semibold tabular-nums">{b.quotedValue ? fmtMoney(b.quotedValue, b.currency) : <span className="muted">—</span>}</td><td className="text-xs"><Who name={b.owner} size={22} /></td><td><StatusBadge status={b.status} label={BID_STATUS_LABELS[b.status as BidStatus]} /></td>
               </tr>
             ))}</tbody>
@@ -120,7 +123,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const reload = async () => { await Promise.all([mutate(), againR(), againW()]); };
   const running = !bid.archivedAt && !["won", "partially_won", "converted_to_project", "lost", "cancelled", "no_bid"].includes(bid.status);
   const questions = w?.notes.filter((n) => n.kind === "CLARIFICATION" && !n.resolvedAt).length ?? 0;
-  const main: { key: BidTab; label: React.ReactNode }[] = [...(dash ? [{ key: "overview" as const, label: "Dashboard" }] : []), ...(rfq ? [{ key: "details" as const, label: "Details" }] : []), { key: "countries", label: "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Quotation" }] : []), ...(canUse(me, "terms") ? [{ key: "terms" as const, label: "Terms" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(rfq ? [{ key: "discussion" as const, label: <>Discussion{questions > 0 && <Badge tone="warn" className="ms-1.5">{questions}</Badge>}</> }] : [])];
+  const main: { key: BidTab; label: React.ReactNode }[] = [...(dash ? [{ key: "overview" as const, label: "Dashboard" }] : []), ...(rfq ? [{ key: "details" as const, label: "Details" }] : []), { key: "countries", label: isServiceBid(bid) ? "Services and quantities" : "Countries and sample" }, ...(seeSelling ? [{ key: "pricing" as const, label: "Pricing" }, { key: "quotation" as const, label: "Quotation" }] : []), ...(canUse(me, "terms") ? [{ key: "terms" as const, label: "Terms" }] : []), ...(seeSelling && canUse(me, "submissions") ? [{ key: "submission" as const, label: "Submission" }] : []), ...(rfq ? [{ key: "discussion" as const, label: <>Discussion{questions > 0 && <Badge tone="warn" className="ms-1.5">{questions}</Badge>}</> }] : [])];
   const more: { key: BidTab; label: string }[] = [
     ...(rfq ? [{ key: "review" as const, label: "Requirement review" }] : []), ...(canUse(me, "feasibility") ? [{ key: "feasibility" as const, label: "Feasibility" }] : []), ...(canUse(me, "costing") ? [{ key: "costing" as const, label: "Costing" }] : []),
     ...(w?.rights.vendors || canUse(me, "procurement") ? [{ key: "vendors" as const, label: "Vendors" }] : []), ...(canUse(me, "follow_up_tasks") ? [{ key: "followups" as const, label: "Follow-ups" }] : []), ...(rfq ? [{ key: "reviews" as const, label: "Internal reviews" }, { key: "team" as const, label: "Team" }] : []),
@@ -154,7 +157,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
     <div onInputCapture={lock.onInputCapture}>
       <Link href={`${base}/bids`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Bids</Link>
       {!dash ? <PageHeader title={<span className="flex flex-wrap items-center gap-2"><CompanyMark id={bid.client.id} name={bid.client.name} className="size-10 text-sm" /><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} />{r && r.priority !== "NORMAL" && <PriorityBadge p={r.priority} />}<ClassBadge side="clients" id={bid.client.id} size="sm" quiet /></span>}
-        subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
+        subtitle={<><span className="font-mono">{bid.ref}</span>{bid.revision > 0 ? ` rev ${bid.revision}` : ""} · {bid.client.name} · {isServiceBid(bid) ? bid.scope?.industry.name : bid.categoryLabel} · owner {bid.owner} · valid until {fmtDate(bid.validUntil)}</>}
         actions={<>{flow}{side}</>} /> : all ? <Banner h={all.head} percent={all.progress?.percent} small={!over} /> : noAll ? <PageHeader title={<span data-no-translate>{bid.title}</span>} subtitle={`${bid.ref} · ${bid.client.name}`} /> : <Skeleton className="mb-5 h-72" />}
       {dash && !over && <div className="mb-4 flex flex-wrap items-center gap-2">{flow}{side}</div>}
       {bid.archivedAt && bid.rfqId && <ArchivedBanner kind="bid" id={bid.rfqId} onDone={reload} onGone={() => router.push(`${base}/bids`)} />}
@@ -169,17 +172,18 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {!dash && <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="card p-4"><div className="text-xs muted">Submission deadline</div><div className="mt-1.5"><Countdown at={bid.dueAt} done={!running || ["quotation_sent", "awaiting_response", "negotiation"].includes(bid.status)} /></div></div>
         <div className="card p-4"><div className="text-xs muted">Countries</div><div className="text-2xl font-extrabold"><AnimatedNumber value={bid.countries.length} /></div></div>
-        <div className="card p-4"><div className="text-xs muted">Total sample</div><div className="text-2xl font-extrabold"><AnimatedNumber value={bid.countries.flatMap((c) => specParts(c.country, c.values, bid.category)).reduce((a, p) => a + (isPassed(p.values.feasibility) ? 0 : formatPeople(p.values, p.part) ?? 0), 0)} /></div></div>
+        <div className="card p-4"><div className="text-xs muted">{isServiceBid(bid) ? "Services" : "Total sample"}</div><div className="text-2xl font-extrabold">{isServiceBid(bid) ? <AnimatedNumber value={bid.scope?.services.length ?? 0} /> : <AnimatedNumber value={bid.countries.flatMap((c) => specParts(c.country, c.values, bid.category)).reduce((a, p) => a + (isPassed(p.values.feasibility) ? 0 : formatPeople(p.values, p.part) ?? 0), 0)} />}</div></div>
         <div className="card p-4"><div className="text-xs muted">Quotation total</div><div className="text-2xl font-extrabold">{seeSelling ? (bid.pricingResult && !bid.pricingResult.hidden ? fmtMoney(bid.pricingResult.grandTotal, bid.currency) : "Not priced") : "Hidden"}</div></div>
         <div className="card p-4"><div className="text-xs muted">Margin</div><div className="text-2xl font-extrabold">{bid.pricingResult?.internal?.grossMarginPercent ? `${Number(bid.pricingResult.internal.grossMarginPercent).toFixed(1)}%` : canUse(me, "view_margins") ? "—" : "Hidden"}</div></div>
       </div>}
       {!over && rfq && !bid.archivedAt && canUse(me, "tat") && <TatPanel id={rfq} base={base} />}
       <div className="mb-4 flex flex-wrap items-center gap-2"><Tabs value={tab} onChange={setTab} tabs={main} /><MoreTabs items={more} value={tab} onChange={setTab} /></div>
+      {over && bid.scope && <div className="mb-5"><ScopeCard bid={bid} editable={canEdit && !bid.pricingLocked && running && !blocked} onChange={reload} /></div>}
       {over && <Bid360View o={all} error={noAll} base={base} go={(t) => setTab(t as BidTab)} can={can} reload={reload} extra={side} />}
       {!over && <OutcomeCard status={bid.status} currency={bid.currency} outcome={bid.outcome} reason={bid.outcomeReason} lines={bid.awardLines} />}
       {tab === "insights" && <InsightsPanel bidId={id} currency={bid.currency} />}
       {tab === "countries" && <CountriesPanel bid={bid} editable={canEdit && !bid.pricingLocked} onChange={mutate} />}
-      {tab === "details" && (r && w ? <><div className="mb-4 empty:hidden"><BidSource rfqId={r.id} /></div><RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && !blocked && running} reload={reload} />
+      {tab === "details" && (r && w ? <><div className="mb-4 empty:hidden"><BidSource rfqId={r.id} /></div>{bid.scope && <div className="mb-5"><ScopeCard bid={bid} editable={canEdit && !bid.pricingLocked && running} onChange={reload} /></div>}<RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && !blocked && running} reload={reload} />
         {industry && Object.keys(industry).length > 0 && <div className="card mt-5 p-5"><h3 className="mb-2 font-bold">Industry fields</h3><p className="mb-3 text-xs muted">Saved earlier on this bid. They stay readable here.</p><dl className="grid gap-2 text-sm sm:grid-cols-3">{Object.entries(industry).map(([k, v]) => <div key={k}><dt className="text-xs muted" data-no-translate>{k.replace(/_/g, " ")}</dt><dd className="font-semibold" data-no-translate>{String(v)}</dd></div>)}</dl></div>}</> : <Skeleton className="h-96" />)}
       {tab === "review" && r && w && <RequestReview r={r} edit={w.rights.edit && !blocked && running} reload={reload} />}
       {tab === "discussion" && r && w && <Discussion id={r.id} w={w} reload={reload} assigneeId={r.assigneeId} />}
@@ -276,6 +280,7 @@ export function CountriesPanel({ bid, editable, onChange, bar }: { bid: Bid; edi
   const own = { ...now, ...typed }; const dirty = !!draft || Object.keys(typed).length > 0;
   const setOwn = (v: OwnPrices) => setTyped(Object.fromEntries(Object.entries(v).filter(([c, p]) => (p ?? null) !== (now[c] ?? null))));
   const prices = useCardPrices(rows, { clientId: bid.client.id, currency: bid.currency, category: bid.category });
+  const services = isServiceBid(bid); const { data: cat } = useCatalogue(services);
   const groups = useGroups(rows, setDraft, bid.category); const parts = rows.flatMap((r) => specParts(r.country, r.values, bid.category));
   const defaults = Object.fromEntries(Object.entries(bid.masterSpec).filter(([k]) => ["segment", "loi", "ir", "audience", "methodology", "age", "gender"].includes(k)));
   const store = async () => { const changed = Object.entries(typed).filter(([c, v]) => v !== "" && parts.some((p) => p.key === c)); await put(`/bids/${bid.id}/countries`, { countries: rows.map((r) => ({ ...r, values: Object.fromEntries(Object.entries(r.values).filter(([, v]) => v !== "" && v !== null)) })), ...(changed.length ? { prices: Object.fromEntries(changed) } : {}) }); setDraft(null); setTyped({}); groups.reset(); await onChange(); };
@@ -283,7 +288,7 @@ export function CountriesPanel({ bid, editable, onChange, bar }: { bid: Bid; edi
   return (<>
     <Restored show={kept.restored} onDiscard={discard} />
     <div className="card overflow-hidden">
-      <TargetGroups rows={rows} setRows={setDraft} category={bid.category} state={groups} editable={editable} clientId={bid.client.id} currency={bid.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} defaults={defaults} />
+      {services ? <div className="p-4 sm:p-5"><ServiceLines rows={rows} setRows={setDraft} scope={bid.scope!} entries={cat?.entries ?? []} editable={editable} currency={bid.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div> : <TargetGroups rows={rows} setRows={setDraft} category={bid.category} state={groups} editable={editable} clientId={bid.client.id} currency={bid.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} defaults={defaults} />}
       {editable && !bar && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><p className="text-xs muted">Saving also updates the price lines of the quotation. A price you enter stays until you choose the card price again.</p><div className="flex gap-2">{dirty && <Button variant="ghost" onClick={discard}>Discard changes</Button>}<Button disabled={!dirty} loading={busy === "save"} onClick={() => act("save", store, "Countries saved")}>Save changes</Button></div></div>}
     </div>
     {bar?.({ dirty, busy: busy === "save", save, problem: parts.length ? null : "Choose at least one country" })}</>

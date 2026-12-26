@@ -1,14 +1,15 @@
 "use client";
-import { CurrencyOne } from "@/components/features/MasterPick";
+import { CurrencyOne, MasterOne } from "@/components/features/MasterPick";
+import { One } from "./ops/bits";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, Download, FileSpreadsheet, GitCompareArrows, History, Plus, Power, Send, Trash2, Upload, Users } from "lucide-react";
-import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type CardBasis, type CardMatch, type CardRule, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { countryCode, formatByKey, listColumns, SCOPE_LABEL, type CardBasis, type CardMatch, type CardRule, type RateLine, type RateMarket, type RateSegment, readRateKey } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { FileReaderBox, keepOriginal, MarketsPanel, SegmentsPanel, Summary, UploadCardModal, type Parsed } from "./ratecards/Segments";
 import { CompareVersions, RulesPanel } from "./ratecards/Rules";
-import { isSurveyService, ReplaceList, ServicePanel, useServiceList, type Service } from "./ratecards/Services";
+import { isSurveyService, serviceOptions, ReplaceList, ServicePanel, useServiceList, type Service } from "./ratecards/Services";
 import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
@@ -94,7 +95,7 @@ function CardModal({ kind, base, onClose, lines = [], from = null }: { kind: Kin
     }}>Create</Button></>}>
       <div className="space-y-3">
         <Field required label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={kind === "CLIENT" ? "e.g. Standard panel rates 2027" : "e.g. Vendor B2C rates"} /></Field>
-        <Field label="Service"><Select value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })}><option value="">All surveys (price per complete)</option>{services.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</Select></Field>
+        <Field label="Service"><One label="Service" options={serviceOptions(services)} placeholder="All surveys (price per complete)" value={f.service} onChange={(v) => setF({ ...f, service: v })} /></Field>
         {kind === "CLIENT" && <Field label="Type"><Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>{(["INDIVIDUAL", "SHARED", "GROUP", "MASTER"] as const).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field>}
         {(kind === "VENDOR" || f.scope === "INDIVIDUAL") && <Field label={kind === "VENDOR" ? "Vendor" : "Client"}><CompanyPicker kind={kind === "VENDOR" ? "vendors" : "clients"} value={f.companyId} onChange={(v) => setF({ ...f, companyId: v })} /></Field>}
         <div className="grid gap-3 sm:grid-cols-3"><Field label="Currency"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field><Field label="Valid from"><Input type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} /></Field><Field label="Valid to"><Input type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} /></Field></div>
@@ -163,7 +164,7 @@ export function RateCardDetail({ base, id }: { base: string; id: string }) {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto"><table className="tbl text-sm"><thead><tr>{COLS.map((x) => <th key={x.k}>{x.label}</th>)}<th /></tr></thead>
             <tbody>{rows.map((l, i) => (
-              <tr key={l.id} className={conflictIds.has(l.id) ? "bg-amber-500/10" : ""}>{COLS.map((x) => <td key={x.k}><input aria-label={x.label} disabled={!c.canEdit} className={`${x.w} rounded-md border bg-transparent px-1.5 py-1`} value={l[x.k] == null ? "" : String(l[x.k])} onChange={(e) => set(i, x.k, e.target.value)} /></td>)}
+              <tr key={l.id} className={conflictIds.has(l.id) ? "bg-amber-500/10" : ""}>{COLS.map((x) => <td key={x.k}>{readRateKey(c.service) && x.k === "unit" ? <div className="w-36"><MasterOne small list="units" label="Unit" disabled={!c.canEdit} value={l.unit ?? ""} onChange={(v) => set(i, "unit", v)} /></div> : <input aria-label={x.label} disabled={!c.canEdit} className={`${x.w} rounded-md border bg-transparent px-1.5 py-1`} value={l[x.k] == null ? "" : String(l[x.k])} onChange={(e) => set(i, x.k, e.target.value)} />}</td>)}
                 <td>{c.canEdit && <button aria-label="Remove rate" className="muted hover:text-red-600" onClick={() => setLines(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>}</td></tr>
             ))}</tbody></table></div>
           {c.canEdit && <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3">

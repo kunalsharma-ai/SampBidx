@@ -58,8 +58,8 @@ function ApplyMenu({ c, rows, segments, start, onApply, part }: { part: BidPart;
 
 export type Quote = { key: string; country: string; rate: { rate: string; currency: string; source: string; estimated: boolean; explanation: string } | null; feasibility: [number, number] | null; problem: string | null };
 const PROBLEM: Record<string, string> = { by_hand: "Enter the price here", incomplete: "Enter LOI and IR", no_segment: "Segment not on the rate card", no_rate: "No rate on the card", hidden: "Hidden", choose_segment: "Choose a segment", no_card: "No rate card for this service. Enter price and feasibility yourself." };
-const MISSING: Record<string, string> = { audience: "target audience", ir: "IR", qty: "quantity" };
-function problemText(p: string, x: BidFormat) {
+const MISSING: Record<string, string> = { audience: "target audience", ir: "IR", qty: "quantity", unit: "unit", sub: "sub-services" };
+export function problemText(p: string, x: BidFormat = formatFor("", "other")) {
   if (p.startsWith("no_exchange_rate")) return `No exchange rate for ${p.split(":")[1]}`;
   if (p.startsWith("missing:")) return `For the card price, fill in: ${p.slice(8).split(",").map((k) => (k === "band" ? (bandField(x) === "days" ? "days" : bandField(x) === "loi" ? "LOI" : "duration") : MISSING[k] ?? k)).join(", ")}`;
   return PROBLEM[p] ?? p;

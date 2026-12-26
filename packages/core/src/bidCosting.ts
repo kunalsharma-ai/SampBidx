@@ -10,6 +10,7 @@ import { currencyDecimals, PricingError, type LineInput } from "./pricing";
 import { COST_KINDS, type CostKind } from "./bidOps";
 import { SCOPE_LABEL, SCOPE_PRIORITY, type RateCardScope } from "./rateCards";
 import { countryByCode } from "./countries";
+import { rateKeysFor } from "./catalogue";
 
 export const COST_METHODS = { MANUAL: "Manual Pricing", VENDOR: "Vendor-Assisted Pricing" } as const;
 export type CostMethod = keyof typeof COST_METHODS;
@@ -48,7 +49,7 @@ export function matchCard(c: MatchableCard, f: BidFacts): { fits: boolean; reaso
   const add = (criterion: CardCriterion, state: CardReason["state"], yes: string, own?: string) => { reasons.push({ criterion, state, text: state === "any" ? `Any ${CARD_CRITERIA[criterion].toLowerCase()}` : state === "missing" ? `The bid does not say the ${CARD_CRITERIA[criterion].toLowerCase()}` : state === "no" ? `Only for ${own}` : yes }); };
   const of = (v?: string | null) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
   add("scope", "match", SCOPE_LABEL[c.scope]);
-  add("service", !c.service ? "any" : c.service === f.service ? "match" : "no", "Made for this service", "another service");
+  add("service", !c.service ? "any" : rateKeysFor(f.service ?? "").includes(c.service) ? "match" : "no", "Made for this service", "another service");
   add("country", listed(m.countries, [f.country]), countryByCode(f.country)?.name ?? f.country, (m.countries ?? []).slice(0, 6).map((x) => countryByCode(x)?.name ?? x).join(", "));
   add("methodology", listed(m.methodologies, of(f.methodology)), f.methodology ?? "", m.methodologies?.join(", "));
   add("industry", listed(m.industries, f.industries), f.industries.join(", "), m.industries?.join(", "));

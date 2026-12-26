@@ -5,7 +5,7 @@
  */
 import Decimal from "decimal.js";
 import { amountInWords } from "./amountWords";
-import { FORMAT_FIELDS, formatFor, formatOf, knownFormat, lineValues, specParts, type BidFormat } from "./bidFormats";
+import { FORMAT_FIELDS, catalogueFormat, formatForValues, formatOf, knownFormat, lineValues, specParts, type BidFormat } from "./bidFormats";
 import { BEST_EFFORTS, currencyDecimals, isPassed, PASS, readFeasibility } from "./pricing";
 
 export const BLOCK_TYPES = ["heading", "paragraph", "quote_tables", "table", "image", "logo", "banner", "divider", "button", "qr", "social", "signature", "video", "html", "spacer"] as const;
@@ -106,6 +106,8 @@ function counted(formats: BidFormat[], quantity: string, price: string) {
   const one = new Set(formats.map((x) => x.unit[0])).size <= 1;
   return { one, quantity: !one ? "Quantity" : formats[0]?.card ? "Sample" : formats[0]?.quantity ?? quantity, price: !one ? "Price per unit" : formats[0]?.price ?? price };
 }
+/** The format of values that name a service; nothing for the general one, whose unit says nothing. */
+const namedFormat = (v: Record<string, unknown>) => catalogueFormat(v) ?? knownFormat(v.methodology);
 /** The tables the spec requires per category, built from the snapshot only. The columns follow the methodology of each country. */
 export function quoteTables(s: QuoteSnapshot): QuoteTables {
   const cur = s.quote.currency;
@@ -129,7 +131,7 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
   // A wide price table cannot be read on paper, so these two go to the specifications then.
   const qualitative = talks && talks.head.length > 8 ? without(talks, ["Recruitment", "Incentive"]) : talks;
   const restLines = s.category === "other" ? s.quote.lines : other;
-  const otherT = restLines.length ? tidy(["Item", "Quantity", "Unit", `Unit price (${cur})`, `Total (${cur})`], restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), s.category === "other" && l.country ? knownFormat(lineValues(spec.get(l.country)?.values ?? {}, l.group, s.category).methodology)?.unit[Number(l.quantity) === 1 ? 0 : 1] ?? "—" : "—", price(l), new Decimal(l.lineTotal).toFixed(2)]), [1, 3, 4]) : null;
+  const otherT = restLines.length ? tidy(["Item", "Quantity", "Unit", `Unit price (${cur})`, `Total (${cur})`], restLines.map((l) => [l.label + (l.country ? ` (${l.country})` : "") + remark(l), num(l.quantity), s.category === "other" && l.country ? namedFormat(lineValues(spec.get(l.country)?.values ?? {}, l.group, s.category))?.unit[Number(l.quantity) === 1 ? 0 : 1] ?? "—" : "—", price(l), new Decimal(l.lineTotal).toFixed(2)]), [1, 3, 4]) : null;
   const [details, moreDetails] = specTables(s, { quantitative, qualitative });
   const summary: [string, string][] = [["Subtotal", money(s.quote.subtotal, cur)]];
   if (nonZero(s.quote.discountTotal)) summary.push(["Discount", `- ${money(s.quote.discountTotal, cur)}`]);
@@ -145,12 +147,12 @@ export function quoteTables(s: QuoteSnapshot): QuoteTables {
 const SPEC_COLUMNS = 8;
 /** The other specifications of every country, in the order and with the names of the bid form. */
 function specTables(s: QuoteSnapshot, t: { quantitative: QuoteTable | null; qualitative: QuoteTable | null }): [QuoteTable | null, QuoteTable | null] {
-  const own = new Map(FORMAT_FIELDS.map((f) => [f.k, f.label])); const LABEL: Record<string, string> = { sampleSize: "Sample", ir: "IR %", targetAudience: "Target audience" };
+  const own = new Map(FORMAT_FIELDS.map((f) => [f.k, f.label])); const LABEL: Record<string, string> = { subs: "Includes", sampleSize: s.countries.some((c) => c.values.svc) ? "Quantity" : "Sample", ir: "IR %", targetAudience: "Target audience" };
   const parts = s.countries.flatMap((c) => specParts(c.country, c.values, s.category).map((p) => ({ ...p, name: c.countryName ?? c.country })));
   const named = parts.some((p) => p.values.groupName);
   const skip = (p: (typeof parts)[number], k: string) => {
-    if (["cpi", "notes", "feasibility", "feasible", "groupName", "part"].includes(k)) return true;
-    const x = formatFor(p.values.methodology, p.part), known = knownFormat(p.values.methodology);
+    if (["cpi", "notes", "feasibility", "feasible", "groupName", "part", "svc", "prd", "unit"].includes(k)) return true;
+    const x = formatForValues(p.values, p.part), known = namedFormat(p.values);
     if (known && own.has(k) && !x.fields.includes(k)) return true; // left over from another methodology
     if (p.part === "qualitative" ? t.qualitative : t.quantitative) return p.part === "qualitative" ? ([...PRICED, "participants"].includes(k) && !(k === "recruitment" && !t.qualitative!.head.includes("Recruitment")) && !(k === "incentive" && !t.qualitative!.head.includes("Incentive"))) : ["sampleSize", "loi", "ir", "audience", "targetAudience", "products", "days", "locations", ...(x.card ? [] : ["duration"])].includes(k) || (k === "methodology" && !!t.quantitative!.head.includes("Methodology"));
     return false;

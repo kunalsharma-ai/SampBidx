@@ -11,7 +11,7 @@ import { uploadFiles } from "@/lib/upload";
 import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
-import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
+import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service, serviceOptions } from "./Services";
 
 type Kind = "CLIENT" | "VENDOR";
 export type Parsed = { lines?: RateLine[]; ignored?: string[]; segments: RateSegment[]; markets: RateMarket[]; errors: { row: number; message: string }[]; source: string; columns?: { head: string; as: string | null }[]; file?: File };
@@ -78,7 +78,7 @@ export function UploadCardModal({ kind, base, service: first = null, onClose }: 
   return (
     <Modal open wide onClose={onClose} title={kind === "CLIENT" ? "Upload a rate card" : "Upload a vendor rate card"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={approves ? "outline" : "primary"} disabled={!ready || !!busy} loading={busy === "draft"} onClick={() => save(false)}>Save as draft</Button>{approves && <Button disabled={!ready || !!busy} loading={busy === "approve"} onClick={() => save(true)}>Save and approve</Button>}</>}>
       <div className="space-y-4">
-        <Field label="Service"><One label="Service" options={services.map((x) => ({ value: x.key, label: x.name }))} placeholder="All surveys (price per complete)" value={key} onChange={(v) => { setKey(v); setP(null); }} /></Field>
+        <Field label="Service"><One label="Service" options={serviceOptions(services)} placeholder="All surveys (price per complete)" value={key} onChange={(v) => { setKey(v); setP(null); }} /></Field>
         {!isSurveyService(key) ? <p className="text-sm muted"><span>One row is one price, with these columns:</span> <span data-no-translate>{listColumns(key).map((c) => c.label).join(", ")}</span>. <a download className="font-semibold text-(--accent)" href={templateUrl(service ?? { key, name: "" })}>Download the template</a></p> : <p className="text-sm muted">Each segment has its own table: interview length in the rows, incidence in the columns. In Excel, use the columns Panel, Segment, LOI and one column per incidence band. In Word and HTML, a table without a Segment column takes its name from the heading above it.</p>}
         <FileReaderBox key={key} kind={kind} service={key || undefined} onRead={(x) => { setP(x); if (x) setF((o) => ({ ...o, name: o.name || x.source.replace(/\.\w+$/, "").replace(/\s*\(\d+\)$/, "").replace(/_+/g, " ").trim().slice(0, 120) })); }} />
         {p && <><Summary p={p} />{!!p.lines?.length && <ListPreview service={key} lines={p.lines} />}<div className="grid gap-4 sm:grid-cols-2"><Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

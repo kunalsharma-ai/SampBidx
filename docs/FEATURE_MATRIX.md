@@ -28,6 +28,7 @@ This file reflects the code in this repository. **Built** means the feature work
 | RFQ inbox, paste and extract (sample, LOI, IR, countries, age, gender, methods, category, deadline, budget) with source snippets and confidence | Built | Rule-based, runs inside SampBidX. No external AI service is called |
 | RFQ duplicate detection, priority, deadline, status, assignment to workspaces and people | Built | |
 | Bids in four categories, created from RFQs with extracted values carried over | Built | |
+| Bids for every industry: industry, products, services and project questions from a catalogue the Console shares per client, rate cards per service | Built | See docs/CATALOGUE.md |
 | Multi-country specification: master spec, apply to all, empty fields, ticked countries or a region, per-country overrides, locks, undo last bulk apply | Built | |
 | Sample split across countries | Built | Equal split in the screen; weighted, minimum, maximum and fixed splits are in the API and engine |
 | Pricing: markup, margin, profit per unit, manual price; discounts, extra charges, taxes, minimum charge; live preview; warnings | Built | Costs and margins are removed by the server for people who may not see them |

@@ -5,8 +5,8 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cx } from "@/lib/format";
 
-/** The way from a new bid to the client's mailbox. The first two belong to the new bid form, the others to the bid that was created. */
-export const STEPS = [["details", "Client and project"], ["countries", "Countries"], ["pricing", "Price"], ["pdf", "Check the PDF"], ["email", "Send to client"]] as const;
+/** The way from a new bid to the client's mailbox. The first three belong to the new bid form, the others to the bid that was created. */
+export const STEPS = [["scope", "Industry and services"], ["details", "Client and project"], ["countries", "Countries and quantities"], ["pricing", "Price"], ["pdf", "Check the PDF"], ["email", "Send to client"]] as const;
 export type StepKey = (typeof STEPS)[number][0];
 export const stepIndex = (k: StepKey) => STEPS.findIndex(([x]) => x === k);
 
@@ -19,13 +19,15 @@ export function Steps({ at, reach, onGo }: { at: StepKey; reach: StepKey; onGo: 
   return (
     <nav aria-label="Steps" className="card mb-5 p-2">
       <ol className="flex items-center gap-1">{STEPS.map(([k, label], i) => (
-        <li key={k} className={cx("min-w-0", i === now ? "flex-[2] sm:flex-1" : "flex-1")}>
+        <li key={k} className="min-w-0 flex-1">
           <button type="button" disabled={i > max || i === now} aria-current={i === now ? "step" : undefined} aria-label={label} onClick={() => onGo(k)}
             className={cx("flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-start text-sm font-semibold transition-colors sm:px-3", i === now ? "bg-(--surface-2)" : i <= max ? "hover:bg-(--surface-2)" : "muted")}>
             <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold", i <= now ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "border bg-(--surface-solid)")}>{i < now ? <Check className="size-4" /> : i + 1}</span>
-            <span className={cx("truncate", i !== now && "hidden lg:inline")}>{label}</span>
+            <span className={cx("line-clamp-2 min-w-0 leading-tight", i === now ? "max-sm:hidden" : "hidden lg:inline")}>{label}</span>
           </button>
         </li>))}</ol>
+      {/* A phone has no room for the name beside six numbers */}
+      <p className="px-2 pt-1 pb-1.5 text-sm font-semibold sm:hidden" aria-hidden>{STEPS[now][1]}</p>
     </nav>
   );
 }
@@ -48,7 +50,7 @@ export function openStep(b: { status: string; countries: unknown[]; pricingInput
   if (["quotation_prepared", "approval_pending"].includes(b.status)) return "pdf";
   return b.status === "approved" ? "email" : null;
 }
-const TODO: Record<StepKey, string> = { details: "Fill in the client and the project.", countries: "Choose the countries and the sample.", pricing: "Check the price.", pdf: "Look at the PDF and confirm it.", email: "The PDF is confirmed. Send it to the client." };
+const TODO: Record<StepKey, string> = { scope: "Choose the industry and the services.", details: "Fill in the client and the project.", countries: "Choose the countries and the sample.", pricing: "Check the price.", pdf: "Look at the PDF and confirm it.", email: "The PDF is confirmed. Send it to the client." };
 /** On the page of a bid: what comes next, with one button that leads there. */
 export function NextStep({ base, bid }: { base: string; bid: { id: string; status: string; countries: unknown[]; pricingInput: unknown } }) {
   const k = openStep(bid); if (!k) return null; const i = stepIndex(k);

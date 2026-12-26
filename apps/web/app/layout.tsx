@@ -4,6 +4,7 @@ import "./work.css";
 import "./ep.css";
 import "./company.css";
 import "./hub.css";
+import "./catalogue.css";
 import "./profile360.css";
 import { Providers } from "./providers";
 

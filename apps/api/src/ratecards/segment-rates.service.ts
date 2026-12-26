@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import Decimal from "decimal.js";
-import { bandLabel, countryByCode, industryList, matchCard, type BidFacts, findSegment, fxConvert, htmlTables, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, splitCsv, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
+import { bandLabel, countryByCode, industryList, matchCard, type BidFacts, findSegment, fxConvert, htmlTables, parseRateHtml, parseServiceList, parseTableSheets, priceSegment, priceService, rateKeysFor, resolveRate, SCOPE_PRIORITY, segmentFeasibility, segmentLabel, segmentLines, splitCsv, type ListParse, type PriceQuery, type PricingMode, type RateMarket, type RateSegment, type SegmentParse, type TableSheet } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
 import { PrismaService } from "../common/prisma.service";
 import { wordTables } from "./word-tables";
@@ -27,13 +27,14 @@ export class SegmentRatesService {
   hit(cards: ActiveCard[], r: RateRow, mode: PricingMode = "hybrid"): Found | null { const x = this.find(cards, r, mode); return x && "rate" in x ? x : null; }
 
   find(all: ActiveCard[], r: RateRow, mode: PricingMode): Found | { missing: string[] } | null {
-    const cards = all.filter((c) => allowed(c, r));
-    const own = r.service ? cards.filter((c) => c.service === r.service) : []; let missing: { missing: string[] } | null = null;
-    if (own.length) {
+    const cards = all.filter((c) => allowed(c, r)); let missing: { missing: string[] } | null = null;
+    // A card for a service of one product comes before the card of the service itself.
+    for (const name of r.service ? rateKeysFor(r.service) : []) {
+      const own = cards.filter((c) => c.service === name); if (!own.length) continue;
       const seg = own.filter((c) => c.segments.length); const found = seg.length ? this.survey(seg, r, mode) : null; if (found) return found;
       const lists = own.filter((c) => c.lines.length);
-      const p = lists.length ? priceService(lists, { key: r.country, country: r.country, segment: r.segment ?? null, loi: r.loi ?? null, ir: r.ir ?? null, qty: r.qty ?? null, audience: r.audience ?? null, component: r.component ?? "quantitative", service: r.service ?? null, band: r.band ?? null, general: r.general !== false }, mode === "strict") : null;
-      if (p && "price" in p) return p.price; missing = p;
+      const p = lists.length ? priceService(lists, { key: r.country, country: r.country, segment: r.segment ?? null, loi: r.loi ?? null, ir: r.ir ?? null, qty: r.qty ?? null, audience: r.audience ?? null, component: r.component ?? "quantitative", service: r.service ?? null, band: r.band ?? null, general: r.general !== false, unit: r.unit ?? null, subs: r.subs ?? [] }, mode === "strict") : null;
+      if (p && "price" in p) return p.price; missing ??= p;
     }
     const general = cards.filter((c) => !c.service);
     // Lines marked "qualitative" on a general card were how groups and interviews were priced before there were cards for each service.
@@ -72,7 +73,7 @@ export class SegmentRatesService {
       if (!cards.length) return { key, country: r.country, rate: null, feasibility: null, problem: "by_hand" };
       // The general survey card is only asked for a segment; a card of the service itself needs none.
       const open = !!r.service && r.general !== false && !r.segment; const f = this.find(open ? cards.filter((c) => c.service) : cards, r, "hybrid"); const h = f && "rate" in f ? f : null;
-      if (!h && (f || r.general === false)) return { key, country: r.country, rate: null, feasibility: null, problem: f && "missing" in f ? `missing:${f.missing.join(",")}` : cards.some((c) => c.service && c.service === r.service) ? "no_rate" : "no_card" };
+      if (!h && (f || r.general === false)) return { key, country: r.country, rate: null, feasibility: null, problem: f && "missing" in f ? `missing:${f.missing.join(",")}` : cards.some((c) => c.service && rateKeysFor(r.service ?? "").includes(c.service)) ? "no_rate" : "no_card" };
       if (!h) return { key, country: r.country, rate: null, feasibility: null, problem: open ? "choose_segment" : r.segment && !cards.some((c) => findSegment(c.segments, r.segment as string)) ? "no_segment" : r.segment && (r.loi == null || r.ir == null) ? "incomplete" : "no_rate" };
       const { feasibility, ...hit } = h;
       const rate = h.currency === currency ? new Decimal(h.rate).toFixed(2) : fxConvert(h.rate, h.currency, currency, table);

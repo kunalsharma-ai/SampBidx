@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { bidWhere } from "../common/scope";
-import { contactCategory, countryByCode, specParts } from "@sampbidx/core";
+import { contactCategory, countryByCode, readRateKey, specParts } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -13,6 +13,7 @@ import { ContactsService } from "../directory/contacts.service";
 import { logoBody, storeLogo } from "../documents/logo";
 import { LogosService } from "../logos/logos.service";
 import { READ_TEXT, RfqService } from "../ops/rfq.service";
+import { CatalogueService } from "../catalogue/catalogue.service";
 import { SegmentRatesService } from "../ratecards/segment-rates.service";
 
 const person = z.object({ name: z.string().trim().min(1, "Enter the contact person").max(120), designation: z.string().trim().max(200).nullish(), department: z.string().trim().max(200).nullish(), email: z.string().trim().toLowerCase().email("Enter a valid e-mail").nullish().or(z.literal("")), phone: z.string().trim().max(40).nullish() });
@@ -22,7 +23,7 @@ const MAX_DRAFTS = 50, MAX_DRAFT = 600_000;
 /** What the bid form needs beside the bid itself: the next number, clients, segments and live prices. */
 @Controller("bid-form")
 export class BidFormController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private seg: SegmentRatesService, private rfqs: RfqService, private contacts: ContactsService, private logos: LogosService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private seg: SegmentRatesService, private rfqs: RfqService, private contacts: ContactsService, private logos: LogosService, private cat: CatalogueService) {}
 
   private async client(u: AuthUser, id: string) {
     const c = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string, type: { not: "VENDOR" }, archivedAt: null }, include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] } } });
@@ -138,9 +139,10 @@ export class BidFormController {
   @Post("rates")
   async rates(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const n = z.number().min(0).nullish();
-    const b = parse(z.object({ clientId: z.string().uuid().nullish(), currency, component: z.enum(["quantitative", "qualitative"]).default("quantitative"), rows: z.array(z.object({ key: z.string().max(10).optional(), service: z.string().max(110).nullish(), band: n, general: z.boolean().optional(), component: z.enum(["quantitative", "qualitative"]).optional(), country: z.string().length(2).toUpperCase(), segment: z.string().max(220).nullish(), loi: n, ir: n, qty: n, audience: z.string().max(2000).nullish() })).max(500) }), body);
+    const b = parse(z.object({ clientId: z.string().uuid().nullish(), currency, component: z.enum(["quantitative", "qualitative"]).default("quantitative"), rows: z.array(z.object({ key: z.string().max(10).optional(), service: z.string().max(260).nullish(), unit: z.string().max(40).nullish(), subs: z.array(z.string().max(200)).max(300).optional(), band: n, general: z.boolean().optional(), component: z.enum(["quantitative", "qualitative"]).optional(), country: z.string().length(2).toUpperCase(), segment: z.string().max(220).nullish(), loi: n, ir: n, qty: n, audience: z.string().max(2000).nullish() })).max(500) }), body);
     if (b.clientId) await this.client(u, b.clientId);
     const bad = b.rows.find((r) => !countryByCode(r.country)); if (bad) throw new BadRequestException(`Unknown country code ${bad.country}`);
+    if (b.rows.some((r) => readRateKey(r.service))) { const on = new Set((await this.cat.enabled(u.tenantId as string)).map((e) => e.key)); if (b.rows.some((r) => { const k = readRateKey(r.service); return k && !on.has(k.service); })) throw new BadRequestException("This service is not part of your catalogue any more. Choose again."); }
     const out = await this.seg.quote(u.tenantId as string, b.clientId ?? null, b.currency, b.rows.map((r) => ({ ...r, component: r.component ?? b.component })));
     return can(u, "view_selling") ? out : out.map((r) => ({ ...r, rate: null, problem: r.rate ? "hidden" : r.problem }));
   }

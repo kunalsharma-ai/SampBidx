@@ -59,6 +59,8 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /companies/:id/logo": "$company.view", "POST /companies/:id/logo/fetch": "$company.edit", "POST /companies/:id/logo/site": "$company.edit",
   // Logos beside names, and the overview of one side. "own": the handler shows only the sides a person may open
   "GET /logos/map": "own", "GET /logos/:side": "own", "POST /logos/:side/fetch": "own",
+  // What the Console shares with the organisation. "own": the handler answers whoever writes bids, rate cards or lists
+  "GET /catalogue": "own", "POST /catalogue/similar": "own", "GET /catalogue/manage": "master_data.edit", "POST /catalogue": "master_data.create", "PATCH /catalogue/:key": "master_data.edit", "DELETE /catalogue/:key": "master_data.delete",
   "GET /companies/:id/documents": "$company.view", "POST /companies/:id/documents/read": "$company.view", "POST /companies/:id/documents": "$company.view", "PATCH /companies/:id/documents/:docId": "$company.view", "POST /companies/:id/documents/:docId/archive": "$company.view",
   // ---------------------------------------------------------------- Client 360 and Vendor 360. "own": the rights depend on the side in the address and on what is asked for, the handlers check them (profile360/facts.ts)
   "GET /partner360/:side/alerts": "own", "POST /partner360/:side/alerts/:id/seen": "own", "GET /partner360/:side/alert-rules": "partner_rules.view", "PUT /partner360/:side/alert-rules": "partner_rules.configure", "GET /partner360/:side/portfolio": "own", "GET /partner360/:side/papers": "own", "GET /partner360/clients/people": "client_contacts.view",

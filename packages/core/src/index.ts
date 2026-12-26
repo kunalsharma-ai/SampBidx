@@ -31,6 +31,7 @@ export * from "./documents";
 export * from "./terms";
 export * from "./termsSeeds";
 export * from "./amountWords";
+export * from "./catalogue";
 export * from "./bidFormats";
 export * from "./serviceRates";
 export * from "./scheduling";
