@@ -1,8 +1,9 @@
+import { ConversationsService, chainFromEml, chainFromHeaders, type ChainSource } from "../followups/conversations";
 import { teamAdmins } from "../common/organisation";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { simpleParser } from "mailparser";
 import { Prisma, type Rfq } from "@prisma/client";
-import { DUPLICATE_AT, duplicateScore, extractRfq, parsePastedEmail, PRIORITIES, requestDetails, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
+import { DUPLICATE_AT, duplicateScore, extractRfq, parseChainHeaders, parsePastedEmail, PRIORITIES, requestDetails, TERMINAL_STAGES, type DupInput, type RfqStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { FilesService } from "../files/files.service";
@@ -15,6 +16,7 @@ import { SegmentRatesService } from "../ratecards/segment-rates.service";
 import { BidPricingService } from "../bids/bid-pricing.service";
 import { nextRef } from "../common/counters";
 import { rfqWhere, workspaceScope } from "../common/scope";
+import { applyTat } from "../dashboards/clock";
 import { assignOwner, openRfq, setRfqStage, textHash, type AssignInput } from "./flow";
 
 const txt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v === "" ? null : v));
@@ -37,6 +39,7 @@ export const RFQ_FIELDS = z.object({
   receivedAt: z.coerce.date().optional(), projectStartAt: z.coerce.date().nullable().optional(), projectDuration: txt(80), description: txt(50_000),
   budget: z.union([z.string(), z.number()]).transform(String).refine((v) => /^\d{1,14}(\.\d{1,2})?$/.test(v), "Enter a number").nullable().optional(), currency: z.string().length(3).toUpperCase().nullable().optional(),
   emailSubject: txt(300), senderName: txt(120), senderEmail: email,
+  chain: z.object({ source: z.enum(["EML", "HEADERS", "INTAKE"]).default("EML"), messageId: z.string().regex(/^<[^<>\s]+@[^<>\s]+>$/).max(500), references: z.array(z.string().max(500)).max(40).default([]), subject: z.string().max(300), fromEmail: z.string().max(300).nullish(), fromName: z.string().max(200).nullish(), to: z.array(z.string().max(300)).max(60).default([]), cc: z.array(z.string().max(300)).max(60).default([]), sentAt: z.coerce.date().nullish(), text: z.string().max(50_000).nullish() }).nullable().optional(),
   internalDeadline: z.coerce.date().nullable().optional(), spec: SPEC.optional(), attachmentIds: z.array(z.string().uuid()).max(30).optional(),
 });
 export const READ_TEXT = z.object({ text: z.string().max(200_000).optional(), emlBase64: z.string().max(11_500_000).optional() });
@@ -45,17 +48,23 @@ export interface DupHit { id: string | null; ref: string; title: string | null; 
 
 @Injectable()
 export class RfqService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private workflows: WorkflowService, private files: FilesService, private cardPrices: BidPricingService, private master: MasterService, private seg: SegmentRatesService, private chains: ConversationsService) {}
+
+  /** The requests a new one is compared with: those of the last 120 days, and any with the same text. */
+  async pool(db: Prisma.TransactionClient, tenantId: string, o: { exceptId?: string; textHash?: string | null } = {}) {
+    const since = new Date(Date.now() - 120 * 86400_000);
+    const rows = await db.rfq.findMany({
+      where: { tenantId, archivedAt: null, id: o.exceptId ? { not: o.exceptId } : undefined, OR: [{ createdAt: { gt: since } }, ...(o.textHash ? [{ textHash: o.textHash }] : [])] },
+      select: { id: true, ref: true, title: true, clientId: true, contactEmail: true, senderEmail: true, textHash: true, countries: true, spec: true, dueAt: true, assigneeId: true, stage: true }, orderBy: { createdAt: "desc" }, take: 3000,
+    });
+    return rows.map((r) => ({ ...r, input: { title: r.title, clientId: r.clientId, clientEmail: r.contactEmail ?? r.senderEmail, textHash: r.textHash, countries: r.countries, sampleSize: (r.spec as { sampleSize?: number }).sampleSize, dueAt: r.dueAt } as DupInput }));
+  }
 
   /** Likely duplicates in the whole organisation. Someone who may not open the other RFQ learns its number and owner, not its content. */
   async duplicates(u: AuthUser, i: DupInput, exceptId?: string, db: Prisma.TransactionClient = this.prisma): Promise<DupHit[]> {
     const tenantId = u.tenantId as string;
-    const since = new Date(Date.now() - 120 * 86400_000);
-    const rows = await db.rfq.findMany({
-      where: { tenantId, archivedAt: null, id: exceptId ? { not: exceptId } : undefined, OR: [{ createdAt: { gt: since } }, ...(i.textHash ? [{ textHash: i.textHash }] : [])] },
-      select: { id: true, ref: true, title: true, clientId: true, contactEmail: true, senderEmail: true, textHash: true, countries: true, spec: true, dueAt: true, assigneeId: true, stage: true }, orderBy: { createdAt: "desc" }, take: 3000,
-    });
-    const hits = rows.map((r) => ({ r, ...duplicateScore(i, { title: r.title, clientId: r.clientId, clientEmail: r.contactEmail ?? r.senderEmail, textHash: r.textHash, countries: r.countries, sampleSize: (r.spec as { sampleSize?: number }).sampleSize, dueAt: r.dueAt }) }))
+    const rows = await this.pool(db, tenantId, { exceptId, textHash: i.textHash });
+    const hits = rows.map((r) => ({ r, ...duplicateScore(i, r.input) }))
       .filter((h) => h.score >= DUPLICATE_AT).sort((a, b) => b.score - a.score).slice(0, 5);
     if (!hits.length) return [];
     const visible = new Set((await db.rfq.findMany({ where: await rfqWhere(this.prisma, u, { id: { in: hits.map((h) => h.r.id) } }), select: { id: true } })).map((x) => x.id));
@@ -65,12 +74,14 @@ export class RfqService {
 
   /** Reads a pasted request or a saved e-mail by fixed rules. Nothing is stored except the attachments of the e-mail. */
   async read(u: AuthUser, b: z.infer<typeof READ_TEXT>) {
-    let head: ReturnType<typeof parsePastedEmail>; const attachments: { id: string; name: string; size: number }[] = []; const skipped: string[] = [];
+    let head: ReturnType<typeof parsePastedEmail>; let chain: ChainSource | null = null; const attachments: { id: string; name: string; size: number }[] = []; const skipped: string[] = [];
     if (b.emlBase64) {
       const p = await simpleParser(Buffer.from(b.emlBase64, "base64"));
       if (!p.from && !p.subject && !p.text) throw new BadRequestException("This file is not an e-mail message");
       const from = p.from?.value[0];
       head = { subject: p.subject?.slice(0, 300), senderName: from?.name?.slice(0, 120) || undefined, senderEmail: from?.address?.toLowerCase(), receivedAt: p.date?.toISOString(), body: (p.text ?? "").slice(0, 200_000) };
+      // The Message-ID of the client's mail lets our quotation answer it in the same chain. A file without one is still read.
+      chain = await chainFromEml(b.emlBase64).catch(() => null);
       for (const a of p.attachments.slice(0, 30)) {
         if (a.related) continue;
         try { attachments.push(await this.files.store(u, "rfq", { name: a.filename ?? "attachment", mime: a.contentType, dataBase64: a.content.toString("base64") })); } catch (e) { skipped.push(`${a.filename ?? "attachment"}: ${(e as Error).message}`); }
@@ -78,6 +89,7 @@ export class RfqService {
     } else {
       if (!b.text?.trim()) throw new BadRequestException("Paste the e-mail first");
       head = parsePastedEmail(b.text);
+      chain = parseChainHeaders(b.text) && head.subject ? chainFromHeaders(b.text, head.subject) : null;
     }
     const ex = extractRfq(head.body);
     const mail = head.senderEmail;
@@ -85,7 +97,7 @@ export class RfqService {
     const [master, segments] = await Promise.all([this.master.rows(u.tenantId as string, { active: true, list: { in: ["industries", "languages", "methodologies", "audiences", "genders"] } }), this.seg.choices(u.tenantId as string, contact?.company.id ?? null)]);
     const list = (k: string) => master.filter((m) => m.list === k).map((m) => m.value);
     const more = requestDetails(head.body, ex, { industries: list("industries"), languages: list("languages"), methodologies: list("methodologies"), audiences: list("audiences"), genders: list("genders"), segments });
-    return { ...head, attachments, skipped, client: contact?.company ?? null, contactId: contact?.id ?? null, contactPhone: contact?.phone ?? more.phone, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null, age: ex.ageRange?.value ?? null, category: ex.category?.value ?? null, ...more, conflicts: ex.conflicts, missing: ex.missing.filter((m) => !(m === "sample size" && Object.keys(more.countrySamples).length) && !(m === "audience" && more.segment)) };
+    return { ...head, chain, attachments, skipped, client: contact?.company ?? null, contactId: contact?.id ?? null, contactPhone: contact?.phone ?? more.phone, countries: ex.countries.map((c) => c.value), sampleSize: ex.sampleSize?.value ?? null, loi: ex.loiMinutes?.value ?? null, ir: ex.incidenceRate?.value ?? null, audience: ex.audience?.value ?? null, age: ex.ageRange?.value ?? null, category: ex.category?.value ?? null, ...more, conflicts: ex.conflicts, missing: ex.missing.filter((m) => !(m === "sample size" && Object.keys(more.countrySamples).length) && !(m === "audience" && more.segment)) };
   }
 
   dupInput(b: Partial<RfqInput>): DupInput {
@@ -97,7 +109,7 @@ export class RfqService {
   }
 
   data(b: Partial<RfqInput>) {
-    const { source: _s, extracted: _e, spec, attachmentIds: _a, ...rest } = b;
+    const { source: _s, extracted: _e, spec, attachmentIds: _a, chain: _c, ...rest } = b;
     return { ...rest, ...(spec ? { spec: spec as object } : {}), ...(b.sourceText !== undefined ? { textHash: textHash(b.sourceText) } : {}) };
   }
 
@@ -105,36 +117,51 @@ export class RfqService {
   async create(u: AuthUser, b: RfqInput, o: { confirmDuplicate: boolean; quiet?: boolean; bid?: (tx: Prisma.TransactionClient, r: Rfq) => Promise<void> }) {
     const tenantId = u.tenantId as string;
     await this.checkRefs(u, b);
-    const ex = b.sourceText ? extractRfq(b.sourceText) : null;
-    const extracted = ex ? { ...ex, ...(b.extracted ?? {}) } : b.extracted ?? {};
-    if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
     const attachmentIds = await this.files.ownIds(u, "rfq", b.attachmentIds);
-    // Whoever writes the bid straight away is its owner; other requests wait to be assigned.
-    const mine = u.level === "member" || !!o.bid;
     const r = await this.prisma.$transaction(async (tx) => {
-      // One at a time per organisation, so that two people entering the same request at once are both checked.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rfq-create:${tenantId}`}))`;
+      await this.lock(tx, tenantId);
       const dups = await this.duplicates(u, this.dupInput(b), undefined, tx);
       if (dups.length && !o.confirmDuplicate) {
         const d = dups[0];
         throw new BadRequestException({ message: `This looks like ${d.ref}${d.title ? ` "${d.title}"` : ""}${d.owner ? `, handled by ${d.owner}` : ""}`, duplicate: { id: d.id, ref: d.ref, title: d.title }, duplicates: dups });
       }
       const dupId = dups.length ? (await tx.rfq.findUnique({ where: { tenantId_ref: { tenantId, ref: dups[0].ref } }, select: { id: true } }))?.id : null;
-      const ref = await nextRef(tx, tenantId, "bid", "BID");
-      const made = await tx.rfq.create({
-        data: {
-          ...this.data(b), title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds,
-          assigneeId: mine ? u.id : null, assignedAt: mine ? new Date() : null, stage: mine ? "REQUIREMENT_ANALYSIS" : "REGISTERED", status: mine ? "IN_PROGRESS" : "NEW", duplicateOf: dupId ?? null,
-        },
-      });
-      await openRfq(tx, made, u.id, b.source === "PASTE" || b.source === "EMAIL" ? "Transferred from an e-mail" : b.source === "UPLOAD" ? "Imported from a file" : "Entered by hand");
-      await o.bid?.(tx, made);
-      return made;
+      return this.write(tx, u, b, { attachmentIds, duplicateOf: dupId, bid: o.bid });
     }, { timeout: 20_000 });
-    await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, source: b.source, duplicateOf: r.duplicateOf ?? undefined } });
-    void this.workflows.emit(r.tenantId, "rfq.created", { rfqId: r.id });
-    if (!o.quiet) await this.notify.send((await this.managers(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
+    await this.announce(u, r, o.quiet);
     return r;
+  }
+
+  /** One at a time per organisation, so that two people entering the same request at once are both checked. */
+  lock(tx: Prisma.TransactionClient, tenantId: string) { return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rfq-create:${tenantId}`}))`; }
+
+  /** Stores one request inside a transaction that holds the lock and has checked for duplicates. Call `announce` after it was committed. */
+  async write(tx: Prisma.TransactionClient, u: AuthUser, b: RfqInput, o: { attachmentIds?: string[]; duplicateOf?: string | null; bid?: (tx: Prisma.TransactionClient, r: Rfq) => Promise<void> } = {}) {
+    const tenantId = u.tenantId as string;
+    const ex = b.sourceText ? extractRfq(b.sourceText) : null;
+    const extracted = ex ? { ...ex, ...(b.extracted ?? {}) } : b.extracted ?? {};
+    if (!b.countries?.length && ex?.countries?.length) b.countries = ex.countries.map((c) => c.value);
+    // Whoever writes the bid straight away is its owner; other requests wait to be assigned.
+    const mine = u.level === "member" || !!o.bid;
+    const ref = await nextRef(tx, tenantId, "bid", "BID");
+    const made = await tx.rfq.create({
+      data: {
+        ...this.data(b), title: b.title, tenantId, ref, source: b.source, extracted: extracted as object, ownerId: u.id, createdById: u.id, workspaceId: u.workspaceId, attachmentIds: o.attachmentIds ?? [],
+        assigneeId: mine ? u.id : null, assignedAt: mine ? new Date() : null, stage: mine ? "REQUIREMENT_ANALYSIS" : "REGISTERED", status: mine ? "IN_PROGRESS" : "NEW", duplicateOf: o.duplicateOf ?? null,
+      },
+    });
+    if (b.chain) await this.chains.add(tx, { tenantId, rfqId: made.id, clientId: made.clientId, createdById: u.id }, b.chain);
+    await openRfq(tx, made, u.id, b.source === "PASTE" || b.source === "EMAIL" ? "Transferred from an e-mail" : b.source === "UPLOAD" ? "Imported from a file" : "Entered by hand");
+    await o.bid?.(tx, made);
+    return made;
+  }
+
+  /** What follows after a request was stored: the log, workflows and, unless `quiet`, the notification. */
+  async announce(u: AuthUser, r: Rfq, quiet?: boolean) {
+    const tenantId = r.tenantId;
+    await this.audit.log(u, "rfq.created", { entityType: "rfq", entityId: r.id, details: { ref: r.ref, title: r.title, source: r.source, duplicateOf: r.duplicateOf ?? undefined } });
+    void this.workflows.emit(tenantId, "rfq.created", { rfqId: r.id });
+    if (!quiet) await this.notify.send((await this.managers(tenantId, u.workspaceId)).filter((x) => x !== u.id), { category: "rfq_received", type: "rfq.received", params: { ref: r.ref, title: r.title }, link: `/rfqs/${r.id}`, tenantId });
   }
 
   /** The people who run bidding for a team: the Admins who look after it and the Super Admins. */
@@ -168,10 +195,13 @@ export class RfqService {
     const before = Object.fromEntries(Object.keys(clean).filter((k) => k !== "textHash").map((k) => [k, k === "sourceText" ? "(earlier text)" : (r as Record<string, unknown>)[k]]));
     const done = await this.prisma.rfq.updateMany({ where: { id, ...(version ? { version } : {}) }, data: { ...clean, ...(fields.extracted ? { extracted: fields.extracted as object } : {}), version: { increment: 1 } } });
     if (!done.count) throw new ConflictException("Someone else saved this bid in the meantime. Reload it, then make your change again.");
+    // The client's mail was read in later: from now on we answer it, unless a chain exists already.
+    if (fields.chain && !(await this.prisma.mailConversation.count({ where: { rfqId: id } }))) await this.prisma.$transaction((tx) => this.chains.add(tx, { tenantId: r.tenantId, rfqId: id, clientId: newClient ?? r.clientId, createdById: u.id }, fields.chain!));
     if (bid) {
       await this.prisma.bid.update({ where: { id: bid.id }, data: { title: fields.title, clientId: newClient ?? undefined, industry: fields.industry, dueAt: fields.dueAt } });
       if (newClient) await this.cardPrices.refresh(r.tenantId, bid.id);
     }
+    await applyTat(this.prisma, id, u.id);
     const after = Object.fromEntries(Object.keys(before).map((k) => [k, k === "sourceText" ? "(updated)" : clean[k]]));
     await this.audit.log(u, "rfq.updated", { entityType: "rfq", entityId: id, before, after, details: { fields: Object.keys(before), reason } });
     if (sensitive.some(Boolean) && r.assigneeId && r.assigneeId !== u.id) await this.notify.send([r.assigneeId], { category: "deadline", type: sensitive[1] ? "rfq.priority" : "rfq.deadline", params: { ref: r.ref, reason }, link: `/rfqs/${id}`, tenantId: r.tenantId });

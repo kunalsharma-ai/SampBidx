@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, CheckCircle2, KeyRound, Mail, MailCheck } from "lucide-react";
-import { Button, Field } from "@/components/ui";
 import { post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { Alert, OtpInput, PasswordInput, StrengthMeter, useCountdown } from "@/components/auth/forms";
+import { AuthButton, AuthField } from "@/components/auth/fields";
+import { Alert, OtpInput, PasswordField, StrengthMeter, useCountdown } from "@/components/auth/forms";
 
 const STEPS = ["Email", "Code", "New password", "Done"];
 
@@ -45,9 +45,9 @@ function Forgot() {
           {step === 0 && (
             <form onSubmit={send} noValidate className="space-y-4">
               <p className="text-sm muted">Enter the email you sign in with. We will email you a 6-digit code and a reset link. Either one works, once, for 10 minutes.</p>
-              <Field label="Email"><div className="relative"><Mail className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></div></Field>
+              <AuthField label="Email" icon={<Mail />} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
               {err && <Alert>{err}</Alert>}
-              <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<MailCheck className="size-4" />}>Send reset code</Button>
+              <AuthButton type="submit" busy={busy} icon={<MailCheck />}>Send reset code</AuthButton>
             </form>
           )}
           {step === 1 && (
@@ -56,17 +56,17 @@ function Forgot() {
               {isConsole && noMail && <Alert tone="info">The platform mail server is not set up, so no code can be e-mailed. Whoever runs the server can issue a temporary Console password with: pnpm --filter @sampbidx/api owner:reset-password</Alert>}
               <OtpInput value={code} onChange={(v) => { setCode(v); setErr(null); }} invalid={!!err} />
               {err && <Alert>{err}</Alert>}
-              <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} disabled={code.length !== 6}>Confirm code</Button>
+              <AuthButton type="submit" busy={busy} disabled={code.length !== 6}>Confirm code</AuthButton>
               <button type="button" disabled={left > 0 || busy} onClick={() => send()} className="w-full text-center text-xs font-semibold text-(--accent) disabled:text-(--muted)">{left > 0 ? `Send a new code in ${left}s` : "Send a new code"}</button>
             </form>
           )}
           {step === 2 && (
             <form onSubmit={reset} noValidate className="space-y-4">
-              <Field label="New password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" autoFocus /></Field>
+              <PasswordField label="New password" value={pw} onChange={setPw} autoFocus />
               <StrengthMeter password={pw} context={[email.split("@")[0]]} />
-              <Field label="Confirm new password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
+              <PasswordField label="Confirm new password" value={pw2} onChange={setPw2} error={pw2 && pw2 !== pw ? "The passwords do not match" : undefined} />
               {err && <Alert>{err}</Alert>}
-              <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<KeyRound className="size-4" />}>Save new password</Button>
+              <AuthButton type="submit" busy={busy} icon={<KeyRound />}>Save new password</AuthButton>
             </form>
           )}
           {step === 3 && (
@@ -76,7 +76,7 @@ function Forgot() {
                 <Mark size={64} animated />
               </motion.div>
               <div><div className="flex items-center justify-center gap-2 text-xl font-extrabold"><CheckCircle2 className="size-5 text-(--ok)" />Password changed</div><p className="mt-1 text-sm muted">Every device that was signed in has been signed out. Sign in with your new password.</p></div>
-              <Link href={signInHref}><Button size="lg" className="w-full">Go to sign in</Button></Link>
+              <Link href={signInHref} className="ab"><span className="ab-in"><span>Go to sign in</span></span></Link>
             </div>
           )}
         </motion.div>

@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoun
 import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { formatOf, countryByCode, detectConflicts, formatByKey, listColumns, parseRateCsv, priceQuery, specParts, rowsToLines, segmentId, segmentLabel, type PricingMode, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -34,7 +35,7 @@ const card = z.object({
 @RequireFeature("rate_cards", "view")
 @Controller("rate-cards")
 export class RateCardsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: RateCardService, private seg: SegmentRatesService, private records: RecordsService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   /** Client selling cards need selling visibility; vendor purchase cards need cost visibility. They are never mixed. */
@@ -179,10 +180,8 @@ export class RateCardsController {
 
   @Post(":id/archive")
   async archive(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const c = await this.card(u, id);
-    this.edit(u, c.kind);
-    await this.prisma.rateCard.update({ where: { id }, data: { archivedAt: new Date() } });
-    await this.audit.log(u, "ratecard.archived", { entityType: "RateCard", entityId: id });
+    this.edit(u, (await this.card(u, id)).kind);
+    await this.records.one(u, "rate_card", id, true);
     return { ok: true };
   }
 
@@ -194,7 +193,7 @@ export class RateCardsController {
     if (c.kind !== "CLIENT" || !["SHARED", "GROUP"].includes(c.scope)) throw new BadRequestException("Only shared or group client cards are assigned");
     const b = parse(z.object({ clientIds: z.array(z.string()).max(5000).default([]), clientGroup: z.string().max(80).optional(), remove: z.boolean().default(false), preview: z.boolean().default(false), syncMode: z.enum(["LOCKED", "LINKED", "COPY"]).optional() }), body);
     const clients = await this.prisma.company.findMany({ where: { tenantId: this.tid(u), id: { in: b.clientIds }, type: { in: ["CLIENT", "BOTH"] } }, select: { id: true, name: true } });
-    const activeBids = await this.prisma.bid.count({ where: { tenantId: this.tid(u), clientId: { in: clients.map((x) => x.id) }, status: { in: ["draft", "under_analysis", "procurement_pending", "quotation_prepared"] } } });
+    const activeBids = await this.prisma.bid.count({ where: { tenantId: this.tid(u), archivedAt: null, clientId: { in: clients.map((x) => x.id) }, status: { in: ["draft", "under_analysis", "procurement_pending", "quotation_prepared"] } } });
     if (b.preview) return { clients: clients.length, clientGroup: b.clientGroup ?? null, openBidsAffected: activeBids, note: "Quotations already approved or sent keep their pricing snapshot." };
     if (b.remove) {
       await this.prisma.rateCardAssignment.deleteMany({ where: { rateCardId: id, OR: [{ clientId: { in: clients.map((x) => x.id) } }, ...(b.clientGroup ? [{ clientGroup: b.clientGroup }] : [])] } });

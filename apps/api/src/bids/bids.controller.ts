@@ -1,5 +1,7 @@
+import { ConversationsService } from "../followups/conversations";
+import { applyTat, customTat } from "../dashboards/clock";
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { type LineInput, industryList, formatFor, formatOf, formatQuantity, specParts, type SpecPart, amountInWords, allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
+import { formatPeople, isPassed, type LineInput, industryList, formatFor, formatOf, formatQuantity, specParts, type SpecPart, amountInWords, allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
 import { Prisma, type Bid, type Rfq } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
@@ -53,7 +55,7 @@ const countrySpecSchema = z.object({ country: z.string().length(2).toUpperCase()
 
 @Controller("bids")
 export class BidsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private notify: NotifyService, private integrations: IntegrationsService, private smtp: SmtpService, private workflows: WorkflowService, private fx: FxService, private own: OwnershipService, private rfqs: RfqService, private files: FilesService, private cardPrices: BidPricingService, private chains: ConversationsService) {}
 
   private vis(u: AuthUser) {
     return { viewPurchaseCosts: can(u, "view_costs"), viewMargins: can(u, "view_margins"), viewSelling: can(u, "view_selling") };
@@ -161,8 +163,11 @@ export class BidsController {
       request: REQUEST.optional(),
       specs: z.array(countrySpecSchema).max(250).optional(), prices: ownPrices,
       draftId: z.string().uuid().optional(),
+      /** Another TAT than the rule gives */
+      tatMinutes: z.number().int().min(5).max(525_600).optional(),
     }), body);
     this.mayPrice(u, b.prices);
+    if (b.tatMinutes && !can(u, "tat", "edit")) throw new ForbiddenException("You cannot choose the TAT of a bid");
     if (!b.rfqId) { notBackdated(b.dueAt, "The submission deadline"); notBackdated(b.request?.receivedAt, "The received date"); }
     if (b.specs) { b.countries = b.specs.map((s) => s.country); b.industry = withIndustries(b.industry, b.specs) || undefined; }
     const own = new Map((b.specs ?? []).map((s) => [s.country, s]));
@@ -214,6 +219,9 @@ export class BidsController {
         },
       });
       await recordBidStatus(tx, { bidId: created.id, to: "draft", byId: u.id, note: fresh || rfq.ref === ref ? "Created" : `Created from ${rfq.ref}` });
+      if (b.specs || Object.keys(master).length) await this.syncRequest(tx, created.id);
+      await applyTat(tx, rfq.id, u.id); // the study type is known now
+      if (b.tatMinutes) await customTat(tx, rfq.id, b.tatMinutes, u.id, "Chosen on the bid form");
       bid = created;
     };
     if (rfq) {
@@ -285,6 +293,7 @@ export class BidsController {
       await tx.workLock.deleteMany({ where: { key: `bid:${id}` } });
     });
     await this.audit.log(u, "bid.assigned", { entityType: "bid", entityId: id, details: { from: bid.ownerId, to: target.id } });
+    if (target.id !== bid.ownerId) await this.workflows.emit(bid.tenantId, "bid.assigned", { bidId: id });
     if (target.id !== u.id) await this.notify.send([target.id], { category: "rfq_assigned", type: "bid.assigned", params: { ref: bid.ref, title: bid.title }, link: `/bids/${id}`, tenantId: bid.tenantId });
     return this.get(u, id);
   }
@@ -300,6 +309,18 @@ export class BidsController {
       await tx.bidCountry.upsert({ where: { bidId_country: { bidId, country: s.country } }, create: { bidId, country: s.country, values: s.values as object, overridden: s.overridden, locked: s.locked }, update: { values: s.values as object, overridden: s.overridden, locked: s.locked } });
     }
     await tx.rfq.updateMany({ where: { bids: { some: { id: bidId } } }, data: { countries: specs.map((s) => s.country) } });
+    await this.syncRequest(tx, bidId);
+  }
+
+  /** The dashboards search and count by the request's methodology, audience, sample, IR and LOI, so these follow the countries of its bid. */
+  private async syncRequest(tx: Prisma.TransactionClient, bidId: string) {
+    const bid = await tx.bid.findUniqueOrThrow({ where: { id: bidId }, select: { ref: true, category: true, countries: { select: { country: true, values: true } }, rfq: { select: { id: true, ref: true, spec: true } } } });
+    if (!bid.rfq || bid.rfq.ref !== bid.ref || !bid.countries.length) return; // a second bid does not speak for the request
+    const parts = bid.countries.flatMap((c) => specParts(c.country, (c.values ?? {}) as Record<string, unknown>, bid.category)); const text = (v: unknown) => (v === undefined || v === null ? "" : String(v).trim());
+    const list = (k: string, max: number) => [...new Set(parts.flatMap((p) => text(p.values[k]).split(/\s*,\s*/)).filter(Boolean))].join(", ").slice(0, max);
+    const same = (k: string) => { const v = [...new Set(parts.map((p) => text(p.values[k])))]; return v.length === 1 && v[0] && Number.isFinite(Number(v[0])) ? Number(v[0]) : null; };
+    const sampleSize = parts.reduce((a, p) => a + (isPassed(p.values.feasibility) ? 0 : formatPeople(p.values, p.part) ?? 0), 0) || null;
+    await tx.rfq.update({ where: { id: bid.rfq.id }, data: { spec: { ...((bid.rfq.spec ?? {}) as object), sampleSize, loi: same("loi"), ir: same("ir"), audience: list("audience", 2000), methodology: list("methodology", 500), languages: list("languages", 300) } } });
   }
 
   @RequireFeature("bids", "edit")
@@ -538,7 +559,7 @@ export class BidsController {
   @RequireFeature("approvals", "view")
   @Get("approvals/pending")
   async pending(@CurrentUser() u: AuthUser) {
-    const where = await bidWhere(this.prisma, u, { status: "approval_pending" });
+    const where = await bidWhere(this.prisma, u, { status: "approval_pending", archivedAt: null });
     const bids = await this.prisma.bid.findMany({ where, include: { client: { select: { name: true } }, approvals: { where: { status: "PENDING" }, take: 1, orderBy: { createdAt: "desc" } } }, orderBy: { updatedAt: "asc" } });
     return bids.map((b) => ({ id: b.id, ref: b.ref, title: b.title, level: b.approvals[0]?.level ?? "ADMIN", client: b.client.name, currency: b.currency, quotedValue: can(u, "view_selling") ? b.quotedValue?.toString() : null, submittedAt: b.approvals[0]?.createdAt, warnings: (b.approvals[0]?.warnings as { code: string; requiresApproval: boolean }[] | undefined)?.filter((w) => can(u, "view_margins") || !["LOW_MARGIN", "BELOW_COST", "MISSING_COST"].includes(w.code)) ?? [] }));
   }
@@ -660,7 +681,7 @@ export class BidsController {
     const b = parse(z.object({
       to: z.array(z.string().trim().toLowerCase().email("Enter valid email addresses")).min(1, "Add at least one recipient").max(20),
       cc: z.array(z.string().trim().toLowerCase().email()).max(20).default([]), bcc: z.array(z.string().trim().toLowerCase().email()).max(20).default([]),
-      subject: z.string().trim().min(1).max(300), message: z.string().max(20000).default(""), markSent: z.boolean().default(true),
+      subject: z.string().trim().min(1).max(300), message: z.string().max(20000).default(""), markSent: z.boolean().default(true), newChain: z.boolean().default(false),
     }), body);
     const bid = await this.load(u, id);
     const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string } | null;
@@ -669,7 +690,11 @@ export class BidsController {
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
     const html = `${b.message ? `<p>${esc(b.message).replace(/\n/g, "<br>")}</p>` : ""}${mailFacts([["Quotation", esc(bid.ref)], ["Project", esc(bid.title)], ...(bid.validUntil ? [["Valid until", bid.validUntil.toISOString().slice(0, 10)] as [string, string]] : [])])}${mailTable(["Item", "Quantity", `Unit price (${esc(q.currency)})`, `Total (${esc(q.currency)})`], q.lines.map((l) => [`${esc(l.label)}${l.country ? ` (${esc(l.country)})` : ""}`, esc(l.quantity), esc(l.unitPrice), esc(l.lineTotal)]), [1, 2, 3], ["Grand total", `${esc(q.currency)} ${esc(q.grandTotal)}`])}<p style="text-align:right"><i>${esc(amountInWords(q.grandTotal, q.currency))}</i></p>`;
     const text = `${b.message}\n\nQuotation ${bid.ref}: ${bid.title}\n${q.lines.map((l) => `- ${l.label}${l.country ? ` (${l.country})` : ""}: ${l.quantity} x ${l.unitPrice} = ${l.lineTotal}`).join("\n")}\nGrand total: ${q.currency} ${q.grandTotal}\nAmount in words: ${amountInWords(q.grandTotal, q.currency)}`;
-    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id });
+    const chain = b.newChain ? null : await this.chains.active(bid);
+    if (chain) await this.chains.refuseVendors(bid.tenantId, [...b.to, ...b.cc, ...b.bcc]);
+    const r = await this.smtp.send(bid.tenantId, u.id, { to: b.to, cc: b.cc, bcc: b.bcc, subject: chain ? this.chains.subject(chain) : b.subject, text, html }, { kind: "QUOTATION", templateKey: "QUOTATION", bidId: id, purpose: "QUOTATION", conversationId: chain?.id ?? null });
+    // The person is told that it was not sent, so it must not go out later by itself as well.
+    if (!r.ok && r.queued) await this.smtp.withdraw(r.log.id);
     await this.audit.log(u, r.ok ? "bid.quotation_emailed" : "bid.quotation_email_failed", { entityType: "bid", entityId: id, details: { to: b.to.length, error: r.ok ? undefined : r.error, hash: snap.hash } });
     if (!r.ok) {
       await this.notify.send([u.id, ...(await this.notify.superAdmins(bid.tenantId))], { category: "smtp_failure", type: "smtp.failure", params: { error: r.error }, link: `/bids/${id}`, tenantId: bid.tenantId });

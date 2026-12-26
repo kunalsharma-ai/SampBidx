@@ -7,7 +7,7 @@ import { ServerToServer } from "../common/decorators";
 import { clientIp } from "../common/context";
 import { decryptSecret, sha256 } from "../common/crypto";
 import { rateLimit } from "../common/ratelimit";
-import { SESSION_COOKIE } from "../common/constants";
+import { sessionToken } from "../common/session-token";
 import { HubService, MAX_BODY_BYTES, message } from "./hub.service";
 
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
@@ -100,7 +100,7 @@ export class HooksService {
   /** Large bodies on the signed-in upload routes are read only for people with a live session. */
   sessionGate() {
     return async (req: Request, res: Response, next: NextFunction) => {
-      const token = (req as Request & { cookies?: Record<string, string> }).cookies?.[SESSION_COOKIE];
+      const token = sessionToken(req)?.token;
       const s = token ? await this.prisma.session.findUnique({ where: { tokenHash: sha256(token) }, select: { revokedAt: true, expiresAt: true } }).catch(() => null) : null;
       if (!s || s.revokedAt || s.expiresAt < new Date()) { res.setHeader("Connection", "close"); res.status(401).json({ message: "Please sign in" }); return; }
       next();

@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Hourglass, KeyRound, 
 import { Badge } from "@/components/ui";
 import { cx } from "@/lib/format";
 import { APP } from "@/lib/routing";
-import type { SmtpProviderPreset } from "@sampbidx/core";
+import type { MailPurpose, SmtpProviderPreset } from "@sampbidx/core";
 
 export type MailLevel = "super" | "admin" | "member";
 export interface Connection {
@@ -43,7 +43,7 @@ export interface EffPolicy { level: MailLevel; mode: "ORG_ONLY" | "PERSONAL" | "
 export interface Usage { orgToday: number; orgMonth: number; mineToday: number; workspaceToday: number; scheduled: number }
 export interface Overview {
   level: MailLevel; policy: EffPolicy; config: Connection | null; organisation: Connection | null; personal: Connection[]; sending: Connection | null;
-  settings: { source: "ORG" | "PERSONAL"; signatureHtml: string | null; replyTo: string | null; confirmBeforeSend: boolean }; usage: Usage;
+  settings: { source: "ORG" | "PERSONAL"; signatureHtml: string | null; replyTo: string | null; confirmBeforeSend: boolean; copyToMe?: boolean }; usage: Usage;
   providers: SmtpProviderPreset[]; canConfigure: boolean;
   oauth: { redirectUri: string; providers: Record<string, { name: string; console: string; smtp: { host: string }; imap: { host: string } }> };
 }
@@ -53,6 +53,8 @@ export interface Message {
   senderName?: string | null; secret: boolean; html?: string | null; /** The message as the recipient sees it */ view?: string | null; text?: string | null; replyTo: string | null; attachmentIds: string[]; events: { type: string; at: string; detail?: string; source?: string; recipient?: string }[];
   smtpResponse: string | null; messageId: string | null; sentById: string | null; source: string | null; configId: string | null; signatureHtml: string | null;
   attachments?: { id: string; name: string; mime: string; size: number }[]; sender?: { name: string; email: string } | null;
+  starred?: boolean; archived?: boolean; bidId?: string | null; bid?: { id: string; ref: string; title: string; client: { id: string; name: string } } | null; purpose?: MailPurpose | null; conversationId?: string | null;
+  followUp?: { on?: boolean | null; at?: string | null; template?: string | null; assigneeId?: string | null; chain?: "continue" | "new" | null } | null;
 }
 
 export const CONNECTION_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral" | "info"; icon: typeof CheckCircle2 }> = {

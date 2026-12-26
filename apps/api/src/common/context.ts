@@ -20,6 +20,8 @@ export interface AuthUser {
   mayManageSuperAdmins: boolean;
   /** Owner of the organisation. */
   isPrimary: boolean;
+  /** The Console Admin working on the people of one organisation: above everybody there, and named as the Console in the history. */
+  asConsole?: boolean;
   access: Record<string, EffectiveFeature>;
   sessionId: string;
   stage: string;

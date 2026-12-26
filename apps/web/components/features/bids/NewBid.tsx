@@ -1,36 +1,41 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { TatChoice } from "../desk/TatPanel";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardPaste, FileText, Plus, Upload, Building2, ClipboardList, Globe2, Paperclip, MessagesSquare, type LucideIcon } from "lucide-react";
 import { BID_CATEGORIES, countryByCode, formatPeople, formatQuantity, isPassed, knownFormat, qualitativeInText, specParts } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, errorText, useToast, FormSection, type SectionTone } from "@/components/ui";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { api, post } from "@/lib/api";
 import { fmtMoney } from "@/lib/format";
-import { FileList, FileMeta, One, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, opts, toLocal } from "../ops/bits";
+import { FileList, FileMeta, PRIORITY_OPTIONS, UploadButton, dayEnd, dayStart, fromLocal, isPastDay, nowLocal, toLocal } from "../ops/bits";
 import { DupList, type Dup } from "../ops/RfqForm";
-import { MasterMany, MasterOne } from "../MasterPick";
-import { CURRENCIES, ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
+import { MasterMany, MasterOne, CurrencyOne } from "../MasterPick";
+import { ClientPick, fromContact, type Client, type ClientValue, type NewClientStart } from "./ClientPick";
 import { specNumber, totalAt, useCardPrices, type OwnPrices, type Spec } from "./SpecTable";
 import { BidDrafts, DraftState, useBidDraft } from "./Drafts";
 import { StepBar, Steps } from "./Steps";
 import { ServicePick } from "./ServicePick";
 import { TargetGroups, useGroups } from "./TargetGroups";
 
-type Read = {
+/** The client's own mail, so that the quotation and the follow-ups answer it. */
+type ClientMail = { source: string; messageId: string; subject: string; fromEmail?: string | null; fromName?: string | null };
+type Read = { chain?: ClientMail | null;
   subject?: string; senderName?: string; senderEmail?: string; receivedAt?: string; body: string; attachments: FileMeta[]; skipped: string[]; client: { id: string; name: string } | null; contactId: string | null; contactPhone: string | null; countries: string[]; sampleSize: number | null; loi: number | null; ir: number | null; audience: string | null; age: string | null;
   category: string | null; industry: string | null; languages: string[]; methodology: string | null; gender: string | null; segment: string | null; countrySamples: Record<string, number>; dueDate: string | null; budget: string | null; currency: string | null; duration: string | null; conflicts: string[]; missing: string[];
 };
-const EMPTY = { title: "", category: "quantitative", projectCategory: "", industry: "", currency: "USD", dueAt: "", priority: "NORMAL", receivedAt: "", timeline: "", budget: "", targetCompletes: "", description: "", notes: "" };
+const EMPTY = { title: "", category: "quantitative", projectCategory: "", industry: "", currency: "USD", dueAt: "", priority: "NORMAL", receivedAt: "", tat: "", timeline: "", budget: "", targetCompletes: "", description: "", notes: "" };
 type Form = typeof EMPTY;
 const FREE_MAIL = /^(gmail|outlook|hotmail|yahoo|icloud|live|proton|protonmail|aol|gmx|web|rediffmail)\./i;
 /** "dana@orbit-foods.com" suggests "Orbit Foods"; the person can change it before saving. */
 const companyFrom = (mail?: string | null) => { const d = mail?.split("@")[1]; return !d || FREE_MAIL.test(d) ? "" : d.split(".")[0].replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); };
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
+const LOOK: Record<string, [LucideIcon, SectionTone]> = { Client: [Building2, "company"], Project: [ClipboardList, "text"], "Attachments (optional)": [Paperclip, "skills"], "Target groups and countries": [Globe2, "place"] };
 function Part({ title, hint, children, done }: { title: string; hint?: string; children: ReactNode; done?: boolean }) {
-  return <section className="card p-5"><div className="mb-4"><h2 className="flex items-center gap-2 font-bold">{title}{done && <CheckCircle2 className="size-4 text-(--ok)" />}</h2>{hint && <p className="text-xs muted">{hint}</p>}</div>{children}</section>;
+  const [Icon, tone] = LOOK[title] ?? [ClipboardList, "text"];
+  return <FormSection title={title} text={hint} icon={Icon} tone={tone} cols={1} aside={done && <CheckCircle2 aria-label="Complete" className="size-5 shrink-0 text-(--ok)" />}><div className="min-w-0">{children}</div></FormSection>;
 }
 
 /** Opens an empty form, or the draft in the address. "New bid" in the header starts afresh, also from within a draft. */
@@ -40,24 +45,25 @@ export function NewBid({ base }: { base: string }) {
   return <BidForm key={n} base={base} draft={own} onSaved={setOwn} />;
 }
 
-type Kept = { f: Form; client: ClientValue; rows: Spec[]; own: OwnPrices; groups: ReturnType<typeof useGroups>["pending"]; files: FileMeta[]; paste: string; step?: number };
+type Kept = { f: Form; client: ClientValue; rows: Spec[]; own: OwnPrices; groups: ReturnType<typeof useGroups>["pending"]; files: FileMeta[]; paste: string; step?: number; chain?: ClientMail | null };
 /** The one form for a new bid: number, client, project, countries with live card prices. A request that came in from outside opens here filled in (?from=). What is typed is kept as a draft all the time. */
 function BidForm({ base, draft, onSaved }: { base: string; draft: string | null; onSaved: (id: string) => void }) {
   const from = useSearchParams().get("from"); const router = useRouter(); const toast = useToast(); const { data: me } = useMe();
   const { data: next } = useApi<{ ref: string }>(from ? null : "/bid-form/next", { refreshInterval: 60_000 });
   const { data: rq, error } = useApi<Record<string, unknown> & { id: string; ref: string; bids: { id: string; ref: string }[] }>(from ? `/rfqs/${from}` : null);
   const [f, setF] = useState<Form>(() => ({ ...EMPTY, receivedAt: nowLocal(), dueAt: dayEnd() })); const [client, setClient] = useState<ClientValue>({ clientId: "", ...fromContact() }); const [rows, setRows] = useState<Spec[]>([]); const [files, setFiles] = useState<FileMeta[]>([]);
-  const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [talks, setTalks] = useState<ReturnType<typeof qualitativeInText> | null>(null); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
+  const asked = useSearchParams().get("way") === "paste"; const [paste, setPaste] = useState(""); const [read, setRead] = useState<Read | null>(null); const [talks, setTalks] = useState<ReturnType<typeof qualitativeInText> | null>(null); const [open, setOpen] = useState(asked); const [busy, setBusy] = useState(""); const [dups, setDups] = useState<Dup[] | null>(null); const [second, setSecond] = useState<{ id: string; ref: string } | null>(null);
   const eml = useRef<HTMLInputElement>(null); const loaded = useRef(false);
   const [step, setStep] = useState(1); const go = (n: number) => { setStep(n); window.scrollTo({ top: 0 }); };
   const [own, setOwn] = useState<OwnPrices>({}); const { data: names } = useApi<{ id: string; name: string }[]>("/companies?kind=clients");
   const prices = useCardPrices(rows, { clientId: client.clientId || null, currency: f.currency, category: f.category });
   const groups = useGroups(rows, setRows, f.category);
-  const kept: Kept = { f, client, rows, own, groups: groups.pending, files, paste, step };
+  const [chain, setChain] = useState<ClientMail | null>(null);
+  const kept: Kept = { chain, f, client, rows, own, groups: groups.pending, files, paste, step };
   const [opened] = useState(draft);
   const saver = useBidDraft<Kept>({ id: opened, from, ready: !from || !!rq, value: kept, title: f.title, client: client.clientId ? names?.find((x) => x.id === client.clientId)?.name ?? null : null, onSaved, onOpen: (k) => {
     // A draft from an earlier day gets today's date where its own has passed.
-    setF({ ...EMPTY, ...k.f, ...(from ? {} : { receivedAt: isPastDay(k.f.receivedAt) ? nowLocal() : k.f.receivedAt }), dueAt: isPastDay(k.f.dueAt) ? dayEnd() : k.f.dueAt }); setClient(k.client); setRows(k.rows); setOwn(k.own); groups.restore(k.groups); setFiles(k.files); setPaste(k.paste); setStep(k.step ?? 1); 
+    setF({ ...EMPTY, ...k.f, ...(from ? {} : { receivedAt: isPastDay(k.f.receivedAt) ? nowLocal() : k.f.receivedAt }), dueAt: isPastDay(k.f.dueAt) ? dayEnd() : k.f.dueAt }); setClient(k.client); setRows(k.rows); setOwn(k.own); groups.restore(k.groups); setFiles(k.files); setPaste(k.paste); setChain(k.chain ?? null); setStep(k.step ?? 1); 
   } });
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value })); const put = (k: keyof Form) => (v: string) => setF((o) => ({ ...o, [k]: v }));
 
@@ -65,7 +71,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     if (!rq || loaded.current || opened) return; loaded.current = true;
     const sp = (rq.spec ?? {}) as Record<string, unknown>; const ex = (rq.extracted ?? {}) as { category?: { value: string } };
     /* eslint-disable react-hooks/set-state-in-effect */
-    setF({ title: s(rq.title), category: ex.category?.value ?? "quantitative", projectCategory: s(rq.projectCategory), industry: s(rq.industry), currency: s(rq.currency) || s((rq.client as { currency?: string } | null)?.currency) || "USD", dueAt: toLocal(rq.dueAt as string) || dayEnd(), priority: s(rq.priority) || "NORMAL", receivedAt: toLocal(rq.receivedAt as string), timeline: s(sp.timeline), budget: s(rq.budget), targetCompletes: s(sp.targetCompletes), description: s(rq.description), notes: s(sp.notes) });
+    setF({ title: s(rq.title), category: ex.category?.value ?? "quantitative", projectCategory: s(rq.projectCategory), industry: s(rq.industry), currency: s(rq.currency) || s((rq.client as { currency?: string } | null)?.currency) || "USD", dueAt: toLocal(rq.dueAt as string) || dayEnd(), priority: s(rq.priority) || "NORMAL", receivedAt: toLocal(rq.receivedAt as string), timeline: s(sp.timeline), budget: s(rq.budget), targetCompletes: s(sp.targetCompletes), description: s(rq.description), tat: "", notes: s(sp.notes) });
     setClient({ clientId: s(rq.clientId), contactId: "", contactName: s(rq.contactName), contactEmail: s(rq.contactEmail), contactPhone: s(rq.contactPhone) });
     const v = Object.fromEntries(["loi", "ir", "audience", "methodology", "languages"].filter((k) => s(sp[k]) !== "").map((k) => [k, sp[k]])); const codes = (rq.countries as string[]) ?? [];
     setRows(codes.map((c) => ({ country: c, values: { ...v, ...(codes.length === 1 && sp.sampleSize ? { sampleSize: sp.sampleSize } : {}) }, overridden: [], locked: false })));
@@ -75,7 +81,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   const take = async (body: object, text: string) => {
     setBusy("read");
     try {
-      const r = await post<Read>("/bid-form/read", body); setRead(r); if (text) setPaste(text); else setPaste(r.body); setFiles((x) => [...x, ...r.attachments]);
+      const r = await post<Read>("/bid-form/read", body); setRead(r); if (r.chain) setChain(r.chain); if (text) setPaste(text); else setPaste(r.body); setFiles((x) => [...x, ...r.attachments]);
       const or = (v: unknown, old: string) => s(v) || old;
       setF((o) => ({ ...o, title: o.title || (r.subject ?? "").replace(/^((re|fw|fwd)\s*:\s*)+/i, "").slice(0, 200), category: or(r.category, o.category), industry: or(r.industry, o.industry), currency: or(r.currency, o.currency), dueAt: r.dueDate && !isPastDay(`${r.dueDate}T18:00`) ? `${r.dueDate}T18:00` : o.dueAt, budget: or(r.budget, o.budget), description: o.description || r.body }));
       const cat = r.category ?? f.category; const known = r.methodology ? knownFormat(r.methodology) : null; const q = qualitativeInText(r.body); const single = r.countries.length === 1;
@@ -102,10 +108,10 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
     const typed = Object.entries(own).filter(([c, v]) => Number(v) > 0 && parts.some((p) => p.key === c));
     try {
       const b = await post<{ id: string; ref: string }>("/bids", { draftId: saver.id,
-        title: f.title, clientId: client.clientId, category: f.category, industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
+        title: f.title, clientId: client.clientId, category: f.category, ...(Number(f.tat) > 0 ? { tatMinutes: Number(f.tat) } : {}), industry: f.industry || undefined, currency: f.currency, dueAt: fromLocal(f.dueAt) ?? undefined, rfqId: from ?? undefined,
         specs: rows.map(({ country, values, overridden, locked }) => ({ country, overridden, locked, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "" && v !== null)) })),
         ...(typed.length ? { prices: Object.fromEntries(typed) } : {}),
-        request: {
+        request: { ...(chain ? { chain } : {}),
           ...(from ? {} : { source: read ? "PASTE" : "MANUAL", sourceText: paste || null, emailSubject: read?.subject ?? null, senderName: read?.senderName ?? null, senderEmail: read?.senderEmail ?? null }),
           contactName: client.contactName || null, contactEmail: client.contactEmail || null, contactPhone: client.contactPhone || null, projectCategory: f.projectCategory || null, priority: f.priority, ...(from ? {} : { receivedAt: fromLocal(f.receivedAt) ?? undefined }), budget: f.budget || null, description: f.description || null, attachmentIds: files.map((x) => x.id),
           spec: { sampleSize: parts.reduce((a, p) => a + (isPassed(p.values.feasibility) ? 0 : formatPeople(p.values, p.part) ?? 0), 0) || null, loi: specNumber(same("loi")), ir: specNumber(same("ir")), audience: list("audience").slice(0, 2000), methodology: list("methodology").slice(0, 500), languages: list("languages").slice(0, 300), timeline: f.timeline, targetCompletes: f.targetCompletes, notes: f.notes },
@@ -147,18 +153,20 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             </div>
           </div>
         </details>
+        {chain && <div className="card flex flex-wrap items-center gap-3 border-(--accent)! p-4 text-sm" data-chain-found><MessagesSquare className="size-5 shrink-0 text-(--accent)" /><div className="min-w-0 flex-1"><b>The bid will answer the client&apos;s e-mail</b><div className="text-xs muted"><span>Same conversation:</span> <span className="font-semibold" data-no-translate>{chain.subject}</span></div></div><Button size="sm" variant="ghost" onClick={() => setChain(null)}>Do not use</Button></div>}
         <Part title="Client" done={!!client.clientId} hint="Choose the company and the contact person. E-mail and phone fill in by themselves.">
           <ClientPick value={client} onChange={setClient} start={start} onClient={(c) => setF((o) => ({ ...o, currency: read?.currency || c.currency, industry: o.industry || c.industry || "" }))} />
           {!client.clientId && start.name && <p className="mt-3 text-sm"><span className="muted">Not in your list yet:</span> <b data-no-translate>{start.name}</b>. <span className="muted">Press + to add it with the details found.</span></p>}
         </Part>
         <Part title="Project" done={f.title.trim().length > 2}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Field label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>
+            <Field required label="Bid title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="Snack usage study, US and Germany" /></Field>
             <Field label="Study type"><Select value={f.category} onChange={(e) => { setF((o) => ({ ...o, category: e.target.value })); setOwn({}); groups.study(e.target.value); }}>{Object.entries(BID_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
             {f.category !== "mixed" && groups.groups.length === 1 && <Field label="Service / methodology"><ServicePick part={groups.groups[0].part} value={groups.groups[0].service} onChange={(v) => { setOwn({}); groups.change(groups.groups[0], { service: v }); }} /></Field>}
-            <Field label="Currency"><One label="Currency" clearable={false} options={opts([...new Set([...CURRENCIES, f.currency])])} value={f.currency} onChange={put("currency")} /></Field>
+            <Field label="Currency"><CurrencyOne value={f.currency} onChange={put("currency")} /></Field>
             <Field label="Received"><Input type="datetime-local" disabled={!!from} min={dayStart()} value={f.receivedAt} onChange={set("receivedAt")} /></Field>
             <Field label="Submission deadline" error={isPastDay(f.dueAt) ? "Choose today or a later day" : undefined}><Input type="datetime-local" min={dayStart()} value={f.dueAt} onChange={set("dueAt")} /></Field>
+            {canUse(me, "tat", "edit") && !from && <TatChoice value={f.tat} onChange={put("tat")} />}
           </div>
           <details className="mt-4 rounded-xl border p-4"><summary className="cursor-pointer select-none text-sm font-semibold">More details for the PDF (optional)</summary><div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field label="Project category"><MasterOne list="projectCategories" label="Project category" value={f.projectCategory} onChange={put("projectCategory")} /></Field>
@@ -168,10 +176,10 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
             <Field label="Client's budget" hint="Only for your team, never in the PDF."><Input inputMode="decimal" value={f.budget} onChange={(e) => put("budget")(e.target.value.replace(/[^\d.]/g, ""))} /></Field><Field label="Target completes per group" className="sm:col-span-2 xl:col-span-3"><Input value={f.targetCompletes} onChange={set("targetCompletes")} /></Field>
             <Field label="Project description" className="sm:col-span-2" hint={paste && f.description && paste.replace(/\s+/g, " ").includes(f.description.replace(/\s+/g, " ").trim()) ? "This is the client's own text, so it is not printed. Write your own words to have it in the PDF." : "Printed in the PDF."}><Textarea value={f.description} onChange={set("description")} /></Field><Field label="Other requirements" className="sm:col-span-2" hint="Printed in the PDF."><Textarea value={f.notes} onChange={set("notes")} /></Field></div></details>
         </Part>
-        {canUse(me, "rfqs", "edit") && !from && <Part title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Part>}
+        {canDo(me, "rfqs", "edit") && !from && <Part title="Attachments (optional)"><div className="flex flex-wrap items-center gap-3"><UploadButton scope="rfq" onDone={(x) => setFiles((o) => [...o, ...x])} />{!files.length && <span className="text-xs muted">PDF, Word, Excel, PowerPoint, images and more, up to 8 MB each.</span>}</div>{files.length > 0 && <div className="mt-3"><FileList files={files} onRemove={(id) => setFiles(files.filter((x) => x.id !== id))} /></div>}</Part>}
       </div>}
       {step === 2 && <Part title="Target groups and countries" done={parts.length > 0 && parts.every((p) => formatQuantity(p.values, p.part) || isPassed(p.values.feasibility))} hint="The columns fit the service you choose. Use “Apply to…” under a column name to set one value for all or for selected countries.">
-          <div className="-mx-5 -mb-5 border-t"><TargetGroups serviceAbove rows={rows} setRows={setRows} category={f.category} state={groups} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
+          <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5"><TargetGroups serviceAbove rows={rows} setRows={setRows} category={f.category} state={groups} editable clientId={client.clientId || null} currency={f.currency} prices={prices} own={own} setOwn={canUse(me, "view_selling") ? setOwn : undefined} /></div>
         </Part>}
       <StepBar back={step === 2 ? () => go(1) : undefined} label="Next" busy={busy === "save"} disabled={step === 1 ? !ready : !parts.length} onNext={() => (step === 1 ? go(2) : void save())}
         note={step === 1 && missing.length > 0 ? <span className="text-(--warn)">{missing.map((m, i) => <span key={m}>{i > 0 && ", "}<span>{m}</span></span>)}</span> : step === 2 && !parts.length ? <span className="text-(--warn)">Choose at least one country</span> : step === 2 && empty.length > 0 ? <span className="text-(--warn)"><span>No sample yet:</span> {[...new Set(empty)].slice(0, 4).join(", ")}{new Set(empty).size > 4 && "…"}</span> : step === 2 && total > 0 ? <><span className="muted">Total of the countries</span> <b className="text-lg tabular-nums">{fmtMoney(total, f.currency)}</b></> : null}><DraftState s={saver} /></StepBar>
