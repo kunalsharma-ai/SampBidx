@@ -170,6 +170,20 @@ describe("support enquiries", () => {
     smtp.canDeliverAccountMail = was;
     expect((await guest.get(`/files/${e.attachmentIds[0]}`)).status).toBe(401); expect((await sup.get(`/files/${e.attachmentIds[0]}`)).status).toBe(404); expect((await owner.get(`/files/${e.attachmentIds[0]}`)).status).toBe(200);
   });
+  it("uses the address of the deployment until the Console saves another one", async () => {
+    const saved = await prisma.siteSetting.findUnique({ where: { key: "support" } }); await prisma.siteSetting.deleteMany({ where: { key: "support" } });
+    process.env.SITE_SUPPORT_EMAIL = "Desk@sampbidx.example";
+    try {
+      const address = async () => ok<{ address: string }>(await owner.get("/console/site")).address;
+      const { support } = ok<Record<string, SiteData>>(await owner.get("/console/site/settings"));
+      expect(support.email).toBe("desk@sampbidx.example"); expect(await address()).toBe("desk@sampbidx.example");
+      expect(JSON.stringify(ok(await guest.get("/public/site")))).not.toContain("desk@sampbidx.example");
+      ok(await owner.put("/console/site/settings/support").send({ ...support, email: "other@sampbidx.example" })); expect(await address()).toBe("other@sampbidx.example");
+    } finally {
+      delete process.env.SITE_SUPPORT_EMAIL; await prisma.siteSetting.deleteMany({ where: { key: "support" } });
+      if (saved) await prisma.siteSetting.create({ data: { key: "support", data: saved.data as object } });
+    }
+  });
   it("keeps machines and wrong files out", async () => {
     const n = (await rows()).length;
     ok(await guest.post("/public/site/enquiries").send(ask({ website: "http://spam.example" })));
