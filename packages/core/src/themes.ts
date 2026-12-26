@@ -1,3 +1,4 @@
+import { sanitizeMenuArrangement, type MenuArrangement } from "./menuArrange";
 /**
  * Appearance system: colour mode + palette + optional custom colours.
  * Each workspace keeps its own signature layout; palettes recolour it.
@@ -72,6 +73,8 @@ export interface UserPreferences {
   highContrast: boolean;
   experience: "beginner" | "guided" | "quick" | "advanced";
   fontScale: number;
+  /** Own order of the menu; missing means the usual one */
+  menu?: MenuArrangement;
 }
 
 export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, start: "21:00", end: "08:00", timeZone: "UTC", allowUrgent: true };
@@ -149,6 +152,7 @@ export function sanitizePreferences(input: Partial<UserPreferences>): UserPrefer
   if (input.animation && ["full", "subtle", "off"].includes(input.animation)) p.animation = input.animation;
   if (typeof input.highContrast === "boolean") p.highContrast = input.highContrast;
   if (input.experience && ["beginner", "guided", "quick", "advanced"].includes(input.experience)) p.experience = input.experience;
+  const menu = sanitizeMenuArrangement((input as { menu?: unknown }).menu); if (menu) p.menu = menu;
   if (typeof input.fontScale === "number" && input.fontScale >= 0.85 && input.fontScale <= 1.3) p.fontScale = input.fontScale;
   return p;
 }

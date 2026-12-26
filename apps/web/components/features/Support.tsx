@@ -1,171 +1,165 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCheck, FileText, LifeBuoy, Plus, Send, X } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Textarea, errorText, useToast, DropZone } from "@/components/ui";
-import { patch, post } from "@/lib/api";
-import { APP } from "@/lib/routing";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Crown, Download, LifeBuoy, Mail, MessagesSquare, Search, UserPlus, X } from "lucide-react";
+import { Badge, Button, Empty, Modal, PageHeader, Skeleton, errorText, useToast } from "@/components/ui";
+import { del, post } from "@/lib/api";
+import { openConnect } from "@/lib/connect";
+import { cx } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
-import { useRealtime } from "@/lib/realtime";
-import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { ROLE_LABEL, ROLE_TONE, type Role } from "@/lib/people";
+import { APP } from "@/lib/routing";
+import { useChatTab } from "./SampConnect";
 
-type Side = "client" | "console";
-interface Ticket { id: string; number: number; subject: string; category: string; priority: string; status: string; tenantName?: string; lastMessageAt: string; unread: boolean; assigneeId: string | null; createdAt: string }
-interface TicketDetail extends Ticket { tenant?: { id: string; name: string }; messages: { id: string; author: string; fromConsole: boolean; body: string; system: boolean; createdAt: string; attachments: UploadedFile[] }[]; seenByConsoleAt?: string | null; seenByClientAt?: string | null }
+interface Person { id: string; name: string; title: string | null; role: Role; primary?: boolean; off?: boolean }
+interface Support { state: "OFF" | "PENDING" | "READY" | "FAILED"; message: string | null; allowed: boolean; canAdd: boolean; people: Person[]; supportEmail: string | null; oldTickets: number }
+const PATH = "/support/chat";
 
-const STATUSES = ["OPEN", "IN_PROGRESS", "AWAITING_RESPONSE", "RESOLVED", "CLOSED"];
-const STATUS_LABEL: Record<string, string> = { OPEN: "Open", IN_PROGRESS: "In progress", AWAITING_RESPONSE: "Awaiting response", RESOLVED: "Resolved", CLOSED: "Closed" };
-const STATUS_TONE: Record<string, "info" | "warn" | "accent" | "ok" | "neutral"> = { OPEN: "info", IN_PROGRESS: "accent", AWAITING_RESPONSE: "warn", RESOLVED: "ok", CLOSED: "neutral" };
-const PRIORITY_TONE: Record<string, "neutral" | "info" | "warn" | "bad"> = { LOW: "neutral", NORMAL: "info", HIGH: "warn", URGENT: "bad" };
-const CATEGORIES = ["GENERAL", "TECHNICAL", "ACCOUNT", "BILLING", "INTEGRATION", "FEATURE_REQUEST"];
-const label = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+const Face = ({ name }: { name: string }) => <span aria-hidden data-no-translate className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-xs font-bold text-(--accent-ink)">{name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}</span>;
+const Archive = ({ href, text }: { href: string; text: string }) => (
+  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-4 text-sm">
+    <span className="min-w-52 flex-1"><b className="font-semibold">Earlier support tickets</b><span className="block muted">{text}</span></span>
+    <a href={href} className="inline-flex min-h-10 items-center gap-2 font-semibold text-(--accent)"><Download className="size-4" />Download</a>
+  </div>
+);
 
-/** SAMPBIDX Help & Support. The client side is the organisation; the console side sees every client's tickets. */
-export function SupportDesk({ side, ticketId }: { side: Side; ticketId?: string }) {
-  const t = useT();
-  const base = side === "console" ? "/console/support" : `${APP}/support`;
-  const api = side === "console" ? "/console/support/tickets" : "/support/tickets";
-  const [status, setStatus] = useState("");
-  const { data, mutate } = useApi<Ticket[] | { items: Ticket[]; counts: Record<string, number> }>(`${api}${status ? `?status=${status}` : ""}`, { refreshInterval: 30_000 });
-  const items = Array.isArray(data) ? data : data?.items;
-  const counts = !Array.isArray(data) ? data?.counts : undefined;
-  const [newOpen, setNewOpen] = useState(false);
-  useRealtime("support", () => mutate());
+/** Overview > Messages > Help and support: the SampConnect chat of this organisation with the SampBidx team. */
+export function SupportChat() {
+  const t = useT(), router = useRouter(), params = useSearchParams(), toast = useToast();
+  const { data: s, mutate, error } = useApi<Support>(PATH, { dedupingInterval: 0 });
+  const [adding, setAdding] = useState(false);
+  const usable = !!s && s.allowed && s.state !== "OFF";
+  // The button on the "plan has ended" card leads here and straight into the chat
+  const wanted = useRef(params.get("open") === "1");
+  useEffect(() => {
+    if (!wanted.current || !s) return;
+    wanted.current = false;
+    router.replace(`${APP}/support`, { scroll: false });
+    if (usable) openConnect({ support: true });
+  }, [s, usable, router]);
+  const remove = async (p: Person) => {
+    try { await mutate(await del<Support>(`${PATH}/people/${p.id}`), { revalidate: false }); toast({ tone: "ok", text: "Removed here. Remove them from the member list of the chat as well." }); }
+    catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+  };
+  const header = <PageHeader title={t("nav.support")} subtitle="Talk to the SampBidx team in SampConnect about any question or problem." />;
+  if (error && !s) return <div>{header}<div className="card"><Empty icon={<LifeBuoy className="size-7" />} title="Help and support is not available" text={errorText(error)} /></div></div>;
+  if (!s) return <div>{header}<Skeleton className="h-64" /></div>;
   return (
-    <div className="space-y-4">
-      <PageHeader title={side === "console" ? t("nav.supportInbox") : "SAMPBIDX Help & Support"}
-        subtitle={side === "console" ? "Tickets from every client. Only tickets are visible here, never client business data." : "Report problems, access issues or integration failures straight to the SampBidX team."}
-        actions={side === "client" ? <Button icon={<Plus className="size-4" />} onClick={() => setNewOpen(true)}>New ticket</Button> : undefined} />
-      {counts && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {STATUSES.map((s) => <button key={s} onClick={() => setStatus(status === s ? "" : s)} className={cx("card px-4 py-3 text-start transition hover:-translate-y-0.5", status === s && "ring-2 ring-(--ring)")}><div className="text-xs muted">{STATUS_LABEL[s]}</div><div className="text-2xl font-black">{counts[s] ?? 0}</div></button>)}
-        </div>
-      )}
-      <div className="card grid min-h-[560px] overflow-hidden lg:grid-cols-[380px_1fr]">
-        <aside className="border-e">
-          <div className="flex items-center gap-2 border-b p-3"><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</Select></div>
-          <ul className="max-h-[640px] overflow-y-auto scroll-thin">
-            {items?.map((tk) => (
-              <li key={tk.id}>
-                <Link href={`${base}/${tk.id}`} className={cx("block border-b px-4 py-3 transition hover:bg-(--surface-2)", ticketId === tk.id && "bg-(--surface-2)")}>
-                  <div className="flex items-center gap-2"><span className="font-mono text-xs muted">#{tk.number}</span><Badge tone={STATUS_TONE[tk.status]}>{STATUS_LABEL[tk.status]}</Badge><Badge tone={PRIORITY_TONE[tk.priority]}>{label(tk.priority)}</Badge>{tk.unread && <span className="ms-auto size-2 rounded-full bg-(--accent)" />}</div>
-                  <div className={cx("mt-1 truncate", tk.unread && "font-bold")}>{tk.subject}</div>
-                  <div className="text-xs muted">{tk.tenantName ? `${tk.tenantName} · ` : ""}{timeAgo(tk.lastMessageAt)}</div>
-                </Link>
-              </li>
-            ))}
-            {items && !items.length && <li className="p-8 text-center text-sm muted">No tickets</li>}
-          </ul>
-        </aside>
-        <section className="min-w-0">{ticketId ? <TicketView side={side} id={ticketId} onChange={() => mutate()} /> : <Empty icon={<LifeBuoy className="size-6" />} title="Choose a ticket" text={side === "client" ? "Or open a new one. The SampBidX team usually answers within one working day." : "New tickets appear here in real time."} />}</section>
+    <div>
+      {header}
+      <div className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr]">
+        <section className="card p-6" aria-label="Chat with the SampBidx team">
+          <span className="grid size-12 place-items-center rounded-2xl bg-(--accent) text-(--accent-ink)"><MessagesSquare className="size-6" aria-hidden /></span>
+          <h2 className="mt-4 text-lg font-bold">Chat with the SampBidx team</h2>
+          {!s.allowed ? <p className="mt-1 text-sm muted">Your Super Admins talk to the SampBidx team for your organisation. Ask one of them to add you to the chat.</p>
+            : s.state === "OFF" ? <p className="mt-1 text-sm muted">{s.message ?? "SampConnect is not turned on for your organisation."}</p>
+            : <p className="mt-1 text-sm muted">Messages, files and calls in one chat. It stays open when your plan has ended.</p>}
+          <div className="mt-5 flex flex-wrap gap-3">
+            {usable && <Button icon={<MessagesSquare className="size-4" />} onClick={() => openConnect({ support: true })}>Open chat</Button>}
+            {s.supportEmail && !usable && s.allowed && <a className="inline-flex min-h-10 items-center gap-2 font-semibold text-(--accent)" href={`mailto:${s.supportEmail}`}><Mail className="size-4" /><span data-no-translate>{s.supportEmail}</span></a>}
+          </div>
+        </section>
+        {s.allowed && (
+          <section className="card overflow-hidden" aria-label="People in this chat">
+            <div className="flex items-center gap-3 border-b px-4 py-3"><h2 className="flex-1 font-bold">People in this chat</h2>{s.canAdd && usable && <Button size="sm" variant="soft" icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>Add people</Button>}</div>
+            <ul className="divide-y">
+              <li className="flex items-center gap-3 px-4 py-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-(--surface-2) text-(--accent)"><LifeBuoy className="size-4" aria-hidden /></span><div><div className="text-sm font-semibold">SampBidx team</div><div className="text-xs muted">Answers your questions</div></div></li>
+              {s.people.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                  <Face name={p.name} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="text-sm font-semibold" data-no-translate>{p.name}</span><Badge tone={ROLE_TONE[p.role]}>{ROLE_LABEL[p.role]}</Badge>{p.primary && <Badge tone="warn"><Crown className="size-3" />Primary</Badge>}</div>
+                    {p.off ? <div className="text-xs text-(--warn)">SampConnect is turned off for this person</div> : p.title && <div className="truncate text-xs muted" data-no-translate>{p.title}</div>}
+                  </div>
+                  {s.canAdd && p.role !== "SUPER_ADMIN" && <Button size="sm" variant="ghost" icon={<X className="size-4" />} aria-label={`Remove ${p.name}`} title="Remove" onClick={() => void remove(p)} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-      {side === "client" && <NewTicket open={newOpen} onClose={() => setNewOpen(false)} onCreated={() => { setNewOpen(false); mutate(); }} />}
+      {s.oldTickets > 0 && <div className="mt-6"><Archive href="/api/support/archive" text="They are kept and can be downloaded as a file." /></div>}
+      {adding && <AddPeople onClose={() => setAdding(false)} onAdded={(x) => void mutate(x, { revalidate: false })} />}
     </div>
   );
 }
 
-function Attach({ files, setFiles }: { files: UploadedFile[]; setFiles: (f: UploadedFile[]) => void }) {
+function AddPeople({ onClose, onAdded }: { onClose: () => void; onAdded: (s: Support) => void }) {
   const toast = useToast();
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <DropZone small multiple className="w-full" label="Attach files or screenshots" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip" title="Drop files or screenshots here, or click to choose" onFiles={async (l) => { try { setFiles([...files, ...(await uploadFiles(l, "support"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />
-      {files.map((f) => <span key={f.id} className="flex items-center gap-1 rounded-full bg-(--surface-2) px-2 py-1 text-xs">{f.name}<button onClick={() => setFiles(files.filter((x) => x.id !== f.id))} aria-label="Remove"><X className="size-3" /></button></span>)}
-    </div>
-  );
-}
-
-function NewTicket({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
-  const toast = useToast();
-  const [f, setF] = useState({ subject: "", category: "TECHNICAL", priority: "NORMAL", body: "" });
-  const [files, setFiles] = useState<UploadedFile[]>([]);
+  const { data } = useApi<Person[]>(`${PATH}/candidates`, { dedupingInterval: 0 });
+  const [picked, setPicked] = useState<string[]>([]);
+  const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = async () => {
+  const rows = (data ?? []).filter((p) => `${p.name} ${p.title ?? ""} ${ROLE_LABEL[p.role]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const add = async () => {
     setBusy(true);
-    try { await post("/support/tickets", { ...f, attachmentIds: files.map((x) => x.id) }); toast({ tone: "ok", text: "Ticket created. The SampBidX team has been notified." }); setF({ subject: "", category: "TECHNICAL", priority: "NORMAL", body: "" }); setFiles([]); onCreated(); }
-    catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); }
+    try { onAdded(await post<Support>(`${PATH}/people`, { userIds: picked })); toast({ tone: "ok", text: "Added to the chat" }); onClose(); }
+    catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); }
   };
   return (
-    <Modal open={open} onClose={onClose} title="New support ticket" footer={<Button loading={busy} onClick={submit} disabled={!f.subject.trim() || !f.body.trim()}>Create ticket</Button>}>
-      <div className="space-y-3">
-        <Field label="Subject"><Input value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} placeholder="Short summary of the problem" /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Category"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{label(c)}</option>)}</Select></Field>
-          <Field label="Priority"><Select value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}>{["LOW", "NORMAL", "HIGH", "URGENT"].map((c) => <option key={c} value={c}>{label(c)}</option>)}</Select></Field>
-        </div>
-        <Field label="What happened?"><Textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} placeholder="Steps, what you expected and what you saw" /></Field>
-        <Attach files={files} setFiles={setFiles} />
-      </div>
+    <Modal open onClose={onClose} title="Add people to the chat" footer={<Button disabled={!picked.length} loading={busy} onClick={add}>Add to the chat</Button>}>
+      <p className="mb-3 text-sm muted">They see the whole chat with the SampBidx team, also earlier messages.</p>
+      <div className="flex items-center gap-2 border-b px-1 pb-2"><Search className="size-4 muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, job title or role" aria-label="Search people" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></div>
+      {!data ? <Skeleton className="mt-3 h-40" /> : !rows.length ? <p className="py-8 text-center text-sm muted">{data.length ? "No one matches this search." : "Everyone is in the chat already."}</p> : (
+        <ul className="scroll-thin max-h-[45vh] divide-y overflow-y-auto">
+          {rows.map((p) => {
+            const on = picked.includes(p.id);
+            return (
+              <li key={p.id}>
+                <label className={cx("flex cursor-pointer items-center gap-3 px-2 py-2.5", on && "bg-(--surface-2)")}>
+                  <input type="checkbox" className="size-4 accent-(--accent)" checked={on} onChange={() => setPicked(on ? picked.filter((x) => x !== p.id) : [...picked, p.id])} />
+                  <Face name={p.name} />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold" data-no-translate>{p.name}</span>{p.title && <span className="block truncate text-xs muted" data-no-translate>{p.title}</span>}</span>
+                  <Badge tone={ROLE_TONE[p.role]}>{ROLE_LABEL[p.role]}</Badge>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Modal>
   );
 }
 
-function TicketView({ side, id, onChange }: { side: Side; id: string; onChange: () => void }) {
+interface Client { id: string; name: string; started: boolean; unread: number; added: number; state: "READY" | "OFF" | "OWN" | "FAILED"; error: string | null }
+const WHY: Partial<Record<Client["state"], string>> = { OFF: "SampConnect is taken away from this client", OWN: "This client uses its own SampConnect" };
+
+/** Console > Help & Support: the support chat of every client. The messages themselves are only in SampConnect. */
+export function SupportInbox() {
   const t = useT();
-  const toast = useToast();
-  const api = side === "console" ? `/console/support/tickets/${id}` : `/support/tickets/${id}`;
-  const { data, mutate } = useApi<TicketDetail>(api, { refreshInterval: 20_000 });
-  const { data: agents } = useApi<{ id: string; name: string }[]>(side === "console" ? "/console/support/agents" : null);
-  const [body, setBody] = useState("");
-  const [files, setFiles] = useState<UploadedFile[]>([]);
-  const [busy, setBusy] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
-  useRealtime("support", (d) => { if ((d as { ticketId: string }).ticketId === id) mutate(); });
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [data?.messages.length]);
-  if (!data) return <div className="p-6"><div className="skeleton h-40" /></div>;
-  const send = async () => {
-    setBusy(true);
-    try { await post(`${api}/messages`, { body, attachmentIds: files.map((f) => f.id) }); setBody(""); setFiles([]); mutate(); onChange(); }
-    catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); }
-  };
-  const setStatus = async (s: string) => {
-    try { side === "console" ? await patch(api, { status: s }) : await post(`${api}/status`, { status: s }); mutate(); onChange(); }
-    catch (e) { toast({ tone: "bad", text: errorText(e) }); }
-  };
-  const seen = side === "client" ? data.seenByConsoleAt : data.seenByClientAt;
-  const lastOwn = [...data.messages].reverse().find((m) => !m.system && m.fromConsole === (side === "console"));
+  const { data, mutate, error } = useApi<{ on: boolean; clients: Client[]; oldTickets: number }>("/console/support/chats", { refreshInterval: 30_000 });
+  const { go, busy } = useChatTab();
+  const [q, setQ] = useState("");
+  const rows = (data?.clients ?? []).filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const header = <PageHeader title={t("nav.supportInbox")} subtitle="One SampConnect chat with every client: its Super Admins, the people they added and all Console Admins." />;
+  if (error && !data) return <div>{header}<div className="card"><Empty icon={<LifeBuoy className="size-7" />} title="Help and support is not available" text={errorText(error)} /></div></div>;
+  if (!data) return <div>{header}<Skeleton className="h-64" /></div>;
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm muted">#{data.number}</span><Badge tone={STATUS_TONE[data.status]}>{STATUS_LABEL[data.status]}</Badge><Badge tone={PRIORITY_TONE[data.priority]}>{label(data.priority)}</Badge><Badge>{label(data.category)}</Badge>{data.tenant && <Badge tone="accent">{data.tenant.name}</Badge>}</div>
-        <h2 className="mt-1 text-lg font-bold">{data.subject}</h2>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {side === "console" && (
-            <>
-              <Select className="w-auto!" value={data.status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</Select>
-              <Select className="w-auto!" value={data.priority} onChange={async (e) => { await patch(api, { priority: e.target.value }); mutate(); onChange(); }} aria-label="Priority">{["LOW", "NORMAL", "HIGH", "URGENT"].map((s) => <option key={s} value={s}>{label(s)}</option>)}</Select>
-              <Select className="w-auto!" value={data.assigneeId ?? ""} onChange={async (e) => { await patch(api, { assigneeId: e.target.value || null }); mutate(); }} aria-label="Assigned to"><option value="">Unassigned</option>{agents?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
-            </>
-          )}
-          {side === "client" && (data.status === "RESOLVED" || data.status === "CLOSED" ? <Button size="sm" variant="soft" onClick={() => setStatus("OPEN")}>{t("btn.reopen")}</Button> : <><Button size="sm" variant="soft" onClick={() => setStatus("RESOLVED")}>{t("btn.resolve")}</Button><Button size="sm" variant="ghost" onClick={() => setStatus("CLOSED")}>{t("btn.close")}</Button></>)}
-        </div>
-      </div>
-      <div className="flex-1 space-y-3 overflow-y-auto p-5 scroll-thin">
-        {data.messages.map((m) => {
-          if (m.system) { const [, to] = m.body.split("->"); return <div key={m.id} className="text-center text-xs muted">— {m.author} changed the status to <b>{STATUS_LABEL[to] ?? to}</b> · {fmtDateTime(m.createdAt)} —</div>; }
-          const mine = m.fromConsole === (side === "console");
-          return (
-            <div key={m.id} className={cx("flex", mine && "justify-end")}>
-              <div className="max-w-[80%]">
-                <div className={cx("mb-0.5 text-[0.7rem] muted", mine && "text-end")}>{m.author} · {fmtDateTime(m.createdAt)}</div>
-                <div className={cx("rounded-2xl px-4 py-2.5 text-sm", mine ? "bubble-me" : "bubble-them")}>
-                  <div data-no-translate className="whitespace-pre-wrap break-words">{m.body}</div>
-                  {m.attachments.map((f) => <a key={f.id} href={fileUrl(f.id)} className="mt-1.5 flex items-center gap-2 rounded-lg bg-black/10 px-2 py-1.5 text-xs font-semibold"><FileText className="size-4" />{f.name} <span className="opacity-70">{fmtSize(f.size)}</span></a>)}
+    <div className="space-y-4">
+      {header}
+      {!data.on && <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-4 text-sm"><span className="flex-1">SampConnect is not set up or is turned off for everyone, so no chat can open.</span><Link href="/console/permissions?tab=sampconnect" className="font-semibold text-(--accent)">Open settings</Link></div>}
+      <section className="card overflow-hidden" aria-label="Clients">
+        <div className="flex items-center gap-2 border-b px-4 py-3"><Search className="size-4 muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clients" aria-label="Search clients" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></div>
+        {!rows.length ? <Empty icon={<LifeBuoy className="size-7" />} title="No clients here" text={q ? "No one matches this search." : "Clients appear here once they are created."} /> : (
+          <ul className="divide-y">
+            {rows.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <Face name={c.name} />
+                <div className="min-w-40 flex-1">
+                  <div className={cx("truncate", c.unread ? "font-bold" : "font-semibold")} data-no-translate>{c.name}</div>
+                  <div className="text-xs muted">{WHY[c.state] ?? (c.state === "FAILED" ? <span className="text-(--bad)" data-no-translate>{c.error}</span> : c.started ? "Chat started" : "No messages yet")}</div>
                 </div>
-                {lastOwn?.id === m.id && seen && new Date(seen) >= new Date(m.createdAt) && <div className="mt-0.5 flex items-center justify-end gap-1 text-[0.68rem] text-(--accent)"><CheckCheck className="size-3.5" />Read {timeAgo(seen)}</div>}
-              </div>
-            </div>
-          );
-        })}
-        <div ref={end} />
-      </div>
-      {data.status !== "CLOSED" ? (
-        <div className="space-y-2 border-t p-4">
-          <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a reply" className="min-h-20" />
-          <div className="flex items-center justify-between gap-2"><Attach files={files} setFiles={setFiles} /><Button loading={busy} disabled={!body.trim()} onClick={send} icon={<Send className="size-4" />}>{t("btn.send")}</Button></div>
-        </div>
-      ) : <p className="border-t p-4 text-center text-sm muted">This ticket is closed. Reopen it to continue the conversation.</p>}
+                {c.unread > 0 && <Badge tone="accent">{c.unread} unread</Badge>}
+                <Button size="sm" variant={c.unread ? "primary" : "soft"} icon={<MessagesSquare className="size-3.5" />} aria-label={`Open chat with ${c.name}`} disabled={!data.on || c.state === "OFF" || c.state === "OWN" || (!!busy && busy !== c.id)} loading={busy === c.id} onClick={() => void go(c.id, `/console/support/${c.id}/open`, {}, () => void mutate())}>Open chat</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <p className="text-xs muted">Unread counts are refreshed every few minutes. The Console never sees message texts here.</p>
+      {data.oldTickets > 0 && <Archive href="/api/console/support/archive" text="All tickets of all clients from before SampConnect, as a file." />}
     </div>
   );
 }

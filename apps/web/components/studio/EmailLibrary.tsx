@@ -10,6 +10,7 @@ import { useApi } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx, timeAgo } from "@/lib/format";
 import { BidPicker, Chips, DeviceSwitch, FavButton, IconButton, MailFrame, MailThumb, STATUS, STUDIO, StateBadge, activityName, fillSample, mailHtml, readyDoc, type Device, type MailWorld, type Vars } from "./shared";
+import { ArchivedList } from "@/components/features/records";
 
 export interface MailRow {
   id: string; name: string; subject: string; status: string; design: string | null; activity: string | null; folder: string | null; tags: string[]; doc: unknown; scope: string; version: number; favorite: boolean; hasDraft: boolean; defaultFor: string[]; automated: boolean; inUse: boolean; sent: number; lastUsed: string | null; canEdit: boolean; canPublish: boolean; updatedAt: string; updatedBy: string | null; publishAt: string | null;
@@ -124,7 +125,7 @@ export function EmailLibrary() {
             <button type="button" className="st-chip h-10" aria-pressed={!!f.favorite} onClick={() => setF({ ...f, favorite: f.favorite ? "" : "1" })}>Favourites</button>
             <Link href={`${STUDIO}/documents`} className="st-chip h-10"><FileText className="size-4" />Business documents</Link>
           </div>
-          {!saved ? <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-96" />)}</div> : !saved.rows.length ? <Empty icon={<LayoutTemplate className="size-6" />} title={query.size ? "Nothing matches these filters" : "No saved templates yet"} text={query.size ? "Change the filters or the search." : "Choose a ready design and make it yours."} action={!query.size && <Button onClick={() => setView("ready")}>See the ready designs</Button>} />
+          {f.status === "ARCHIVED" ? <div className="mt-5"><ArchivedList kind="email_template" onChanged={() => mutate()} /></div> : !saved ? <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-96" />)}</div> : !saved.rows.length ? <Empty icon={<LayoutTemplate className="size-6" />} title={query.size ? "Nothing matches these filters" : "No saved templates yet"} text={query.size ? "Change the filters or the search." : "Choose a ready design and make it yours."} action={!query.size && <Button onClick={() => setView("ready")}>See the ready designs</Button>} />
             : <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{saved.rows.map((r) => <SavedCard key={r.id} r={r} world={saved} reload={() => void mutate()} onLook={() => setLook({ title: r.name, row: r })} />)}</div>}
         </>
       )}

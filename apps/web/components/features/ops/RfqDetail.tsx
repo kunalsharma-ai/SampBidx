@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowLeft, BellRing, Building2, CheckSquare, FileStack, 
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { ExtractionView } from "@/components/features/Rfqs";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { del, patch, post, put } from "@/lib/api";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { BID_STATUS_LABELS, NOTE_KINDS, REVIEW_KINDS, type BidStatus, type ExtractionResult } from "@sampbidx/core";
@@ -16,10 +16,11 @@ import { eventLabel, VendorPanel } from "./Commercial";
 import { Restored, useKept } from "../bids/Drafts";
 import type { Bar as StepsBar } from "../bids/Steps";
 import { Failed, FollowUpTasks } from "./Work";
+import { ArchivedBanner, RecordActions } from "../records";
 
 /** How the request came in. */
 const CAME: Record<string, string> = { MANUAL: "Entered by hand", PASTE: "Pasted text", EMAIL: "E-mail", UPLOAD: "Import", API: "Connected system", SAMPFORCE: "SampForce" };
-type Rfq = Record<string, unknown> & { id: string; ref: string; title: string; stage: string; priority: string; version: number; dueAt: string | null; internalDeadline: string | null; receivedAt: string; clientId: string | null; clientCompany: string | null; client: { id: string; name: string } | null; instructions: string | null; sourceText: string | null; emailSubject: string | null; senderName: string | null; senderEmail: string | null; source: string; assigneeId: string | null; assignee: { id: string; name: string } | null; workspace: { id: string; name: string; type: string } | null; extracted: Partial<ExtractionResult>; review: Record<string, string | null>; bids: { id: string; ref: string; title: string; status: string; currency?: string }[] };
+type Rfq = Record<string, unknown> & { archivedAt: string | null; id: string; ref: string; title: string; stage: string; priority: string; version: number; dueAt: string | null; internalDeadline: string | null; receivedAt: string; clientId: string | null; clientCompany: string | null; client: { id: string; name: string } | null; instructions: string | null; sourceText: string | null; emailSubject: string | null; senderName: string | null; senderEmail: string | null; source: string; assigneeId: string | null; assignee: { id: string; name: string } | null; workspace: { id: string; name: string; type: string } | null; extracted: Partial<ExtractionResult>; review: Record<string, string | null>; bids: { id: string; ref: string; title: string; status: string; currency?: string }[] };
 type Note = { id: string; kind: string; kindLabel: string; text: string; by: string | null; byId: string; recipients: string[]; parentId: string | null; createdAt: string; resolvedAt: string | null; resolvedBy: string | null; mine: boolean };
 type Space = {
   stageLabel: string; nextStages: { key: string; label: string }[]; stageHistory: { id: string; from: string | null; to: string; by: string | null; note: string | null; at: string }[];
@@ -42,7 +43,7 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
   useEffect(() => { if (bidId) router.replace(`${base}/bids/${bidId}${t ? `?tab=${t === "overview" ? "details" : t}` : ""}`); }, [bidId, base, router, t]);
   if (error && !r) return <Failed e={error} />;
   if (!r || !w || bidId) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const reload = async () => { await Promise.all([mutate(), again()]); }; const blocked = lock.other; const open = !TERMINAL.includes(r.stage);
+  const reload = async () => { await Promise.all([mutate(), again()]); }; const blocked = lock.other; const open = !r.archivedAt && !TERMINAL.includes(r.stage);
   const questions = w.notes.filter((n) => n.kind === "CLARIFICATION" && !n.resolvedAt).length;
   const tabs: { key: Tab; label: React.ReactNode }[] = [
     { key: "overview", label: "Overview" }, { key: "review", label: "Requirement review" }, ...(w.rights.vendors ? [{ key: "vendors" as Tab, label: "Vendors" }] : []), ...(canUse(me, "follow_up_tasks") ? [{ key: "followups" as Tab, label: "Follow-ups" }] : []),
@@ -57,10 +58,12 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
           {w.rights.claim && open && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${id}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
           {w.rights.assign && open && r.assigneeId && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${id}`), "Reminder sent")}>Remind</Button>}
           {w.rights.assign && open && <Button variant={r.assigneeId ? "outline" : "primary"} icon={<Users className="size-4" />} onClick={() => setDlg("assign")}>{r.assigneeId ? "Reassign" : "Assign"}</Button>}
-          {w.rights.edit && canUse(me, "bids", "edit") && open && r.assigneeId && !blocked && <Link href={`${base}/bids/new?from=${id}`}><Button icon={<Plus className="size-4" />}>Prepare bid</Button></Link>}
-          {w.nextStages.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" disabled={blocked} onChange={(e) => setTo(w.nextStages.find((s) => s.key === e.target.value) ?? null)}><option value="">Move to stage…</option>{w.nextStages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>}
+          {w.rights.edit && canDo(me, "bids", "create") && open && r.assigneeId && !blocked && <Link href={`${base}/bids/new?from=${id}`}><Button icon={<Plus className="size-4" />}>Prepare bid</Button></Link>}
+          {!r.archivedAt && w.nextStages.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" disabled={blocked} onChange={(e) => setTo(w.nextStages.find((s) => s.key === e.target.value) ?? null)}><option value="">Move to stage…</option>{w.nextStages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>}
+          {!r.archivedAt && w.rights.edit && <RecordActions kind="bid" id={id} archived={false} onDone={() => router.push(`${base}/bids`)} />}
         </>} />
-      {open && <LockBanner lock={lock} canEdit={w.rights.edit} canOverride={w.rights.override && canUse(me, "rfq_override", "full")} />}
+      {r.archivedAt && <ArchivedBanner kind="bid" id={id} onDone={reload} onGone={() => router.push(`${base}/bids`)} />}
+      {open && <LockBanner lock={lock} canEdit={w.rights.edit} canOverride={w.rights.override && canDo(me, "rfq_override", "manage")} />}
       {w.duplicateOf && <div className="mb-4 flex items-center gap-2 rounded-xl border border-(--warn) px-4 py-2.5 text-sm"><AlertTriangle className="size-4 text-(--warn)" /><span>This may be a duplicate of</span> <Link href={`${base}/rfqs/${w.duplicateOf.id}`} className="font-semibold text-(--accent)">{w.duplicateOf.ref} <span data-no-translate>{w.duplicateOf.title}</span></Link></div>}
       {r.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Submission deadline", <Countdown key="1" at={r.dueAt} done={SENT.includes(r.stage)} />], ["Internal deadline", <Countdown key="2" at={r.internalDeadline} done={SENT.includes(r.stage)} />], ["Received", <span key="3" className="text-sm font-semibold">{fmtDateTime(r.receivedAt)}{CAME[r.source] && <span className="block text-xs font-normal muted">{CAME[r.source]}</span>}</span>], ["Registered by", <span key="4" className="text-sm font-semibold" data-no-translate>{w.createdBy ?? "Client or connected system"}</span>]].map(([l, v], i) => <div key={i} className="card p-4"><div className="mb-1 text-xs muted">{l}</div>{v}</div>)}</div>
@@ -88,7 +91,7 @@ export function RequestDetails({ r, w, base, edit, reload, bidId, bar }: { r: Rf
   const next = async () => { let ok = false; await act("save", async () => { await save(sensitive ? "Changed while preparing the quotation" : undefined); ok = true; }); return ok; };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="space-y-4"><Restored show={kept.restored} onDiscard={() => setF(null)} /><RfqFields f={v} setF={setF} disabled={!edit} priority={w.rights.priority} spec={!r.bids.length} />{edit && !bar && <div className="sticky bottom-20 z-10 flex justify-end md:bottom-4 gap-2">{f && <Button variant="soft" onClick={() => setF(null)}>Discard changes</Button>}<Button icon={<Save className="size-4" />} disabled={!f} loading={busy === "save"} onClick={() => (sensitive ? setWhy(true) : act("save", () => save(), "Bid saved"))}>Save changes</Button></div>}</div>
+      <div className="space-y-4"><Restored show={kept.restored} onDiscard={() => setF(null)} /><RfqFields f={v} setF={setF} disabled={!edit} priority={w.rights.priority} spec={!r.bids.length} />{edit && !bar && <div className="dock-aware sticky bottom-4 z-10 flex justify-end gap-2">{f && <Button variant="soft" onClick={() => setF(null)}>Discard changes</Button>}<Button icon={<Save className="size-4" />} disabled={!f} loading={busy === "save"} onClick={() => (sensitive ? setWhy(true) : act("save", () => save(), "Bid saved"))}>Save changes</Button></div>}</div>
       <div className="space-y-4">
         <div className="card space-y-3 p-5"><div className="flex items-center justify-between"><h3 className="font-bold">Attachments</h3>{edit && <UploadButton scope="rfq" label="Add" onDone={async (x) => { await post(`/ops/rfqs/${r.id}/attachments`, { ids: x.map((y) => y.id) }); await reload(); }} />}</div>{w.attachments.length ? <FileList files={w.attachments} busy={!!busy} onRemove={edit ? (fid) => act("rm", async () => { await del(`/ops/rfqs/${r.id}/attachments/${fid}`); await reload(); }, "File removed from this bid") : undefined} /> : <p className="text-sm muted">No files yet.</p>}</div>
         {r.bids.filter((b) => b.id !== bidId).length > 0 && <div className="card p-5"><h3 className="mb-2 font-bold">Other bids for this request</h3>{r.bids.filter((b) => b.id !== bidId).map((b) => <Link key={b.id} href={`${base}/bids/${b.id}`} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-(--surface-2)"><span className="whitespace-nowrap font-mono text-xs muted">{b.ref}</span><span className="flex-1 truncate" data-no-translate>{b.title}</span><StatusBadge status={b.status} label={BID_STATUS_LABELS[b.status as BidStatus]} /></Link>)}</div>}

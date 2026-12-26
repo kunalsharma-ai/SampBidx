@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download, ExternalLink, FileText, Plus } from "lucide-react";
 import { BID_STATUS_LABELS, type BidStatus } from "@sampbidx/core";
 import { Button, Field, Select, Skeleton, StatusBadge, Textarea, errorText, CardTitle } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { CountriesPanel, type Bid } from "../Bids";
@@ -27,7 +27,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
   const { data: bid, error, mutate } = useApi<Bid>(`/bids/${id}`, { refreshInterval: 20_000 });
   const rfq = bid?.rfqId && canUse(me, "rfqs") ? bid.rfqId : null;
   const { data: r, mutate: againR } = useApi<RequestRow>(rfq ? `/rfqs/${rfq}` : null); const { data: w, mutate: againW } = useApi<RequestSpace>(rfq ? `/ops/rfqs/${rfq}/workspace` : null);
-  const mayWrite = !!bid?.canChange && canUse(me, "bids", "edit"); const lock = useLock("bids", id, mayWrite);
+  const mayWrite = !!bid?.canChange && canDo(me, "bids", "edit"); const lock = useLock("bids", id, mayWrite);
   if (error && !bid) return <div className="card p-6 text-sm">{errorText(error)}</div>;
   if (!bid || !me) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
   const reach: StepKey = openStep(bid) ?? "email"; const asked = STEPS.some(([k]) => k === q.step) ? (q.step as StepKey) : reach;
@@ -48,7 +48,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} /></h1>
       <p className="mb-5 mt-1 text-sm muted" data-no-translate><span className="font-mono">{bid.ref}</span> · {bid.client.name}</p>
       <Steps at={at} reach={reach} onGo={go} />
-      {OPEN.includes(bid.status) && lock.other && <LockBanner lock={lock} canEdit={mayWrite} canOverride={canUse(me, "rfq_override", "full")} />}
+      {OPEN.includes(bid.status) && lock.other && <LockBanner lock={lock} canEdit={mayWrite} canOverride={canDo(me, "rfq_override", "manage")} />}
       {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 4.</p>}
       {at === "details" && (rfq ? r && w ? <RequestDetails r={r} w={w} base={base} bidId={id} edit={w.rights.edit && edit} reload={reload} bar={bar("countries")} /> : <Skeleton className="h-96" /> : <StepBar label="Next" onNext={() => go("countries")} />)}
       {at === "countries" && <CountriesPanel key={bid.countries.length} bid={bid} editable={edit} onChange={mutate} bar={bar("pricing", "details")} />}
@@ -68,7 +68,7 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
   const design = theme ?? lib?.defaultPdfTheme ?? "";
   const pending = bid.approvals.find((a) => a.status === "PENDING"); const waiting = bid.status === "approval_pending"; const approved = bid.status === "approved";
   // Whoever may approve their own quotation confirms it here. Everybody else asks for the approval of a second person.
-  const decides = canUse(me, "approvals", "full") && (waiting ? (pending?.level !== "SUPER" || me?.level === "super") && (pending?.requestedById !== me?.id || bid.approvesOwn) : bid.approvesOwn);
+  const decides = canDo(me, "approvals", "approve") && (waiting ? (pending?.level !== "SUPER" || me?.level === "super") && (pending?.requestedById !== me?.id || bid.approvesOwn) : bid.approvesOwn);
   const exceptions = bid.pricingResult?.warnings?.filter((x) => x.requiresApproval) ?? [];
   const rewrite = edit && !!d?.editable && (!(approved || waiting) || bid.approvesOwn);
   const url = `/api/bids/${bid.id}/documents/preview?theme=${design}&v=${encodeURIComponent(`${bid.updatedAt ?? ""}${saved.length}`)}`;

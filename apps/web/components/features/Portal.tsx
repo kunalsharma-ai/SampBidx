@@ -4,11 +4,12 @@ import { useState } from "react";
 import { CheckCircle2, Copy, FileSignature, Link2, Plus, RefreshCw, Send, ShieldOff, XCircle, FileText, CalendarDays, Paperclip } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, ToggleRow, errorText, useToast, DropZone, PickedFiles, FormSection } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
 import { isPassed } from "@sampbidx/core";
 import { FeasibilityBadge, QuoteTotals, type Totals } from "./bids/totals";
 import { uploadFiles, fileUrl, type UploadedFile } from "@/lib/upload";
+import { RecordActions, WithArchive } from "./records";
 
 const human = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 type PAction = { id: string; kind: string; name: string; email: string; note: string | null; createdAt: string; scope: { countries?: string[]; awardedValue?: string | null } };
@@ -98,7 +99,7 @@ export function ChangeOrdersPanel({ bidId, bidStatus, currency }: { bidId: strin
   const [creating, setCreating] = useState(false);
   const [pricing, setPricing] = useState<CO | null>(null);
   const toast = useToast();
-  const edit = canUse(me, "change_orders", "edit");
+  const edit = canDo(me, "change_orders", "edit");
   const awarded = ["won", "partially_won", "converted_to_project"].includes(bidStatus);
   const step = async (c: CO, s: string, body: object = {}) => { try { await post(`/change-orders/${c.id}/${s}`, body); mutate(); toast({ tone: "ok", text: "Updated" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   if (error) return <Empty title="Change orders are not available" text={errorText(error)} />;
@@ -189,13 +190,14 @@ export function ContractsCenter() {
   const { data, mutate } = useApi<{ rows: Ctr[]; types: Record<string, string> }>(`/contracts${type ? `?type=${type}` : ""}`);
   const [open, setOpen] = useState<Ctr | "new" | null>(null);
   const toast = useToast();
-  const edit = canUse(me, "contracts", "edit"), full = canUse(me, "contracts", "full");
+  const edit = canDo(me, "contracts", "edit"), full = canUse(me, "contracts", "full");
   const step = async (c: Ctr, s: string) => { try { const r = await post<{ url?: string }>(`/contracts/${c.id}/${s}`, {}); if (r.url) await copy(r.url, toast); else toast({ tone: "ok", text: "Updated" }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   const rows = data?.rows ?? [];
   const counts = { active: rows.filter((r) => r.state === "ACTIVE").length, expiring: rows.filter((r) => r.state === "EXPIRING").length, pending: rows.filter((r) => ["DRAFT", "PENDING_APPROVAL"].includes(r.status)).length };
   return (
     <div>
       <PageHeader title="Contracts" subtitle="Master service agreements, NDAs, vendor agreements and rate contracts, with versions, approvals, client acceptance and expiry alerts." actions={edit && <Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>New contract</Button>} />
+      <WithArchive kind="contract" onChanged={() => mutate()}>
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <div className="card p-4"><div className="text-xs muted">Active</div><div className="text-2xl font-extrabold">{counts.active}</div></div>
         <div className="card p-4"><div className="text-xs muted">Expiring within 30 days</div><div className="text-2xl font-extrabold text-amber-600">{counts.expiring}</div></div>
@@ -218,10 +220,12 @@ export function ContractsCenter() {
                 {full && c.status === "PENDING_APPROVAL" && <Button size="sm" onClick={() => step(c, "approve")}>Approve</Button>}
                 {edit && c.status === "ACTIVE" && c.companyId && !c.acceptedAt && <Button size="sm" variant="ghost" icon={<Link2 className="size-4" />} onClick={() => step(c, "acceptance-link")}>Acceptance link</Button>}
                 {full && c.status === "ACTIVE" && <Button size="sm" variant="ghost" onClick={() => step(c, "terminate")}>Terminate</Button>}
+                <RecordActions compact size="sm" kind="contract" id={c.id} archived={false} onDone={() => mutate()} />
               </div></td>
             </tr>))}</tbody>
         </table></div>
       )}
+      </WithArchive>
       {open && <ContractModal c={open === "new" ? null : open} types={data?.types ?? {}} canEdit={edit} onClose={() => setOpen(null)} onDone={() => { setOpen(null); mutate(); }} />}
     </div>
   );

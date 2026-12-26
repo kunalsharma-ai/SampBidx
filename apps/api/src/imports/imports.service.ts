@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { ImportRun, Prisma } from "@prisma/client";
-import { guessImportColumns, importFields, importHeaderRow, IMPORTS, isImportKind, masterKey, masterList, type ImportKind } from "@sampbidx/core";
+import { allowsAction, guessImportColumns, importFields, importHeaderRow, IMPORTS, isImportKind, masterKey, masterList, type ImportKind } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { PrismaService } from "../common/prisma.service";
@@ -45,7 +45,7 @@ export class ImportsService {
     this.adapters = { clients, vendors, bids, "master-data": entries };
   }
 
-  allowed(u: AuthUser, kind: ImportKind) { const d = IMPORTS[kind]; return !!u.tenantId && can(u, d.feature, "edit") && (!d.needs || can(u, d.needs, "edit")); }
+  allowed(u: AuthUser, kind: ImportKind) { const d = IMPORTS[kind]; return !!u.tenantId && can(u, d.feature, "edit") && allowsAction(u.access[d.feature], "import") && (!d.needs || (can(u, d.needs, "edit") && allowsAction(u.access[d.needs], "create") && (kind === "master-data" || allowsAction(u.access[d.needs], "edit")))); }
   kind(u: AuthUser, kind: string): ImportKind {
     if (!isImportKind(kind)) throw new NotFoundException("Unknown kind of import");
     if (!this.allowed(u, kind)) throw new ForbiddenException(`You may not import ${IMPORTS[kind].label.toLowerCase()}. A Super Admin can give you this right.`);
@@ -115,7 +115,7 @@ export class ImportsService {
   async start(u: AuthUser, kindKey: string, body: unknown): Promise<{ id: string; done: Promise<void> }> {
     const kind = this.kind(u, kindKey), p = await this.prepare(kind, body), tenantId = u.tenantId as string;
     if (p.missing.length) throw new BadRequestException(`Choose the column for: ${p.fields.filter((f) => p.missing.includes(f.key)).map((f) => f.label).join(", ")}`);
-    if (p.b.addValues && !can(u, "master_data", "edit")) throw new ForbiddenException("You may not add entries to Master Data");
+    if (p.b.addValues && !(can(u, "master_data", "edit") && allowsAction(u.access.master_data, "create"))) throw new ForbiddenException("You may not add entries to Master Data");
     if (p.list === "states" || p.list === "cities") await ensurePlaces(this.prisma);
     await this.sweep(tenantId);
     const run = await this.prisma.$transaction(async (tx) => {

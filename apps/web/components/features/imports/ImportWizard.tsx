@@ -102,7 +102,7 @@ function Match({ kind, list, r, file, mapping, setMapping, busy, onSheet, onBack
               <div className="min-w-0"><One label={f.label} placeholder="Not in the file" options={cols} value={at === undefined ? "" : String(at)} onChange={(v) => set(f.key, v)} />{ex && <div className="mt-1 truncate px-1 text-xs muted" data-no-translate>{ex}</div>}</div></div>); })}
         </FormSection>); })}</div>
       {free.length > 0 && <div className="rounded-2xl border border-dashed p-4 text-sm"><span className="font-semibold">Columns that are not used:</span> <span className="muted" data-no-translate>{free.map(([h]) => h).join(", ")}</span></div>}
-      <div className="card sticky bottom-20 z-10 md:bottom-3 flex flex-wrap justify-between gap-3 bg-(--surface-solid)! p-4"><Button variant="ghost" onClick={onBack}>Another file</Button><Button size="lg" loading={busy === "next"} disabled={missing.length > 0 || !!busy} onClick={onNext}><span>Check the rows</span><ArrowRight className="size-4 rtl:rotate-180" /></Button></div>
+      <div className="dock-aware card sticky bottom-20 z-10 md:bottom-3 flex flex-wrap justify-between gap-3 bg-(--surface-solid)! p-4"><Button variant="ghost" onClick={onBack}>Another file</Button><Button size="lg" loading={busy === "next"} disabled={missing.length > 0 || !!busy} onClick={onNext}><span>Check the rows</span><ArrowRight className="size-4 rtl:rotate-180" /></Button></div>
       {busy === "sheet" && <p className="flex items-center gap-2 text-sm muted"><Loader2 className="size-4 animate-spin" />Reading the sheet</p>}
     </div>
   );

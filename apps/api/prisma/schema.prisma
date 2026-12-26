@@ -89,6 +89,8 @@ model Tenant {
   settings            Json          @default("{}")
   /// The Super Admins' changes to what a role starts with: { admin: { feature: { level, visibility } }, member: {...} }
   roleAccess          Json          @default("{}")
+  /// How far the Console lets single features go for this organisation: { feature: { level, actions } }
+  featureLimits       Json          @default("{}")
   /// Owner of the organisation. Always an active Super Admin; the database refuses to demote, deactivate or remove this account.
   primaryAdminId      String?       @unique
   /// Last user number given out (see User.userNo)
@@ -102,17 +104,18 @@ model Tenant {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  users          User[]
-  workspaces     Workspace[]
-  companies      Company[]
-  rfqs           Rfq[]
-  bids           Bid[]
-  bidDrafts      BidDraft[]
-  importRuns     ImportRun[]
+  users              User[]
+  sampconnect        SampConnectState?
+  workspaces         Workspace[]
+  companies          Company[]
+  rfqs               Rfq[]
+  bids               Bid[]
+  bidDrafts          BidDraft[]
+  importRuns         ImportRun[]
   /// When the Master Data lists were first filled
-  masterSeededAt DateTime?
+  masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int @default(0)
+  masterListsVersion Int            @default(0)
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -217,6 +220,15 @@ model User {
   role                  OrgRole?
   /// This person's own changes on top of their role's access: { feature: { level, visibility } }
   access                Json       @default("{}")
+  /// The administrator this person's access comes from: they never have more than that person. Null: the organisation itself.
+  managedById           String?
+  /// The role template last applied: "builtin:<key>" or the id of an AccessTemplate
+  accessTemplate        String?
+  /// Set while an INACTIVE account is suspended, so it can be told from a deactivated one
+  suspendedAt           DateTime?
+  statusReason          String?
+  statusChangedAt       DateTime?
+  statusChangedById     String?
   /// Admins only. TEAMS: their own team, managedTeamIds and every team below. ORG: the whole organisation.
   manageScope           String     @default("TEAMS")
   managedTeamIds        String[]   @default([])
@@ -245,8 +257,12 @@ model User {
   responsibilities      String?
   /// Work points this person can carry at once (workload balancing). Null uses the organisation default.
   capacity              Int?
+  /// A Super Admin switched SampConnect (chat, calls, meetings) off for this person
+  sampconnectOff        Boolean    @default(false)
   createdById           String?
   lastLoginAt           DateTime?
+  /// Permanently deleted. The row stays without personal data so that past work still shows who did it.
+  deletedAt             DateTime?
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
@@ -257,6 +273,7 @@ model User {
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
   @@index([tenantId, role])
+  @@index([managedById])
 }
 
 model Session {
@@ -278,6 +295,74 @@ model Session {
   revokedAt  DateTime?
 
   @@index([userId])
+}
+
+/// A reusable set of permissions an administrator saved (a custom role). The ready-made ones live in packages/core.
+model AccessTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String   @default("")
+  icon        String   @default("shield")
+  tone        String   @default("#6366f1")
+  /// The role it is made for
+  role        OrgRole
+  access      Json
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, name])
+}
+
+/// Somebody asks an administrator for more access.
+model AccessRequest {
+  id           String    @id @default(uuid())
+  tenantId     String
+  userId       String
+  feature      String
+  level        String
+  actions      String[]
+  reason       String    @default("")
+  /// Asked for until this day only
+  until        DateTime?
+  /// PENDING, APPROVED, DECLINED or CANCELLED
+  status       String    @default("PENDING")
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, status, createdAt])
+  @@index([userId, status])
+}
+
+/// Append-only history of who changed whose role, access or account. Kept when activity logs are archived.
+model AccessChange {
+  id         BigInt   @id @default(autoincrement())
+  tenantId   String
+  /// Null when the change is about a role, a template or the whole organisation
+  userId     String?
+  subject    String
+  /// ACCESS, CASCADE, ROLE, REACH, MANAGER, STATUS, SESSIONS, PASSWORD, TEMPLATE, ROLE_ACCESS, LIMITS, REQUEST, EXPIRED, OWNER, CREATED
+  kind       String
+  /// ACCESS: { feature: { own, level, actions } }; otherwise the fields that changed
+  before     Json
+  after      Json
+  features   String[]
+  reason     String?
+  /// APPLIED or REFUSED
+  result     String   @default("APPLIED")
+  byId       String?
+  byName     String
+  byRole     String
+  /// Changes made in one step
+  batchId    String?
+  at         DateTime @default(now())
+
+  @@index([tenantId, at])
+  @@index([userId, at])
 }
 
 model LoginEvent {
@@ -985,26 +1070,26 @@ model EmailPolicy {
 
 /// Account, notification and business e-mail templates with {{placeholders}}.
 model MailTemplate {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   tenantId    String
   /// Built-in template this replaces (FORGOT_PASSWORD, BID_ASSIGNMENT...), or null for a custom one
   key         String?
   /// ACCOUNT, RFQ, BIDDING, INTERNAL or GENERAL
-  category    String   @default("GENERAL")
+  category    String    @default("GENERAL")
   name        String
   subject     String
   html        String
   /// ORG (made by a Super Admin) or USER (a person's own)
-  scope       String   @default("ORG")
+  scope       String    @default("ORG")
   ownerUserId String?
   workspaceId String?
   /// Roles an ORG template is shared with: admin, member
-  sharedWith  String[] @default([])
-  active      Boolean  @default(true)
+  sharedWith  String[]  @default([])
+  active      Boolean   @default(true)
   createdById String
   updatedById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   /// Design Studio: the blocks (EmailDoc) the html was made from. Null for templates written as text.
   doc         Json?
   design      String?
@@ -1012,15 +1097,15 @@ model MailTemplate {
   activity    String?
   /// Folder in the library: CLIENT, VENDOR, INTERNAL, SYSTEM, BUSINESS, BRANDING, CUSTOM
   folder      String?
-  tags        String[] @default([])
-  favoriteBy  String[] @default([])
+  tags        String[]  @default([])
+  favoriteBy  String[]  @default([])
   /// People below Super Admin who may change this organisation template
-  editorIds   String[] @default([])
+  editorIds   String[]  @default([])
   /// DRAFT, PREVIEW, TESTING, SCHEDULED, PUBLISHED or ARCHIVED. Only published templates are active.
-  status      String   @default("PUBLISHED")
+  status      String    @default("PUBLISHED")
   /// Changes that are not published yet: { name, subject, doc, html }
   draft       Json?
-  version     Int      @default(1)
+  version     Int       @default(1)
   publishAt   DateTime?
   publishedAt DateTime?
   testedAt    DateTime?
@@ -1177,7 +1262,7 @@ model MailAutomation {
 
 /// What an automatic e-mail rule did, with the reason when nothing was sent.
 model MailAutomationRun {
-  id           String    @id @default(uuid())
+  id           String   @id @default(uuid())
   tenantId     String
   automationId String
   /// The record and recipient, so that a rule never writes twice about the same thing
@@ -1189,7 +1274,7 @@ model MailAutomationRun {
   recipient    String?
   emailLogId   String?
   runAt        DateTime
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime @default(now())
 
   @@index([tenantId, createdAt])
   @@index([status, runAt])
@@ -1435,6 +1520,7 @@ model OnboardingSubmission {
   approvedAt           DateTime?
   addedAt              DateTime?
   history              Json      @default("[]")
+  archivedAt           DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -1598,6 +1684,7 @@ model VendorRfq {
   createdById      String
   sentAt           DateTime?
   closedAt         DateTime?
+  archivedAt       DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   invites          VendorInvite[]
@@ -1715,6 +1802,7 @@ model PurchaseOrder {
   /// [{at, delivered, note, byVendor}]
   deliveries  Json            @default("[]")
   history     Json            @default("[]")
+  archivedAt  DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   invoices    VendorInvoice[]
@@ -2324,6 +2412,7 @@ model Contract {
   acceptedAt    DateTime?
   acceptedIp    String?
   lastAlertAt   DateTime?
+  archivedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -3233,4 +3322,140 @@ model VendorEvaluation {
 
   @@index([tenantId, vendorId, status])
   @@index([tenantId, status, createdAt])
+}
+
+/// Who archived a record, when and why. One row while the record is in the archive.
+model RecordArchive {
+  id           String   @id @default(uuid())
+  tenantId     String
+  /// packages/core records.ts: client, vendor, bid, user...
+  kind         String
+  entityId     String
+  name         String
+  reason       String?
+  archivedById String?
+  archivedAt   DateTime @default(now())
+
+  @@unique([kind, entityId])
+  @@index([tenantId, kind])
+}
+
+/// What was deleted permanently. Append-only. Also tells the integrations not to bring a record back.
+model DeletedRecord {
+  id             String   @id @default(uuid())
+  tenantId       String
+  kind           String
+  entityId       String
+  name           String
+  ref            String?
+  externalSource String?
+  externalId     String?
+  reason         String
+  /// How many records of each sort went with it, and how many were kept
+  removed        Json     @default("{}")
+  kept           Json     @default("{}")
+  deletedById    String?
+  deletedByName  String?
+  deletedAt      DateTime @default(now())
+
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, externalSource, externalId])
+}
+
+/// The platform's one link to SampConnect, set by the Console Admin. The partner key makes organisations and accounts.
+model SampConnectConfig {
+  id            Int       @id @default(1)
+  url           String?
+  partnerKeyEnc String?
+  /// Off: no chat anywhere and no calls to SampConnect. Nothing is changed there.
+  enabled       Boolean   @default(true)
+  /// SampConnect's web address, the only one that may be shown inside our pages
+  webOrigin     String?
+  /// NOT_CONFIGURED, CONNECTED (last test passed), ERROR
+  status        String    @default("NOT_CONFIGURED")
+  /// What to put right although the key works, e.g. our address is missing in SampConnect
+  warning       String?
+  lastError     String?
+  lastTestedAt  DateTime?
+  updatedById   String?
+  updatedAt     DateTime  @updatedAt
+}
+
+/// One client's organisation in SampConnect
+model SampConnectState {
+  tenantId          String    @id
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// The Console Admin's switch for this client
+  given             Boolean   @default(true)
+  /// NONE, READY, FAILED, or MANUAL (the client connected its own SampConnect organisation by hand)
+  provisionStatus   String    @default("NONE")
+  connectTenantId   String?
+  provisionedAt     DateTime?
+  provisionError    String?
+  provisionAttempts Int       @default(0)
+  /// When a failed one is tried again. Empty while FAILED: only by hand.
+  provisionNextAt   DateTime?
+  /// What was sent last, so that nothing is sent twice
+  provisionHash     String?
+  planHash          String?
+  peopleCheckedAt   DateTime?
+  /// One worker at a time makes or updates the organisation
+  busyUntil         DateTime?
+  lastError         String?
+  lastErrorAt       DateTime?
+  /// The chat of this client with the SampBidx team. It lives in SampConnect; only its number is kept here.
+  supportConversationId String?
+  /// People a Super Admin added to it, besides the Super Admins themselves
+  supportMemberIds  String[]  @default([])
+  /// Everyone who was put into it once. Nobody is put back after being removed in SampConnect.
+  supportSentIds    String[]  @default([])
+  /// Unread messages per Console Admin: { id: number }. Counts only, never a text.
+  supportUnread     Json      @default("{}")
+  supportCheckedAt  DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([provisionStatus, provisionNextAt])
+}
+
+/// One person's account in SampConnect. userId is a SampBidX user, or "operator:<id>" for a Console Admin (guest).
+model SampConnectLink {
+  id            String    @id @default(uuid())
+  tenantId      String
+  userId        String
+  connectUserId String?
+  connectEmail  String
+  displayName   String
+  /// LINKED, or ERROR with the reason
+  status        String
+  error         String?
+  linkedAt      DateTime?
+  provisionHash String?
+  deactivated   Boolean   @default(false)
+  /// Set when a chat was opened and cleared at sign-out, so only people with an open session are signed out there
+  lastLaunchAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+/// What was sent to SampConnect, in plain words. Kept 90 days. Never message content.
+model SampConnectLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  /// CONNECTION or PEOPLE
+  area      String
+  /// OUT or IN
+  direction String   @default("OUT")
+  /// organization, accounts, plan, launch
+  action    String
+  /// OK, FAILED, SKIPPED
+  status    String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([createdAt])
 }

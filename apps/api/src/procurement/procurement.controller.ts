@@ -92,9 +92,9 @@ export class ProcurementController {
   // ------------------------------------------------------------ vendor RFQs
   @Get("rfqs")
   async list(@CurrentUser() u: AuthUser, @Query("bidId") bidId?: string, @Query("status") status?: string) {
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, bidId ? { id: bidId } : {}), select: { id: true, ref: true, title: true } });
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null, ...(bidId ? { id: bidId } : {}) }), select: { id: true, ref: true, title: true } });
     const bm = new Map(bids.map((b) => [b.id, b]));
-    const rows = await this.prisma.vendorRfq.findMany({ where: { tenantId: this.tid(u), bidId: { in: [...bm.keys()] }, ...(status ? { status } : {}) }, include: { invites: { select: { status: true } } }, orderBy: { createdAt: "desc" }, take: 300 });
+    const rows = await this.prisma.vendorRfq.findMany({ where: { tenantId: this.tid(u), archivedAt: null, bidId: { in: [...bm.keys()] }, ...(status ? { status } : {}) }, include: { invites: { select: { status: true } } }, orderBy: { createdAt: "desc" }, take: 300 });
     return rows.map(({ invites, brief: _b, ...r }) => ({ ...r, bid: bm.get(r.bidId), invited: invites.length, quoted: invites.filter((i) => ["QUOTED", "SELECTED", "NOT_SELECTED"].includes(i.status)).length, declined: invites.filter((i) => i.status === "DECLINED").length }));
   }
 
@@ -176,7 +176,7 @@ export class ProcurementController {
       })),
       negotiations: negotiations.map((n) => ({ ...n, amount: costs ? n.amount : null })),
       purchaseOrders: pos.map((p) => ({ ...p, total: costs ? p.total : null, lines: costs ? p.lines : null, invoices: p.invoices.map((iv) => ({ ...iv, amount: costs ? iv.amount : null })) })),
-      comparison, weights, canSeeCosts: costs, canEdit: can(u, "procurement", "edit"),
+      comparison, weights, canSeeCosts: costs, canEdit: !r.archivedAt && can(u, "procurement", "edit"),
     };
   }
 
@@ -367,7 +367,7 @@ export class ProcurementController {
   // ------------------------------------------------------------ purchase orders
   @Get("purchase-orders")
   async pos(@CurrentUser() u: AuthUser, @Query("status") status?: string, @Query("vendorId") vendorId?: string) {
-    const rows = await this.prisma.purchaseOrder.findMany({ where: { tenantId: this.tid(u), ...(status ? { status } : {}), ...(vendorId ? { vendorId } : {}) }, include: { invoices: true }, orderBy: { createdAt: "desc" }, take: 300 });
+    const rows = await this.prisma.purchaseOrder.findMany({ where: { tenantId: this.tid(u), archivedAt: null, ...(status ? { status } : {}), ...(vendorId ? { vendorId } : {}) }, include: { invoices: true }, orderBy: { createdAt: "desc" }, take: 300 });
     const allowedBids = new Set((await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { id: { in: rows.map((r) => r.bidId).filter(Boolean) as string[] } }), select: { id: true } })).map((b) => b.id));
     const vendors = new Map((await this.prisma.company.findMany({ where: { id: { in: rows.map((r) => r.vendorId) } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
     const costs = can(u, "view_costs");
@@ -459,8 +459,9 @@ export class VendorPortalController {
 
   private async inv(token: string) {
     const inv = await this.prisma.vendorInvite.findUnique({ where: { tokenHash: hashToken(String(token)) }, include: { vendorRfq: true } });
+    const rests = inv && (inv.vendorRfq.archivedAt || (await this.prisma.bid.count({ where: { id: inv.vendorRfq.bidId, archivedAt: { not: null } } })));
     const expired = inv && inv.vendorRfq.deadline.getTime() + 180 * 86400_000 < Date.now();
-    if (!inv || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
+    if (!inv || rests || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
     await assertOrganisationOpen(this.prisma, inv.tenantId);
     return inv;
   }

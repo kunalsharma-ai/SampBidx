@@ -6,7 +6,7 @@ import { Download, Globe2, Pencil, Plus, Search, Trash2, Upload } from "lucide-r
 import { bandLabel, countryByCode, listColumns, marketOf, parseBand, priceSegment, SCOPE_LABEL, segmentFeasibility, segmentId, type Band, type RateLine, type RateMarket, type RateSegment } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, errorText, useToast, DropZone } from "@/components/ui";
 import { post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtMoney, timeAgo } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, useAct } from "../ops/bits";
 import { isSurveyService, ListPreview, templateUrl, useServiceList, type Service } from "./Services";
@@ -35,7 +35,7 @@ export function Summary({ p }: { p: Parsed }) {
 
 /** A whole segment-wise card from one file, as a new draft. */
 export function UploadCardModal({ kind, base, service: first = null, onClose }: { kind: Kind; base: string; service?: Service | null; onClose: () => void }) {
-  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canUse(me, "rate_cards", "full");
+  const router = useRouter(); const toast = useToast(); const [p, setP] = useState<Parsed | null>(null); const [busy, setBusy] = useState(""); const { data: me } = useMe(); const approves = canDo(me, "rate_cards", "approve");
   const services = useServiceList(); const [key, setKey] = useState(first?.key ?? ""); const service = services.find((x) => x.key === key) ?? (first?.key === key ? first : null);
   const [f, setF] = useState({ name: "", scope: kind === "CLIENT" ? "MASTER" : "INDIVIDUAL", companyId: "", currency: "USD", validFrom: "", validTo: "" });
   const { data: companies } = useApi<{ id: string; name: string; code: string }[]>(`/companies?kind=${kind === "VENDOR" ? "vendors" : "clients"}`); const one = f.scope === "INDIVIDUAL";

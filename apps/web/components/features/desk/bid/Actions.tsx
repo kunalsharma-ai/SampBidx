@@ -3,7 +3,7 @@ import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { BarChart3, Calculator, FileInput, FilePlus2, FileSpreadsheet, Layers, Mail, Download, UserPlus, FileText, FileType2 } from "lucide-react";
 import { Button, Empty, Modal, Skeleton } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, timeAgo } from "@/lib/format";
 import { PriorityBadge, usePopover, type Page } from "../../ops/bits";
 import { AssignDialog } from "../../ops/RfqDetail";
@@ -21,14 +21,14 @@ function MenuTile({ icon, label, items }: { icon: ReactNode; label: string; item
 
 /** Short ways to the work of every day. A tile only shows when the person may do it. */
 export function QuickActions({ base, query, onAssign, onCosting }: { base: string; query: string; onAssign: () => void; onCosting: () => void }) {
-  const { data: me } = useMe(); const add = canUse(me, "bids", "edit"), sheet = canUse(me, "bid_import", "edit") && canUse(me, "rfqs", "edit"); const i = "size-[18px]";
+  const { data: me } = useMe(); const add = canDo(me, "bids", "create"), sheet = canDo(me, "bid_import", "import") && canDo(me, "rfqs", "create"); const i = "size-[18px]";
   const file = (f: string) => { const p = new URLSearchParams(query); p.delete("page"); p.delete("pageSize"); p.set("format", f); return `/api/desk/bids/export?${p}`; };
   const ways = [...(add ? [{ icon: <Mail className="size-4" />, t: "From an e-mail", href: `${base}/bids/new?way=paste` }] : []), ...(sheet ? [{ icon: <FileSpreadsheet className="size-4" />, t: "From a spreadsheet", href: `${base}/import?kind=bids` }] : [])];
   return <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:*:min-w-36 sm:*:flex-1 sm:*:basis-0 xl:*:min-w-0">
     {add && <Link href={`${base}/bids/new`} className={tile}><Face icon={<FilePlus2 className={i} />} label="Add new bid" /></Link>}
     {ways.length > 0 && <MenuTile icon={<FileInput className={i} />} label="Import RFQ" items={ways} />}
     <Link href={`${base}/bids`} className={tile}><Face icon={<Layers className={i} />} label="View all bids" /></Link>
-    {canUse(me, "rfq_assignment", "edit") && <button type="button" className={tile} onClick={onAssign}><Face icon={<UserPlus className={i} />} label="Assign bid" /></button>}
+    {canDo(me, "rfq_assignment", "manage") && <button type="button" className={tile} onClick={onAssign}><Face icon={<UserPlus className={i} />} label="Assign bid" /></button>}
     {canUse(me, "approvals") ? <Link href={`${base}/approvals?tab=quotations`} className={tile}><Face icon={<Calculator className={i} />} label="Review costing" /></Link> : <button type="button" className={tile} onClick={onCosting}><Face icon={<Calculator className={i} />} label="Review costing" /></button>}
     {canUse(me, "reports") && <Link href={`${base}/analytics/reports`} className={tile}><Face icon={<BarChart3 className={i} />} label="Generate bid report" /></Link>}
     {canUse(me, "dashboard_export") && <MenuTile icon={<Download className={i} />} label="Export bid data" items={[{ icon: <FileSpreadsheet className="size-4" />, t: "Excel", href: file("xlsx"), file: true }, { icon: <FileText className="size-4" />, t: "PDF", href: file("pdf"), file: true }, { icon: <FileType2 className="size-4" />, t: "CSV", href: file("csv"), file: true }]} />}

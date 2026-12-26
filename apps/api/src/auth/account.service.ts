@@ -286,7 +286,6 @@ export class AccountService {
     const sender = await this.people.invitationSender(inv);
     if (!sender) throw new BadRequestException("This invitation is no longer valid. Ask for a new invitation.");
     const role = inv.level === "super" ? "SUPER_ADMIN" : inv.level === "admin" ? "ADMIN" : "MEMBER";
-    const access = await this.people.startingAccess(sender, role);
     if (await this.prisma.user.findUnique({ where: { email: reg.email } })) throw new ConflictException("An account already uses this email");
 
     const data = reg.data as Record<string, string>;
@@ -299,7 +298,7 @@ export class AccountService {
         data: {
           tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash as string,
           mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: new Date(), title: data.designation ?? null,
-          role, workspaceId: role === "SUPER_ADMIN" ? null : inv.workspaceId, access: access as object, createdById: inv.createdById,
+          role, workspaceId: role === "SUPER_ADMIN" ? null : inv.workspaceId, ...this.people.origin(sender), createdById: inv.createdById,
           profile: { ...data, consents: reg.consents } as object, preferences: data.language ? { language: data.language } : {},
         },
       });

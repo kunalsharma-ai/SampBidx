@@ -2,6 +2,7 @@
 import { PhoneInput } from "../PhoneInput";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { AlertTriangle, ArrowLeft, Building2, Copy as CopyIcon, Download, Eye, GitMerge, Lock, Paperclip, Pencil, RefreshCw, Send, Upload } from "lucide-react";
 import { HUB_CATEGORIES, HUB_LISTS, HUB_PICKABLE, HUB_SOURCES, HUB_TABS, asText, countryName, hubCategoryLabel, hubFields, hubStatusLabel, toCountryCode, type HubPriority, type HubTab } from "@sampbidx/core";
@@ -14,12 +15,14 @@ import { EditDraft } from "@/components/features/Onboarding";
 import { MasterMany, MasterOne, PlaceOne, type PlaceFields } from "../MasterPick";
 import { DocActions } from "./Lists";
 import { HubStatusBadge, PRIORITY_LABEL, PriorityBadge, PrioritySelect, RecordLink, kindOf, overdue, place, readBase64, sideUrl, useAction, type Options, type PageProps, type Paged, type Row } from "./shared";
+import { ArchivedBanner, RecordActions } from "../records";
 
 type Value = string | string[];
 interface Answer { path: string; label: string; value: Value; sensitive: boolean }
 interface Doc { id: string; name: string; label: string | null; category: string; mime: string | null; size: number | null; sha256: string | null; version: number; versionGroup: string; current: boolean; missing: boolean; missingWhy: string | null; available: boolean; addedBy: string | null; createdAt: string }
 interface Small { id: string; ref: string; name: string }
 interface Detail {
+  archivedAt: string | null;
   id: string; ref: string; formRef: string | null; name: string; status: string; source: string; priority: HubPriority; assigneeId: string | null; assignee: string | null; followUpAt: string | null; pendingAction: string | null; remarks: string | null;
   submittedAt: string | null; receivedAt: string; approvedAt: string | null; addedAt: string | null; company: { id: string; code: string; name: string } | null; mergedInto: Small | null; mergedFrom: Small[];
   profile: Record<string, Value>; edited: Record<string, { at: string; by: string | null; original: Value | null }>; extra: Answer[]; original: Answer[]; revealed: boolean; hasSensitive: boolean; documents: Doc[];
@@ -36,6 +39,7 @@ export function RecordPage(p: Props) {
   const { mutate: global } = useSWRConfig();
   const { busy, run } = useAction();
   const [tab, setTab] = useState<"details" | "extra" | "original" | "documents" | "notes" | "activity">("details");
+  const router = useRouter();
   const [dialog, setDialog] = useState<"merge" | "add" | null>(null);
   if (error) return <div className="card"><Empty title="Record not available" text={errorText(error)} action={<Link href={sideUrl(p, "all")}><Button variant="soft">Back to the list</Button></Link>} /></div>;
   if (!r) return <Skeleton className="h-96" />;
@@ -44,8 +48,10 @@ export function RecordPage(p: Props) {
   const set = (next: Detail) => { setShow(false); void global(url(p), next, { revalidate: false }); if (!show) void mutate(next, { revalidate: false }); void global((k) => typeof k === "string" && k.startsWith(`/onboarding/${p.side}/`) && !k.includes(p.id)); };
   const c: Ctx = { p, r, set, run, busy };
   const count = (n: number) => (n ? <b className="ms-1.5 text-xs tabular-nums opacity-70">{n}</b> : null);
+  const sort = p.side === "clients" ? "client_onboarding" as const : "vendor_onboarding" as const;
   return (
     <div className="space-y-4">
+      {r.archivedAt && <ArchivedBanner kind={sort} id={r.id} onDone={() => mutate()} onGone={() => router.push(sideUrl(p, "all"))} />}
       <div className="card p-5">
         <Link href={sideUrl(p, "all")} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><ArrowLeft className="size-3.5 rtl:-scale-x-100" /><span>{p.side === "clients" ? "All clients" : "All vendors"}</span></Link>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -56,6 +62,7 @@ export function RecordPage(p: Props) {
             {r.can.edit && <Button variant="soft" icon={<GitMerge className="size-4" />} onClick={() => setDialog("merge")}>Merge</Button>}
             {r.can.decide && !["APPROVED", "ADDED"].includes(r.status) && <Button loading={busy === "approve"} onClick={() => run("approve", async () => set(await patch<Detail>(url(p), { status: "APPROVED" })), "Approved")}>Approve</Button>}
             {r.can.add && <Button icon={<Building2 className="size-4" />} onClick={() => setDialog("add")}>{p.side === "clients" ? "Add to Clients" : "Add to Vendors"}</Button>}
+            {!r.archivedAt && <RecordActions kind={sort} id={r.id} archived={false} onDone={() => router.push(sideUrl(p, "all"))} />}
           </div>
         </div>
         {r.company && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>{p.side === "clients" ? "In your clients list as" : "In your vendors list as"}</span> <Link className="font-bold underline" href={`${p.base}/${p.side}?open=${r.company.id}`} data-no-translate>{r.company.code} {r.company.name}</Link></p>}

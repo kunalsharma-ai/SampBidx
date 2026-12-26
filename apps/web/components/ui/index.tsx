@@ -165,7 +165,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={push}>
       {children}
       {host && createPortal(
-        <div className="pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
+        <div className="toast-stack pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
           <AnimatePresence>
             {items.map((t) => (
               <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 rounded-xl! border-black/10! bg-[var(--surface-solid,#ffffff)]! px-4 py-3 text-sm text-[var(--text,#0f172a)] shadow-xl!">

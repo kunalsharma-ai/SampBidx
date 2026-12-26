@@ -1,12 +1,15 @@
+import { actionsAt, tidyActions, type AccessAction } from "./accessActions";
+
 /**
  * One permission engine for the one organisation hierarchy:
  *
- *   Console Admin -> defines which capabilities an organisation has (plan plus adjustments)
- *   Super Admin   -> has all of them and distributes them across the organisation
- *   Admin, Member -> get their role's access, adjusted per person
+ *   Console Admin       -> which capabilities an organisation has, and how far each of them goes
+ *   Primary Super Admin -> has all of them and distributes them across the organisation
+ *   Super Admin         -> starts with all of them; the primary Super Admin can take away or limit any
+ *   Admin, Member       -> get their role's access, adjusted per person
  *
- * Nobody can exceed what the Console made available. Switching a capability off higher up
- * removes it below at once, because access is recomputed on every request.
+ * Nobody can exceed what the Console made available, nor what the administrator above them has.
+ * Switching something off higher up removes it below at once, because access is recomputed on every request.
  */
 
 export const ROLE_LEVELS = ["super", "admin", "member"] as const;
@@ -114,8 +117,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("appearance", "personalisation", "Theme Customisation", "Light, dark and system mode, colour palettes and custom themes.", "palette", ALL, "full"),
   f("languages", "personalisation", "Multi-language", "Switch the interface language, including right-to-left Arabic.", "globe", ALL, "full"),
   f("notifications", "personalisation", "Notifications", "Notification bell, sound alerts, history and preferences.", "bell", ALL, "full"),
-  f("support_chat", "communication", "Help and Support", "Support tickets and chat between your organisation and the SampBidX Console.", "shield", MGMT, "full"),
-  f("workspace_chat", "communication", "Team Chat", "Direct, group and bid conversations inside your organisation.", "send", ALL, "full"),
+  f("support_chat", "communication", "Help and Support", "The SampConnect chat of your organisation with the SampBidx team. Super Admins are always in it and can also add single people.", "shield", MGMT, "full"),
   f("smtp", "communication", "Email and SMTP", "Connect your outgoing mail server and send email from SampBidX.", "mail", ALL, "full"),
   f("smtp_personal", "communication", "Personal SMTP Connections", "Lets Super Admins allow Admins and Members to connect their own mail servers.", "mail-plus", ["super"], "full", ["smtp"]),
   f("email_analytics", "communication", "Email Analytics", "Delivery, failure, bounce and usage reports for every team, user and provider.", "bar-chart-3", MGMT, "view", ["smtp"]),
@@ -133,6 +135,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("log_archive", "system", "Archive Log Management", "Seven-day log archiving with search, download, restore, recycle bin and legal hold.", "archive", MGMT, "full"),
   f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", MGMT, "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
+  f("permanent_delete", "system", "Permanent Delete", "Delete archived records for good, always together with the right to archive that kind of record. Super Admins have it; an Admin gets it from a Super Admin.", "trash", MGMT, "view"),
   f("rfq_override", "rfq", "Bid Lock Override", "Take over a bid that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
   f("bid_import", "rfq", "Bid Import", "Import bids from Excel or CSV. Also needs Edit on New Requests.", "layers", ALL, "full", ["rfqs"]),
   f("bulk_operations", "rfq", "Bulk Bid Operations", "Assign or move many bids at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
@@ -156,42 +159,92 @@ export interface ConsoleFeature extends FeatureDef {
   enabled: boolean;
   /** Console lock: clients still see it, with a lock, but nobody can use it. */
   locked: boolean;
+  /** Set when the Console allows an organisation only some actions of the feature. */
+  only?: AccessAction[];
 }
 
-export interface Grant { level: AccessLevel; visibility: Visibility }
+/**
+ * actions: only these, instead of everything the level includes.
+ * until: ends by itself at this time; `then` is what applies afterwards (null: the role's access again).
+ */
+export interface Grant { level: AccessLevel; visibility: Visibility; actions?: AccessAction[]; until?: string; then?: Grant | null }
 export type Grants = Record<string, Grant>;
 
-export interface EffectiveFeature { key: string; level: AccessLevel; state: "active" | "locked" | "hidden" | "not_live"; reason?: string }
+/** actions is set only when a person has less than their level includes. */
+export interface EffectiveFeature { key: string; level: AccessLevel; state: "active" | "locked" | "hidden" | "not_live"; reason?: string; actions?: AccessAction[]; until?: string; /** Taken away or lowered by the limits of the administrator above */ capped?: boolean }
+
+/** The single actions behind an access entry. */
+export const grantedActions = (key: string, e: { level: AccessLevel; actions?: AccessAction[] } | undefined): AccessAction[] => (!e || e.level === "none" ? [] : e.actions ? e.actions.filter((a) => actionsAt(key, e.level).includes(a)) : actionsAt(key, e.level));
+/** Whether an action is open. A plain level leaves the decision to the level itself. */
+export const allowsAction = (e: Pick<EffectiveFeature, "level" | "actions"> | undefined, a: AccessAction) => !!e && e.level !== "none" && (!e.actions || e.actions.includes(a));
+
+/** What the Console allows one organisation at most, on top of its plan: { feature: { level, actions } }. */
+export type FeatureLimits = Record<string, { level: AccessLevel; actions?: AccessAction[] }>;
+export function limitCatalog(catalog: ConsoleFeature[], limits?: FeatureLimits | null): ConsoleFeature[] {
+  if (!limits || !Object.keys(limits).length) return catalog;
+  return catalog.map((f) => {
+    const l = limits[f.key];
+    if (!l) return f;
+    const maxLevel = minLevel(f.maxLevel, l.level);
+    return { ...f, maxLevel, ...(l.actions ? { only: l.actions.filter((a) => actionsAt(f.key, maxLevel).includes(a)) } : {}) };
+  });
+}
+
+/** Leaves out temporary entries that have ended and puts back what applied before them. */
+export function currentGrants(own: Grants | null | undefined, now = new Date()): Grants {
+  const out: Grants = {};
+  for (const [k, g0] of Object.entries(own ?? {})) {
+    let g: Grant | null | undefined = g0;
+    while (g?.until && new Date(g.until) <= now) g = g.then ?? null;
+    if (g) out[k] = g;
+  }
+  return out;
+}
 
 /**
  * Computes what one person can do with every feature.
- * @param person null for Super Admins, who have everything the organisation has.
+ * @param person null for the primary Super Admin, who has everything the organisation has. For another Super Admin
+ *   `grants` holds only what was taken away or limited; for everybody else it holds what they were given.
+ * @param above what the administrator above this person has. Nobody gets more than that.
  */
 export function effectiveAccess(
   catalog: ConsoleFeature[],
   tenantAllocation: Iterable<string>,
-  person: { level: StaffLevel; grants: Grants } | null,
+  person: { level: RoleLevel; grants: Grants } | null,
+  above?: Record<string, EffectiveFeature> | null,
 ): Record<string, EffectiveFeature> {
   const allocated = new Set(tenantAllocation);
   const out: Record<string, EffectiveFeature> = {};
   const byKey = new Map(catalog.map((c) => [c.key, c]));
-  const levelOf = (k: string): RoleLevel => (person ? person.level : "super");
+  const role: RoleLevel = person ? person.level : "super";
 
   for (const feat of catalog) {
     const k = feat.key;
-    const hidden = (reason: string): EffectiveFeature => ({ key: k, level: "none", state: "hidden", reason });
+    const hidden = (reason: string, capped = false): EffectiveFeature => ({ key: k, level: "none", state: "hidden", reason, ...(capped ? { capped } : {}) });
     if (!feat.enabled) { out[k] = hidden("Switched off by the platform"); continue; }
     if (!allocated.has(k)) { out[k] = hidden("Not included in your plan"); continue; }
-    if (!feat.levels.includes(levelOf(k))) { out[k] = hidden("Not available for this role"); continue; }
+    if (feat.maxLevel === "none") { out[k] = hidden("Not released for your organisation"); continue; }
+    if (!feat.levels.includes(role)) { out[k] = hidden("Not available for this role"); continue; }
     if (feat.locked) { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by the platform" }; continue; }
-    let level: AccessLevel = feat.maxLevel;
+    let level: AccessLevel = feat.maxLevel, actions = feat.only, until: string | undefined, capped = false;
     if (person) {
       const g = person.grants[k];
-      if (!g || g.level === "none" || g.visibility === "hidden") { out[k] = hidden("Not given to you"); continue; }
-      if (g.visibility === "locked") { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by your organisation" }; continue; }
-      level = minLevel(g.level, feat.maxLevel);
+      if (g ? g.level === "none" || g.visibility === "hidden" : person.level !== "super") { out[k] = hidden("Not given to you"); continue; }
+      if (g) {
+        if (g.visibility === "locked") { out[k] = { key: k, level: "none", state: "locked", reason: "Locked by your organisation" }; continue; }
+        level = minLevel(g.level, level); actions = both(actions, g.actions); until = g.until;
+      }
+      const up = above?.[k];
+      // Features only Super Admins can have say nothing about the people below them, and the other way round.
+      if (above && !up) { out[k] = hidden("The administrator above does not have this", true); continue; }
+      if (up) {
+        if (up.level === "none") { out[k] = hidden("The administrator above does not have this", true); continue; }
+        if (rank(up.level) < rank(level) || (up.actions && (actions ?? actionsAt(k, level)).some((a) => !up.actions!.includes(a)))) capped = true;
+        level = minLevel(level, up.level); actions = both(actions, up.actions);
+      }
     }
-    out[k] = { key: k, level, state: feat.implemented ? "active" : "not_live" };
+    if (actions) { const t = tidyActions(k, grantedActions(k, { level, actions }), level); if (t.level === "none") { out[k] = hidden("Not given to you", capped); continue; } level = t.level; actions = t.actions; }
+    out[k] = { key: k, level, state: feat.implemented ? "active" : "not_live", ...(actions ? { actions } : {}), ...(until ? { until } : {}), ...(capped ? { capped } : {}) };
   }
   // Dependencies: a feature is unusable when something it needs is unusable.
   let changed = true;
@@ -211,8 +264,10 @@ export function effectiveAccess(
 
 export interface GrantResult { ok: boolean; problems: string[] }
 
-/** Validates access for an Admin or Member, as a role default or for one person. */
-export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: StaffLevel, grants: Grants): GrantResult {
+const both = (a?: AccessAction[], b?: AccessAction[]) => (a && b ? a.filter((x) => b.includes(x)) : a ?? b);
+
+/** Validates access for a role or for one person. */
+export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: RoleLevel, grants: Grants): GrantResult {
   const allocated = new Set(tenantAllocation);
   const byKey = new Map(catalog.map((c) => [c.key, c]));
   const problems: string[] = [];
@@ -226,40 +281,59 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
     else if (!allocated.has(k)) problems.push(`${feat.name} is not in your plan`);
     else if (!feat.levels.includes(level)) problems.push(`${feat.name} cannot be given to ${LEVEL_LABEL[level]}s`);
     else if (rank(g.level) > rank(feat.maxLevel)) problems.push(`${feat.name} allows at most "${feat.maxLevel}" access`);
+    else if (feat.only && g.actions && grantedActions(k, g).some((a) => !feat.only!.includes(a))) problems.push(`${feat.name}: your organisation has only ${feat.only.join(", ")}`);
   }
   return { ok: problems.length === 0, problems };
 }
 
 /** What a role starts with until a Super Admin changes it. */
-export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: StaffLevel): Grants {
+export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: RoleLevel): Grants {
   const allocated = new Set(tenantAllocation);
-  const adminDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "edit", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "edit", bi: "view", bi_overview: "view", bi_bids: "view", bi_vendors: "view", bi_costing: "view", bi_revenue: "view", bi_projects: "view", bi_tat: "view", bi_people: "view", bi_clients: "view", dashboard_export: "view", vendor_import: "edit", client_import: "edit", client_export: "view", vendor_export: "view", client_intelligence: "view", client_value: "view", client_ownership: "edit", vendor_performance: "view", vendor_ratings: "full", partner_classes: "edit", partner_rules: "view", bid_import: "edit", master_data: "full", master_import: "edit", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", users: "edit", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view" };
-  const memberDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "view", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "view", bi: "view", bi_bids: "view", bi_tat: "view", bi_people: "view", smtp: "edit", master_data: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view", client_intelligence: "view", vendor_performance: "view", vendor_ratings: "edit" };
-  const d = level === "admin" ? adminDefaults : memberDefaults;
+  const adminDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "edit", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "edit", bi: "view", bi_overview: "view", bi_bids: "view", bi_vendors: "view", bi_costing: "view", bi_revenue: "view", bi_projects: "view", bi_tat: "view", bi_people: "view", bi_clients: "view", dashboard_export: "view", vendor_import: "edit", client_import: "edit", client_export: "view", vendor_export: "view", client_intelligence: "view", client_value: "view", client_ownership: "edit", vendor_performance: "view", vendor_ratings: "full", partner_classes: "edit", partner_rules: "view", bid_import: "edit", master_data: "full", master_import: "edit", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", users: "edit", audit: "view", appearance: "full", languages: "full", notifications: "full", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view" };
+  const memberDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "view", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "view", bi: "view", bi_bids: "view", bi_tat: "view", bi_people: "view", smtp: "edit", master_data: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view", client_intelligence: "view", vendor_performance: "view", vendor_ratings: "edit" };
+  const d = level === "super" ? Object.fromEntries(catalog.map((f) => [f.key, f.maxLevel])) : level === "admin" ? adminDefaults : memberDefaults;
   const out: Grants = {};
   for (const feat of catalog) {
     if (!feat.enabled || !allocated.has(feat.key) || !feat.levels.includes(level)) continue;
     const want = d[feat.key];
-    if (want) out[feat.key] = { level: minLevel(want, feat.maxLevel), visibility: "visible" };
+    if (want && feat.maxLevel !== "none") out[feat.key] = { level: minLevel(want, feat.maxLevel), visibility: "visible" };
   }
   return out;
 }
 
 /** A role's access in one organisation: the built-in defaults with the Super Admin's changes on top. */
-export function roleGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: StaffLevel, stored?: Partial<Record<StaffLevel, Grants>> | null): Grants {
-  return { ...defaultGrants(catalog, tenantAllocation, level), ...(stored?.[level] ?? {}) };
+export function roleGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: RoleLevel, stored?: Partial<Record<StaffLevel, Grants>> | null): Grants {
+  return { ...defaultGrants(catalog, tenantAllocation, level), ...(level === "super" ? {} : stored?.[level] ?? {}) };
 }
 
 /** One person's access: their role's access with their individual changes on top. */
-export const personGrants = (role: Grants, own?: Grants | null): Grants => ({ ...role, ...(own ?? {}) });
+export const personGrants = (role: Grants, own?: Grants | null, now?: Date): Grants => ({ ...role, ...currentGrants(own, now) });
 
-/** Features where `want` gives more than the giver has. An Admin can never hand out more than their own access. */
-export function exceeds(giver: Record<string, EffectiveFeature>, want: Grants): string[] {
-  return Object.entries(want).filter(([k, g]) => g.visibility === "visible" && !atLeast(giver[k]?.level ?? "none", g.level)).map(([k]) => k);
+/** Whether one entry gives more than another, by level or by any single action. */
+export function givesMore(key: string, want: { level: AccessLevel; actions?: AccessAction[] } | undefined, than: { level: AccessLevel; actions?: AccessAction[] } | undefined): boolean {
+  if (!want || want.level === "none") return false;
+  if (!than || !atLeast(than.level, want.level)) return true;
+  if (!than.actions) return false;
+  const has = grantedActions(key, than);
+  return grantedActions(key, want).some((a) => !has.includes(a));
 }
 
+/** Features where `want` gives more than the giver has. An administrator can never hand out more than their own access. */
+export function exceeds(giver: Record<string, EffectiveFeature>, want: Grants): string[] {
+  return Object.entries(want).filter(([k, g]) => g.visibility === "visible" && givesMore(k, g, giver[k])).map(([k]) => k);
+}
+
+/** Brings an entry into its stored form: known actions only, and a level that fits them. Returns null for an unknown combination. */
+export function cleanGrant(key: string, g: Grant, maxLevel: AccessLevel = "full"): Grant {
+  if (g.level === "none" || g.visibility === "hidden" || (g.actions && !g.actions.length)) return { level: "none", visibility: "hidden", ...(g.until ? { until: g.until } : {}) };
+  const t = g.actions ? tidyActions(key, g.actions, maxLevel) : { level: g.level };
+  return { ...t, visibility: g.visibility, ...(g.until ? { until: g.until } : {}) };
+}
+export const sameAccess = (key: string, a?: { level: AccessLevel; actions?: AccessAction[]; state?: string }, b?: { level: AccessLevel; actions?: AccessAction[]; state?: string }) =>
+  (a?.level ?? "none") === (b?.level ?? "none") && (a?.state === "locked") === (b?.state === "locked") && grantedActions(key, a).join() === grantedActions(key, b).join();
+
 /** System features that were replaced and must be retired from existing databases. */
-export const RETIRED_FEATURES = ["integrations", "industry_studio", "catalog"];
+export const RETIRED_FEATURES = ["integrations", "industry_studio", "catalog", "workspace_chat"];
 
 export function systemCatalog(): ConsoleFeature[] {
   return SYSTEM_FEATURES.map((s) => ({ ...s, enabled: true, locked: false }));

@@ -13,6 +13,7 @@ import { APP } from "@/lib/routing";
 import { Picker, type Option } from "./ops/bits";
 import { BI_PERIODS, biQuery } from "./bi/BiView";
 import { Motif } from "./bi/Motif";
+import { RecordActions, WithArchive } from "./records";
 
 type Col = { key: string; label: string; type: string; sensitivity?: string };
 type Def = { key: string; name: string; group: string; source: string; description: string; available: boolean; reason: string | null; groupBy?: string };
@@ -67,7 +68,7 @@ export function ReportsCenter() {
         </div>
       )}
       {tab === "builder" && <Builder lib={lib} onSaved={() => { mutate(); setTab("saved"); }} />}
-      {tab === "saved" && (lib.saved.length === 0 ? <Empty icon={<Save className="size-6" />} title="No saved reports yet" text="Build one in the custom builder, or save an Analytics page with its filters." /> : (
+      {tab === "saved" && <WithArchive kind="report" onChanged={() => mutate()}>{lib.saved.length === 0 ? <Empty icon={<Save className="size-6" />} title="No saved reports yet" text="Build one in the custom builder, or save an Analytics page with its filters." /> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {lib.saved.map((s) => (
             <div key={s.id} className="card p-4">
@@ -76,12 +77,12 @@ export function ReportsCenter() {
               <div className="mt-3 flex gap-2">
                 {s.source === "analytics" ? <Link href={pageHref((s.baseKey ?? "").slice(3), s.config.bi)}><Button size="sm" variant="primary" tabIndex={-1}>Open</Button></Link> : <Button size="sm" variant="primary" onClick={() => setRunning({ key: `saved:${s.id}`, name: s.name, params: {} })}>Run</Button>}
                 {s.mine && <Button size="sm" variant="ghost" aria-label="Favourite" icon={<Star className={cx("size-4", s.favorite && "fill-amber-400 text-amber-400")} />} onClick={async () => { await patch(`/reports/saved/${s.id}/favorite`); mutate(); }} />}
-                {s.mine && <Button size="sm" variant="ghost" aria-label="Delete" icon={<Trash2 className="size-4" />} onClick={async () => { await del(`/reports/saved/${s.id}`); mutate(); }} />}
+                {s.mine && <RecordActions compact size="sm" kind="report" id={s.id} archived={false} onDone={() => mutate()} />}
               </div>
             </div>
           ))}
         </div>
-      ))}
+      )}</WithArchive>}
       {tab === "schedules" && <Schedules lib={lib} />}
       {tab === "exports" && <Exports />}
       {running && <Runner lib={lib} target={running} onClose={() => setRunning(null)} onExported={() => setTab("exports")} />}

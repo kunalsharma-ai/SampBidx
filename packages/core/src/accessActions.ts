@@ -1,0 +1,112 @@
+/**
+ * What can be done inside a feature, one action at a time. A person normally gets a level (view, edit, full);
+ * an administrator can choose single actions instead. Every action listed here is checked by the API
+ * (apps/api/src/common/route-access.ts), and a test fails when one is listed that no address uses.
+ */
+import type { AccessLevel } from "./permissions";
+
+export const ACCESS_ACTIONS = ["view", "create", "edit", "delete", "approve", "export", "import", "manage", "configure"] as const;
+export type AccessAction = (typeof ACCESS_ACTIONS)[number];
+
+export const ACTION_INFO: Record<AccessAction, { name: string; text: string }> = {
+  view: { name: "View", text: "Open and read" },
+  create: { name: "Create", text: "Add new records" },
+  edit: { name: "Edit", text: "Change existing records" },
+  delete: { name: "Delete", text: "Archive or remove records" },
+  approve: { name: "Approve", text: "Approve, return or decide" },
+  export: { name: "Export", text: "Download as a file" },
+  import: { name: "Import", text: "Bring in records from a file or another system" },
+  manage: { name: "Manage", text: "Assign, send, hand over and steer" },
+  configure: { name: "Configure", text: "Change rules and settings" },
+};
+
+type Need = Partial<Record<AccessAction, AccessLevel>>;
+const need = (e: Need): Need => ({ view: "view", ...e });
+
+/** The actions of a feature and the lowest level that includes each of them. */
+const TABLE: Record<string, Need> = {
+  rfqs: need({ create: "edit", edit: "edit", delete: "full" }),
+  rfq_assignment: need({ manage: "edit", configure: "full" }),
+  rfq_override: need({ manage: "full" }),
+  bulk_operations: need({ export: "view", edit: "edit" }),
+  bids: need({ export: "view", create: "edit", edit: "edit", manage: "edit", configure: "edit", delete: "full", approve: "full" }),
+  approvals: need({ approve: "full" }),
+  procurement: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit", approve: "edit" }),
+  pdf_documents: need({ export: "view", create: "edit" }),
+  feasibility: need({ edit: "edit" }),
+  change_orders: need({ create: "edit", edit: "edit", approve: "edit" }),
+  vendor_coordination: need({ create: "edit", edit: "edit", delete: "edit" }),
+  costing: need({ edit: "edit" }),
+  submissions: need({ create: "edit", edit: "edit" }),
+  clients: need({ create: "edit", edit: "edit", delete: "full" }),
+  vendors: need({ export: "view", create: "edit", edit: "edit", delete: "full", configure: "full" }),
+  client_import: need({ import: "edit" }),
+  bid_import: need({ import: "edit" }),
+  master_import: need({ import: "edit" }),
+  master_data: need({ create: "edit", edit: "full", delete: "full" }),
+  permanent_delete: need({ delete: "view" }),
+  vendor_import: need({ import: "edit", edit: "edit" }),
+  client_export: need({ export: "view" }),
+  vendor_export: need({ export: "view" }),
+  client_ownership: need({ manage: "edit" }),
+  vendor_ratings: need({ create: "edit", approve: "full" }),
+  partner_classes: need({ edit: "edit" }),
+  partner_rules: need({ configure: "edit" }),
+  rate_cards: need({ export: "view", create: "edit", edit: "edit", delete: "edit", import: "edit", approve: "full" }),
+  terms: need({ create: "edit", edit: "edit", delete: "edit", approve: "full", import: "full" }),
+  contracts: need({ create: "edit", edit: "edit", delete: "full", approve: "edit" }),
+  users: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),
+  reports: need({ export: "view", create: "edit", edit: "edit", delete: "edit", manage: "edit" }),
+  mailer: need({ manage: "edit", configure: "full" }),
+  templates: need({ export: "view", create: "edit", edit: "edit", delete: "edit", import: "edit", approve: "edit" }),
+  scheduling: need({ edit: "edit", manage: "edit", configure: "full" }),
+  follow_ups: need({ create: "edit", edit: "edit" }),
+  follow_up_tasks: need({ create: "edit", edit: "edit" }),
+  workflows: need({ create: "edit", edit: "edit", delete: "full" }),
+  design_studio: need({ create: "edit", edit: "edit", delete: "edit", export: "view", configure: "full" }),
+  smtp: need({ create: "edit", edit: "edit", delete: "edit", manage: "edit", configure: "full" }),
+  sampforce: need({ import: "edit", manage: "edit", configure: "full" }),
+  samptrek: need({ manage: "edit", configure: "full" }),
+  sampconnect: need({ configure: "full" }),
+  client_onboarding: need({ export: "view", create: "edit", edit: "edit", delete: "full", approve: "full" }),
+  vendor_onboarding: need({ export: "view", create: "edit", edit: "edit", delete: "full", approve: "full" }),
+  onboarding_connections: need({ create: "edit", edit: "edit", delete: "edit", import: "edit", configure: "full" }),
+  client_portal: need({ create: "edit", delete: "edit" }),
+  log_archive: need({ export: "view", manage: "edit", delete: "full", configure: "full" }),
+  storage: need({ delete: "view" }),
+  branding: need({ edit: "edit" }),
+  tat: need({ manage: "edit", configure: "full", export: "view" }),
+  notifications: need({ configure: "full" }),
+  pm_dashboard: need({ export: "view", manage: "full" }),
+};
+const LOOK: Need = { view: "view" };
+
+/** Actions a feature offers. Features added in the Console later, without a list of their own, offer what their highest level allows. */
+export function featureActions(key: string, maxLevel: AccessLevel = "full"): AccessAction[] {
+  const t = needsOf(key, maxLevel);
+  return ACCESS_ACTIONS.filter((a) => t[a]);
+}
+const RANK: Record<AccessLevel, number> = { none: 0, view: 1, edit: 2, full: 3 };
+export function needsOf(key: string, maxLevel: AccessLevel = "full"): Need {
+  const t = TABLE[key] ?? LOOK;
+  return Object.fromEntries(Object.entries(t).filter(([, l]) => RANK[l as AccessLevel] <= RANK[maxLevel])) as Need;
+}
+/** The lowest level that includes an action, or null when the feature does not have it. */
+export const actionLevel = (key: string, a: AccessAction): AccessLevel | null => TABLE[key]?.[a] ?? (a === "view" ? "view" : null);
+export const ACTION_FEATURES = Object.keys(TABLE);
+
+/** The actions a level includes. */
+export const actionsAt = (key: string, level: AccessLevel): AccessAction[] => (level === "none" ? [] : featureActions(key, level));
+/** The level behind a set of single actions: the highest one of them needs. */
+export function levelFor(key: string, actions: readonly AccessAction[]): AccessLevel {
+  let out: AccessLevel = "none";
+  for (const a of actions) { const l = actionLevel(key, a); if (l && RANK[l] > RANK[out]) out = l; }
+  return out;
+}
+/** Keeps what the feature really has, adds View, and says null when the set is exactly a plain level. */
+export function tidyActions(key: string, actions: readonly AccessAction[], maxLevel: AccessLevel = "full"): { level: AccessLevel; actions?: AccessAction[] } {
+  const has = featureActions(key, maxLevel).filter((a) => a === "view" || actions.includes(a));
+  if (!actions.length) return { level: "none" };
+  const level = levelFor(key, has);
+  return actionsAt(key, level).length === has.length ? { level } : { level, actions: has };
+}
