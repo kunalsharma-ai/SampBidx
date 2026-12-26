@@ -19,7 +19,7 @@ export function Steps({ at, reach, onGo }: { at: StepKey; reach: StepKey; onGo: 
   return (
     <nav aria-label="Steps" className="card mb-5 p-2">
       <ol className="flex items-center gap-1">{STEPS.map(([k, label], i) => (
-        <li key={k} className="min-w-0 flex-1">
+        <li key={k} className={cx("min-w-0 flex-1", i === now && "sm:max-lg:min-w-40")}>
           <button type="button" disabled={i > max || i === now} aria-current={i === now ? "step" : undefined} aria-label={label} onClick={() => onGo(k)}
             className={cx("flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-start text-sm font-semibold transition-colors sm:px-3", i === now ? "bg-(--surface-2)" : i <= max ? "hover:bg-(--surface-2)" : "muted")}>
             <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold", i <= now ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "border bg-(--surface-solid)")}>{i < now ? <Check className="size-4" /> : i + 1}</span>

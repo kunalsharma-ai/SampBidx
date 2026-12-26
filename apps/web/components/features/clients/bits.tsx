@@ -66,8 +66,8 @@ export function StepRail({ steps, at, onGo }: { steps: Step[]; at: number; onGo:
       {steps.map((s, i) => {
         const on = i === at, full = s.done >= 100;
         return (
-          <li key={s.key} className="min-w-[4.25rem] flex-1">
-            <button type="button" aria-current={on ? "step" : undefined} onClick={(e) => { onGo(i); e.currentTarget.scrollIntoView({ inline: "center", block: "nearest" }); }} style={tint(s.bad ? "var(--bad)" : s.tone)} className={cx("group flex h-full w-full flex-col items-center gap-1.5 rounded-2xl border px-2 py-2.5 text-center transition", on ? "border-(--pick)! bg-[color-mix(in_oklab,var(--pick)_10%,var(--surface-solid))] shadow-md" : "bg-(--surface) hover:-translate-y-0.5")}>
+          <li key={s.key} className="min-w-[5.75rem] flex-1">
+            <button type="button" aria-current={on ? "step" : undefined} onClick={(e) => { onGo(i); e.currentTarget.scrollIntoView({ inline: "center", block: "nearest" }); }} style={tint(s.bad ? "var(--bad)" : s.tone)} className={cx("group flex h-full w-full flex-col items-center gap-1.5 rounded-2xl border px-1.5 py-2.5 text-center transition", on ? "border-(--pick)! bg-[color-mix(in_oklab,var(--pick)_10%,var(--surface-solid))] shadow-md" : "bg-(--surface) hover:-translate-y-0.5")}>
               <span className={cx("grid size-9 place-items-center rounded-xl transition", on || full ? "pick-solid" : "pick-tile")}><s.Icon className="size-[18px]" /></span>
               <span className={cx("max-w-full text-[0.72rem] font-bold leading-tight", !on && "muted max-sm:hidden")}>{s.title}</span>
               <span className="mt-auto h-1 w-full overflow-hidden rounded-full bg-(--surface-2)"><motion.span className="block h-full rounded-full bg-(--pick)" initial={false} animate={{ width: `${s.done}%` }} /></span>

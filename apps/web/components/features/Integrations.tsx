@@ -322,7 +322,7 @@ export function ProjectDetail({ base, id }: { base: string; id: string }) {
   ];
   return (
     <div className="space-y-5">
-      <PageHeader title={p.name} subtitle={`${p.bid.client} · ${p.bid.ref}`} info={<Link href={`${base}/projects`} className="text-sm underline">All projects</Link>} actions={<Link href={`${base}/bids/${p.bid.id}`}><Button>Open bid</Button></Link>} />
+      <PageHeader title={p.name} subtitle={`${p.bid.client} · ${p.bid.ref}`} info={<Link href={`${base}/projects`} className="shrink-0 whitespace-nowrap text-sm underline">All projects</Link>} actions={<Link href={`${base}/bids/${p.bid.id}`}><Button>Open bid</Button></Link>} />
       <div className="card p-5"><div className="mb-2 text-sm text-[var(--muted)]">Progress</div><ProgressBar v={p.progress} /></div>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card p-5 lg:col-span-2"><dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-[var(--muted)]">{k}</dt><dd>{v}</dd></div>)}</dl><p className="mt-4 text-xs text-[var(--muted)]">Read-only. Updates come from SampTrek.</p></div>

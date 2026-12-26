@@ -253,7 +253,7 @@ export function PageHeader({ title, subtitle, actions, info }: { title: ReactNod
       <div className="flex min-w-0 max-w-full items-start gap-3.5 sm:gap-4">
         <motion.span className="page-pic" aria-hidden initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}><Prop name={sec.prop} size={58} /></motion.span>
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight wrap-anywhere min-[360px]:text-2xl md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : title}{info === undefined ? <PageInfo /> : info}</h1>
+          <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight wrap-anywhere min-[360px]:text-2xl md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : <span className="min-w-0">{title}</span>}{info === undefined ? <PageInfo /> : info}</h1>
           {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
           <div className="page-rule" aria-hidden />
         </div>
