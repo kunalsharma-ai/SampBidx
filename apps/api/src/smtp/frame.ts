@@ -1,4 +1,4 @@
-import { MAIL_LOOKS, defaultMailTemplate, escapeHtml, htmlToText, mailLayout, mailPreheader, mailTitle, type MailLook } from "@sampbidx/core";
+import { MAIL_LOOKS, defaultMailTemplate, escapeHtml, htmlToText, isCompleteMail, mailLayout, mailPreheader, mailTitle, type MailLook } from "@sampbidx/core";
 import type { MailAttachment } from "./smtp.service";
 import { MAIL_ART } from "./mail-art";
 
@@ -21,6 +21,17 @@ export const brandOf = (tenant: { name: string; branding: unknown } | null | und
   const b = (tenant?.branding ?? {}) as Branding;
   return { brand: b.displayName || tenant?.name || "SampBidX", accent: b.accent || undefined, logoUrl: b.logoUrl?.startsWith("/") ? `${webOrigin()}${b.logoUrl}` : b.logoUrl || undefined };
 };
+
+/** Adds the sender's signature. A designed e-mail takes it inside its page, in the place of its signature section. */
+export function signMail(html: string, signature: string): string {
+  const block = `<div class="sbx-signature" style="margin-top:18px">${signature}</div>`;
+  if (!isCompleteMail(html)) return `${html}${block}`;
+  if (html.includes("sbx-signature")) return html;
+  // The signature section of the design keeps its greeting and shows the sender's own signature.
+  const own = /(<div class="sbx-sign"[^>]*>)([\s\S]*?)<\/div>/i;
+  if (own.test(html)) return html.replace(own, (_, open: string, inner: string) => `${open}${inner.split("<span")[0]}<div class="sbx-signature" style="margin-top:8px">${signature}</div></div>`);
+  return html.replace(/<\/body>(?![\s\S]*<\/body>)/i, `<div style="max-width:620px;margin:0 auto;padding:0 28px 28px;font-family:Arial,sans-serif">${block}</div></body>`);
+}
 
 /** Puts the organisation's design around a stored body. A body that already is a complete e-mail stays as it is. */
 export function frameMail(m: Row & { subject: string }, body: { html: string | null; text: string | null }, brand: ReturnType<typeof brandOf>): string | null {

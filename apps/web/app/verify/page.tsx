@@ -33,7 +33,7 @@ function Verify() {
           <div className="grid size-11 place-items-center rounded-2xl bg-[linear-gradient(135deg,#22d3ee,#6366f1)] text-white"><Smartphone className="size-5" /></div>
           <div><h1 className="text-xl font-extrabold">Two-step verification</h1><p className="text-sm muted">Enter the 6-digit code from your authenticator app</p></div>
         </div>
-        <Field label="Code"><Input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus className="text-center text-2xl tracking-[0.5em]" /></Field>
+        <Field required label="Code"><Input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus className="text-center text-2xl tracking-[0.5em]" /></Field>
         {err && <div role="alert" className="text-sm text-(--bad)">{err}</div>}
         <Button type="submit" size="lg" className="w-full" loading={busy} disabled={code.length < 6}>Verify</Button>
       </form>

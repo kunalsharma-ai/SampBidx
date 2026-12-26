@@ -1,7 +1,8 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useState } from "react";
 import { ArrowRightLeft, CloudDownload, Coins, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, PageHeader, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, PageHeader, errorText, useToast, CardTitle } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
@@ -41,7 +42,7 @@ export function CurrencyCenter() {
           {data.canEdit && (
             <div className="card space-y-3 p-5">
               <h3 className="font-bold">Add or change a rate</h3>
-              <Field label="Currency code"><Input value={f.currency} maxLength={3} placeholder="USD" onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field>
+              <Field required label="Currency code"><CurrencyOne value={f.currency} onChange={(v) => setF({ ...f, currency: v })} /></Field>
               <Field label={`Value of 1 unit in ${data.base}`}><Input value={f.rate} inputMode="decimal" placeholder="0.92" onChange={(e) => setF({ ...f, rate: e.target.value })} /></Field>
               <Field label="Effective from"><Input type="date" value={f.effectiveDate} onChange={(e) => setF({ ...f, effectiveDate: e.target.value })} /></Field>
               <Button icon={<Plus className="size-4" />} loading={busy === "add"} disabled={!f.currency || !f.rate} onClick={add}>Save rate</Button>
@@ -53,7 +54,7 @@ export function CurrencyCenter() {
         </div>
       </div>
       <div className="card p-6">
-        <h2 className="mb-4 text-lg font-bold">Rate history</h2>
+        <CardTitle className="mb-4">Rate history</CardTitle>
         {data.history.length ? (
           <table className="w-full text-sm">
             <thead><tr className="text-xs muted"><th className="pb-2 text-start">Currency</th><th className="pb-2 text-start">Rate</th><th className="pb-2 text-start">Effective from</th><th className="pb-2 text-start">Source</th>{data.canEdit && <th />}</tr></thead>

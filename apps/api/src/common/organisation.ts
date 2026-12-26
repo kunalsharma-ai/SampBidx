@@ -36,7 +36,7 @@ export interface Seats { capacity: number; active: number; available: number; ov
  */
 export async function seats(db: Db, catalog: CatalogService, t: Tenant & { plan: Plan | null }): Promise<Seats> {
   const [groups, invited, pending] = await Promise.all([
-    db.user.groupBy({ by: ["status"], where: { tenantId: t.id }, _count: true }),
+    db.user.groupBy({ by: ["status"], where: { tenantId: t.id, deletedAt: null }, _count: true }),
     db.invitation.count({ where: { tenantId: t.id, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } } }),
     db.user.count({ where: { tenantId: t.id, status: "ACTIVE", activatedAt: null } }),
   ]);
