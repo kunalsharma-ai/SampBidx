@@ -11,6 +11,7 @@ import { startLookPreview, useLookPreview, type Look } from "@/lib/look";
 import { timeAgo } from "@/lib/format";
 import { Chips, IconButton, STUDIO } from "./shared";
 import { ThemePicture } from "./ThemePicture";
+import { WithArchive } from "@/components/features/records";
 
 export interface OwnTheme { id: string; name: string; baseKey: string; spec: ThemeSpec; status: string; personal: boolean; version: number; updatedAt: string; canEdit: boolean }
 export interface ThemesResp { own: OwnTheme[]; look: Look; theme: { mode: "ORG" | "WORKSPACE" | "PERSONAL"; org: string; teams: Record<string, string>; approved: string[] | null }; super: boolean; mayPersonal: boolean }
@@ -32,6 +33,7 @@ export function ThemeGallery() {
       {data.super && <ThemeControl data={data} cards={cards} onChange={act} />}
       {!data.super && data.theme.mode !== "PERSONAL" && <p className="mb-5 rounded-2xl border bg-(--surface-solid) p-4 text-sm">{data.theme.mode === "ORG" ? "Your organisation has chosen one theme for everyone. You can look at the others." : "Your organisation chooses the theme for each team. You can look at the others."}</p>}
       <div className="mb-5 flex flex-wrap items-center gap-3"><Chips label="Kind of theme" value={group} onChange={setGroup} items={[{ key: "all", label: "All" }, { key: "standard", label: "Standard" }, { key: "creative", label: "Creative" }, { key: "own", label: "Own themes", n: data.own.length }]} /><label className="ms-auto flex items-center gap-2 text-sm font-medium">Show in dark mode<Toggle checked={dark} onChange={setDark} label="Show in dark mode" /></label></div>
+      <WithArchive kind="theme" onChanged={() => mutate()}>
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {list.map((c) => { const on = current === c.ref; const mayUse = data.super || (data.mayPersonal && (c.own?.status ?? "PUBLISHED") === "PUBLISHED"); const col = c.spec?.colors; return (
           <article key={c.ref} className="st-card" data-theme-card={c.ref}>
@@ -54,8 +56,9 @@ export function ThemeGallery() {
             </div>
           </article>); })}
       </div>
+      </WithArchive>
       {apply && <ApplyModal card={apply} data={data} onClose={() => setApply(null)} onApply={async (body, ok) => { await act(() => post("/design/themes/apply", { ref: apply.ref, ...body }), ok); setApply(null); }} />}
-      <Modal open={!!drop} onClose={() => setDrop(null)} title="Remove this theme?" footer={<><Button variant="ghost" onClick={() => setDrop(null)}>Keep it</Button><Button variant="danger" onClick={() => { const id = drop!.id; setDrop(null); void act(() => del(`/design/themes/${id}`), "Theme removed"); }}>Remove theme</Button></>}><p className="text-sm">It can be brought back from the design history.</p></Modal>
+      <Modal open={!!drop} onClose={() => setDrop(null)} title="Remove this theme?" footer={<><Button variant="ghost" onClick={() => setDrop(null)}>Keep it</Button><Button variant="danger" onClick={() => { const id = drop!.id; setDrop(null); void act(() => del(`/design/themes/${id}`), "Theme removed"); }}>Remove theme</Button></>}><p className="text-sm">It goes to the archive. You can restore it there or delete it permanently.</p></Modal>
     </div>
   );
 }

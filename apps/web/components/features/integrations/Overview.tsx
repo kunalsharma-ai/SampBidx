@@ -54,7 +54,7 @@ function AppCard({ c, changed, full }: { c: Card; changed: () => void; full?: bo
         {app && c.configured && c.canConfigure && c.state !== "DISCONNECTED" && <Button size="sm" variant="soft" loading={a.busy === "test"} icon={<ShieldCheck className="size-4" />} onClick={a.test}>Test</Button>}
         {(c.configured || !c.canConfigure) && <Link href={hrefOf(c.key)}><Button size="sm" variant="soft" icon={<Settings2 className="size-4" />}>{c.canConfigure ? "Configure" : "Open"}</Button></Link>}
         <Link href={`${HUB}/logs?app=${c.key}`}><Button size="sm" variant="ghost" icon={<ScrollText className="size-4" />}>Logs</Button></Link>
-        {app && c.configured && c.canConfigure && c.state !== "DISCONNECTED" && <DisconnectButton c={c} a={a} />}
+        {app && c.configured && c.canConfigure && !c.prepared && c.state !== "DISCONNECTED" && <DisconnectButton c={c} a={a} />}
       </div>
     </article>
   );

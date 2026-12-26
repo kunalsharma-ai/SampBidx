@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser } from "../common/decorators";
@@ -10,7 +11,7 @@ import { sampforceView } from "./client-intake.service";
 
 @Controller("companies")
 export class CompaniesController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private companies: CompaniesService, private records: RecordsService) {}
 
   private assertAccess(u: AuthUser, type: string, action: "view" | "create" | "edit" | "archive") {
     this.companies.assertAccess(u, type, action);
@@ -111,12 +112,11 @@ export class CompaniesController {
 
   @Post(":id/archive")
   async archive(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ archived: z.boolean() }), body);
-    const existing = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string } });
+    const b = parse(z.object({ archived: z.boolean(), reason: z.string().trim().max(500).optional() }), body);
+    const existing = await this.prisma.company.findFirst({ where: { id, tenantId: u.tenantId as string }, select: { type: true } });
     if (!existing) throw new NotFoundException("Not found");
     this.assertAccess(u, existing.type, "archive");
-    await this.prisma.company.update({ where: { id }, data: { archivedAt: b.archived ? new Date() : null } });
-    await this.audit.log(u, b.archived ? "company.archived" : "company.restored", { entityType: "company", entityId: id });
+    await this.records.one(u, existing.type === "VENDOR" || !can(u, "clients") ? "vendor" : "client", id, b.archived, b.reason);
     return { ok: true };
   }
 }

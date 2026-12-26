@@ -9,7 +9,7 @@ import ExcelJS from "exceljs";
 import { DEFAULT_TAT } from "@sampbidx/core";
 import { TatService } from "../src/dashboards/tat.service";
 import { ProjectSyncService } from "../src/dashboards/project-sync.service";
-import { agent, giveTeam, makeApp, resetDb, signIn, setupConsole } from "./helpers";
+import { agent, giveTeam, importFile, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 
 /** Bid, Vendor and PM Dashboards, the TAT clock and the SAMPTREK project sync. Starts from an empty database. */
 type A = ReturnType<typeof agent>;
@@ -175,26 +175,26 @@ describe("Vendor Dashboard: registration and import", () => {
   const head = "Supplier,Mail,Based in,Coverage,Methodology,Priority,Audience\n";
   const file = head + ["FieldNet,ana@fieldnet.example,UK,\"United Kingdom, India\",CATI,2,B2B", "Panel Works,raj@panelworks.example,India,India,Online,3,B2C", ",no@name.example,India,,,,", "Bad Mail,not-an-address,India,,,,", "Nowhere,x@nowhere.example,Atlantis,,,9,", "FieldNet Copy,ana@fieldnet.example,India,,,,", "Insight Asia,hello@insightasia.example,IN,India,Focus group,P4,HCP"].join("\n");
   it("checks every row first and saves nothing", async () => {
-    const r = await sup.post("/desk/vendors/import").send({ name: "v.csv", dataBase64: b64(file) }); expect(r.status, JSON.stringify(r.body)).toBe(201);
-    expect(r.body.summary).toMatchObject({ rows: 7, ready: 2, duplicates: 2, errors: 3, created: 0 }); expect(r.body.mapping).toMatchObject({ name: 0, email: 1, country: 2 });
-    expect(r.body.results.find((x: { row: number }) => x.row === 6).errors.length).toBe(2); expect(await prisma.company.count({ where: { tenantId, type: "VENDOR" } })).toBe(1);
+    const r = await sup.post("/imports/vendors/check").send({ name: "v.csv", dataBase64: b64(file) }); expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.summary).toMatchObject({ rows: 7, added: 2, same: 2, failed: 3 }); expect(r.body.mapping).toMatchObject({ name: 0, email: 1, country: 2 });
+    expect(r.body.results.find((x: { row: number }) => x.row === 6).notes.length).toBe(2); expect(await prisma.company.count({ where: { tenantId, type: "VENDOR" } })).toBe(1);
   });
   it("creates the good rows once, updates known vendors only when asked", async () => {
-    const r = await sup.post("/desk/vendors/import").send({ name: "v.csv", dataBase64: b64(file), dryRun: false }); expect(r.body.summary).toMatchObject({ created: 2, duplicates: 2, errors: 3 });
-    const again = await sup.post("/desk/vendors/import").send({ name: "v.csv", dataBase64: b64(file), dryRun: false, existing: "update" }); expect(again.body.summary).toMatchObject({ created: 0, updated: 3 }); expect(await prisma.company.count({ where: { tenantId, type: "VENDOR" } })).toBe(3);
+    expect(await importFile(sup, "vendors", { name: "v.csv", dataBase64: b64(file) })).toMatchObject({ status: "DONE", added: 2, skipped: 2, failed: 3 });
+    const again = await importFile(sup, "vendors", { name: "v.csv", dataBase64: b64(file), existing: "update", again: true }); expect(again).toMatchObject({ added: 0, updated: 1 }); expect(await prisma.company.count({ where: { tenantId, type: "VENDOR" } })).toBe(3);
     const pw = await prisma.company.findUniqueOrThrow({ where: { id: vendors[0] } }); expect(pw.city).toBe("Mumbai"); expect(pw.code).toMatch(/^VN/);
     for (const n of ["FieldNet", "Insight Asia"]) vendors.push((await prisma.company.findFirstOrThrow({ where: { tenantId, name: n } })).id);
   });
   it("reads 3,000 vendors in seconds", async () => {
     const big = head + Array.from({ length: 3000 }, (_, i) => `Bulk Vendor ${i} Research,b${i}@bulk.example,India,India,Online,4,B2C`).join("\n"); const t = Date.now();
-    const r = await other.post("/desk/vendors/import").send({ name: "big.csv", dataBase64: b64(big), dryRun: false }); expect(r.body.summary, JSON.stringify(r.body).slice(0, 300)).toMatchObject({ created: 3000, errors: 0 }); expect(Date.now() - t).toBeLessThan(20_000);
+    expect(await importFile(other, "vendors", { name: "big.csv", dataBase64: b64(big) })).toMatchObject({ added: 3000, failed: 0 }); expect(Date.now() - t).toBeLessThan(20_000);
     const l = Date.now(); expect((await other.get("/desk/vendors?q=bulk&pageSize=25")).body.total).toBe(3000); expect(Date.now() - l).toBeLessThan(3000);
   }, 60_000);
   it("changes many vendors at once and keeps a set priority locked", async () => {
     const r = await sup.post("/desk/vendors/bulk").send({ ids: vendors.slice(1), set: { priority: 2, addCountries: ["US"] } }); expect(r.body.changed).toBe(2);
     const v = await prisma.company.findUniqueOrThrow({ where: { id: vendors[1] } }); expect(v).toMatchObject({ vendorPriority: 2, priorityLocked: true }); expect(v.countriesCovered).toContain("US");
     expect((await mem.post("/desk/vendors/bulk").send({ ids: vendors, set: { vendorStatus: "INACTIVE" } })).status).toBe(403); expect((await other.post("/desk/vendors/bulk").send({ ids: vendors, set: { vendorStatus: "INACTIVE" } })).status).toBe(400);
-    const t = await sup.get("/desk/vendors/template").buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (x) => d.push(x)); res.on("end", () => cb(null, Buffer.concat(d))); }); const w = new ExcelJS.Workbook(); await w.xlsx.load(t.body); expect(w.worksheets[0].getRow(1).values).toContain("Company name");
+    const t = await sup.get("/imports/vendors/template").buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (x) => d.push(x)); res.on("end", () => cb(null, Buffer.concat(d))); }); const w = new ExcelJS.Workbook(); await w.xlsx.load(t.body); expect(w.worksheets[0].getRow(1).values).toContain("Company name");
   });
 });
 

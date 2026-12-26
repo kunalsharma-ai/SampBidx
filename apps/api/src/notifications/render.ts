@@ -11,6 +11,9 @@ const T: Record<string, string> = {
   "approval.requested": "Bid {ref} is waiting for your approval",
   "approval.decided": "Bid {ref} was {decision}",
   "chat.message": "{from} sent you a message",
+  "support.waiting": "{tenant} wrote to you in the support chat",
+  "support.added": "{name} added you to the chat with the SampBidx team",
+  "support.request": "{tenant}: {subject}",
   "support.message": "New reply on support ticket #{number}",
   "support.ticket": "New support ticket #{number} from {tenant}",
   "support.status": "Support ticket #{number} is now {status}",
@@ -73,6 +76,10 @@ const T: Record<string, string> = {
   "vendor.soon": "{vendor} has not answered {ref} yet, {left} left",
   "vendor.late": "{vendor} did not answer {ref} in time",
   "vendor.assigned": "{from} asked you to look after {ref} with {vendor}",
+  "access.changed": "{from} changed your access: {what}",
+  "access.ended": "Temporary access ended: {what}",
+  "access.requested": "{name} asks for access to {what}",
+  "access.decided": "Your request for {what} was {decision}",
   "workflow.message": "{message}",
 };
 export function renderNotification(type: string, params: Record<string, unknown> = {}) {

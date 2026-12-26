@@ -7,7 +7,7 @@ import { Badge, Button, Empty, Skeleton, Tabs, Toggle, errorText } from "@/compo
 import { post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDateTime, timeAgo } from "@/lib/format";
-import { Actions, Config, type Integration } from "@/components/features/Integrations";
+import { Actions, Config, Prepared, type Integration } from "@/components/features/Integrations";
 import { Pager, useAction, type Paged } from "@/components/features/hub/shared";
 import { ConnectButton, DisconnectButton, useConnection } from "./Overview";
 import { AppLogo, Explain, Head, Metric, StateBadge, Tags, ABOUT, useOverview, type AppKey, type Card } from "./kit";
@@ -38,7 +38,7 @@ export function ApplicationPage({ provider }: { provider: "sampforce" | "samptre
       {at === "mapping" && <div className="space-y-5"><SampForceMapping kind="rfq" /><SampForceMapping kind="client" /></div>}
       {at === "send" && (isLive(c.state) ? <Actions i={i} base="/app" reload={changed} /> : <NotYet c={c} changed={changed} />)}
       {at === "events" && <Events provider={provider} />}
-      {at === "settings" && <Config i={i} reload={changed} />}
+      {at === "settings" && (i.prepared ? <Prepared i={i} reload={changed} /> : <Config i={i} reload={changed} />)}
       {at === "logs" && <LogTable app={provider} />}
     </div>
   );

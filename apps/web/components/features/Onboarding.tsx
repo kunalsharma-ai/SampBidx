@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, Copy, Eye, KeyRound, Lock, Paperclip, Pencil, Plus, RotateCcw, Send, Upload, X } from "lucide-react";
 import { COUNTRIES, CLIENT_DOCS, CLIENT_FORM, VENDOR_DOCS, VENDOR_FORM, validateOnboarding, type OnboardingField, type OnboardingKind, type OnboardingDocType } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, errorText, useToast, CardTitle } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { uploadFiles, fmtSize, type UploadedFile } from "@/lib/upload";
@@ -192,7 +192,7 @@ export function OwnFormCard({ kind }: { kind: OnboardingKind }) {
   const f = data?.find((x) => x.kind === kind);
   return (
     <section className="space-y-3">
-      <div><h2 className="text-lg font-bold">SampBidX form</h2><p className="text-sm text-[var(--muted)]">No form of your own? Share this one. What people send arrives in New submissions.</p></div>
+      <div><CardTitle>SampBidX form</CardTitle><p className="text-sm text-[var(--muted)]">No form of your own? Share this one. What people send arrives in New submissions.</p></div>
       {f ? <FormCard key={f.kind} f={f} copy={copy} act={act} setSecret={setSecret} /> : <Skeleton className="h-40" />}
       <Modal open={!!secret} onClose={() => setSecret(null)} title="API signing secret" footer={<Button variant="primary" onClick={() => setSecret(null)}>I have stored it</Button>}>
         <p className="text-sm">Shown once. The sending system signs each request with HMAC-SHA256 over "timestamp.body" and sends X-Samp-Timestamp and X-Samp-Signature headers.</p>

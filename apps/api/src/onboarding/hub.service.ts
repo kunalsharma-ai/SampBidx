@@ -5,6 +5,8 @@ import {
   applyProfileRules, frDocMap, frFormKind, readFrForm, asText, atLeast, levelOfRole, categoryFor, duplicateKeys, duplicateReasons, flattenAnswers, hubField, hubStatusLabel, looksSensitive, mapAnswers, maskValue, OWN_FORM_MAP, readPath, referenceSide, sideKind, toCountryCode, words,
   type AccessLevel, type Answer, type FieldMap, type HubProfile, type MapRules, type OnboardingKind, type ProfileValue,
 } from "@sampbidx/core";
+import { wasDeleted } from "../records/deleted";
+import { formSource } from "../records/removal";
 import { PrismaService } from "../common/prisma.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { decryptBytes, decryptSecret, encryptBytes, encryptSecret } from "../common/crypto";
@@ -80,11 +82,13 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     return `${what} is not approved for your organisation.`;
   }
   /** Super Admins and Admins see the side they were given; Members see what is assigned to them or what they added. */
-  where(u: AuthUser, kind: OnboardingKind): Prisma.OnboardingSubmissionWhereInput {
-    return { tenantId: u.tenantId as string, kind, ...(u.level === "member" ? { OR: [{ assigneeId: u.id }, { createdById: u.id }] } : {}) };
+  /** Records this person may see. Those in the archive are left out unless asked for. */
+  where(u: AuthUser, kind: OnboardingKind, archivedToo = false): Prisma.OnboardingSubmissionWhereInput {
+    return { tenantId: u.tenantId as string, kind, ...(archivedToo ? {} : { archivedAt: null }), ...(u.level === "member" ? { OR: [{ assigneeId: u.id }, { createdById: u.id }] } : {}) };
   }
-  async find(u: AuthUser, kind: OnboardingKind, id: string) {
-    const s = await this.prisma.onboardingSubmission.findFirst({ where: { AND: [this.where(u, kind), { id }] } });
+  /** `archivedToo` is only for reading: an archived form is restored before anyone changes it. */
+  async find(u: AuthUser, kind: OnboardingKind, id: string, archivedToo = false) {
+    const s = await this.prisma.onboardingSubmission.findFirst({ where: { AND: [this.where(u, kind, archivedToo), { id }] } });
     if (!s) throw new NotFoundException("Record not found");
     return s;
   }
@@ -95,7 +99,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     const users = await this.prisma.user.findMany({ where: { tenantId, status: "ACTIVE" }, include: { workspace: { select: { name: true, archivedAt: true } } }, orderBy: { name: "asc" } });
     const out = [];
     for (const x of users) {
-      if (x.role !== "SUPER_ADMIN" && !atLeast((await this.catalog.accessOf(tenant, x))[feature]?.level ?? "none", level)) continue;
+      if (!atLeast((await this.catalog.accessOf(tenant, x))[feature]?.level ?? "none", level)) continue;
       const team = x.workspace && !x.workspace.archivedAt ? x.workspace.name : null;
       out.push({ id: x.id, name: x.name, workspaceId: team ? x.workspaceId : null, team, level: levelOfRole(x.role ?? "MEMBER") });
     }
@@ -344,6 +348,8 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
     try {
       if (i) await this.remember(i.id, p);
       if (p.isTest) return { delivery: await this.finish(d, { ...base, state: "TEST", httpStatus: 200, error: null }), submission: null };
+      // A form somebody deleted for good does not come back by itself. Importing the file again by hand still works.
+      if (source !== "IMPORT" && (await wasDeleted(this.prisma, d.tenantId, formSource(kind), p.formRef ?? p.hash, kind === "VENDOR" ? "vendor_onboarding" : "client_onboarding"))) return { delivery: await this.finish(d, { ...base, state: "DUPLICATE", httpStatus: 200, error: "This form was deleted in SampBidx" }), submission: null };
       const r = await this.store(d.tenantId, kind, p, { source, integration: i });
       return { delivery: await this.finish(d, { ...base, state: r.state, httpStatus: r.state === "STORED" ? 201 : 200, submissionId: r.submission.id, error: null }), submission: r.submission };
     } catch (e) {
@@ -394,6 +400,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
         // Items already stored are not written to the log again on every pull
         const p = this.prepare(target.kind, item, { provider: i?.provider, idPath });
         if (await this.prisma.onboardingSubmission.findFirst({ where: { tenantId: target.tenantId, kind: target.kind, contentHash: p.hash, formRef: p.formRef }, select: { id: true } })) { out.duplicates++; continue; }
+        if (via === "pull" && (await wasDeleted(this.prisma, target.tenantId, formSource(target.kind), p.formRef ?? p.hash, target.kind === "VENDOR" ? "vendor_onboarding" : "client_onboarding"))) { out.duplicates++; continue; }
       } catch { if (via === "pull") { out.rejected++; continue; } }
       const d = await this.createDelivery({ ...target, id: i?.id }, via, Buffer.from(JSON.stringify(item) ?? "null"));
       const r = (await this.process(d, item, i, via === "pull" ? "PULL" : "IMPORT", idPath)).delivery;
@@ -443,7 +450,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
         if (c.lastRunAt && new Date(c.lastRunAt).getTime() + (c.intervalMinutes ?? 60) * 60_000 > now.getTime()) continue;
         if (await this.sideActive(i.tenantId, i.kind)) await this.pull(i).catch(() => undefined);
       }
-      const late = await this.prisma.onboardingSubmission.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, followUpAt: { lte: now }, followUpNotifiedAt: null, mergedIntoId: null, status: { notIn: ["DRAFT", "ADDED", "REJECTED", "DUPLICATE"] } }, take: 200 });
+      const late = await this.prisma.onboardingSubmission.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, followUpAt: { lte: now }, followUpNotifiedAt: null, mergedIntoId: null, archivedAt: null, status: { notIn: ["DRAFT", "ADDED", "REJECTED", "DUPLICATE"] } }, take: 200 });
       for (const s of late) {
         await this.prisma.onboardingSubmission.update({ where: { id: s.id }, data: { followUpNotifiedAt: now } });
         if (!(await this.sideActive(s.tenantId, s.kind))) continue;

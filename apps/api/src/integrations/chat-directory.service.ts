@@ -16,7 +16,7 @@ const takesPart = (p: Colleague) => p.activated && can(p, "sampconnect", "edit")
 
 /**
  * The SampConnect chats between the people of one organisation, by role: one-to-one, one per team, one for
- * Super Admins and Admins, and one for everybody. Who reaches whom follows the Team Chat rules.
+ * Super Admins and Admins, and one for everybody. Who reaches whom follows the chat rules.
  */
 @Injectable()
 export class ChatDirectoryService {

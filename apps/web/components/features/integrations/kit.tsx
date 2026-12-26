@@ -13,7 +13,7 @@ export const HUB = "/app/integrations";
 export type AppKey = "sampforce" | "samptrek" | "sampconnect" | "client_form" | "vendor_form" | "api";
 export interface Card {
   key: AppKey; name: string; kind: "app" | "form" | "api"; state: ConnectionState; lastSuccessAt: string | null; lastFailureAt: string | null; lastError: string | null; lastTestedAt?: string | null;
-  received: number; synced: number; pending: number; failed: number; configured: boolean; canConfigure: boolean; canSync: boolean; organisation?: string | null; sandbox?: boolean;
+  received: number; synced: number; pending: number; failed: number; configured: boolean; prepared?: boolean; canConfigure: boolean; canSync: boolean; organisation?: string | null; sandbox?: boolean;
 }
 export interface OverviewData { cards: Card[]; canConfigure: boolean; totals: { connected: number; awaiting: number; errors: number; received: number; synced: number; pending: number; failed: number; lastSuccessAt: string | null } }
 export const useOverview = () => useApi<OverviewData>("/integration-hub/overview", { refreshInterval: 30_000 });

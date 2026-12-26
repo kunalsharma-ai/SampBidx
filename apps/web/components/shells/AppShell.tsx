@@ -6,11 +6,12 @@ import { Menu, Plus } from "lucide-react";
 import { EffectsLayer } from "@/components/studio/Effects";
 import { FestivalBanner, FestivalSide, PreviewBar, placeOf } from "@/components/studio/Festive";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { ConnectDock } from "@/components/features/sampconnect/ConnectDock";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { inkFor } from "@sampbidx/core";
-import { canUse, useMe } from "@/lib/hooks";
+import { canDo, useMe } from "@/lib/hooks";
 import { rememberOrganisation } from "@/lib/look";
 import { useRealtime } from "@/lib/realtime";
 import { useT } from "@/lib/i18n";
@@ -61,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {!dress.themed && <><div className="blob start-[-120px] top-[120px] size-[380px] bg-(--accent-2)/30" />
       <div className="blob end-[-160px] top-[-80px] size-[480px] bg-(--accent)/25" style={{ animationDelay: "-6s" }} /></>}
       <div className="relative flex min-h-screen">
-        <AppSidebar sections={sections} place={place} mobileOpen={open} setMobileOpen={setOpen}
+        <AppSidebar sections={sections} who={me?.id} own={me?.preferences?.menu} still={me?.preferences?.animation === "off"} place={place} mobileOpen={open} setMobileOpen={setOpen}
           brand={(c) => c ? <Mark size={36} className="mx-auto" /> : <Link href={home} className="block">{logo}{me && <span className="mt-2 block truncate text-xs font-semibold text-(--side-muted)" data-no-translate>{brand?.displayName || me.tenant?.name}</span>}</Link>}
           narrow={(me?.look?.theme?.spec.collapsed ?? false) && dress.themed} footer={me && <><FestivalSide event={dress.event} /><ScopeLine me={me} /></>} />
         <div className="relative min-w-0 flex-1">
@@ -71,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <MenuButton onClick={() => setOpen(true)} />
               <Crumbs place={place} pathname={pathname} />
               <div className="ms-auto flex shrink-0 items-center gap-2 md:gap-3">
-                {!!me && canUse(me, "bids", "edit") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
+                {!!me && canDo(me, "bids", "create") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
                 <CommandPalette items={sections.flatMap((s) => s.entries.flatMap((e) => e.pages.map((p) => ({ href: p.href, label: p.text, hint: p.text === e.text ? s.text : `${s.text} › ${e.text}` }))))} />
                 {me && <HeaderTools level={level} />}
                 {me && <UserChip me={me} level={level} accountHref={`${APP}/account`} />}
@@ -87,6 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {quick.map((e) => { const Icon = e.icon; const on = place?.entry.key === e.key; return <Link key={e.key} href={e.href} aria-current={on ? "page" : undefined} className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold", on ? "text-(--accent)" : "muted")}><Icon className="size-[18px]" /><span className="line-clamp-2 text-center leading-tight">{e.text}</span></Link>; })}
         <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold muted"><Menu className="size-[18px]" />{t("menu.more")}</button>
       </nav>
+      <ConnectDock key={me?.id} />
     </div>
   );
 }

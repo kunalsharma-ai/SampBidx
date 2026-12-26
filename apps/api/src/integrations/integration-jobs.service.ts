@@ -40,8 +40,9 @@ export class IntegrationJobs implements OnModuleInit, OnModuleDestroy {
   /** Released bids that did not reach SampTrek, also those won while there was no connection */
   private async handovers(now: Date, closed: string[]) {
     const rows = await this.prisma.projectTracking.findMany({ where: { tenantId: { notIn: closed }, bidId: { not: null }, externalId: null, releasedAt: { not: null }, OR: [{ pushStatus: "PENDING_PUSH" }, { pushStatus: "PUSH_FAILED", pushNextAt: { lte: now } }, { pushStatus: "PUSHING", pushingSince: { lt: new Date(+now - 5 * 60_000) } }] }, orderBy: { createdAt: "asc" }, take: 50 });
-    const ready = new Map<string, boolean>();
+    const ready = new Map<string, boolean>(), shelved = new Set((await this.prisma.bid.findMany({ where: { id: { in: rows.map((t) => t.bidId as string) }, archivedAt: { not: null } }, select: { id: true } })).map((b) => b.id));
     for (const t of rows) {
+      if (shelved.has(t.bidId as string)) continue;
       if (!ready.has(t.tenantId)) { const c = await this.svc.conn(t.tenantId, "samptrek"); ready.set(t.tenantId, !!c && c.enabled && c.status === "CONNECTED" && (await this.svc.allocated(t.tenantId, "samptrek"))); }
       if (ready.get(t.tenantId)) await this.svc.samptrekPush(t.tenantId, t.bidId as string).catch(() => undefined);
     }

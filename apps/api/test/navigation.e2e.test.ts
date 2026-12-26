@@ -63,3 +63,24 @@ describe("Recent activity", () => {
     expect(new Set(ids).size).toBe(ids.length); expect(ids.length).toBe(await prisma.rfqStageHistory.count({ where: { rfqId: bid.rfqId, from: { not: null } } }));
   });
 });
+
+describe("Own order of the menu", () => {
+  const menu = { sections: ["menu.admin", "menu.overview"], entries: { "menu.admin": ["menu.tat", "menu.users"] } };
+  const mine = async (a: A) => (await a.get("/auth/me")).body as { preferences: Record<string, unknown>; access: object };
+  it("is kept per person and changes no rights", async () => {
+    const before = await mine(mem); expect(before.preferences.menu).toBeUndefined();
+    const r = await mem.put("/auth/preferences/menu").send({ menu }); expect(r.status, JSON.stringify(r.body)).toBe(200); expect(r.body.menu).toEqual(menu);
+    const after = await mine(mem); expect(after.preferences.menu).toEqual(menu); expect(after.access).toEqual(before.access);
+    expect((await mine(mem2)).preferences.menu).toBeUndefined(); expect((await mine(sup)).preferences.menu).toBeUndefined();
+  });
+  it("survives other settings, also from a page that was opened earlier", async () => {
+    const { preferences } = await mine(mem); const { menu: _, ...old } = preferences;
+    expect((await mem.put("/auth/preferences").send({ ...old, colorMode: "dark" })).body).toMatchObject({ colorMode: "dark", menu });
+    await mem.put("/auth/preferences").send({ ...old, menu: { sections: ["menu.bidding"], entries: {} } }); expect((await mine(mem)).preferences.menu).toEqual(menu);
+  });
+  it("refuses anything else, and goes back to the usual order", async () => {
+    const preferencesBefore = (await mine(mem)).preferences;
+    expect((await mem.put("/auth/preferences/menu").send({ menu: { sections: ["<script>"] } })).status).toBe(400); expect((await mine(mem)).preferences.menu).toEqual(menu);
+    expect((await mem.put("/auth/preferences/menu").send({ menu: null })).status).toBe(200); const p = (await mine(mem)).preferences; expect(p.menu).toBeUndefined(); expect(p.colorMode).toBe(preferencesBefore.colorMode);
+  });
+});

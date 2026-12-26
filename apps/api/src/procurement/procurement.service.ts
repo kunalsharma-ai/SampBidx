@@ -62,10 +62,11 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
   async autoRemind() {
     const soon = new Date(Date.now() + 24 * 3_600_000);
     const invites = await this.prisma.vendorInvite.findMany({
-      where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: { in: ["INVITED", "VIEWED"] }, channel: "EMAIL", vendorRfq: { status: "SENT", deadline: { gt: new Date(), lt: soon } }, OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: new Date(Date.now() - 20 * 3_600_000) } }] },
+      where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: { in: ["INVITED", "VIEWED"] }, channel: "EMAIL", vendorRfq: { status: "SENT", archivedAt: null, deadline: { gt: new Date(), lt: soon } }, OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: new Date(Date.now() - 20 * 3_600_000) } }] },
       include: { vendorRfq: true },
     });
-    for (const i of invites) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder").catch(() => false);
+    const resting = new Set((await this.prisma.bid.findMany({ where: { id: { in: invites.map((i) => i.vendorRfq.bidId) }, archivedAt: { not: null } }, select: { id: true } })).map((b) => b.id));
+    for (const i of invites) if (!resting.has(i.vendorRfq.bidId)) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder").catch(() => false);
   }
 
   assertOpen(rfq: { status: string; deadline: Date }) {

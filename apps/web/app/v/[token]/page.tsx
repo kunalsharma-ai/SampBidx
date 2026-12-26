@@ -3,7 +3,7 @@ import { use, useState } from "react";
 import { CheckCircle2, Clock, FileText, Lock, MessageSquare, Receipt, ShieldCheck, Truck, XCircle } from "lucide-react";
 import { countryByCode } from "@sampbidx/core";
 import { QuoteForm, PO_TONE, human } from "@/components/features/Procurement";
-import { Badge, Button, Empty, Field, Input, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Skeleton, Tabs, Textarea, errorText, useToast, DropZone, PickedFiles } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
@@ -113,7 +113,7 @@ function VendorPo({ p, base, run }: { p: PO; base: string; run: (fn: () => Promi
         {p.deliveries.map((d, i) => <div key={i} className="text-xs muted">{fmtDateTime(d.at)} · {d.delivered} delivered{d.note ? ` · ${d.note}` : ""}</div>)}
         {["DELIVERED", "INVOICED"].includes(p.status) && invoiced < Number(p.total) && (
           <div className="flex flex-wrap items-end gap-2 border-t pt-3"><Field label="Invoice number"><Input value={inv.number} onChange={(e) => setInv({ ...inv, number: e.target.value })} /></Field><Field label={`Amount (${p.currency})`}><Input inputMode="decimal" value={inv.amount} placeholder={String(Number(p.total) - invoiced)} onChange={(e) => setInv({ ...inv, amount: e.target.value })} /></Field>
-            <Field label="Invoice file"><input type="file" className="text-sm" onChange={async (e) => { if (!e.target.files) return; try { setFiles(await uploadFiles(e.target.files, "vendor", `${base}/files`)); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /></Field>
+            <Field label="Invoice file"><DropZone small label="Invoice file" title="Drop the invoice here, or click to choose" onFiles={async (l) => { try { setFiles(await uploadFiles(l, "vendor", `${base}/files`)); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /><PickedFiles files={files} onRemove={() => setFiles([])} /></Field>
             <Button variant="primary" icon={<Receipt className="size-4" />} onClick={() => run(() => post(`${base}/po/${p.id}/invoice`, { ...inv, attachmentIds: files.map((f) => f.id) }), "Invoice submitted")}>Submit invoice</Button></div>
         )}
         {p.invoices.map((i) => <div key={i.id} className="flex flex-wrap items-center gap-2 text-sm"><Receipt className="size-4 muted" />{i.number} · {fmtMoney(i.amount, i.currency)} <Badge tone={i.status === "PAID" ? "ok" : i.status === "REJECTED" ? "bad" : "info"}>{human(i.status)}</Badge>{i.note && <span className="muted">“{i.note}”</span>}{i.paidAt && <span className="text-xs muted">paid {fmtDate(i.paidAt)}{i.paymentRef ? ` · ${i.paymentRef}` : ""}</span>}</div>)}

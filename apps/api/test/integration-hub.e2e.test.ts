@@ -242,6 +242,9 @@ describe("Other applications with a key", () => {
     expect(ok(await a.post("clients", body), 201)).toMatchObject({ result: "created", reference: expect.stringMatching(/^ONB/) }); expect(ok(await a.post("clients", body)).result).toBe("unchanged"); expect(await prisma.onboardingSubmission.count({ where: { tenantId, source: "API" } })).toBe(1);
     const q = ok(await a.post("rfqs", rfq("X1")), 202); expect(q).toMatchObject({ id: "X1", state: "waiting", bid_ref: null }); const w = ok(await sup.get("/integration-hub/requests?state=WAITING&q=X1")).items[0]; ok(await sup.post("/integration-hub/requests/transfer").send({ ids: [w.id] }));
     expect(ok(await a.get("rfqs/X1"))).toMatchObject({ state: "accepted", status: "RFQ_RECEIVED", bid_ref: expect.stringMatching(/^BID/) }); expect((await a.get("rfqs/R1")).status).toBe(404);
+    // Another application may use the same number for a request of its own
+    const k2 = ok(await sup.post("/integration-hub/keys").send({ name: "Second", scopes: ["rfqs"] }), 201); ok(await call(k2.key).post("rfqs", rfq("X1", { title: "Another study" })), 202); const w2 = ok(await sup.get("/integration-hub/requests?state=WAITING&q=X1")).items[0];
+    expect(ok(await sup.post("/integration-hub/requests/transfer").send({ ids: [w2.id] }))).toMatchObject({ created: 1, failed: [] });
     ok(await sup.patch(`/integration-hub/keys/${k.id}`).send({ enabled: false })); expect((await a.get("health")).status).toBe(401); ok(await sup.patch(`/integration-hub/keys/${k.id}`).send({ enabled: true })); ok(await a.get("health")); ok(await sup.delete(`/integration-hub/keys/${k.id}`)); expect((await a.get("health")).status).toBe(401);
     expect(await prisma.onboardingSubmission.count({ where: { tenantId, source: "API" } })).toBe(1);
   });
@@ -260,6 +263,17 @@ describe("Logs, failures and ownership", () => {
     const old = () => prisma.integrationConnection.updateMany({ where: { provider: "sampforce", tenantId }, data: { lastTestedAt: new Date(Date.now() - 3600_000) } });
     sf.down = true; await old(); await jobs.tick(); expect((await card("sampforce")).state).toBe("ERROR"); sf.down = false; sf.token = "sbxk_new"; await old(); await jobs.tick(); expect((await card("sampforce")).state).toBe("EXPIRED");
     sf.token = "sbxk_good"; await old(); await jobs.tick(); expect(["CONNECTED", "SYNCED"]).toContain((await card("sampforce")).state);
+  });
+  it("a bid deleted for good takes its request along and does not come back", async () => {
+    const item = rfq("GONE", { title: "To be deleted", attachments: [{ name: "gone.pdf", url: `${sfUrl}/files/gone.pdf`, content_type: "application/pdf" }] });
+    ok(await hook("sampforce", "rfq.created", item)); await intake.idle(); const r = await rfqOf("GONE"); expect(r.attachmentIds).toHaveLength(1);
+    await prisma.rfq.update({ where: { id: r.id }, data: { attachmentIds: [] } });
+    ok(await sup.post("/records/archive").send({ kind: "bid", ids: [r.id], reason: "Test" }));
+    const p = ok(await sup.post("/records/preview").send({ kind: "bid", ids: [r.id], action: "delete" }));
+    ok(await sup.post("/records/delete").send({ kind: "bid", ids: [r.id], confirm: p.phrase, reason: "Test", password: "N3w!Secure-Pass" }));
+    expect(await prisma.incomingRfq.count({ where: { tenantId, externalId: "GONE" } })).toBe(0); expect(await prisma.attachment.count({ where: { tenantId, name: "gone.pdf" } })).toBe(0);
+    await hook("sampforce", "rfq.updated", item); await intake.idle();
+    expect(await prisma.incomingRfq.count({ where: { tenantId, externalId: "GONE" } })).toBe(0); expect(await prisma.rfq.count({ where: { tenantId, externalId: "GONE" } })).toBe(0);
   });
   it("disconnecting keeps every record", async () => {
     const n = [await prisma.rfq.count(), await prisma.company.count(), await prisma.incomingRfq.count()]; ok(await sup.post("/integrations/sampforce/disconnect"), 201); expect((await card("sampforce")).state).toBe("DISCONNECTED");

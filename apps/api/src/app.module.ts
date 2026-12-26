@@ -70,6 +70,8 @@ import { IntegrationJobs } from "./integrations/integration-jobs.service";
 import { RfqIntakeService } from "./integrations/rfq-intake.service";
 import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
+import { SampConnectService } from "./sampconnect/sampconnect.service";
+import { ConsoleSampConnectController, SampConnectController } from "./sampconnect/sampconnect.controller";
 import { ProcurementService } from "./procurement/procurement.service";
 import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
 import { RateCardsController } from "./ratecards/ratecards.controller";
@@ -86,7 +88,12 @@ import { HubConnectionsController } from "./onboarding/connections.controller";
 import { HooksService, OnboardingHooksController } from "./onboarding/hooks.controller";
 import { CompaniesService } from "./directory/companies.service";
 import { ClientIntakeService } from "./directory/client-intake.service";
-import { ClientImportService } from "./directory/client-import.service";
+import { ImportsController } from "./imports/imports.controller";
+import { ImportsService } from "./imports/imports.service";
+import { ClientsAdapter } from "./imports/clients.adapter";
+import { VendorsAdapter } from "./imports/vendors.adapter";
+import { BidsAdapter } from "./imports/bids.adapter";
+import { MasterAdapter } from "./imports/master.adapter";
 import { ClientsController } from "./directory/clients.controller";
 import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
@@ -103,6 +110,9 @@ import { BiService } from "./bi/bi.service";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
+import { RecordsController } from "./records/records.controller";
+import { RecordsService } from "./records/records.service";
+import { RecordKinds } from "./records/kinds";
 import { DesignService } from "./design/design.service";
 import { DesignController } from "./design/design.controller";
 import { DesignEmailsController } from "./design/emails.controller";
@@ -110,9 +120,13 @@ import { DesignDocumentsController } from "./design/documents.controller";
 import { AutomationsController, MailAutomationService } from "./design/automations";
 import { DesignJob } from "./design/design.job";
 import { MailDataService } from "./design/mail-data";
+import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
+import { AccessService } from "./access/access.service";
+import { AccessViews } from "./access/access.views";
 
 @Module({
   controllers: [
+    AccessController, MyAccessController, ConsoleAccessController, ImportsController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
@@ -122,14 +136,17 @@ import { MailDataService } from "./design/mail-data";
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
+    RecordsController,
+    SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientImportService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
-    PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
+    RecordKinds, RecordsService,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
     DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

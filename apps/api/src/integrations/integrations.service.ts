@@ -241,7 +241,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 
   private async pullAll(tenantId: string, actorId: string | null, c: IntegrationConnection, what: ("rfqs" | "clients" | "profiles")[]) {
     const started = new Date();
-    const summary: Record<IntakeResult, number> = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, waiting: 0, failed: 0 };
+    const summary: Record<IntakeResult, number> = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, deleted: 0, waiting: 0, failed: 0 };
     // Each kind has its own starting point, so reading only clients never skips requests. Saving the connection clears them: another key may belong to another organisation.
     const sync = { ...((c.options as { sync?: Record<string, SyncPoint> }).sync ?? {}) };
     let index: CompanyIndex | undefined;
@@ -288,7 +288,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const m = (c?.mapping ?? {}) as { clientMap?: FieldMap; clientRules?: MapRules }, x = readClient(item, m.clientMap, m.clientRules);
     const bad = x.problems.filter((p) => p.blocking);
     if (bad.length) throw new Error(`${bad.map((p) => p.message).join(". ")}. Complete it in SampForce, or set a default in the field mapping.`);
-    return (await this.intake.fromSampforce(tenantId, actorId, x.item, isProfile, index, x.extra)).result;
+    return (await this.intake.fromSampforce(tenantId, actorId, x.item, isProfile, index, { extra: x.extra })).result;
   }
 
   /** How this organisation reads what SampForce sends. Connections from before these settings keep working as they did. */
@@ -370,6 +370,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     this.requireConnected(c);
     const bid = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, include: { client: true, countries: true, rfq: true } });
     if (!bid) throw new BadRequestException("Bid not found");
+    if (bid.archivedAt) throw new BadRequestException("Restore the bid from the archive first");
     if (!["won", "partially_won", "converted_to_project"].includes(bid.status)) throw new BadRequestException("Only won bids can be sent to SampTrek");
     const existing = await this.prisma.projectTracking.findUnique({ where: { tenantId_bidId: { tenantId, bidId } } });
     if (existing?.externalId) throw new ConflictException(`${bid.ref} is project ${existing.externalRef ?? existing.externalId} in SampTrek already. No second project was created.`);
@@ -384,7 +385,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const base = process.env.WEB_ORIGIN ?? "";
     const body = {
       sampbidx_bid_id: bid.id, bid_ref: bid.ref,
-      rfq_id: bid.rfqId, rfq_ref: bid.rfq?.ref ?? null, rfq_external_id: bid.rfq?.externalId ?? null,
+      rfq_id: bid.rfqId, rfq_ref: bid.rfq?.ref ?? null, rfq_external_id: bid.rfq?.externalSource === "SAMPFORCE" ? bid.rfq.externalId : null,
       client_id: bid.clientId, client_name: bid.client.name, client_external_id: bid.client.externalId,
       project_name: sent.projectName || bid.title, project_description: sent.description ?? null,
       awarded_contract_value: bid.awardedValue?.toString() ?? null, currency: bid.currency,

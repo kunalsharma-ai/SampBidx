@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, HttpException, Injectable, NotFoundException, Param, Patch, Post, Put, Query, Res } from "@nestjs/common";
+import { isPrepared } from "../sampconnect/sampconnect.service";
 import type { IntegrationApiKey, Prisma } from "@prisma/client";
 import type { Response } from "express";
 import { randomBytes } from "crypto";
@@ -78,7 +79,7 @@ export class IntegrationHubController {
       const health = (c?.options as { health?: { sandbox?: boolean; organisation?: { name?: string | null } } } | undefined)?.health;
       cards.push({
         key: p.key, name: p.name, kind: "app", state: connectionState(c, { failed }), lastSuccessAt: c?.lastSyncAt ?? (c?.status === "CONNECTED" ? c.lastTestedAt : null), lastFailureAt: c?.lastFailureAt ?? null, lastError: u.level === "member" ? null : c?.lastError ?? null, lastTestedAt: c?.lastTestedAt ?? null,
-        received, synced, pending, failed, configured: !!c?.baseUrl, canConfigure: u.level === "super" && can(u, p.feature, "full"), canSync: can(u, p.feature, "edit") && p.key !== "sampconnect" ? true : p.key === "sampconnect" && u.level === "super", organisation: health?.organisation?.name ?? null, sandbox: !!health?.sandbox,
+        received, synced, pending, failed, configured: !!c?.baseUrl, prepared: isPrepared(c), canConfigure: u.level === "super" && can(u, p.feature, "full"), canSync: can(u, p.feature, "edit") && p.key !== "sampconnect" ? true : p.key === "sampconnect" && u.level === "super", organisation: health?.organisation?.name ?? null, sandbox: !!health?.sandbox,
       });
     }
     for (const kind of ["CLIENT", "VENDOR"] as OnboardingKind[]) {
@@ -242,7 +243,7 @@ export class IntegrationHubController {
 
   @Get("handover")
   async handover(@CurrentUser() u: AuthUser, @Query("page") pageText = "1") {
-    const tenantId = this.need(u, "samptrek"), size = 20, page = Math.max(1, Number(pageText) || 1), where = await bidWhere(this.prisma, u, { status: { in: WON } });
+    const tenantId = this.need(u, "samptrek"), size = 20, page = Math.max(1, Number(pageText) || 1), where = await bidWhere(this.prisma, u, { archivedAt: null, status: { in: WON } });
     const [total, bids, c] = await Promise.all([this.prisma.bid.count({ where }), this.prisma.bid.findMany({ where, orderBy: { updatedAt: "desc" }, skip: (page - 1) * size, take: size, select: { id: true, ref: true, title: true, approvedAt: true, client: { select: { name: true } }, rfq: { select: { externalSource: true, externalId: true, extracted: true } } } }), this.svc.conn(tenantId, "samptrek")]);
     const t = new Map((await this.prisma.projectTracking.findMany({ where: { tenantId, bidId: { in: bids.map((b) => b.id) } } })).map((x) => [x.bidId, x])), names = new Map((await this.prisma.user.findMany({ where: { tenantId, id: { in: [...t.values()].map((x) => x.releasedById).filter((x): x is string => !!x) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     const o = (c?.options ?? {}) as { autoPushWonBids?: boolean; needsRelease?: boolean };
@@ -416,6 +417,7 @@ export class InboundApiController {
     let r;
     // Requests of other applications always wait for a person: only SampForce may create bids by itself
     try { r = await this.rfqs.receive(k.tenantId, `API:${k.id}`, item, { auto: false, clients: false }); } catch (e) { await this.log(k, "api_request", "FAILED", message(e)); throw new HttpException({ error: { code: "VALIDATION_FAILED", message: message(e) } }, 422); }
+    if (r.result === "deleted") { await this.log(k, "api_request", "FAILED", "This request was deleted in SampBidx", String(item.id)); throw new HttpException({ error: { code: "DELETED", message: "This request was deleted in SampBidx" } }, 410); }
     await this.log(k, "api_request", r.result === "failed" ? "FAILED" : "SUCCESS", r.result === "failed" ? r.row.error ?? "" : `request ${r.result === "waiting" ? "waits for a decision" : r.result}`, r.row.externalId);
     if (r.result === "failed") throw new HttpException({ error: { code: "VALIDATION_FAILED", message: r.row.error } }, 422);
     res.status(r.result === "waiting" ? 202 : 200);

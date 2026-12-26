@@ -12,6 +12,9 @@ import { bidWhere } from "../common/scope";
 import { ChatDirectoryService } from "./chat-directory.service";
 import { ProjectSyncService } from "../dashboards/project-sync.service";
 import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
+import { isPrepared } from "../sampconnect/sampconnect.service";
+
+const BY_PLATFORM = "The Console prepares this connection, so there is nothing to set up or change here.";
 
 const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
 
@@ -43,7 +46,7 @@ export class IntegrationsController {
       status: integrationStatus(true, c), lastTestedAt: c?.lastTestedAt ?? null, lastSyncAt: c?.lastSyncAt ?? null, lastError: c?.lastError ?? null,
       health: ((c?.options as Record<string, unknown> | undefined)?.health ?? null) as Record<string, unknown> | null,
       access: u.access[def.feature]?.level ?? "none", canConfigure: u.level === "super" && can(u, def.feature, "full"),
-      ...(key === "sampconnect" ? { chatReady: this.svc.chatReady(c) } : {}),
+      ...(key === "sampconnect" ? { chatReady: this.svc.chatReady(c), prepared: isPrepared(c) } : {}),
     };
     if (u.level !== "super") return base;
     return {
@@ -92,14 +95,15 @@ export class IntegrationsController {
     await assertSafeBaseUrl(b.baseUrl);
     const tenantId = u.tenantId as string;
     const existing = await this.svc.conn(tenantId, p.key);
-    const endpoints = Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
+    const endpoints = isPrepared(existing) ? (existing!.endpoints as Record<string, string>) : Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
     const options = Object.fromEntries(Object.entries(b.options).filter(([k]) => p.options.some((o) => o.key === k)));
     const credsGiven = b.credentials && Object.values(b.credentials).some(Boolean);
+    if (isPrepared(existing) && (credsGiven || !b.enabled || existing!.baseUrl !== b.baseUrl.replace(/\/$/, ""))) throw new BadRequestException(BY_PLATFORM);
     if (!credsGiven && !existing?.credentialsEnc) throw new BadRequestException({ message: "Enter the credentials the other team gave you", fields: [{ path: "credentials", message: "Required" }] });
     const changedConn = !existing || existing.baseUrl !== b.baseUrl.replace(/\/$/, "") || existing.authType !== b.authType || credsGiven || JSON.stringify(existing.endpoints) !== JSON.stringify(endpoints);
     // What the last test found out stays with an unchanged connection
-    const was = existing?.options as { health?: object; organisationId?: string } | undefined;
-    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}) };
+    const was = existing?.options as { health?: object; organisationId?: string; preparedBy?: string } | undefined;
+    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}), ...(was?.preparedBy ? { preparedBy: was.preparedBy } : {}) };
     const data = {
       baseUrl: b.baseUrl.replace(/\/$/, ""), authType: b.authType, enabled: b.enabled, endpoints, options: { ...options, ...kept },
       credentialsEnc: credsGiven ? encryptSecret(JSON.stringify(b.credentials)) : existing?.credentialsEnc,
@@ -135,6 +139,7 @@ export class IntegrationsController {
     const b = parse(z.object({ secret: z.string().trim().min(16, "Paste the whole signing secret").max(500) }), body);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new BadRequestException("Save the connection settings first");
+    if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { webhookSecretEnc: encryptSecret(b.secret) } });
     await this.audit.log(u, "integration.webhook_secret_saved", { entityType: "Integration", entityId: p.key });
     return this.get(u, key);
@@ -157,6 +162,7 @@ export class IntegrationsController {
     const p = this.provider(u, key, "full");
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new NotFoundException("Not configured");
+    if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", disconnectedAt: new Date(), syncingSince: null, lastFailureCode: null, credentialsEnc: null, webhookSecretEnc: null, lastError: null, ...(p.key === "sampconnect" ? { options: {} } : {}) } });
     await this.prisma.integrationUserLink.deleteMany({ where: { tenantId: c.tenantId, provider: p.key } });
     await this.audit.log(u, "integration.disconnected", { entityType: "Integration", entityId: p.key });
@@ -279,7 +285,7 @@ export class ProjectsController {
 
   @Get()
   async list(@CurrentUser() u: AuthUser, @Query() q: Record<string, string>) {
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { status: { in: ["won", "partially_won", "converted_to_project"] } }), select: { id: true, ref: true, title: true, awardedValue: true, currency: true, clientId: true, client: { select: { name: true } }, ownerId: true } });
+    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u, { archivedAt: null, status: { in: ["won", "partially_won", "converted_to_project"] } }), select: { id: true, ref: true, title: true, awardedValue: true, currency: true, clientId: true, client: { select: { name: true } }, ownerId: true } });
     const bm = new Map(bids.map((b) => [b.id, b]));
     const all = await this.prisma.projectTracking.findMany({ where: { tenantId: u.tenantId as string, bidId: { in: [...bm.keys()] } }, orderBy: { updatedAt: "desc" } });
     const from = q.from ? new Date(q.from) : null;

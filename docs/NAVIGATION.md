@@ -2,6 +2,17 @@
 
 The application menu has exactly seven sections. The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
 
+## How the menu looks and works
+
+- **Always open.** Every section shows its entries right below its name. There are no dropdowns. A section name is a heading; only Templates & Design Studio has a start page behind it.
+- **Section icons on top** jump to a section of the list. The section and the entry of the open page are highlighted and scrolled into view.
+- **Colours.** Each section has a pair (`tone` in `menu.tsx`). The menu takes the pair of the open section; themes and festivals change the ground, not the pairs. Both colours need a contrast of at least 7 with the dark ink of the highlighted name.
+- **Minimized** the menu shows one icon per section, with its name and entries beside it on pointing, focus or tap. The choice is remembered per person on the device.
+- **Rearrange menu** changes the order of sections, and of entries inside their section, by dragging, with the arrow buttons or the arrow keys. It is saved per person on the server (`preferences.menu`, `PUT /auth/preferences/menu`) and applies on all their devices. Only names are saved: access, addresses, the phone's quick bar and the start page stay the same. Entries added later appear behind their usual neighbour.
+- Animations stop when the person or the device asks for less motion.
+
+Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/src/menuArrange.ts` (order), `.side*` and `.arr*` in `globals.css`.
+
 ## Rules for new features
 
 1. A new feature becomes an entry of one of the seven sections, or a page behind an existing entry. Never add another section; the seventh, Templates & Design Studio, was asked for by the owner.
@@ -17,7 +28,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | Overview | Main dashboard | `/app` |
 | | Activities | My tasks `/app/tasks`, Recent activity `/app/activities` |
 | | Notifications | `/app/notifications` |
-| | Messages | Email, Inbox replies, Team chat, Chat directory, Help & support |
+| | Messages | Email, Inbox replies, Chat directory, Help & support |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` |
 | | Vendor Dashboard | `/app/dashboards/vendors` |
 | | PM Dashboard | Project status `/app/dashboards/projects`, Won bids in SAMPTREK `/app/projects` |
@@ -28,7 +39,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | | Costing & quotation | Approvals |
 | | Rate cards | `/app/rate-cards` |
 | | Submission & tracking | Submissions, Scheduled sends, Client follow-ups, Follow-up emails |
-| | Clients | Clients (with new client and import), Client sources, Client onboarding, Contracts |
+| | Clients | Clients (with new client), Client sources, Client onboarding, Contracts |
 | Vendor Management | Vendor directory | `/app/vendors` |
 | | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
 | | Vendor RFQs | Requests `/app/vendors/requests`, Orders `/app/vendors/orders` |
@@ -46,11 +57,11 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | | Document & Business Templates | `/app/studio/documents`, Terms `/app/terms` |
 | | Template & Theme Scheduler | `/app/studio/schedule`, Automatic emails `/app/studio/automatic-emails` |
 | | Design History & Version Management | `/app/studio/history` |
-| Administration & Integrations | Users & members | People, Teams, Sign-up codes |
-| | Roles & permissions | `/app/access` |
+| Administration & Integrations | Users & members | Overview `/app/people/overview`, All users `/app/people`, Super Admins, Admins, Members, Suspended & deactivated (`/app/people/...`), Teams, Sign-up codes |
+| | Roles & permissions | Roles & templates `/app/access`, Module allocation, Restrictions & revocation, Access requests, Sign-in & activity, Permission history (`/app/access/...`) |
 | | TAT configuration | `/app/dashboards/tat` |
 | | Integrations & Connected Applications | `/app/integrations`, with ten pages: Overview, Connected Applications `/apps`, SampForce, SampTrek, SampConnect, `/client-form`, `/vendor-form`, `/data`, `/api`, `/logs` |
-| | Master Data | `/app/master-data` |
+| | Master Data | Lists `/app/master-data`, Import `/app/import`, Import history `/app/import/history` |
 | | System configuration | Bidding rules, Currency, Escalations, Workflows, Storage |
 | | Audit logs | Activity log, Log archive |
 
@@ -80,7 +91,7 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | People, Teams, Sign-up codes | `/app/people`, `/app/teams`, `/app/invitations` | Administration > Users & members |
 | Access | `/app/access` | Administration > Roles & permissions |
 | Team, Workload | `/app/team`, `/app/workload` | Bidding Management > Bid assignment |
-| Chat, Chat directory, Support | `/app/chat`, `/app/chat-directory`, `/app/support` | Overview > Messages |
+| Chat directory, Support | `/app/chat-directory`, `/app/support` (the old `/app/chat` leads to the Chat directory) | Overview > Messages |
 | Email, Inbox | `/app/email`, `/app/settings/inbox` | Overview > Messages |
 | Templates, Terms | `/app/templates`, `/app/terms` | Templates & Design Studio |
 | Schedule, Follow-ups | `/app/schedule`, `/app/follow-ups` | Bidding Management > Submission & tracking |
@@ -91,3 +102,5 @@ The application menu has exactly seven sections. The list is `MENU` in `apps/web
 | Activity, Log archive | `/app/activity`, `/app/system/archive` | Administration > Audit logs |
 
 Addresses that only forward: `/app/clients?kind=vendors`, `/app/procurement`, `/app/vendor-rates`, `/app/dashboards/vendors?tab=…`, `/app/rfqs`, and the old analytics addresses. `/app/procurement/:id` and `/app/dashboards/vendors/:id` still open a single request or vendor.
+
+**My access** (`/app/access/mine`) is a page of Overview > Activities for everybody. The Console has its own entry, **Users & access** (`/console/users`).

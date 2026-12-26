@@ -4,7 +4,7 @@ import type { AddressInfo } from "net";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import ExcelJS from "exceljs";
-import { agent, makeApp, resetDb, signIn, setupConsole } from "./helpers";
+import { agent, importFile, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 import { IntegrationsService } from "../src/integrations/integrations.service";
 
 /** One client list that is filled by SampForce, by files, by the client form and by hand. */
@@ -20,7 +20,8 @@ const list = async (q = "") => ok<{ total: number; items: Client[] }>(await sup.
 const byName = (name: string) => prisma.company.findFirstOrThrow({ where: { tenantId, name }, include: { contacts: true } });
 const sync = async (body = {}) => ok<Record<string, number>>(await sup.post("/integrations/sampforce/sync").send(body), 201);
 type Import = { summary: Record<string, number> | null; results: { row: number; state: string; notes: string[]; match?: { name: string; reason: string }; sameAsRow?: number }[]; mapping: Record<string, number>; importId: string | null };
-const imp = async (dataBase64: string, o: object = {}, name = "list.csv") => ok<Import>(await sup.post("/clients/import").send({ name, dataBase64, ...o }));
+const imp = async (dataBase64: string, o: object = {}, name = "list.csv") => ok<Import>(await sup.post("/imports/clients/check").send({ name, dataBase64, ...o }));
+const save = async (dataBase64: string, o: object = {}, name = "list.csv") => importFile(sup, "clients", { name, dataBase64, ...o });
 
 beforeAll(async () => {
   await resetDb();
@@ -123,42 +124,43 @@ describe("File import", () => {
     expect(r.mapping).toMatchObject({ name: 0, website: 1, country: 2, contactName: 3, contactEmail: 4, industry: 5 });
     expect(r.results.map((x) => x.state)).toEqual(["new", "person", "same", "error", "fill", "check", "new"]);
     expect(r.results[4]).toMatchObject({ row: 6, match: { name: "Orbit Panels Ltd", reason: "Same website" } }); expect(r.results[6].notes).toHaveLength(3); expect(r.results[1].sameAsRow).toBe(2);
-    expect(r.summary).toMatchObject({ rows: 7, added: 2, filled: 1, problems: 1, check: 1, contacts: 4 }); expect(await prisma.company.count()).toBe(before);
+    expect(r.summary).toMatchObject({ rows: 7, added: 2, updated: 1, failed: 1, check: 1, contacts: 4 }); expect(await prisma.company.count()).toBe(before);
   });
   it("saves what was shown, never overwrites, and a second run adds nothing", async () => {
-    const r = await imp(csv(rows), { dryRun: false }); expect(r.summary).toMatchObject({ added: 2, filled: 1 });
+    const r = await save(csv(rows)); expect(r).toMatchObject({ status: "DONE", added: 2, updated: 1, contacts: 4, failed: 1, progress: 7, by: "Rita Admin" });
     const n = await byName("Nova Foods Pvt Ltd"); expect(n).toMatchObject({ sources: ["IMPORT"], country: "IN", industry: "Market Research", currency: "USD" }); expect(n.contacts.map((c) => c.name).sort()).toEqual(["Ira", "Jay"]); expect(n.contacts.filter((c) => c.isPrimary)).toHaveLength(1);
     expect(await byName("Orbit Panels Ltd")).toMatchObject({ sources: ["MANUAL", "SAMPFORCE", "IMPORT"], country: "FR", industry: "Panels", currency: "EUR" });
-    const again = await imp(csv(rows), { dryRun: false }); expect(again.summary).toMatchObject({ added: 0, filled: 0, contacts: 0 });
-    const h = ok<{ id: string; by: string; added: number }[]>(await sup.get("/clients/imports")); expect(h).toHaveLength(2); expect(h[1]).toMatchObject({ added: 2, by: "Rita Admin" });
-    const rep = ok<{ headers: string[]; rows: { state: string; cells: string[] }[] }>(await sup.get(`/clients/imports/${h[1].id}`)); expect(rep.headers).toEqual(head); expect(rep.rows.find((x) => x.state === "error")?.cells[1]).toBe("x.example");
+    expect((await sup.post("/imports/clients/run").send({ name: "list.csv", dataBase64: csv(rows) })).status).toBe(409);
+    const again = await save(csv(rows), { again: true }); expect(again).toMatchObject({ added: 0, updated: 0, contacts: 0 });
+    const h = ok<{ items: { id: string; by: string; added: number }[] }>(await sup.get("/imports?kind=clients")).items; expect(h).toHaveLength(2); expect(h[1]).toMatchObject({ added: 2, by: "Rita Admin" });
+    const rep = await sup.get(`/imports/runs/${h[1].id}/report?format=csv`); expect(rep.status).toBe(200); expect(rep.text.split("\r\n")[0]).toContain('"Client Name","Web Site","Country"'); expect(rep.text).toMatch(/"x\.example".*"5","Cannot be used","Company name is missing"/);
     // The next client made by hand continues the numbers
     expect(ok<{ code: string }>(await sup.post("/companies").send({ type: "CLIENT", name: "After Import" }), 201).code).toMatch(/^CL-\d{4}-\d{4}$/);
   });
   it("follows the decision of a person for a row", async () => {
     const two = [head, rows[6]]; expect((await imp(csv(two), { decisions: { 2: "skip" } })).summary).toMatchObject({ added: 0, skipped: 1 });
-    expect((await imp(csv(two), { decisions: { 2: "new" }, dryRun: false })).summary).toMatchObject({ added: 1 }); expect(await prisma.company.count({ where: { tenantId, name: "Helix Insights" } })).toBe(2);
+    expect(await save(csv(two), { decisions: { 2: "new" } })).toMatchObject({ added: 1 }); expect(await prisma.company.count({ where: { tenantId, name: "Helix Insights" } })).toBe(2);
     expect((await imp(csv([head, ["Nova Foods", "", "", "New Person", "np@nova.example", "", ""]]), { existing: "skip" })).summary).toMatchObject({ same: 1, contacts: 0 });
   });
   it("reads its own template, other separators, Windows letters and a heading below a title", async () => {
-    const res = await sup.get("/clients/import/template").buffer(true).parse((r, cb) => { const c: Buffer[] = []; r.on("data", (d: Buffer) => c.push(d)); r.on("end", () => cb(null, Buffer.concat(c))); });
+    const res = await sup.get("/imports/clients/template").buffer(true).parse((r, cb) => { const c: Buffer[] = []; r.on("data", (d: Buffer) => c.push(d)); r.on("end", () => cb(null, Buffer.concat(c))); });
     const t = await imp(b64(res.body as Buffer), {}, "SampBidX-client-import.xlsx"); expect(t.results[0]).toMatchObject({ state: "new", notes: [] }); expect(Object.keys(t.mapping)).toHaveLength(24);
-    const semi = await imp(Buffer.from('Kundenliste;;\nCompany;City;Notes\nMüller GmbH;Köln;"a;b, c"\n', "latin1").toString("base64"), { dryRun: false }); expect(semi.summary?.added).toBe(1);
+    const semi = await save(Buffer.from('Kundenliste;;\nCompany;City;Notes\nMüller GmbH;Köln;"a;b, c"\n', "latin1").toString("base64")); expect(semi.added).toBe(1);
     expect(await byName("Müller GmbH")).toMatchObject({ city: "Köln", notes: "a;b, c" });
     const wb = new ExcelJS.Workbook(); wb.addWorksheet("Read me"); const ws = wb.addWorksheet("Data"); ws.addRow(["Clients 2026"]); ws.addRow([]); ws.addRow(["Company", "Website"]); ws.addRow(["Linked Ltd", { text: "linked.example", hyperlink: "https://linked.example" }]);
     const x = await imp(b64(Buffer.from(await wb.xlsx.writeBuffer())), {}, "a.xlsx"); expect(x.results).toMatchObject([{ row: 4, name: "Linked Ltd", state: "new" }]);
   });
   it("answers clearly when a file cannot be used", async () => {
-    const bad = async (name: string, dataBase64: string, o = {}) => (await sup.post("/clients/import").send({ name, dataBase64, ...o })) as { status: number; body: { message: string } };
+    const bad = async (name: string, dataBase64: string, o = {}) => (await sup.post(`/imports/clients/${(o as { run?: boolean }).run ? "run" : "check"}`).send({ name, dataBase64, ...o })) as { status: number; body: { message: string } };
     expect((await bad("a.xls", b64("x"))).body.message).toContain(".xlsx"); expect((await bad("a.xlsx", b64("nonsense"))).status).toBe(400); expect((await bad("a.csv", b64("Company\n"))).status).toBe(400);
-    const none = ok<Import>(await bad("a.csv", b64("Foo,Bar\n1,2\n")) as never); expect(none.summary).toBeNull(); expect((await bad("a.csv", b64("Foo,Bar\n1,2\n"), { dryRun: false })).status).toBe(400);
+    const none = ok<Import>(await bad("a.csv", b64("Foo,Bar\n1,2\n")) as never); expect(none.summary).toBeNull(); expect((await bad("a.csv", b64("Foo,Bar\n1,2\n"), { run: true })).status).toBe(400);
     expect((await imp(b64("Foo,Bar\nAcme X,2\n"), { mapping: { name: 0 } })).summary?.added).toBe(1);
   });
   it("adds 5,000 clients in one go, all with their own number", async () => {
     const many = [["Company", "Email"], ...Array.from({ length: 5000 }, (_, i) => [`Bulk Company ${i}`, `p${i}@bulk${i}.example`])]; const t = Date.now();
-    expect((await imp(csv(many), { dryRun: false })).summary).toMatchObject({ added: 5000, contacts: 5000 }); expect(Date.now() - t).toBeLessThan(20_000);
+    expect(await save(csv(many))).toMatchObject({ added: 5000, contacts: 5000 }); expect(Date.now() - t).toBeLessThan(20_000);
     expect((await list("&q=bulk company 4999")).items).toMatchObject([{ name: "Bulk Company 4999", contacts: 1 }]);
-    expect((await sup.post("/clients/import").send({ name: "a.csv", dataBase64: csv([...many, ["One more", ""]]) })).status).toBe(400);
+    expect((await sup.post("/imports/clients/check").send({ name: "a.csv", dataBase64: csv([...many, ["One more", ""]]) })).status).toBe(400);
   }, 60_000);
 });
 
@@ -180,8 +182,8 @@ describe("Client form and by hand", () => {
 
 describe("Who may do what", () => {
   it("lets people who only read see the list, not import", async () => {
-    ok(await member.get("/clients")); expect((await member.post("/clients/import").send({ name: "a.csv", dataBase64: b64("Company\nX1\n") })).status).toBe(403);
-    const id = ok<{ id: string }[]>(await sup.get("/clients/imports"))[0].id; expect((await member.get(`/clients/imports/${id}`)).status).toBe(403); expect((await other.get(`/clients/imports/${id}`)).status).toBe(404);
+    ok(await member.get("/clients")); expect((await member.post("/imports/clients/check").send({ name: "a.csv", dataBase64: b64("Company\nX1\n") })).status).toBe(403);
+    const id = ok<{ items: { id: string }[] }>(await sup.get("/imports")).items[0].id; expect((await member.get(`/imports/runs/${id}`)).status).toBe(404); expect((await other.get(`/imports/runs/${id}`)).status).toBe(404); expect(ok<{ total: number }>(await member.get("/imports")).total).toBe(0);
     expect(ok<{ total: number }>(await other.get("/clients")).total).toBe(0);
   });
   it("shows clients only, with filters, and archived ones apart", async () => {

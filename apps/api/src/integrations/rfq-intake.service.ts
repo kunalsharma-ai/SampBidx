@@ -7,11 +7,12 @@ import { openRfq, textHash } from "../ops/flow";
 import { NotifyService } from "../notifications/notify.service";
 import { FilesService, MAX_FILE_BYTES } from "../files/files.service";
 import { ClientIntakeService, type CompanyIndex } from "../directory/client-intake.service";
+import { wasDeleted } from "../records/deleted";
 import { fetchBytes } from "../onboarding/safe-fetch";
 
 type Tx = Prisma.TransactionClient;
 type Item = Record<string, unknown>;
-export type IntakeResult = "created" | "updated" | "unchanged" | "duplicates" | "conflicts" | "waiting" | "failed";
+export type IntakeResult = "created" | "updated" | "unchanged" | "duplicates" | "conflicts" | "deleted" | "waiting" | "failed";
 export interface IntakeRules { rfqMap?: FieldMap; rfqRules?: MapRules; auto: boolean; clients: boolean }
 export interface SavedFile { name: string; url: string | null; size?: number | null; mime?: string | null; state: "SAVED" | "WAITING" | "FAILED"; attachmentId?: string; error?: string }
 
@@ -20,6 +21,8 @@ const MAX_TRIES = 8;
 export const nextTry = (n: number) => (n >= MAX_TRIES ? null : new Date(Date.now() + Math.min(2 ** n, 360) * 60_000));
 const DATES = ["dueAt", "receivedAt", "projectStartAt"], SPEC = ["sampleSize", "audience", "methodology", "ir", "loi", "targetCompletes", "languages", "timeline"];
 const COLUMNS = ["title", "clientCompany", "contactName", "contactEmail", "contactPhone", "priority", "description", "instructions", "countries", "industry", "projectCategory", "projectDuration", "budget", "currency", ...DATES];
+/** How a bid remembers its request. Two applications may use the same number, so an API request carries its key as well. */
+const bidOrigin = (source: string, externalId: string): [string, string] => (source === "SAMPFORCE" ? [source, externalId] : ["API", `${source.slice(4)}:${externalId}`]);
 export const sourceName = (source: string) => (source === "SAMPFORCE" ? "SampForce" : "API");
 
 /** Bid fields as one flat list, so what was received can be compared with what the bid says now. */
@@ -57,9 +60,11 @@ export class RfqIntakeService {
     return this.prisma.integrationLog.create({ data: { tenantId, provider: source === "SAMPFORCE" ? "sampforce" : "api", direction: "INBOUND", ...(d.entityId ? { entityType: "Rfq" } : {}), ...d } });
   }
 
-  async receive(tenantId: string, source: string, item: Item, rules: IntakeRules, o: { actorId?: string | null; index?: CompanyIndex } = {}): Promise<{ result: IntakeResult; row: IncomingRfq }> {
+  async receive(tenantId: string, source: string, item: Item, rules: IntakeRules, o: { actorId?: string | null; index?: CompanyIndex } = {}): Promise<{ result: Exclude<IntakeResult, "deleted">; row: IncomingRfq } | { result: "deleted"; row: null }> {
     const externalId = String(item.id ?? "").trim().slice(0, 200);
     if (!externalId) throw new Error("The request has no id");
+    // Deleted here for good: it does not come back
+    if (await wasDeleted(this.prisma, tenantId, ...bidOrigin(source, externalId), "bid")) return { result: "deleted", row: null };
     const x = readRfq(item, rules.rfqMap, rules.rfqRules);
     const files = x.files.map((f): SavedFile => ({ name: f.name, url: f.url, size: f.size, mime: f.mime, state: f.url ? "WAITING" : "FAILED", ...(f.url ? {} : { error: "The request names this file without an address" }) }));
     const row = await this.prisma.$transaction(async (tx) => {
@@ -86,12 +91,12 @@ export class RfqIntakeService {
     if (!c?.id) return null;
     // Without client sync only a client that is known already is linked
     if (!rules.clients) return (await this.prisma.company.findFirst({ where: { tenantId, externalSource: "SAMPFORCE", externalId: String(c.id), archivedAt: null }, select: { id: true } }))?.id ?? null;
-    return (await this.intake.fromSampforce(tenantId, o.actorId ?? null, c, false, o.index).catch(() => null))?.companyId ?? null;
+    return (await this.intake.fromSampforce(tenantId, o.actorId ?? null, c, false, o.index, { wanted: true }).catch(() => null))?.companyId ?? null;
   }
 
   /** Makes the bid. Safe to call twice: the second call finds the bid that is there. */
-  async transfer(row: IncomingRfq, rules: IntakeRules, o: { actorId?: string | null; index?: CompanyIndex } = {}): Promise<{ result: IntakeResult; row: IncomingRfq }> {
-    const { tenantId, source, externalId } = row, item = row.payload as Item, x = readRfq(item, rules.rfqMap, rules.rfqRules), actorId = o.actorId ?? null, name = sourceName(source);
+  async transfer(row: IncomingRfq, rules: IntakeRules, o: { actorId?: string | null; index?: CompanyIndex } = {}): Promise<{ result: Exclude<IntakeResult, "deleted">; row: IncomingRfq }> {
+    const { tenantId, source, externalId } = row, item = row.payload as Item, x = readRfq(item, rules.rfqMap, rules.rfqRules), actorId = o.actorId ?? null, name = sourceName(source), origin = bidOrigin(source, externalId);
     const blocking = x.problems.filter((p) => p.blocking);
     if (blocking.length) return { result: "failed", row: await this.prisma.incomingRfq.update({ where: { id: row.id }, data: { state: "FAILED", error: `${blocking.map((p) => p.message).join(". ")}.`, nextAttemptAt: null } }) };
     try {
@@ -104,7 +109,7 @@ export class RfqIntakeService {
         const dup = await tx.rfq.findFirst({ where: { tenantId, title: { equals: title, mode: "insensitive" }, clientId, archivedAt: null, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } }, select: { id: true, ref: true } });
         const ref = await nextRef(tx, tenantId, "bid", "BID"), sourceText = str(f.description)?.slice(0, 50_000) ?? null;
         const rfq = await tx.rfq.create({ data: {
-          ...(columns(f) as object), tenantId, ref, title, source: source === "SAMPFORCE" ? "SAMPFORCE" : "API", status: "NEW", clientId, sourceText, textHash: textHash(sourceText), duplicateOf: dup?.id ?? null, externalSource: source === "SAMPFORCE" ? "SAMPFORCE" : "API", externalId, createdById: actorId,
+          ...(columns(f) as object), tenantId, ref, title, source: source === "SAMPFORCE" ? "SAMPFORCE" : "API", status: "NEW", clientId, sourceText, textHash: textHash(sourceText), duplicateOf: dup?.id ?? null, externalSource: origin[0], externalId: origin[1], createdById: actorId,
           extracted: { [source === "SAMPFORCE" ? "sampforce" : "api"]: { referenceNumber: x.values.reference ?? null, salesRep: x.values.salesRep ?? null, status: x.values.sourceStatus ?? null, scopeOfWork: item.scope_of_work ?? null, projectLocation: item.project_location ?? null, requiredDocuments: item.required_documents ?? [] } } as object,
         } });
         await openRfq(tx, rfq, actorId, `Received from ${name}`);
@@ -120,14 +125,14 @@ export class RfqIntakeService {
       if (dup) { await this.note(tenantId, source, { action: "duplicate", status: "DUPLICATE", externalId, entityId: rfq.id, message: `Possible duplicate of ${dup.ref}. Created and flagged for review.` }); return { result: "duplicates", row: done.row }; }
       return { result: "created", row: done.row };
     } catch (e) {
-      const n = row.attempts + 1, error = (e as Error).message.replace(/\s+/g, " ").slice(-500);
-      this.log.warn(`${source} ${externalId}: ${error}`);
+      const n = row.attempts + 1, error = e instanceof Prisma.PrismaClientKnownRequestError ? "SampBidx could not save this request. It is tried again automatically." : (e as Error).message.replace(/\s+/g, " ").slice(-500);
+      this.log.warn(`${source} ${externalId}: ${(e as Error).message}`);
       return { result: "failed", row: await this.prisma.incomingRfq.update({ where: { id: row.id }, data: { state: "FAILED", error, attempts: n, nextAttemptAt: nextTry(n) } }) };
     }
   }
 
   /** A request that changed there: fields nobody touched here follow it, everything a person wrote stays. The bid's status never moves. */
-  private async update(row: IncomingRfq, x: ReadRfq, rules: IntakeRules, o: { actorId?: string | null; index?: CompanyIndex }): Promise<IntakeResult> {
+  private async update(row: IncomingRfq, x: ReadRfq, rules: IntakeRules, o: { actorId?: string | null; index?: CompanyIndex }): Promise<Exclude<IntakeResult, "deleted">> {
     const name = sourceName(row.source);
     const clientId = await this.client(row.tenantId, row.source, row.payload as Item, rules, o);
     const r = await this.prisma.$transaction(async (tx) => {
