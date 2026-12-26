@@ -2,8 +2,8 @@
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 126 passed (23 December 2026) |
-| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 315 passed (23 December 2026) |
+| Core engines (pricing, allocation, multi-country, extraction, formulas, permissions) | `pnpm --filter @sampbidx/core test` | 269 passed (26 December 2026) |
+| API end to end, against a real PostgreSQL `_test` database | `pnpm --filter @sampbidx/api test` | 590 passed (26 December 2026) |
 | Type checks for API and web | `pnpm typecheck` | Clean |
 | Web production build | `pnpm --filter @sampbidx/web build` | Clean |
 
@@ -14,6 +14,7 @@ The API tests cover:
 - **Limits and inheritance:** capacity limits, grant validation, a Console disable cascading down, and a Super lock.
 - **Access control:** executives blocked from management APIs, Console accounts blocked from client data, and tenant isolation.
 - **Bid work:** RFQ extraction and assignment; multi-country apply, lock and undo; cost redaction; approvals, cancelling an approval and self-approval.
+- **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
@@ -39,13 +40,20 @@ After both were combined, a production build was driven in Chromium with a fresh
 - Console setup, first sign-in of every level, and every menu link clicked in all four workspaces (98 links), the remaining pages opened by address, and the main pages at phone width.
 - Pasted e-mail to Won between a Bid Manager and a Bid Executive, including reserved editing, approval and submission.
 - A signed form delivery to approved client, then the client's window (registered address and history) and a new RFQ for that client.
-- Chat, support, client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
+- Client request link, own onboarding form, vendor request with the vendor's quotation, report export, plan change, sign-out and password pages.
 - Fifteen main screens in dark mode, checked by eye and for text contrast.
 - Databases filled by the previous version were upgraded with both migrations: no rows lost and no schema drift. A backup was created and restored.
 
 ### SAMPCONNECT (23 December 2026)
 
 `apps/api/test/sampconnect.e2e.test.ts` (23 tests) runs against a stand-in that answers like SAMPCONNECT's module API. The same flow was then driven in Chromium against the real SAMPCONNECT application (its `main` at 268710e, started locally with MongoDB and Redis, unchanged except that the web build skipped type checking, which fails there): wrong key, a key of another module, connecting, confirming private channels, user sync, opening bid, RFQ and client chats already signed in, a message logged without its text, refusal without record access or without an account, privacy for other members, the link back, and a replaced key. Not tested: a live SAMPCONNECT installation over HTTPS.
+
+### SampConnect inside SampBidX (26 December 2026)
+
+- `apps/api/test/sampconnect-partner.e2e.test.ts` (45 tests) runs against a stand-in with the partner API: the key, automatic organisations and people, failures and retries, plan dates, one-time codes, access per person, Console chat, sign-out, security headers, and Help and support as one chat per client.
+- In Chromium with the stand-in: sizes and positions on desktop, tablet and phone, cards, unread count, messages from wrong windows and addresses, keyboard, reduced motion, camera inside the frame, a blocked tab, direct chat and switching a person off.
+- In Chromium with the real SampConnect code (with the `sampbidx` partner product, production build, MongoDB and Redis on the test machine): both clients and all accounts were made automatically, two colleagues exchanged messages with card and count, the count cleared after reading, a chat opened from People, the Console joined as a guest, plan dates arrived, and the slow, error, dark, Arabic and locked states were checked.
+- Not tested: live servers with a live key, and calls between two people inside the frame.
 
 ## Onboarding Hub
 
@@ -79,3 +87,10 @@ Not tested, because it needs systems outside this repository:
 - `predefined-lists.e2e.test.ts` (14): loading once, no duplicates in another spelling, existing entries untouched, search in large lists, places added, renamed and removed by one organisation only, and what a shared onboarding form may show.
 - All 456 API tests and 208 core tests passed. In Chromium: Master Data, the client form, the bid form's client dialog and the shared onboarding form, also in dark mode, in Arabic and at phone size.
 - Not tested: Safari, Firefox, Docker on a server. The edit view of an onboarding record was covered by API tests only.
+
+## Templates & Design Studio (26 December 2026)
+
+- `design-studio.e2e.test.ts` (28) and `designStudio.test.ts` (18): designs, placeholders, publishing, versions, themes, dates and time zones, clashes, schedules, automatic e-mails against a local SMTP server, documents, rights. All 549 API tests passed with the studio; after the last changes the design, e-mail, navigation and role tests (93) and all 269 core tests passed again.
+- The migration was rolled back and applied again.
+- In Chromium: the editor with drag and drop, test mail, sending from the composer, personal theme, Diwali by hand, Christmas by date, own event, signature, shared part, schedule, rule, PDF and Word download; as Super Admin, Admin and Member; dark mode and phone size.
+- Not tested: Gmail and Outlook, Microsoft Word, Safari, Firefox, Docker on a server.

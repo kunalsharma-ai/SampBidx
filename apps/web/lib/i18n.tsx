@@ -1,6 +1,7 @@
 "use client";
 import { useMe } from "./hooks";
 import { EXTRA } from "./i18n-extra";
+import { MENU_WORDS } from "./i18n-menu";
 
 /**
  * Central localisation. Every key has English; other languages fall back to English for keys not yet translated.
@@ -11,12 +12,12 @@ type Dict = Record<string, string>;
 const en: Dict = {
   // navigation
   "nav.overview": "Overview", "nav.people": "People", "nav.bids": "Bids", "nav.clients": "Clients",
-  "nav.branding": "Branding", "nav.activity": "Activity", "nav.projects": "Projects", "nav.onboarding": "Onboarding Hub", "nav.chat": "Team Chat",
+  "nav.branding": "Branding", "nav.activity": "Activity", "nav.projects": "Projects", "nav.onboarding": "Onboarding Hub",
   "nav.support": "Help & Support", "nav.integrations": "Integrations", "nav.email": "Email", "nav.notifications": "Notifications",
   "nav.today": "Today", "nav.myBids": "My bids", "nav.opsBoard": "Operations board", 
   "nav.bidsQuotes": "Bids and quotations", "nav.approvals": "Approvals", "nav.team": "Team", "nav.directory": "Clients and vendors", "nav.activityLog": "Activity log",
   "nav.commandDeck": "Command Deck", "nav.plans": "Plans and Pricing", "nav.features": "Feature Library", "nav.permissions": "Feature & Integration Permissions",
-  "nav.settings": "Global Settings", "nav.audit": "Audit and Logins", "nav.security": "My Security", "nav.supportInbox": "Help & Support inbox",
+  "nav.settings": "Global Settings", "nav.audit": "Audit and Logins", "nav.security": "My Security", "nav.supportInbox": "Help & Support",
   "sec.overview": "Overview", "sec.pipeline": "Pipeline", "sec.team": "Team", "sec.directory": "Directory", "sec.communication": "Communication", "sec.integrations": "Integrations", "sec.onboarding": "Onboarding",
   // header
   "hdr.search": "Search or jump to…", "hdr.console": "Console Admin",
@@ -38,7 +39,7 @@ const en: Dict = {
   "n.rfq.received": "New request {ref}: {title}", "n.rfq.assigned": "Bid {ref} was assigned to you", "n.bid.assigned": "Bid {ref} was assigned to you", "n.deadline.bid": "Bid {ref} is due soon",
   "n.bid.status": "Bid {ref} moved to {status}", "n.approval.requested": "Bid {ref} is waiting for your approval", "n.approval.decided": "Bid {ref} was {decision}",
   "n.chat.message": "{from} sent you a message", "n.support.message": "New reply on support ticket #{number}", "n.support.ticket": "New support ticket #{number} from {tenant}",
-  "n.support.status": "Support ticket #{number} is now {status}", "n.onboarding.client": "New client onboarding: {name}", "n.onboarding.vendor": "New vendor onboarding: {name}",
+  "n.support.waiting": "{tenant} wrote to you in the support chat", "n.support.added": "{name} added you to the chat with the SampBidx team", "n.support.request": "{tenant}: {subject}", "n.support.status": "Support ticket #{number} is now {status}", "n.onboarding.client": "New client onboarding: {name}", "n.onboarding.vendor": "New vendor onboarding: {name}",
   "n.onboarding.updated": "{name} ({ref}) sent changed onboarding details", "n.onboarding.assigned": "Onboarding {ref} was assigned to you: {name}", "n.onboarding.followup": "Follow-up due for {name} ({ref})", "n.onboarding.delivery_failed": "{name}: a submission could not be stored. {error}", "n.onboarding.decided": "Onboarding {ref} was {decision}", "n.integration.failure": "{provider}: {action} failed", "n.smtp.failure": "Email could not be sent: {error}",
   "n.project.update": "SAMPTREK update for {name}: {status}", "n.payment.update": "Payment update for {name}: {status}", "n.announcement": "{title}",
   // common
@@ -56,12 +57,12 @@ const en: Dict = {
 
 const hi: Dict = {
   "nav.overview": "अवलोकन", "nav.people": "लोग", "nav.bids": "बिड", "nav.clients": "क्लाइंट",
-  "nav.branding": "ब्रांडिंग", "nav.activity": "गतिविधि", "nav.projects": "प्रोजेक्ट", "nav.onboarding": "ऑनबोर्डिंग हब", "nav.chat": "टीम चैट",
+  "nav.branding": "ब्रांडिंग", "nav.activity": "गतिविधि", "nav.projects": "प्रोजेक्ट", "nav.onboarding": "ऑनबोर्डिंग हब",
   "nav.support": "सहायता और समर्थन", "nav.integrations": "इंटीग्रेशन", "nav.email": "ईमेल", "nav.notifications": "सूचनाएँ",
   "nav.today": "आज", "nav.myBids": "मेरी बिड", "nav.opsBoard": "संचालन बोर्ड", 
   "nav.bidsQuotes": "बिड और कोटेशन", "nav.approvals": "स्वीकृतियाँ", "nav.team": "टीम", "nav.directory": "क्लाइंट और वेंडर", "nav.activityLog": "गतिविधि लॉग",
   "nav.commandDeck": "कमांड डेक", "nav.plans": "प्लान और मूल्य", "nav.features": "फ़ीचर लाइब्रेरी", "nav.permissions": "फ़ीचर और इंटीग्रेशन अनुमतियाँ",
-  "nav.settings": "वैश्विक सेटिंग्स", "nav.audit": "ऑडिट और लॉगिन", "nav.security": "मेरी सुरक्षा", "nav.supportInbox": "सहायता इनबॉक्स",
+  "nav.settings": "वैश्विक सेटिंग्स", "nav.audit": "ऑडिट और लॉगिन", "nav.security": "मेरी सुरक्षा", "nav.supportInbox": "सहायता और समर्थन",
   "sec.overview": "अवलोकन", "sec.pipeline": "पाइपलाइन", "sec.team": "टीम", "sec.directory": "निर्देशिका", "sec.communication": "संचार", "sec.integrations": "इंटीग्रेशन", "sec.onboarding": "ऑनबोर्डिंग",
   "hdr.search": "खोजें या जाएँ…", "hdr.console": "कंसोल एडमिन",
   "hdr.newBid": "नई बिड", "hdr.account": "मेरा खाता और सुरक्षा", "hdr.signOut": "साइन आउट",
@@ -79,7 +80,7 @@ const hi: Dict = {
   "n.rfq.received": "नया अनुरोध {ref}: {title}", "n.rfq.assigned": "बिड {ref} आपको सौंपी गई", "n.bid.assigned": "बिड {ref} आपको सौंपी गई", "n.deadline.bid": "बिड {ref} की समय सीमा निकट है",
   "n.bid.status": "बिड {ref} अब {status} में है", "n.approval.requested": "बिड {ref} आपकी स्वीकृति की प्रतीक्षा में है", "n.approval.decided": "बिड {ref}: {decision}",
   "n.chat.message": "{from} ने आपको संदेश भेजा", "n.support.message": "सहायता टिकट #{number} पर नया उत्तर", "n.support.ticket": "{tenant} से नया सहायता टिकट #{number}",
-  "n.support.status": "सहायता टिकट #{number} अब {status} है", "n.onboarding.client": "नया क्लाइंट ऑनबोर्डिंग: {name}", "n.onboarding.vendor": "नया वेंडर ऑनबोर्डिंग: {name}",
+  "n.support.waiting": "{tenant} ने सपोर्ट चैट में आपको लिखा", "n.support.added": "{name} ने आपको SampBidx टीम के साथ चैट में जोड़ा", "n.support.request": "{tenant}: {subject}", "n.support.status": "सहायता टिकट #{number} अब {status} है", "n.onboarding.client": "नया क्लाइंट ऑनबोर्डिंग: {name}", "n.onboarding.vendor": "नया वेंडर ऑनबोर्डिंग: {name}",
   "n.onboarding.updated": "{name} ({ref}) ने बदली हुई ऑनबोर्डिंग जानकारी भेजी", "n.onboarding.assigned": "ऑनबोर्डिंग {ref} आपको सौंपी गई: {name}", "n.onboarding.followup": "{name} ({ref}) के लिए फ़ॉलो-अप का समय हो गया है", "n.onboarding.delivery_failed": "{name}: एक सबमिशन सहेजा नहीं जा सका। {error}", "n.onboarding.decided": "ऑनबोर्डिंग {ref}: {decision}", "n.integration.failure": "{provider}: {action} विफल", "n.smtp.failure": "ईमेल नहीं भेजा जा सका: {error}",
   "n.project.update": "{name} के लिए SAMPTREK अपडेट: {status}", "n.payment.update": "{name} के लिए भुगतान अपडेट: {status}",
   "btn.save": "सहेजें", "btn.cancel": "रद्द करें", "btn.send": "भेजें", "btn.submit": "जमा करें", "btn.saveDraft": "ड्राफ़्ट सहेजें", "btn.edit": "संपादित करें", "btn.approve": "स्वीकृत करें", "btn.reject": "अस्वीकार करें",
@@ -94,12 +95,12 @@ const hi: Dict = {
 
 const fr: Dict = {
   "nav.overview": "Vue d'ensemble", "nav.people": "Personnes", "nav.bids": "Offres", "nav.clients": "Clients",
-  "nav.branding": "Image de marque", "nav.activity": "Activité", "nav.projects": "Projets", "nav.onboarding": "Centre d'intégration", "nav.chat": "Messagerie d'équipe",
+  "nav.branding": "Image de marque", "nav.activity": "Activité", "nav.projects": "Projets", "nav.onboarding": "Centre d'intégration",
   "nav.support": "Aide et support", "nav.integrations": "Intégrations", "nav.email": "E-mail", "nav.notifications": "Notifications",
   "nav.today": "Aujourd'hui", "nav.myBids": "Mes offres", "nav.opsBoard": "Tableau des opérations", 
   "nav.bidsQuotes": "Offres et devis", "nav.approvals": "Validations", "nav.team": "Équipe", "nav.directory": "Clients et fournisseurs", "nav.activityLog": "Journal d'activité",
   "nav.commandDeck": "Poste de commande", "nav.plans": "Offres et tarifs", "nav.features": "Bibliothèque de fonctions", "nav.permissions": "Autorisations des fonctions et intégrations",
-  "nav.settings": "Paramètres globaux", "nav.audit": "Audit et connexions", "nav.security": "Ma sécurité", "nav.supportInbox": "Boîte du support",
+  "nav.settings": "Paramètres globaux", "nav.audit": "Audit et connexions", "nav.security": "Ma sécurité", "nav.supportInbox": "Aide et support",
   "sec.overview": "Vue d'ensemble", "sec.pipeline": "Pipeline", "sec.team": "Équipe", "sec.directory": "Annuaire", "sec.communication": "Communication", "sec.integrations": "Intégrations", "sec.onboarding": "Intégration",
   "hdr.search": "Rechercher ou aller à…", "hdr.console": "Console d'administration",
   "hdr.newBid": "Nouvelle offre", "hdr.account": "Mon compte et sécurité", "hdr.signOut": "Se déconnecter",
@@ -117,7 +118,7 @@ const fr: Dict = {
   "n.rfq.received": "Nouvel appel d'offres {ref} : {title}", "n.rfq.assigned": "L'appel d'offres {ref} vous a été attribué", "n.bid.assigned": "L'offre {ref} vous a été attribuée", "n.deadline.bid": "L'offre {ref} arrive à échéance",
   "n.bid.status": "L'offre {ref} est passée à {status}", "n.approval.requested": "L'offre {ref} attend votre validation", "n.approval.decided": "Offre {ref} : {decision}",
   "n.chat.message": "{from} vous a envoyé un message", "n.support.message": "Nouvelle réponse sur le ticket #{number}", "n.support.ticket": "Nouveau ticket #{number} de {tenant}",
-  "n.support.status": "Le ticket #{number} est maintenant {status}", "n.onboarding.client": "Nouvelle intégration client : {name}", "n.onboarding.vendor": "Nouvelle intégration fournisseur : {name}",
+  "n.support.waiting": "{tenant} vous a écrit dans le chat du support", "n.support.added": "{name} vous a ajouté au chat avec l'équipe SampBidx", "n.support.request": "{tenant} : {subject}", "n.support.status": "Le ticket #{number} est maintenant {status}", "n.onboarding.client": "Nouvelle intégration client : {name}", "n.onboarding.vendor": "Nouvelle intégration fournisseur : {name}",
   "n.onboarding.updated": "{name} ({ref}) a envoyé des informations d'intégration modifiées", "n.onboarding.assigned": "L'intégration {ref} vous a été attribuée : {name}", "n.onboarding.followup": "Relance à faire pour {name} ({ref})", "n.onboarding.delivery_failed": "{name} : un envoi n'a pas pu être enregistré. {error}", "n.onboarding.decided": "Intégration {ref} : {decision}", "n.integration.failure": "{provider} : échec de {action}", "n.smtp.failure": "L'e-mail n'a pas pu être envoyé : {error}",
   "n.project.update": "Mise à jour SAMPTREK pour {name} : {status}", "n.payment.update": "Paiement pour {name} : {status}",
   "btn.save": "Enregistrer", "btn.cancel": "Annuler", "btn.send": "Envoyer", "btn.submit": "Soumettre", "btn.saveDraft": "Enregistrer le brouillon", "btn.edit": "Modifier", "btn.approve": "Valider", "btn.reject": "Refuser",
@@ -132,12 +133,12 @@ const fr: Dict = {
 
 const es: Dict = {
   "nav.overview": "Resumen", "nav.people": "Personas", "nav.bids": "Ofertas", "nav.clients": "Clientes",
-  "nav.branding": "Marca", "nav.activity": "Actividad", "nav.projects": "Proyectos", "nav.onboarding": "Centro de altas", "nav.chat": "Chat del equipo",
+  "nav.branding": "Marca", "nav.activity": "Actividad", "nav.projects": "Proyectos", "nav.onboarding": "Centro de altas",
   "nav.support": "Ayuda y soporte", "nav.integrations": "Integraciones", "nav.email": "Correo", "nav.notifications": "Notificaciones",
   "nav.today": "Hoy", "nav.myBids": "Mis ofertas", "nav.opsBoard": "Tablero de operaciones", 
   "nav.bidsQuotes": "Ofertas y cotizaciones", "nav.approvals": "Aprobaciones", "nav.team": "Equipo", "nav.directory": "Clientes y proveedores", "nav.activityLog": "Registro de actividad",
   "nav.commandDeck": "Centro de mando", "nav.plans": "Planes y precios", "nav.features": "Biblioteca de funciones", "nav.permissions": "Permisos de funciones e integraciones",
-  "nav.settings": "Configuración global", "nav.audit": "Auditoría y accesos", "nav.security": "Mi seguridad", "nav.supportInbox": "Bandeja de soporte",
+  "nav.settings": "Configuración global", "nav.audit": "Auditoría y accesos", "nav.security": "Mi seguridad", "nav.supportInbox": "Ayuda y soporte",
   "sec.overview": "Resumen", "sec.pipeline": "Embudo", "sec.team": "Equipo", "sec.directory": "Directorio", "sec.communication": "Comunicación", "sec.integrations": "Integraciones", "sec.onboarding": "Alta",
   "hdr.search": "Buscar o ir a…", "hdr.console": "Consola de administración",
   "hdr.newBid": "Nueva oferta", "hdr.account": "Mi cuenta y seguridad", "hdr.signOut": "Cerrar sesión",
@@ -155,7 +156,7 @@ const es: Dict = {
   "n.rfq.received": "Nueva solicitud {ref}: {title}", "n.rfq.assigned": "Se le asignó la solicitud {ref}", "n.bid.assigned": "Se le asignó la oferta {ref}", "n.deadline.bid": "La oferta {ref} vence pronto",
   "n.bid.status": "La oferta {ref} pasó a {status}", "n.approval.requested": "La oferta {ref} espera su aprobación", "n.approval.decided": "Oferta {ref}: {decision}",
   "n.chat.message": "{from} le envió un mensaje", "n.support.message": "Nueva respuesta en el ticket #{number}", "n.support.ticket": "Nuevo ticket #{number} de {tenant}",
-  "n.support.status": "El ticket #{number} ahora está {status}", "n.onboarding.client": "Nueva alta de cliente: {name}", "n.onboarding.vendor": "Nueva alta de proveedor: {name}",
+  "n.support.waiting": "{tenant} le escribió en el chat de soporte", "n.support.added": "{name} le añadió al chat con el equipo de SampBidx", "n.support.request": "{tenant}: {subject}", "n.support.status": "El ticket #{number} ahora está {status}", "n.onboarding.client": "Nueva alta de cliente: {name}", "n.onboarding.vendor": "Nueva alta de proveedor: {name}",
   "n.onboarding.updated": "{name} ({ref}) envió datos de alta modificados", "n.onboarding.assigned": "Se te asignó el alta {ref}: {name}", "n.onboarding.followup": "Seguimiento pendiente para {name} ({ref})", "n.onboarding.delivery_failed": "{name}: no se pudo guardar un envío. {error}", "n.onboarding.decided": "Alta {ref}: {decision}", "n.integration.failure": "{provider}: falló {action}", "n.smtp.failure": "No se pudo enviar el correo: {error}",
   "n.project.update": "Actualización de SAMPTREK para {name}: {status}", "n.payment.update": "Pago de {name}: {status}",
   "btn.save": "Guardar", "btn.cancel": "Cancelar", "btn.send": "Enviar", "btn.submit": "Enviar solicitud", "btn.saveDraft": "Guardar borrador", "btn.edit": "Editar", "btn.approve": "Aprobar", "btn.reject": "Rechazar",
@@ -170,12 +171,12 @@ const es: Dict = {
 
 const ar: Dict = {
   "nav.overview": "نظرة عامة", "nav.people": "الأشخاص", "nav.bids": "العروض", "nav.clients": "العملاء",
-  "nav.branding": "الهوية", "nav.activity": "النشاط", "nav.projects": "المشاريع", "nav.onboarding": "مركز التسجيل", "nav.chat": "دردشة الفريق",
+  "nav.branding": "الهوية", "nav.activity": "النشاط", "nav.projects": "المشاريع", "nav.onboarding": "مركز التسجيل",
   "nav.support": "المساعدة والدعم", "nav.integrations": "التكاملات", "nav.email": "البريد", "nav.notifications": "الإشعارات",
   "nav.today": "اليوم", "nav.myBids": "عروضي", "nav.opsBoard": "لوحة العمليات", 
   "nav.bidsQuotes": "العروض والتسعيرات", "nav.approvals": "الموافقات", "nav.team": "الفريق", "nav.directory": "العملاء والموردون", "nav.activityLog": "سجل النشاط",
   "nav.commandDeck": "مركز القيادة", "nav.plans": "الخطط والأسعار", "nav.features": "مكتبة الميزات", "nav.permissions": "أذونات الميزات والتكاملات",
-  "nav.settings": "الإعدادات العامة", "nav.audit": "التدقيق وتسجيلات الدخول", "nav.security": "أماني", "nav.supportInbox": "صندوق الدعم",
+  "nav.settings": "الإعدادات العامة", "nav.audit": "التدقيق وتسجيلات الدخول", "nav.security": "أماني", "nav.supportInbox": "المساعدة والدعم",
   "sec.overview": "نظرة عامة", "sec.pipeline": "خط العمل", "sec.team": "الفريق", "sec.directory": "الدليل", "sec.communication": "التواصل", "sec.integrations": "التكاملات", "sec.onboarding": "التسجيل",
   "hdr.search": "ابحث أو انتقل إلى…", "hdr.console": "وحدة الإدارة",
   "hdr.newBid": "عرض جديد", "hdr.account": "حسابي والأمان", "hdr.signOut": "تسجيل الخروج",
@@ -193,7 +194,7 @@ const ar: Dict = {
   "n.rfq.received": "طلب جديد {ref}: {title}", "n.rfq.assigned": "تم إسناد الطلب {ref} إليك", "n.bid.assigned": "تم إسناد العرض {ref} إليك", "n.deadline.bid": "يقترب موعد العرض {ref}",
   "n.bid.status": "انتقل العرض {ref} إلى {status}", "n.approval.requested": "العرض {ref} بانتظار موافقتك", "n.approval.decided": "العرض {ref}: {decision}",
   "n.chat.message": "أرسل لك {from} رسالة", "n.support.message": "رد جديد على تذكرة الدعم #{number}", "n.support.ticket": "تذكرة دعم جديدة #{number} من {tenant}",
-  "n.support.status": "تذكرة الدعم #{number} الآن {status}", "n.onboarding.client": "تسجيل عميل جديد: {name}", "n.onboarding.vendor": "تسجيل مورد جديد: {name}",
+  "n.support.waiting": "كتب لك {tenant} في محادثة الدعم", "n.support.added": "أضافك {name} إلى المحادثة مع فريق SampBidx", "n.support.request": "{tenant}: {subject}", "n.support.status": "تذكرة الدعم #{number} الآن {status}", "n.onboarding.client": "تسجيل عميل جديد: {name}", "n.onboarding.vendor": "تسجيل مورد جديد: {name}",
   "n.onboarding.updated": "أرسل {name} ({ref}) بيانات تسجيل معدّلة", "n.onboarding.assigned": "تم إسناد التسجيل {ref} إليك: {name}", "n.onboarding.followup": "حان موعد المتابعة مع {name} ({ref})", "n.onboarding.delivery_failed": "{name}: تعذّر حفظ أحد الطلبات. {error}", "n.onboarding.decided": "التسجيل {ref}: {decision}", "n.integration.failure": "{provider}: فشل {action}", "n.smtp.failure": "تعذّر إرسال البريد: {error}",
   "n.project.update": "تحديث SAMPTREK لـ {name}: {status}", "n.payment.update": "تحديث الدفع لـ {name}: {status}",
   "btn.save": "حفظ", "btn.cancel": "إلغاء", "btn.send": "إرسال", "btn.submit": "تقديم", "btn.saveDraft": "حفظ كمسودة", "btn.edit": "تعديل", "btn.approve": "موافقة", "btn.reject": "رفض",
@@ -208,12 +209,12 @@ const ar: Dict = {
 
 const de: Dict = {
   "nav.overview": "Übersicht", "nav.people": "Personen", "nav.bids": "Angebote", "nav.clients": "Kunden",
-  "nav.branding": "Branding", "nav.activity": "Aktivität", "nav.projects": "Projekte", "nav.onboarding": "Onboarding Hub", "nav.chat": "Team-Chat",
+  "nav.branding": "Branding", "nav.activity": "Aktivität", "nav.projects": "Projekte", "nav.onboarding": "Onboarding Hub",
   "nav.support": "Hilfe und Support", "nav.integrations": "Integrationen", "nav.email": "E-Mail", "nav.notifications": "Benachrichtigungen",
   "nav.today": "Heute", "nav.myBids": "Meine Angebote", "nav.opsBoard": "Betriebsübersicht", 
   "nav.bidsQuotes": "Angebote und Kalkulationen", "nav.approvals": "Freigaben", "nav.team": "Team", "nav.directory": "Kunden und Lieferanten", "nav.activityLog": "Aktivitätsprotokoll",
   "nav.commandDeck": "Kommandozentrale", "nav.plans": "Pläne und Preise", "nav.features": "Funktionsbibliothek", "nav.permissions": "Funktions- und Integrationsrechte",
-  "nav.settings": "Globale Einstellungen", "nav.audit": "Audit und Anmeldungen", "nav.security": "Meine Sicherheit", "nav.supportInbox": "Support-Eingang",
+  "nav.settings": "Globale Einstellungen", "nav.audit": "Audit und Anmeldungen", "nav.security": "Meine Sicherheit", "nav.supportInbox": "Hilfe und Support",
   "sec.overview": "Übersicht", "sec.pipeline": "Pipeline", "sec.team": "Team", "sec.directory": "Verzeichnis", "sec.communication": "Kommunikation", "sec.integrations": "Integrationen", "sec.onboarding": "Onboarding",
   "hdr.search": "Suchen oder springen…", "hdr.console": "Admin-Konsole",
   "hdr.newBid": "Neues Angebot", "hdr.account": "Mein Konto und Sicherheit", "hdr.signOut": "Abmelden",
@@ -231,7 +232,7 @@ const de: Dict = {
   "n.rfq.received": "Neue Anfrage {ref}: {title}", "n.rfq.assigned": "Anfrage {ref} wurde Ihnen zugewiesen", "n.bid.assigned": "Angebot {ref} wurde Ihnen zugewiesen", "n.deadline.bid": "Angebot {ref} ist bald fällig",
   "n.bid.status": "Angebot {ref} ist jetzt {status}", "n.approval.requested": "Angebot {ref} wartet auf Ihre Freigabe", "n.approval.decided": "Angebot {ref}: {decision}",
   "n.chat.message": "{from} hat Ihnen geschrieben", "n.support.message": "Neue Antwort zu Ticket #{number}", "n.support.ticket": "Neues Ticket #{number} von {tenant}",
-  "n.support.status": "Ticket #{number} ist jetzt {status}", "n.onboarding.client": "Neues Kunden-Onboarding: {name}", "n.onboarding.vendor": "Neues Lieferanten-Onboarding: {name}",
+  "n.support.waiting": "{tenant} hat Ihnen im Support-Chat geschrieben", "n.support.added": "{name} hat Sie zum Chat mit dem SampBidx-Team hinzugefügt", "n.support.request": "{tenant}: {subject}", "n.support.status": "Ticket #{number} ist jetzt {status}", "n.onboarding.client": "Neues Kunden-Onboarding: {name}", "n.onboarding.vendor": "Neues Lieferanten-Onboarding: {name}",
   "n.onboarding.updated": "{name} ({ref}) hat geänderte Onboarding-Angaben gesendet", "n.onboarding.assigned": "Onboarding {ref} wurde Ihnen zugewiesen: {name}", "n.onboarding.followup": "Wiedervorlage fällig für {name} ({ref})", "n.onboarding.delivery_failed": "{name}: Eine Einsendung konnte nicht gespeichert werden. {error}", "n.onboarding.decided": "Onboarding {ref}: {decision}", "n.integration.failure": "{provider}: {action} fehlgeschlagen", "n.smtp.failure": "E-Mail konnte nicht gesendet werden: {error}",
   "n.project.update": "SAMPTREK-Update für {name}: {status}", "n.payment.update": "Zahlung für {name}: {status}",
   "btn.save": "Speichern", "btn.cancel": "Abbrechen", "btn.send": "Senden", "btn.submit": "Einreichen", "btn.saveDraft": "Als Entwurf speichern", "btn.edit": "Bearbeiten", "btn.approve": "Freigeben", "btn.reject": "Ablehnen",
@@ -245,8 +246,8 @@ const de: Dict = {
 };
 
 export const DICTS: Record<string, Dict> = { en, hi, fr, es, ar, de };
-for (const [lang, d] of Object.entries(EXTRA)) DICTS[lang] = { ...DICTS[lang], ...d };
-Object.assign(en, EXTRA.en);
+for (const more of [EXTRA, MENU_WORDS]) for (const [lang, d] of Object.entries(more)) DICTS[lang] = { ...DICTS[lang], ...d };
+Object.assign(en, EXTRA.en, MENU_WORDS.en);
 
 export function translate(lang: string, key: string, params?: Record<string, unknown>) {
   const s = DICTS[lang]?.[key] ?? en[key] ?? key;

@@ -1,7 +1,7 @@
 import { seats } from "../common/organisation";
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, Query } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { BID_STATUS_LABELS, BidStatus, QuoteResult, convertTotals } from "@sampbidx/core";
+import { BID_STATUS_LABELS, BidStatus, QuoteResult, RFQ_STAGE_LABELS, convertTotals, type RfqStage } from "@sampbidx/core";
 import { FxService } from "../fx/fx";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
@@ -25,6 +25,27 @@ export class DashboardController {
       SELECT currency, sum(("pricingResult"->'internal'->>'grossProfit')::numeric)::text AS total
       FROM "Bid" WHERE id = ANY(${ids}::text[]) AND "pricingResult"->'internal'->>'grossProfit' IS NOT NULL GROUP BY currency`;
     return Object.fromEntries(rows.filter((r) => r.total !== null).map((r) => [r.currency, Number(r.total).toFixed(2)]));
+  }
+
+  /** What happened lately to the bids somebody may open, newest first. Vendor answers need access to vendor requests; prices are never part of it. */
+  @RequireFeature("dashboard", "view")
+  @Get("activity")
+  async activity(@CurrentUser() u: AuthUser, @Query("page") page?: string, @Query("kind") kind?: string) {
+    // Both sources are read up to the end of the page asked for, so events saved in the same moment are never skipped.
+    const n = Math.min(24, Math.max(0, Math.trunc(Number(page) || 0))); const size = 40; const take = (n + 1) * size + 1; const tenantId = u.tenantId as string;
+    const vendors = can(u, "procurement"); const want = (k: string) => !kind || kind === k;
+    const rfq = await rfqWhere(this.prisma, u, { archivedAt: null });
+    const [stages, answers] = await Promise.all([
+      can(u, "rfqs") && (want("received") || want("stage")) ? this.prisma.rfqStageHistory.findMany({ where: { rfq, ...(kind === "received" ? { from: null } : kind === "stage" ? { from: { not: null } } : {}) }, orderBy: [{ at: "desc" }, { id: "asc" }], take, include: { rfq: { select: { id: true, ref: true, title: true, bids: { where: { archivedAt: null }, select: { id: true }, take: 1 } } } } }) : [],
+      vendors && want("vendor") ? this.prisma.vendorInvite.findMany({ where: { tenantId, respondedAt: { not: null }, ...(u.level === "super" ? {} : { vendorRfq: { bidId: { in: (await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })).map((b) => b.id) } } }) }, orderBy: [{ respondedAt: "desc" }, { id: "asc" }], take, select: { id: true, vendorId: true, status: true, respondedAt: true, vendorRfq: { select: { id: true, ref: true, title: true } } } }) : [],
+    ]);
+    const people = new Map((await this.prisma.user.findMany({ where: { tenantId, id: { in: stages.flatMap((s) => s.byId ?? []) } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
+    const names = new Map((await this.prisma.company.findMany({ where: { tenantId, id: { in: answers.map((a) => a.vendorId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+    const items = [
+      ...stages.map((s) => ({ id: s.id, kind: s.from ? "stage" : "received", at: s.at, ref: s.rfq.ref, title: s.rfq.title, link: s.rfq.bids[0] ? `/bids/${s.rfq.bids[0].id}` : `/rfqs/${s.rfq.id}`, text: RFQ_STAGE_LABELS[s.to as RfqStage] ?? s.to, by: s.byId ? people.get(s.byId) ?? null : null, note: s.note })),
+      ...answers.map((a) => ({ id: a.id, kind: "vendor", at: a.respondedAt!, ref: a.vendorRfq.ref, title: a.vendorRfq.title, link: `/procurement/${a.vendorRfq.id}`, text: a.status === "DECLINED" ? "declined" : "answered", by: names.get(a.vendorId) ?? null, note: null })),
+    ].sort((a, b) => +b.at - +a.at || a.id.localeCompare(b.id));
+    return { items: items.slice(n * size, (n + 1) * size), vendors, more: items.length > (n + 1) * size && n < 24 };
   }
 
   @RequireFeature("dashboard", "view")

@@ -11,6 +11,9 @@ const T: Record<string, string> = {
   "approval.requested": "Bid {ref} is waiting for your approval",
   "approval.decided": "Bid {ref} was {decision}",
   "chat.message": "{from} sent you a message",
+  "support.waiting": "{tenant} wrote to you in the support chat",
+  "support.added": "{name} added you to the chat with the SampBidx team",
+  "support.request": "{tenant}: {subject}",
   "support.message": "New reply on support ticket #{number}",
   "support.ticket": "New support ticket #{number} from {tenant}",
   "support.status": "Support ticket #{number} is now {status}",
@@ -66,6 +69,13 @@ const T: Record<string, string> = {
   "review.decided": "Your {kind} review on {ref}: {decision}. {reason}",
   "review.escalated": "A {kind} decision on {ref} was escalated to you",
   "review.comment": "{from} commented on the approval of {ref}",
+  "tat.reminder": "{ref}: {percent}% of the TAT is used, {left} left. {title}",
+  "tat.reached": "{ref}: the TAT has run out. {title}",
+  "tat.overdue": "{ref} is {late} past its TAT. {title}",
+  "tat.extended": "{name} extended the TAT of {ref} to {until}: {reason}",
+  "vendor.soon": "{vendor} has not answered {ref} yet, {left} left",
+  "vendor.late": "{vendor} did not answer {ref} in time",
+  "vendor.assigned": "{from} asked you to look after {ref} with {vendor}",
   "workflow.message": "{message}",
 };
 export function renderNotification(type: string, params: Record<string, unknown> = {}) {

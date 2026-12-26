@@ -10,7 +10,11 @@ import { parse, z } from "../common/zod";
 import { decryptSecret, encryptSecret } from "../common/crypto";
 import { bidWhere } from "../common/scope";
 import { ChatDirectoryService } from "./chat-directory.service";
+import { ProjectSyncService } from "../dashboards/project-sync.service";
 import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
+import { isPrepared } from "../sampconnect/sampconnect.service";
+
+const BY_PLATFORM = "The Console prepares this connection, so there is nothing to set up or change here.";
 
 const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
 
@@ -42,7 +46,7 @@ export class IntegrationsController {
       status: integrationStatus(true, c), lastTestedAt: c?.lastTestedAt ?? null, lastSyncAt: c?.lastSyncAt ?? null, lastError: c?.lastError ?? null,
       health: ((c?.options as Record<string, unknown> | undefined)?.health ?? null) as Record<string, unknown> | null,
       access: u.access[def.feature]?.level ?? "none", canConfigure: u.level === "super" && can(u, def.feature, "full"),
-      ...(key === "sampconnect" ? { chatReady: this.svc.chatReady(c) } : {}),
+      ...(key === "sampconnect" ? { chatReady: this.svc.chatReady(c), prepared: isPrepared(c) } : {}),
     };
     if (u.level !== "super") return base;
     return {
@@ -78,24 +82,28 @@ export class IntegrationsController {
     const p = this.provider(u, key, "full");
     const b = parse(z.object({
       baseUrl: z.string().trim().url("Enter a valid URL").max(500),
-      authType: z.enum(["API_KEY", "BEARER", "BASIC"]),
-      credentials: z.object({ apiKey: z.string().max(2000).optional(), token: z.string().max(4000).optional(), username: z.string().max(200).optional(), password: z.string().max(500).optional() }).optional(),
+      authType: z.enum(["API_KEY", "BEARER", "BASIC", "OAUTH2"]),
+      credentials: z.object({ apiKey: z.string().max(2000).optional(), token: z.string().max(4000).optional(), username: z.string().max(200).optional(), password: z.string().max(500).optional(), clientId: z.string().trim().max(500).optional(), clientSecret: z.string().max(4000).optional(), scope: z.string().trim().max(500).optional() }).optional(),
       endpoints: z.record(z.string(), z.string().trim().max(300).regex(/^\/[^\s]*$/, "Paths start with /")).default({}),
       options: z.record(z.string(), z.union([z.boolean(), z.number()])).default({}),
       enabled: z.boolean().default(true),
     }), body);
     if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SAMPCONNECT accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
+    if (b.authType === "OAUTH2" && p.key !== "samptrek") throw new BadRequestException({ message: `${p.name} does not use OAuth 2.0`, fields: [{ path: "authType", message: "Choose another way" }] });
+    const c2 = b.credentials;
+    if (b.authType === "OAUTH2" && c2 && Object.values(c2).some(Boolean) && !(c2.clientId && c2.clientSecret)) throw new BadRequestException({ message: "Enter both the client ID and the client secret", fields: [{ path: c2.clientId ? "clientSecret" : "clientId", message: "Required" }] });
     await assertSafeBaseUrl(b.baseUrl);
     const tenantId = u.tenantId as string;
     const existing = await this.svc.conn(tenantId, p.key);
-    const endpoints = Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
+    const endpoints = isPrepared(existing) ? (existing!.endpoints as Record<string, string>) : Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
     const options = Object.fromEntries(Object.entries(b.options).filter(([k]) => p.options.some((o) => o.key === k)));
     const credsGiven = b.credentials && Object.values(b.credentials).some(Boolean);
+    if (isPrepared(existing) && (credsGiven || !b.enabled || existing!.baseUrl !== b.baseUrl.replace(/\/$/, ""))) throw new BadRequestException(BY_PLATFORM);
     if (!credsGiven && !existing?.credentialsEnc) throw new BadRequestException({ message: "Enter the credentials the other team gave you", fields: [{ path: "credentials", message: "Required" }] });
     const changedConn = !existing || existing.baseUrl !== b.baseUrl.replace(/\/$/, "") || existing.authType !== b.authType || credsGiven || JSON.stringify(existing.endpoints) !== JSON.stringify(endpoints);
     // What the last test found out stays with an unchanged connection
-    const was = existing?.options as { health?: object; organisationId?: string } | undefined;
-    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}) };
+    const was = existing?.options as { health?: object; organisationId?: string; preparedBy?: string } | undefined;
+    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}), ...(was?.preparedBy ? { preparedBy: was.preparedBy } : {}) };
     const data = {
       baseUrl: b.baseUrl.replace(/\/$/, ""), authType: b.authType, enabled: b.enabled, endpoints, options: { ...options, ...kept },
       credentialsEnc: credsGiven ? encryptSecret(JSON.stringify(b.credentials)) : existing?.credentialsEnc,
@@ -131,6 +139,7 @@ export class IntegrationsController {
     const b = parse(z.object({ secret: z.string().trim().min(16, "Paste the whole signing secret").max(500) }), body);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new BadRequestException("Save the connection settings first");
+    if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { webhookSecretEnc: encryptSecret(b.secret) } });
     await this.audit.log(u, "integration.webhook_secret_saved", { entityType: "Integration", entityId: p.key });
     return this.get(u, key);
@@ -153,6 +162,7 @@ export class IntegrationsController {
     const p = this.provider(u, key, "full");
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new NotFoundException("Not configured");
+    if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", credentialsEnc: null, webhookSecretEnc: null, lastError: null, ...(p.key === "sampconnect" ? { options: {} } : {}) } });
     await this.prisma.integrationUserLink.deleteMany({ where: { tenantId: c.tenantId, provider: p.key } });
     await this.audit.log(u, "integration.disconnected", { entityType: "Integration", entityId: p.key });
@@ -280,7 +290,7 @@ export class ProjectsController {
     const to = q.to ? new Date(`${q.to}T23:59:59Z`) : null;
     const term = (q.q ?? "").toLowerCase();
     const rows = all.filter((r) => {
-      const b = bm.get(r.bidId)!;
+      const b = bm.get(r.bidId!)!;
       if (q.clientId && b.clientId !== q.clientId) return false;
       if (q.status && (r.projectStatus ?? (r.pushStatus === "PUSHED" ? "awaiting_update" : "pending")) !== q.status) return false;
       if (q.payment && (r.paymentStatus ?? "unknown") !== q.payment) return false;
@@ -291,7 +301,7 @@ export class ProjectsController {
     });
     const selling = can(u, "view_selling");
     const money = (v: unknown) => (selling ? v : null);
-    const items = rows.map((r) => ({ ...r, totalValue: money(r.totalValue), paidAmount: money(r.paidAmount), outstandingAmount: money(r.outstandingAmount), bid: { ...bm.get(r.bidId), awardedValue: money(bm.get(r.bidId)?.awardedValue) } }));
+    const items = rows.map((r) => ({ ...r, totalValue: money(r.totalValue), paidAmount: money(r.paidAmount), outstandingAmount: money(r.outstandingAmount), bid: { ...bm.get(r.bidId!), awardedValue: money(bm.get(r.bidId!)?.awardedValue) } }));
     const pushed = all.filter((r) => r.pushStatus === "PUSHED");
     const st = (r: (typeof all)[number]) => (r.projectStatus ?? "").toLowerCase();
     return {
@@ -314,7 +324,7 @@ export class ProjectsController {
   @Get(":id")
   async get(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const t = await this.prisma.projectTracking.findFirst({ where: { id, tenantId: u.tenantId as string } });
-    if (!t) throw new NotFoundException("Project not found");
+    if (!t?.bidId) throw new NotFoundException("Project not found");
     const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: t.bidId }), include: { client: { select: { name: true } } } });
     if (!bid) throw new NotFoundException("Project not found");
     const logs = await this.prisma.integrationLog.findMany({ where: { tenantId: t.tenantId, provider: "samptrek", OR: [{ entityId: t.bidId }, { externalId: t.externalId ?? "__none__" }] }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, direction: true, action: true, status: true, message: true, createdAt: true } });
@@ -331,7 +341,7 @@ export class ProjectsController {
  */
 @Controller("hooks")
 export class WebhooksController {
-  constructor(private prisma: PrismaService, private svc: IntegrationsService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private svc: IntegrationsService, private audit: AuditService, private projects: ProjectSyncService) {}
 
   @ServerToServer()
   @HttpCode(200)
@@ -379,7 +389,7 @@ export class WebhooksController {
       if (p.key === "sampforce") {
         result = event.startsWith("rfq.") ? await this.svc.upsertRfq(tenant.id, null, d, null) : await this.svc.upsertCompany(tenant.id, null, d, event.startsWith("company_profile"), null);
       } else if (p.key === "samptrek") {
-        result = (await this.svc.samptrekEvent(tenant.id, event, d)).id;
+        result = await this.projects.event(tenant.id, event, d);
       }
       await this.svc.writeLog(c, { direction: "INBOUND", action: `webhook:${event}`, status: "SUCCESS", externalId: eventId, message: String(result) });
       return { ok: true };
