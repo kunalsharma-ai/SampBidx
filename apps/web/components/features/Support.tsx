@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCheck, FileText, LifeBuoy, Paperclip, Plus, Send, X } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Textarea, errorText, useToast } from "@/components/ui";
+import { CheckCheck, FileText, LifeBuoy, Plus, Send, X } from "lucide-react";
+import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Textarea, errorText, useToast, DropZone } from "@/components/ui";
 import { patch, post } from "@/lib/api";
 import { APP } from "@/lib/routing";
 import { useApi } from "@/lib/hooks";
@@ -70,7 +70,7 @@ function Attach({ files, setFiles }: { files: UploadedFile[]; setFiles: (f: Uplo
   const toast = useToast();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="flex cursor-pointer items-center gap-1.5 rounded-(--radius-sm) border px-3 py-1.5 text-xs font-semibold hover:border-(--accent)"><Paperclip className="size-3.5" />Attach files or screenshots<input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip" className="hidden" onChange={async (e) => { const l = e.target.files; e.target.value = ""; if (!l) return; try { setFiles([...files, ...(await uploadFiles(l, "support"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} /></label>
+      <DropZone small multiple className="w-full" label="Attach files or screenshots" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip" title="Drop files or screenshots here, or click to choose" onFiles={async (l) => { try { setFiles([...files, ...(await uploadFiles(l, "support"))]); } catch (er) { toast({ tone: "bad", text: errorText(er) }); } }} />
       {files.map((f) => <span key={f.id} className="flex items-center gap-1 rounded-full bg-(--surface-2) px-2 py-1 text-xs">{f.name}<button onClick={() => setFiles(files.filter((x) => x.id !== f.id))} aria-label="Remove"><X className="size-3" /></button></span>)}
     </div>
   );

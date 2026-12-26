@@ -59,7 +59,7 @@ function CreatePassword() {
             return <li key={r} className={`flex items-center gap-1.5 ${ok ? "text-(--ok)" : "muted"}`}>{ok ? <Check className="size-3.5" /> : <X className="size-3.5" />}{r.replace(/^Use |^Add /, "")}</li>;
           })}
         </ul>
-        <Field label="Confirm new password"><Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required invalid={!!confirm && confirm !== next} /></Field>
+        <Field required label="Confirm new password"><Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required invalid={!!confirm && confirm !== next} /></Field>
         {err && <div role="alert" className="rounded-(--radius-sm) border border-(--bad)/40 bg-(--bad)/10 px-3 py-2 text-sm text-(--bad)">{err}</div>}
         <Button type="submit" size="lg" className="w-full" loading={busy} disabled={problems.length > 0 || !confirm}>Save and continue</Button>
       </form>

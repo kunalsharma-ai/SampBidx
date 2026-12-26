@@ -7,16 +7,16 @@ import { useMe } from "@/lib/hooks";
 
 type Step = { sel: string; title: string; text: string };
 const COMMON: Step[] = [
-  { sel: 'nav[aria-label="Main menu"]', title: "Your menu", text: "Everything you can use is here, grouped by colour. Sections your plan or administrator has not given you are hidden." },
+  { sel: 'nav[aria-label="Main menu"]', title: "Your menu", text: "Everything you can use is here, in a few sections. Choose a section to open it. What your plan or administrator has not given you is hidden." },
   { sel: 'button[aria-label="Search pages"]', title: "Jump anywhere", text: "Press Ctrl+K (⌘K on Mac) and type a page name to go straight there." },
   { sel: '[data-tour="tools"]', title: "Look, language and alerts", text: "Change colours and dark mode, switch language, and open your notifications. Set quiet hours under Account > Notifications." },
   { sel: "main h1", title: "The ⓘ icons", text: "Every page has an information icon next to its title. It explains what the page does, who can use it and what happens when you use it." },
   { sel: '[data-tour="user"]', title: "Your account", text: "Password, two-step sign-in, sessions and sign-out are here." },
 ];
 const EXTRA: Record<string, Step[]> = {
-  super: [{ sel: 'a[href="/app/people"]', title: "Your people", text: "Add Super Admins, Admins and Members up to your plan's number of users, and decide what each of them may do." }],
-  admin: [{ sel: 'a[href="/app/approvals"]', title: "Approvals", text: "Bids from your team that need your commercial decision wait here." }],
-  member: [{ sel: 'a[href="/app/bids"]', title: "Your bids", text: "Bids assigned to you, with their deadline and next step." }],
+  super: [{ sel: '[data-menu="menu.admin"]', title: "Your people", text: "Under Users & members, add Super Admins, Admins and Members up to your plan's number of users, and decide what each of them may do." }],
+  admin: [{ sel: '[data-menu="menu.bidding"]', title: "Approvals", text: "Bids from your team that need your commercial decision wait under Costing & quotation." }],
+  member: [{ sel: '[data-menu="menu.bidding"]', title: "Your bids", text: "My bids lists the bids assigned to you, with their deadline and next step." }],
   console: [{ sel: 'a[href="/console/clients"]', title: "Clients", text: "Each paying organisation, its plan and its number of users." }],
 };
 

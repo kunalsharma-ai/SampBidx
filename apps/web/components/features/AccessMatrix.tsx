@@ -74,7 +74,7 @@ function Cell({ f, c }: { f: Capability; c: Column }) {
     c.onChange!({ ...rest, [f.key]: g });
   };
   return (
-    <select aria-label={`${f.name}: ${c.title}`} value={value} onChange={(e) => pick(e.target.value)} className={cx("rounded-lg border bg-(--surface-solid) px-2 py-1 text-xs font-semibold", value === "base" || value === "none" ? "muted" : "border-(--accent) text-(--accent)")}>
+    <select aria-label={`${f.name}: ${c.title}`} value={value} onChange={(e) => pick(e.target.value)} className={cx("inp inp-cell w-auto! text-xs! font-semibold", value === "base" || value === "none" ? "muted" : "border-(--accent) text-(--accent)")}>
       {c.base && <option value="base">{c.baseLabel ?? `As the role: ${grantText(c.base[f.key])}`}</option>}
       {ORDER.filter((_, i) => i <= cap).map((l) => <option key={l} value={l}>{NAME[l]}</option>)}
       {cap > 0 && <option value="locked">Shown, but locked</option>}

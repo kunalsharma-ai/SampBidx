@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Ban, CheckCircle2, Megaphone, Palette, PlugZap, ScrollText, ShieldCheck } from "lucide-react";
 import { LANGUAGES, PALETTES, type AppearancePolicy } from "@sampbidx/core";
-import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { IntegrationStatusBadge, STATUS_META } from "@/components/features/Integrations";
 import { FeatureIcon } from "@/lib/icons";
 import { useApi } from "@/lib/hooks";
@@ -142,7 +142,7 @@ function AppearanceEditor() {
     <div className="card max-w-4xl space-y-5 p-5">
       <div className="flex items-center gap-2"><Palette className="size-5" /><h3 className="font-semibold">Themes and languages available to client workspaces</h3></div>
       <div className="flex flex-wrap gap-6">
-        <Toggle checked={cur.allowCustomization} onChange={(v) => setP({ ...cur, allowCustomization: v })} label="Users may change theme and mode" />
+        <ToggleRow checked={cur.allowCustomization} onChange={(v) => setP({ ...cur, allowCustomization: v })} label="Users may change theme and mode" />
         <Toggle checked={cur.allowCustomTheme} onChange={(v) => setP({ ...cur, allowCustomTheme: v })} label="Allow custom colours" />
       </div>
       <div><div className="mb-2 text-sm font-medium">Palettes</div>
@@ -174,8 +174,8 @@ function Announcements() {
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="card space-y-4 p-5">
         <div className="flex items-center gap-2"><Megaphone className="size-5" /><h3 className="font-semibold">New system announcement</h3></div>
-        <Field label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-        <Field label="Message"><Textarea rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+        <Field required label="Title"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field required label="Message"><Textarea rows={4} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
         <div><div className="mb-1 text-sm">Audience</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setF({ ...f, tenantIds: [] })} className={cx("rounded-full border px-3 py-1 text-xs", !f.tenantIds.length ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--line)]")}>All clients</button>

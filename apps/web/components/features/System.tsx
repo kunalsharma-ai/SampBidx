@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { Archive, ArrowDown, ArrowUp, Download, Eye, GitBranch, History, Lock, Pause, Play, Plus, RotateCcw, Search, ShieldCheck, Trash2, Undo2, Workflow as WfIcon, X } from "lucide-react";
-import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, errorText, useToast } from "@/components/ui";
+import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
@@ -220,10 +220,10 @@ function ArchiveSettings({ s, onSaved }: { s: Settings; onSaved: () => void }) {
   return (
     <div className="card max-w-2xl space-y-4 p-5">
       <Field label="Keep activity in the live log for (days)" hint="Older records are archived."><Input type="number" min={1} max={365} value={f.retentionDays} onChange={(e) => setF({ ...f, retentionDays: Number(e.target.value) })} /></Field>
-      <Toggle checked={f.autoArchive} onChange={(v) => setF({ ...f, autoArchive: v })} label="Archive automatically every night" />
+      <ToggleRow checked={f.autoArchive} onChange={(v) => setF({ ...f, autoArchive: v })} label="Archive automatically every night" />
       <Field label="Protected retention (days)" hint="Security, sign-in, user, contract, purchase order and invoice records cannot be deleted before this. Minimum 365."><Input type="number" min={365} max={3650} value={f.protectedRetentionDays} onChange={(e) => setF({ ...f, protectedRetentionDays: Number(e.target.value) })} /></Field>
       <Field label="Recycle bin keeps archives for (days)"><Input type="number" min={7} max={365} value={f.recycleDays} onChange={(e) => setF({ ...f, recycleDays: Number(e.target.value) })} /></Field>
-      <div className="rounded-xl border p-3"><Toggle checked={f.autoDeleteDays != null} onChange={(v) => setF({ ...f, autoDeleteDays: v ? 1095 : null })} label="Move old archives to the recycle bin automatically" />
+      <div className="rounded-xl border p-3"><ToggleRow checked={f.autoDeleteDays != null} onChange={(v) => setF({ ...f, autoDeleteDays: v ? 1095 : null })} label="Move old archives to the recycle bin automatically" />
         {f.autoDeleteDays != null && <Field className="mt-3" label="After (days)" hint="Archives under legal hold or protected retention are always skipped."><Input type="number" min={30} max={3650} value={f.autoDeleteDays} onChange={(e) => setF({ ...f, autoDeleteDays: Number(e.target.value) })} /></Field>}
         <p className="mt-2 text-xs muted">Off by default. Permanent deletion always needs a Super Admin to re-enter their password.</p></div>
       <Button onClick={async () => { try { await put("/archive/settings", f); toast({ tone: "ok", text: "Retention settings saved" }); onSaved(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Save settings</Button>
@@ -239,7 +239,7 @@ function PurgeModal({ ids, onClose, onDone }: { ids: string[]; onClose: () => vo
       <div className="space-y-4">
         <p className="text-sm">This cannot be undone. A record of the deletion, with each archive&apos;s checksum, is kept in the deletion record.</p>
         <Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-        <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field required label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />I understand these archives will be gone for good.</label>
       </div>
     </Modal>

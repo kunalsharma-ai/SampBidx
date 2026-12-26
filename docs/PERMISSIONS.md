@@ -61,3 +61,23 @@ Feature rights decide what a person may do; ownership decides on which RFQs. A M
 | Full | Also see tax and bank details, approve, reject, merge and archive. Adding to the directory also needs edit access to Clients or Vendors |
 
 Members see only submissions assigned to them. **Onboarding forms and connections** is a separate feature for connecting forms, rotating secrets, mapping, import and logs; it cannot be given to Members. A side the Console has not allowed is shown locked with the reason. The Console sees no submission, document or secret.
+
+## Dashboards and TAT
+
+See the table in [DASHBOARDS.md](DASHBOARDS.md#rights). Members start with View on the three dashboards and the TAT, without export and import. A Super Admin changes this per role or per person.
+
+## Clients
+
+View on Clients opens the list and the sources. Edit is needed to add, change, archive or link a client; a file also needs Import Clients. Approving a client form also needs Full on Client Onboarding.
+
+## Imports and Master Data
+
+Import Clients, Import Vendors, Import Bids and Import Master Data are four separate rights, see [IMPORTS.md](IMPORTS.md#rights). Master Data has its own right: View chooses entries and opens the lists, Edit adds entries (also from inside a form), Full renames, deactivates and restores them.
+
+## Analytics & Business Intelligence
+
+The section (`bi`) and each of its pages are separate rights. Money, purchase costs, margins and exports follow the rights above on every page, list and file. See [ANALYTICS.md](ANALYTICS.md).
+
+## Templates & Design Studio
+
+Feature `design_studio`: Admins edit, Members view by default. Eight rights for Admins and Members (see, use, create personal templates, change assigned ones, send tests, fill in fields, personal theme, personal signature) are set by a Super Admin. Organisation themes, events, schedules, automatic e-mails and shared parts are for Super Admins only, and the API checks it.

@@ -516,12 +516,12 @@ export class HubController {
       if (b.companyId && !found.some((m) => m.id === b.companyId)) throw new BadRequestException("Choose one of the matching companies");
       const match = found.find((m) => m.id === b.companyId) ?? found[0];
       const hashes = [taxHash(asText(p.taxNumber)), taxHash(asText(p.pan))].filter(Boolean) as string[];
-      const made = match ? null : await this.companies.create(u, draft, tx);
+      const made = match ? null : await this.companies.create(u, draft, tx, { source: "FORM" });
       const old = await tx.company.findUniqueOrThrow({ where: { id: match?.id ?? (made as { id: string }).id }, include: { contacts: true } });
       // A client that is also a vendor becomes both. Details already in the list are never overwritten.
       const type = !match ? old.type : kind === "CLIENT" ? (old.type === "VENDOR" ? "BOTH" : old.type === "PROSPECT" ? "CLIENT" : old.type) : ["VENDOR", "BOTH"].includes(old.type) ? old.type : "BOTH";
       const custom = old.customFields as { _taxHashes?: string[] };
-      const c = await tx.company.update({ where: { id: old.id }, data: { type, profile: { ...(old.profile as object), onboarding: now.profile } as object, sensitiveEnc: old.sensitiveEnc ?? now.sensitiveEnc, customFields: { ...custom, _taxHashes: [...new Set([...(custom._taxHashes ?? []), ...hashes])] } } });
+      const c = await tx.company.update({ where: { id: old.id }, data: { type, sources: [...new Set([...old.sources, "FORM"])], profile: { ...(old.profile as object), onboarding: now.profile } as object, sensitiveEnc: old.sensitiveEnc ?? now.sensitiveEnc, customFields: { ...custom, _taxHashes: [...new Set([...(custom._taxHashes ?? []), ...hashes])] } } });
       let contactId: string | null = null, contactLinked = false;
       if (b.addContact && contact) {
         const same = contact.email ? old.contacts.find((x) => x.email?.toLowerCase() === contact.email) : undefined;

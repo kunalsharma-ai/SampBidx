@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Download, ExternalLink, FileText, Plus } from "lucide-react";
 import { BID_STATUS_LABELS, type BidStatus } from "@sampbidx/core";
-import { Button, Field, Select, Skeleton, StatusBadge, Textarea, errorText } from "@/components/ui";
+import { Button, Field, Select, Skeleton, StatusBadge, Textarea, errorText, CardTitle } from "@/components/ui";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
@@ -95,7 +95,7 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
         <div className="order-2 lg:order-1">{lib ? canUse(me, "pdf_documents") ? <PdfView url={url} title={bid.title} /> : <p className="card p-5 text-sm">You do not have access to PDF documents.</p> : <Skeleton className="h-96" />}</div>
         <aside className="order-1 h-fit space-y-4 lg:order-2">
           {stuck && <div role="status" className="card flex gap-3 border-(--accent)! p-5 text-sm"><Clock className="size-5 shrink-0 text-(--accent)" /><div><b>Waiting for approval</b><p className="mt-1 muted">{pending?.level === "SUPER" ? "A Super Admin has to approve this quotation. You can send it as soon as that is done." : "Another person has to approve this quotation. You can send it as soon as that is done."}</p></div></div>}
-          <section className="card space-y-4 p-5"><div><h2 className="font-bold">This is what the client gets</h2><p className="text-xs muted">Scroll through the pages. Go back to change countries or prices.</p></div>
+          <section className="card space-y-4 p-5"><div><CardTitle>This is what the client gets</CardTitle><p className="text-xs muted">Scroll through the pages. Go back to change countries or prices.</p></div>
             {lib && canUse(me, "pdf_documents") && <div><div className="mb-1.5 text-[0.8rem] font-semibold">Download</div><div className="grid grid-cols-2 gap-2"><Button variant="outline" icon={<Download className="size-4" />} loading={busy === "pdf"} onClick={() => download("pdf")}>PDF</Button><Button variant="outline" icon={<FileText className="size-4" />} loading={busy === "docx"} onClick={() => download("docx")}>Word</Button></div><p className="mt-1.5 text-xs muted">{approved ? "Word has the same layout and can be edited." : "Word has the same layout and can be edited. Until the approval both files are marked as a preview."}</p></div>}
             <details><summary className="cursor-pointer select-none text-sm font-semibold">Change the design</summary><div className="mt-3"><DesignGallery small value={design} onChange={setTheme} /></div></details>
             <Field label="Remarks for the client" hint="Optional. Printed in the PDF."><Textarea rows={3} disabled={!rewrite} value={text} onChange={(e) => setNotes(e.target.value)} onBlur={() => void act("notes", store)} /></Field>

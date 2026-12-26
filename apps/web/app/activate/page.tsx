@@ -65,9 +65,9 @@ function Activate() {
                 <Building2 className="mt-0.5 size-5 shrink-0 text-(--accent)" />
                 <div className="min-w-0 text-sm"><div className="flex flex-wrap items-center gap-2 font-bold"><span data-no-translate>{d.organisation}</span><Badge tone="accent">{d.role}</Badge></div><div data-no-translate>{d.name}</div><div className="break-all muted" data-no-translate>{d.email}</div></div>
               </div>
-              <Field label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" autoFocus /></Field>
+              <Field required label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" autoFocus /></Field>
               <StrengthMeter password={pw} context={[d.email, d.name]} />
-              <Field label="Repeat the password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
+              <Field required label="Repeat the password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
               {err && <Alert>{err}</Alert>}
               <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} disabled={!pw || !pw2} icon={<KeyRound className="size-4" />}>{reset ? "Save new password" : "Activate my account"}</Button>
             </form>

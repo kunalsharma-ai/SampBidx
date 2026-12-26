@@ -58,7 +58,7 @@ export function RecordPage(p: Props) {
             {r.can.add && <Button icon={<Building2 className="size-4" />} onClick={() => setDialog("add")}>{p.side === "clients" ? "Add to Clients" : "Add to Vendors"}</Button>}
           </div>
         </div>
-        {r.company && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>{p.side === "clients" ? "In your clients list as" : "In your vendors list as"}</span> <Link className="font-bold underline" href={`${p.base}/clients?open=${r.company.id}`} data-no-translate>{r.company.code} {r.company.name}</Link></p>}
+        {r.company && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>{p.side === "clients" ? "In your clients list as" : "In your vendors list as"}</span> <Link className="font-bold underline" href={`${p.base}/${p.side}?open=${r.company.id}`} data-no-translate>{r.company.code} {r.company.name}</Link></p>}
         {r.mergedInto && <p className="mt-3 rounded-(--radius-sm) bg-(--surface-2) p-3 text-sm"><span>This record was merged into</span> <RecordLink p={p} r={r.mergedInto} className="font-bold underline" />. <span>It stays here for reference.</span></p>}
         {r.mergedFrom.length > 0 && <p className="mt-3 text-sm muted"><span>Merged into this record:</span> {r.mergedFrom.map((m) => <span key={m.id} className="me-2"><RecordLink p={p} r={m} className="underline" /></span>)}</p>}
       </div>
@@ -245,7 +245,7 @@ function MergeDialog({ p, r, run, busy, open, onClose }: Ctx & { open: boolean; 
       <p className="mb-4 text-sm">This record stays, marked as merged. Its documents and notes are copied to the record you choose. This cannot be undone.</p>
       <Input aria-label="Search" placeholder="Search another record" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="my-3 max-h-56 space-y-1 overflow-y-auto">{list.map((x) => <label key={x.id} className="flex cursor-pointer items-start gap-3 rounded-(--radius-sm) border p-3 text-sm"><input type="radio" name="into" className="mt-1" checked={into === x.id} onChange={() => setInto(x.id)} /><span className="min-w-0 flex-1"><b data-no-translate>{x.name || x.ref}</b> <span className="muted" data-no-translate>{x.ref}</span>{x.reasons && <span className="mt-1 flex flex-wrap gap-1">{x.reasons.map((y) => <Badge key={y} tone="warn">{y}</Badge>)}</span>}</span></label>)}{!list.length && <p className="py-3 text-sm muted">Search for the record to keep.</p>}</div>
-      <Field label="Reason"><Textarea rows={2} className="min-h-16!" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <Field required label="Reason"><Textarea rows={2} className="min-h-16!" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );
 }
@@ -261,7 +261,7 @@ function AddDialog({ p, run, busy, onClose }: Ctx & { onClose: () => void }) {
   const { mutate } = useSWRConfig();
   const add = () => run("add", async () => { setDone(await post(`${url(p)}/add`, { addContact: contact, ...(match ? { companyId: match.id } : {}) })); void mutate((k) => typeof k === "string" && k.startsWith("/companies")); });
   return (
-    <Modal open onClose={onClose} title={`Add to ${list}`} footer={done ? <><Button variant="soft" onClick={onClose}>Close</Button><Link href={`${p.base}/clients?open=${done.companyId}`}><Button>Open the company</Button></Link></> : <><Button variant="soft" onClick={onClose}>Cancel</Button><Button disabled={!d?.ready} loading={busy === "add"} onClick={add}>{match ? "Link and finish" : `Add to ${list}`}</Button></>}>
+    <Modal open onClose={onClose} title={`Add to ${list}`} footer={done ? <><Button variant="soft" onClick={onClose}>Close</Button><Link href={`${p.base}/${p.side}?open=${done.companyId}`}><Button>Open the company</Button></Link></> : <><Button variant="soft" onClick={onClose}>Cancel</Button><Button disabled={!d?.ready} loading={busy === "add"} onClick={add}>{match ? "Link and finish" : `Add to ${list}`}</Button></>}>
       {error && <p className="text-sm text-(--bad)">{errorText(error)}</p>}
       {!d && !error && <Skeleton className="h-40" />}
       {done && <p className="text-sm"><span>{done.linked ? "Linked to the existing company" : "Created"}</span> <b data-no-translate>{done.code} {done.name}</b>.</p>}

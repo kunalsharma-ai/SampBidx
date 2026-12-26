@@ -35,6 +35,8 @@ This file reflects the code in this repository. **Built** means the feature work
 | Lifecycle: 19 stages with enforced transitions, reasons for lost, no-bid and cancelled, awarded value for won | Built | |
 | Client-facing quotation view (no costs or margins) with approval fingerprint | Built | Quotation PDF built in round 3, with a public verification page by reference |
 | Clients and vendors directory with contacts and duplicate checks | Built | |
+| One client list fed by SampForce, Excel or CSV import and the client form, with source labels and duplicate prevention | Built; SampForce awaits a key to test against | See docs/CLIENTS.md |
+| Import of clients, vendors, bids and Master Data from Excel or CSV: column matching, checks row by row, duplicates, corrections, history, reports and separate rights | Built | See docs/IMPORTS.md |
 | Dashboards for Super, Manager and Executive levels | Built | Every figure is calculated from records in the person's scope |
 | Reports and exports | Built | See round 3 |
 | Rate card intelligence | Built | See round 3 |
@@ -66,6 +68,8 @@ This file reflects the code in this repository. **Built** means the feature work
 | Area | Status | Notes |
 |---|---|---|
 | Vendor procurement: vendor RFQs from a bid, invitations, vendor portal, quotes with versions, decline | Built | Vendor links are single-purpose tokens, stored hashed and encrypted |
+| Bid, Vendor and PM Dashboard and TAT management at the top of the menu | Built | [DASHBOARDS.md](DASHBOARDS.md). Procurement and Vendor rate history are tabs of the Vendor Dashboard |
+| PM Dashboard reading projects from SAMPTREK | Built, not connected | Tested against a simulated SAMPTREK only; SAMPTREK must build its side, see [the interface](integrations/SAMPTREK-PM-DASHBOARD-API.md) |
 | Vendor comparison with transparent weighted scoring, primary and backup selection, apply costs to the bid | Built | Rule-based scoring with visible weights; no external AI |
 | Negotiation (internal notes and vendor-visible counters), price rank feedback without other vendors' names or prices | Built | |
 | Purchase orders, vendor acceptance, delivery, invoices, approval and payment status | Built | Invoices above the PO value are refused |
@@ -115,7 +119,7 @@ Details in [BID-WORKSPACES.md](BID-WORKSPACES.md).
 | RFQ lifecycle with configurable stages | Built | System > Bidding rules |
 | Vendor coordination, cost sheet, quotation versions, submissions, follow-ups | Built | |
 | Approval and review center with limits and escalation | Built | |
-| Analytics, lost bid analysis, client history, vendor rate history | Built | Vendor rates need "See purchase costs" |
+| Analytics, lost bid analysis, client history, vendor rate history | Built, now part of [ANALYTICS.md](ANALYTICS.md) | Vendor rates need "See purchase costs" |
 | Translations of the new screens | Partly built | Labels and messages; longer help texts are English |
 
 ## V3 spec, section by section (updated 16 December 2026, round 5)
@@ -186,3 +190,13 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | Console email section: tested connection, delivery log, retry | Built | Tested against local mail servers, not a live mailbox |
 | One design for every email | Built | 27 editable templates plus notifications, reports, follow-ups, quotations, vendor and test emails |
 | Longer help texts in five languages | Partly | Some feature descriptions and page introductions are still English |
+
+## Analytics & Business Intelligence (26 December 2026)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| One section with eleven pages, own look per page, light and dark, phone | Built | [ANALYTICS.md](ANALYTICS.md) |
+| Records behind every figure and chart, win and loss reasons recorded and changed there | Built | |
+| PDF, Excel, CSV, chart pictures, saved, shared and scheduled pages | Built | Delivery by e-mail needs a connected mailbox |
+| Invoiced revenue | Not connected | No invoicing system exists; the page says so |
+| Projects, collected and outstanding money | Built | Read from SAMPTREK; tested against a simulated server only |

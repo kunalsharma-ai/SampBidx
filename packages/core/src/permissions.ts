@@ -47,7 +47,7 @@ export const SYSTEM_MODULES: { key: string; name: string; icon: string }[] = [
   { key: "directory", name: "Clients and Vendors", icon: "building" },
   { key: "commercial", name: "Commercial Controls", icon: "shield" },
   { key: "team", name: "Users and Teams", icon: "users" },
-  { key: "insights", name: "Reports and Insights", icon: "chart" },
+  { key: "insights", name: "Analytics & Business Intelligence", icon: "chart" },
   { key: "automation", name: "Automation and Integrations", icon: "zap" },
   { key: "communication", name: "Communication", icon: "mail" },
   { key: "integrations", name: "Integrations", icon: "plug" },
@@ -64,21 +64,39 @@ const f = (key: string, module: string, name: string, description: string, icon:
 /** Built-in features. Their keys are referenced by the API; the Console can rename and re-describe them. */
 export const SYSTEM_FEATURES: FeatureDef[] = [
   f("dashboard", "overview", "Dashboard", "Live status of bids, deadlines and performance.", "gauge", ALL, "view"),
+  f("bid_dashboard", "overview", "Bid Dashboard", "Every bid from receipt to result, with values, charts, important bids and recent activity.", "gauge", ALL, "view", ["rfqs"]),
+  f("vendor_dashboard", "overview", "Vendor Dashboard", "Vendors, priorities, requests, costings, orders and performance in one place. What a person can do there follows Vendors, Vendor Procurement and See purchase costs.", "truck", ALL, "view", ["vendors"]),
+  f("pm_dashboard", "overview", "PM Dashboard", "Status of projects from SAMPTREK, read-only. View: projects of the bids a person can open. Full: every project of the organisation.", "folder", ALL, "full"),
+  f("tat", "overview", "Turnaround Time (TAT)", "View: timers and TAT report. Edit: set and extend the time of a bid, with a reason. Full: rules, working hours and reminders.", "alarm-clock", ALL, "full", ["rfqs"]),
+  f("dashboard_export", "overview", "Dashboard and Analytics Export", "Download the lists of the dashboards and the pages of Analytics & Business Intelligence as Excel, CSV or PDF. Every download is written to the activity log.", "download", ALL, "view"),
   f("rfqs", "rfq", "New Requests", "Receive, extract and track client requests for quotation.", "inbox"),
   f("rfq_assignment", "rfq", "Bid Allocation", "Assign bids to people and teams.", "send", MGMT, "full", ["rfqs"]),
   f("bids", "bidding", "Bids and Quotations", "Build bids in four categories with multi-country specifications and pricing.", "file-text", ALL, "full", ["rfqs"]),
   f("approvals", "bidding", "Quotation Approval", "Approve, reject or return quotations before they are sent.", "check-circle", MGMT, "full", ["bids"]),
   f("clients", "directory", "Clients", "Client companies, contacts, currency and commercial terms.", "building"),
   f("vendors", "directory", "Vendors", "Suppliers, countries covered, methodologies and quality.", "truck"),
+  f("client_import", "directory", "Client Import", "Import clients and their contacts from Excel or CSV. Also needs Edit on Clients.", "layers", ALL, "full", ["clients"]),
+  f("vendor_import", "directory", "Vendor Import and Bulk Changes", "Import vendors from Excel or CSV and change many vendors at once.", "layers", ALL, "full", ["vendors"]),
   f("view_selling", "commercial", "See selling prices", "Show quotation values and selling prices.", "tag", ALL, "view"),
   f("view_costs", "commercial", "See purchase costs", "Show vendor and internal costs. Hidden values are removed by the server.", "lock", ALL, "view"),
   f("view_margins", "commercial", "See margins and profit", "Show gross margin, markup and profit figures.", "percent", ALL, "view"),
   f("team_performance", "team", "Team Performance", "Workload and performance of people.", "trending-up", MGMT, "view"),
   f("users", "team", "User Management", "Create users, reset passwords and suspend access.", "user-plus", MGMT, "full"),
-  f("reports", "insights", "Reports", "Report library, custom report builder, exports and scheduled reports.", "chart", ALL, "full"),
+  f("bi", "insights", "Analytics & Business Intelligence", "The whole section with all its pages. Everyone sees only the records they can open. Amounts follow See selling prices, See purchase costs and See margins and profit.", "chart", ALL, "view"),
+  f("bi_overview", "insights", "Executive Overview", "Key figures of bids, vendors, projects, money and turnaround on one page.", "gauge", ALL, "view", ["bi"]),
+  f("bi_bids", "insights", "Bid Analytics", "Volume, conversion, trends and value of bids.", "file-text", ALL, "view", ["bi", "rfqs"]),
+  f("bi_vendors", "insights", "Vendor Performance Analytics", "Responses, reliability, ranking and comparison of vendors.", "truck", ALL, "view", ["bi", "vendors"]),
+  f("bi_costing", "insights", "Costing & Profitability", "Vendor prices, quotation values, gross profit and margins. Needs See purchase costs for vendor prices and See margins and profit for profit.", "calculator", ALL, "view", ["bi"]),
+  f("bi_revenue", "insights", "Revenue & Turnover", "Quoted, won, collected and outstanding money. Needs See selling prices.", "trending-up", ALL, "view", ["bi", "view_selling"]),
+  f("bi_projects", "insights", "PM & Project Analytics", "Reports about projects from SAMPTREK, read-only.", "folder", ALL, "view", ["bi"]),
+  f("bi_tat", "insights", "TAT & Operational Efficiency", "Turnaround time, compliance and the time each step takes.", "alarm-clock", ALL, "view", ["bi", "rfqs"]),
+  f("bi_people", "insights", "Employee Performance", "Bids, turnaround and conversion per person and team. Members see their own figures only.", "users", ALL, "view", ["bi", "rfqs"]),
+  f("bi_clients", "insights", "Client & Business Analysis", "Activity, conversion and value per client.", "building", ALL, "view", ["bi", "clients"]),
+  f("reports", "insights", "Custom Reports & Data Export", "View: run and download reports. Edit: build, save and schedule them. Full: share them with the organisation.", "chart", ALL, "full", ["bi"]),
   f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full"),
   f("procurement", "bidding", "Vendor Procurement", "Send sanitized requests to vendors, compare quotations, negotiate and issue purchase orders.", "shuffle", ALL, "full", ["vendors"]),
   f("mailer", "automation", "Quotation Email", "Email approved quotations to clients through your SMTP server.", "mail", ALL, "full", ["approvals", "smtp"]),
+  f("design_studio", "personalisation", "Templates & Design Studio", "View: browse and use published templates and approved themes. Edit: own templates, test e-mails and templates assigned to the person, as far as the organisation allows it. Full: the same for every template of the organisation. Themes, branding, events and automatic e-mails of the organisation stay with Super Admins.", "palette", ALL, "full"),
   f("templates", "automation", "Template and Signature Studio", "Email body, proposal and signature templates with versions and approval.", "layout", ALL, "full"),
   f("terms", "commercial", "Terms and Conditions Library", "Category terms with mandatory locked clauses, versions and client overrides.", "file-text", ALL, "full"),
   f("pdf_documents", "bidding", "Quotation PDFs", "Branded quotation and proposal PDFs from the approved snapshot.", "file-text", ALL, "full", ["bids"]),
@@ -107,7 +125,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("storage", "system", "Storage and Performance", "Storage usage by area, growth, thresholds and cleanup recommendations.", "hard-drive", MGMT, "view"),
   f("audit", "system", "Activity Log", "Who did what and when.", "history", MGMT, "view"),
   f("rfq_override", "rfq", "Bid Lock Override", "Take over a bid that someone else is editing, with a recorded reason.", "unlock", MGMT, "full", ["rfqs"]),
-  f("bulk_operations", "rfq", "Bulk Bid Operations", "Import bids from Excel or CSV, assign or move many at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
+  f("bid_import", "rfq", "Bid Import", "Import bids from Excel or CSV. Also needs Edit on New Requests.", "layers", ALL, "full", ["rfqs"]),
+  f("bulk_operations", "rfq", "Bulk Bid Operations", "Assign or move many bids at once, and export lists.", "layers", MGMT, "full", ["rfqs"]),
   f("vendor_coordination", "bidding", "Vendor Coordination", "Vendor contacts, CPI and quotations recorded against a bid. Shows vendor prices for the bids a person can open.", "truck", ALL, "full", ["rfqs"]),
   f("costing", "bidding", "Project Costing", "Cost sheets per bid with vendor, fieldwork and other costs. Shows cost, profit and margin of the bids a person can open.", "calculator", ALL, "full", ["bids"]),
   f("submissions", "bidding", "Bid Submissions", "Record how and when an approved quotation was submitted, with proof and the client's response.", "send", ALL, "full", ["bids"]),
@@ -115,7 +134,9 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("workload", "team", "Workload Balancing", "Load per person and rule-based suggestions for who should take a bid.", "scale", MGMT, "view", ["rfqs"]),
   f("client_history", "directory", "Client Relationship History", "Previous quotations, discussions and outcomes for each client.", "history", ALL, "view", ["clients"]),
   f("vendor_rate_history", "commercial", "Vendor Rate History", "Earlier vendor prices by country compared with new quotations.", "trending-up", ALL, "view", ["vendors", "view_costs"]),
-  f("lost_analysis", "insights", "Lost Bid Analysis", "Why bids were lost, by reason, client, country, competitor and price level.", "chart", MGMT, "view", ["bids"]),
+  f("lost_analysis", "insights", "Lost & Won Bid Analysis", "Why bids are won and lost, by reason, client, country, methodology and person.", "chart", MGMT, "view", ["bids"]),
+  f("master_data", "system", "Master Data", "The lists behind every dropdown. View: choose entries and open the lists. Edit: add new entries, also from inside a form. Full: rename, deactivate and restore entries.", "database", ALL, "full"),
+  f("master_import", "system", "Master Data Import", "Add many entries to a list from Excel or CSV. Also needs Edit on Master Data.", "layers", ALL, "full", ["master_data"]),
   f("branding", "system", "Branding and Themes", "Organisation logo, name, theme and colours.", "palette", MGMT, "full"),
 ];
 
@@ -203,8 +224,8 @@ export function validateGrants(catalog: ConsoleFeature[], tenantAllocation: Iter
 /** What a role starts with until a Super Admin changes it. */
 export function defaultGrants(catalog: ConsoleFeature[], tenantAllocation: Iterable<string>, level: StaffLevel): Grants {
   const allocated = new Set(tenantAllocation);
-  const adminDefaults: Record<string, AccessLevel> = { dashboard: "view", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", users: "edit", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view" };
-  const memberDefaults: Record<string, AccessLevel> = { dashboard: "view", smtp: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view" };
+  const adminDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "edit", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "edit", bi: "view", bi_overview: "view", bi_bids: "view", bi_vendors: "view", bi_costing: "view", bi_revenue: "view", bi_projects: "view", bi_tat: "view", bi_people: "view", bi_clients: "view", dashboard_export: "view", vendor_import: "edit", client_import: "edit", bid_import: "edit", master_data: "full", master_import: "edit", rfqs: "full", rfq_assignment: "full", bids: "full", approvals: "full", clients: "edit", vendors: "edit", view_selling: "view", view_margins: "view", team_performance: "view", users: "edit", audit: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", smtp: "edit", mailer: "edit", templates: "edit", terms: "view", pdf_documents: "edit", scheduling: "edit", samptrek: "view", client_onboarding: "edit", vendor_onboarding: "edit", procurement: "edit", rate_cards: "view", reports: "edit", follow_ups: "edit", industry_studio: "view", catalog: "edit", feasibility: "edit", client_portal: "edit", change_orders: "edit", contracts: "view", workflows: "view", rfq_override: "full", bulk_operations: "edit", vendor_coordination: "full", costing: "full", submissions: "full", follow_up_tasks: "full", workload: "view", client_history: "view", vendor_rate_history: "view", lost_analysis: "view" };
+  const memberDefaults: Record<string, AccessLevel> = { dashboard: "view", design_studio: "view", bid_dashboard: "view", vendor_dashboard: "view", pm_dashboard: "view", tat: "view", bi: "view", bi_bids: "view", bi_tat: "view", bi_people: "view", smtp: "edit", master_data: "edit", rfqs: "edit", bids: "edit", clients: "view", vendors: "view", view_selling: "view", templates: "view", pdf_documents: "view", appearance: "full", languages: "full", notifications: "full", workspace_chat: "edit", procurement: "view", reports: "view", follow_ups: "edit", catalog: "view", feasibility: "edit", client_portal: "view", vendor_coordination: "edit", costing: "edit", submissions: "edit", follow_up_tasks: "edit", client_history: "view" };
   const d = level === "admin" ? adminDefaults : memberDefaults;
   const out: Grants = {};
   for (const feat of catalog) {

@@ -13,6 +13,7 @@ import { ActivationService, type InvitationState } from "../auth/activation.serv
 import { workspaceScope } from "../common/scope";
 import { seats, takeSeat, withTeamsBelow } from "../common/organisation";
 import { logoAddress, logoBody, storeLogo } from "../documents/logo";
+import { DesignService } from "../design/design.service";
 import { adminRights, grantSchema, PeopleService } from "./people.service";
 
 const roleEnum = z.enum(ORG_ROLES);
@@ -41,7 +42,7 @@ const SORTS: Record<string, (d: "asc" | "desc") => Prisma.UserOrderByWithRelatio
  */
 @Controller("org")
 export class OrganisationController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService) {}
 
   private tenant = (u: AuthUser) => this.people.tenant(u.tenantId as string);
   private loginUrl = (slug: string) => `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${slug}`;
@@ -463,13 +464,20 @@ export class OrganisationController {
   @Put("settings")
   async putSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     const b = parse(z.object({
-      branding: z.object({ displayName: z.string().trim().max(120).optional(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), logoUrl: logoAddress.optional(), theme: z.string().max(40).optional(), address: z.string().trim().max(400).optional(), email: z.string().trim().email().max(200).optional().or(z.literal("")), phone: z.string().trim().max(60).optional(), website: z.string().trim().max(200).optional(), taxId: z.string().trim().max(60).optional() }).optional(),
+      branding: z.object({ displayName: z.string().trim().max(120).optional(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")), tagline: z.string().trim().max(160).optional(), social: z.array(z.object({ network: z.string().max(30), url: z.string().trim().url("Enter full web addresses for social profiles").max(300).refine((v) => /^https?:/i.test(v), "Use a web address") })).max(10).optional(), logoUrl: logoAddress.optional(), theme: z.string().max(40).optional(), address: z.string().trim().max(400).optional(), email: z.string().trim().email().max(200).optional().or(z.literal("")), phone: z.string().trim().max(60).optional(), website: z.string().trim().max(200).optional(), taxId: z.string().trim().max(60).optional() }).optional(),
       settings: z.object({ defaultCurrency: z.string().length(3).toUpperCase().optional(), minMarginPercent: z.number().min(0).max(99).optional(), maxDiscountPercent: z.number().min(0).max(100).optional(), quoteValidityDays: z.number().int().min(1).max(365).optional(), pdfTheme: z.enum(PDF_THEMES.map((t) => t.key) as [string, ...string[]]).optional() }).optional(),
     }), body);
     const t = await this.tenant(u);
     const updated = await this.prisma.tenant.update({ where: { id: t.id }, data: { branding: { ...(t.branding as object), ...(b.branding ?? {}) }, settings: { ...(t.settings as object), ...(b.settings ?? {}) } } });
     await this.audit.log(u, "organisation.settings_updated", { entityType: "tenant", entityId: t.id, details: b });
+    if (b.branding) await this.brandingChanged(u, updated.branding);
     return { branding: updated.branding, settings: updated.settings };
+  }
+
+  /** Keeps the earlier branding in the history and makes every linked e-mail template again. */
+  private async brandingChanged(u: AuthUser, branding: unknown) {
+    const tenantId = u.tenantId as string; const n = await this.prisma.designVersion.count({ where: { tenantId, entity: "BRANDING" } });
+    await this.design.version(u, "BRANDING", tenantId, n + 1, "Branding", "SAVED", branding); await this.design.refreshTemplates(tenantId);
   }
 
   /** The organisation's own logo: app, e-mails and the left side of quotations. */
@@ -479,7 +487,8 @@ export class OrganisationController {
     const { dataBase64 } = parse(logoBody, body);
     const t = await this.tenant(u);
     const logoUrl = dataBase64 ? await storeLogo(this.prisma, t.id, u.id, dataBase64) : "";
-    await this.prisma.tenant.update({ where: { id: t.id }, data: { branding: { ...(t.branding as object), logoUrl } } });
+    const branding = { ...(t.branding as object), logoUrl };
+    await this.prisma.tenant.update({ where: { id: t.id }, data: { branding } }); await this.brandingChanged(u, branding);
     await this.audit.log(u, logoUrl ? "organisation.logo_uploaded" : "organisation.logo_removed", { entityType: "tenant", entityId: t.id });
     return { logoUrl };
   }
