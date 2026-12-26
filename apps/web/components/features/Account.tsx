@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Laptop, ShieldCheck, Smartphone } from "lucide-react";
 import { NotificationPrefs } from "@/components/features/Notifications";
-import { Badge, Button, Field, Input, PageHeader, Select, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Field, Input, Select, Toggle, errorText, useToast } from "@/components/ui";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
@@ -41,8 +41,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
   const problems = pw.next ? passwordProblems(pw.next) : [];
   return (
     <div>
-      <PageHeader title="My account and security" subtitle={me?.email} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="card p-6">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Change password</h2>
           <div className="space-y-3">

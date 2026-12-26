@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import "./subscription.css";
 import { useState } from "react";
 import Link from "next/link";
@@ -183,10 +184,11 @@ export function ExpiringSoon({ className }: { className?: string }) {
   const rows = data?.items.filter(needsAttention) ?? [];
   return (
     <section className={cx("card overflow-hidden", className)}>
-      <div className="flex items-center justify-between gap-3 border-b px-5 py-4"><h2 className="flex items-center gap-2 font-bold"><CalendarClock className="size-4 text-amber-300" />Expiring soon</h2><Link href={PATH} className="text-xs text-amber-300 hover:underline">All clients and rules</Link></div>
+      <div className="flex items-center justify-between gap-3 border-b px-5 py-4"><h2 className="flex items-center gap-2 font-bold"><CalendarClock className="size-4 text-(--accent-3)" />Expiring soon</h2><Link href={PATH} className="text-xs text-(--accent-3) hover:underline">All clients and rules</Link></div>
       {!data ? <div className="p-5"><Skeleton className="h-24" /></div> : rows.length ? <ul className="divide-y">{rows.slice(0, 6).map((r) => <ClientRow key={r.id} r={r} serverNow={data.serverNow} onAct={onAct} />)}</ul> : <p className="px-5 py-6 text-sm muted">No subscription ends soon.</p>}
       {rows.length > 6 && <Link href={PATH} className="block border-t px-5 py-3 text-center text-sm font-semibold hover:bg-white/5">Show all {rows.length}</Link>}
-      {modal}
+      {/* A blurred card would hold the window inside itself, so it opens on the page */}
+      {modal && createPortal(modal, document.querySelector(".ws") ?? document.body)}
     </section>
   );
 }

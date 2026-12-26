@@ -36,7 +36,7 @@ for (const [name, p] of Object.entries(PORTALS)) {
   checks[`${name}: first attempt after being sent to the sign-in page`] = async (c) => { const page = await c.newPage(); await page.goto(web + p.home); await page.waitForURL(`**${p.login}*`); await once(page, p); };
   checks[`${name}: first attempt after the session has ended, back on the same page`] = async (c) => {
     const page = await c.newPage(); await page.goto(web + p.login); await once(page, p);
-    const inside = name === "console" ? "/console/plans" : "/app/account", next = name === "console" ? "/console/features" : "/app/people"; await page.goto(web + inside); await stays(page, p);
+    const inside = name === "console" ? "/console/plans" : "/app/account", next = name === "console" ? "/console/features" : "/app/bids"; await page.goto(web + inside); await stays(page, p);
     // The session is gone and the person goes on working: the next answer of the server says so.
     await c.clearCookies(); await page.locator(`a[href="${next}"]`).first().evaluate((a) => a.click());
     await page.waitForURL((u) => u.pathname === p.login && u.searchParams.has("ended")); await page.getByText("Your session has ended").waitFor(); await once(page, p); assert.equal(path(page), next);

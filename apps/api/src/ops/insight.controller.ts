@@ -54,6 +54,8 @@ export class InsightController {
     const fx = await this.fx.table(u.tenantId as string);
     const sell = can(u, "view_selling") && can(u, "bids");
     const range = await this.q.range(u, f);
+    // Stages, months, deadlines and activity come from bids and requests, so they need one of the two rights.
+    const work = can(u, "rfqs") || can(u, "bids");
     const [quoted, won, processed, stages, months, upcoming, activity] = await Promise.all([
       sell ? this.sumBase(await this.q.bids(u, f, "submitted"), "quotedValue", fx) : null,
       sell ? this.sumBase(await this.q.bids(u, f, "won"), "awardedValue", fx) : null,
@@ -64,14 +66,14 @@ export class InsightController {
       this.activity(u, f),
     ]);
     const times = processed.map((p) => (+p.submittedAt! - +p.receivedAt) / HOUR).filter((h) => h >= 0);
-    const people = u.level === "member" ? [] : await this.performance(u, f, fx);
+    const people = u.level === "member" || !can(u, "team_performance") ? [] : await this.performance(u, f, fx);
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: upcoming.map((x) => x.assigneeId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
     return {
       level: u.level, period: f.period, metrics, base: fx.base, quotedValue: quoted, wonValue: won,
       winRate: metrics.won && metrics.lost ? winRate(metrics.won.value, metrics.lost.value) : null, processingHours: mean(times), processed: times.length,
-      stages: stages.map((x) => ({ key: x.stage, label: stageLabel(x.stage, s.stages), count: x._count })).sort((a, b) => OPEN_STAGES.indexOf(a.key as never) - OPEN_STAGES.indexOf(b.key as never)),
-      monthly: months, team: people,
-      upcoming: upcoming.map((r) => ({ ...r, stageLabel: stageLabel(r.stage, s.stages), assignee: r.assigneeId ? names.get(r.assigneeId) ?? null : null })), activity,
+      stages: !work ? [] : stages.map((x) => ({ key: x.stage, label: stageLabel(x.stage, s.stages), count: x._count })).sort((a, b) => OPEN_STAGES.indexOf(a.key as never) - OPEN_STAGES.indexOf(b.key as never)),
+      monthly: work ? months : [], team: people,
+      upcoming: !work ? [] : upcoming.map((r) => ({ ...r, stageLabel: stageLabel(r.stage, s.stages), assignee: r.assigneeId ? names.get(r.assigneeId) ?? null : null })), activity: work ? activity : [],
     };
   }
 

@@ -69,13 +69,13 @@ export const LOAD_TONE: Record<string, string> = { over: "var(--bad)", busy: "va
 /** A figure that opens the list it was counted from. */
 export function Metric({ label, value, href, tone = "var(--accent)", icon, sub, decimals = 0, suffix, text }: { label: string; value?: number; href?: string; tone?: string; icon?: ReactNode; sub?: ReactNode; decimals?: number; suffix?: string; text?: string }) {
   const body = (
-    <div className={cx("card group h-full p-4 transition", href && "hover:-translate-y-0.5 hover:border-(--accent)")} style={{ borderInlineStartWidth: 4, borderInlineStartColor: tone }}>
+    <div className="gauge-tile h-full" style={{ ["--tone" as string]: tone }}>
       <div className="flex items-start justify-between gap-2"><span className="text-[0.74rem] font-semibold leading-tight muted">{label}</span>{icon && <span style={{ color: tone }}>{icon}</span>}</div>
       <div className="mt-1.5 text-2xl font-extrabold tabular-nums tracking-tight">{text ?? <AnimatedNumber value={value ?? 0} decimals={decimals} suffix={suffix} />}</div>
       {sub && <div className="mt-0.5 text-[0.7rem] muted">{sub}</div>}
     </div>
   );
-  return href ? <Link href={href} className="block h-full rounded-(--radius) focus-visible:outline-2 focus-visible:outline-(--accent)">{body}</Link> : body;
+  return href ? <Link href={href} className="block h-full rounded-xl transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-(--accent)">{body}</Link> : body;
 }
 
 /* ---------------------------------------------------------------- Searchable dropdown */

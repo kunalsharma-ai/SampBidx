@@ -17,6 +17,7 @@ The API tests cover:
 - **Imports** (`imports.e2e.test.ts`, 15 tests): the four kinds, columns, duplicates, corrections, rights, history, reports, the same file twice and saving all or nothing.
 - **Analytics & Business Intelligence** (`analytics.e2e.test.ts`, 12 tests): every figure against its list, currencies, dates, rights, reasons, files and schedules.
 - **Platform rules:** level dashboards, signing users out on suspend, and an immutable audit log.
+- **Role dashboards** (`role-dashboards.e2e.test.ts`): tiles and figures disappear with their right, stay inside the organisation, and a saved layout opens nothing.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
 ## Manual run
@@ -125,3 +126,9 @@ Not tested, because it needs systems outside this repository:
 - PR 24 to 30 in one branch: all 661 API tests and 288 core tests passed, with 3 new cases for archive and deletion under User & Access Management.
 - In Chromium: every menu page as Super Admin, Admin and Member; archive, restore and delete for people; a client import from upload to history; the SampConnect panel, the chat directory and Help and Support against a stand-in server; the Console pages for support, users and permissions.
 - Not tested: Safari, Firefox, a real phone, Docker, real SampForce, SampTrek and SampConnect servers.
+
+## New sign-in portals with all of the above (26 December 2026)
+
+- PR 24 to 30, 32 and 34 in one branch: all 686 API tests and 294 core tests passed.
+- In Chromium: all 15 checks of `scripts/check-sign-in.mjs`, a complete sign-up on desktop and phone, every menu page as Console Admin and Super Admin, and the sign-in pages in 77 combinations of page and screen size.
+- Not tested: Safari, Firefox, a live mail server, a real captcha, Docker on a server.
