@@ -55,3 +55,5 @@ export * from "./festivals";
 export * from "./designDocs";
 export * from "./records";
 export * from "./menuArrange";
+export * from "./presence";
+export * from "./profile";

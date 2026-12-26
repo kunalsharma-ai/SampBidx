@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {!!me && canDo(me, "bids", "create") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
                 <CommandPalette items={sections.flatMap((s) => s.entries.flatMap((e) => e.pages.map((p) => ({ href: p.href, label: p.text, hint: p.text === e.text ? s.text : `${s.text} › ${e.text}` }))))} />
                 {me && <HeaderTools level={level} />}
-                {me && <UserChip me={me} level={level} accountHref={`${APP}/account`} />}
+                {me && <UserChip me={me} level={level} accountHref={`${APP}/account`} profileHref={`${APP}/profile`} />}
               </div>
             </div>
           </header>

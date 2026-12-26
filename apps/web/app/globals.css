@@ -420,6 +420,21 @@ a.side-entry:hover .side-dot { transform: scale(1.1); color: var(--head-ink); ba
 .way-go:hover { text-decoration: underline; }
 .way-go:disabled { opacity: 0.6; }
 
+/* Team Status and profiles */
+@keyframes status-ping { 0% { transform: scale(1); opacity: 0.55; } 80%, 100% { transform: scale(2.3); opacity: 0; } }
+.status-ping { animation: status-ping 2.2s ease-out infinite; }
+@keyframes banner-wave { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-60px); } }
+.banner-wave { animation: banner-wave 16s ease-in-out infinite; }
+@keyframes banner-glow { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(14%, 10%) scale(1.18); } }
+.banner-glow { animation: banner-glow 14s ease-in-out infinite; }
+.banner-turn { animation: spin-slow 90s linear infinite; }
+.person-card { transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s; }
+.person-card:hover { transform: translateY(-4px); border-color: color-mix(in oklab, var(--tone, var(--accent)) 55%, transparent); }
+@media (prefers-reduced-motion: reduce) { .status-ping, .banner-wave, .banner-glow, .banner-turn { animation: none; } .person-card:hover { transform: none; } }
+.rich p { margin: 0.35em 0; } .rich p:first-child { margin-top: 0; } .rich p:last-child { margin-bottom: 0; }
+.rich ul { list-style: disc; padding-inline-start: 1.3em; margin: 0.4em 0; } .rich ol { list-style: decimal; padding-inline-start: 1.4em; margin: 0.4em 0; }
+.rich h3 { font-weight: 800; font-size: 1.08em; margin: 0.7em 0 0.25em; } .rich a { color: var(--pt, var(--accent)); text-decoration: underline; }
+.rich blockquote { border-inline-start: 3px solid var(--pa, var(--accent)); padding-inline-start: 0.8em; margin: 0.5em 0; opacity: 0.85; } .rich { overflow-wrap: anywhere; }
 /* A soft pulse on the status of people who are active (User & Access Management) */
 .access-live { animation: access-live 2.6s ease-out infinite; }
 @keyframes access-live { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ok) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }

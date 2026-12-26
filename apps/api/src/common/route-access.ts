@@ -109,6 +109,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",
   "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own", "PUT /auth/preferences/menu": "own",
   "POST /files": "own", "GET /files/:id": "own", "GET /meta/reference": "own", "GET /meta/help": "own", "GET /events": "own",
+  // Own status and profile. Who may see a colleague is decided in the handler, line by line.
+  "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
+  "POST /presence/beat": "own", "POST /presence/leave": "own", "GET /presence/me": "own", "PUT /presence/me": "own",
+  "GET /profile": "own", "PUT /profile": "own", "PUT /profile/picture/:kind": "own", "DELETE /profile/picture/:kind": "own", "GET /profile/picture/:id": "own",
+  "POST /profile/certificates": "own", "GET /profile/certificates/:id": "own", "POST /profile/email/start": "own", "POST /profile/email/confirm": "own", "PUT /profile/phone": "own",
+  "GET /profile/faces": "own", "GET /profile/people/:id": "own",
   "GET /subscription": "own", "POST /subscription/request": "own", "POST /subscription/ask": "own",
 };
 
