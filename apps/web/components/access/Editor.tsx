@@ -65,7 +65,7 @@ export function AccessEditor(props: EditorProps) {
           return (
             <section key={m.key} className="overflow-hidden rounded-2xl border bg-(--surface-solid) transition-shadow" style={wide ? { boxShadow: `0 14px 34px -24px var(--accent)`, borderColor: mix("var(--accent)", 45) } : undefined}>
               <div className="flex flex-wrap items-center gap-3 px-3.5 py-3">
-                <button type="button" aria-expanded={wide} onClick={() => setOpen(wide ? null : m.key)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+                <button type="button" aria-expanded={wide} onClick={() => setOpen(wide ? null : m.key)} className="flex min-w-0 flex-1 basis-full items-center gap-3 text-start sm:basis-0">
                   <Ring on={on} of={all.length} size={42} />
                   <span className="grid size-9 shrink-0 place-items-center rounded-xl text-(--accent)" style={{ background: mix("var(--accent)", 12) }}><FeatureIcon name={m.icon} className="size-[18px]" /></span>
                   <span className="min-w-0"><span className="block truncate font-bold">{m.name}</span><span className="block text-xs muted"><span className="tabular-nums">{on} / {all.length}</span> <span>given</span>{touched > 0 && base && <> · <span className="font-semibold text-(--accent)"><span className="tabular-nums">{touched}</span> <span>individual</span></span></>}</span></span>

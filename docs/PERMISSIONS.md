@@ -4,9 +4,9 @@
 
 | Role | Decided by | May do |
 | --- | --- | --- |
-| Console Admin | `/console/setup` | Clients, plans, total capacity, capabilities, archive and platform mail. Sees user totals, never a client's people list, RFQs, bids or prices. For the primary Super Admin only: resend the invitation and reset the password |
-| Super Admin | Console Admin (the first one), other Super Admins | Everything the plan includes: people of every role, teams, access, settings, activity |
-| Admin | Super Admin | Manages Members of the teams they look after, or of the whole organisation. May manage Admins or Super Admins only when a Super Admin allows it; both are off by default |
+| Console Admin | `/console/setup` | Clients, plans, total capacity, capabilities, archive and platform mail. Sees and manages the people of every client and how far each module goes (**Users & access**), never RFQs, bids or prices |
+| Super Admin | Console Admin (the first one), the primary Super Admin, Super Admins who may manage Super Admins | Everything the plan includes, unless the primary Super Admin takes a module away: people, teams, access, settings, activity |
+| Admin | Super Admin | Manages Members of the teams they look after, or of the whole organisation. May manage Admins only when a Super Admin allows it, and never Super Admins |
 | Member | Super Admin or Admin | Their own work and profile |
 
 The **primary Super Admin** owns the organisation. The account cannot be demoted, deactivated or archived, neither in the app nor in the database, until the owner passes ownership on (needs their password).
@@ -19,12 +19,12 @@ The **primary Super Admin** owns the organisation. The account cannot be demoted
 
 1. A capability switched off in the Console is hidden for everyone.
 2. Client allocation = plan + client additions − client removals. Anything outside it is hidden.
-3. A Super Admin has everything that is left.
-4. Admins and Members start with the access of their role (**Roles and access**). Settings for one person (**People > person > Access**) come on top.
-5. Nobody can give more than they have themselves, nor more than the capability allows.
+3. The limits the Console set for this client apply. What is left is what the primary Super Admin has. Other Super Admins start with all of it; settings on their account can only take away.
+4. Admins and Members start with the access of their role (**Roles & templates**). Settings for one person come on top.
+5. The result is cut to what every administrator above the person has. Nobody can give more than they have themselves, nor more than the capability allows.
 6. A capability that needs another one is off when that one is off.
 
-Every endpoint names what it needs (`@RequireFeature`).
+Every address names the feature and the single action it needs (`apps/api/src/common/route-access.ts`); a test fails when one does not. The chain, single actions, temporary access, templates and the history are described in [ACCESS-MANAGEMENT.md](ACCESS-MANAGEMENT.md).
 
 ## Who counts as a user
 
