@@ -4,6 +4,7 @@ import "./work.css";
 import "./company.css";
 import "./hub.css";
 import "./profile360.css";
+import "./feedback.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {

@@ -26,7 +26,7 @@ export class FeedbackNews {
       const words = { reference: f.ref, title: f.title, category: x.categories.find((c) => c.key === f.category)?.name ?? f.category, status: statusOf(x, f.status).name, message: o.message ?? "" }; const mails: FeedbackMail[] = [];
       const changed = t.text !== DEFAULT_FEEDBACK.events[event].text;
       for (const p of targets) {
-        const link = p.where === "desk" ? `/feedback/desk/${f.id}` : `/feedback/${f.id}`; const named = { ...words, name: p.name };
+        const link = p.where === "desk" ? `/feedback/desk/items/${f.id}` : p.where === "console" ? `/feedback/items/${f.id}` : `/feedback/${f.id}`; const named = { ...words, name: p.name };
         // The texts of the program are translated for each person; a text the Console wrote is shown as it is.
         if (t.inApp && p.id) await this.notify.send([p.id], { category: "feedback", type: changed ? "feedback.note" : `feedback.${event}`, params: changed ? { text: fillFeedback(t.text, named) } : { ref: f.ref, title: f.title, category: words.category, status: words.status }, link, tenantId: p.tenantId, priority: event === "info" ? "high" : "normal", email: false });
         if (t.email && p.email) mails.push(await this.mail(event, p, t.subject, t.body, named, `${webOrigin()}${p.where === "console" ? "/console" : "/app"}${link}`, f));

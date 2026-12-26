@@ -27,8 +27,9 @@ export async function frameHeaders(req: NextRequest): Promise<[string, string][]
   const origin = page ? await known!.origin : null;
   // Browsers refuse a frame what the page around it may not use, so "self" has to be listed too. Our own pages never ask.
   const allow = origin ? `(self "${origin}")` : "()";
+  // The one exception: a person can record the screen for feedback, after choosing a window in the browser.
   return [
-    ["Permissions-Policy", `camera=${allow}, microphone=${allow}, display-capture=${allow}, geolocation=()`],
+    ["Permissions-Policy", `camera=${allow}, microphone=${allow}, display-capture=${origin ? allow : page ? "(self)" : "()"}, geolocation=()`],
     ...(page ? [["Content-Security-Policy", `frame-src 'self' blob: data:${origin ? ` ${origin}` : ""}`] as [string, string]] : []),
   ];
 }

@@ -295,7 +295,7 @@ export class FeedbackService {
   }
   /** Submissions with their history, their files and the notifications about them. */
   async erase(list: string[]) {
-    const rows = await this.prisma.feedback.findMany({ where: { id: { in: list } }, include: { entries: { select: { attachmentIds: true } } } }); if (!rows.length) return 0; const files = rows.flatMap((f) => [...f.attachmentIds, ...(f.recordingId ? [f.recordingId] : []), ...f.entries.flatMap((e) => e.attachmentIds)]), links = rows.flatMap((f) => [`/feedback/${f.id}`, `/feedback/desk/${f.id}`]);
+    const rows = await this.prisma.feedback.findMany({ where: { id: { in: list } }, include: { entries: { select: { attachmentIds: true } } } }); if (!rows.length) return 0; const files = rows.flatMap((f) => [...f.attachmentIds, ...(f.recordingId ? [f.recordingId] : []), ...f.entries.flatMap((e) => e.attachmentIds)]), links = rows.flatMap((f) => [`/feedback/${f.id}`, `/feedback/desk/items/${f.id}`, `/feedback/items/${f.id}`]);
     await this.prisma.$transaction([this.prisma.attachment.deleteMany({ where: { id: { in: files }, scope: "feedback" } }), this.prisma.notification.deleteMany({ where: { link: { in: links } } }), this.prisma.feedback.deleteMany({ where: { id: { in: rows.map((f) => f.id) } } })]); return rows.length;
   }
 

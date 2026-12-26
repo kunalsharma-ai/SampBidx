@@ -4,6 +4,7 @@ import { EXTRA } from "./i18n-extra";
 import { MENU_WORDS } from "./i18n-menu";
 import { SIDE_WORDS } from "./i18n-side";
 import { WORK_WORDS } from "./i18n-work";
+import { FEEDBACK_WORDS } from "./i18n-feedback";
 
 /**
  * Central localisation. Every key has English; other languages fall back to English for keys not yet translated.
@@ -248,8 +249,8 @@ const de: Dict = {
 };
 
 export const DICTS: Record<string, Dict> = { en, hi, fr, es, ar, de };
-for (const more of [EXTRA, MENU_WORDS, SIDE_WORDS, WORK_WORDS]) for (const [lang, d] of Object.entries(more)) DICTS[lang] = { ...DICTS[lang], ...d };
-Object.assign(en, EXTRA.en, MENU_WORDS.en, SIDE_WORDS.en, WORK_WORDS.en);
+for (const more of [EXTRA, MENU_WORDS, SIDE_WORDS, WORK_WORDS, FEEDBACK_WORDS]) for (const [lang, d] of Object.entries(more)) DICTS[lang] = { ...DICTS[lang], ...d };
+Object.assign(en, EXTRA.en, MENU_WORDS.en, SIDE_WORDS.en, WORK_WORDS.en, FEEDBACK_WORDS.en);
 
 export function translate(lang: string, key: string, params?: Record<string, unknown>) {
   const s = DICTS[lang]?.[key] ?? en[key] ?? key;

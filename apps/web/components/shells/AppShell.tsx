@@ -6,6 +6,7 @@ import { Menu, Plus } from "lucide-react";
 import { EffectsLayer } from "@/components/studio/Effects";
 import { FestivalBanner, FestivalSide, PreviewBar, placeOf } from "@/components/studio/Festive";
 import { WelcomeGreeting } from "@/components/features/Welcome";
+import { FeedbackPanel, FeedbackTab } from "@/components/features/feedback/Panel";
 import { ConnectDock } from "@/components/features/sampconnect/ConnectDock";
 import { SubscriptionGate } from "@/components/features/subscription/Gate";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
@@ -68,6 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           brand={(c) => c ? <Mark size={36} className="mx-auto" /> : <Link href={home} className="block">{logo}{me && <span className="mt-2 block truncate text-xs font-semibold text-(--side-muted)" data-no-translate>{brand?.displayName || me.tenant?.name}</span>}</Link>}
           narrow={(me?.look?.theme?.spec.collapsed ?? false) && dress.themed} footer={me && <><FestivalSide event={dress.event} /><ScopeLine me={me} /></>} />
         <div className="relative min-w-0 flex-1">
+          <FeedbackTab />
           <SectionRibbon c1={c1} c2={c2} name={place?.section.key ?? ""} />
           <header className="sticky top-0 z-30 border-b backdrop-blur-xl" style={{ background: "var(--header-bg, color-mix(in srgb, var(--surface-solid) 75%, transparent))" }}>
             <div className={cx(WIDTH, "flex h-16 items-center gap-3")}>
@@ -90,6 +92,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {quick.map((e) => { const Icon = e.icon; const on = place?.entry.key === e.key; return <Link key={e.key} href={e.href} aria-current={on ? "page" : undefined} className={cx("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold", on ? "text-(--accent)" : "muted")}><Icon className="size-[18px]" /><span className="line-clamp-2 text-center leading-tight">{e.text}</span></Link>; })}
         <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.68rem] font-bold muted"><Menu className="size-[18px]" />{t("menu.more")}</button>
       </nav>
+      <FeedbackPanel key={`fb-${me?.id}`} />
       <ConnectDock key={me?.id} />
     </div></ControlsProvider>
   );
