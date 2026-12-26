@@ -1,3 +1,4 @@
+import { ControlService } from "../controls/control.service";
 import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma, type OrgRole, type Plan, type Tenant, type User } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -34,7 +35,7 @@ const inTime = (d?: string) => { if (d && +new Date(d) <= Date.now()) throw new 
 export class AccessService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Access");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private notify: NotifyService, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private notify: NotifyService, private activation: ActivationService, private control: ControlService) {}
 
   onModuleInit() { if (backgroundJobs()) this.timer = setInterval(() => { this.endTemporary().catch((e) => this.log.warn(String(e))); }, 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -335,6 +336,7 @@ export class AccessService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.tenant.update({ where: { id: t.id }, data: { featureLimits } });
       await this.prisma.accessChange.create({ data: { tenantId: t.id, subject: t.name, kind: "LIMITS", before: Object.fromEntries(keys.map((k) => [k, now[k] ?? null])) as object, after: Object.fromEntries(keys.map((k) => [k, next[k] ?? null])) as object, features: keys, reason: reason || null, ...this.by(u), batchId } });
       await this.audit.log(u, "platform.client_feature_limits", { entityType: "tenant", entityId: t.id, before: now, after: next, details: { reason } });
+      await this.control.noted(u, keys.map((k) => ({ feature: k, scope: "TENANT" as const, tenantId: t.id, tenantName: t.name, before: { limit: now[k] ?? null }, after: { limit: next[k] ?? null }, reason: reason || null })));
       await this.cascade(u, t, rows, reason || null, batchId);
     }
     return { changed: keys, people: rows.map(({ x, changes }) => ({ id: x.id, name: x.name, role: x.role, changes })) };

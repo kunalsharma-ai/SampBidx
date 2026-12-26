@@ -435,8 +435,7 @@ export class HubService implements OnModuleInit, OnModuleDestroy {
   /** Sides switched off by the Console, or organisations that are not active, are left alone. */
   private async sideActive(tenantId: string, kind: string) {
     const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } });
-    const f = await this.prisma.feature.findUnique({ where: { key: featureFor(kind as OnboardingKind) } });
-    return !!t && ["ACTIVE", "TRIAL"].includes(t.status) && !(t.validUntil && t.validUntil < new Date() && (await this.subscription.locked(t))) && !!f && f.enabled && !f.locked && !f.deletedAt && [...(t.plan?.features ?? []), ...t.extraFeatures].includes(f.key) && !t.removedFeatures.includes(f.key);
+    return !!t && ["ACTIVE", "TRIAL"].includes(t.status) && !(t.validUntil && t.validUntil < new Date() && (await this.subscription.locked(t))) && (await this.catalog.available(t, featureFor(kind as OnboardingKind)));
   }
   approved(i: { tenantId: string; kind: string }) { return this.sideActive(i.tenantId, i.kind); }
 

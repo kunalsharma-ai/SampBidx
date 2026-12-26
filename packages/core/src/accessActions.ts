@@ -112,6 +112,7 @@ const TABLE: Record<string, Need> = {
   rp_ranking: need({ manage: "edit", configure: "full" }),
   rp_export: need({ export: "view" }),
   rp_export_money: need({ export: "view" }),
+  api_access: need({ create: "edit", edit: "edit", delete: "edit" }),
 };
 const LOOK: Need = { view: "view" };
 

@@ -1,14 +1,15 @@
 "use client";
 import { useState, type CSSProperties, type SyntheticEvent } from "react";
 import { mutate } from "swr";
-import { useApi } from "@/lib/hooks";
+import { useApi, useMe } from "@/lib/hooks";
+import { featureOn } from "@/lib/controls";
 import { cx } from "@/lib/format";
 import { Initials } from "@/components/ui/Avatar";
 
 const MAP = "/logos/map";
 interface Logos { of: Record<string, string>; /** By name in lower case, for records that carry only the name */ names: Record<string, string> }
 /** Logos of all companies, loaded once for the whole application and refreshed now and then, because new ones arrive in the background. */
-export const useLogos = () => useApi<Logos>(MAP, { dedupingInterval: 30_000, refreshInterval: 60_000 });
+export const useLogos = () => { const { data: me } = useMe(); return useApi<Logos>(featureOn(me, "company_logos") ? MAP : null, { dedupingInterval: 30_000, refreshInterval: 60_000 }); };
 export const refreshLogos = () => void mutate(MAP);
 
 /** Many logos are a wide word. They get a wider tile of the same height, so they can still be read. `size` leaves the height as it is. */

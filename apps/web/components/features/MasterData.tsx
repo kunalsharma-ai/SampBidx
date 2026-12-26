@@ -23,7 +23,7 @@ export function MasterData() {
   const far = useApi<Found>(big ? `/master/${cur.key}/items?${new URLSearchParams({ page: String(page), ...(asked ? { q: asked } : {}), ...(dep ? { department: dep, only: "1" } : {}), ...(country && PLACE_LISTS.includes(cur.key) ? { country } : {}), ...(state && cur.key === "cities" ? { state, only: "1" } : {}), ...(removed ? { removed: "1" } : {}) })}` : null);
   if (m.error && !m.data) return <div className="card p-6 text-sm">{errorText(m.error)}</div>;
   if (!m.data || !cur) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>;
-  const manage = m.data.canManage; const mayAdd = m.data.canAdd;
+  const manage = m.data.canManage && !cur.readonly; const mayAdd = m.data.canAdd && !cur.readonly;
   const place = PLACE_LISTS.includes(cur.key); const rows = big ? far.data?.items ?? [] : cur.items.filter((x) => x.active !== removed && `${x.value} ${x.note ?? ""} ${x.data.sku ?? ""} ${x.data.utc ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
   const again = async () => { await Promise.all([m.mutate(), big ? far.mutate() : null]); };
   const add = () => act("add", async () => { if (await m.add(cur.key, text.trim(), place ? { data: { country, ...(cur.key === "cities" && state ? { state } : {}) } } : big && dep ? { data: { departments: [dep] } } : {})) { setText(""); await again(); } });
@@ -67,7 +67,8 @@ export function MasterData() {
             </li>)}</ul>)}
           {big && far.data && far.data.total > 0 && <Pager page={page} pageSize={far.data.size} total={far.data.total} onPage={setPage} />}
           {cur.fixed && <p className="border-t px-5 py-3 text-xs muted">All countries are here already, so nothing has to be added.</p>}
-          {!manage && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">{mayAdd ? "You can add entries. Renaming and removing them needs full access to Master Data." : "You can read these lists. Adding entries needs edit access to Master Data."}</p>}
+          {cur.readonly && !cur.fixed && <p className="border-t px-5 py-3 text-xs muted">The platform decides about the entries of this list, so it can only be read here.</p>}
+          {!manage && !cur.fixed && !cur.readonly && <p className="border-t px-5 py-3 text-xs muted">{mayAdd ? "You can add entries. Renaming and removing them needs full access to Master Data." : "You can read these lists. Adding entries needs edit access to Master Data."}</p>}
         </div>
       </div>
       {drop && <DeleteDialog kind="master" ids={[drop]} onClose={() => setDrop(null)} onDone={() => void again()} />}

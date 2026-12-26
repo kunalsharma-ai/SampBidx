@@ -469,3 +469,13 @@ a.side-entry:hover .side-dot { transform: scale(1.1); color: var(--head-ink); ba
 .access-live { animation: access-live 2.6s ease-out infinite; }
 @keyframes access-live { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ok) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
 @media (prefers-reduced-motion: reduce) { .access-live { animation: none; } }
+
+/* Control Center of the Console */
+.ctl-on { color: #fff; }
+.ctl-ok { background: #15803d; } .ctl-info { background: #0369a1; } .ctl-warn { background: #b45309; } .ctl-bad { background: #be123c; }
+/* It follows a wider setting: outlined instead of filled */
+.ctl-from { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px currentColor; border-radius: 0.7rem; }
+.ctl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.ctl-inside { border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.ctl-inside > li + li { border-top: 1px solid var(--border); }
+.ctl-panel { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 40; width: min(560px, 100vw); overflow-y: auto; background: var(--surface-solid); border-inline-start: 1px solid var(--border); box-shadow: 0 0 60px -10px rgb(0 0 0 / 0.5); }

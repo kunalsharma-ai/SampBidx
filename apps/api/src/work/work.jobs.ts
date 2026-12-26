@@ -19,7 +19,7 @@ export class WorkJobs implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   async run() {
-    const tenants = await this.prisma.tenant.findMany({ where: { id: { notIn: await closedTenantIds(this.prisma) } }, include: { plan: true } }); let n = 0;
+    const tenants = await this.prisma.tenant.findMany({ where: { id: { notIn: await closedTenantIds(this.prisma, "work_status") } }, include: { plan: true } }); let n = 0;
     for (const t of tenants) { if (!this.catalog.allocation(t).includes("work_status")) continue; try { n += await this.check(t.id, t.primaryAdminId); } catch (e) { this.log.warn(`${t.id}: ${String(e)}`); } }
     return n;
   }

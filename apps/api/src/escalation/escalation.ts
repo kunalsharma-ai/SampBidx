@@ -71,7 +71,7 @@ export class EscalationService implements OnModuleInit, OnModuleDestroy {
 
   /** Fires each enabled rule once per matching record. */
   async tick(tenantId?: string, now = new Date()) {
-    const rules = await this.prisma.escalationRule.findMany({ where: { enabled: true, tenantId: tenantId ?? { notIn: await closedTenantIds(this.prisma) } } });
+    const rules = await this.prisma.escalationRule.findMany({ where: { enabled: true, tenantId: tenantId ?? { notIn: await closedTenantIds(this.prisma, "notifications") } } });
     let fired = 0;
     for (const r of rules) {
       for (const h of await this.matches(r, now)) {

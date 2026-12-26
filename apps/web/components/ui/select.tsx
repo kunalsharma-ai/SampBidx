@@ -3,6 +3,7 @@ import { Children, Fragment, ReactElement, ReactNode, SelectHTMLAttributes, isVa
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cx } from "@/lib/format";
 import { usePopover } from "./popover";
+import { useFieldControl, type Registered } from "@/lib/controls";
 
 interface Opt { value: string; label: ReactNode; text: string; group?: string; disabled?: boolean; own?: boolean }
 const textOf = (n: ReactNode): string => (n === null || n === undefined || typeof n === "boolean" ? "" : typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(textOf).join("") : isValidElement(n) ? textOf((n as ReactElement<{ children?: ReactNode }>).props.children) : "");
@@ -20,7 +21,8 @@ function read(children: ReactNode, out: Opt[] = [], group?: string): Opt[] {
  * A dropdown for short closed lists. It is written like a <select> with <option>s, and looks and works like
  * every other dropdown of the application: search from nine entries, arrow keys, typing to jump, Escape to close.
  */
-export function Select({ className, children, value, defaultValue, onChange, disabled, required, id, title, autoFocus, name, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ className, children, value, defaultValue, onChange, disabled: given, required, id, title, autoFocus, name, reg, regIn, ...p }: SelectHTMLAttributes<HTMLSelectElement> & Registered) {
+  const rule = useFieldControl({ reg, regIn }, p["aria-label"]); const disabled = given || rule.closed; if (rule.label) p["aria-label"] = rule.label;
   const opts = useMemo(() => read(children), [children]); const [own, setOwn] = useState(String(defaultValue ?? opts[0]?.value ?? "")); const cur = value === undefined ? own : String(value);
   const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [at, setAt] = useState(0); const list = useRef<HTMLUListElement>(null); const find = useRef<HTMLInputElement>(null); const typed = useRef({ text: "", at: 0 });
   const { anchor, show } = usePopover<HTMLButtonElement>(open, () => setOpen(false), 180); const box = useId(); const long = opts.length > 8;
@@ -39,6 +41,7 @@ export function Select({ className, children, value, defaultValue, onChange, dis
     else if (!long && (e.key === "Home" || e.key === "End")) { e.preventDefault(); see(e.key === "Home" ? 0 : shown.length - 1); }
     else if (!long && e.key.length === 1 && !e.ctrlKey && !e.metaKey) { const i = jump(e.key); if (i >= 0) see(i); }
   };
+  if (rule.hidden) return null;
   return (
     <>
       <button ref={anchor} id={id} type="button" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={box} aria-required={required} aria-label={p["aria-label"]} aria-invalid={p["aria-invalid"]} title={title} disabled={disabled} autoFocus={autoFocus} data-open={open || undefined}
