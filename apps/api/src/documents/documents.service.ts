@@ -7,7 +7,9 @@ import QRCode from "qrcode";
 import {
   BID_CATEGORIES, DOCUMENT_TYPES, DEFAULT_PDF_THEME, canTransition, clientFacingQuote, countryByCode, nextOccurrence, pdfDesign, placeholderValues, renderBlocksHtml, renderBlocksText, renderSignatureHtml,
   resolveSignature, splitClosing, themeByKey, withIds, type Block, type BidStatus, type CompanyDetails, type QuoteResult, type QuoteSnapshot, type Recurrence, type SignatureCandidate, type SignatureData, type SignatureLayout,
+  addressesOf, contactWithMail, mailKey,
 } from "@sampbidx/core";
+import { savedRecipients } from "../bids/recipients";
 import { PrismaService } from "../common/prisma.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { CatalogService } from "../common/catalog.service";
@@ -49,7 +51,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
 
   /** The approved, unchanged, client-facing snapshot. Both e-mail and PDF are rendered from this. */
   async snapshot(u: AuthUser, bidId: string, preview = false) {
-    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), include: { countries: { orderBy: { country: "asc" } }, client: { include: { contacts: true } }, rfq: { select: { contactEmail: true, projectCategory: true, description: true, sourceText: true, spec: true } } } });
+    const bid = await this.prisma.bid.findFirst({ where: await bidWhere(this.prisma, u, { id: bidId }), include: { countries: { orderBy: { country: "asc" } }, client: { include: { contacts: true } }, rfq: { select: { contactName: true, contactEmail: true, projectCategory: true, description: true, sourceText: true, spec: true } } } });
     if (!bid) throw new NotFoundException("Bid not found");
     const now = snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails);
     // A preview shows the figures as they are now. Everything that leaves the house uses the approved ones.
@@ -61,7 +63,9 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const br = t.branding as { displayName?: string; logoUrl?: string; accent?: string } & CompanyDetails;
     // The person chosen on the bid is the one addressed; otherwise the main contact of the client.
     const asked = bid.rfq?.contactEmail?.toLowerCase();
-    const contact = (asked ? bid.client.contacts.find((c) => c.email?.toLowerCase() === asked) : undefined) ?? bid.client.contacts.find((c) => c.isPrimary) ?? bid.client.contacts[0];
+    const active = bid.client.contacts.filter((c) => c.status !== "INACTIVE"), saved = asked ? contactWithMail(bid.client.contacts, [asked]) : undefined;
+    // Somebody entered for this bid only is addressed by the name on the bid.
+    const contact = saved ?? (asked && bid.rfq?.contactName ? { name: bid.rfq.contactName, email: asked } : undefined) ?? active.find((c) => c.isPrimary) ?? active[0];
     const terms = await this.applicableTerms(bid.tenantId, bid, (bid.quoteDetails as { termIds?: string[] } | null)?.termIds);
     const s: QuoteSnapshot = {
       ref: bid.ref, title: bid.title, category: bid.category, categoryLabel: BID_CATEGORIES[bid.category as keyof typeof BID_CATEGORIES] ?? bid.category, currency: bid.currency,
@@ -189,7 +193,9 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const all = [...job.to, ...job.cc, ...job.bcc].map((e) => e.toLowerCase());
     const suppressed = await this.prisma.suppression.findMany({ where: { tenantId: bid.tenantId, email: { in: all } } });
     if (suppressed.length) throw new ConflictException(`These addresses must not be e-mailed: ${suppressed.map((s) => s.email).join(", ")}`);
-    const known = new Set(contacts.map((c) => c.email?.toLowerCase()).filter(Boolean));
+    // Saved contacts, and the people somebody with the right to do so put on the e-mails of this bid.
+    const chosen = await savedRecipients(this.prisma, job.bidId);
+    const known = new Set([...contacts.flatMap((c) => [c.email, c.altEmail]), ...(chosen ? Object.values(addressesOf(chosen)).flat() : [])].map(mailKey).filter(Boolean));
     const unknown = job.to.filter((e) => !known.has(e.toLowerCase()));
     if (unknown.length && !can(u, "mailer", "full")) throw new BadRequestException(`Only the client's contacts can receive this quotation: ${unknown.join(", ")}`);
     const r = await this.render(u, job.bidId, { blocks: job.blocks, visual: job.visual, signatureId: job.signatureId });
@@ -220,7 +226,10 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
   /** Every minute: sends due scheduled e-mails after revalidation. Changed or unapproved quotations are blocked, never sent. */
   async runDue(now = new Date()) {
     const due = await this.prisma.scheduledSend.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "SCHEDULED", sendAt: { lte: now } }, take: 50, orderBy: { sendAt: "asc" } });
+    const resting = new Set((await this.prisma.bid.findMany({ where: { id: { in: due.map((j) => j.bidId) }, archivedAt: { not: null } }, select: { id: true } })).map((b) => b.id));
     for (const j of due) {
+      // Archived in the meantime: waits until the bid is restored and somebody switches it on again.
+      if (resting.has(j.bidId)) { await this.prisma.scheduledSend.updateMany({ where: { id: j.id, status: "SCHEDULED" }, data: { status: "PAUSED", lastError: "The bid was archived" } }); continue; }
       const claimed = await this.prisma.scheduledSend.updateMany({ where: { id: j.id, status: "SCHEDULED" }, data: { status: "SENDING", attempts: { increment: 1 } } });
       if (!claimed.count) continue;
       const history = (j.history as object[]) ?? [];

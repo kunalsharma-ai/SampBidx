@@ -1,12 +1,12 @@
 "use client";
-import { Recipients, inLine, startRoles, type MailContact, type Roles } from "./Recipients";
+import { Recipients, inLine, savedRoles, startRoles, type MailContact, type Roles } from "./Recipients";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Palette, Paperclip, X, Send, ShieldCheck } from "lucide-react";
-import { fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampbidx/core";
+import { type RecipientLists, fillText, pdfDesign, withIds, withPriceTable, type Block } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
+import { cx, fmtDateTime, fromField, zoneHint } from "@/lib/format";
 import { DesignGallery } from "./quote/DesignGallery";
 import { LogoUpload } from "./quote/LogoUpload";
 import { ReadyTexts } from "./quote/ReadyTexts";
@@ -50,7 +50,7 @@ export function DocumentsPanel({ bidId, client, approved, canEdit }: { bidId: st
           {lib ? <DesignGallery value={theme} onChange={setDesign} standard={lib.defaultPdfTheme} /> : <Skeleton className="h-60" />}
           <div className="grid gap-3 sm:grid-cols-2">
             <LogoUpload label="Left side of the header: your logo" name={own?.displayName || me?.tenant?.name || ""} value={own?.logoUrl} path="/org/logo" canEdit={canUse(me, "branding", "edit")} onSaved={() => reloadMe()} />
-            <LogoUpload label="Right side of the header: client logo" name={client.name} value={company?.logoUrl} path={`/companies/${client.id}/logo`} canEdit={canUse(me, "clients", "edit")} onSaved={() => reloadClient()} />
+            <LogoUpload label="Right side of the header: client logo" name={client.name} value={company?.logoUrl} path={`/companies/${client.id}/logo`} canEdit={canDo(me, "clients", "edit")} onSaved={() => reloadClient()} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Document type"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{lib && Object.entries(lib.documentTypes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
@@ -101,7 +101,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const [when, setWhen] = useState<"now" | "at" | "auto">("now");
   const [sendAt, setSendAt] = useState("");
   const [rec, setRec] = useState("");
-  const [preview, setPreview] = useState<{ html: string; contacts: MailContact[]; withoutEmail: string[]; latestDocument: Doc | null; values: Record<string, string> } | null>(null);
+  const [preview, setPreview] = useState<{ html: string; contacts: MailContact[]; recipients?: RecipientLists & { saved: boolean }; withoutEmail: string[]; latestDocument: Doc | null; values: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState("");
   const fill = (s: string) => s.replace(/\{\{\s*bid_ref\s*\}\}/g, bid.ref).replace(/\{\{\s*project_name\s*\}\}/g, bid.title).replace(/\{\{\s*client_name\s*\}\}/g, bid.client.name).replace(/\{\{\s*\w+\s*\}\}/g, "").trim();
   useEffect(() => {
@@ -122,7 +122,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
       try {
         const p = await post<NonNullable<typeof preview>>(`/mailer/quotation/${bid.id}/preview`, body);
         setPreview(p);
-        if (!started.current) { started.current = true; setRoles(startRoles(p.contacts, guided?.contact)); }
+        if (!started.current) { started.current = true; setRoles(p.recipients?.saved ? savedRoles(p.recipients) : startRoles(p.contacts, guided?.contact)); }
       } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     }, 300);
     return () => clearTimeout(h);
@@ -144,13 +144,13 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const send = async () => {
     setBusy(true); setFailed("");
     try {
-      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc, bcc, subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? new Date(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
+      const r = await post<{ scheduled?: boolean; sendAt?: string }>(`/mailer/quotation/${bid.id}/send`, { to, cc, bcc, subject, blocks, visual, signatureId: signatureId || null, attachPdf, pdfTheme: pdfTheme || undefined, when, sendAt: when === "at" && sendAt ? fromField(sendAt).toISOString() : undefined, recurrence: rec ? { every: rec, interval: 1 } : null });
       toast({ tone: "ok", text: r.scheduled ? `Scheduled for ${fmtDateTime(r.sendAt)}` : "Accepted by your mail server for delivery" });
       onSent(); onClose();
     } catch (e) { setFailed(errorText(e)); if (guided) window.scrollTo({ top: 0, behavior: "smooth" }); }
     setBusy(false);
   };
-  const canSchedule = canUse(me, "scheduling", "edit");
+  const canSchedule = canDo(me, "scheduling", "edit");
   const label = when === "now" ? (guided ? "Send to client" : "Send now") : "Schedule"; const icon = when === "now" ? <Send className="size-4" /> : <CalendarClock className="size-4" />;
   const why = !to.length ? "Choose at least one person for To" : !subject.trim() ? "Enter a subject" : when === "at" && !sendAt ? "Choose the time" : null;
   const form = (<>
@@ -170,7 +170,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
           <div className="rounded-xl border p-3"><ToggleRow checked={prices} onChange={(v) => { setPrices(v); setBlocks(withPriceTable(blocks, v)); }} label="Show the price table in the e-mail" /></div>
           <div className="space-y-2 rounded-xl border p-3"><ToggleRow checked={attachPdf} onChange={setAttachPdf} label="Attach quotation PDF" />{attachPdf && <><DesignGallery small value={pdfTheme} onChange={setDesign} /><div className="flex items-center gap-2 text-xs"><Paperclip className="size-3.5 shrink-0" />{ready ? `${ready.ref} v${ready.version}` : "A new PDF in this design is made when you send."}</div></>}</div>
           <Field label="When"><Select value={when} onChange={(e) => setWhen(e.target.value as typeof when)}><option value="now">Send now</option>{canSchedule && <option value="at">At a chosen time</option>}{canSchedule && <option value="auto">Automatically, next working slot</option>}</Select></Field>
-          {when === "at" && <Field label="Send at (your local time)"><Input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} /></Field>}
+          {when === "at" && <Field label="Send at" hint={zoneHint()}><Input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} /></Field>}
           {when !== "now" && <Field label="Repeat"><Select value={rec} onChange={(e) => setRec(e.target.value)}><option value="">Do not repeat</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></Select></Field>}
           </div></details>
           <p className="flex items-start gap-1.5 text-xs muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />The tables in the e-mail and the PDF come from the same approved figures. If the quotation changes before a scheduled send, it is blocked.</p>

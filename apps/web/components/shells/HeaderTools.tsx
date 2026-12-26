@@ -1,12 +1,16 @@
 "use client";
+import { AppMark } from "@/components/brand/AppBrand";
+import { noteApp } from "@/lib/apps";
+import { Avatar } from "@/components/ui/Avatar";
 import { Tour } from "@/components/features/Tour";
+import { QuickCalc } from "@/components/features/calculator/QuickCalc";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Bell, Check, CheckCheck, Globe, Laptop, Moon, Palette, RotateCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { CUSTOM_COLOR_KEYS, LANGUAGES, PALETTES, contrastRatio } from "@sampbidx/core";
-import { useApi, useMe } from "@/lib/hooks";
+import { canUse, useApi, useMe } from "@/lib/hooks";
 import { post, put } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { startPreview, type AppearanceInput } from "@/lib/appearance";
@@ -85,7 +89,14 @@ export function ThemeMenu() {
               ))}
             </div>
           </div>
-          {pol?.canCustomise ? (
+          {me.level !== "console" && (me.look?.theme || canUse(me, "design_studio")) && (
+            <div className="flex items-center gap-3 rounded-(--radius-sm) border p-2.5">
+              <span className="flex shrink-0 -space-x-1.5">{["--accent", "--accent-2", "--accent-3"].map((c) => <span key={c} className="size-5 rounded-full border-2 border-(--surface-solid)" style={{ background: `var(${c})` }} />)}</span>
+              <span className="min-w-0 flex-1 text-xs"><b className="block truncate text-sm" data-no-translate>{me.look?.theme?.name ?? "SampBidX"}</b>{me.look?.theme && !me.look.mayChoose ? "Set by your organisation" : canUse(me, "design_studio") ? <Link href="/app/studio/themes" className="font-semibold text-(--accent) hover:underline">Open the theme gallery</Link> : "Theme"}</span>
+              {me.look?.theme && me.look.themeSource === "PERSONAL" && <button type="button" className="text-xs font-semibold muted hover:text-(--text)" onClick={async () => { await post("/design/themes/reset"); await mutate(); }}>{t("theme.reset")}</button>}
+            </div>
+          )}
+          {me.look?.theme ? null : pol?.canCustomise ? (
             <div>
               <div className="mb-1.5 text-xs font-semibold muted">{t("theme.palette")}</div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -199,7 +210,7 @@ export function NotificationBell({ level }: { level: Level }) {
             {data?.items.map((n) => (
               <li key={n.id}>
                 <button onClick={() => open(n, close)} className={cx("flex w-full gap-3 rounded-lg px-2 py-2 text-start transition hover:bg-(--surface-2)", !n.readAt && "bg-(--surface-2)/60")}>
-                  <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-(--accent)")} />
+                  <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-(--accent)")} />{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={32} className="mt-0.5" />}{noteApp(n) && <AppMark app={noteApp(n)!} size={32} className="mt-0.5" />}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.7rem] font-bold uppercase tracking-wide muted">{t(`cat.${n.category}`)}</span>
                     <span className={cx("block leading-snug", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</span>
@@ -221,6 +232,7 @@ export function NotificationBell({ level }: { level: Level }) {
 export function HeaderTools({ level }: { level: Level }) {
   return (
     <div className="flex items-center gap-2" data-tour="tools">
+      <QuickCalc />
       <Tour level={level} />
       <ThemeMenu />
       <LanguageMenu />

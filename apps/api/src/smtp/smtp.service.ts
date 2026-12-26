@@ -4,14 +4,14 @@ import { ModuleRef } from "@nestjs/core";
 import { isIP } from "net";
 import nodemailer from "nodemailer";
 import type { EmailLog, Prisma, SmtpConfig } from "@prisma/client";
-import { MAX_SEND_ATTEMPTS, RETRY_BACKOFF_MINUTES, SMTP_PROVIDERS, classifySmtpError, cleanSmtpPassword, htmlToText, smtpEncryption, type SmtpFailure } from "@sampbidx/core";
+import { MAX_SEND_ATTEMPTS, RETRY_BACKOFF_MINUTES, SMTP_PROVIDERS, classifySmtpError, cleanSmtpPassword, htmlToText, isCompleteMail, smtpEncryption, type SmtpFailure } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { decryptSecret, encryptSecret } from "../common/crypto";
 import { backgroundJobs } from "../common/jobs";
 import { OAuthService } from "./oauth";
 import { MailPolicyService, type MailActor } from "./policy";
 import { sanitizeMailHtml } from "./sanitize";
-import { artAttachments, brandOf, frameMail } from "./frame";
+import { artAttachments, brandOf, frameMail, signMail } from "./frame";
 
 /** Kept for the settings pages of earlier builds. */
 export const SMTP_PRESETS: Record<string, { host: string; port: number; encryption: string; note: string }> = Object.fromEntries(SMTP_PROVIDERS.map((p) => [p.key, { host: p.host, port: p.port, encryption: p.encryption, note: p.note }]));
@@ -28,6 +28,8 @@ export interface SendMeta {
   /** ORG or PERSONAL, when the policy lets the person choose */
   source?: "ORG" | "PERSONAL" | null;
   templateId?: string | null; replyTo?: string | null; signatureHtml?: string | null;
+  /** Sent by a plan or a timer, not by a person */
+  automatic?: boolean;
   /** Account e-mails: body stored encrypted until delivered and never shown */
   secret?: boolean;
   /** The account an automatic e-mail is about, and which e-mail it is */
@@ -394,7 +396,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
           attachmentIds: [...(meta.attachmentIds ?? []), ...extraIds], status, scheduledAt: status === "SCHEDULED" ? o.scheduledAt : null,
           html: secret ? null : html, text: secret ? null : text, bodyEnc: secret ? encryptSecret(JSON.stringify({ html, text })) : null,
           configId: meta.configId ?? null, source: meta.platform ? "PLATFORM" : meta.source ?? null, templateId: meta.templateId ?? null, replyTo: meta.replyTo ?? null,
-          userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
+          automatic: !!meta.automatic, userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
         },
       });
     } catch (e) {
@@ -450,7 +452,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
     let body: { html: string | null; text: string | null } = { html: row.html, text: row.text };
     if (row.bodyEnc) body = JSON.parse(decryptSecret(row.bodyEnc)) as typeof body;
     if (row.signatureHtml) {
-      body = { html: `${body.html ?? ""}<div class="sbx-signature" style="margin-top:18px">${row.signatureHtml}</div>`, text: `${body.text ?? ""}\n\n-- \n${htmlToText(row.signatureHtml)}` };
+      body = { html: signMail(body.html ?? "", row.signatureHtml), text: isCompleteMail(body.html) ? htmlToText(signMail(body.html ?? "", row.signatureHtml)) : `${body.text ?? ""}\n\n-- \n${htmlToText(row.signatureHtml)}` };
     }
     const files = row.attachmentIds.length ? await this.prisma.attachment.findMany({ where: { id: { in: row.attachmentIds } } }) : [];
     const tenant = row.tenantId ? await this.prisma.tenant.findUnique({ where: { id: row.tenantId }, select: { name: true, branding: true } }) : null;

@@ -1,0 +1,41 @@
+/* Logos of the connected applications. The artwork moves by itself; this adds the entrance and the light around it.
+   Only transform and opacity move, so a page with many logos stays smooth. app/globals.css stops it all for people who want no movement. */
+.app-mark { position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: middle; isolation: isolate; }
+.app-mark img, .app-word img { display: block; max-width: none; user-select: none; }
+.app-in { animation: app-in .7s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+@keyframes app-in { from { opacity: 0; transform: scale(.4) rotate(-14deg); } }
+
+/* On a white tile: a band of the application's own colours runs round the edge, and its light breathes behind */
+.app-tile { border-radius: 28%; background: #fff; box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--g2) 80%, transparent); transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); }
+.app-tile::before { content: ""; position: absolute; inset: -14%; z-index: -2; border-radius: 34%; background: radial-gradient(circle at 30% 25%, var(--g1), transparent 62%), radial-gradient(circle at 72% 78%, var(--g2), transparent 62%); opacity: .3; animation: app-breathe 3.4s ease-in-out infinite; }
+.app-ring { position: absolute; inset: -2px; z-index: -1; overflow: hidden; border-radius: 30%; background: color-mix(in srgb, var(--g2) 26%, #fff); }
+.app-ring::before { content: ""; position: absolute; inset: -45%; background: conic-gradient(transparent 0 48%, var(--g1) 66%, var(--g2) 84%, transparent 92%); animation: app-turn 3.8s linear infinite; }
+.app-ring::after { content: ""; position: absolute; inset: 2px; border-radius: 28%; background: #fff; }
+@keyframes app-breathe { 50% { opacity: .62; transform: scale(1.07); } }
+@keyframes app-turn { to { transform: rotate(1turn); } }
+:is(a, button, .card):hover > .app-tile, .app-tile:hover, :is(a, article, section, li):hover > * > .app-tile { transform: translateY(-2px) rotate(-4deg) scale(1.06); }
+
+/* The full logo */
+.app-word { display: inline-flex; align-items: center; flex: none; max-width: 100%; vertical-align: middle; }
+.app-word img { max-width: 100%; object-fit: contain; object-position: left center; }
+[dir="rtl"] .app-word img { object-position: right center; }
+.app-word .for-dark { display: none; }
+.mode-dark .app-word .for-dark { display: block; } .mode-dark .app-word .for-light { display: none; }
+
+/* A stage in the colours of the application, for the head of its page */
+.app-stage { position: relative; isolation: isolate; overflow: hidden; }
+.app-stage::before, .app-stage::after { content: ""; position: absolute; z-index: -1; width: 24rem; height: 24rem; border-radius: 50%; pointer-events: none; opacity: .22; }
+.app-stage::before { inset-inline-start: -7rem; top: -13rem; background: radial-gradient(circle, var(--g1), transparent 66%); animation: app-drift 9s ease-in-out infinite alternate; }
+.app-stage::after { inset-inline-end: -6rem; bottom: -15rem; background: radial-gradient(circle, var(--g2), transparent 66%); animation: app-drift 11s ease-in-out infinite alternate-reverse; }
+@keyframes app-drift { to { transform: translate(5rem, 2rem) scale(1.25); } }
+.app-name { display: inline-flex; align-items: center; gap: .4em; vertical-align: middle; white-space: nowrap; }
+
+/* The family: every logo lights up in its own colours */
+.app-family { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); }
+.app-plate { position: relative; isolation: isolate; display: grid; place-items: center; min-height: 6.75rem; padding: 1rem; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-solid); transition: transform .3s cubic-bezier(.2, 1.4, .4, 1), box-shadow .3s, border-color .3s; }
+.app-plate::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 90% at 12% 0%, var(--g1), transparent 70%), radial-gradient(60% 90% at 92% 100%, var(--g2), transparent 70%); opacity: .13; transition: opacity .3s; }
+.app-plate::after { content: ""; position: absolute; inset-block: -30%; inset-inline-start: 0; z-index: 1; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent); transform: translateX(-160%) skewX(-18deg); animation: app-shine 7s var(--wait, 0s) ease-in-out infinite; pointer-events: none; }
+.mode-dark .app-plate::after { opacity: .22; }
+@keyframes app-shine { 0%, 70% { transform: translateX(-160%) skewX(-18deg); } 100% { transform: translateX(420%) skewX(-18deg); } }
+.app-plate:hover { transform: translateY(-4px) scale(1.02); border-color: color-mix(in srgb, var(--g2) 55%, var(--border)); box-shadow: 0 18px 36px -22px var(--g2); }
+.app-plate:hover::before { opacity: .3; }

@@ -3,6 +3,7 @@ import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
 import { countryByCode, formatWording, STANDARD_TERM, calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { recordCosting } from "../work/record";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { FilesService } from "../files/files.service";
@@ -12,7 +13,7 @@ import { WorkflowService } from "../workflows/workflows";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { notBackdated, parse, z } from "../common/zod";
-import { bidWhere, rfqWhere } from "../common/scope";
+import { archivedBids, bidWhere, rfqWhere } from "../common/scope";
 import { approvalEvent, recordBidStatus, saveQuoteVersion, setRfqStage, snapshotHash } from "./flow";
 import { OwnershipService, WriteRule } from "./ownership.guard";
 import { OpsQuery, parseFilters } from "./query";
@@ -157,6 +158,7 @@ export class CommercialController {
       if (!n.count) throw new ConflictException("Someone else saved this cost sheet in the meantime. Reload it, then make your change again.");
     } else await this.prisma.costSheet.create({ data: { ...data, bidId: id, tenantId: bid.tenantId } });
     if (bid.rfqId && ["REQUIREMENT_ANALYSIS", "VENDOR_COORDINATION", "AWAITING_VENDOR"].includes(bid.rfq!.stage)) await this.prisma.$transaction((tx) => setRfqStage(tx, bid.rfqId as string, bid.rfq!.stage, "COSTING", u.id, "Cost sheet started"));
+    await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "costing.saved", { entityType: "bid", entityId: id, rfqId: bid.rfqId, before: prev ? { totalCost: prev.totalCost, items: (prev.items as unknown[]).length } : null, after: { totalCost: calc.totalCost, items: b.items.length, missingRates: calc.missingRates } });
     return this.costing(u, id);
   }
@@ -282,10 +284,12 @@ export class CommercialController {
 
   // ---------------------------------------------------------------- Reviews and approval centre
   private async reviewScope(u: AuthUser): Promise<Prisma.ReviewRequestWhereInput> {
-    if (u.level === "super") return { tenantId: u.tenantId as string };
-    if (u.level === "member") return { tenantId: u.tenantId as string, requestedById: u.id };
+    const old = await archivedBids(this.prisma, u.tenantId as string);
+    const open: Prisma.ReviewRequestWhereInput = { tenantId: u.tenantId as string, AND: [{ OR: [{ rfqId: null }, { rfqId: { notIn: old.rfqs } }] }, { OR: [{ bidId: null }, { bidId: { notIn: old.bids } }] }] };
+    if (u.level === "super") return open;
+    if (u.level === "member") return { ...open, requestedById: u.id };
     const [r, b] = await Promise.all([this.prisma.rfq.findMany({ where: await rfqWhere(this.prisma, u), select: { id: true } }), this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } })]);
-    return { tenantId: u.tenantId as string, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
+    return { ...open, OR: [{ rfqId: { in: r.map((x) => x.id) } }, { bidId: { in: b.map((x) => x.id) } }] };
   }
   @RequireFeature("rfqs", "edit")
   @Post("reviews")

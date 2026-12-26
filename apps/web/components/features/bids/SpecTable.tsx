@@ -5,7 +5,7 @@ import { allocateSample, applyMaster, bandField, BEST_EFFORTS, changeMethodology
 import { Badge, Button, Input, errorText, useToast } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
-import { cx, fmtMoney } from "@/lib/format";
+import { cx, fmtMoney, numLocale } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker, opts, usePopover } from "../ops/bits";
 import { MasterMany, MasterOne } from "../MasterPick";
 import { ServicePick } from "./ServicePick";
@@ -89,7 +89,7 @@ export function useCardPrices(rows: Spec[], o: { clientId: string | null; curren
   }, [key]);
   return { q, busy };
 }
-const n = (v: number) => v.toLocaleString("en-US");
+const n = (v: number) => v.toLocaleString(numLocale());
 
 export function SpecTable({ rows, setRows, category, group, service, copy, editable, clientId, currency, prices, own, setOwn, defaults = {}, once }: { /** Service and audience are the same for all countries and stand above the list */ once?: boolean; rows: Spec[]; setRows: (r: Spec[]) => void; /** Study type of these rows */ category: BidPart; /** Target group the rows belong to */ group: string; /** Service of new rows */ service: string; copy?: ReactNode; editable: boolean; clientId: string | null; currency: string; prices: ReturnType<typeof useCardPrices>; own?: OwnPrices; setOwn?: (v: OwnPrices) => void; defaults?: Record<string, unknown> }) {
   const toast = useToast(); const [undo, setUndo] = useState<Spec[] | null>(null); const [total, setTotal] = useState("");
