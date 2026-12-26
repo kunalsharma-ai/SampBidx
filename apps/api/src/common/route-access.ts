@@ -109,6 +109,9 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",
   "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own", "PUT /auth/preferences/menu": "own",
   "POST /files": "own", "GET /files/:id": "own", "GET /meta/reference": "own", "GET /meta/help": "own", "GET /events": "own",
+  // ---------------------------------------------------------------- employee work status: WorkService.employees decides about people
+  "POST /work/absences": "work_status.view", "DELETE /work/absences/:id": "work_status.view", "POST /work/alerts/:id/seen": "work_status.view", "POST /work/targets": "work_status.manage", "DELETE /work/targets/:id": "work_status.manage",
+  "PUT /work/settings": "work_status.configure", "GET /work/report/export": "work_status.export",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
   "POST /presence/beat": "own", "POST /presence/leave": "own", "GET /presence/me": "own", "PUT /presence/me": "own",

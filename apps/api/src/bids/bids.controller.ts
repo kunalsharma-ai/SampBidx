@@ -3,6 +3,7 @@ import { BadRequestException, Body, ConflictException, ForbiddenException, Contr
 import { formatPeople, isPassed, type LineInput, industryList, formatFor, formatOf, formatQuantity, specParts, type SpecPart, amountInWords, allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility } from "@sampbidx/core";
 import { Prisma, type Bid, type Rfq } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
+import { markOpened, recordCosting } from "../work/record";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { WorkflowService } from "../workflows/workflows";
@@ -109,6 +110,7 @@ export class BidsController {
   @Get(":id")
   async get(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const b = await this.load(u, id);
+    if (b.rfqId) await markOpened(this.prisma, this.audit, u, b.rfqId);
     const [history, approvals] = await Promise.all([
       this.prisma.bidStatusHistory.findMany({ where: { bidId: id }, orderBy: { at: "desc" } }),
       this.prisma.approval.findMany({ where: { bidId: id }, orderBy: { createdAt: "desc" } }),
@@ -440,6 +442,7 @@ export class BidsController {
       if (status !== bid.status) await recordBidStatus(tx, { bidId: id, from: bid.status, to: status, byId: u.id, note: "Pricing added" });
       return this.invalidateApproval(tx, u, bid, "Pricing changed");
     });
+    await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "bid.pricing_saved", { entityType: "bid", entityId: id, details: { grandTotal: result.grandTotal, currency: result.currency, warnings: result.warnings.map((w) => w.code), approvalCancelled: invalidated } });
     return this.present(u, result);
   }
@@ -479,6 +482,7 @@ export class BidsController {
       await tx.bid.update({ where: { id }, data: { pricingInput: input as object, pricingResult: result as object, quotedValue: result.grandTotal } });
       return this.invalidateApproval(tx, u, bid, "Vendor costs applied");
     });
+    await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "bid.vendor_costs_applied", { entityType: "bid", entityId: id, details: { countries: [...byCountry.keys()], approvalCancelled: invalidated } });
     return this.present(u, result);
   }
@@ -524,6 +528,7 @@ export class BidsController {
       const moved = await tx.bid.updateMany({ where: { id, status: "quotation_prepared" }, data: { status: "approval_pending" } });
       if (!moved.count) throw new ConflictException("Someone just changed this bid. Reload and try again.");
       await saveQuoteVersion(tx, id, "SUBMITTED_FOR_APPROVAL", u.id, hash);
+      await recordCosting(tx, bid, u.id, true);
       await approvalEvent(tx, { tenantId: bid.tenantId, bidId: id, rfqId: bid.rfqId, kind: "QUOTATION", action: "REQUESTED", byId: u.id, comment: b.note, details: { revision: bid.revision, level: route.level, reason: route.reason } });
       await tx.approval.create({ data: { tenantId: bid.tenantId, bidId: id, revision: bid.revision, requestedById: u.id, snapshotHash: hash, warnings: result.warnings as object, comment: b.note, level: route.level, reason: route.reason } });
       await recordBidStatus(tx, { bidId: id, from: bid.status, to: "approval_pending", byId: u.id, note: b.note ?? "Submitted for approval" });
@@ -546,6 +551,7 @@ export class BidsController {
       const snapshot = { result, input: bid.pricingInput, details: bid.quoteDetails, hash, approvedAt: now.toISOString(), approvedBy: "Approval policy", revision: bid.revision };
       const moved = await tx.bid.updateMany({ where: { id: bid.id, status: "quotation_prepared" }, data: { status: "approved", approvedSnapshot: snapshot as object, approvedAt: now } });
       if (!moved.count) throw new ConflictException("Someone just changed this bid. Reload and try again.");
+      await recordCosting(tx, bid, u.id, true);
       await tx.approval.create({ data: { tenantId: bid.tenantId, bidId: bid.id, revision: bid.revision, status: "APPROVED", requestedById: u.id, decidedAt: now, comment: reason, reason, snapshotHash: hash, warnings: result.warnings as object } });
       await approvalEvent(tx, { tenantId: bid.tenantId, bidId: bid.id, rfqId: bid.rfqId, kind: "QUOTATION", action: "AUTO_APPROVED", byId: null, comment: reason, details: { requestedBy: u.id, revision: bid.revision } });
       await saveQuoteVersion(tx, bid.id, "APPROVED", null, hash);

@@ -290,6 +290,10 @@ export class Removal {
     for (const x of await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids }, scope: { startsWith: "profile_" } }, select: { id: true } })) this.file(x.id);
     this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
     await tx.presence.deleteMany({ where: { userId: { in: ids } } });
+    await tx.workDay.deleteMany({ where: own });
+    await tx.absence.deleteMany({ where: own });
+    await tx.workAlert.deleteMany({ where: own });
+    await tx.workTarget.deleteMany({ where: { tenantId, scope: "USER", scopeId: { in: ids } } });
     await tx.workLock.deleteMany({ where: own });
     await tx.accessRequest.deleteMany({ where: own });
     await tx.activationLink.deleteMany({ where: { userId: { in: ids } } });
@@ -331,6 +335,7 @@ export class Removal {
       await tx.invitation.updateMany({ where: { ...of.where, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.invitation.updateMany({ ...of, data: { workspaceId: null } });
       await tx.$executeRaw`UPDATE "User" SET "managedTeamIds" = array_remove("managedTeamIds", ${id}) WHERE "tenantId" = ${tenantId} AND ${id} = ANY ("managedTeamIds")`;
+      await tx.workTarget.deleteMany({ where: { tenantId, scope: { in: ["TEAM", "TEAM_TOTAL"] }, scopeId: id } });
       await tx.$executeRaw`UPDATE "EmailPolicy" SET "workspaceOverrides" = "workspaceOverrides" - ${id} WHERE "tenantId" = ${tenantId}`;
       await tx.$executeRaw`UPDATE "DesignSettings" SET data = data #- ARRAY['theme', 'teams', ${id}] WHERE "tenantId" = ${tenantId}`;
       await tx.workspace.delete({ where: { id } });

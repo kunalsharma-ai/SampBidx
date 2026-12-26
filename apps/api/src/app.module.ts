@@ -124,6 +124,11 @@ import { AccessController, ConsoleAccessController, MyAccessController } from ".
 import { AccessService } from "./access/access.service";
 import { AccessViews } from "./access/access.views";
 
+import { ConsoleWorkController } from "./work/work.console";
+import { WorkController } from "./work/work.controller";
+import { WorkJobs } from "./work/work.jobs";
+import { WorkService } from "./work/work.service";
+
 @Module({
   controllers: [
     AccessController, MyAccessController, ConsoleAccessController, ImportsController,
@@ -137,6 +142,7 @@ import { AccessViews } from "./access/access.views";
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
     RecordsController,
+    WorkController, ConsoleWorkController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
@@ -147,6 +153,7 @@ import { AccessViews } from "./access/access.views";
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService,
+    WorkService, WorkJobs,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },

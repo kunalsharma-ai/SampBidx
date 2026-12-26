@@ -8,6 +8,7 @@ import { teamAdmins } from "../common/organisation";
 import { backgroundJobs } from "../common/jobs";
 import { EventsService } from "../realtime/events.service";
 import { PeopleService } from "../organisation/people.service";
+import { tickDay } from "../work/record";
 
 const SWEEP_MS = 10_000;
 const CONSOLE = "platform";
@@ -110,7 +111,10 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
     const now = new Date(), activeAt = new Date(now.getTime() - idle * 1000);
     await this.prisma.session.updateMany({ where: { id: u.sessionId, revokedAt: null }, data: { beatAt: now } });
     await this.prisma.session.updateMany({ where: { id: u.sessionId, OR: [{ activeAt: null }, { activeAt: { lt: activeAt } }] }, data: { activeAt } });
-    return (await this.refresh(u.id))!;
+    const r = (await this.refresh(u.id))!;
+    // Whoever chose to appear offline is not counted as here, for nobody.
+    if (u.tenantId && r.row.manual !== "OFFLINE") await tickDay(this.prisma, u.tenantId, u.id, await this.settings(u.tenantId)).catch((e) => this.log.warn(String(e)));
+    return r;
   }
 
   /** The last page of a browser was closed or is being reloaded: a few seconds to come back, then this session no longer counts. */

@@ -2,6 +2,7 @@ import { RecordsService } from "../records/records.service";
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from "@nestjs/common";
 import { canMoveStage, extractRfq, BID_DRIVEN_STAGES, type RfqStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { markOpened } from "../work/record";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -60,6 +61,7 @@ export class RfqsController {
   @Get(":id")
   async get(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     const r = await this.load(u, id);
+    await markOpened(this.prisma, this.audit, u, id);
     const history = await this.prisma.auditLog.findMany({ where: { tenantId: u.tenantId, entityType: "rfq", entityId: id }, orderBy: { at: "desc" }, take: 50 });
     const people = await this.peopleMap(u, [r.assigneeId]);
     const ws = await this.workspaceMap(u, [r.workspaceId]);

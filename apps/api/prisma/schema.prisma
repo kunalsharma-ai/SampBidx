@@ -271,6 +271,9 @@ model User {
   bidDrafts  BidDraft[]
   personal   Profile?
   presence   Presence?
+  workDays   WorkDay[]
+  absences   Absence[]
+  workAlerts WorkAlert[]
 
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
@@ -447,6 +450,7 @@ model AuditLog {
   @@index([tenantId, at])
   @@index([entityType, entityId])
   @@index([rfqId, at])
+  @@index([tenantId, actorId, at])
 }
 
 model Counter {
@@ -686,6 +690,9 @@ model Rfq {
   @@index([tenantId, status])
   @@index([tenantId, workspaceId])
   @@index([tenantId, tatResult, tatDeadline])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, closedAt])
+  @@index([tenantId, submittedAt])
 }
 
 /// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
@@ -750,6 +757,7 @@ model Bid {
   versions    QuoteVersion[]
   submissions BidSubmission[]
   approvals   Approval[]
+  costings    CostingWork[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])
@@ -805,6 +813,9 @@ model Approval {
   decidedAt     DateTime?
 
   @@index([tenantId, status])
+  @@index([bidId, createdAt])
+  @@index([tenantId, decidedAt])
+  @@index([tenantId, createdAt])
 }
 
 // ---------------------------------------------------------------- Round 2: communication, integrations, onboarding
@@ -1059,6 +1070,8 @@ model EmailLog {
   /// Sent by the composer so a double click or a retried request never sends twice
   idempotencyKey String?
   copiedFromId   String?
+  /// Sent by a plan or a timer, not by a person pressing Send
+  automatic      Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
 
@@ -1069,6 +1082,7 @@ model EmailLog {
   @@index([messageId])
   @@index([userId, createdAt])
   @@index([kind, createdAt])
+  @@index([tenantId, sentAt])
 }
 
 /// The organisation's e-mail rules for its Admins and Members.
@@ -2217,6 +2231,7 @@ model FollowUpEvent {
   at         DateTime         @default(now())
 
   @@index([sequenceId])
+  @@index([emailLogId])
 }
 
 /// Bid remarks. Never overwritten: edits keep earlier text in history.
@@ -2243,6 +2258,7 @@ model BidRemark {
   editedAt       DateTime?
 
   @@index([tenantId, bidId])
+  @@index([tenantId, createdAt])
 }
 
 // ------------------------------------------------------------------ Industry studio and catalog
@@ -2939,9 +2955,12 @@ model RfqAssignment {
   instructions String?
   endedAt      DateTime?
   endReason    String?
+  /// When this person opened the request for the first time
+  openedAt     DateTime?
 
   @@index([rfqId, endedAt])
   @@index([tenantId, userId, endedAt])
+  @@index([tenantId, assignedAt])
 }
 
 /// Append-only (database trigger).
@@ -3164,6 +3183,7 @@ model FollowUpTask {
   @@index([assigneeId, status, dueAt])
   @@index([rfqId])
   @@index([bidId])
+  @@index([tenantId, completedAt])
 }
 
 // ------------------------------------------------------------------ subscription end (Console rules and automation)
@@ -3251,6 +3271,7 @@ model VendorActivity {
   at       DateTime @default(now())
 
   @@index([tenantId, vendorId, at])
+  @@index([tenantId, at])
 }
 
 /// One run of a project sync with SAMPTREK.
@@ -3410,4 +3431,92 @@ model SampConnectLog {
 
   @@index([tenantId, createdAt])
   @@index([createdAt])
+}
+
+// ------------------------------------------------------------------ Employee Work Status (packages/core/src/work.ts)
+/// Who prepared and who revised the costing of a bid. One row for the first prices, one for each round after an approval was asked for.
+model CostingWork {
+  id       String   @id @default(uuid())
+  tenantId String
+  bidId    String
+  bid      Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  userId   String
+  /// 0 = prepared for the first time, 1 = changed after the first request for approval, and so on
+  round    Int
+  at       DateTime @default(now())
+
+  @@unique([bidId, round])
+  @@index([tenantId, at])
+}
+
+/// Time the application was open and in use, per person and day of the organisation. Never used to judge work.
+model WorkDay {
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day           DateTime @db.Date
+  tenantId      String
+  firstAt       DateTime
+  lastAt        DateTime
+  activeSeconds Int      @default(0)
+  awaySeconds   Int      @default(0)
+
+  @@id([userId, day])
+  @@index([tenantId, day])
+}
+
+/// Leave, meetings and work away from the screen, so that nobody is reported by mistake.
+model Absence {
+  id          String    @id @default(uuid())
+  tenantId    String
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// LEAVE, MEETING or OFFSITE
+  kind        String
+  fromAt      DateTime
+  toAt        DateTime
+  note        String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  cancelledAt DateTime?
+
+  @@index([tenantId, toAt])
+  @@index([userId, toAt])
+}
+
+/// Activity targets. A change ends the old row and adds a new one, so earlier targets stay readable.
+model WorkTarget {
+  id          String    @id @default(uuid())
+  tenantId    String
+  /// ORG, ROLE, TEAM, USER or TEAM_TOTAL
+  scope       String
+  scopeId     String?
+  metric      String
+  /// DAY, WEEK or MONTH
+  period      String
+  value       Int
+  createdById String
+  createdAt   DateTime  @default(now())
+  endedAt     DateTime?
+  endedById   String?
+
+  @@index([tenantId, endedAt])
+}
+
+/// What was reported about whom on a day. The unique key makes sure that nobody is told twice.
+model WorkAlert {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  metric    String    @default("")
+  day       DateTime  @db.Date
+  value     Int
+  threshold Int
+  createdAt DateTime  @default(now())
+  seenById  String?
+  seenAt    DateTime?
+
+  @@unique([userId, kind, metric, day])
+  @@index([tenantId, createdAt])
 }

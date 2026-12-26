@@ -57,3 +57,4 @@ export * from "./records";
 export * from "./menuArrange";
 export * from "./presence";
 export * from "./profile";
+export * from "./work";

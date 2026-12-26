@@ -5,6 +5,8 @@ import type { AuthUser } from "./context";
 @Injectable()
 export class AuditService {
   constructor(private prisma: PrismaService) {}
+  /** Told about every entry after it is stored, without its content. Live pages use it to know when to ask again. */
+  static heard: ((tenantId: string | null, action: string) => void) | null = null;
 
   async log(
     actor: (Pick<AuthUser, "id" | "email" | "tenantId"> & Partial<Pick<AuthUser, "name" | "level" | "asConsole">>) | null,
@@ -28,5 +30,6 @@ export class AuditService {
         ip: opts.ip,
       },
     });
+    AuditService.heard?.(opts.tenantId !== undefined ? opts.tenantId : actor?.tenantId ?? null, action);
   }
 }

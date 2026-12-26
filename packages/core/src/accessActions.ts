@@ -71,6 +71,7 @@ const TABLE: Record<string, Need> = {
   branding: need({ edit: "edit" }),
   tat: need({ manage: "edit", configure: "full", export: "view" }),
   team_status: need({}),
+  work_status: need({ export: "view", manage: "edit", configure: "full" }),
   team_profiles: need({}),
   notifications: need({ configure: "full" }),
   pm_dashboard: need({ export: "view", manage: "full" }),

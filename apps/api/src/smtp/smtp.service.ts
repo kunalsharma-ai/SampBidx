@@ -28,6 +28,8 @@ export interface SendMeta {
   /** ORG or PERSONAL, when the policy lets the person choose */
   source?: "ORG" | "PERSONAL" | null;
   templateId?: string | null; replyTo?: string | null; signatureHtml?: string | null;
+  /** Sent by a plan or a timer, not by a person */
+  automatic?: boolean;
   /** Account e-mails: body stored encrypted until delivered and never shown */
   secret?: boolean;
   /** The account an automatic e-mail is about, and which e-mail it is */
@@ -394,7 +396,7 @@ export class SmtpService implements OnModuleInit, OnModuleDestroy {
           attachmentIds: [...(meta.attachmentIds ?? []), ...extraIds], status, scheduledAt: status === "SCHEDULED" ? o.scheduledAt : null,
           html: secret ? null : html, text: secret ? null : text, bodyEnc: secret ? encryptSecret(JSON.stringify({ html, text })) : null,
           configId: meta.configId ?? null, source: meta.platform ? "PLATFORM" : meta.source ?? null, templateId: meta.templateId ?? null, replyTo: meta.replyTo ?? null,
-          userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
+          automatic: !!meta.automatic, userId: meta.userId ?? null, templateKey: meta.templateKey ?? null, signatureHtml: meta.signatureHtml ?? null, idempotencyKey: meta.idempotencyKey ?? null, copiedFromId: meta.copiedFromId ?? null, nextAttemptAt: status === "QUEUED" ? new Date() : null,
         },
       });
     } catch (e) {

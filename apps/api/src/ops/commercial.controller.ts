@@ -3,6 +3,7 @@ import Decimal from "decimal.js";
 import { Prisma } from "@prisma/client";
 import { countryByCode, formatWording, STANDARD_TERM, calculateCostSheet, COST_KINDS, FOLLOWUP_TASK_TYPES, followUpState, REVIEW_KINDS, SUBMISSION_METHODS, SUBMISSION_STATUS_FOR_BID, VENDOR_STATUS_LABELS, type CostItem, type FxTable, type QuoteResult } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
+import { recordCosting } from "../work/record";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { FilesService } from "../files/files.service";
@@ -157,6 +158,7 @@ export class CommercialController {
       if (!n.count) throw new ConflictException("Someone else saved this cost sheet in the meantime. Reload it, then make your change again.");
     } else await this.prisma.costSheet.create({ data: { ...data, bidId: id, tenantId: bid.tenantId } });
     if (bid.rfqId && ["REQUIREMENT_ANALYSIS", "VENDOR_COORDINATION", "AWAITING_VENDOR"].includes(bid.rfq!.stage)) await this.prisma.$transaction((tx) => setRfqStage(tx, bid.rfqId as string, bid.rfq!.stage, "COSTING", u.id, "Cost sheet started"));
+    await recordCosting(this.prisma, bid, u.id);
     await this.audit.log(u, "costing.saved", { entityType: "bid", entityId: id, rfqId: bid.rfqId, before: prev ? { totalCost: prev.totalCost, items: (prev.items as unknown[]).length } : null, after: { totalCost: calc.totalCost, items: b.items.length, missingRates: calc.missingRates } });
     return this.costing(u, id);
   }
