@@ -1,4 +1,5 @@
 import { DEFAULT_PROJECT_CATEGORIES } from "./bidOps";
+import { COUNTRIES } from "./countries";
 
 /** The closed lists behind every dropdown. Each organisation starts with these entries and keeps its own copy in Master Data. */
 export interface MasterListDef { key: string; label: string; one: string; hint: string; defaults: string[] }
@@ -23,8 +24,9 @@ export const MASTER_LISTS: MasterListDef[] = [
   l("timeZones", "Time zones", "time zone", "Time zones with their distance from UTC in January", []),
   l("emailPatterns", "Email patterns", "email pattern", "How a company builds the e-mail addresses of its people", []),
   l("paymentTerms", "Payment terms", "payment term", "When invoices are paid", ["Advance", "Net 15", "Net 30", "Net 45", "Net 60", "Net 90", "Milestone based", "50% advance, 50% on delivery"]),
+  l("currencies", "Currencies", "currency", "Currencies of bids, rate cards, clients and vendors, as three-letter codes", [...new Set(COUNTRIES.map((c) => c.currency))].sort()),
   l("engagementTypes", "Engagement types", "engagement type", "How a client wants to work with you", ["One-time project", "Recurring projects", "Annual contract", "Framework agreement", "Not sure yet"]),
-  l("vendorTypes", "Vendor types", "vendor type", "What a vendor does", ["Panel provider", "Fieldwork agency", "Recruitment", "Translation", "Data processing", "Technology", "Consultant", "Other"]),
+  l("vendorTypes", "Vendor categories", "vendor category", "What a vendor does", ["Panel provider", "Fieldwork agency", "Recruitment", "Translation", "Data processing", "Technology", "Consultant", "Other"]),
   l("languages", "Languages", "language", "Survey and interview languages", [
     "Arabic", "Bengali", "Bulgarian", "Chinese (Simplified)", "Chinese (Traditional)", "Croatian", "Czech", "Danish", "Dutch", "English", "Estonian", "Finnish", "French", "French (Canada)", "German", "Greek", "Gujarati", "Hebrew", "Hindi", "Hungarian",
     "Indonesian", "Italian", "Japanese", "Kannada", "Korean", "Latvian", "Lithuanian", "Malay", "Malayalam", "Marathi", "Norwegian", "Polish", "Portuguese", "Portuguese (Brazil)", "Punjabi", "Romanian", "Russian", "Serbian", "Sinhala", "Slovak",
@@ -48,6 +50,12 @@ export const MASTER_LISTS: MasterListDef[] = [
 export const NEWER_LISTS = ["businessCategories", "companyTypes", "companySizes", "departments", "timeZones", "emailPatterns", "paymentTerms", "engagementTypes", "vendorTypes"];
 export type MasterItem = { id: string; value: string; note?: string | null; active: boolean };
 export const masterList = (key: string) => MASTER_LISTS.find((x) => x.key === key);
+/** Added with the second edition. Organisations that had their lists before get it once. */
+export const SECOND_EDITION = ["currencies"];
+/** An entry as the list writes it. Currency codes are capitals. */
+export const masterTidy = (list: string, v: string) => (list === "currencies" ? v.trim().toUpperCase() : v.trim());
+/** Why an entry does not fit its list, or null. */
+export const masterProblem = (list: string, v: string) => (list === "currencies" && !/^[A-Z]{3}$/.test(v) ? "Write the currency as its three-letter code, such as USD" : null);
 /** Same entry apart from capitals and spaces. */
 export const masterKey = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ");
 /** Same entry in another spelling: "Food & Beverage" and "Food and Beverages". */

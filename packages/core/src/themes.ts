@@ -1,3 +1,4 @@
+import { sanitizeMenuArrangement, type MenuArrangement } from "./menuArrange";
 /**
  * Appearance system: colour mode + palette + optional custom colours.
  * Each workspace keeps its own signature layout; palettes recolour it.
@@ -58,6 +59,12 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 export interface QuietHours { enabled: boolean; start: string; end: string; timeZone: string; allowUrgent: boolean }
 export interface NotificationPrefs { inApp: boolean; email: boolean; sound: boolean; frequency: "instant" | "daily"; muted: NotificationCategory[]; quiet: QuietHours }
 
+export const DASHBOARD_ARRANGEMENTS = ["signature", "columns", "focus"] as const;
+export type DashboardArrangement = (typeof DASHBOARD_ARRANGEMENTS)[number];
+export const WIDGET_SPANS = ["third", "half", "wide", "full"] as const;
+export type WidgetSpan = (typeof WIDGET_SPANS)[number];
+export interface DashboardLayout { order: string[]; hidden: string[]; arrangement?: DashboardArrangement; spans?: Record<string, WidgetSpan> }
+
 export interface UserPreferences {
   theme: string;
   colorMode: ColorMode;
@@ -65,13 +72,15 @@ export interface UserPreferences {
   custom?: CustomColors;
   language: LanguageCode;
   notifications: NotificationPrefs;
-  /** Saved dashboard layout per workspace level: widget order and hidden widgets. */
-  dashboard?: Record<string, { order: string[]; hidden: string[] }>;
+  /** Saved main dashboard per role: order, hidden widgets, own widths and the chosen arrangement. It never gives a right. */
+  dashboard?: Record<string, DashboardLayout>;
   density: "comfortable" | "compact";
   animation: "full" | "subtle" | "off";
   highContrast: boolean;
   experience: "beginner" | "guided" | "quick" | "advanced";
   fontScale: number;
+  /** Own order of the menu; missing means the usual one */
+  menu?: MenuArrangement;
 }
 
 export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, start: "21:00", end: "08:00", timeZone: "UTC", allowUrgent: true };
@@ -137,11 +146,14 @@ export function sanitizePreferences(input: Partial<UserPreferences>): UserPrefer
   }
   const dl = (input as { dashboard?: unknown }).dashboard;
   if (dl && typeof dl === "object") {
-    const clean: Record<string, { order: string[]; hidden: string[] }> = {};
-    for (const [lvl, v] of Object.entries(dl as Record<string, { order?: unknown; hidden?: unknown }>).slice(0, 4)) {
+    const clean: Record<string, DashboardLayout> = {};
+    for (const [lvl, v] of Object.entries(dl as Record<string, { order?: unknown; hidden?: unknown; arrangement?: unknown; spans?: unknown }>).slice(0, 4)) {
       if (!["super", "admin", "member", "console"].includes(lvl) || !v || typeof v !== "object") continue;
       const ids = (x: unknown) => (Array.isArray(x) ? x.filter((i): i is string => typeof i === "string" && /^[a-z0-9_-]{1,40}$/.test(i)).slice(0, 40) : []);
       clean[lvl] = { order: ids(v.order), hidden: ids(v.hidden) };
+      if (v.arrangement !== "signature" && (DASHBOARD_ARRANGEMENTS as readonly unknown[]).includes(v.arrangement)) clean[lvl].arrangement = v.arrangement as DashboardArrangement;
+      const spans = v.spans && typeof v.spans === "object" ? Object.entries(v.spans).filter(([k, x]) => /^[a-z0-9_-]{1,40}$/.test(k) && (WIDGET_SPANS as readonly unknown[]).includes(x)).slice(0, 40) : [];
+      if (spans.length) clean[lvl].spans = Object.fromEntries(spans) as Record<string, WidgetSpan>;
     }
     p.dashboard = clean;
   }
@@ -149,6 +161,7 @@ export function sanitizePreferences(input: Partial<UserPreferences>): UserPrefer
   if (input.animation && ["full", "subtle", "off"].includes(input.animation)) p.animation = input.animation;
   if (typeof input.highContrast === "boolean") p.highContrast = input.highContrast;
   if (input.experience && ["beginner", "guided", "quick", "advanced"].includes(input.experience)) p.experience = input.experience;
+  const menu = sanitizeMenuArrangement((input as { menu?: unknown }).menu); if (menu) p.menu = menu;
   if (typeof input.fontScale === "number" && input.fontScale >= 0.85 && input.fontScale <= 1.3) p.fontScale = input.fontScale;
   return p;
 }

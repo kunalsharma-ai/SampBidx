@@ -1,13 +1,15 @@
-import { CanActivate, ExecutionContext, ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, NotFoundException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import type { AccessLevel } from "@sampbidx/core";
+import { actionLevel, allowsAction, type AccessLevel } from "@sampbidx/core";
 import { PrismaService } from "./prisma.service";
 import { CatalogService } from "./catalog.service";
 import { sha256 } from "./crypto";
-import { CONSOLE_IDLE_MINUTES, SESSION_COOKIE } from "./constants";
+import { CONSOLE_IDLE_MINUTES } from "./constants";
+import { sessionToken } from "./session-token";
 import { consoleIpAllowed } from "./console-access";
-import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
-import { can, clientIp } from "./context";
+import { ALLOW_STAGES, FEATURE, IS_PUBLIC, SERVER_TO_SERVER, PASSIVE, PLATFORM_ONLY, SUPER_ONLY, WHEN_LOCKED } from "./decorators";
+import { can, clientIp, type AuthUser } from "./context";
+import { refusal, routeRules } from "./route-access";
 import { closedProblem } from "./organisation";
 import { SubscriptionAccess } from "../subscription/access";
 
@@ -25,7 +27,7 @@ export class AuthGuard implements CanActivate {
     if (MUTATING.has(req.method) && req.headers["x-sbx-csrf"] !== "1" && !meta<boolean>(SERVER_TO_SERVER)) throw new ForbiddenException("Missing request header x-sbx-csrf");
     if (meta<boolean>(IS_PUBLIC)) return true;
 
-    const token: string | undefined = req.cookies?.[SESSION_COOKIE] ?? (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined);
+    const token: string | undefined = sessionToken(req)?.token ?? (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined);
     if (!token) throw new UnauthorizedException("Please sign in");
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: sha256(token) },
@@ -85,7 +87,42 @@ export class AuthGuard implements CanActivate {
       }
     }
 
-    if (now.getTime() - session.lastSeenAt.getTime() > (u.isPlatform ? 15_000 : 60_000)) await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
+    if (!u.isPlatform) await this.checkAction(user, req, feat?.key);
+
+    if (!meta<boolean>(PASSIVE) && now.getTime() - session.lastSeenAt.getTime() > (u.isPlatform ? 15_000 : 60_000)) await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
     return true;
+  }
+
+  /**
+   * Single actions: somebody may create and edit bids and still not archive them. The level was checked above or is checked
+   * by the handler; handlers let Super Admins pass, so for them the level counts here as well.
+   */
+  private async checkAction(u: AuthUser, req: { method: string; route?: { path?: string }; params: Record<string, string>; body?: { type?: unknown } }, feature?: string) {
+    const path = (req.route?.path ?? "").replace(/^\/api(?=\/)/, "");
+    const rules = routeRules(req.method, path, feature);
+    if (!rules || rules === "own") return;
+    for (const r of rules) {
+      const keys = await this.featuresFor(u, r.key, req);
+      const present = keys.filter((k) => u.access[k] && u.access[k].level !== "none");
+      if (r.optional && !present.length) continue;
+      const need = (k: string) => (u.level === "super" && !r.optional ? actionLevel(k, r.action) ?? "view" : "none");
+      // An integration that is not there for this organisation is not there at all.
+      if (r.key === "$provider" && !present.length && keys.every((k) => (u.access[k]?.state ?? "hidden") === "hidden")) throw new NotFoundException("Integration not available");
+      // A feature that is off gets its own, clearer answer from the handler; only a Super Admin would pass there.
+      if (!present.length && (u.level !== "super" || !keys.length)) continue;
+      if (!present.some((k) => allowsAction(u.access[k], r.action) && can(u, k, need(k)))) {
+        const name = (await this.catalog.features()).find((f) => f.key === (present[0] ?? keys[0]))?.name ?? "this part";
+        throw new ForbiddenException({ message: refusal(name, r.action), feature: present[0] ?? keys[0], action: r.action });
+      }
+    }
+  }
+
+  /** The feature behind an address whose feature depends on the record. One of several is enough. */
+  private async featuresFor(u: AuthUser, key: string, req: { params: Record<string, string>; body?: { type?: unknown } }): Promise<string[]> {
+    if (key === "$provider") return [req.params.provider];
+    if (key === "$side") return [/^vendor/i.test(req.params.side) ? "vendor_onboarding" : "client_onboarding"];
+    if (key !== "$company") return [key];
+    const type = req.params.id ? (await this.prisma.company.findFirst({ where: { id: req.params.id, tenantId: u.tenantId ?? "-" }, select: { type: true } }))?.type : String(req.body?.type ?? "CLIENT");
+    return !type ? [] : type === "BOTH" ? ["clients", "vendors"] : type === "VENDOR" ? ["vendors"] : ["clients"];
   }
 }

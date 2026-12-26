@@ -49,6 +49,10 @@ Every email uses one design (`packages/core/src/mailDesign.ts`): the organisatio
 
 The pictures travel inside the message, so they show without loading anything from a server. They are drawn by `apps/api/scripts/mail-art.cjs`. Texts are edited under **Email > Templates**, where **Preview** shows the finished email. Quotations made in the visual mailer keep the theme chosen there.
 
+## Designed templates
+
+Templates from the design studio are chosen in the composer like any other. Their layout stays as designed; people fill in the values and can take them from a bid. See [DESIGN-STUDIO.md](DESIGN-STUDIO.md).
+
 ## When a connection fails
 
 | Message | What to change |
