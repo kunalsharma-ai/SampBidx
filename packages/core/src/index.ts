@@ -70,6 +70,7 @@ export * from "./signup";
 export * from "./presence";
 export * from "./profile";
 export * from "./work";
+export * from "./productivity";
 export * from "./companySetup";
 export * from "./companyLogos";
 export * from "./followUpTemplates";
