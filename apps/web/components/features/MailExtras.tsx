@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
 import { CheckCircle2, Inbox, KeyRound, LogIn, MailCheck, PlugZap, RefreshCw, Unplug, Link2, EyeOff } from "lucide-react";
-import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, Toggle, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, ToggleRow, errorText, useToast } from "@/components/ui";
 import { ApiError, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
 interface InboxCfg { enabled: boolean; authType: string; host: string; port: number; username: string; hasPassword: boolean; folder: string; pollMinutes: number; status: string; lastError: string | null; lastTestedAt: string | null; lastPolledAt: string | null; since: string }
@@ -54,7 +54,7 @@ export function InboxPanel() {
             </> : data.oauth && <p className="rounded-(--radius-sm) bg-(--surface-2) px-3 py-2 text-sm sm:col-span-2">Server {data.oauth.imap.host}:{data.oauth.imap.port}, mailbox {data.oauth.account}</p>}
             <Field label="Folder"><Input value={form.folder} onChange={(e) => set({ folder: e.target.value })} /></Field>
             <Field label="Check every (minutes)"><Input type="number" min={1} max={120} value={form.pollMinutes} onChange={(e) => set({ pollMinutes: Number(e.target.value) })} /></Field>
-            <div className="flex items-center justify-between rounded-(--radius-sm) border px-3 py-2 sm:col-span-2"><span className="text-sm font-semibold">Read the mailbox automatically</span><Toggle checked={form.enabled} onChange={(v) => set({ enabled: v })} label="Enabled" /></div>
+            <div className="flex items-center justify-between rounded-(--radius-sm) border px-3 py-2 sm:col-span-2"><span className="text-sm font-semibold">Read the mailbox automatically</span><ToggleRow checked={form.enabled} onChange={(v) => set({ enabled: v })} label="Enabled" /></div>
           </fieldset>
           <div className="mt-6 flex flex-wrap gap-2">
             <Button loading={busy === "save"} onClick={() => run("save", async () => { await put("/inbox", { ...form, password: form.password || null }); setF(null); await mutate(); toast({ tone: "ok", text: "Saved. Now test the connection." }); })}>Save mailbox</Button>
@@ -89,7 +89,7 @@ export function InboxPanel() {
                   {m.note && <p className="mt-1 text-xs text-amber-600">{m.note}</p>}
                   {m.bid && <p className="mt-1 text-xs"><Link2 className="me-1 inline size-3.5" />{m.bid.ref} {m.bid.title}{m.matchedBy ? ` · ${BY[m.matchedBy] ?? m.matchedBy}` : ""}</p>}
                 </div>
-                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canUse(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create bid</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
+                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canDo(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create bid</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
               </li>
             ))}
           </ul>
@@ -109,7 +109,7 @@ function AssignModal({ m, onClose, onDone }: { m: Msg; onClose: () => void; onDo
   return (
     <Modal open onClose={onClose} title="Put this reply on a bid" footer={<Button loading={busy} disabled={!bidId} onClick={async () => { setBusy(true); try { await post(`/inbox/messages/${m.id}/assign`, { bidId }); toast({ tone: "ok", text: "Recorded as a client reply. Follow-ups were updated." }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(false); } }}>Record reply</Button>}>
       <p className="mb-3 text-sm" data-no-translate><b>{m.subject}</b><br /><span className="muted">{m.fromEmail}</span></p>
-      <Field label="Bid"><Select value={bidId} onChange={(e) => setBidId(e.target.value)}><option value="">Choose…</option>{(bids ?? []).map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
+      <Field required label="Bid"><Select value={bidId} onChange={(e) => setBidId(e.target.value)}><option value="">Choose…</option>{(bids ?? []).map((b) => <option key={b.id} value={b.id}>{b.ref} {b.title}</option>)}</Select></Field>
     </Modal>
   );
 }

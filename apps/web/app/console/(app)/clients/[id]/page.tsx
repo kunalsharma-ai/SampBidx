@@ -57,7 +57,7 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
       <div className="mb-6 grid gap-4 lg:grid-cols-[1.6fr_1fr_1fr]">
         <SeatsLine seats={c.usage} />
         <div className="card p-4"><div className="text-xs muted">Plan</div><div className="text-lg font-bold">{c.plan?.name ?? "None"}</div><div className="text-xs muted">{c.allocation.length} features allocated</div></div>
-        <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-amber-300" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
+        <div className="card p-4"><div className="text-xs muted">{c.status === "TRIAL" ? "Trial ends" : "Valid until"}</div><div className="text-lg font-bold">{fmtDate(c.status === "TRIAL" ? c.trialEndsAt : c.validUntil)}</div><div className={`text-xs ${left !== null && left < 15 ? "text-(--accent-3)" : "muted"}`}>{left === null ? "No end date" : left < 0 ? `Expired ${-left} days ago` : `${left} days left`} · {c.loginsLast30d} sign-ins in 30 days</div></div>
       </div>
       <div className="mb-5"><Tabs<TabKey> value={tab} onChange={setTab} tabs={[{ key: "subscription", label: "Subscription" }, { key: "capacity", label: "Capacity" }, { key: "features", label: "Feature allocation" }, { key: "owner", label: "Primary Super Admin" }, { key: "activity", label: "Activity" }]} /></div>
       {tab === "subscription" && <Subscription c={c} onSaved={mutate} />}
@@ -67,7 +67,7 @@ export default function ClientDetail({ params }: { params: Promise<{ id: string 
       {tab === "activity" && (
         <div className="card divide-y divide-white/5">
           {!c.activity.length && <p className="p-6 text-sm muted">No console changes recorded for this client yet.</p>}
-          {c.activity.map((a) => <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm"><span className="size-2 rounded-full bg-amber-400" /><span className="font-semibold">{a.action.replace("platform.", "").replace(/_/g, " ")}</span><span className="muted">{a.actorEmail}</span><span className="ml-auto text-xs muted" title={fmtDateTime(a.at)}>{timeAgo(a.at)}</span></div>)}
+          {c.activity.map((a) => <div key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm"><span className="size-2 rounded-full bg-(--accent-3)" /><span className="font-semibold">{a.action.replace("platform.", "").replace(/_/g, " ")}</span><span className="muted">{a.actorEmail}</span><span className="ml-auto text-xs muted" title={fmtDateTime(a.at)}>{timeAgo(a.at)}</span></div>)}
         </div>
       )}
       <ArchiveModal c={c} open={ask === "archive"} onClose={() => setAsk(null)} onDone={() => { setAsk(null); mutate(); }} />
@@ -223,7 +223,7 @@ function ArchiveModal({ c, open, onClose, onDone }: { c: Client; open: boolean; 
   return (
     <Modal open={open} onClose={onClose} title={`Archive ${c.name}?`} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={async () => { setBusy(true); try { await post(`/console/clients/${c.id}/archive`, { reason }); toast({ tone: "ok", text: "Client archived" }); onDone(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); }}>Archive client</Button></>}>
       <p className="mb-4 text-sm muted">Everyone is signed out and nobody can sign in. People, bids, files and settings are all kept, and you can restore the client at any time.</p>
-      <Field label="Reason (saved in the audit log)"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20" /></Field>
+      <Field required label="Reason (saved in the audit log)"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20" /></Field>
     </Modal>
   );
 }
@@ -241,9 +241,9 @@ function DeleteModal({ c, open, onClose }: { c: Client; open: boolean; onClose: 
       <div className="space-y-4">
         <p className="rounded-xl border border-(--bad)/40 bg-(--bad)/10 p-3 text-sm">This removes all people, bids, prices, files and history of this client. It cannot be undone. Take a backup first if you may need the data.</p>
         <Field label={`Type ${c.slug} to confirm`}><Input value={f.slug} onChange={set("slug")} autoComplete="off" data-no-translate /></Field>
-        <Field label="Your Console password"><Input type="password" value={f.password} onChange={set("password")} autoComplete="current-password" /></Field>
+        <Field required label="Your Console password"><Input type="password" value={f.password} onChange={set("password")} autoComplete="current-password" /></Field>
         {me?.mfaEnabled && <Field label="Code from your authenticator app"><Input inputMode="numeric" value={f.code} onChange={set("code")} /></Field>}
-        <Field label="Reason (saved in the audit log)"><Textarea value={f.reason} onChange={set("reason")} className="min-h-20" /></Field>
+        <Field required label="Reason (saved in the audit log)"><Textarea value={f.reason} onChange={set("reason")} className="min-h-20" /></Field>
       </div>
     </Modal>
   );

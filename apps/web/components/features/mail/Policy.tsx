@@ -135,7 +135,7 @@ export function PolicyPanel() {
 
       <AnimatePresence>
         {dirty && (
-          <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} className="fixed bottom-6 end-6 z-30 flex items-center gap-3 rounded-full border bg-(--surface-solid) p-1.5 ps-4 shadow-2xl">
+          <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} className="dock-aware fixed bottom-6 end-6 z-30 flex items-center gap-3 rounded-full border bg-(--surface-solid) p-1.5 ps-4 shadow-2xl">
             <span className="text-sm font-semibold">Unsaved changes</span>
             <Button variant="ghost" size="sm" onClick={() => setP(data.policy)}>Undo</Button>
             <Button loading={busy} onClick={save}>Save policy</Button>

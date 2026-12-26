@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Injectable, SetMetadata } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, ConflictException, Injectable, SetMetadata } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { PrismaService } from "../common/prisma.service";
 import type { AuthUser } from "../common/context";
@@ -28,12 +28,12 @@ export class OwnershipService {
   }
 
   async bidTarget(tenantId: string, bidId: string) {
-    const b = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, select: { id: true, rfqId: true, ownerId: true } });
-    return b ? { bidId: b.id, rfqId: b.rfqId, ownerId: b.ownerId as string | null } : null;
+    const b = await this.prisma.bid.findFirst({ where: { id: bidId, tenantId }, select: { id: true, rfqId: true, ownerId: true, archivedAt: true } });
+    return b ? { bidId: b.id, rfqId: b.rfqId, ownerId: b.ownerId as string | null, archived: !!b.archivedAt } : null;
   }
   async rfqTarget(tenantId: string, rfqId: string) {
-    const r = await this.prisma.rfq.findFirst({ where: { id: rfqId, tenantId }, select: { id: true, assigneeId: true } });
-    return r ? { bidId: null, rfqId: r.id, ownerId: r.assigneeId } : null;
+    const r = await this.prisma.rfq.findFirst({ where: { id: rfqId, tenantId }, select: { id: true, assigneeId: true, archivedAt: true } });
+    return r ? { bidId: null, rfqId: r.id, ownerId: r.assigneeId, archived: !!r.archivedAt } : null;
   }
 
   async visible(u: AuthUser, t: { rfqId: string | null; bidId: string | null }) {
@@ -49,7 +49,8 @@ export class OwnershipService {
     return !!(await this.prisma.rfqAssignment.findFirst({ where: { rfqId: t.rfqId, userId: u.id, endedAt: null, role: { in: ["OWNER", "COLLABORATOR", "BACKUP"] } }, select: { id: true } }));
   }
 
-  async assert(u: AuthUser, t: { rfqId: string | null; bidId: string | null; ownerId: string | null }, rule: "edit" | "team" = "edit") {
+  async assert(u: AuthUser, t: { rfqId: string | null; bidId: string | null; ownerId: string | null; archived?: boolean }, rule: "edit" | "team" = "edit") {
+    if (t.archived) throw new ConflictException("This bid is in the archive. Restore it first, then you can work on it.");
     if (!(await this.mayWrite(u, t))) {
       if (!t.ownerId) throw new ForbiddenException("Take this bid first, then you can work on it");
       const owner = await this.prisma.user.findUnique({ where: { id: t.ownerId }, select: { name: true } });
@@ -76,14 +77,16 @@ export class OwnershipGuard implements CanActivate {
     if (!MUTATING.has(req.method) || !req.user?.tenantId) return true;
     // The matched route and its decoded parameters, so that an unusual spelling of the address cannot skip the check.
     const path = String(req.route?.path ?? "");
+    // Archive and restore check the same ownership themselves, and restoring is the one change an archived bid allows
+    if (path === "/api/rfqs/:id/archive") return true;
     const kind = /^\/api\/(?:ops\/)?bids\/:id(?:\/|$)/.test(path) ? "bid" : /^\/api\/(?:ops\/)?rfqs\/:id(?:\/|$)/.test(path) ? "rfq" : null;
     if (!kind) return true;
     const id = String(req.params.id);
     const rule = this.reflector.getAllAndOverride<string>(WRITE_RULE, [ctx.getHandler(), ctx.getClass()]) ?? "edit";
-    if (rule === "open") return true;
     const u = req.user as AuthUser;
     const t = kind === "bid" ? await this.own.bidTarget(u.tenantId as string, id) : await this.own.rfqTarget(u.tenantId as string, id);
     if (!t) return true; // the route answers 404
+    if (rule === "open" && !t.archived) return true;
     // Someone who cannot even see the record gets the same "not found" from the route.
     if (u.level === "member" && !(await this.own.mayWrite(u, t))) {
       if (!(await this.own.visible(u, t))) return true;

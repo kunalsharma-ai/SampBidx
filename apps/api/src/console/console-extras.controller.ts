@@ -10,7 +10,7 @@ import { CLOSED_STATUSES } from "../common/organisation";
 import { NotifyService } from "../notifications/notify.service";
 
 /** The features governed from "Feature & Integration Permissions", in the order of the brief. */
-export const GOVERNED_FEATURES = ["appearance", "notifications", "languages", "support_chat", "workspace_chat", "smtp", "sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
+export const GOVERNED_FEATURES = ["appearance", "notifications", "languages", "support_chat", "smtp", "sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 @Platform()
 @Controller("console")

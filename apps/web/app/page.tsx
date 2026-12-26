@@ -10,7 +10,7 @@ import type { Me } from "@/lib/types";
 export default function Home() {
   const router = useRouter();
   useEffect(() => {
-    api<Me>("/auth/me").then((me) => router.replace(me.stage === "FULL" ? homeFor(me.level) : "/login")).catch(() => router.replace("/login"));
+    api<Me>("/auth/me").then((me) => router.replace(me.stage === "FULL" && me.level !== "console" ? homeFor(me.level) : "/login")).catch(() => router.replace("/login"));
   }, [router]);
   return <BrandLoader label="SampBidX" />;
 }
