@@ -201,6 +201,8 @@ model User {
   platformRole          String?
   email                 String     @unique
   name                  String
+  calculatorSetting CalculatorSetting?
+  calculatorEntries CalculatorEntry[]
   passwordHash          String
   mustChangePassword    Boolean    @default(true)
   tempPasswordExpiresAt DateTime?
@@ -2347,6 +2349,30 @@ model Registration {
 
   @@index([status, createdAt])
   @@index([email])
+}
+
+/// QuickCalc: how a person likes their calculator (CalcSettings in @sampbidx/core).
+model CalculatorSetting {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+/// QuickCalc: a person's own calculations. Private: only their author can read them.
+model CalculatorEntry {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "calc", or the business tool it came from
+  tool       String   @default("calc")
+  expression String
+  /// What the screen showed, and the same number with its full precision
+  result     String
+  full       String
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 /// Links a SampBidX user to an external identity (SampGuard OIDC subject).

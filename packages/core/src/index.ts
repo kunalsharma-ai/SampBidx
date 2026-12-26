@@ -4,6 +4,8 @@ export * from "./countries";
 export * from "./multiCountry";
 export * from "./permissions";
 export * from "./formula";
+export * from "./quickCalc";
+export * from "./quickCalcPad";
 export * from "./lifecycle";
 export * from "./themes";
 export * from "./help";

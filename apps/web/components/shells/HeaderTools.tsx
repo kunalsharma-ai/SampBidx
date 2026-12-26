@@ -1,5 +1,6 @@
 "use client";
 import { Tour } from "@/components/features/Tour";
+import { QuickCalc } from "@/components/features/calculator/QuickCalc";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -221,6 +222,7 @@ export function NotificationBell({ level }: { level: Level }) {
 export function HeaderTools({ level }: { level: Level }) {
   return (
     <div className="flex items-center gap-2" data-tour="tools">
+      <QuickCalc />
       <Tour level={level} />
       <ThemeMenu />
       <LanguageMenu />

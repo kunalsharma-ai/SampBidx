@@ -1,3 +1,4 @@
+import { CalculatorController } from "./calculator/calculator";
 import { OpsController } from "./ops/ops.controller";
 import { CommercialController } from "./ops/commercial.controller";
 import { InsightController } from "./ops/insight.controller";
@@ -93,6 +94,7 @@ import { ConsoleSubscriptionsController, SubscriptionController } from "./subscr
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    CalculatorController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,

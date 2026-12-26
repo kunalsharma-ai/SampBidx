@@ -9,6 +9,7 @@ import { post } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { homeFor, loginFor } from "@/lib/routing";
 import type { Level, Me } from "@/lib/types";
+import { CalcCommand } from "@/components/features/calculator/CalcCommand";
 import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { cx } from "@/lib/format";
@@ -123,6 +124,7 @@ export function CommandPalette({ items }: { items: { href: string; label: string
           <motion.div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 p-4 pt-[12vh] backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
             <motion.div initial={{ y: -10, scale: 0.98 }} animate={{ y: 0, scale: 1 }} className="card w-full max-w-lg overflow-hidden bg-(--surface-solid)!" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-2 border-b px-4"><Search className="size-4 muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…" className="h-12 flex-1 bg-transparent outline-none" aria-label="Search pages" /></div>
+              <CalcCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />
               <ul className="max-h-80 overflow-y-auto p-2">
                 {list.map((i) => <li key={i.href}><button onClick={() => { setOpen(false); setQ(""); router.push(i.href); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-(--surface-2)">{i.label}</button></li>)}
                 {!list.length && <li className="px-3 py-6 text-center text-sm muted">No matches</li>}
