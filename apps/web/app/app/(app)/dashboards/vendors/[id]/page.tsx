@@ -1,4 +1,4 @@
 "use client";
 import { Suspense, use } from "react";
-import { VendorProfile } from "@/components/features/desk/VendorProfile";
-export default function Page({ params }: { params: Promise<{ id: string }> }) { const { id } = use(params); return <Suspense><VendorProfile base="/app" id={id} /></Suspense>; }
+import { Profile360 } from "@/components/features/profile360/Page";
+export default function Page({ params }: { params: Promise<{ id: string }> }) { const { id } = use(params); return <Suspense><Profile360 key={id} side="vendors" id={id} /></Suspense>; }

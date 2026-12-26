@@ -554,6 +554,11 @@ model Company {
   evaluations   VendorEvaluation[]
   logo        CompanyLogo?
 
+  /// Background of the company's page: "preset:<key>" or the address of an uploaded picture. Empty: one of the built-in ones.
+  cover  String?
+  terms  CompanyTerms[]
+  alerts PartnerAlert[]
+
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId, name])
@@ -2263,6 +2268,20 @@ model ClientDocument {
   createdById  String
   createdAt    DateTime  @default(now())
   archivedAt   DateTime?
+
+  effectiveAt  DateTime? @db.Date
+  expiresAt    DateTime? @db.Date
+  renewalAt    DateTime? @db.Date
+  /// SIGNED, PENDING, NOT_SIGNED, UNDER_REVIEW or NOT_NEEDED. Empty: nobody has said it yet.
+  signing      String?
+  signedBy     String?
+  counterparty String?
+  note         String?
+  version      Int       @default(1)
+  /// The newer version that took its place. Replaced versions stay readable.
+  replacedById String?
+  replacedAt   DateTime?
+  updatedAt    DateTime  @default(now()) @updatedAt
 
   @@index([tenantId, companyId, kind])
 }
@@ -4504,4 +4523,59 @@ model PerformanceAlert {
 
   @@index([tenantId, endedAt])
   @@index([tenantId, userId, createdAt])
+}
+
+/// Commercial terms of a client or vendor. Rows are never changed: new terms are a new row with its own start, so the terms of an earlier bid, order or invoice stay readable.
+model CompanyTerms {
+  id          String    @id @default(uuid())
+  tenantId    String
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// CLIENT or VENDOR
+  side        String
+  /// "Standard terms", or the name of an arrangement for certain bids or a contract
+  arrangement String
+  data        Json
+  /// Addresses and tax details of the company as they were when this was saved
+  snapshot    Json      @default("{}")
+  validFrom   DateTime  @db.Date
+  /// Requests or bids this arrangement was made for
+  dealIds     String[]
+  contractId  String?
+  note        String?
+  /// Set on a row that closes the arrangement
+  endedAt     DateTime? @db.Date
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, companyId, side, arrangement, validFrom])
+}
+
+/// Something about a client or vendor that needs attention. Closed by itself as soon as the reason is gone.
+model PartnerAlert {
+  id        String    @id @default(uuid())
+  tenantId  String
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  side      String
+  kind      String
+  /// The record it is about, or empty
+  ref       String    @default("")
+  text      String
+  params    Json      @default("{}")
+  /// money, papers, deal or contacts: who may read it
+  needs     String?
+  /// Bid the reader must be able to open
+  bidId     String?
+  rfqId     String?
+  link      String?
+  tone      String    @default("warn")
+  openedAt  DateTime  @default(now())
+  closedAt  DateTime?
+  seenAt    DateTime?
+  seenById  String?
+  told      Boolean   @default(false)
+
+  @@unique([tenantId, companyId, side, kind, ref])
+  @@index([tenantId, side, closedAt])
 }

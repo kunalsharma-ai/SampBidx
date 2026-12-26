@@ -177,3 +177,17 @@ Not tested, because it needs systems outside this repository:
 - Not tested: Safari, Firefox, a real phone, Docker on a server.
 - After joining PR 24 to 36: all 781 API tests in three parallel parts and all 491 core tests passed, type checks and the web build pass. Signing in on the new portal opens the chosen first page, and the home pages of the roles and Team Status use the time zone and number format of the company.
 - After joining PR 37 (Revenue & Performance Hub): all 806 API tests in three parallel parts and all 514 core tests passed, type checks and the web build pass. In Chromium: the overview, revenue and targets of the hub in the date format of the company, the home page, Company Setup and the Console.
+
+## Client Dashboard, Client 360 and Vendor 360 (26 December 2026)
+
+- `profile360.e2e.test.ts` and `profile360.test.ts`: figures against known records, money kinds kept apart, currencies, periods, versions of terms and documents, alerts, exports, rights of the roles, separation of companies, bank details and their log.
+- All 908 API tests in four parallel parts and all 553 core tests passed on top of PR 24 to 42; type checks and the web build pass. The migration was rolled back and applied again.
+- In Chromium with invented data: every tab of both profiles and both dashboards, records behind a figure and their Excel, CSV and PDF export, reports, logo crop, covers, terms, new document and new version, bank details, quick actions, old addresses, the Member view, phone (390), dark mode and Arabic.
+- Not tested: Safari, Firefox, a real phone, real SampForce and SampTrek data, clients with thousands of bids. Longer explanations are still English in the other languages.
+
+## 360° dashboard of a bid (26 December 2026)
+
+- `bid-360.e2e.test.ts` with a small mail server that takes or refuses messages: a refused e-mail is never shown as sent, a returned one is; each step of a quotation is credited to the person who did it; 13 steps; activity filters, also after the log archive moved old entries; documents and who has them; prices, costs and margins hidden by the API; every part switched off by itself; other organisations and other Members get "not found"; summary as PDF, Excel and CSV. `bid360.test.ts` covers the steps and the e-mail states.
+- All 921 API tests in four parallel parts and all 562 core tests on top of PR 24 to 44; type checks and the web build pass.
+- In Chromium with invented data: note, client response, follow-up, upload, status, reassign, send dialog and summary from the quick actions, preview, filters, a new, an overdue, a revised and a won bid, as Super Admin, Admin and Member, at 390, 820, 1100, 1280, 1440 and 1920 pixels, dark mode, German, right to left. A script compared the borders of all cards and texts: no overlap, nothing cut off, nothing outside the page.
+- Not tested: Safari, Firefox, a real phone, a real mail provider with delivery reports, bids with thousands of activities. Longer explanations in the Console are English only.

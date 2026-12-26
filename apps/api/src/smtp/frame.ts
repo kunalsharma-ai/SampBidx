@@ -1,6 +1,9 @@
 import { MAIL_LOOKS, defaultMailTemplate, escapeHtml, htmlToText, isCompleteMail, mailLayout, mailPreheader, mailTitle, type MailLook } from "@sampbidx/core";
 import type { MailAttachment } from "./smtp.service";
-import { MAIL_ART } from "./mail-art";
+import { MAIL_ART as SCENES } from "./mail-art";
+import { MAIL_APP_LOGOS } from "./mail-app-logos";
+
+const MAIL_ART: Record<string, string> = { ...SCENES, ...MAIL_APP_LOGOS };
 
 const webOrigin = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
 

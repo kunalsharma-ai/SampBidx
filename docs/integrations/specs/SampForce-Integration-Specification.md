@@ -1,3 +1,5 @@
+<img src="img/logo-sampforce.png" alt="SampForce" height="56">&nbsp;&nbsp;<img src="img/logo-sampbidx.png" alt="SampBidx" height="56">
+
 # SampForce and SampBidx: Integration Specification
 
 Version 1.0 · 26 December 2026

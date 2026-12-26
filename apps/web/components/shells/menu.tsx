@@ -88,7 +88,15 @@ export const MENU: SectionDef[] = [
   ] },
   { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
     one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),
-    one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true }),
+    { key: "menu.clientDashboard", icon: Building2, badge: "clients", quick: true, pages: [
+      { path: "/dashboards/clients", label: "menu.clientDashboard", feature: "clients", also: ["/clients"] },
+      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
+      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
+      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
+      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
+      { path: "/contracts", label: "menu.contracts", feature: "contracts" },
+    ] },
+    one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true, also: ["/dashboards/vendors/*"] }),
     { key: "menu.pmDashboard", icon: BriefcaseBusiness, pages: [
       { path: "/dashboards/projects", label: "menu.projectStatus", feature: "pm_dashboard" },
       { path: "/projects", label: "menu.wonBids", feature: "samptrek" },
@@ -115,21 +123,10 @@ export const MENU: SectionDef[] = [
       { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
       { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
     ] },
-    { key: "menu.clients", icon: Building2, badge: "clients", pages: [
-      { path: "/clients", label: "menu.clients", feature: "clients" },
-      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
-      { path: "/clients/sources", label: "menu.clientSources", feature: "clients" },
-      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
-      { path: "/contracts", label: "menu.contracts", feature: "contracts" },
-    ] },
-    { key: "menu.clientIntel", icon: Gem, pages: [
-      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
-      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
-    ] },
   ] },
   { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
     { key: "menu.vendorDirectory", icon: BookUser, pages: [
-      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors", also: ["/dashboards/vendors/*"] },
+      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors" },
       { path: "/vendors/import", label: "menu.vendorImport", feature: "vendor_import", edit: true, needs: ["vendors"], deep: true },
     ] },
     { key: "menu.vendorIntel", icon: Award, pages: [

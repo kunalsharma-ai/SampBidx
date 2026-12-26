@@ -213,3 +213,16 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | Dashboards, ranking, comparison, profiles with charts and timeline | Built | |
 | Export as Excel, CSV and PDF with chosen columns and filters | Built | |
 | Invoiced value | Not connected | No invoicing system exists; the page leaves it empty |
+
+## 360° dashboard of a bid
+
+| Feature | State | Note |
+|---|---|---|
+| Banner with subject, client, amount, status, TAT countdown and people | Built | |
+| Progress in 13 steps from recorded activities | Built | A step without a record is never shown as completed |
+| Quotation ownership per step, versions | Built | |
+| E-mail status as the mail server reported it | Built | Delivery only when the provider reports it |
+| Activity log with filters, documents with preview and versions | Built | |
+| Summary as PDF, Excel or CSV | Built | Holds only what the person may see |
+| Each part switched by Console, role and person | Built | |
+| Research and finance contact, contribution per person | Not in this part | Comes with the performance system |
