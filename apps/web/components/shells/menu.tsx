@@ -1,0 +1,245 @@
+"use client";
+import { useMemo } from "react";
+import { BadgeCheck, Bell, BookUser, BriefcaseBusiness, Brush, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, Clock4, Database, FileInput, FileStack, FileText, Gauge, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import type { AccessAction } from "@sampbidx/core";
+import { canDo, canUse } from "@/lib/hooks";
+import { useT } from "@/lib/i18n";
+import type { MenuKey } from "@/lib/i18n-menu";
+import { APP } from "@/lib/routing";
+import type { Me } from "@/lib/types";
+
+/**
+ * The menu of the application: six sections, and Templates & Design Studio as the seventh, which
+ * Kunal approved on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
+ * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
+ */
+interface PageDef {
+  path: string;
+  label: MenuKey;
+  memberLabel?: MenuKey;
+  /** Any one of these opens it */
+  feature?: string | string[];
+  /** Every one of these is needed as well */
+  needs?: string[];
+  /** Needs more than looking */
+  edit?: boolean;
+  /** Needs this single action, such as "create" */
+  does?: AccessAction;
+  superOnly?: boolean;
+  /** Other addresses that belong here. "x/*" means only what lies below x. */
+  also?: string[];
+  /** Pages below this address keep the row of related pages */
+  deep?: boolean;
+}
+interface EntryDef { key: MenuKey; memberKey?: MenuKey; icon: LucideIcon; badge?: "clients" | "vendors"; /** In the quick bar of a phone */ quick?: boolean; pages: PageDef[] }
+interface SectionDef { key: MenuKey; icon: LucideIcon; tone: [string, string]; /** The section has a start page of its own, opened by its name */ home?: Omit<PageDef, "label">; entries: EntryDef[] }
+
+const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | string[], more: Partial<PageDef> & { quick?: boolean } = {}): EntryDef => {
+  const { quick, ...page } = more;
+  return { key, icon, quick, memberKey: page.memberLabel, pages: [{ path, label: key, feature, ...page }] };
+};
+const REQUESTS = ["bids", "rfqs"];
+const STUDIO = "design_studio";
+
+export const MENU: SectionDef[] = [
+  { key: "menu.overview", icon: LayoutDashboard, tone: ["#a5a1ff", "#5b8cff"], entries: [
+    one("menu.home", LayoutDashboard, "", "dashboard", { quick: true }),
+    { key: "menu.activities", icon: ListChecks, pages: [
+      { path: "/tasks", label: "menu.tasks", feature: "rfqs" },
+      { path: "/activities", label: "menu.recent", feature: "dashboard" },
+      { path: "/access/mine", label: "menu.myAccess" },
+    ] },
+    one("menu.notifications", Bell, "/notifications", "notifications"),
+    { key: "menu.messages", icon: MessagesSquare, pages: [
+      { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
+      { path: "/settings/inbox", label: "menu.inbox", feature: "smtp", superOnly: true },
+      { path: "/chat", label: "menu.chat", feature: "workspace_chat" },
+      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect" },
+      { path: "/support", label: "menu.support", feature: "support_chat" },
+    ] },
+  ] },
+  { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
+    one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),
+    one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true }),
+    { key: "menu.pmDashboard", icon: BriefcaseBusiness, pages: [
+      { path: "/dashboards/projects", label: "menu.projectStatus", feature: "pm_dashboard" },
+      { path: "/projects", label: "menu.wonBids", feature: "samptrek" },
+    ] },
+  ] },
+  { key: "menu.bidding", icon: FileText, tone: ["#fbbf24", "#f97316"], entries: [
+    one("menu.allBids", FileStack, "/bids", REQUESTS, { memberLabel: "menu.myBids", also: ["/rfqs"], quick: true }),
+    one("menu.newBid", CirclePlus, "/bids/new", "bids", { does: "create", also: ["/rfqs/new"] }),
+    one("menu.rfqs", FileInput, "/bids/requests", "rfqs"),
+    { key: "menu.assignment", icon: UserCheck, pages: [
+      { path: "/workload", label: "menu.workload", feature: "workload" },
+      { path: "/team", label: "menu.team", feature: "team_performance" },
+    ] },
+    { key: "menu.costing", icon: Calculator, pages: [
+      { path: "/approvals", label: "menu.approvals", feature: "approvals" },
+    ] },
+    one("menu.rateCards", Table2, "/rate-cards", "rate_cards"),
+    { key: "menu.submission", icon: Send, pages: [
+      { path: "/submissions", label: "menu.submissions", feature: "submissions" },
+      { path: "/schedule", label: "menu.scheduled", feature: "scheduling" },
+      { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
+      { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
+    ] },
+    { key: "menu.clients", icon: Building2, badge: "clients", pages: [
+      { path: "/clients", label: "menu.clients", feature: "clients" },
+      { path: "/clients/sources", label: "menu.clientSources", feature: "clients" },
+      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
+      { path: "/contracts", label: "menu.contracts", feature: "contracts" },
+    ] },
+  ] },
+  { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
+    one("menu.vendorDirectory", BookUser, "/vendors", "vendors", { also: ["/dashboards/vendors/*"] }),
+    { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
+      { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
+      { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
+    ] },
+    { key: "menu.vendorRfqs", icon: Inbox, pages: [
+      { path: "/vendors/requests", label: "menu.requests", feature: "procurement", also: ["/procurement"] },
+      { path: "/vendors/orders", label: "menu.orders", feature: "procurement" },
+    ] },
+    { key: "menu.vendorCosting", icon: Scale, pages: [
+      { path: "/vendors/compare", label: "menu.compare", feature: "procurement", needs: ["vendor_dashboard", "view_costs"] },
+      { path: "/vendors/rates", label: "menu.rateHistory", feature: "vendor_rate_history", also: ["/vendor-rates"] },
+    ] },
+    { key: "menu.vendorPerformance", icon: Gauge, pages: [
+      { path: "/vendors/performance", label: "menu.performance", feature: "procurement", needs: ["vendor_dashboard", "vendors"] },
+      { path: "/vendors/ranking", label: "menu.ranking", feature: "vendors", needs: ["vendor_dashboard"] },
+    ] },
+  ] },
+  { key: "menu.analytics", icon: ChartNoAxesCombined, tone: ["#e58bff", "#8b5cf6"], entries: [
+    one("menu.anExecutive", ChartPie, "/analytics", "bi_overview"),
+    one("menu.anBids", ChartColumn, "/analytics/bids", "bi_bids"),
+    one("menu.anWonLost", Trophy, "/analytics/won-lost", "lost_analysis"),
+    one("menu.anVendors", Store, "/analytics/vendors", "bi_vendors"),
+    one("menu.anCosting", Calculator, "/analytics/costing", "bi_costing"),
+    one("menu.anRevenue", Wallet, "/analytics/revenue", "bi_revenue"),
+    one("menu.anProjects", BriefcaseBusiness, "/analytics/projects", "bi_projects"),
+    one("menu.anEfficiency", Clock4, "/analytics/efficiency", "bi_tat"),
+    one("menu.anEmployees", TrendingUp, "/analytics/employees", "bi_people"),
+    one("menu.anClients", Building2, "/analytics/clients", "bi_clients"),
+    one("menu.anReports", FileText, "/analytics/reports", "reports"),
+  ] },
+  { key: "menu.studio", icon: WandSparkles, tone: ["#ff8095", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
+    { key: "menu.stEmails", icon: LayoutTemplate, pages: [
+      { path: "/studio/emails", label: "menu.stEmails", feature: STUDIO },
+      { path: "/templates", label: "menu.stText", feature: "templates" },
+    ] },
+    one("menu.stEditor", Brush, "/studio/editor", STUDIO),
+    one("menu.stThemes", SwatchBook, "/studio/themes", STUDIO),
+    one("menu.stCustomizer", Palette, "/studio/customizer", STUDIO),
+    one("menu.stFestivals", PartyPopper, "/studio/festivals", STUDIO),
+    { key: "menu.stBranding", icon: BadgeCheck, pages: [
+      { path: "/branding", label: "menu.branding", feature: "branding" },
+      { path: "/studio/branding", label: "menu.stParts", feature: STUDIO },
+      { path: "/studio/rules", label: "menu.stRules", feature: STUDIO, superOnly: true },
+    ] },
+    one("menu.stEffects", Sparkles, "/studio/effects", STUDIO),
+    { key: "menu.stDocuments", icon: FileStack, pages: [
+      { path: "/studio/documents", label: "menu.stDocuments", feature: STUDIO },
+      { path: "/terms", label: "menu.terms", feature: "terms" },
+    ] },
+    { key: "menu.stSchedule", icon: CalendarClock, pages: [
+      { path: "/studio/schedule", label: "menu.stSchedule", feature: STUDIO },
+      { path: "/studio/automatic-emails", label: "menu.stAutomatic", feature: STUDIO, superOnly: true },
+    ] },
+    one("menu.stHistory", History, "/studio/history", STUDIO),
+  ] },
+  { key: "menu.admin", icon: Settings2, tone: ["#bbe35a", "#65a30d"], entries: [
+    { key: "menu.users", icon: Users, pages: [
+      { path: "/people/overview", label: "menu.usOverview", feature: "users" },
+      { path: "/people", label: "menu.usAll", feature: "users" },
+      { path: "/people/super-admins", label: "menu.usSupers", feature: "users", superOnly: true },
+      { path: "/people/admins", label: "menu.usAdmins", feature: "users" },
+      { path: "/people/members", label: "menu.usMembers", feature: "users" },
+      { path: "/people/suspended", label: "menu.usSuspended", feature: "users" },
+      { path: "/teams", label: "menu.teams", feature: "users" },
+      { path: "/invitations", label: "menu.codes", feature: "users" },
+    ] },
+    { key: "menu.roles", icon: KeyRound, pages: [
+      { path: "/access", label: "menu.roTemplates", feature: "users" },
+      { path: "/access/modules", label: "menu.roModules", feature: "users" },
+      { path: "/access/restrictions", label: "menu.roRestrict", feature: "users" },
+      { path: "/access/requests", label: "menu.roRequests", feature: "users", does: "manage" },
+      { path: "/access/sign-ins", label: "menu.roSignIns", feature: "users" },
+      { path: "/access/history", label: "menu.roHistory", feature: "users" },
+    ] },
+    one("menu.tat", Timer, "/dashboards/tat", "tat"),
+    one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
+    one("menu.masterData", Database, "/master-data", ["bids", "rfqs", "clients"], { also: ["/industries", "/catalog"] }),
+    { key: "menu.system", icon: SlidersHorizontal, pages: [
+      { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
+      { path: "/settings/currency", label: "menu.currency", superOnly: true },
+      { path: "/settings/escalations", label: "menu.escalations", feature: "notifications", superOnly: true },
+      { path: "/workflows", label: "menu.workflows", feature: "workflows" },
+      { path: "/system/storage", label: "menu.storage", feature: "storage" },
+    ] },
+    { key: "menu.audit", icon: ScrollText, pages: [
+      { path: "/activity", label: "menu.activityLog", feature: "audit" },
+      { path: "/system/archive", label: "menu.archive", feature: "log_archive" },
+    ] },
+  ] },
+];
+
+export type State = "active" | "locked" | "hidden";
+export interface MenuPage extends PageDef { href: string; text: string; state: State; reason?: string }
+export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href: string; state: State; reason?: string; badge?: "clients" | "vendors"; quick?: boolean; /** Only what this person can open */ pages: MenuPage[] }
+export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; home?: MenuEntry; entries: MenuEntry[] }
+export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage; /** On the page itself or on a part of it, not on a single record */ top: boolean }
+
+/** What a person may do with one page. The server checks every request again. */
+function access(me: Me | undefined, p: PageDef): { state: State; reason?: string } {
+  if (!me) return { state: "hidden" };
+  if (p.superOnly && me.level !== "super") return { state: "hidden" };
+  if (p.needs?.some((k) => me.access[k]?.state !== "active")) return { state: "hidden" };
+  if (!p.feature) return { state: "active" };
+  const keys = Array.isArray(p.feature) ? p.feature : [p.feature];
+  if (keys.some((k) => me.access[k]?.state === "active" && (!p.edit || canUse(me, k, "edit")) && (!p.does || canDo(me, k, p.does)))) return { state: "active" };
+  const locked = keys.map((k) => me.access[k]).find((a) => a?.state === "locked");
+  return locked ? { state: "locked", reason: locked.reason } : { state: "hidden" };
+}
+
+/** How well an address fits, longest match first; -1 when it does not. */
+function fit(pathname: string, p: PageDef) {
+  let best = -1;
+  for (const raw of [p.path, ...(p.also ?? [])]) {
+    const below = raw.endsWith("/*"); const at = APP + (below ? raw.slice(0, -2) : raw);
+    if ((!below && pathname === at) || (at !== APP && pathname.startsWith(`${at}/`))) best = Math.max(best, at.length * 2 + (below ? 1 : 0));
+  }
+  return best;
+}
+
+export function buildMenu(me: Me | undefined, t: (k: string) => string) {
+  const name = (key: MenuKey, member?: MenuKey) => t(me?.level === "member" && member ? member : key);
+  const start = (s: SectionDef): MenuEntry | undefined => {
+    if (!s.home) return undefined; const a = access(me, { ...s.home, label: s.key }); const page: MenuPage = { ...s.home, label: s.key, href: APP + s.home.path, text: t(s.key), ...a };
+    return { key: s.key, icon: s.icon, text: page.text, href: page.href, ...a, pages: [page] };
+  };
+  const all: MenuSection[] = MENU.map((s) => ({
+    key: s.key, icon: s.icon, tone: s.tone, text: t(s.key), home: start(s),
+    entries: s.entries.map((e) => {
+      const pages = e.pages.map((p) => ({ ...p, href: APP + p.path, text: name(p.label, p.memberLabel), ...access(me, p) }));
+      const first = pages.find((p) => p.state === "active") ?? pages.find((p) => p.state === "locked") ?? pages[0];
+      return { key: e.key, icon: e.icon, badge: e.badge, quick: e.quick, text: name(e.key, e.memberKey), href: first.href, state: first.state, reason: first.reason, pages };
+    }),
+  }));
+  const sections = all.map((s) => ({ ...s, entries: s.entries.filter((e) => e.state !== "hidden").map((e) => ({ ...e, pages: e.pages.filter((p) => p.state === "active") })) })).filter((s) => s.entries.length);
+  /** Where an address belongs, also when this person may not open it. */
+  const locate = (pathname: string): Place | null => {
+    let hit: Place | null = null, best = -1;
+    for (const section of all) for (const entry of section.home ? [section.home, ...section.entries] : section.entries) for (const page of entry.pages) {
+      const n = fit(pathname, page);
+      if (n > best) { best = n; hit = { section, entry: { ...entry, pages: entry.pages.filter((p) => p.state === "active") }, page, top: pathname === page.href || (!!page.deep && pathname.startsWith(`${page.href}/`)) }; }
+    }
+    return hit;
+  };
+  return { sections, locate };
+}
+
+export function useMenu(me: Me | undefined) {
+  const t = useT();
+  return useMemo(() => buildMenu(me, t), [me, t.lang]); // eslint-disable-line react-hooks/exhaustive-deps
+}

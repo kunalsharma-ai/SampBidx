@@ -6,7 +6,7 @@ import { Archive, ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, Download, G
 import { BLOCK_TYPES, type Block, type BlockType, type SignatureData, type Theme } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
 
 export interface Library { emailStyles: { key: string; name: string; subject: string; blocks: Block[] }[]; visualStyles: Theme[]; signatureLayouts: { key: string; name: string; description: string }[]; placeholders: { key: string; label: string }[]; pdfThemes: { key: string; name: string; description: string }[]; pdfLayouts: string[]; documentTypes: Record<string, string>; sections: string[]; defaultSections: string[]; defaultPdfTheme: string; scopes: string[] }
@@ -36,7 +36,7 @@ export function TemplateGallery({ base }: { base: string }) {
   const [tab, setTab] = useState<"EMAIL" | "SIGNATURE" | "library">("EMAIL");
   const [archived, setArchived] = useState(false);
   const { data: rows, mutate } = useApi<Tpl[]>(tab === "library" ? null : `/templates?kind=${tab}${archived ? "&archived=1" : ""}`);
-  const canEdit = canUse(me, "templates", "edit");
+  const canEdit = canDo(me, "templates", "edit");
   const [newSig, setNewSig] = useState(false);
   const use = async (style: string, name: string) => { try { const t = await post<{ id: string }>("/templates/duplicate", { fromStyle: style, name }); router.push(`${base}/templates/${t.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (

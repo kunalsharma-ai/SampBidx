@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Lock, AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Pause, Play, Send, Settings2, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, errorText, useToast } from "@/components/ui";
 import { patch, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime } from "@/lib/format";
 
 type Job = { id: string; bidId: string; bid?: { ref: string; title: string; client: { name: string } }; status: string; sendAt: string; timezone: string; mode: string; recurrence: { every: string; interval: number } | null; to: string[]; subject: string; attempts: number; lastError: string | null; sentAt: string | null; createdBy?: string; history: { at: string; event: string; error?: string }[] };
@@ -50,7 +50,7 @@ export function ScheduleCenter({ base }: { base: string }) {
   return (
     <div className="space-y-5">
       <PageHeader title="Bid scheduling" subtitle="Quotation e-mails scheduled for later. Approval, pricing, validity and recipients are checked again right before sending; changed quotations are blocked, never sent."
-        actions={canUse(me, "scheduling", "full") && <Button icon={<Settings2 className="size-4" />} onClick={() => setRules(true)}>Working hours and holidays</Button>} />
+        actions={canDo(me, "scheduling", "configure") && <Button icon={<Settings2 className="size-4" />} onClick={() => setRules(true)}>Working hours and holidays</Button>} />
       {!!problems?.items.length && <div className="card border-red-500/40 p-3 text-sm"><div className="mb-1 flex items-center gap-2 font-semibold text-red-600"><AlertTriangle className="size-4" />{problems.items.length} e-mail(s) need attention</div>{problems.items.slice(0, 5).map((j) => <button key={j.id} className="block text-start hover:underline" onClick={() => setOpen(j)}>{j.bid?.ref} · {j.subject}: {j.lastError}</button>)}</div>}
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={view} onChange={setView} tabs={[{ key: "month", label: "Month" }, { key: "week", label: "Week" }, { key: "day", label: "Day" }, { key: "agenda", label: "Agenda" }, { key: "list", label: "List" }]} />

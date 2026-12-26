@@ -82,26 +82,56 @@ import { HubController } from "./onboarding/hub.controller";
 import { HubConnectionsController } from "./onboarding/connections.controller";
 import { HooksService, OnboardingHooksController } from "./onboarding/hooks.controller";
 import { CompaniesService } from "./directory/companies.service";
+import { ClientIntakeService } from "./directory/client-intake.service";
+import { ClientImportService } from "./directory/client-import.service";
+import { ClientsController } from "./directory/clients.controller";
 import { SubscriptionAccess } from "./subscription/access";
 import { SubscriptionService } from "./subscription/subscription.service";
 import { ConsoleSubscriptionsController, SubscriptionController } from "./subscription/subscription.controller";
 
+import { TatController } from "./dashboards/tat.controller";
+import { TatService } from "./dashboards/tat.service";
+import { BidDeskController } from "./dashboards/bid-desk.controller";
+import { VendorDeskController } from "./dashboards/vendor-desk.controller";
+import { VendorDeskService } from "./dashboards/vendor-desk.service";
+import { BiController } from "./bi/bi.controller";
+import { BiFacts } from "./bi/bi.facts";
+import { BiService } from "./bi/bi.service";
+import { RankingJob } from "./dashboards/ranking.job";
+import { ProjectDeskController } from "./dashboards/project-desk.controller";
+import { ProjectSyncService } from "./dashboards/project-sync.service";
+import { DesignService } from "./design/design.service";
+import { DesignController } from "./design/design.controller";
+import { DesignEmailsController } from "./design/emails.controller";
+import { DesignDocumentsController } from "./design/documents.controller";
+import { AutomationsController, MailAutomationService } from "./design/automations";
+import { DesignJob } from "./design/design.job";
+import { MailDataService } from "./design/mail-data";
+import { AccessController, ConsoleAccessController, MyAccessController } from "./access/access.controller";
+import { AccessService } from "./access/access.service";
+import { AccessViews } from "./access/access.views";
+
 @Module({
   controllers: [
+    AccessController, MyAccessController, ConsoleAccessController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
-    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
+    AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ClientsController, ClientDocumentsController, RfqsController, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
+    DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
-    PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
+    PrismaService, AuditService, CatalogService, AuthService, ConsoleSetupService, AccountService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, PeersService, ChatDirectoryService, CompaniesService, ClientIntakeService, ClientImportService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
+    DesignService, MailDataService, MailAutomationService, DesignJob,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

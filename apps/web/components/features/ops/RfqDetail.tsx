@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowLeft, BellRing, Building2, CheckSquare, FileStack, 
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, StatusBadge, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { SampConnectButton } from "@/components/features/SampConnect";
 import { ExtractionView } from "@/components/features/Rfqs";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { del, patch, post, put } from "@/lib/api";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { BID_STATUS_LABELS, NOTE_KINDS, REVIEW_KINDS, type BidStatus, type ExtractionResult } from "@sampbidx/core";
@@ -55,10 +55,10 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
           {w.rights.claim && open && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${id}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
           {w.rights.assign && open && r.assigneeId && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${id}`), "Reminder sent")}>Remind</Button>}
           {w.rights.assign && open && <Button variant={r.assigneeId ? "outline" : "primary"} icon={<Users className="size-4" />} onClick={() => setDlg("assign")}>{r.assigneeId ? "Reassign" : "Assign"}</Button>}
-          {w.rights.edit && canUse(me, "bids", "edit") && open && r.assigneeId && !blocked && <Link href={`${base}/bids/new?from=${id}`}><Button icon={<Plus className="size-4" />}>Prepare bid</Button></Link>}
+          {w.rights.edit && canDo(me, "bids", "create") && open && r.assigneeId && !blocked && <Link href={`${base}/bids/new?from=${id}`}><Button icon={<Plus className="size-4" />}>Prepare bid</Button></Link>}
           {w.nextStages.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" disabled={blocked} onChange={(e) => setTo(w.nextStages.find((s) => s.key === e.target.value) ?? null)}><option value="">Move to stage…</option>{w.nextStages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select>}
         </>} />
-      {open && <LockBanner lock={lock} canEdit={w.rights.edit} canOverride={w.rights.override && canUse(me, "rfq_override", "full")} />}
+      {open && <LockBanner lock={lock} canEdit={w.rights.edit} canOverride={w.rights.override && canDo(me, "rfq_override", "manage")} />}
       {w.duplicateOf && <div className="mb-4 flex items-center gap-2 rounded-xl border border-(--warn) px-4 py-2.5 text-sm"><AlertTriangle className="size-4 text-(--warn)" /><span>This may be a duplicate of</span> <Link href={`${base}/rfqs/${w.duplicateOf.id}`} className="font-semibold text-(--accent)">{w.duplicateOf.ref} <span data-no-translate>{w.duplicateOf.title}</span></Link></div>}
       {r.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Submission deadline", <Countdown key="1" at={r.dueAt} done={SENT.includes(r.stage)} />], ["Internal deadline", <Countdown key="2" at={r.internalDeadline} done={SENT.includes(r.stage)} />], ["Received", <span key="3" className="text-sm font-semibold">{fmtDateTime(r.receivedAt)}</span>], ["Registered by", <span key="4" className="text-sm font-semibold" data-no-translate>{w.createdBy ?? "Client or connected system"}</span>]].map(([l, v], i) => <div key={i} className="card p-4"><div className="mb-1 text-xs muted">{l}</div>{v}</div>)}</div>

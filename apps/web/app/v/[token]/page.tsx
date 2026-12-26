@@ -14,8 +14,8 @@ type Quote = { id: string; version: number; currency: string; lines: { country: 
 type PO = { id: string; ref: string; status: string; currency: string; lines: { description: string; quantity: number; unitCost: string; total: string }[]; total: string; terms: string | null; dueDate: string | null; issuedAt: string; deliveries: { at: string; delivered: number; note: string | null }[]; invoices: { id: string; number: string; amount: string; currency: string; status: string; note: string | null; submittedAt: string; paidAt: string | null; paymentRef: string | null }[] };
 interface View {
   organisation: string; logoUrl: string | null; vendor: string;
-  rfq: { ref: string; title: string; brief: string; deadline: string; status: string; requirements: Req[]; attachments: UploadedFile[] };
-  invite: { status: string; declineReason: string | null }; open: boolean; quotes: Quote[];
+  rfq: { ref: string; title: string; brief: string; deadline: string; status: string; requirements: Req[]; attachments: UploadedFile[]; requestedCosting?: string | null; methodology?: string | null };
+  invite: { status: string; declineReason: string | null }; acknowledged?: boolean; open: boolean; quotes: Quote[];
   negotiation: { id: string; kind: string; amount: string | null; currency: string | null; country: string | null; note: string | null; byVendor: boolean; createdAt: string }[];
   rank: { country: string; position: number; of: number }[] | null; purchaseOrders: PO[];
 }
@@ -52,11 +52,13 @@ export default function VendorPortal({ params }: { params: Promise<{ token: stri
             {data.invite.status === "SELECTED" && <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-sm"><CheckCircle2 className="size-4 text-emerald-600" />You were selected for this work. Purchase orders appear under Orders.</div>}
             {data.invite.status === "NOT_SELECTED" && <div className="mt-3 rounded-lg bg-(--surface-2) p-3 text-sm">Thank you for quoting. Another offer was chosen this time.</div>}
             {data.invite.status === "DECLINED" && <div className="mt-3 rounded-lg bg-(--surface-2) p-3 text-sm">You declined this request{data.invite.declineReason ? `: “${data.invite.declineReason}”` : "."}</div>}
+            {data.open && !data.quotes.length && data.invite.status !== "DECLINED" && (data.acknowledged ? <div className="mt-3 flex items-center gap-2 text-sm muted"><CheckCircle2 className="size-4 text-emerald-600" />You confirmed that you received this request.</div> : <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-(--surface-2) p-3 text-sm"><span className="flex-1">Let the buyer know that you received this request and are looking at it.</span><Button size="sm" icon={<CheckCircle2 className="size-4" />} onClick={() => run(() => post(`${base}/acknowledge`), "Thank you. The buyer can see it.")}>Confirm receipt</Button></div>)}
           </div>
           <Tabs value={tab} onChange={setTab} tabs={[{ key: "request", label: "Request" }, { key: "quote", label: data.quotes.length ? `Your quotation (v${data.quotes[0].version})` : "Your quotation" }, { key: "messages", label: "Negotiation" }, { key: "orders", label: `Orders${data.purchaseOrders.length ? ` (${data.purchaseOrders.length})` : ""}` }]} />
           {tab === "request" && (
             <div className="card space-y-4 p-5">
               <div className="whitespace-pre-wrap text-sm">{data.rfq.brief || "No additional brief."}</div>
+              {(data.rfq.methodology || data.rfq.requestedCosting) && <dl className="grid gap-3 rounded-xl bg-(--surface-2) p-4 text-sm sm:grid-cols-2">{data.rfq.methodology && <div><dt className="text-xs muted">Methodology</dt><dd className="font-semibold">{data.rfq.methodology}</dd></div>}{data.rfq.requestedCosting && <div><dt className="text-xs muted">Please quote</dt><dd className="font-semibold">{data.rfq.requestedCosting}</dd></div>}</dl>}
               <table className="tbl text-sm"><thead><tr><th>Country</th><th>Quantity needed</th><th>LOI (min)</th><th>Incidence</th><th>Audience</th></tr></thead><tbody>{data.rfq.requirements.map((r) => <tr key={r.country}><td>{cname(r.country)}</td><td>{r.sampleSize}</td><td>{r.loi ?? "—"}</td><td>{r.ir != null ? `${r.ir}%` : "—"}</td><td>{r.audience || "—"}{r.notes && <div className="whitespace-pre-line text-xs muted">{r.notes}</div>}</td></tr>)}</tbody></table>
               {data.rfq.attachments.map((f) => <div key={f.id} className="flex items-center gap-2 text-sm"><FileText className="size-4 muted" />{f.name}</div>)}
               {data.rank && <div className="rounded-lg border p-3 text-sm"><div className="mb-1 font-semibold">Your price position</div>{data.rank.map((r) => <div key={r.country}>{cname(r.country)}: {r.position === 1 ? "lowest price" : `#${r.position}`} of {r.of} offers</div>)}<div className="mt-1 text-xs muted">Other vendors' names and prices are never shared.</div></div>}

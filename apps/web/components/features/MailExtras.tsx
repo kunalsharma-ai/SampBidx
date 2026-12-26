@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CheckCircle2, Inbox, KeyRound, LogIn, MailCheck, PlugZap, RefreshCw, Unplug, Link2, EyeOff } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Tabs, Toggle, errorText, useToast } from "@/components/ui";
 import { ApiError, post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 
 interface InboxCfg { enabled: boolean; authType: string; host: string; port: number; username: string; hasPassword: boolean; folder: string; pollMinutes: number; status: string; lastError: string | null; lastTestedAt: string | null; lastPolledAt: string | null; since: string }
@@ -89,7 +89,7 @@ export function InboxPanel() {
                   {m.note && <p className="mt-1 text-xs text-amber-600">{m.note}</p>}
                   {m.bid && <p className="mt-1 text-xs"><Link2 className="me-1 inline size-3.5" />{m.bid.ref} {m.bid.title}{m.matchedBy ? ` · ${BY[m.matchedBy] ?? m.matchedBy}` : ""}</p>}
                 </div>
-                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canUse(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create bid</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
+                {m.status === "UNMATCHED" && <div className="flex gap-2"><Button size="sm" onClick={() => setAssign(m)}>Put on a bid</Button>{canDo(me, "rfqs", "edit") && <Button size="sm" variant="soft" loading={busy === `rfq${m.id}`} onClick={() => run(`rfq${m.id}`, () => makeRfq(m))}>Create bid</Button>}<Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} onClick={() => run("ign", async () => { await post(`/inbox/messages/${m.id}/ignore`); await Promise.all([mutate(), reloadMsgs()]); })}>Ignore</Button></div>}
               </li>
             ))}
           </ul>

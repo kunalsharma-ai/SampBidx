@@ -3,7 +3,7 @@ import { PhoneInput } from "../PhoneInput";
 import { useRef, useState } from "react";
 import { ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, Field, Input, Modal, errorText, useToast } from "@/components/ui";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx } from "@/lib/format";
 import { api, post, put } from "@/lib/api";
 import { COUNTRY_OPTIONS, One, opts } from "../ops/bits";
@@ -24,14 +24,14 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
   const { data: me } = useMe(); const [dlg, setDlg] = useState<"client" | "contact" | null>(null); const toast = useToast();
   const { data: all, mutate: again } = useApi<{ id: string; name: string; code: string }[]>("/companies?kind=clients");
   const { data: c, mutate } = useApi<Client>(value.clientId ? `/bid-form/clients/${value.clientId}` : null, { keepPreviousData: false });
-  const add = canUse(me, "bids", "edit") && canUse(me, "clients") && !disabled;
+  const add = canDo(me, "bids", "create") && canUse(me, "clients") && !disabled;
   const take = (x: Client) => { onChange({ clientId: x.id, ...fromContact(mainContact(x)) }); onClient?.(x); };
   const choose = async (id: string) => {
     if (!id) { onChange({ clientId: "", ...fromContact() }); return; }
     onChange({ clientId: id, ...fromContact() });
     try { take(await api<Client>(`/bid-form/clients/${id}`)); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
   };
-  const [edit, setEdit] = useState<EditableCompany | null>(null); const mayEdit = add && canUse(me, "clients", "edit") && !!value.clientId;
+  const [edit, setEdit] = useState<EditableCompany | null>(null); const mayEdit = add && canDo(me, "clients", "edit") && !!value.clientId;
   const openEdit = async () => { try { setEdit(await api<EditableCompany>(`/companies/${value.clientId}`)); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   /** The person on the bid keeps their place; new e-mail and phone come along. Somebody who was removed is replaced by the main contact. */
   const edited = async () => { const x = await api<Client>(`/bid-form/clients/${value.clientId}`); void mutate(x, { revalidate: false }); void again(); const was = value.contactId || c?.contacts.find((y) => y.name === value.contactName)?.id; onChange({ clientId: x.id, ...fromContact(x.contacts.find((y) => y.id === was) ?? mainContact(x)) }); setEdit(null); };
@@ -44,7 +44,7 @@ export function ClientPick({ narrow, value, onChange, start, onClient, disabled 
         <Field label="E-mail"><Input type="email" disabled={disabled} value={value.contactEmail} onChange={(e) => onChange({ ...value, contactEmail: e.target.value })} placeholder="Filled in from the contact" /></Field>
         <Field label="Phone"><PhoneInput country={c?.country} disabled={disabled} value={value.contactPhone} onChange={(contactPhone) => onChange({ ...value, contactPhone })} placeholder="Filled in from the contact" /></Field>
       </div>
-      {c && value.clientId === c.id && (add || c.logoUrl) && <div className="mt-4"><LogoUpload row label="Client logo, shown on the right of the quotation" name={c.name} value={c.logoUrl} path={`/bid-form/clients/${c.id}/logo`} canEdit={add && (!c.logoUrl || canUse(me, "clients", "edit"))} onSaved={(logoUrl) => void mutate({ ...c, logoUrl: logoUrl || null }, { revalidate: false })} /></div>}
+      {c && value.clientId === c.id && (add || c.logoUrl) && <div className="mt-4"><LogoUpload row label="Client logo, shown on the right of the quotation" name={c.name} value={c.logoUrl} path={`/bid-form/clients/${c.id}/logo`} canEdit={add && (!c.logoUrl || canDo(me, "clients", "edit"))} onSaved={(logoUrl) => void mutate({ ...c, logoUrl: logoUrl || null }, { revalidate: false })} /></div>}
       {edit && <CompanyForm kind="clients" company={edit} onClose={() => setEdit(null)} onSaved={edited} />}
       {dlg === "client" && <AddClient start={start} onClose={() => setDlg(null)} onDone={(x) => { setDlg(null); void again(); take(x); }} />}
       {dlg === "contact" && c && <AddContact client={c} start={start} onClose={() => setDlg(null)} onDone={(x, id) => { setDlg(null); void mutate(x, { revalidate: false }); onChange({ ...value, ...fromContact(x.contacts.find((y) => y.id === id)) }); }} />}

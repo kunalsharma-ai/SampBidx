@@ -8,7 +8,7 @@ import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton
 import { MarketsPanel, SegmentsPanel, UploadCardModal } from "./ratecards/Segments";
 import { isSurveyService, ReplaceList, ServicePanel, useServiceList, type Service } from "./ratecards/Services";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 
 type Kind = "CLIENT" | "VENDOR";
@@ -41,7 +41,7 @@ export function RateCardList({ base }: { base: string }) {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [uploading, setUploading] = useState<{ service: Service | null } | null>(null);
-  const canEdit = canUse(me, "rate_cards", "edit"); const services = useServiceList();
+  const canEdit = canDo(me, "rate_cards", "edit"); const services = useServiceList();
   return (
     <div className="space-y-5">
       <PageHeader title="Rate cards" subtitle="Prices for every service. Approved cards price your bids; edits need approval."

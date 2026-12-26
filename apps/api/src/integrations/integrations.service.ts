@@ -6,7 +6,7 @@ import { lookup } from "dns/promises";
 import { isIP } from "net";
 import { createHash, randomUUID } from "crypto";
 import type { IntegrationConnection, Prisma } from "@prisma/client";
-import { joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
+import { projectState, joinBaseUrl, describeApiError, LEGACY_ENDPOINT_PATHS, providerByKey, type ProviderKey } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
@@ -15,6 +15,7 @@ import { CatalogService } from "../common/catalog.service";
 import { decryptSecret } from "../common/crypto";
 import { nextRef } from "../common/counters";
 import { NotifyService } from "../notifications/notify.service";
+import { ClientIntakeService, type CompanyIndex } from "../directory/client-intake.service";
 
 export class IntegrationError extends Error {
   constructor(message: string, public retryable = true, public httpStatus?: number) { super(message); }
@@ -47,13 +48,15 @@ export type ChatRecordType = "bid" | "rfq" | "client";
 const SYNC_BUDGET_MS = 40_000;
 const SYNC_SPACING_MS = 110;
 
-type Creds = { apiKey?: string; token?: string; username?: string; password?: string };
+/** Where the next sync of one kind starts, and when the last one finished */
+type SyncPoint = { since: string; done: string };
+type Creds = { apiKey?: string; token?: string; username?: string; password?: string; clientId?: string; clientSecret?: string; scope?: string };
 
 @Injectable()
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Integrations");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private notify: NotifyService, private intake: ClientIntakeService) {}
 
   onModuleInit() {
     if (!backgroundJobs()) return;
@@ -70,6 +73,33 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 
   conn(tenantId: string, provider: ProviderKey) {
     return this.prisma.integrationConnection.findUnique({ where: { tenantId_provider: { tenantId, provider } } });
+  }
+
+  /** Access tokens stay in memory only and are renewed a minute before they run out. */
+  private tokens = new Map<string, { value: string; until: number }>();
+  private async accessToken(c: IntegrationConnection, creds: Creds, fresh = false): Promise<string> {
+    const key = createHash("sha256").update(`${c.id}|${c.baseUrl}|${c.credentialsEnc}`).digest("hex");
+    const known = this.tokens.get(key);
+    if (known && !fresh && known.until > Date.now()) return known.value;
+    this.tokens.delete(key);
+    const def = providerByKey(c.provider)!;
+    const path = (c.endpoints as Record<string, string>).token ?? def.endpoints.find((e) => e.key === "token")?.path ?? "/oauth/token";
+    const url = new URL(joinBaseUrl(c.baseUrl!, path));
+    if (url.origin !== new URL(c.baseUrl!).origin) throw new IntegrationError("Endpoint path must stay on the configured base URL", false);
+    await assertSafeBaseUrl(url.origin);
+    const res = await fetch(url, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "SampBidX-Integration/1.0", Authorization: `Basic ${Buffer.from(`${encodeURIComponent(creds.clientId ?? "")}:${encodeURIComponent(creds.clientSecret ?? "")}`).toString("base64")}` },
+      body: new URLSearchParams({ grant_type: "client_credentials", ...(creds.scope ? { scope: creds.scope } : {}) }).toString(),
+    });
+    const text = await res.text();
+    if (!res.ok) throw new IntegrationError(`${def.name} refused the sign-in for an access token (HTTP ${res.status}): ${describeApiError(res.status, text).message}`, res.status >= 500 || res.status === 429, res.status);
+    let data: { access_token?: unknown; expires_in?: unknown } | null = null;
+    try { data = JSON.parse(text); } catch { /* handled below */ }
+    if (typeof data?.access_token !== "string" || !data.access_token) throw new IntegrationError(`${def.name} answered the sign-in without an access token`, false, res.status);
+    const life = Number(data.expires_in) > 0 ? Number(data.expires_in) : 300;
+    this.tokens.set(key, { value: data.access_token, until: Date.now() + Math.max(life - 60, life / 2) * 1000 });
+    return data.access_token;
   }
 
   /**
@@ -99,11 +129,15 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const action = opts.action ?? endpointKey;
     const started = Date.now();
     try {
+      if (c.authType === "OAUTH2" && !opts.bearer) headers.Authorization = `Bearer ${await this.accessToken(c, creds)}`;
+      let renewed = false;
       let res: Response | null = null, text = "";
       // 429: wait for Retry-After (up to 30 s) and try once more with the same Idempotency-Key; longer waits are reported, not slept through.
       for (let attempt = 0; attempt < 2; attempt++) {
         res = await fetch(url, { method: ep.method, headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, redirect: "error", signal: AbortSignal.timeout(15_000) });
         text = await res.text();
+        // A token can be withdrawn before it runs out: get a new one once.
+        if (res.status === 401 && c.authType === "OAUTH2" && !opts.bearer && !renewed) { renewed = true; attempt--; headers.Authorization = `Bearer ${await this.accessToken(c, creds, true)}`; continue; }
         if (res.status !== 429 || attempt === 1) break;
         const wait = Number(res.headers.get("retry-after") ?? "60");
         if (!(wait >= 0 && wait <= 30)) break;
@@ -186,18 +220,22 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   async sampforcePull(tenantId: string, actorId: string | null, what: ("rfqs" | "clients" | "profiles")[] = ["clients", "profiles", "rfqs"]) {
     const c = await this.conn(tenantId, "sampforce");
     this.requireConnected(c);
-    const since = c.lastSyncAt?.toISOString() ?? "1970-01-01T00:00:00Z";
     const started = new Date();
-    const summary = { created: 0, updated: 0, duplicates: 0, conflicts: 0, failed: 0 };
+    const summary = { created: 0, updated: 0, unchanged: 0, duplicates: 0, conflicts: 0, failed: 0 };
+    // Each kind has its own starting point, so reading only clients never skips requests. Saving the connection clears them: another key may belong to another organisation.
+    const sync = { ...((c.options as { sync?: Record<string, SyncPoint> }).sync ?? {}) };
+    let index: CompanyIndex | undefined;
     const listOf = (d: unknown) => (Array.isArray(d) ? d : Array.isArray((d as { data?: unknown[] })?.data) ? (d as { data: unknown[] }).data : []) as Record<string, unknown>[];
     for (const kind of what) {
+      const since = sync[kind]?.since ?? "1970-01-01T00:00:00Z", done = sync[kind] ? new Date(sync[kind].done) : c.lastSyncAt;
+      if (kind !== "rfqs") index ??= await this.intake.index(tenantId);
       // Cursor pagination: keep the same updated_since and follow next_cursor until has_more is false.
       let cursor: string | null = null, pages = 0;
       do {
         const data = (await this.call(c, kind === "rfqs" ? "listRfqs" : kind === "clients" ? "listClients" : "listProfiles", { params: { since }, query: { limit: "500", ...(cursor ? { cursor } : {}) }, action: `pull_${kind}` })) as { next_cursor?: string | null; has_more?: boolean } | unknown[] | null;
         for (const item of listOf(data)) {
           try {
-            const r = kind === "rfqs" ? await this.upsertRfq(tenantId, actorId, item, c.lastSyncAt) : await this.upsertCompany(tenantId, actorId, item, kind === "profiles", c.lastSyncAt);
+            const r = kind === "rfqs" ? await this.upsertRfq(tenantId, actorId, item, done, index) : await this.upsertCompany(tenantId, actorId, item, kind === "profiles", null, index);
             summary[r]++;
           } catch (e) {
             summary.failed++;
@@ -208,58 +246,29 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         cursor = page?.has_more && page.next_cursor ? String(page.next_cursor) : null;
         if (++pages >= 500 && cursor) throw new IntegrationError(`Stopped after ${pages} pages of ${kind}; run the sync again to continue`, true);
       } while (cursor);
+      sync[kind] = { since: started.toISOString(), done: new Date().toISOString() };
     }
-    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastSyncAt: started } });
+    const now = await this.prisma.integrationConnection.findUniqueOrThrow({ where: { id: c.id }, select: { options: true, baseUrl: true, credentialsEnc: true } });
+    // Another address or key was saved while this ran: its own first sync has to read everything.
+    const same = now.baseUrl === c.baseUrl && now.credentialsEnc === c.credentialsEnc;
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { lastSyncAt: new Date(), ...(same ? { options: { ...(now.options as object), sync } as object } : {}) } });
     await this.writeLog(c, { direction: "INBOUND", action: "sync", status: summary.failed ? "FAILED" : "SUCCESS", message: JSON.stringify(summary) });
     return summary;
   }
 
-  /** Create or update a company from SAMPFORCE. Matches by external id, then flags same-name records as duplicates. */
-  async upsertCompany(tenantId: string, actorId: string | null, item: Record<string, unknown>, isProfile: boolean, lastSyncAt: Date | null): Promise<"created" | "updated" | "duplicates" | "conflicts"> {
-    const externalId = String(item.id ?? "").trim();
-    const name = String(item.name ?? "").trim();
-    if (!externalId || !name) throw new Error("Record needs id and name");
-    const fields = {
-      name, website: str(item.website), industry: str(item.industry), country: str(item.country)?.toUpperCase().slice(0, 2) ?? null,
-      registeredAddress: str(item.address), taxId: str(item.tax_id), currency: str(item.currency)?.toUpperCase().slice(0, 3) ?? undefined,
-      billingAddress: str(item.billing_address), registrationNo: str(item.registration_number),
-      ...(isProfile ? { profile: { overview: item.overview ?? null, services: item.services ?? [], certifications: item.certifications ?? [], documents: item.documents ?? [], portfolio: item.portfolio ?? [], experience: item.experience ?? null, sampforce_profile_id: item.id } as object } : {}),
-    };
-    const contact = str(item.contact_person) ? { name: str(item.contact_person) as string, designation: str(item.designation), email: str(item.email), phone: str(item.phone), isPrimary: true } : null;
-    const taxIds = { gstin: str(item.gstin), pan: str(item.pan), ...(str(item.code) ? { sampforceCode: str(item.code) } : {}), ...(str(item.relationship) ? { sampforceRelationship: str(item.relationship) } : {}) };
-    const existing = await this.prisma.company.findFirst({ where: { tenantId, externalSource: "SAMPFORCE", externalId } });
-    if (existing) {
-      if (lastSyncAt && existing.updatedAt > lastSyncAt) {
-        await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "conflict", status: "CONFLICT", entityType: "Company", entityId: existing.id, externalId, message: "Changed in both SampBidX and SAMPFORCE since the last sync. SampBidX kept its version.", payload: item as Prisma.InputJsonValue });
-        return "conflicts";
-      }
-      await this.prisma.company.update({ where: { id: existing.id }, data: { ...fields, ...(Object.values(taxIds).some(Boolean) ? { customFields: { ...(existing.customFields as object), ...Object.fromEntries(Object.entries(taxIds).filter(([, v]) => v)) } } : {}) } });
-      if (contact && !(await this.prisma.contact.findFirst({ where: { companyId: existing.id, email: contact.email ?? "__none__" } }))) await this.prisma.contact.create({ data: { tenantId, companyId: existing.id, ...contact } });
-      return "updated";
-    }
-    const dup = await this.prisma.company.findFirst({ where: { tenantId, name: { equals: name, mode: "insensitive" }, archivedAt: null } });
-    if (dup) {
-      if (!dup.externalId) await this.prisma.company.update({ where: { id: dup.id }, data: { externalSource: "SAMPFORCE", externalId } });
-      await this.writeLog({ tenantId, provider: "sampforce" }, { direction: "INBOUND", action: "duplicate", status: "DUPLICATE", entityType: "Company", entityId: dup.id, externalId, message: dup.externalId ? `A company named "${name}" already exists and is linked to another record` : `Linked to the existing company "${name}" instead of creating a copy` });
-      return "duplicates";
-    }
-    await this.prisma.$transaction(async (tx) => {
-      const code = await nextRef(tx, tenantId, "company", "CL");
-      const co = await tx.company.create({ data: { tenantId, code, type: "CLIENT", ...fields, customFields: taxIds, externalSource: "SAMPFORCE", externalId, createdById: actorId } });
-      if (contact) await tx.contact.create({ data: { tenantId, companyId: co.id, ...contact } });
-    });
-    return "created";
+  /** Create or update a client from SAMPFORCE. The rules are in ClientIntakeService: values people wrote here always stay. */
+  async upsertCompany(tenantId: string, actorId: string | null, item: Record<string, unknown>, isProfile: boolean, _lastSyncAt: Date | null, index?: CompanyIndex) {
+    return (await this.intake.fromSampforce(tenantId, actorId, item, isProfile, index)).result;
   }
 
-  async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, lastSyncAt: Date | null): Promise<"created" | "updated" | "duplicates" | "conflicts"> {
+  async upsertRfq(tenantId: string, actorId: string | null, item: Record<string, unknown>, lastSyncAt: Date | null, index?: CompanyIndex): Promise<"created" | "updated" | "duplicates" | "conflicts"> {
     const externalId = String(item.id ?? "").trim();
     const title = String(item.title ?? "").trim();
     if (!externalId || !title) throw new Error("Request needs id and title");
     let clientId: string | null = null;
     const client = (item.client ?? (item.client_id ? { id: item.client_id, name: item.client_name } : undefined)) as Record<string, unknown> | undefined;
     if (client?.id) {
-      await this.upsertCompany(tenantId, actorId, client, false, null).catch(() => undefined);
-      clientId = (await this.prisma.company.findFirst({ where: { tenantId, externalSource: "SAMPFORCE", externalId: String(client.id) } }))?.id ?? null;
+      clientId = (await this.intake.fromSampforce(tenantId, actorId, client, false, index).catch(() => null))?.companyId ?? null;
     }
     const due = item.due_at ? new Date(String(item.due_at)) : null;
     const fields = {
@@ -382,7 +391,13 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     };
     try {
       const r = (await this.call(c, "createProject", { body, idempotencyKey, action: "push_won_bid", entity: { type: "Bid", id: bidId } })) as { id?: string; project_id?: string } | null;
-      return this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { pushStatus: "PUSHED", pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId: String(r?.project_id ?? r?.id ?? tracking.externalId ?? "") || null } });
+      const externalId = String(r?.project_id ?? r?.id ?? tracking.externalId ?? "") || null;
+      return await this.prisma.$transaction(async (tx) => {
+        // The sync may have read this project a moment earlier, without knowing its bid. Both are one project: keep one row.
+        if (externalId) await tx.projectTracking.deleteMany({ where: { tenantId, externalKey: externalId, bidId: null, id: { not: tracking.id } } });
+        const taken = externalId ? await tx.projectTracking.findFirst({ where: { tenantId, externalKey: externalId, id: { not: tracking.id } }, select: { id: true } }) : null;
+        return tx.projectTracking.update({ where: { id: tracking.id }, data: { externalKey: taken ? null : externalId, pushStatus: "PUSHED", pushedAt: new Date(), sentData: sent as object, name: (sent.projectName || tracking.name).slice(0, 200), startDate: sent.startDate ? new Date(sent.startDate) : undefined, expectedCompletion: sent.expectedCompletion ? new Date(sent.expectedCompletion) : undefined, externalId } });
+      });
     } catch (e) {
       await this.prisma.projectTracking.update({ where: { id: tracking.id }, data: { pushStatus: "PUSH_FAILED", sentData: sent as object } });
       throw new BadRequestException((e as Error).message);
@@ -413,9 +428,13 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     }
     if (event === "project.closed") { data.projectStatus = "closed"; data.completionStatus = text(d.completion_status) ?? "completed"; data.closedAt = date(d.closure_date) ?? new Date(); data.closureNote = str(d.closure_remarks)?.slice(0, 2000); data.actualCompletion = date(d.actual_completion_date); }
     for (const k of Object.keys(data) as (keyof typeof data)[]) if (data[k] === undefined) delete data[k];
+    if (event !== "project.payment_updated") data.state = projectState((data.projectStatus as string | undefined) ?? t.projectStatus, { closed: !!(data.closedAt ?? t.closedAt), progress: (data.progress as number | undefined) ?? t.progress });
+    if (externalId && !t.externalKey && !(await this.prisma.projectTracking.findFirst({ where: { tenantId, externalKey: externalId }, select: { id: true } }))) data.externalKey = externalId;
+    data.lastSyncAt = new Date();
     const updated = await this.prisma.projectTracking.update({ where: { id: t.id }, data });
-    const bid = await this.prisma.bid.findUnique({ where: { id: t.bidId }, select: { ownerId: true, workspaceId: true } });
-    const audience = [...new Set([bid?.ownerId ?? "", ...(await this.notify.workspaceAudience(tenantId, bid?.workspaceId))])];
+    const bid = t.bidId ? await this.prisma.bid.findUnique({ where: { id: t.bidId }, select: { ownerId: true, workspaceId: true } }) : null;
+    if (!bid) return updated;
+    const audience = [...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(tenantId, bid.workspaceId))])];
     const payment = event === "project.payment_updated";
     await this.notify.send(audience, { category: payment ? "payment_update" : "project_update", type: payment ? "payment.update" : "project.update", params: { name: updated.name, status: payment ? updated.paymentStatus : updated.projectStatus ?? `${updated.progress ?? 0}%` }, link: `/projects/${t.id}`, tenantId });
     return updated;
