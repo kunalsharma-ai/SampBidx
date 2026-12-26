@@ -1,3 +1,3 @@
 "use client";
-import { IntegrationsHub } from "@/components/features/Integrations";
-export default function P() { return <IntegrationsHub base="/app" />; }
+import { IntegrationOverview } from "@/components/features/integrations/Overview";
+export default function P() { return <IntegrationOverview />; }

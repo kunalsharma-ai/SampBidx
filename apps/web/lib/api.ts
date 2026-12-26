@@ -12,24 +12,36 @@ export class ApiError extends Error {
 
 /** Raised when the server answers that the subscription locked, so the open page shows the expiry card at once. */
 export const LOCKED_EVENT = "sbx:subscription-locked";
+/** Raised when the server no longer knows the session, so the person is asked to sign in again instead of working on a dead page. */
+export const ENDED_EVENT = "sbx:session-ended";
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+/** The Console and the application keep separate sign-ins in one browser. This tells the server which of the two a page belongs to. */
+export function portalHere(): "console" | "app" {
+  if (typeof window === "undefined") return "app";
+  const { pathname, search } = window.location;
+  return /^\/console(\/|$)/.test(pathname) || /[?&](console=1|ws=console)(&|$)/.test(search) ? "console" : "app";
+}
+
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; /** Give up after this many milliseconds */ timeout?: number } = {}): Promise<T> {
   let res: Response, text: string;
   try {
     res = await fetch(`/api${path}`, {
       method: opts.method ?? "GET",
       credentials: "same-origin",
-      headers: { "content-type": "application/json", "x-sbx-csrf": "1" },
+      headers: { "content-type": "application/json", "x-sbx-csrf": "1", "x-sbx-portal": portalHere() },
+      signal: opts.timeout ? AbortSignal.timeout(opts.timeout) : undefined,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
     text = await res.text();
-  } catch {
+  } catch (e) {
+    if ((e as Error)?.name === "TimeoutError") throw new ApiError(0, "The server is taking too long to answer. Please try again.");
     // What the person typed stays on the screen, so they can simply try again.
     throw new ApiError(0, opts.method && opts.method !== "GET" ? "The connection was interrupted. Check whether your change was saved before you try again." : "The connection was interrupted. Check your network and try again.");
   }
   let data;
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: res.ok ? "The server sent an unreadable answer" : "The server is not reachable right now. Try again in a moment." }; if (res.ok) throw new ApiError(502, data.message); }
   if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event(LOCKED_EVENT));
+  if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") window.dispatchEvent(new Event(ENDED_EVENT));
   if (!res.ok) throw new ApiError(res.status, (Array.isArray(data.message) ? data.message.join(", ") : data.message) ?? res.statusText, data);
   return data as T;
 }
