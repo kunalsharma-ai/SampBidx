@@ -165,7 +165,6 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   }, [draftId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needed = useMemo(() => placeholderKeys(f.subject, f.html).filter((k) => !AUTO_VARS.has(k)), [f.subject, f.html]);
-  const asked = needed.filter((k) => !live?.known[k] || vars[k] !== undefined);
   const known = useMemo(() => new Map((tpl?.placeholders ?? []).map((x) => [x.key, x])), [tpl]);
   const totalSize = files.reduce((s, x) => s + x.size, 0);
   const recipients = splitList(f.to).length + splitList(f.cc).length + splitList(f.bcc).length;
@@ -245,6 +244,8 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
     catch (e) { fail(e); } finally { setBusy(null); }
   };
 
+  // Of a designed e-mail only the server knows which values its conditions really need.
+  const asked = designed ? [...new Set([...(live?.missing ?? []), ...Object.keys(vars)])].filter((k) => known.has(k)) : needed;
   if (!p.features.compose) return <Empty icon={<Send className="size-6" />} title="Composing is switched off for you" text="A Super Admin has not allowed sending email from SampBidX. You can still see your history if it is shared with you." />;
 
   const ready = !!sending && sending.status === "CONNECTED" && sending.active;

@@ -12,7 +12,7 @@ export function ThemePicture({ spec, event, mode = "light", tall }: { spec: Them
   const b: CSSProperties = btn === "outline" ? { border: `1.4px solid ${v["--accent"]}`, color: v["--accent"] } : btn === "soft" ? { background: `color-mix(in srgb, ${v["--accent"]} 18%, ${v["--surface-solid"]})`, color: v["--accent"] } : { background: v["--button-bg"], color: v["--button-ink"], boxShadow: btn === "glow" ? `0 0 12px ${v["--glow"]}` : undefined };
   const bar = (w: string, c: string, h = 4) => <span className="block rounded-full" style={{ width: w, height: h, background: c }} />;
   return (
-    <div className={`relative isolate flex overflow-hidden ${tall ? "h-72" : "h-44"}`} style={{ ...v, background: v["--bg"], color: v["--text"], fontFamily: v["--font"] } as CSSProperties} aria-hidden>
+    <div className={`relative isolate flex overflow-hidden text-start ${tall ? "h-72" : "h-44"}`} style={{ ...v, background: v["--bg"], color: v["--text"], fontFamily: v["--font"] } as CSSProperties} aria-hidden>
       <div className={`pt pt-${pat} -z-10`} style={{ animation: "none" }} />
       <div className="flex w-[25%] shrink-0 flex-col gap-1.5 p-2.5" style={{ background: v["--sidebar-bg"], color: v["--sidebar-ink"] }}>
         <span className="mb-1.5 text-[9px] font-extrabold" style={{ fontFamily: v["--head-font"] }}>SampBidX</span>

@@ -62,7 +62,7 @@ export function ColorField({ label, value, onChange, onClear, disabled, hint }: 
   const [text, setText] = useState(value ?? ""); useEffect(() => { setText(value ?? ""); }, [value]);
   return (
     <div className="flex min-h-10 items-center gap-2.5">
-      <input type="color" aria-label={label} disabled={disabled} value={value ?? "#888888"} onChange={(e) => onChange(e.target.value)} className="size-9 shrink-0 cursor-pointer rounded-lg border bg-transparent p-0.5" />
+      <input type="color" aria-label={label} disabled={disabled} value={value ?? (/^#[0-9a-f]{6}$/i.test(hint ?? "") ? hint : "#888888")} onChange={(e) => onChange(e.target.value)} className="size-9 shrink-0 cursor-pointer rounded-lg border bg-transparent p-0.5" />
       <span className="min-w-0 flex-1 text-sm font-medium leading-tight">{label}{hint && <span className="block text-xs font-normal muted">{hint}</span>}</span>
       <input aria-label={`${label}, code`} disabled={disabled} value={text} placeholder="Automatic" onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase()); }} className="inp h-9 w-26! px-2! font-mono text-xs!" data-no-translate />
       {onClear && value && <button type="button" className="text-xs font-semibold muted hover:text-(--text)" onClick={onClear}>Automatic</button>}

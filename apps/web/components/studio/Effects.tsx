@@ -44,5 +44,5 @@ export function EffectsLayer({ effects, fixed = true }: { effects: Dress["effect
     return () => { alive = false; cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", seen); ro.disconnect(); };
   }, [key, calm]);
   if (!effects.length || calm) return null;
-  return <canvas ref={ref} aria-hidden data-effects={effects.map((e) => e.key).join(" ")} className={`pointer-events-none inset-0 h-full w-full ${fixed ? "fixed z-[5]" : "absolute"}`} />;
+  return <canvas ref={ref} aria-hidden data-effects={effects.map((e) => e.key).join(" ")} className={`pointer-events-none inset-0 h-full w-full ${fixed ? "fixed z-[5] opacity-55" : "absolute"}`} />;
 }

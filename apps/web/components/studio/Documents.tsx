@@ -3,17 +3,17 @@ import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, Copy, FileText, Pencil, Plus, Search, Trash2, Undo2 } from "lucide-react";
-import { DOC_KINDS, PDF_THEMES, buildDocSpec, docKind, type DocKind, type DocSpec } from "@sampbidx/core";
+import { DOC_KINDS, PDF_THEMES, buildDocSpec, docKind, fillDocText, type DocKind, type DocSpec } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Skeleton, errorText, useToast } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { timeAgo } from "@/lib/format";
 import { Paper } from "./Paper";
-import { Chips, FavButton, IconButton, STUDIO, StateBadge, fillSample } from "./shared";
+import { Chips, FavButton, IconButton, SAMPLES, STUDIO, StateBadge } from "./shared";
 
 export interface DocRow { id: string; kind: string; name: string; status: string; spec: DocSpec; version: number; uses: number; favorite: boolean; canEdit: boolean; personal: boolean; updatedAt: string }
 interface Resp { rows: DocRow[]; manages: boolean; canCreate: boolean; mayUse: boolean }
-const show = (s: string) => fillSample(s, "").subject;
+const show = (s: string) => fillDocText(s, SAMPLES);
 /** A document with invented values, for pictures of a design. */
 export const sampleSpec = (d: DocSpec): DocSpec => ({ ...d, title: show(d.title), subtitle: show(d.subtitle), number: show(d.number), footer: show(d.footer), sections: d.sections.map((s) => ("text" in s ? { ...s, text: show(s.text) } : s.kind === "facts" ? { ...s, rows: s.rows.map(([a, b]) => [show(a), show(b)] as [string, string]) } : s.kind === "table" ? { ...s, rows: s.rows.map((r) => r.map(show)) } : s.kind === "list" || s.kind === "terms" ? { ...s, items: s.items.map(show) } : s)) });
 const Thumb = ({ spec }: { spec: DocSpec }) => { const s = useMemo(() => sampleSpec(spec), [spec]); return <div className="st-canvas relative h-56 overflow-hidden" aria-hidden inert><div className="absolute start-1/2 top-5 w-[794px] origin-top-left scale-[0.34] ltr:-translate-x-[135px] rtl:translate-x-[135px]"><Paper spec={s} company="Your company" /></div></div>; };

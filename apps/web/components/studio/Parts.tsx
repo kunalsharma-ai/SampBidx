@@ -19,7 +19,7 @@ const BLOCK_OF: Record<string, EmailBlockKind> = { BUTTON: "button", CTA: "butto
 const WHO = { name: "Asha Verma", designation: "Bid Manager", department: "Research", company: "Your company", email: "asha@example.com", phone: "+91 98000 00000" };
 /** The same rule as on the server: what the design fixes wins, unless the person may fill it and did. */
 const signature = (d: Design, mine: Record<string, string>) => { const v: Record<string, string> = { ...mine, ...Object.fromEntries(Object.entries(d.fields).filter(([k, x]) => x && !(d.allowed.includes(k) && mine[k]))) }; return renderSignatureHtml({ name: v.name, designation: [v.designation, v.department].filter(Boolean).join(", ") || undefined, company: v.company, email: v.email, phone: [v.phone, v.mobile].filter(Boolean).join(" / ") || undefined, website: v.website, logoUrl: v.logoUrl, photoUrl: v.photoUrl, handwrittenUrl: v.handwrittenUrl, bannerUrl: v.bannerUrl, bannerHref: v.bannerHref, social: d.social ?? [], disclaimer: v.disclaimer }, d.layout, d.color); };
-const Shown = ({ html }: { html: string }) => <div className="overflow-hidden rounded-2xl border bg-white p-5 text-slate-900" data-no-translate dangerouslySetInnerHTML={{ __html: html }} />;
+const Shown = ({ html }: { html: string }) => <div className="overflow-hidden rounded-2xl border p-5" style={{ background: "#fff", color: "#0f172a" }} data-no-translate dangerouslySetInnerHTML={{ __html: html }} />;
 
 /** Signatures, and the pieces that many templates share. */
 export function SharedParts() {

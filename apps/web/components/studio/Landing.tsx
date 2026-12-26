@@ -48,7 +48,7 @@ export function StudioLanding() {
             <h1 className="max-w-xl text-3xl font-extrabold leading-[1.1] sm:text-[2.7rem]">Templates & Design Studio</h1>
             <p className="mt-3 max-w-lg text-base text-white/85">Design the e-mails and documents your clients receive, and the look your team works in.</p>
             {create && <div className="mt-6 flex flex-wrap gap-2.5">
-              <Link href={`${STUDIO}/emails`}><Button size="lg" className="bg-white! text-slate-900! shadow-none!" icon={<LayoutTemplate className="size-5" />}>Create new template</Button></Link>
+              <Link href={`${STUDIO}/emails`}><Button size="lg" variant="soft" className="border-white! bg-[#fff]! text-[#0f172a]!" icon={<LayoutTemplate className="size-5" />}>Create new template</Button></Link>
               <Link href={`${STUDIO}/editor`}><Button size="lg" variant="outline" className="border-white/45! bg-white/10! text-white!" icon={<Brush className="size-5" />}>Create email design</Button></Link>
               <Link href={`${STUDIO}/documents`}><Button size="lg" variant="outline" className="border-white/45! bg-white/10! text-white!" icon={<FilePlus2 className="size-5" />}>Create document template</Button></Link>
               {canUse(me, "branding") && <Link href={`${APP}/branding`}><Button size="lg" variant="outline" className="border-white/45! bg-white/10! text-white!" icon={<WandSparkles className="size-5" />}>Manage branding</Button></Link>}
