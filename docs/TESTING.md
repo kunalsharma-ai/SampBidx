@@ -213,3 +213,10 @@ Not tested, because it needs systems outside this repository:
 - In Chromium with five invented employees and 420 bids: every page as Super Admin, Admin, Member and Console Admin, dark mode and 390 pixels wide; filters, comparison, reports, giving a responsibility, explaining and declining a delay, an appraisal from self-evaluation to the answer of the employee, weights that do not add up to 100. PDF files were looked at; Excel files were only opened by a program.
 - With 1,000 invented people and 40,000 bids, before the last changes: overview about 4 to 8 seconds without the cache, alerts check about 1 second. Not measured again afterwards, and the yearly report was not repeated at that size.
 - Not tested: Safari, Firefox, a real phone, a real mail server.
+
+## Welcome experience (26 December 2026)
+
+- `welcome.e2e.test.ts` (12) and `welcome.test.ts` (10): steps and messages by rights, feature and look switched off, locked subscription, draft and publish, one workspace off, own choice and its limits, uploaded pictures, words, timing.
+- On top of PR 24 to 49: all 1,014 API tests in three parallel parts and all 626 core tests passed, type checks and the web build pass. The migration was rolled back and applied again.
+- In Chromium with invented data: the four roles, light and dark, 1440, 1280, 1024, 820, 390 and 844 x 390 pixels, a long name, festival look, Arabic, German and Hindi, reduced motion, skip with Escape and button, refresh, other page, second tab, return after a break, own choice, Console page with preview, draft and publish. `scripts/check-sign-in.mjs` passes all 16 checks.
+- Not tested: Safari, Firefox, a real phone or tablet, slow devices.

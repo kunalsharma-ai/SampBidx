@@ -25,7 +25,7 @@ Console > Welcome experience (`/console/welcome`): on and off, tagline, steps, o
 
 Changes are kept as a draft that only the Console sees. "Play preview" shows the state of the page, also unsaved. "Publish" makes it count. Both are written to the audit log. An uploaded logo replaces the animated one in the welcome only, as a still picture; pictures are drawn again on the server and stored as WebP.
 
-People choose under My account: as set, full, short or none. This needs "edit" on the feature and the Console's permission.
+People choose for themselves in My account (My Security): as set, full, short or none. This needs "edit" on the feature and the Console's permission.
 
 ## For developers
 
