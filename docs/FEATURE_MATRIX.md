@@ -201,3 +201,14 @@ Done = built end to end. Partly = the core is built, the listed parts are not. W
 | PDF, Excel, CSV, chart pictures, saved, shared and scheduled pages | Built | Delivery by e-mail needs a connected mailbox |
 | Invoiced revenue | Not connected | No invoicing system exists; the page says so |
 | Projects, collected and outstanding money | Built | Read from SAMPTREK; tested against a simulated server only |
+
+## Client and vendor intelligence
+
+| Feature | State | Note |
+|---|---|---|
+| Classes of clients and vendors from recorded business, with reasons and history | Built | Rules can be changed on a page |
+| Vendor score out of 100 with own weights | Built | Shows Insufficient data without enough records |
+| Evaluations with approval, adjustments and classes by hand with a reason | Built | |
+| Dashboards, ranking, comparison, profiles with charts and timeline | Built | |
+| Export as Excel, CSV and PDF with chosen columns and filters | Built | |
+| Invoiced value | Not connected | No invoicing system exists; the page leaves it empty |

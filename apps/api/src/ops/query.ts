@@ -89,7 +89,7 @@ export class OpsQuery {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, select: { settings: true } });
     const fy = Number((t.settings as { financialYearStart?: number }).financialYearStart ?? 4) || 4; const tz = (await tatConfig(this.prisma, u.tenantId as string)).timezone;
     // A custom end date includes that whole day.
-    const p = resolvePeriod(f.period, localToday(new Date(), tz), fy, { from: f.from ?? null, to: f.to ?? null });
+    const p = resolvePeriod(f.period, localToday(new Date(), tz), fy, { from: f.from ?? null, to: f.to ?? null }, (t.settings as { regional?: { weekStart?: number } }).regional?.weekStart ?? 1);
     return { span: daySpan(p.from, p.to, tz), before: p.previous ? daySpan(p.previous.from, p.previous.to, tz) : null, tz };
   }
   async range(u: AuthUser, f: Filters): Promise<Range> {

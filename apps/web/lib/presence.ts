@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { mutate as mutateAll, useSWRConfig } from "swr";
 import { BEAT_SECONDS, type PresenceStatus, type StatusAudience } from "@sampbidx/core";
-import { ApiError, post } from "./api";
+import { ApiError, portalHere, post } from "./api";
 import { useApi } from "./hooks";
 import { useRealtime, useReconnect } from "./realtime";
 import type { Me } from "./types";
@@ -37,6 +37,8 @@ export function useHeartbeat(me: Me | undefined) {
   const { mutate } = useSWRConfig();
   useEffect(() => {
     if (!id) return;
+    // Console and application can be signed in side by side, as two people. Each reports for itself.
+    const portal = portalHere();
     let leader = false, ended = false, awayAfter = 600_000, lastBeat = 0, saved = 0;
     let release: (() => void) | undefined;
     const beat = async () => {
@@ -55,13 +57,13 @@ export function useHeartbeat(me: Me | undefined) {
     };
     const lead = () => { leader = true; void beat(); };
     const back = () => { if (document.visibilityState === "visible") { active(); if (leader && Date.now() - lastBeat > 15_000) void beat(); } };
-    const leave = () => { if (leader && !ended) void fetch("/api/presence/leave", { method: "POST", keepalive: true, headers: { "content-type": "application/json", "x-sbx-csrf": "1" }, body: "{}" }).catch(() => undefined); };
+    const leave = () => { if (leader && !ended) void fetch("/api/presence/leave", { method: "POST", keepalive: true, headers: { "content-type": "application/json", "x-sbx-csrf": "1", "x-sbx-portal": portal }, body: "{}" }).catch(() => undefined); };
     const shown = (e: PageTransitionEvent) => { if (e.persisted && leader) void beat(); };
     const online = () => { if (leader) void beat(); };
 
     active();
     const abort = new AbortController();
-    if (navigator.locks) navigator.locks.request(LOCK, { signal: abort.signal }, () => { if (ended) return; lead(); return new Promise<void>((r) => { release = r; }); }).catch(() => undefined);
+    if (navigator.locks) navigator.locks.request(`${LOCK}-${portal}`, { signal: abort.signal }, () => { if (ended) return; lead(); return new Promise<void>((r) => { release = r; }); }).catch(() => undefined);
     else lead();
     const timer = setInterval(() => { if (leader) void beat(); }, BEAT_SECONDS * 1000);
     const signs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const; let last = 0;

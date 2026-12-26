@@ -16,7 +16,7 @@ import { rememberOrganisation } from "@/lib/look";
 import { useRealtime } from "@/lib/realtime";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
-import { cx } from "@/lib/format";
+import { cx, setRegional } from "@/lib/format";
 import { CommandPalette, PageTransition, Ready, UserChip, useGuard } from "./common";
 import { MenuButton, SectionRibbon } from "./Sidebar";
 import { AppSidebar } from "./AppSidebar";
@@ -31,6 +31,7 @@ const WIDTH = "mx-auto w-full max-w-[1880px] px-4 md:px-8";
 /** The application for everyone in an organisation: Super Admins, Admins and Members. One menu, see menu.tsx. */
 export function AppShell({ children }: { children: ReactNode }) {
   const { me, ready } = useGuard(["super", "admin", "member"]);
+  setRegional(me?.tenant?.regional);
   const pathname = usePathname();
   const { sections, locate } = useMenu(me);
   const place = locate(pathname);
@@ -45,14 +46,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const brandAccent = brand?.accent && !dress.themed && (!me?.preferences?.theme || me.preferences.theme === "signature") ? { ["--accent" as string]: brand.accent } : {};
   // A client's own logo may be dark, so it stands on a light plate in the dark menu.
   // eslint-disable-next-line @next/next/no-img-element
-  const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-white px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark={!dress.themed || !!dress.event || inkFor(String((dress.style as Record<string, string>)["--sidebar-solid"] ?? "#0a0e1c")) === "#ffffff"} className="-ms-1" />;
+  const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-[#fff] px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark={!dress.themed || !!dress.event || inkFor(String((dress.style as Record<string, string>)["--sidebar-solid"] ?? "#0a0e1c")) === "#ffffff"} className="-ms-1" />;
   const quick = sections.flatMap((s) => s.entries).filter((e) => e.quick && e.state === "active").slice(0, 4);
   const home = sections.flatMap((s) => s.entries).find((e) => e.state === "active")?.href ?? `${APP}/account`;
   // The lists of bids have a New bid button of their own.
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
-    <div className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
+    <div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-20 md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
       <WelcomeGreeting me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       <LogoIntro dark={look.mode === "dark"} />
       {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
@@ -80,7 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className={cx(WIDTH, "relative py-6 md:py-8")}>
-            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home}><RelatedPages place={place} />{dress.event && dress.attrs["data-place"] !== "work" && <FestivalBanner key={`${dress.event.id}:${dress.event.day}`} event={dress.event} />}<PageTransition still={!!dress.attrs["data-fx-off"]?.includes("transitions")}>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
+            <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home}><RelatedPages place={place} />{dress.event && dress.attrs["data-place"] !== "work" && <FestivalBanner key={`${dress.event.id}:${dress.event.day}`} event={dress.event} />}<PageTransition role={level} still={!!dress.attrs["data-fx-off"]?.includes("transitions")}>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
           </main>
         </div>
       </div>

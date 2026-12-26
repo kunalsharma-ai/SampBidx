@@ -12,7 +12,7 @@ import { useApi } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { Failed } from "../ops/Work";
 import { useQuery } from "../ops/bits";
-import { PeriodButton } from "../bi/BiView";
+import { DATED_PERIODS, PeriodButton } from "../bi/BiView";
 import type { Q } from "../desk/kit";
 import { clock, Hero, mins, personLink, Tracked, Who, whoQuery, useWork } from "./kit";
 
@@ -39,5 +39,5 @@ export const CategoryChips = ({ value, onChange }: { value?: string; onChange: (
 
 export function Timeline() {
   const { q: raw, set } = useQuery(); const q: Q = { ...raw, period: raw.period ?? "today" }; const { data } = useApi<{ teams: { id: string; name: string }[] }>("/work/targets", { dedupingInterval: 60_000 }); const query = `${whoQuery(q)}${q.category ? `&category=${q.category}` : ""}`;
-  return <div className="wk space-y-5"><Hero slim title="Activity timeline" text="Every recorded step of work with its time, bid and person. Time spent is shown only where the start and the end are recorded." aside={<Tracked light />} /><div className="flex flex-wrap items-center gap-2"><PeriodButton dated key={`${q.period}${q.from}${q.to}`} q={q} set={set} /><Who q={q} set={set} teams={data?.teams ?? []} /></div><CategoryChips value={q.category} onChange={(category) => set({ category })} /><div className="desk-panel p-4 sm:p-6"><Entries query={query} /></div></div>;
+  return <div className="wk space-y-5"><Hero slim title="Activity timeline" text="Every recorded step of work with its time, bid and person. Time spent is shown only where the start and the end are recorded." aside={<Tracked light />} /><div className="flex flex-wrap items-center gap-2"><PeriodButton periods={DATED_PERIODS} key={`${q.period}${q.from}${q.to}`} q={q} set={set} /><Who q={q} set={set} teams={data?.teams ?? []} /></div><CategoryChips value={q.category} onChange={(category) => set({ category })} /><div className="desk-panel p-4 sm:p-6"><Entries query={query} /></div></div>;
 }

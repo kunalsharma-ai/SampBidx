@@ -10,7 +10,7 @@ export interface ProviderDef {
   key: ProviderKey; name: string; tagline: string; feature: string;
   sends: string[]; receives: string[];
   endpoints: EndpointDef[];
-  /** true: the other application creates the webhook signing secret and it is entered here; otherwise SampBidX creates it. */
+  /** true: the other application creates the webhook signing secret and it is entered here; otherwise SampBidx creates it. */
   providerSecret?: boolean;
   webhookEvents: { event: string; label: string }[];
   options: { key: string; label: string; type: "boolean" | "number"; default: boolean | number; help: string }[];
@@ -18,7 +18,7 @@ export interface ProviderDef {
 
 export const PROVIDERS: ProviderDef[] = [
   {
-    key: "sampforce", name: "SAMPFORCE", feature: "sampforce",
+    key: "sampforce", name: "SampForce", feature: "sampforce",
     tagline: "CRM: requests, clients and company profiles flow in; clients, profiles, bids and documents flow back.",
     receives: ["Requests", "Clients", "Company profiles"],
     sends: ["Clients", "Company profiles", "Bid information", "Quotation documents"],
@@ -31,6 +31,8 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "pushProfile", method: "POST", path: "/api/v1/sampbidx/company-profiles", label: "Create or update a company profile" },
       { key: "pushBid", method: "POST", path: "/api/v1/sampbidx/bids", label: "Send bid information" },
       { key: "pushDocument", method: "POST", path: "/api/v1/sampbidx/documents", label: "Send a quotation document" },
+      // Asked for in the SampForce specification. Until SampForce offers it, the status goes out with the bid.
+      { key: "pushRfqStatus", method: "POST", path: "/api/v1/sampbidx/rfqs/{id}/status", label: "Tell the status of a request (asked for, not published yet)" },
     ],
     webhookEvents: [
       { event: "rfq.created", label: "New request" }, { event: "rfq.updated", label: "Request changed" },
@@ -38,13 +40,16 @@ export const PROVIDERS: ProviderDef[] = [
       { event: "sampforce.ping", label: "Test message from SampForce (answered, nothing stored)" },
     ],
     options: [
+      { key: "autoRfqs", label: "Turn requests into bids automatically", type: "boolean", default: true, help: "Off: new requests wait under Incoming requests until somebody transfers them." },
+      { key: "clientSync", label: "Synchronize clients", type: "boolean", default: true, help: "Off: clients and company profiles from SampForce are not read." },
+      { key: "sendBidStatus", label: "Tell SampForce the bid status", type: "boolean", default: true, help: "Received, under review, in progress, submitted, approved, won or lost. Never a price." },
       { key: "autoSync", label: "Automatic sync", type: "boolean", default: false, help: "Pull changes on a schedule in addition to real-time webhooks." },
       { key: "syncEveryMinutes", label: "Sync every (minutes)", type: "number", default: 30, help: "15 to 1440 minutes." },
     ],
   },
   {
-    key: "samptrek", name: "SAMPTREK", feature: "samptrek",
-    tagline: "Project execution: won bids become SAMPTREK projects; status, progress, payment and closure come back for visibility.",
+    key: "samptrek", name: "SampTrek", feature: "samptrek",
+    tagline: "Project execution: won bids become SampTrek projects; status, progress, payment and closure come back for visibility.",
     sends: ["Won bid and project data"],
     receives: ["Projects and their status", "Progress", "Payment status", "Closure"],
     endpoints: [
@@ -62,17 +67,18 @@ export const PROVIDERS: ProviderDef[] = [
       { event: "project.payment_updated", label: "Payment status updated" }, { event: "project.closed", label: "Project closed" },
     ],
     options: [
-      { key: "autoPushWonBids", label: "Send won bids automatically", type: "boolean", default: true, help: "When a bid is marked Won or Partially won it is sent to SAMPTREK." },
+      { key: "autoPushWonBids", label: "Send won bids automatically", type: "boolean", default: true, help: "When a bid is marked Won or Partially won it is sent to SampTrek." },
+      { key: "needsRelease", label: "Ask for a release before each transfer", type: "boolean", default: false, help: "On: a won bid waits until a Super Admin or an Admin releases it for SampTrek." },
       { key: "autoSync", label: "Automatic sync", type: "boolean", default: true, help: "Read changed projects on a schedule for the PM Dashboard, in addition to real-time webhooks." },
       { key: "syncEveryMinutes", label: "Sync every (minutes)", type: "number", default: 15, help: "5 to 1440 minutes." },
     ],
   },
   {
-    key: "sampconnect", name: "SAMPCONNECT", feature: "sampconnect",
+    key: "sampconnect", name: "SampConnect", feature: "sampconnect",
     tagline: "Communication: chat with the people of your organisation and about each bid and client, opened already signed in.",
     sends: ["Names and emails of your people", "Bid and client titles with a link back", "Team names and who is in them"],
     receives: ["Chat of the record", "New message notices, without the text"],
-    // SAMPCONNECT's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
+    // SampConnect's module API, as published in its repository (docs/sampledge-modules.md). It makes its own webhook secret.
     providerSecret: true,
     endpoints: [
       { key: "health", method: "GET", path: "/api/v1/integration/me", label: "Check the key" },
@@ -86,7 +92,7 @@ export const PROVIDERS: ProviderDef[] = [
     ],
     webhookEvents: [{ event: "message.created", label: "New message in a linked chat" }],
     options: [
-      { key: "privateChats", label: "New record channels are set to Private in SAMPCONNECT", type: "boolean", default: false, help: "SAMPCONNECT makes them public to the whole organisation unless its administrator changes this. SampBidX cannot check it, so the chat buttons stay hidden until you confirm it here." },
+      { key: "privateChats", label: "New record channels are set to Private in SampConnect", type: "boolean", default: false, help: "SampConnect makes them public to the whole organisation unless its administrator changes this. SampBidx cannot check it, so the chat buttons stay hidden until you confirm it here." },
     ],
   },
 ];
@@ -151,7 +157,7 @@ export function joinBaseUrl(base: string, path: string): string {
 }
 
 /**
- * Reads SAMPCONNECT's signature header: "t=<unix seconds>,v1=<hex HMAC-SHA256 of t.body>". While a secret is
+ * Reads SampConnect's signature header: "t=<unix seconds>,v1=<hex HMAC-SHA256 of t.body>". While a secret is
  * being changed there can be more than one v1 value.
  */
 export function parseSampledgeSignature(header: string | null | undefined): { timestamp: number; signatures: string[] } | null {

@@ -14,6 +14,7 @@ What happens when a client's `validUntil` (or trial end) comes near and passes. 
 - **Lock:** `SubscriptionAccess.locked` is asked on every request by `AuthGuard`, so access never waits for the minute check. Routes marked `@AllowWhenLocked()` stay open.
 - **By hand:** Extend, Renew, Unlock, Lock now and Message client. Each one, and each automatic step, is in the audit log.
 - **Renew button:** there is no online payment. It sends a request to the Console Admin, and a line to the support chat, whose Renew starts the next period.
+- **Price, invoices, limits:** see [COMPANY-SETUP.md](COMPANY-SETUP.md). A company sees them under Company Setup > Plan and payments.
 - **Chat with Support:** opens the client's SampConnect chat with the SampBidx team. Clients without SampConnect get the address in the rules or the support e-mail.
 - **Migration:** `20261224190000_subscription_expiry` adds two tables. Clients already past their end date stay locked: no new grace period and no late e-mail.
 

@@ -51,6 +51,7 @@ export const BID_IMPORT_FIELDS: ImportField[] = [
   b("priority", "Priority", "Bid", "Medium", ["urgency"], 20, { hint: "Critical, High, Medium or Low" }),
   b("description", "Description", "Bid", "Brand and category habits", ["details", "project description", "remarks", "notes", "brief"], 50_000),
   b("client", "Client", "Client", "Bluepeak Insights Ltd", ["client name", "client company", "company", "company name", "customer"], 200, { hint: "Linked to the client in your list when the name is the same" }),
+  b("relationshipOwner", "Business Relationship Owner", "Client", "", ["relationship owner", "poc", "business owner"], 120, { hint: "A person of the Relationship Owner Directory. Empty: the owner of the client" }),
   b("contactName", "Contact person", "Client", "Amelia Hart", ["contact", "contact name"], 120),
   b("contactEmail", "Contact email", "Client", "amelia@bluepeak.example", ["email", "client email", "e mail", "mail"], 200),
   b("contactPhone", "Contact phone", "Client", "+44 20 7946 0123", ["phone", "contact number", "phone number", "mobile"], 40),
@@ -65,6 +66,8 @@ export const BID_IMPORT_FIELDS: ImportField[] = [
   b("receivedAt", "Received date", "Dates and budget", "2027-01-15", ["received", "date received", "request date"], 40, { hint: "YYYY-MM-DD" }),
   b("dueAt", "Submission deadline", "Dates and budget", "2027-01-22", ["deadline", "due", "due date", "submission date"], 40, { hint: "YYYY-MM-DD" }),
   b("budget", "Budget", "Dates and budget", "", ["estimated budget", "client budget"], 30),
+  b("estimatedValue", "Estimated project value", "Dates and budget", "", ["estimated value", "project value"], 30),
+  b("expectedRevenue", "Expected revenue", "Dates and budget", "", ["expected billing", "billing amount"], 30),
   b("currency", "Currency", "Dates and budget", "GBP", ["currency code"], 10, { hint: "Three letters, such as USD" }),
 ];
 function masterFields(list?: string): ImportField[] {

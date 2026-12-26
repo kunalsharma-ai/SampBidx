@@ -10,6 +10,8 @@
 @import "@fontsource-variable/outfit";
 @import "@fontsource-variable/lora";
 @import "./auth.css";
+@import "./portals.css";
+@import "./roles.css";
 @import "./studio.css";
 
 @custom-variant dark (&:where(.ws-console, .ws-console *));
@@ -418,6 +420,33 @@ a.side-entry:hover .side-dot { transform: scale(1.1); color: var(--head-ink); ba
 .way-go { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 700; color: color-mix(in oklab, var(--pick) 72%, var(--text)); }
 .way-go:hover { text-decoration: underline; }
 .way-go:disabled { opacity: 0.6; }
+
+/* -----------------------------------------------------------------
+   Labels of clients and vendors. Every tone brings its own background
+   and ink, so a label reads the same on light and dark pages.
+------------------------------------------------------------------ */
+.pc-badge { --a: #64748b; --b: #475569; --ink: #ffffff; --edge: rgba(255, 255, 255, 0.28); position: relative; isolation: isolate; overflow: hidden; display: inline-flex; max-width: 100%; align-items: center; gap: 0.36em; border-radius: 999px; border: 1px solid var(--edge); background: linear-gradient(120deg, var(--a), var(--b)); color: var(--ink); font-weight: 750; line-height: 1.25; white-space: nowrap; vertical-align: middle; cursor: help; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.22); transition: transform 0.2s, box-shadow 0.25s; }
+.pc-badge:hover, .pc-badge:focus-visible { transform: translateY(-1px); box-shadow: 0 8px 18px -8px var(--b), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+.pc-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pc-sm { font-size: 0.68rem; padding: 0.16rem 0.55rem 0.16rem 0.42rem; } .pc-md { font-size: 0.76rem; padding: 0.24rem 0.7rem 0.24rem 0.52rem; } .pc-lg { font-size: 0.95rem; padding: 0.42rem 1.05rem 0.42rem 0.8rem; }
+.pc-icon { width: 1.2em; height: 1.2em; flex: none; } .pc-move { width: 1em; height: 1em; flex: none; stroke-width: 3; }
+.pc-badge[data-tone="platinum"] { --a: #f3f6fa; --b: #aebccd; --ink: #1c2b3f; --edge: #ffffff; background: linear-gradient(120deg, #dfe6ee, #ffffff 32%, #b4c1d1 68%, #e9eef4); }
+.pc-badge[data-tone="gold"] { --a: #fbe29a; --b: #d69e2e; --ink: #462c02; --edge: #fdf0c4; background: linear-gradient(120deg, #f0c75e, #fdeeb9 34%, #dba638 72%, #f6d98a); }
+.pc-badge[data-tone="silver"] { --a: #eceff2; --b: #a9b3bd; --ink: #28313b; --edge: #ffffff; background: linear-gradient(120deg, #cfd6dd, #f8fafb 34%, #b3bdc7 74%, #dde2e7); }
+.pc-badge[data-tone="teal"] { --a: #0f8a80; --b: #115e59; } .pc-badge[data-tone="blue"] { --a: #2f6fed; --b: #1d4ed8; } .pc-badge[data-tone="emerald"] { --a: #078a5e; --b: #065f46; }
+.pc-badge[data-tone="cyan"] { --a: #0e7f9c; --b: #155e75; } .pc-badge[data-tone="navy"] { --a: #2f4fb0; --b: #172554; } .pc-badge[data-tone="purple"] { --a: #8b45f0; --b: #5b21b6; }
+.pc-badge[data-tone="green"] { --a: #15803d; --b: #14532d; } .pc-badge[data-tone="amber"] { --a: #c2410c; --b: #8a2f0b; } .pc-badge[data-tone="red"] { --a: #c81e1e; --b: #7f1d1d; }
+.pc-badge[data-tone="grey"] { --a: #5f6878; --b: #434b59; } .pc-badge[data-tone="none"] { --ink: var(--muted); --edge: var(--border); background: var(--surface-2); border-style: dashed; box-shadow: none; }
+.pc-sheen { position: absolute; inset-block: 0; left: 0; z-index: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); transform: translateX(-160%) skewX(-18deg); pointer-events: none; }
+.pc-badge > :not(.pc-sheen) { position: relative; z-index: 1; }
+@keyframes pc-sheen { 0% { transform: translateX(-160%) skewX(-18deg); } 22%, 100% { transform: translateX(360%) skewX(-18deg); } }
+.pc-top .pc-sheen { animation: pc-sheen 9s ease-in-out infinite; } .pc-badge:hover .pc-sheen { animation: pc-sheen 1.6s ease-out 1; } .pc-badge[data-tone="none"] .pc-sheen { display: none; }
+@keyframes pc-up { 0% { transform: scale(0.8); box-shadow: 0 0 0 0 color-mix(in oklab, var(--b) 60%, transparent); } 45% { transform: scale(1.06); } 100% { transform: scale(1); box-shadow: 0 0 0 14px transparent; } }
+.pc-up { animation: pc-up 1.2s ease-out 1; }
+
+.desk-client { --d1: #4338ca; --d2: #0e7490; } .mode-dark .desk-client { --d1: #a5b4fc; --d2: #67e8f9; }
+/* A card that leans a little towards the pointer. */
+.lift { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s; } .lift:hover { transform: perspective(900px) rotateX(2deg) translateY(-4px); box-shadow: 0 26px 44px -30px color-mix(in oklab, var(--tone, var(--d1)) 85%, transparent); }
 
 /* Team Status and profiles */
 @keyframes status-ping { 0% { transform: scale(1); opacity: 0.55; } 80%, 100% { transform: scale(2.3); opacity: 0; } }

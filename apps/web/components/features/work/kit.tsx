@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { ExternalLink, Eye, Info, ListTree, WifiOff } from "lucide-react";
-import { figureOf, RATE_DEFS, targetLabel, TARGET_PERIODS, WORK_FIGURES, WORK_STATUS, WORK_STATUS_INFO, WORK_TRACKED, type AbsenceKind, type DueCounts, type TargetState, type WorkCounts, type WorkGroup, type WorkKey, type WorkRates, type WorkStatus } from "@sampbidx/core";
+import { figureOf, formatDateIn, formatDateTimeIn, formatTimeIn, RATE_DEFS, targetLabel, TARGET_PERIODS, WORK_FIGURES, WORK_STATUS, WORK_STATUS_INFO, WORK_TRACKED, type AbsenceKind, type DueCounts, type WorkTargetState, type WorkCounts, type WorkGroup, type WorkKey, type WorkRates, type WorkStatus } from "@sampbidx/core";
 import { AnimatedNumber, Badge, Button, Empty, Modal, Select, Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
-import { cx, dateLocale, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, dateLocale, fmtDateTime, fmtDay, regional, timeAgo } from "@/lib/format";
 import { useApi, useMe } from "@/lib/hooks";
 import { useConnection, useRealtime } from "@/lib/realtime";
 import { APP } from "@/lib/routing";
@@ -18,8 +18,8 @@ import type { Q, SetQ } from "../desk/kit";
 export interface TaskRef { text: string; at: string; ref: string | null; link: string | null }
 export interface Employee { id: string; name: string; title: string | null; role: "SUPER_ADMIN" | "ADMIN" | "MEMBER"; code: string | null; team: { id: string; name: string } | null; photo: string | null; managers: { id: string; name: string }[]; gone: boolean }
 export interface LiveState { status: WorkStatus; since: string | null; absence: { kind: AbsenceKind; label: string; until: string } | null; loginAt: string | null; firstAt: string | null; lastActiveAt: string | null; lastWorkAt: string | null; activeMinutes: number; awayMinutes: number; current: TaskRef | null; lastDone: TaskRef | null; quiet: number; workingHours: boolean }
-export interface Row extends Employee, LiveState { counts: WorkCounts; due: DueCounts; rates: WorkRates; targets: TargetState[] }
-export interface TeamTarget extends TargetState { team: { id: string; name: string } }
+export interface Row extends Employee, LiveState { counts: WorkCounts; due: DueCounts; rates: WorkRates; targets: WorkTargetState[] }
+export interface TeamTarget extends WorkTargetState { team: { id: string; name: string } }
 export interface Board {
   at: string; today: string; timezone: string; dayPassed: number | null; own: boolean; canManage: boolean; canConfigure: boolean; teams: { id: string; name: string }[]; hours: { hour: number; bids: number; costings: number; followups: number; all: number }[]; totals: WorkCounts; rates: WorkRates; due: DueCounts; teamTargets: TeamTarget[]; activeTime: boolean;
   status: Record<WorkStatus, number>; doing: Record<"bidding" | "costing" | "followups", number>; headcount: number; attention: { id: string; name: string; photo: string | null; bids: number; followups: number }[]; total: number; page: number; pageSize: number; people: Row[];
@@ -27,13 +27,15 @@ export interface Board {
 export const ROLE: Record<Employee["role"], string> = { SUPER_ADMIN: "Super Admin", ADMIN: "Bid Manager", MEMBER: "Bid Executive" };
 export const COLOR = { bids: "var(--wk-bid)", costings: "var(--wk-cost)", followups: "var(--wk-fu)" };
 export const personLink = (id: string) => `${APP}/work/people/${id}`;
-export const clock = (d: string | null | undefined, tz: string) => (d ? new Date(d).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit", timeZone: tz }) : "–");
-/** Leave ends with its last day, everything else at a moment. Both in the time zone of the organisation. */
-export const until = (a: { kind: AbsenceKind; until: string }, tz: string) => { const d = new Date(+new Date(a.until) - 60_000); return a.kind === "LEAVE" ? d.toLocaleDateString(dateLocale(), { day: "numeric", month: "short", timeZone: tz }) : new Date(a.until).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz }); };
+/** The date and time formats of the organisation (Company Setup) on its own clock, wherever the reader is. */
+const formats = (tz: string) => ({ dateFormat: "D MMM YYYY" as const, timeFormat: "24" as const, ...regional(), timeZone: tz });
+export const clock = (d: string | null | undefined, tz: string) => (d ? formatTimeIn(new Date(d), formats(tz)) : "–");
 /** A moment in the time zone of the organisation, the same for everybody who looks at it. */
-export const when = (d: string, tz: string) => new Date(d).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
+export const when = (d: string, tz: string) => formatDateTimeIn(new Date(d), formats(tz), dateLocale());
+/** Leave ends with its last day, everything else at a moment. */
+export const until = (a: { kind: AbsenceKind; until: string }, tz: string) => (a.kind === "LEAVE" ? formatDateIn(new Date(+new Date(a.until) - 60_000), formats(tz), dateLocale()) : when(a.until, tz));
 /** Days inside a label of the server, such as "2026-12-21 to 2026-12-27", written the way the reader writes dates. */
-export const dates = (s: string) => s.replace(/\d{4}-\d{2}-\d{2}/g, (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }));
+export const dates = (s: string) => s.replace(/\d{4}-\d{2}-\d{2}/g, (d) => fmtDay(d));
 export const mins = (n: number | null | undefined) => (n === null || n === undefined ? "–" : n < 60 ? `${Math.round(n)}m` : `${Math.floor(n / 60)}h ${Math.round(n % 60)}m`);
 
 /** Figures that follow the work: they change as soon as somebody finishes something, and at the latest after 45 seconds. */
@@ -86,7 +88,7 @@ export function Who({ q, set, teams, person = true }: { q: Q; set: SetQ; teams: 
 export const whoQuery = (q: Q, keys = ["teamId", "role", "userId", "period", "from", "to"]) => new URLSearchParams(Object.fromEntries(keys.filter((k) => q[k]).map((k) => [k, q[k]]))).toString();
 
 /** One target as a filling bar, with words for the state so nobody needs the colour. */
-export function TargetBar({ t, compact }: { t: TargetState; compact?: boolean }) {
+export function TargetBar({ t, compact }: { t: WorkTargetState; compact?: boolean }) {
   const p = Math.min(100, Math.round((t.done / t.value) * 100)), done = t.done >= t.value, u = t.metric === ("completion" as WorkKey) ? "%" : ""; const c = done ? "var(--ok)" : "var(--d1)";
   return <div><div className="flex items-baseline justify-between gap-2 text-xs"><span className="min-w-0 truncate font-semibold">{targetLabel(t.metric)}</span><span className="shrink-0 tabular-nums"><b>{t.done}{u}</b><span className="muted"> / {t.value}{u}</span></span></div>
     <div role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={targetLabel(t.metric)} className={cx("mt-1 overflow-hidden rounded-full bg-(--surface-2)", compact ? "h-1.5" : "h-2.5")}><motion.div className="h-full rounded-full" style={{ background: done ? c : "linear-gradient(90deg, var(--d1), var(--wk-fu))" }} initial={{ width: 0 }} animate={{ width: `${p}%` }} transition={{ duration: 0.8, ease: "easeOut" }} /></div>

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { createHash } from "crypto";
 import {
   ABSENCE_KINDS, addCounts, calendarWorks, completeCounts, consistency, DONE_ACTIONS, fairTarget, localDay, localParts, localToday, NOW_KEYS, PERIOD_LABEL, quietMinutes, resolvePeriod, sanitizeWork, targetsOf, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS,
-  workRates, workStatus, zonedTime, type AbsenceKind, type DueCounts, type Period, type PresenceStatus, type RawCounts, type TargetPeriod, type TargetScope, type TargetState, type TatSettings, type WorkCounts, type WorkKey, type WorkSettings, type WorkStatus,
+  workRates, workStatus, zonedTime, type AbsenceKind, type DueCounts, type Period, type PresenceStatus, type RawCounts, type TargetPeriod, type TargetScope, type WorkTargetState, type TatSettings, type WorkCounts, type WorkKey, type WorkSettings, type WorkStatus,
 } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
@@ -170,7 +170,7 @@ export class WorkService implements OnModuleInit, OnModuleDestroy {
   /** Targets of each person with what was reached, for the day, week and month that run now. */
   async targetStates(tenantId: string, r: Rules, people: Employee[]) {
     const all = await this.targets(tenantId); const mine = new Map(people.map((p) => [p.id, targetsOf(all.map((t) => ({ ...t, scope: t.scope as TargetScope })), { id: p.id, role: p.role, teamId: p.team?.id ?? null })]));
-    const out = new Map<string, TargetState[]>(people.map((p) => [p.id, []])); const used = new Set([...mine.values()].flat().map((t) => t.period as TargetPeriod));
+    const out = new Map<string, WorkTargetState[]>(people.map((p) => [p.id, []])); const used = new Set([...mine.values()].flat().map((t) => t.period as TargetPeriod));
     // Counted side by side; the loop below then finds the results ready.
     await Promise.all([...used].flatMap((period) => { const s = this.targetSpan(r, period), range = this.dayRange(s.first, s.last, r.tz); return [this.counts(tenantId, r, range), this.due(tenantId, range)]; }));
     for (const period of used) {

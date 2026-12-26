@@ -1,7 +1,7 @@
 "use client";
 import { WelcomeGreeting } from "@/components/features/Welcome";
 import { ReactNode, useEffect, useState } from "react";
-import { TrendingUp, Activity, Boxes, CalendarClock, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog, HardDrive, DatabaseBackup , UserPlus, Users, Fingerprint, LogIn, Mail, Radio } from "lucide-react";
+import { TrendingUp, Activity, Boxes, CalendarClock, Building2, CreditCard, Gauge, KeySquare, LifeBuoy, Settings2, ShieldCheck, UserCog, HardDrive, DatabaseBackup , UserPlus, Users, Fingerprint, LogIn, Mail, Radio, Receipt } from "lucide-react";
 import { Logo, LogoIntro, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
@@ -17,6 +17,7 @@ const NAV: NavItem[] = [
   { href: "/console/users", label: "nav.users", icon: <Users className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/plans", label: "nav.plans", icon: <CreditCard className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/subscriptions", label: "nav.subscriptions", icon: <CalendarClock className="size-[18px]" />, section: "sec.commercial" },
+  { href: "/console/companies", label: "nav.companies", icon: <Receipt className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/features", label: "nav.features", icon: <Boxes className="size-[18px]" />, section: "sec.platform" },
   { href: "/console/registrations", label: "nav.registrations", icon: <UserPlus className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/email", label: "nav.email", icon: <Mail className="size-[18px]" />, section: "sec.platform" },
@@ -51,7 +52,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const sec = useSectionColors(nav, "console", "/console");
   return (
-    <div className={`ws ws-console console-bg ${look.className}`} style={look.style}>
+    <div data-role="console" className={`ws ws-console console-bg ${look.className}`} style={look.style}>
       <WelcomeGreeting me={me} level="console" dark={look.mode === "dark"} />
       <LogoIntro dark={look.mode === "dark"} />
       <div className="console-grid pointer-events-none fixed inset-0" />
@@ -71,8 +72,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               {me && <UserChip me={me} level="console" accountHref="/console/account" profileHref="/console/profile" />}
             </div>
           </header>
-          <main className="relative mx-auto w-full max-w-[1400px] flex-1 px-4 py-8 md:px-8">
-            <Ready ready={ready} label="Loading console"><PageTransition>{children}</PageTransition></Ready>
+          <main className="relative mx-auto w-full max-w-[1720px] flex-1 px-4 py-8 md:px-8">
+            <Ready ready={ready} label="Loading console"><PageTransition role="console">{children}</PageTransition></Ready>
           </main>
         </div>
       </div>

@@ -1,6 +1,7 @@
+import { limitRefusal } from "../company/limits";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { ImportRun, Prisma } from "@prisma/client";
-import { allowsAction, guessImportColumns, importFields, importHeaderRow, IMPORTS, isImportKind, masterKey, masterList, type ImportKind } from "@sampbidx/core";
+import { allowsAction, guessImportColumns, importFields, importHeaderRow, IMPORTS, IMPORT_KINDS, isImportKind, masterKey, masterList, type ImportKind } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { can, type AuthUser } from "../common/context";
 import { PrismaService } from "../common/prisma.service";
@@ -37,6 +38,15 @@ const LOST_AFTER = 3 * 60_000;
 const BIG = new Set(["states", "cities", "designations", "countries"]);
 type Prepared = Awaited<ReturnType<ImportsService["prepare"]>>;
 
+/** Whether a person may import this kind of record */
+export function mayImport(u: AuthUser, kind: ImportKind) { const d = IMPORTS[kind]; return !!u.tenantId && can(u, d.feature, "edit") && allowsAction(u.access[d.feature], "import") && (!d.needs || (can(u, d.needs, "edit") && allowsAction(u.access[d.needs], "create") && (kind === "master-data" || allowsAction(u.access[d.needs], "edit")))); }
+/** Files can name records a colleague may not open: everybody sees their own imports, Admins those of shared lists, Super Admins all. */
+export function importScope(u: AuthUser): Prisma.ImportRunWhereInput {
+  const kinds = IMPORT_KINDS.filter((k) => mayImport(u, k)), tenantId = u.tenantId as string;
+  if (u.level === "super") return { tenantId, kind: { in: kinds } };
+  return { tenantId, kind: { in: kinds }, OR: [{ createdById: u.id }, ...(u.level === "admin" ? [{ kind: { in: kinds.filter((k) => k !== "bids") } }] : [])] };
+}
+
 /** One way in for files of every kind. An adapter knows the records; everything else is the same for all of them. */
 @Injectable()
 export class ImportsService {
@@ -45,7 +55,7 @@ export class ImportsService {
     this.adapters = { clients, vendors, bids, "master-data": entries };
   }
 
-  allowed(u: AuthUser, kind: ImportKind) { const d = IMPORTS[kind]; return !!u.tenantId && can(u, d.feature, "edit") && allowsAction(u.access[d.feature], "import") && (!d.needs || (can(u, d.needs, "edit") && allowsAction(u.access[d.needs], "create") && (kind === "master-data" || allowsAction(u.access[d.needs], "edit")))); }
+  allowed(u: AuthUser, kind: ImportKind) { return mayImport(u, kind); }
   kind(u: AuthUser, kind: string): ImportKind {
     if (!isImportKind(kind)) throw new NotFoundException("Unknown kind of import");
     if (!this.allowed(u, kind)) throw new ForbiddenException(`You may not import ${IMPORTS[kind].label.toLowerCase()}. A Super Admin can give you this right.`);
@@ -151,7 +161,7 @@ export class ImportsService {
     } catch (e) {
       this.log.error(`${p.kind} ${run.id}: ${(e as Error).stack ?? e}`);
       // The database's own words do not help anybody who uploads a list.
-      const error = e instanceof HttpException ? e.message : "The import was interrupted by a technical problem. Nothing was saved. Please try again.";
+      const error = e instanceof HttpException ? e.message : limitRefusal(e)?.message ?? "The import was interrupted by a technical problem. Nothing was saved. Please try again.";
       await this.prisma.importRun.updateMany({ where: { id: run.id, status: "RUNNING" }, data: { status: "FAILED", error, failed: run.rows, finishedAt: new Date() } }).catch(() => undefined);
     }
   }
@@ -160,12 +170,7 @@ export class ImportsService {
   }
 
   private async nameOf(id: string) { return (await this.prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name ?? null; }
-  /** Files can name records a colleague may not open: everybody sees their own imports, Admins those of shared lists, Super Admins all. */
-  private where(u: AuthUser): Prisma.ImportRunWhereInput {
-    const kinds = (["clients", "vendors", "bids", "master-data"] as const).filter((k) => this.allowed(u, k)), tenantId = u.tenantId as string;
-    if (u.level === "super") return { tenantId, kind: { in: kinds } };
-    return { tenantId, kind: { in: kinds }, OR: [{ createdById: u.id }, ...(u.level === "admin" ? [{ kind: { in: kinds.filter((k) => k !== "bids") } }] : [])] };
-  }
+  private where(u: AuthUser) { return importScope(u); }
   async history(u: AuthUser, q: unknown) {
     const f = parse(z.object({ kind: z.string().max(20).optional(), status: z.enum(["RUNNING", "DONE", "FAILED"]).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }), q);
     if (!u.tenantId) throw new ForbiddenException("Not available here"); await this.sweep(u.tenantId);

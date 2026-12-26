@@ -5,7 +5,7 @@ import { CalendarClock, ChevronDown, Lock, RotateCcw, Search, TriangleAlert } fr
 import { ACTION_INFO, actionsAt, tidyActions, type AccessAction } from "@sampbidx/core";
 import { Badge, Button, Skeleton, Toggle } from "@/components/ui";
 import { FeatureIcon } from "@/lib/icons";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, toField, fromField } from "@/lib/format";
 import { ACTION_ICON, AccessPill, Ring, mix, useCapabilities, type Capabilities, type Feature, type Grant, type Grants, type Level, type RoleLevel, type State } from "./kit";
 
 const OFF: State = { level: "none", actions: [] };
@@ -127,13 +127,12 @@ function FeatureRow({ f, p, now, missing }: { f: Feature; p: EditorProps; now: S
 const Icon = ({ label, on, onClick, children }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode }) => <button type="button" aria-label={label} title={label} aria-pressed={on} onClick={onClick} className={cx("grid size-8 place-items-center rounded-lg border transition hover:border-(--accent) hover:text-(--accent)", on ? "border-(--accent) text-(--accent)" : "muted")}>{children}</button>;
 
 const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(23, 59, 0, 0); return d.toISOString(); };
-const local = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return new Date(+d - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 /** When temporary access ends. Afterwards the earlier access applies again by itself. */
 export function Until({ value, onChange }: { value?: string; onChange: (iso: string | undefined) => void }) {
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl p-2.5 text-xs sm:ms-14" style={{ background: mix("var(--warn)", 10) }}>
       <CalendarClock className="size-4 text-(--warn)" /><b>Ends on</b>
-      <input type="datetime-local" aria-label="Ends on" min={local(new Date().toISOString())} value={local(value)} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : undefined)} className="rounded-lg border bg-(--surface-solid) px-2 py-1" />
+      <input type="datetime-local" aria-label="Ends on" min={toField(new Date())} value={toField(value)} onChange={(e) => onChange(e.target.value ? fromField(e.target.value).toISOString() : undefined)} className="rounded-lg border bg-(--surface-solid) px-2 py-1" />
       {([[1, "1 day"], [7, "1 week"], [30, "30 days"]] as [number, string][]).map(([n, l]) => <Button key={n} size="sm" variant="ghost" onClick={() => onChange(day(n))}>{l}</Button>)}
       <span className="muted">Then the earlier access applies again by itself.</span>
     </div>

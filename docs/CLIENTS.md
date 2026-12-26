@@ -7,7 +7,7 @@ the client form, or added by hand. A client that arrives from two places stays o
 |---|---|---|
 | `/app/clients` | The list, forms waiting for approval, filters, archive | View on Clients |
 | `/app/clients/new` | Add or edit a client in four short steps, with a live card | Edit on Clients |
-| `/app/import?kind=clients` | Excel or CSV import, see [IMPORTS.md](IMPORTS.md) | Import Clients and Edit on Clients |
+| `/app/clients/import` | Excel or CSV import, see [IMPORTS.md](IMPORTS.md) | Import Clients and Edit on Clients |
 | `/app/clients/sources` | The state of each source and how to connect it | View on Clients |
 
 Rights are checked by the API, not only hidden on the page.

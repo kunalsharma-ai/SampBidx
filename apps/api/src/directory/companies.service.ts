@@ -1,3 +1,4 @@
+import { changeCredit } from "../performance/credit";
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { identityKeys, MATCH_REASON, type ClientSource } from "@sampbidx/core";
@@ -94,20 +95,22 @@ export class CompaniesService {
 
   /** Pass `tx` to create the company inside a larger transaction. */
   async create(u: AuthUser, body: unknown, tx?: Prisma.TransactionClient, o: { fromBid?: boolean; source?: ClientSource } = {}) {
-    const b = parse(companySchema, body);
+    const b = parse(companySchema.extend({ relationshipOwnerId: z.string().uuid().nullish() }), body);
     if (!o.fromBid) this.assertAccess(u, b.type, "create");
     if (b.contacts.filter((c) => c.isPrimary).length > 1) throw new BadRequestException("Only one contact can be primary");
-    const { contacts, confirmDuplicate: _confirm, ...data } = b;
+    const { contacts, confirmDuplicate: _confirm, relationshipOwnerId, ...data } = b;
     let dups: { id: string }[] = [];
     const make = async (t: Prisma.TransactionClient) => {
       await lockCompanies(t, u.tenantId as string);
       dups = await this.findDuplicates(u.tenantId as string, b.name, b.website, undefined, b, t);
       if (dups.length && !b.confirmDuplicate) throw new BadRequestException({ message: "This company may already exist", duplicates: dups });
       const code = await nextCompanyCode(t, u.tenantId as string, b.type);
-      return t.company.create({
+      const made = await t.company.create({
         data: { ...data, logoUrl: data.logoUrl || null, tenantId: u.tenantId as string, code, sources: [o.source ?? (o.fromBid ? "BID" : "MANUAL")], createdById: u.id, contacts: { create: contacts.map(({ id: _id, ...ct }) => ({ ...ct, email: ct.email || null, tenantId: u.tenantId as string })) } },
         include: { contacts: true },
       });
+      if (relationshipOwnerId && b.type !== "VENDOR") await changeCredit(t, { tenantId: made.tenantId, type: "CLIENT", id: made.id, shares: [{ ownerId: relationshipOwnerId, share: 100 }], way: "CORRECTION", by: { id: u.id, name: u.name } });
+      return made;
     };
     const c = tx ? await make(tx) : await this.prisma.$transaction(make);
     if (isVendorType(c.type)) await (tx ?? this.prisma).vendorActivity.create({ data: { tenantId: c.tenantId, vendorId: c.id, kind: "REGISTERED", text: o.fromBid ? "Added from a bid" : null, byId: u.id } });

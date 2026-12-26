@@ -8,7 +8,7 @@ import {
 import { Button, Empty, Field, Input, Modal, Select, Toggle, errorText, useToast } from "@/components/ui";
 import { api, del, post, put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { cx, fmtDateTime } from "@/lib/format";
+import { cx, fmtDateTime, fromField, toField, dayOf, zoneHint } from "@/lib/format";
 import { fileUrl, fmtSize, uploadFiles, type UploadedFile } from "@/lib/upload";
 import { ConnectionStatus, QuotaBar, newKey, splitList, type Message, type Overview } from "./common";
 import { APP } from "@/lib/routing";
@@ -203,7 +203,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
     to: splitList(f.to), cc: splitList(f.cc), bcc: splitList(f.bcc), subject: f.subject, html: f.html, attachmentIds: files.map((x) => x.id),
     source: canChoose ? f.source : null, configId: f.configId || null, templateId: f.templateId || null, bidId: f.bidId || null, vars: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
     replyTo: f.replyTo || null, includeSignature: f.includeSignature, idempotencyKey: key.current,
-    ...(action ? { action } : {}), ...(action === "schedule" && when ? { scheduledAt: new Date(when).toISOString() } : {}),
+    ...(action ? { action } : {}), ...(action === "schedule" && when ? { scheduledAt: fromField(when).toISOString() } : {}),
   });
 
   const reset = () => {
@@ -379,13 +379,13 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
       </aside>
 
       <Modal open={scheduleOpen} onClose={() => setScheduleOpen(false)} title="Schedule this email" footer={<Button loading={busy === "schedule"} disabled={!when} onClick={() => ask("schedule")}>Schedule</Button>}>
-        <Field required label="Send at" hint="Your local time" error={errors.scheduledAt}><Input type="datetime-local" value={when} min={new Date(Date.now() + 120_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setWhen(e.target.value)} /></Field>
+        <Field required label="Send at" hint={zoneHint()} error={errors.scheduledAt}><Input type="datetime-local" value={when} min={toField(new Date(Date.now() + 120_000))} onChange={(e) => setWhen(e.target.value)} /></Field>
         <div className="mt-3 flex flex-wrap gap-2">
           {[{ l: "In 1 hour", h: 1 }, { l: "Tomorrow 9:00", h: -1 }, { l: "Monday 9:00", h: -2 }].map((o) => (
             <button key={o.l} className="rounded-full border px-3 py-1 text-xs font-semibold hover:border-(--accent)" onClick={() => {
-              const d = new Date();
-              if (o.h > 0) d.setHours(d.getHours() + o.h); else { d.setDate(d.getDate() + (o.h === -1 ? 1 : ((8 - d.getDay()) % 7 || 7))); d.setHours(9, 0, 0, 0); }
-              setWhen(new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+              if (o.h > 0) return setWhen(toField(new Date(Date.now() + o.h * 3600_000)));
+              const d = new Date(`${dayOf(new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (o.h === -1 ? 1 : (8 - d.getUTCDay()) % 7 || 7));
+              setWhen(`${d.toISOString().slice(0, 10)}T09:00`);
             }}>{o.l}</button>
           ))}
         </div>

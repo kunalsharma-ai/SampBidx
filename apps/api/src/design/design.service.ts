@@ -158,6 +158,11 @@ export class DesignService {
 
   // ------------------------------------------------------------------ history
 
+  /** Keeps the earlier branding in the history and makes every linked e-mail template again. */
+  async brandingChanged(u: Pick<AuthUser, "id">, tenantId: string, branding: unknown) {
+    const n = await this.prisma.designVersion.count({ where: { tenantId, entity: "BRANDING" } });
+    await this.version(u, "BRANDING", tenantId, n + 1, "Branding", "SAVED", branding, null, tenantId); await this.refreshTemplates(tenantId);
+  }
   async version(u: Pick<AuthUser, "id"> | null, entity: VersionedEntity, entityId: string, version: number, name: string, action: string, data: unknown, note?: string | null, tenantId?: string) {
     await this.prisma.designVersion.create({ data: { tenantId: tenantId ?? ((u as AuthUser).tenantId as string), entity, entityId, version, name, action, note: note ?? null, data: JSON.parse(JSON.stringify(data ?? {})) as Prisma.InputJsonValue, byId: u?.id ?? null } });
   }

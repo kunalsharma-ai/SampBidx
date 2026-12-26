@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { Check, Copy, KeyRound, Mail, PartyPopper, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
+import Link from "next/link";
+import { Check, Copy, KeyRound, Mail, MailWarning, PartyPopper, Rocket, Send, ShieldCheck, Ticket, UserCheck, UserX, XCircle } from "lucide-react";
 import { REGISTRATION_FIELDS, type FieldRule } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { ROLE_LABEL, ROLE_LEVEL, rolesToGive, teamTree, type Role, type Seats, type TeamRow } from "@/lib/people";
-import { fmtDateTime, timeAgo } from "@/lib/format";
+import { fmtDate, fmtDateTime, timeAgo } from "@/lib/format";
 
 const RULE_LABEL: Record<FieldRule, string> = { required: "Required", optional: "Optional", hidden: "Hidden" };
 const GROUP_LABEL: Record<string, string> = { personal: "Personal", professional: "Professional", account: "Account", consent: "Consent" };
@@ -14,7 +15,7 @@ const GROUP_LABEL: Record<string, string> = { personal: "Personal", professional
 /** Required / optional / hidden picker for each sign-up field. Locked fields cannot change. */
 export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<string, FieldRule>; onChange: (r: Record<string, FieldRule>) => void; floor?: Record<string, FieldRule> }) {
   return (
-    <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
       {["personal", "professional", "account", "consent"].map((g) => (
         <div key={g} className="mb-3">
           <div className="mb-1 text-xs font-bold uppercase tracking-wider muted">{GROUP_LABEL[g]}</div>
@@ -35,7 +36,7 @@ export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<str
 }
 
 interface AuthSettings {
-  usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; invitationDays: number; rules: Record<string, FieldRule>; mailServer: boolean; consoleRestricted: boolean; consoleHost: string | null;
+  usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; invitationDays: number; autoApprove: boolean; trialEnabled: boolean; trialDays: number; freePlanId: string | null; blockDisposable: boolean; rules: Record<string, FieldRule>; mailServer: boolean; consoleRestricted: boolean; consoleHost: string | null;
   greeting: { enabled: boolean; durationSeconds: number; messages: Record<string, string> };
 }
 
@@ -43,37 +44,53 @@ interface AuthSettings {
 export function SignInSettings() {
   const toast = useToast();
   const { data, mutate } = useApi<AuthSettings>("/console/auth-settings");
+  const { data: plans } = useApi<{ id: string; name: string; status: string; forTenantId?: string | null }[]>("/console/plans");
   const [d, setD] = useState<AuthSettings | null>(null);
   const [busy, setBusy] = useState(false);
   if (!data) return null;
   const cur = d ?? data;
   const save = async () => {
     setBusy(true);
-    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, invitationDays: cur.invitationDays, fieldRules: cur.rules, greeting: cur.greeting }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    try { await put("/console/auth-settings", { usernameLogin: cur.usernameLogin, otpLogin: cur.otpLogin, publicSignup: cur.publicSignup, autoApprove: cur.autoApprove, trialEnabled: cur.trialEnabled, ...(cur.trialEnabled ? { trialDays: cur.trialDays } : {}), blockDisposable: cur.blockDisposable, ...(cur.freePlanId ? { freePlanId: cur.freePlanId } : {}), invitationDays: cur.invitationDays, fieldRules: cur.rules, greeting: cur.greeting }); await mutate(); setD(null); toast({ tone: "ok", text: "Sign-in settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
   };
-  const row = (label: string, text: string, k: "usernameLogin" | "otpLogin" | "publicSignup") => (
+  const row = (label: string, text: string, k: "usernameLogin" | "otpLogin" | "publicSignup" | "autoApprove" | "trialEnabled" | "blockDisposable") => (
     <div className="flex items-start gap-3 py-2"><Toggle checked={cur[k]} onChange={(v) => setD({ ...cur, [k]: v })} label={label} /><div><div className="text-sm font-bold">{label}</div><div className="text-xs muted">{text}</div></div></div>
   );
   const levels: [string, string][] = [["console", "Console Admin"], ["super", "Super Admin"], ["admin", "Admin"], ["member", "Member"]];
   return (
     <div className="space-y-5">
       <PageHeader title="Sign-in and sign-up" subtitle="How people sign in, who can create accounts, and the welcome they see." actions={<Button loading={busy} disabled={!d} onClick={save} icon={<Check className="size-4" />}>Save changes</Button>} />
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="card p-4"><div className="text-xs muted">Sign-in address for clients</div><div className="font-mono text-sm font-bold">/login</div><div className="text-xs muted">Super Admins, Admins and Members</div></div>
         <div className="card p-4"><div className="text-xs muted">Console sign-in address</div><div className="font-mono text-sm font-bold">{cur.consoleHost ? `${cur.consoleHost}/console/login` : "/console/login"}</div><div className="text-xs muted">{cur.consoleHost ? "Only served on the Console host" : "Not linked anywhere. Set CONSOLE_HOST for a separate domain."}</div></div>
         <div className="card p-4"><div className="text-xs muted">Account e-mails</div><div className="text-sm font-bold">{cur.mailServer ? <Badge tone="ok">Platform mail server set</Badge> : <Badge tone="warn">Platform mail server not set</Badge>}</div><div className="mt-1 text-xs muted">{cur.mailServer ? "Invitations, codes and reset e-mails can be sent." : "Add it under Email platform. Until then, new Super Admins cannot be invited, and other e-mails go only through an organisation's own mail server."}</div></div>
       </div>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="card p-5">
           <div className="mb-2 font-bold">Sign-in methods</div>
           {row("Username sign-in", "People can sign in with a username as well as their email.", "usernameLogin")}
           {row("Email code sign-in", "A 6-digit code by e-mail instead of a password. Codes last 10 minutes, 5 tries each.", "otpLogin")}
-          {row("Requests for new organisations", "Companies can request an account from the sign-up page. Each request waits for your approval.", "publicSignup")}
           <Field label="Invitation links are valid for (days)" hint="1 to 30. An expired invitation can be sent again."><Input type="number" min={1} max={30} className="max-w-32" value={cur.invitationDays} onChange={(e) => setD({ ...cur, invitationDays: Number(e.target.value) })} /></Field>
           <p className="mt-2 text-xs muted">Everyone else in an organisation joins through an invitation or is added by its administrators. Console accounts are never created by sign-up.{cur.consoleRestricted && " Console sign-in is limited to the networks in CONSOLE_ALLOWED_IPS."}</p>
         </div>
-        <div className="card space-y-3 p-5">
+        <div className="card p-5">
+          <div className="mb-2 flex items-center gap-2 font-bold"><Rocket className="size-4 text-(--accent)" />Free accounts</div>
+          {row("Public sign-up", "Companies can create an account at /signup.", "publicSignup")}
+          {cur.publicSignup && <>
+            {row("Open accounts automatically", "On: organisation, plan and trial start as soon as the email is confirmed. Off: each sign-up waits for your approval.", "autoApprove")}
+            {row("Refuse throw-away mailboxes", "Addresses of known temporary e-mail services cannot sign up.", "blockDisposable")}
+            {cur.autoApprove && <>
+              {row("Free trial", "Off: new free accounts have no end date.", "trialEnabled")}
+              <div className="mt-2 grid gap-4 sm:grid-cols-2">
+                {cur.trialEnabled && <Field label="Trial length (days)" hint="1 to 365"><Input type="number" min={1} max={365} value={cur.trialDays || ""} onChange={(e) => setD({ ...cur, trialDays: Number(e.target.value) })} /></Field>}
+                <Field label="Plan of new free accounts"><Select value={cur.freePlanId ?? ""} onChange={(e) => setD({ ...cur, freePlanId: e.target.value })}>{!cur.freePlanId && <option value="">Choose a plan</option>}{plans?.filter((p) => !p.forTenantId && (p.status === "ACTIVE" || p.id === cur.freePlanId)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+              </div>
+              <p className="mt-3 text-xs muted">Changes count for new accounts. A running trial is changed one by one under <Link href="/console/subscriptions" className="font-semibold text-(--accent) hover:underline">Subscription end</Link>. What the plan contains is set under <Link href="/console/plans" className="font-semibold text-(--accent) hover:underline">Plans</Link>.</p>
+            </>}
+          </>}
+        </div>
+        <div className="card space-y-3 p-5 lg:col-span-2">
           <div className="flex items-center justify-between"><div className="flex items-center gap-2 font-bold"><PartyPopper className="size-4 text-(--accent)" />Welcome greeting</div><ToggleRow checked={cur.greeting.enabled} onChange={(v) => setD({ ...cur, greeting: { ...cur.greeting, enabled: v } })} label="Show welcome greeting" /></div>
           <Field label="Shown for (seconds)" hint="1.5 to 10. People can always close it sooner."><Input type="number" min={1.5} max={10} step={0.5} value={cur.greeting.durationSeconds} onChange={(e) => setD({ ...cur, greeting: { ...cur.greeting, durationSeconds: Number(e.target.value) } })} /></Field>
           {levels.map(([k, label]) => (
@@ -84,19 +101,22 @@ export function SignInSettings() {
       </div>
       <div className="card p-5">
         <div className="mb-1 font-bold">Sign-up fields</div>
-        <p className="mb-4 text-xs muted">Platform defaults. Each organisation can adjust them for its own invitations.</p>
+        <p className="mb-4 text-xs muted">What new organisations are asked at sign-up. Each organisation can choose its own fields for its invitations.</p>
         <FieldRulesEditor rules={cur.rules} onChange={(r) => setD({ ...cur, rules: r })} />
       </div>
     </div>
   );
 }
 
-interface Reg { id: string; ref: string; source: string; status: string; email: string; username: string | null; name: string; phone: string | null; companyName: string | null; country: string | null; data: Record<string, string>; emailVerifiedAt: string | null; decidedAt: string | null; decisionNote: string | null; createdAt: string }
+interface Reg { id: string; ref: string; source: string; status: string; email: string; username: string | null; name: string; phone: string | null; companyName: string | null; country: string | null; data: Record<string, string>; emailVerifiedAt: string | null; decidedAt: string | null; decisionNote: string | null; createdAt: string; tenantId: string | null; automatic: boolean; client: { status: string; trialEndsAt: string | null; plan: string | null } | null; welcomeEmail: { status: string; error: string | null; createdAt: string } | null }
 
 /** Console: requests for new organisations from the sign-up page, SampGuard and Sampledge. */
 export function Registrations() {
   const toast = useToast();
-  const [status, setStatus] = useState("PENDING_APPROVAL");
+  const [picked, setStatus] = useState<string | null>(null);
+  const { data: waiting } = useApi<Reg[]>("/console/registrations?status=PENDING_APPROVAL");
+  // Accounts open by themselves now, so the page starts with them unless somebody waits for a decision.
+  const status = picked ?? (waiting && !waiting.length ? "APPROVED" : "PENDING_APPROVAL");
   const { data, mutate } = useApi<Reg[]>(`/console/registrations?status=${status}`);
   const { data: plans } = useApi<{ id: string; name: string; status: string }[]>("/console/plans");
   const [open, setOpen] = useState<Reg | null>(null);
@@ -114,28 +134,38 @@ export function Registrations() {
     } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     setBusy(false);
   };
+  const [sending, setSending] = useState<string | null>(null);
+  const again = async (r: Reg) => {
+    setSending(r.id);
+    try { const x = await post<{ state: string; error?: string }>(`/console/registrations/${r.id}/welcome`); toast(x.state === "accepted" ? { tone: "ok", text: "Handed to the mail server, with a new link" } : x.state === "failed" ? { tone: "bad", text: `The mail server refused it${x.error ? `: ${x.error}` : ""}` } : { tone: "ok", text: "The mail server is slow. The state shows here once it has answered." }); mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
+    setSending(null);
+  };
   const SRC: Record<string, string> = { SELF: "Sign-up page", SAMPGUARD: "SampGuard sign-in", SAMPLEDGE: "Sampledge website" };
   return (
     <div className="space-y-5">
-      <PageHeader title="New organisations" subtitle="Companies asking for an account. Approving creates the client and its primary Super Admin on the plan you choose." />
-      <Tabs value={status} onChange={setStatus} tabs={[{ key: "PENDING_APPROVAL", label: "Waiting" }, { key: "APPROVED", label: "Approved" }, { key: "REJECTED", label: "Declined" }]} />
+      <PageHeader title="New organisations" subtitle="Companies that signed up. Free accounts open by themselves once the email is confirmed; the others wait here for your approval." />
+      <Tabs value={status} onChange={setStatus} tabs={[{ key: "PENDING_APPROVAL", label: "Waiting" }, { key: "APPROVED", label: "Opened" }, { key: "REJECTED", label: "Declined" }]} />
       {!data ? null : data.length === 0 ? <Empty icon={<UserCheck className="size-6" />} title="Nothing here" text={status === "PENDING_APPROVAL" ? "New requests appear here after the requester verifies their email." : "No requests in this list yet."} /> : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {data.map((r) => (
             <div key={r.id} className="card p-5">
               <div className="flex items-start justify-between gap-3">
-                <div><div className="text-lg font-extrabold">{r.companyName ?? r.name}</div><div className="text-sm muted">{r.name} · {r.data.designation ?? "-"}</div></div>
-                <div className="text-end"><Badge tone="accent">{SRC[r.source] ?? r.source}</Badge><div className="mt-1 font-mono text-xs muted">{r.ref}</div></div>
+                <div><div className="text-lg font-extrabold">{r.companyName ?? r.name}</div><div className="text-sm muted">{r.name}{r.data.designation ? ` · ${r.data.designation}` : ""}</div></div>
+                <div className="flex flex-col items-end gap-1">{r.automatic && <Badge tone="ok">Opened automatically</Badge>}<Badge tone="accent">{SRC[r.source] ?? r.source}</Badge><div className="font-mono text-xs muted">{r.ref}</div></div>
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                 <dt className="muted">Email</dt><dd className="break-all">{r.email} {r.emailVerifiedAt ? <Badge tone="ok">verified</Badge> : <Badge tone="warn">not verified</Badge>}</dd>
                 <dt className="muted">Phone</dt><dd>{r.phone ?? "-"}</dd>
                 <dt className="muted">Country</dt><dd>{r.country ?? "-"}</dd>
                 <dt className="muted">Industry</dt><dd>{r.data.industry ?? "-"}</dd>
+                {r.data.businessType && <><dt className="muted">Business type</dt><dd>{r.data.businessType}</dd></>}
                 <dt className="muted">Website</dt><dd className="break-all">{r.data.website ?? "-"}</dd>
                 <dt className="muted">Received</dt><dd>{timeAgo(r.createdAt)}</dd>
+                {r.client && <><dt className="muted">Plan</dt><dd data-no-translate>{r.client.plan ?? "-"}</dd><dt className="muted">Trial</dt><dd>{r.client.trialEndsAt ? <>until {fmtDate(r.client.trialEndsAt)}</> : "No end date"}</dd></>}
+                {r.automatic && <><dt className="muted">Welcome e-mail</dt><dd><MailState m={r.welcomeEmail} /></dd></>}
               </dl>
               {r.decisionNote && <p className="mt-2 text-xs muted">Note: {r.decisionNote}</p>}
+              {r.automatic && r.tenantId && <div className="mt-4 flex flex-wrap gap-2"><Link href={`/console/clients/${r.tenantId}`}><Button size="sm" variant="outline">Open client</Button></Link><Button size="sm" variant="ghost" loading={sending === r.id} icon={<Send className="size-4" />} onClick={() => again(r)}>Send the welcome e-mail again</Button></div>}
               {r.status === "PENDING_APPROVAL" && <div className="mt-4 flex gap-2"><Button size="sm" icon={<UserCheck className="size-4" />} onClick={() => start(r, "approve")}>Approve</Button><Button size="sm" variant="ghost" icon={<UserX className="size-4" />} onClick={() => start(r, "reject")}>Decline</Button></div>}
             </div>
           ))}
@@ -153,6 +183,14 @@ export function Registrations() {
       </Modal>
     </div>
   );
+}
+
+/** Only what the mail server said. "Accepted" is not a proof that somebody has read it. */
+function MailState({ m }: { m: Reg["welcomeEmail"] }) {
+  if (!m) return <span className="muted">No record</span>;
+  const s = m.status.toUpperCase();
+  if (["FAILED", "BOUNCED", "REJECTED"].includes(s)) return <span className="text-(--bad)" title={m.error ?? undefined}><MailWarning className="me-1 inline size-3.5" />Not sent{m.error && <span className="block text-xs" data-no-translate>{m.error.slice(0, 140)}</span>}</span>;
+  return s === "DELIVERED" || s === "OPENED" || s === "CLICKED" ? <Badge tone="ok">Delivered</Badge> : ["ACCEPTED", "SENT"].includes(s) ? <Badge tone="ok">Accepted by the mail server</Badge> : <Badge tone="warn">Waiting</Badge>;
 }
 
 interface Invite { id: string; level: "super" | "admin" | "member"; createdBy: string | null; team: { id: string; name: string } | null; email: string | null; note: string | null; codeHint: string; expiresAt: string; createdAt: string; state: string }

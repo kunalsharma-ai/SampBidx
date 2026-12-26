@@ -317,14 +317,8 @@ export class OrganisationController {
     const t = await this.tenant(u);
     const updated = await this.prisma.tenant.update({ where: { id: t.id }, data: { branding: { ...(t.branding as object), ...(b.branding ?? {}) }, settings: { ...(t.settings as object), ...(b.settings ?? {}) } } });
     await this.audit.log(u, "organisation.settings_updated", { entityType: "tenant", entityId: t.id, details: b });
-    if (b.branding) await this.brandingChanged(u, updated.branding);
+    if (b.branding) await this.design.brandingChanged(u, t.id, updated.branding);
     return { branding: updated.branding, settings: updated.settings };
-  }
-
-  /** Keeps the earlier branding in the history and makes every linked e-mail template again. */
-  private async brandingChanged(u: AuthUser, branding: unknown) {
-    const tenantId = u.tenantId as string; const n = await this.prisma.designVersion.count({ where: { tenantId, entity: "BRANDING" } });
-    await this.design.version(u, "BRANDING", tenantId, n + 1, "Branding", "SAVED", branding); await this.design.refreshTemplates(tenantId);
   }
 
   /** The organisation's own logo: app, e-mails and the left side of quotations. */
@@ -335,7 +329,7 @@ export class OrganisationController {
     const t = await this.tenant(u);
     const logoUrl = dataBase64 ? await storeLogo(this.prisma, t.id, u.id, dataBase64) : "";
     const branding = { ...(t.branding as object), logoUrl };
-    await this.prisma.tenant.update({ where: { id: t.id }, data: { branding } }); await this.brandingChanged(u, branding);
+    await this.prisma.tenant.update({ where: { id: t.id }, data: { branding } }); await this.design.brandingChanged(u, t.id, branding);
     await this.audit.log(u, logoUrl ? "organisation.logo_uploaded" : "organisation.logo_removed", { entityType: "tenant", entityId: t.id });
     return { logoUrl };
   }

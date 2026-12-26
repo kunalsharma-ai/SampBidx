@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import {
-  ABSENCE_KINDS, zonedTime, actionsOf, ALERT_KINDS, DONE_ACTIONS, figureOf, localDay, PERIODS, sanitizeWork, TARGET_METRICS, TARGET_PERIODS, TARGET_SCOPES, targetLabel, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS, WORK_CATEGORIES, WORK_KEYS, WORK_LIMITS, WORK_STATUS, WORK_STATUS_ORDER,
+  ABSENCE_KINDS, zonedTime, actionsOf, ALERT_KINDS, DONE_ACTIONS, figureOf, localDay, PERIODS, sanitizeWork, WORK_TARGET_METRICS, TARGET_PERIODS, TARGET_SCOPES, targetLabel, tatMinutes, WORK_ACTION_KEYS, WORK_ACTIONS, WORK_CATEGORIES, WORK_KEYS, WORK_LIMITS, WORK_STATUS, WORK_STATUS_ORDER,
   workRates, type AbsenceKind, type AlertKind, type DueCounts, type Period, type TargetMetric, type TargetScope, type WorkCategory, type WorkKey, type WorkSettings,
 } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
@@ -147,7 +147,7 @@ export class WorkController {
     const [rows, teams, states, group] = await Promise.all([this.svc.targets(t), this.teams(u), this.svc.targetStates(t, r, people), u.level === "member" ? [] : this.svc.teamTargets(t, r, scope)]);
     const names = new Map([...people.map((p) => [p.id, p.name] as const), ...teams.map((x) => [x.id, x.name] as const)]); const me = people.find((p) => p.id === u.id);
     const mine = rows.filter((x) => x.scope === "ORG" || x.scope === "ROLE" || (x.scope === "USER" ? seen.has(x.scopeId as string) : names.has(x.scopeId as string) || x.scopeId === me?.team?.id));
-    return { canManage: u.level !== "member" && can(u, "work_status", "edit"), wide: u.level === "super", metrics: TARGET_METRICS.map((k) => ({ key: k, label: targetLabel(k) })), teams, people: people.map((p) => ({ id: p.id, name: p.name, photo: p.photo, role: p.role, team: p.team, targets: states.get(p.id) ?? [] })), teamTargets: group, rows: mine.map((x) => ({ id: x.id, scope: x.scope, scopeId: x.scopeId, name: x.scope === "ORG" ? null : x.scope === "ROLE" ? x.scopeId : names.get(x.scopeId as string) ?? me?.team?.name ?? null, metric: x.metric, period: x.period, value: x.value, canChange: this.mayTarget(u, x.scope, x.scopeId, seen, teams) })) };
+    return { canManage: u.level !== "member" && can(u, "work_status", "edit"), wide: u.level === "super", metrics: WORK_TARGET_METRICS.map((k) => ({ key: k, label: targetLabel(k) })), teams, people: people.map((p) => ({ id: p.id, name: p.name, photo: p.photo, role: p.role, team: p.team, targets: states.get(p.id) ?? [] })), teamTargets: group, rows: mine.map((x) => ({ id: x.id, scope: x.scope, scopeId: x.scopeId, name: x.scope === "ORG" ? null : x.scope === "ROLE" ? x.scopeId : names.get(x.scopeId as string) ?? me?.team?.name ?? null, metric: x.metric, period: x.period, value: x.value, canChange: this.mayTarget(u, x.scope, x.scopeId, seen, teams) })) };
   }
   private mayTarget(u: AuthUser, scope: string, scopeId: string | null, people: Set<string>, teams: { id: string }[]) {
     if (u.level === "member" || !can(u, "work_status", "edit")) return false; if (u.level === "super") return true;
@@ -157,7 +157,7 @@ export class WorkController {
   @Post("targets")
   async setTarget(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     this.svc.mayManage(u); const t = this.tid(u);
-    const b = parse(z.object({ scope: z.enum(Object.keys(TARGET_SCOPES) as [TargetScope]), scopeId: z.string().max(60).nullish(), metric: z.enum(TARGET_METRICS as [TargetMetric, ...TargetMetric[]]), period: z.enum(Object.keys(TARGET_PERIODS) as ["DAY", "WEEK", "MONTH"]), value: z.number().int("Use a whole number").min(1, "At least 1").max(10_000) }), body);
+    const b = parse(z.object({ scope: z.enum(Object.keys(TARGET_SCOPES) as [TargetScope]), scopeId: z.string().max(60).nullish(), metric: z.enum(WORK_TARGET_METRICS as [TargetMetric, ...TargetMetric[]]), period: z.enum(Object.keys(TARGET_PERIODS) as ["DAY", "WEEK", "MONTH"]), value: z.number().int("Use a whole number").min(1, "At least 1").max(10_000) }), body);
     if (b.metric === "completion" && b.value > 100) throw new BadRequestException({ message: "A rate is at most 100%", fields: [{ path: "value", message: "At most 100" }] });
     const [people, teams] = [new Set((await this.svc.employees(u)).map((p) => p.id)), await this.teams(u)]; const scopeId = b.scope === "ORG" ? null : b.scopeId ?? null;
     if (b.scope === "ROLE" ? !["ADMIN", "MEMBER", "SUPER_ADMIN"].includes(scopeId ?? "") : b.scope === "USER" ? !people.has(scopeId ?? "") : b.scope !== "ORG" && !teams.some((x) => x.id === scopeId)) throw new BadRequestException({ message: "Choose who the target is for", fields: [{ path: "scopeId", message: "Choose one" }] });

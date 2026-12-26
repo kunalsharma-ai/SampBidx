@@ -8,7 +8,7 @@ import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, 
 import { FOLLOW_UP_TEXTS, VISUAL_STYLES, addToLetter } from "@sampbidx/core";
 import { patch, post, put } from "@/lib/api";
 import { canDo, useApi, useMe } from "@/lib/hooks";
-import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { cx, fmtDateTime, timeAgo, fromField } from "@/lib/format";
 import { ReadyTexts } from "./quote/ReadyTexts";
 import { EmailPreview } from "./Templates";
 
@@ -172,7 +172,7 @@ function SequenceModal({ s, base, canEdit, onClose, act }: { s: Seq; base: strin
               {s.status === "PAUSED" && <Button icon={<Play className="size-4" />} onClick={() => act(s, "resume")}>Resume</Button>}
               <Button variant="ghost" icon={<SkipForward className="size-4" />} onClick={() => act(s, "skip")}>Skip step</Button>
               <Button variant="danger" icon={<Square className="size-4" />} onClick={() => act(s, "stop")}>Stop</Button>
-              <div className="flex items-center gap-1"><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /><Button size="sm" disabled={!at} onClick={() => act(s, "reschedule", { at: new Date(at).toISOString() })}>Reschedule</Button></div>
+              <div className="flex items-center gap-1"><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /><Button size="sm" disabled={!at} onClick={() => act(s, "reschedule", { at: fromField(at).toISOString() })}>Reschedule</Button></div>
             </div>
           )}
           <div>

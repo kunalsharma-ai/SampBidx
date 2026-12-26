@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Crosshair, Plus, Trash2 } from "lucide-react";
-import { TARGET_PERIODS, TARGET_SCOPES, targetLabel, type TargetMetric, type TargetPeriod, type TargetScope, type TargetState } from "@sampbidx/core";
+import { TARGET_PERIODS, TARGET_SCOPES, targetLabel, type TargetMetric, type TargetPeriod, type TargetScope, type WorkTargetState } from "@sampbidx/core";
 import { Button, Empty, Field, Input, Modal, Select, Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { del, post } from "@/lib/api";
@@ -10,7 +10,7 @@ import { Failed } from "../ops/Work";
 import { One, useAct } from "../ops/bits";
 import { Confirm, Hero, LoadMore, ROLE, TargetBar, Tracked, useWork, type Employee, type TeamTarget } from "./kit";
 
-interface Data { canManage: boolean; wide: boolean; metrics: { key: TargetMetric; label: string }[]; teams: { id: string; name: string }[]; people: (Pick<Employee, "id" | "name" | "photo" | "role" | "team"> & { targets: TargetState[] })[]; teamTargets: TeamTarget[]; rows: { id: string; scope: TargetScope; scopeId: string | null; name: string | null; metric: TargetMetric; period: TargetPeriod; value: number; canChange: boolean }[] }
+interface Data { canManage: boolean; wide: boolean; metrics: { key: TargetMetric; label: string }[]; teams: { id: string; name: string }[]; people: (Pick<Employee, "id" | "name" | "photo" | "role" | "team"> & { targets: WorkTargetState[] })[]; teamTargets: TeamTarget[]; rows: { id: string; scope: TargetScope; scopeId: string | null; name: string | null; metric: TargetMetric; period: TargetPeriod; value: number; canChange: boolean }[] }
 
 function Editor({ d, onClose, onDone }: { d: Data; onClose: () => void; onDone: () => unknown }) {
   const { data: me } = useMe(); const scopes = (Object.keys(TARGET_SCOPES) as TargetScope[]).filter((s) => d.wide || !["ORG", "ROLE"].includes(s)); const [f, setF] = useState<{ scope: TargetScope; scopeId: string; metric: TargetMetric; period: TargetPeriod; value: string }>({ scope: d.wide ? "ROLE" : "USER", scopeId: d.wide ? "MEMBER" : "", metric: "bid_submitted", period: "DAY", value: "" }); const { act, busy } = useAct(); const put = (x: Partial<typeof f>) => setF({ ...f, ...x }); const n = Number(f.value); const ok = Number.isInteger(n) && n >= 1 && (f.metric !== "completion" || n <= 100) && (f.scope === "ORG" || !!f.scopeId);

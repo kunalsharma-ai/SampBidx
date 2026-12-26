@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { createHash } from "crypto";
 import { applyTat, endTat } from "../dashboards/clock";
+import { openCredit } from "../performance/credit";
 import { normText, stageFromBids, statusForStage, STAGE_FOR_STATUS, TERMINAL_STAGES, type RfqStage } from "@sampbidx/core";
 
 /**
@@ -50,6 +51,7 @@ export async function openRfq(tx: Tx, r: { id: string; tenantId: string; stage: 
   await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "RECEIVED", to: "REGISTERED", byId, at: new Date(t + 1) } });
   if (r.stage !== "REGISTERED") await tx.rfqStageHistory.create({ data: { rfqId: r.id, from: "REGISTERED", to: r.stage, byId, at: new Date(t + 2) } });
   if (r.assigneeId) await tx.rfqAssignment.create({ data: { tenantId: r.tenantId, rfqId: r.id, userId: r.assigneeId, role: "OWNER", assignedById: byId, priority: r.priority } });
+  await openCredit(tx, r.id, byId);
   await applyTat(tx, r.id, byId);
 }
 

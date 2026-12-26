@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CalendarDays, Clock, Crown, LayoutDashboard, Sparkles, Users, X, Zap } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { GREET_FLAG } from "@/components/auth/forms";
+import { RoleScene } from "@/components/roles";
 import { FestivalArtwork } from "@/components/studio/Art";
 import type { LookEvent } from "@/lib/look";
 import type { Level, Me } from "@/lib/types";
@@ -16,6 +17,8 @@ export function firstName(me: Pick<Me, "name" | "email"> | undefined | null): st
 }
 
 const ICON: Record<Level, React.ReactNode> = { console: <Zap className="size-5" />, super: <Crown className="size-5" />, admin: <Users className="size-5" />, member: <LayoutDashboard className="size-5" /> };
+/** How the picture of the role comes in */
+const ENTER: Record<Level, { opacity: number; x?: number; y?: number; scale?: number; rotate?: number }> = { console: { opacity: 0, scale: 0.6 }, super: { opacity: 0, y: 70 }, admin: { opacity: 0, x: -110 }, member: { opacity: 0, scale: 0.7, rotate: -7 } };
 const PLACE: Record<Level, string> = { console: "Console Admin", super: "Super Admin", admin: "Admin", member: "Member" };
 
 /**
@@ -82,6 +85,7 @@ export function WelcomeGreeting({ me, level, dark, event }: { me: Me | undefined
               <Logo dark={dark || !!event} animated height={54} />
             </motion.div>
             {event && <div className="mb-3"><FestivalArtwork art={event.look.art} colors={event.look.colors} className="mx-auto h-36 w-44" /><p className="text-xl font-extrabold">{event.look.greeting}</p></div>}
+            {!event && <motion.div initial={reduce ? false : ENTER[level]} animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 90, damping: 15, delay: 0.15 }} className="mx-auto mb-3 aspect-[56/45] h-[clamp(120px,27vh,250px)]"><RoleScene role={level} still /></motion.div>}
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent)", background: "color-mix(in srgb, var(--surface-solid) 70%, transparent)" }}>
               {ICON[level]}{PLACE[level]}
             </motion.div>

@@ -168,7 +168,7 @@ export function sanitizeWork(raw: unknown): WorkSettings {
     alerts: Object.fromEntries((Object.keys(ALERT_KINDS) as AlertKind[]).map((k) => { const d = DEFAULT_WORK.alerts[k], a: Partial<AlertRule> = r.alerts?.[k] ?? {}; return [k, { on: yes(a.on, d.on), at: num(a.at, ALERT_KINDS[k].min, ALERT_KINDS[k].max, d.at), person: yes(a.person, d.person), managers: yes(a.managers, d.managers), supers: yes(a.supers, d.supers) }]; })) as Record<AlertKind, AlertRule>,
   };
 }
-export interface AlertFacts { counts: WorkCounts; late: number; quietMinutes: number; absence: AbsenceKind | null; /** Share of today's working hours that is over, 0 to 100. Null on a day off. */ dayPassed: number | null; targets: TargetState[] }
+export interface AlertFacts { counts: WorkCounts; late: number; quietMinutes: number; absence: AbsenceKind | null; /** Share of today's working hours that is over, 0 to 100. Null on a day off. */ dayPassed: number | null; targets: WorkTargetState[] }
 /** The alerts that apply to one person now. Nobody on leave is ever reported. */
 export function alertsFor(f: AlertFacts, s: WorkSettings): { kind: AlertKind; value: number; at: number; metric?: WorkKey }[] {
   if (f.absence === "LEAVE") return []; const out: { kind: AlertKind; value: number; at: number; metric?: WorkKey }[] = []; const r = s.alerts;
@@ -189,11 +189,11 @@ export const TARGET_PERIODS = { DAY: "Every working day", WEEK: "Every week", MO
 export type TargetPeriod = keyof typeof TARGET_PERIODS;
 export const TARGET_SCOPES = { ORG: "Everyone", ROLE: "A role", TEAM: "Each person of a team", USER: "One person", TEAM_TOTAL: "A team together" } as const;
 export type TargetScope = keyof typeof TARGET_SCOPES;
-export const TARGET_METRICS = [...WORK_KEYS.filter((k) => figureOf(k).target), "completion"] as TargetMetric[];
+export const WORK_TARGET_METRICS = [...WORK_KEYS.filter((k) => figureOf(k).target), "completion"] as TargetMetric[];
 export type TargetMetric = WorkKey | "completion";
 export const targetLabel = (m: TargetMetric) => (m === "completion" ? "Completion rate (%)" : figureOf(m).label);
 export interface TargetRow { id: string; scope: TargetScope; scopeId: string | null; metric: string; period: string; value: number }
-export interface TargetState { id: string; metric: WorkKey; period: TargetPeriod; /** After days of leave were taken off */ value: number; full: number; done: number; scope: TargetScope }
+export interface WorkTargetState { id: string; metric: WorkKey; period: TargetPeriod; /** After days of leave were taken off */ value: number; full: number; done: number; scope: TargetScope }
 const NEAR: TargetScope[] = ["USER", "TEAM", "ROLE", "ORG"];
 /** The targets of one person: the closest one wins, so a personal target replaces the one of the team, the role or everyone. */
 export function targetsOf<T extends TargetRow>(rows: T[], p: { id: string; role: string; teamId: string | null }): T[] {

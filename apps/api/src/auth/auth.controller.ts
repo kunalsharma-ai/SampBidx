@@ -1,6 +1,7 @@
+import { companyFormat } from "../company/limits";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
+import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy, type LanguageCode } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { DesignService } from "../design/design.service";
 import { PresenceService } from "../people/presence.service";
@@ -10,6 +11,7 @@ import { AllowStages, AllowWhenLocked, CurrentUser, Public } from "../common/dec
 import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { SESSION_COOKIE } from "../common/constants";
+import { sessionToken, setSessionCookie } from "../common/session-token";
 import { rateLimit } from "../common/ratelimit";
 import { consoleIpAllowed } from "../common/console-access";
 import { AccountService } from "./account.service";
@@ -25,14 +27,7 @@ const setupSchema = z.object({
   confirmPassword: z.string().max(256),
 }).refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "The passwords do not match" });
 
-const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your email or username").max(254), password: z.string().min(1, "Enter your password").max(256), remember: z.boolean().default(false) });
-
-/** Remember Me: a persistent cookie for the session's lifetime. Otherwise a browser-session cookie that ends when the browser closes. */
-export function setSessionCookie(res: Response, token: string, remember: boolean, maxAgeMs: number) {
-  res.cookie(SESSION_COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/", ...(remember ? { maxAge: maxAgeMs } : {}),
-  });
-}
+const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your username").max(254), password: z.string().min(1, "Enter your password").max(256), remember: z.boolean().default(false) });
 
 export interface GreetingSettings { enabled: boolean; durationSeconds: number; messages: Record<string, string> }
 export const DEFAULT_GREETING: GreetingSettings = {
@@ -71,8 +66,10 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(loginSchema, body);
-    rateLimit(`login:${clientIp(req)}`, 30, 10 * 60_000);
+    // Only failed attempts count. An office behind one address can sign in as often as it likes.
+    const giveBack = rateLimit(`login:${clientIp(req)}`, 30, 10 * 60_000);
     const r = await this.auth.login(b.email, b.password, false, clientIp(req), req.headers["user-agent"], b.remember);
+    giveBack();
     setSessionCookie(res, r.token, r.remember, r.maxAgeMs);
     return { stage: r.stage };
   }
@@ -83,9 +80,10 @@ export class AuthController {
   async consoleLogin(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(loginSchema, body);
     if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
-    rateLimit(`console-login:${clientIp(req)}`, 10, 15 * 60_000);
+    const giveBack = rateLimit(`console-login:${clientIp(req)}`, 10, 15 * 60_000);
     const r = await this.auth.login(b.email, b.password, true, clientIp(req), req.headers["user-agent"], b.remember);
-    setSessionCookie(res, r.token, r.remember, r.maxAgeMs);
+    giveBack();
+    setSessionCookie(res, r.token, r.remember, r.maxAgeMs, "console");
     return { stage: r.stage };
   }
 
@@ -106,7 +104,7 @@ export class AuthController {
     rateLimit(`console-setup:${clientIp(req)}`, 10, 15 * 60_000);
     const b = parse(setupSchema, body);
     const r = await this.setup.complete(b, clientIp(req), req.headers["user-agent"]);
-    setSessionCookie(res, r.token, false, r.maxAgeMs);
+    setSessionCookie(res, r.token, false, r.maxAgeMs, "console");
     return { stage: r.stage };
   }
 
@@ -127,15 +125,17 @@ export class AuthController {
     const features = u.isPlatform ? [] : await this.catalog.features();
     const pol = await this.policyFor(u);
     const sys = await this.prisma.systemState.findUnique({ where: { id: 1 } });
+    // Until somebody picks a language, the one of the company applies.
+    const companyLanguage = (user.tenant?.settings as { regional?: { language?: LanguageCode } } | undefined)?.regional?.language;
     return {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
       id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, photo: user.personal?.photoId ?? null, profileCompletion: user.personal?.completion ?? 0, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.mayManageAdmins, mayManageSuperAdmins: u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
-      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding } : null,
+      tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding, regional: companyFormat(user.tenant.settings), startPage: (user.tenant.settings as { startPage?: Record<string, string> }).startPage?.[u.level] ?? null } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
       access: u.access,
       features: features.map((f) => ({ key: f.key, module: f.module, name: f.name, description: f.description, icon: f.icon, implemented: f.implemented })),
-      preferences: this.applyPolicy(sanitizePreferences(user.preferences as object), pol),
+      preferences: this.applyPolicy(sanitizePreferences({ ...(companyLanguage ? { language: companyLanguage } : {}), ...(user.preferences as object) }), pol),
       appearancePolicy: pol,
       look: user.tenantId ? await this.design.look(user.tenantId, user) : null,
     };
@@ -159,12 +159,12 @@ export class AuthController {
   @AllowStages("PASSWORD_CHANGE", "MFA")
   @Post("logout")
   @HttpCode(200)
-  async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
+  async logout(@CurrentUser() u: AuthUser, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(u);
     await this.presence.refresh(u.id);
     await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
     this.sampconnect.signOut(u);
-    res.clearCookie(SESSION_COOKIE, { path: "/" });
+    res.clearCookie(sessionToken(req)?.cookie ?? SESSION_COOKIE, { path: "/" });
     return { ok: true };
   }
 

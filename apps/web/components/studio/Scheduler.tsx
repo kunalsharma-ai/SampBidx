@@ -6,7 +6,7 @@ import { APP_THEMES, EMAIL_ACTIVITIES } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Toggle, ToggleRow, errorText, useToast, CardTitle } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fromField } from "@/lib/format";
 import { STUDIO, activityName, localInput } from "./shared";
 
 interface Plan { id: string; kind: "THEME" | "EMAIL_DEFAULT"; name: string; targetId: string; activity: string | null; startsAt: string; endsAt: string | null; yearly: boolean; priority: number; enabled: boolean; target: string | null; state: "OFF" | "RUNNING" | "PLANNED" | "ENDED"; currentEnd: string | null; nextStart: string | null }
@@ -32,7 +32,7 @@ export function Scheduler() {
 function PlanForm({ plan, data, onClose, onSave }: { plan: Partial<Plan>; data: Resp; onClose: () => void; onSave: (b: object) => Promise<void> }) {
   const [f, setF] = useState({ kind: plan.kind ?? "THEME", name: plan.name ?? "", targetId: plan.targetId ?? "", activity: plan.activity ?? "", from: localInput(plan.startsAt), to: localInput(plan.endsAt), yearly: !!plan.yearly, priority: plan.priority ?? 100, enabled: plan.enabled !== false }); const [busy, setBusy] = useState(false); const mails = data.mails.filter((m) => !f.activity || m.activity === f.activity);
   return (
-    <Modal open onClose={onClose} title={plan.id ? "Change schedule" : "New schedule"} footer={<Button loading={busy} disabled={!f.name.trim() || !f.targetId || !f.from || (f.kind === "EMAIL_DEFAULT" && !f.activity)} onClick={async () => { setBusy(true); await onSave({ kind: f.kind, name: f.name, targetId: f.targetId, activity: f.kind === "THEME" ? null : f.activity, startsAt: new Date(f.from).toISOString(), endsAt: f.to ? new Date(f.to).toISOString() : null, yearly: f.yearly, priority: f.priority, enabled: f.enabled }); setBusy(false); }}>Save schedule</Button>}>
+    <Modal open onClose={onClose} title={plan.id ? "Change schedule" : "New schedule"} footer={<Button loading={busy} disabled={!f.name.trim() || !f.targetId || !f.from || (f.kind === "EMAIL_DEFAULT" && !f.activity)} onClick={async () => { setBusy(true); await onSave({ kind: f.kind, name: f.name, targetId: f.targetId, activity: f.kind === "THEME" ? null : f.activity, startsAt: fromField(f.from).toISOString(), endsAt: f.to ? fromField(f.to).toISOString() : null, yearly: f.yearly, priority: f.priority, enabled: f.enabled }); setBusy(false); }}>Save schedule</Button>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="What changes"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as Plan["kind"], targetId: "" })}><option value="THEME">Application theme</option><option value="EMAIL_DEFAULT">Default e-mail template</option></Select></Field><Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Spring campaign" /></Field>
         {f.kind === "EMAIL_DEFAULT" && <Field label="For which e-mail"><Select value={f.activity} onChange={(e) => setF({ ...f, activity: e.target.value, targetId: "" })}><option value="">Choose</option>{EMAIL_ACTIVITIES.filter((a) => data.mails.some((m) => m.activity === a.key)).map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</Select></Field>}

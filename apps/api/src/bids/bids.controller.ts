@@ -19,6 +19,7 @@ import { opsSettings } from "../ops/settings";
 import { OwnershipService, WriteRule } from "../ops/ownership.guard";
 import { FxService } from "../fx/fx";
 import { FilesService } from "../files/files.service";
+import { ownerForNew } from "../performance/credit";
 import { RFQ_FIELDS, RfqService, type RfqInput } from "../ops/rfq.service";
 import { BidPricingService } from "./bid-pricing.service";
 
@@ -234,6 +235,7 @@ export class BidsController {
       }
       const from = rfq;
       await this.prisma.$transaction((tx) => make(tx, from, false));
+      if (!rfq.relationshipOwnerId && !b.request?.relationshipOwnerId) { const owner = await ownerForNew(this.prisma, tenantId, null, client.id); if (owner) await this.rfqs.update(u, rfq.id, { relationshipOwnerId: owner }); }
     } else {
       const input: RfqInput = { ...(b.request ?? parse(REQUEST, {})), title: b.title, clientId: client.id, countries, industry: b.industry, currency: b.currency ?? client.currency, dueAt: b.dueAt };
       rfq = await this.rfqs.create(u, input, { confirmDuplicate: b.confirmDuplicate || !b.request, quiet: true, bid: (tx, r) => make(tx, r, true) });

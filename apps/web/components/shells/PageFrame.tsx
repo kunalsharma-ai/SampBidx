@@ -31,7 +31,7 @@ export function RelatedPages({ place }: { place: Place | null }) {
   if (!place?.top || place.entry.pages.length < 2) return null;
   return (
     <nav aria-label={t("menu.related")} className="scroll-none -mx-4 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
-      <div className="inline-flex gap-1 rounded-2xl border bg-(--surface) p-1">
+      <div className="inline-flex gap-1 rounded-2xl border bg-(--surface) p-1 md:flex md:w-fit md:max-w-full md:flex-wrap">
         {place.entry.pages.map((p) => { const active = p.href === now; return <Link key={p.href} ref={active ? on : undefined} href={p.href} aria-current={active ? "page" : undefined} className={cx("whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors", active ? "bg-(--surface-solid) shadow-sm" : "muted hover:text-(--text)")} style={active ? { boxShadow: `inset 0 -2px 0 ${place.section.tone[1]}, 0 1px 3px rgba(15,23,42,.12)` } : undefined}>{p.text}</Link>; })}
       </div>
     </nav>
