@@ -123,6 +123,8 @@ import { BiService } from "./bi/bi.service";
 import { PartnersController } from "./partners/partners.controller";
 import { PartnersService } from "./partners/partners.service";
 import { PartnersJob } from "./partners/partners.job";
+import { LogosController, CompanyLogoController } from "./logos/logos.controller";
+import { LogosService } from "./logos/logos.service";
 import { RankingJob } from "./dashboards/ranking.job";
 import { ProjectDeskController } from "./dashboards/project-desk.controller";
 import { ProjectSyncService } from "./dashboards/project-sync.service";
@@ -164,7 +166,7 @@ import { WorkService } from "./work/work.service";
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
-    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController,
+    TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, LogosController, CompanyLogoController,
     RecordsController, WorkController, ConsoleWorkController, CompanyController, ConsoleCompanyController,
     SampConnectController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
@@ -177,7 +179,7 @@ import { WorkService } from "./work/work.service";
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, CompanyService, CompanyController,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob,
-    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs,
+    HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },

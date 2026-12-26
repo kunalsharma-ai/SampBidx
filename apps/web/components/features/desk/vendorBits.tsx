@@ -6,6 +6,7 @@ import { Badge, Button, Field, Input, Modal, Toggle } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { cx } from "@/lib/format";
+import { useWide } from "../logos/Mark";
 import { One, useAct, useLookups, type Option } from "../ops/bits";
 
 export type VendorItem = { id: string; code: string; name: string; logoUrl: string | null; website: string | null; status: string; priority: number | null; locked: boolean; country: string | null; city: string | null; countriesCovered: string[]; methodologies: string[]; specializations: string[]; audiences: string[]; panelSize: number | null; preferredChannel: string | null; paymentTerms: string | null; currency: string; availability: string; qualityScore: number | null; deliveryScore: number | null; riskLevel: string | null; createdAt: string; contact: { name: string; email: string | null; phone: string | null } | null; stats: (VendorStats & { lastAt: string | null }) | null; score: number | null; responseRate: number | null };
@@ -18,9 +19,12 @@ export function VendorPriority({ p, locked }: { p: number | null; locked?: boole
   const I = ICON[p];
   return <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-bold" style={{ borderColor: `color-mix(in oklab, ${PRIORITY_COLOR[p]} 55%, transparent)`, background: `color-mix(in oklab, ${PRIORITY_COLOR[p]} ${p === 1 ? 20 : 9}%, transparent)` }}><I className="size-3.5" style={{ color: PRIORITY_COLOR[p] }} />{p} <span>{VENDOR_PRIORITIES[p].name}</span>{locked && <Lock className="size-3 muted" aria-label="Locked" />}</span>;
 }
-export const VendorLogo = ({ name, url, size = 40 }: { name: string; url?: string | null; size?: number }) => url
-  ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt="" width={size} height={size} className="shrink-0 rounded-xl border bg-white object-contain p-1" style={{ width: size, height: size }} />
-  : <span aria-hidden className="grid shrink-0 place-items-center rounded-xl font-extrabold text-white" style={{ width: size, height: size, fontSize: size * 0.36, background: "linear-gradient(135deg, #0f766e, #134e4a)" }}>{name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}</span>;
+export function VendorLogo({ name, url, size = 40 }: { name: string; url?: string | null; size?: number }) {
+  const wide = useWide();
+  // eslint-disable-next-line @next/next/no-img-element
+  if (url) return <img ref={wide.ref} onLoad={wide.onLoad} src={url} alt="" className="shrink-0 rounded-xl border bg-white object-contain p-1" style={{ width: size, height: size, ...wide.style }} />;
+  return <span aria-hidden className="grid shrink-0 place-items-center rounded-xl font-extrabold text-white" style={{ width: size, height: size, fontSize: size * 0.36, background: "linear-gradient(135deg, #0f766e, #134e4a)" }}>{name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}</span>;
+}
 
 const TONE: Record<VendorResponse, "neutral" | "info" | "warn" | "ok" | "bad" | "accent"> = { PREPARED: "neutral", SENT: "info", DELIVERED: "info", ACKNOWLEDGED: "info", UNDER_REVIEW: "info", COSTING_RECEIVED: "accent", CLARIFICATION: "warn", NEGOTIATION: "warn", APPROVED: "ok", REJECTED: "bad", DECLINED: "bad", NO_RESPONSE: "warn", EXPIRED: "neutral" };
 export const ResponseBadge = ({ r }: { r: VendorResponse }) => <Badge tone={TONE[r]}>{VENDOR_RESPONSES[r]}</Badge>;

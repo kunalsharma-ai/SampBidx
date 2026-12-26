@@ -17,6 +17,7 @@ import { TermsChoice, type QuoteTerms } from "../ops/Commercial";
 import { PricingPanel } from "./Pricing";
 import { PdfView } from "./PdfView";
 import { STEPS, StepBar, Steps, openStep, stepIndex, type Bar, type StepKey } from "./Steps";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 type Sent = { items: { id: string; submittedAt: string; recipient: string | null }[] };
 const OPEN = ["draft", "under_analysis", "procurement_pending", "quotation_prepared", "approval_pending", "approved", "revised"];
@@ -46,7 +47,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm"><Link href={`${base}/bids`} className="inline-flex items-center gap-1.5 muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Bids</Link>
         <Link href={`${base}/bids/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)">Open the full bid<ExternalLink className="size-3.5" /></Link></div>
       <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} /></h1>
-      <p className="mb-5 mt-1 text-sm muted" data-no-translate><span className="font-mono">{bid.ref}</span> · {bid.client.name}</p>
+      <p className="mb-5 mt-1 flex flex-wrap items-center gap-2 text-sm muted" data-no-translate><span className="font-mono">{bid.ref}</span><CompanyName id={bid.client.id} name={bid.client.name} /></p>
       <Steps at={at} reach={reach} onGo={go} />
       {OPEN.includes(bid.status) && lock.other && <LockBanner lock={lock} canEdit={mayWrite} canOverride={canDo(me, "rfq_override", "manage")} />}
       {edit && again && ["countries", "pricing"].includes(at) && <p className="mb-4 rounded-xl border bg-(--surface-2) px-4 py-2.5 text-sm">If you change something here, the quotation has to be confirmed again in step 4.</p>}
