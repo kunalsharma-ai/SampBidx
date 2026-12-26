@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/ui/Avatar";
 import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, Crown, KeyRound, LogOut, Power, Unlock } from "lucide-react";
@@ -36,7 +37,7 @@ export function PersonDialog({ id, teams, onClose, onChanged, onMail }: { id: st
   const manage = p.rights.manage;
   const canOwn = !!me?.primary && p.role === "SUPER_ADMIN" && p.status === "ACTIVE" && !!p.activatedAt && p.id !== me.id;
   return (
-    <Modal open wide onClose={onClose} title={<span className="flex flex-wrap items-center gap-2"><span data-no-translate>{p.name}</span><RoleBadge p={p} /><PersonStatus p={p} /></span>}>
+    <Modal open wide onClose={onClose} title={<span className="flex flex-wrap items-center gap-2"><Avatar id={p.id} name={p.name} size={34} /><span data-no-translate>{p.name}</span><RoleBadge p={p} /><PersonStatus p={p} /></span>}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {manage && p.status !== "ARCHIVED" && <>
           <Button size="sm" variant="outline" icon={<Power className="size-3.5" />} loading={busy === "status"} onClick={() => run("status", () => post(`/org/users/${id}/status`, { active: p.status !== "ACTIVE" }), p.status === "ACTIVE" ? "Deactivated and signed out. The place is free again." : "Activated")}>{p.status === "ACTIVE" ? "Deactivate" : "Activate"}</Button>

@@ -253,6 +253,8 @@ model User {
   sessions   Session[]
   identities UserIdentity[]
   bidDrafts  BidDraft[]
+  personal   Profile?
+  presence   Presence?
 
   @@unique([tenantId, userNo])
   @@index([tenantId, status])
@@ -276,8 +278,52 @@ model Session {
   method     String    @default("PASSWORD")
   expiresAt  DateTime
   revokedAt  DateTime?
+  /// Last heartbeat of an open page of this session. Null once the page was closed or before one was open.
+  beatAt     DateTime?
+  /// Last time the person did something in this session (Team Status)
+  activeAt   DateTime?
 
   @@index([userId])
+}
+
+/// Availability of one person across all their sessions. Rules: packages/core/src/presence.ts
+model Presence {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId     String?
+  /// The status colleagues were last told
+  shown        String    @default("OFFLINE")
+  since        DateTime  @default(now())
+  /// Chosen by hand. Null: worked out from activity.
+  manual       String?
+  /// Status and message end at this moment
+  until        DateTime?
+  mood         String?
+  message      String?
+  /// Who may read mood and message: ORG, TEAM, PEOPLE or ME
+  audience     String    @default("ORG")
+  audienceIds  String[]  @default([])
+  lastActiveAt DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([shown])
+}
+
+/// The personal profile. Name, designation, department, phone and e-mail stay on User. Shape: packages/core/src/profile.ts
+model Profile {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data       Json     @default("{}")
+  /// Date of birth, gender, places and second number, encrypted
+  sealed     String?
+  photoId    String?
+  bannerId   String?
+  /// The person entered the phone number themselves: administrators see it only when it is shared and cannot change it
+  ownPhone   Boolean  @default(false)
+  completion Int      @default(0)
+  version    Int      @default(1)
+  updatedAt  DateTime @updatedAt
 }
 
 model LoginEvent {

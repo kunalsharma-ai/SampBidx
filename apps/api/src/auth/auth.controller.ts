@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { sanitizeMenuArrangement, sanitizePreferences, sanitizePolicy, DEFAULT_PREFERENCES, type UserPreferences, type AppearancePolicy } from "@sampbidx/core";
 import { AuthService } from "./auth.service";
 import { DesignService } from "../design/design.service";
+import { PresenceService } from "../people/presence.service";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { AllowStages, AllowWhenLocked, CurrentUser, Public } from "../common/decorators";
@@ -54,7 +55,7 @@ const greetingFor = (level: string, raw: unknown) => { const g = sanitizeGreetin
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService, private design: DesignService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService) {}
 
 
   @Public()
@@ -121,13 +122,13 @@ export class AuthController {
   @AllowStages("PASSWORD_CHANGE", "MFA")
   @Get("me")
   async me(@CurrentUser() u: AuthUser) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { tenant: true, workspace: true } });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { tenant: true, workspace: true, personal: { select: { photoId: true, completion: true } } } });
     const features = u.isPlatform ? [] : await this.catalog.features();
     const pol = await this.policyFor(u);
     const sys = await this.prisma.systemState.findUnique({ where: { id: 1 } });
     return {
       greeting: greetingFor(u.level, (sys?.settings as { greeting?: unknown } | null)?.greeting),
-      id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, isPlatform: user.isPlatform, platformRole: user.platformRole,
+      id: user.id, email: user.email, username: user.username, name: user.name, title: user.title, phone: user.phone, photo: user.personal?.photoId ?? null, profileCompletion: user.personal?.completion ?? 0, isPlatform: user.isPlatform, platformRole: user.platformRole,
       level: u.level, role: user.role, primary: u.isPrimary, manageScope: u.manageScope, mayManageAdmins: u.level === "super" || u.mayManageAdmins, mayManageSuperAdmins: u.level === "super" || u.mayManageSuperAdmins, stage: u.stage, mustChangePassword: user.mustChangePassword, mfaEnabled: user.mfaEnabled,
       tenant: user.tenant ? { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug, branding: user.tenant.branding } : null,
       team: user.workspace && !user.workspace.archivedAt ? { id: user.workspace.id, name: user.workspace.name, kind: user.workspace.kind, theme: user.workspace.theme } : null,
@@ -159,6 +160,7 @@ export class AuthController {
   @HttpCode(200)
   async logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(u);
+    await this.presence.refresh(u.id);
     await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true };
@@ -196,6 +198,7 @@ export class AuthController {
   @Delete("sessions/:id")
   async revoke(@CurrentUser() u: AuthUser, @Param("id") id: string) {
     await this.auth.revokeSession(u, id);
+    await this.presence.refresh(u.id);
     return { ok: true };
   }
 

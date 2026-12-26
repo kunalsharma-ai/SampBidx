@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/ui/Avatar";
 import { PhoneInput } from "./PhoneInput";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -81,7 +82,7 @@ export function PeopleDirectory() {
                 <tbody>{data.items.map((p) => (
                   <tr key={p.id} className="cursor-pointer" onClick={() => setOpen(p.id)}>
                     {canEdit && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${p.name}`} className="size-4 accent-(--accent)" disabled={!selectable(p)} checked={picked.includes(p.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((x) => x !== p.id))} /></td>}
-                    <td><button className="text-start font-semibold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }} data-no-translate>{p.name}</button><div className="text-xs muted" data-no-translate>{p.email}{p.title ? ` · ${p.title}` : ""}</div></td>
+                    <td><div className="flex items-center gap-3"><Avatar id={p.id} name={p.name} size={34} /><div className="min-w-0"><button className="text-start font-semibold hover:text-(--accent)" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }} data-no-translate>{p.name}</button><div className="text-xs muted" data-no-translate>{p.email}{p.title ? ` · ${p.title}` : ""}</div></div></div></td>
                     <td><RoleBadge p={p} />{p.ownAccess > 0 && <div className="mt-1 text-xs muted">Individual access</div>}</td>
                     <td>{p.role === "SUPER_ADMIN" ? <span className="muted">Whole organisation</span> : p.team && !p.team.archived ? <span data-no-translate>{p.team.name}</span> : <span className="muted">No team</span>}</td>
                     <td><PersonStatus p={p} /></td>

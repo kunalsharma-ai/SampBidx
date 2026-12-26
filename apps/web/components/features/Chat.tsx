@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Avatar } from "@/components/ui/Avatar";
 import { CheckCheck, CornerUpLeft, FileText, Forward, MessagesSquare, Paperclip, Plus, Search, Send, Settings2, Users, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Toggle, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
@@ -18,16 +19,6 @@ interface Contact { id: string; name: string; title: string | null; team: string
 interface Policy { memberCanMessageSuper: boolean; memberCanCreateGroups: boolean; adminCanCreateGroups: boolean; crossTeamMembers: boolean }
 
 const KIND_LABEL: Record<string, string> = { DIRECT: "Direct", GROUP: "Group", BID: "Bid", PROJECT: "Project" };
-
-function Avatar({ name, online, size = 9 }: { name: string; online?: boolean; size?: number }) {
-  const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
-  return (
-    <span className="relative shrink-0">
-      <span className={cx("grid place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-xs font-bold text-(--accent-ink)", size === 9 ? "size-9" : "size-7 text-[0.65rem]")}>{initials || "?"}</span>
-      {online !== undefined && <span className={cx("absolute -bottom-0.5 -end-0.5 size-3 rounded-full border-2 border-(--surface-solid)", online ? "bg-emerald-500" : "bg-slate-400")} title={online ? "Online" : "Offline"} />}
-    </span>
-  );
-}
 
 /** SAMPBIDX team chat for everyone in the organisation. */
 export function WorkspaceChat() {
@@ -113,7 +104,7 @@ export function WorkspaceChat() {
               return (
                 <li key={c.id}>
                   <button onClick={() => select(c.id)} className={cx("flex w-full items-center gap-3 border-b px-3 py-3 text-start transition hover:bg-(--surface-2)", active === c.id && "bg-(--surface-2)")}>
-                    {c.kind === "DIRECT" && other ? <Avatar name={other.name} online={other.online} /> : <span className="grid size-9 place-items-center rounded-full bg-(--surface-2) text-(--accent)"><Users className="size-4" /></span>}
+                    {c.kind === "DIRECT" && other ? <Avatar id={other.id} name={other.name} /> : <span className="grid size-9 place-items-center rounded-full bg-(--surface-2) text-(--accent)"><Users className="size-4" /></span>}
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2"><span className="truncate font-semibold">{c.title}</span>{c.kind !== "DIRECT" && <Badge>{KIND_LABEL[c.kind]}</Badge>}</span>
                       <span className="block truncate text-xs muted">{c.lastMessage ? `${c.lastMessage.authorId === me?.id ? "You" : c.lastMessage.author}: ${c.lastMessage.body || "📎 file"}` : "No messages yet"}</span>
@@ -144,7 +135,7 @@ export function WorkspaceChat() {
                   const mine = m.authorId === me?.id;
                   return (
                     <div key={m.id} className={cx("group flex gap-2", mine && "flex-row-reverse")}>
-                      {!mine && <Avatar name={m.author ?? "?"} size={7} />}
+                      {!mine && <Avatar id={m.authorId} name={m.author ?? "?"} size={28} hideStatus />}
                       <div className={cx("max-w-[75%]", mine && "items-end text-end")}>
                         <div className="mb-0.5 text-[0.68rem] muted">{mine ? "You" : m.author} · {fmtDateTime(m.createdAt)}</div>
                         <div className={cx("inline-block rounded-2xl px-3.5 py-2 text-start text-sm", mine ? "bubble-me rounded-se-sm" : "bubble-them rounded-ss-sm")}>
@@ -217,7 +208,7 @@ function NewConversation({ open, onClose, onCreated }: { open: boolean; onClose:
         {list.map((c) => (
           <li key={c.id}>
             <button onClick={() => (group ? setPicked(picked.includes(c.id) ? picked.filter((x) => x !== c.id) : [...picked, c.id]) : start(c.id))} className="flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-(--surface-2)">
-              <Avatar name={c.name} online={c.online} />
+              <Avatar id={c.id} name={c.name} />
               <span className="flex-1"><b className="block text-sm">{c.name}</b><span className="text-xs muted">{[c.title, ROLE_LABEL[c.role], c.team].filter(Boolean).join(" · ")}</span></span>
               {group && <input type="checkbox" readOnly checked={picked.includes(c.id)} className="size-4 accent-(--accent)" />}
             </button>

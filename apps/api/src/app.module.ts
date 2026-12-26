@@ -107,6 +107,9 @@ import { DesignDocumentsController } from "./design/documents.controller";
 import { AutomationsController, MailAutomationService } from "./design/automations";
 import { DesignJob } from "./design/design.job";
 import { MailDataService } from "./design/mail-data";
+import { PresenceService } from "./people/presence.service";
+import { ConsoleTeamStatusController, PresenceController, TeamStatusController } from "./people/team.controller";
+import { ProfileController } from "./people/profile.controller";
 
 @Module({
   controllers: [
@@ -120,6 +123,7 @@ import { MailDataService } from "./design/mail-data";
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
+    PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
     SegmentRatesService, MasterService, BidPricingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
@@ -127,7 +131,7 @@ import { MailDataService } from "./design/mail-data";
     PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService,
-    DesignService, MailDataService, MailAutomationService, DesignJob,
+    DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

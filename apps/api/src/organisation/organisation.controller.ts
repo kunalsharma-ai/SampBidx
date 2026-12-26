@@ -14,6 +14,8 @@ import { workspaceScope } from "../common/scope";
 import { seats, takeSeat, withTeamsBelow } from "../common/organisation";
 import { logoAddress, logoBody, storeLogo } from "../documents/logo";
 import { DesignService } from "../design/design.service";
+import { NotifyService } from "../notifications/notify.service";
+import { OWN_PHONE, phoneFor, tellChanged } from "../people/phone";
 import { adminRights, grantSchema, PeopleService } from "./people.service";
 
 const roleEnum = z.enum(ORG_ROLES);
@@ -42,7 +44,7 @@ const SORTS: Record<string, (d: "asc" | "desc") => Prisma.UserOrderByWithRelatio
  */
 @Controller("org")
 export class OrganisationController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private catalog: CatalogService, private people: PeopleService, private activation: ActivationService, private design: DesignService, private notify: NotifyService) {}
 
   private tenant = (u: AuthUser) => this.people.tenant(u.tenantId as string);
   private loginUrl = (slug: string) => `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${slug}`;
@@ -201,7 +203,7 @@ export class OrganisationController {
     const where: Prisma.UserWhereInput = { AND: [seen, VIEWS[f.view], ...(f.team === "none" ? [{ workspaceId: null }] : teams ? [{ workspaceId: { in: teams } }] : []), ...(c ? [{ OR: [{ name: c }, { email: c }, { username: c }, { title: c }, { department: c }, { employeeCode: c }, { workspace: { name: c } }, ...(/^\d{1,9}$/.test(f.q as string) ? [{ userNo: Number(f.q) }] : [])] }] : [])] };
     const [total, rows, t, ...counts] = await Promise.all([
       this.prisma.user.count({ where }),
-      this.prisma.user.findMany({ where, include: { workspace: { select: { id: true, name: true, kind: true, archivedAt: true } } }, orderBy: [...SORTS[f.sort](f.dir), { id: "asc" }], skip: (f.page - 1) * f.pageSize, take: f.pageSize }),
+      this.prisma.user.findMany({ where, include: { workspace: { select: { id: true, name: true, kind: true, archivedAt: true } }, ...OWN_PHONE }, orderBy: [...SORTS[f.sort](f.dir), { id: "asc" }], skip: (f.page - 1) * f.pageSize, take: f.pageSize }),
       this.prisma.tenant.findUniqueOrThrow({ where: { id: u.tenantId as string }, select: { primaryAdminId: true } }),
       ...Object.values(VIEWS).map((v) => this.prisma.user.count({ where: { AND: [seen, v] } })),
     ]);
@@ -214,9 +216,9 @@ export class OrganisationController {
     return rows.map((x) => ({ ...x, invitation: states.get(x.id) ?? null }));
   }
 
-  private present(x: Prisma.UserGetPayload<{ include: { workspace: { select: { id: true; name: true; kind: true; archivedAt: true } } } }>, primaryAdminId: string | null) {
+  private present(x: Prisma.UserGetPayload<{ include: { workspace: { select: { id: true; name: true; kind: true; archivedAt: true } } } & typeof OWN_PHONE }>, primaryAdminId: string | null) {
     return {
-      id: x.id, number: x.userNo, name: x.name, email: x.email, username: x.username, title: x.title, department: x.department, employeeCode: x.employeeCode, phone: x.phone, role: x.role, primary: x.id === primaryAdminId,
+      id: x.id, number: x.userNo, name: x.name, email: x.email, username: x.username, title: x.title, department: x.department, employeeCode: x.employeeCode, ...phoneFor(x), role: x.role, primary: x.id === primaryAdminId,
       team: x.workspace ? { id: x.workspace.id, name: x.workspace.name, kind: x.workspace.kind, archived: !!x.workspace.archivedAt } : null, status: x.status, archivedAt: x.archivedAt,
       manageScope: x.manageScope, managedTeamIds: x.managedTeamIds, mayManageAdmins: x.mayManageAdmins, mayManageSuperAdmins: x.mayManageSuperAdmins, ownAccess: Object.keys(x.access as object).length,
       activatedAt: x.activatedAt, mfaEnabled: x.mfaEnabled, locked: !!(x.lockedUntil && x.lockedUntil > new Date()), lastLoginAt: x.lastLoginAt, createdAt: x.createdAt,
@@ -224,7 +226,7 @@ export class OrganisationController {
   }
 
   private async find(u: AuthUser, id: string) {
-    const x = await this.prisma.user.findFirst({ where: { AND: [{ id }, await this.people.visible(u)] }, include: { workspace: { select: { id: true, name: true, kind: true, archivedAt: true } } } });
+    const x = await this.prisma.user.findFirst({ where: { AND: [{ id }, await this.people.visible(u)] }, include: { workspace: { select: { id: true, name: true, kind: true, archivedAt: true } }, ...OWN_PHONE } });
     if (!x) throw new NotFoundException("User not found");
     return x;
   }
@@ -314,9 +316,13 @@ export class OrganisationController {
     const target = await this.people.manageable(u, id, b.workspaceId !== undefined);
     if (b.workspaceId && target.role === "SUPER_ADMIN") throw new BadRequestException("Super Admins cover the whole organisation, so they have no team");
     if (b.workspaceId !== undefined) b.workspaceId = await this.people.checkTeam(u, target.role ?? "MEMBER", b.workspaceId);
+    // A phone number the person entered themselves is theirs: administrators cannot replace it.
+    const own = b.phone !== undefined ? await this.prisma.profile.findUnique({ where: { userId: id }, select: { ownPhone: true } }) : null;
+    if (own?.ownPhone) delete b.phone;
     await this.prisma.user.update({ where: { id }, data: b });
     const keys = Object.keys(b) as (keyof typeof b)[];
     await this.audit.log(u, "user.updated", { entityType: "user", entityId: id, before: Object.fromEntries(keys.map((k) => [k, target[k]])), after: b });
+    await tellChanged(this.notify, u, id, target, b);
     this.people.refresh([id]);
     return { ok: true };
   }
