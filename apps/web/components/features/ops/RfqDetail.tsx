@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { BidSource } from "../integrations/Requests";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, BellRing, Building2, CheckSquare, FileStack, History, MessageSquare, Plus, Save, UserCheck, Users } from "lucide-react";
@@ -63,7 +64,7 @@ export function RfqWorkspace({ base, id }: { base: string; id: string }) {
       {r.instructions && <div className="mb-4 rounded-xl border-s-4 border-(--accent) bg-(--surface-2) px-4 py-3 text-sm"><b>Instructions from the Admin</b><p className="mt-1 whitespace-pre-wrap" data-no-translate>{r.instructions}</p></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Submission deadline", <Countdown key="1" at={r.dueAt} done={SENT.includes(r.stage)} />], ["Internal deadline", <Countdown key="2" at={r.internalDeadline} done={SENT.includes(r.stage)} />], ["Received", <span key="3" className="text-sm font-semibold">{fmtDateTime(r.receivedAt)}</span>], ["Registered by", <span key="4" className="text-sm font-semibold" data-no-translate>{w.createdBy ?? "Client or connected system"}</span>]].map(([l, v], i) => <div key={i} className="card p-4"><div className="mb-1 text-xs muted">{l}</div>{v}</div>)}</div>
       <div className="mb-4"><Tabs value={tabs.some((t) => t.key === tab) ? tab : "overview"} onChange={(t) => set({ tab: t }, true)} tabs={tabs} /></div>
-      {!["review", "vendors", "followups", "discussion", "reviews", "team", "history"].includes(tab) && <RequestDetails r={r} w={w} base={base} edit={w.rights.edit && !blocked && open} reload={reload} />}
+      {!["review", "vendors", "followups", "discussion", "reviews", "team", "history"].includes(tab) && <><div className="mb-4 empty:hidden"><BidSource rfqId={r.id} /></div><RequestDetails r={r} w={w} base={base} edit={w.rights.edit && !blocked && open} reload={reload} /></>}
       {tab === "review" && <RequestReview r={r} edit={w.rights.edit && !blocked && open} reload={reload} />}
       {tab === "vendors" && w.rights.vendors && <VendorPanel rfqId={id} canEdit={w.rights.editVendors && !blocked} onChange={() => void reload()} />}
       {tab === "followups" && <FollowUpTasks base={base} rfqId={id} embedded />}

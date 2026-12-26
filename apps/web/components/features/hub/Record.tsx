@@ -187,7 +187,7 @@ function Notes({ p, r, set, run, busy }: Ctx) {
 }
 
 const ACTION: Record<string, string> = {
-  received: "Received", updated_by_form: "Updated by the form", field: "Field changed", status: "Status changed", priority: "Priority changed", assignee: "Assignee changed", follow_up: "Follow-up date changed", pending_action: "Pending action changed", remarks: "Remarks changed",
+  received: "Received", updated_by_form: "Updated by the form", field: "Field changed", status: "Status changed", priority: "Priority changed", assignee: "Assignee changed", follow_up: "Follow-up date changed", pending_action: "Pending action changed", remarks: "Remarks changed", mapping_warning: "Field mapping: please check",
   note: "Note added", document_added: "Document added", document_replaced: "New document version", document_category: "Document category changed", merged_into: "Merged into another record", merged_from: "Another record merged into this one",
 };
 function Activity({ r, p }: { r: Detail; p: Props }) {

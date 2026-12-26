@@ -37,6 +37,7 @@ const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | st
 };
 const REQUESTS = ["bids", "rfqs"];
 const STUDIO = "design_studio";
+const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 export const MENU: SectionDef[] = [
   { key: "menu.overview", icon: LayoutDashboard, tone: ["#8b7bff", "#5b8cff"], entries: [
@@ -152,7 +153,18 @@ export const MENU: SectionDef[] = [
     ] },
     one("menu.roles", KeyRound, "/access", undefined, { superOnly: true }),
     one("menu.tat", Timer, "/dashboards/tat", "tat"),
-    one("menu.integrations", Plug, "/integrations", ["sampforce", "samptrek", "sampconnect"]),
+    { key: "menu.integrations", icon: Plug, pages: [
+      { path: "/integrations", label: "menu.inOverview", feature: CONNECTED },
+      { path: "/integrations/apps", label: "menu.inApps", feature: CONNECTED },
+      { path: "/integrations/sampforce", label: "menu.inForce", feature: "sampforce" },
+      { path: "/integrations/samptrek", label: "menu.inTrek", feature: "samptrek" },
+      { path: "/integrations/sampconnect", label: "menu.inConnect", feature: "sampconnect" },
+      { path: "/integrations/client-form", label: "menu.inClientForm", feature: "client_onboarding" },
+      { path: "/integrations/vendor-form", label: "menu.inVendorForm", feature: "vendor_onboarding" },
+      { path: "/integrations/data", label: "menu.inData", feature: CONNECTED },
+      { path: "/integrations/api", label: "menu.inApi", superOnly: true },
+      { path: "/integrations/logs", label: "menu.inLogs", feature: CONNECTED },
+    ] },
     one("menu.masterData", Database, "/master-data", ["bids", "rfqs", "clients"], { also: ["/industries", "/catalog"] }),
     { key: "menu.system", icon: SlidersHorizontal, pages: [
       { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
