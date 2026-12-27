@@ -8,10 +8,10 @@ export const WON_REASONS = {
   client_preference: "Client preference",
 } as const;
 export const LOST_REASONS = {
-  high_pricing: "High pricing", low_feasibility: "Low feasibility", timeline_mismatch: "Timeline mismatch", competitor_selected: "Competitor selected",
-  budget_constraints: "Budget constraints", late_submission: "Late submission", quality_concerns: "Quality concerns", country_limitations: "Country limitations",
+  high_pricing: "Price too high", vendor_cost_high: "Vendor costing too expensive", competitor_selected: "Competitor selected", low_feasibility: "Insufficient feasibility", project_cancelled: "Client cancelled the project",
+  budget_constraints: "Budget limitations", late_submission: "Delayed quotation submission", incomplete_requirements: "Incomplete requirements", timeline_mismatch: "Timeline mismatch", quality_concerns: "Quality concerns", country_limitations: "Country limitations",
   technical_limitations: "Technical limitations", payment_terms: "Payment terms", commercial_terms: "Commercial terms", client_preference: "Client preference",
-  project_cancelled: "Project cancelled by client", other: "Other",
+  other: "Other",
 } as const;
 export const NO_BID_REASONS = {
   low_feasibility: "Low feasibility", timeline_mismatch: "Timeline mismatch", below_minimum: "Below our minimum value", country_limitations: "Country limitations",
@@ -85,6 +85,8 @@ export function awardSummary(lines: AwardLine[]) {
 /** Rule-based reason suggestions from client text. Always shown as estimates; never saved without a person choosing them. */
 const CUES: [OutcomeKind[], string, RegExp][] = [
   [["lost"], "high_pricing", /\b(too (expensive|high)|over (our )?budget|cheaper|lower (price|quote|cpi)|price (was|is) (high|higher)|costly)\b/i],
+  [["lost"], "vendor_cost_high", /\b((vendor|supplier|fieldwork|purchase) (cost|costs|costing|price|prices) (was|were|is|are)? ?(too )?(high|expensive))\b/i],
+  [["lost"], "incomplete_requirements", /\b((requirements?|brief|specifications?) (was|were|is|are) (incomplete|unclear|missing))\b/i],
   [["lost"], "budget_constraints", /\b(budget (cut|constraint|freeze|was reduced)|no budget|funding)\b/i],
   [["lost"], "competitor_selected", /\b(another (vendor|supplier|agency|partner)|went with|chose|selected (a|another)|competitor)\b/i],
   [["lost", "no_bid"], "timeline_mismatch", /\b(timeline|too late|deadline|turnaround|could not wait|needed it (sooner|earlier))\b/i],

@@ -174,7 +174,7 @@ export const HELP: Record<string, HelpEntry> = {
   "rfq.inbox": {
     title: "New requests",
     what: "Every request for quotation in one place, with priority, owner and deadline.",
-    where: "Pipeline > Bids, status New.",
+    where: "Bidding Management > RFQ management.",
     how: "Requests from the client portal, email or an import wait in the bid list. Open one and choose Prepare bid.",
     why: "No request is lost in someone's mailbox.",
     example: "Paste a client email and SampBidX pulls out LOI, IR, sample size and countries for you to check.",
@@ -196,7 +196,7 @@ export const HELP: Record<string, HelpEntry> = {
   "bids.create": {
     title: "Bids",
     what: "A bid holds the specifications, countries and pricing for one quotation.",
-    where: "Pipeline > Bids > New bid.",
+    where: "Bidding Management > Add new bid.",
     how: "The bid number is ready. Choose the client and contact, paste or fill the specifications, apply them to all or selected countries, choose segments, then save.",
     why: "Every quotation follows the same checked steps from request to approval.",
     example: "A 12-country quantitative tracker priced by CPI.",

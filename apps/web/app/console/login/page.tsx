@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 
@@ -8,7 +7,7 @@ export const metadata = { title: "Console Admin", robots: { index: false, follow
 export default function ConsoleLogin() {
   return (
     <AuthShell variant="console">
-      <Suspense><LoginForm console heading="Console access" sub="Restricted to the authorised SampBidX Console account. Every attempt is recorded." /></Suspense>
+      <LoginForm console heading="Console Admin" sub="Sign in to run the platform." />
     </AuthShell>
   );
 }

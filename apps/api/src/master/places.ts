@@ -56,11 +56,11 @@ export async function countPlaces(prisma: PrismaService, tenantId: string) {
  * Searches states or cities. An exact name comes first, then places in the chosen state, then larger cities.
  * `shared` leaves out what the organisation changed or added itself, for forms outside the app.
  */
-export async function searchPlaces(prisma: PrismaService, tenantId: string, list: PlaceList, o: { q?: string; country?: string; state?: string; only?: boolean; removed?: boolean; page?: number; size?: number; shared?: boolean }) {
+export async function searchPlaces(prisma: PrismaService, tenantId: string, list: PlaceList, o: { q?: string; country?: string; state?: string; only?: boolean; removed?: boolean; page?: number; size?: number; shared?: boolean; hidden?: string[] }) {
   await ensurePlaces(prisma);
   const q = plainText(o.q ?? "").slice(0, 200), size = Math.min(Math.max(o.size ?? 50, 1), 100), page = Math.max(o.page ?? 1, 1), country = (o.country ?? "").toUpperCase(), state = masterKey(o.state ?? "");
   const words = q.split(" ").filter(Boolean).map((w) => Prisma.sql`AND position(${w} in "search") > 0`); const none = Prisma.empty;
-  const filter = Prisma.sql`${country ? Prisma.sql`AND "country" = ${country}` : none} ${state && o.only ? Prisma.sql`AND lower("state") = ${state}` : none} ${words.length ? Prisma.join(words, " ") : none}`;
+  const filter = Prisma.sql`${country ? Prisma.sql`AND "country" = ${country}` : none} ${state && o.only ? Prisma.sql`AND lower("state") = ${state}` : none} ${words.length ? Prisma.join(words, " ") : none} ${o.hidden?.length ? Prisma.sql`AND "id" <> ALL(${o.hidden})` : none}`;
   const own = Prisma.sql`SELECT m."valueKey" AS "id", m."id" AS "itemId", m."value" AS "name", COALESCE(m."data"->>'country', '') AS "country", COALESCE(m."data"->>'state', '') AS "state", COALESCE(m."data"->>'timeZone', '') AS "timeZone", COALESCE(m."data"->>'search', lower(m."value")) AS "search", COALESCE(p."population", 0) AS "population", m."note", m."active"
     FROM "MasterItem" m LEFT JOIN "Place" p ON p."id" = m."valueKey" WHERE m."tenantId" = ${tenantId} AND m."list" = ${list} AND m."active" = ${!o.removed}`;
   const shared = Prisma.sql`SELECT p."id", NULL AS "itemId", p."name", p."country", p."state", p."timeZone", p."search", p."population", NULL AS "note", true AS "active" FROM "Place" p WHERE p."list" = ${list} ${country ? Prisma.sql`AND p."country" = ${country}` : none}

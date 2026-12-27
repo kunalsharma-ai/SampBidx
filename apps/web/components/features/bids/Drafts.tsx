@@ -8,6 +8,7 @@ import { useApi } from "@/lib/hooks";
 import { api, del, put } from "@/lib/api";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { useAct } from "../ops/bits";
+import { CompanyName } from "@/components/features/logos/Mark";
 
 const LIST = "/bid-form/drafts";
 /** crypto.randomUUID needs https; a test server in the office may not have it. */
@@ -88,7 +89,7 @@ export function BidDrafts({ base, compact }: { base: string; compact?: boolean }
     <section aria-label="Drafts" className="card mb-4 overflow-hidden">
       <div className="flex items-center gap-2 border-b px-4 py-3 text-sm"><FilePenLine className="size-4 text-(--accent)" /><b>Drafts</b><span className="rounded-full bg-(--surface-2) px-2 text-xs font-semibold">{data.length}</span><span className="text-xs muted">Unfinished bids are saved here by themselves. Only you see them.</span></div>
       <ul className="divide-y">{shown.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-sm">
-        <div className="min-w-0 flex-1 basis-52"><Link href={`${base}/bids/new?draft=${d.id}`} className="font-semibold hover:text-(--accent)">{d.title ? <span data-no-translate>{d.title}</span> : <span>Bid without a title</span>}</Link><div className="text-xs muted">{d.client && <><span data-no-translate>{d.client}</span> · </>}<span>Saved</span> <span>{timeAgo(d.updatedAt)}</span></div></div>
+        <div className="min-w-0 flex-1 basis-52"><Link href={`${base}/bids/new?draft=${d.id}`} className="font-semibold hover:text-(--accent)">{d.title ? <span data-no-translate>{d.title}</span> : <span>Bid without a title</span>}</Link><div className="text-xs muted">{d.client && <><CompanyName name={d.client} mark="size-5 text-[0.55rem]" /> · </>}<span>Saved</span> <span>{timeAgo(d.updatedAt)}</span></div></div>
         <Link href={`${base}/bids/new?draft=${d.id}`} className="inline-flex h-8 items-center rounded-(--radius-sm) border bg-(--surface-2) px-3 text-xs font-semibold hover:brightness-95">Continue</Link>
         <Button size="sm" variant="ghost" aria-label="Delete draft" title="Delete draft" icon={<Trash2 className="size-4" />} onClick={() => setAsk(d)} /></li>)}</ul>
       {data.length > n && <button type="button" className="w-full border-t px-4 py-2 text-start text-xs font-semibold text-(--accent)" onClick={() => setAll(!all)}>{all ? "Show fewer" : "Show all drafts"}</button>}

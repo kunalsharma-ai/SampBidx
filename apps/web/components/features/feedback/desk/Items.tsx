@@ -1,0 +1,44 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { EyeOff, Filter as FilterIcon, Search } from "lucide-react";
+import { isDone } from "@sampbidx/core";
+import { useApi } from "@/lib/hooks";
+import { cx, fmtDateTime, timeAgo } from "@/lib/format";
+import { Button, Empty, Field, Input, Select, Skeleton } from "@/components/ui";
+import { CategoryMark, PriorityPill, RatingShow, StatusPill, nameOf } from "../shared";
+import { Pager } from "../Mine";
+import { Downloads, Frame, useOptions, type Row, type Where } from "./kit";
+
+const KEYS = ["q", "company", "workspace", "category", "module", "priority", "status", "stage", "from", "to", "assignee", "topic", "critical", "archived", "sort"] as const; type Key = (typeof KEYS)[number];
+const STAGES: [string, string][] = [["", "All"], ["new", "New"], ["review", "Under review"], ["progress", "In progress"], ["waiting", "Awaiting user"], ["planned", "Planned"], ["resolved", "Resolved"], ["closed", "Closed"]];
+
+export function FeedbackItems({ w }: { w: Where }) {
+  const router = useRouter(), path = usePathname(), p = useSearchParams(); const get = (k: Key) => p.get(k) ?? ""; const page = Math.max(1, Number(p.get("page")) || 1); const { data: o } = useOptions(w); const [more, setMore] = useState(false), [q, setQ] = useState(get("q"));
+  const set = (x: Partial<Record<Key | "page", string>>) => { const n = new URLSearchParams(p); if (!("page" in x)) n.delete("page"); for (const [k, v] of Object.entries(x)) if (v) n.set(k, v); else n.delete(k); router.replace(`${path}${n.size ? `?${n}` : ""}`, { scroll: false }); };
+  useEffect(() => { if (q.trim() === get("q")) return; const t = setTimeout(() => set({ q: q.trim() }), 350); return () => clearTimeout(t); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const query = new URLSearchParams([...KEYS.map((k) => [k, get(k)]).filter(([, v]) => v)]).toString(); const { data, error } = useApi<{ rows: Row[]; total: number; size: number }>(`${w.api}/items?page=${page}${query ? `&${query}` : ""}`, { refreshInterval: 60_000 });
+  const narrow = (["company", "workspace", "category", "module", "priority", "status", "from", "to", "assignee", "topic", "critical", "archived"] as Key[]).filter((k) => get(k)).length; const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+  const pick = (k: Key, label: string, all: string, list: { value: string; label: string; own?: boolean }[]) => <Field label={label} icon={null}><Select value={get(k)} onChange={(e) => set({ [k]: e.target.value })}><option value="">{all}</option>{list.map((x) => <option key={x.value} value={x.value} {...(x.own ? { "data-no-translate": "" } : {})}>{x.label}</option>)}</Select></Field>;
+  return (
+    <Frame w={w} title="Feedback submissions" subtitle="Find, assign and answer what people sent." actions={o?.may.export ? <Downloads href={`${w.api}/export`} query={query} csv /> : undefined}>
+      <div className="card mb-5 space-y-4 p-4">
+        <div className="flex flex-wrap items-center gap-3"><div className="relative min-w-60 flex-1"><Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><Input aria-label="Search feedback" placeholder={w.console ? "Feedback ID, name, e-mail, company or words" : "Feedback ID, name, e-mail or words"} className="ps-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="w-44"><Select aria-label="Order" value={get("sort") || "newest"} onChange={(e) => set({ sort: e.target.value === "newest" ? "" : e.target.value })}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="updated">Last updated</option><option value="priority">Highest priority</option></Select></div>
+          <Button type="button" variant={more || narrow ? "soft" : "outline"} aria-expanded={more} icon={<FilterIcon className="size-4" />} onClick={() => setMore(!more)}>{narrow ? `Filters (${narrow})` : "Filters"}</Button>{(narrow > 0 || get("stage") || get("q")) && <Button type="button" variant="ghost" onClick={() => { setQ(""); router.replace(path!, { scroll: false }); }}>Reset</Button>}</div>
+        <div role="group" aria-label="Stage" className="fb-filters">{STAGES.map(([k, l]) => <button key={k} type="button" aria-pressed={get("stage") === k} onClick={() => set({ stage: k, status: "" })}>{l}</button>)}</div>
+        {more && o && <div className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6">
+          {w.console && pick("company", "Company", "All companies", o.companies.map((c) => ({ value: c.id, label: c.name, own: true })))}<Field label="Workspace" icon={null}><Input key={get("workspace")} defaultValue={get("workspace")} placeholder="Name" onBlur={(e) => e.target.value.trim() !== get("workspace") && set({ workspace: e.target.value.trim() })} onKeyDown={(e) => e.key === "Enter" && set({ workspace: e.currentTarget.value.trim() })} /></Field>
+          {pick("category", "Category", "All categories", o.categories.map((c) => ({ value: c.key, label: c.name })))}{pick("module", "Module", "All modules", o.modules.map((m) => ({ value: m, label: m })))}{pick("priority", "Priority", "All priorities", o.priorities.map((c) => ({ value: c.key, label: c.name })))}{pick("status", "Status", "All statuses", o.statuses.map((c) => ({ value: c.key, label: c.name })))}
+          {pick("assignee", "Responsible person", "Everybody", [{ value: "none", label: "Nobody" }, ...o.assignees.map((a) => ({ value: a.key, label: a.name, own: true }))])}{w.console && pick("topic", "Linked work", "All", [{ value: "none", label: "Not linked" }, ...o.topics.map((t) => ({ value: t.id, label: t.title, own: true }))])}
+          <Field label="Received from" icon={null}><Input type="date" value={get("from")} max={get("to") || undefined} onChange={(e) => set({ from: e.target.value })} /></Field><Field label="Received until" icon={null}><Input type="date" value={get("to")} min={get("from") || undefined} onChange={(e) => set({ to: e.target.value })} /></Field>{pick("critical", "Critical bugs", "All", [{ value: "1", label: "Only open critical ones" }])}{pick("archived", "Archive", "Without the archive", [{ value: "1", label: "Only the archive" }])}</div>}
+      </div>
+      {error ? <p role="alert" className="card p-6 text-(--bad)">{(error as Error).message}</p> : !data || !o ? <div className="space-y-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-20" />)}</div> : !data.rows.length ? <div className="card"><Empty title={query ? "Nothing fits these filters" : "No feedback has arrived yet"} text={query ? "Change or reset the filters." : "Submissions appear here as soon as somebody sends one."} /></div> : <>
+        <p className="mb-3 text-sm font-semibold muted">{data.total === 1 ? "1 submission" : `${data.total} submissions`}</p><ul className="space-y-2.5">{data.rows.map((f) => <li key={f.id}><Link href={`${w.home}/items/${f.id}`} className="fb-row fb-item">
+          <CategoryMark c={o.categories.find((c) => c.key === f.category)} size={42} /><span className="fb-item-main min-w-0"><span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs"><b className="muted" data-no-translate>{f.ref}</b><span className="muted">{nameOf(o.categories, f.category)}</span>{f.reopened > 0 && <span className="font-bold text-(--warn)">Reopened</span>}</span><span className="mt-0.5 block font-extrabold leading-snug break-words" data-no-translate>{f.title}</span><span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs muted">{f.author ? <span data-no-translate>{f.author.name}</span> : <span className="inline-flex items-center gap-1"><EyeOff aria-hidden className="size-3.5" />Anonymous</span>}<span data-no-translate>{[w.console ? f.company.name : null, f.workspace].filter(Boolean).join(", ")}</span>{f.module && <span>{f.module}</span>}</span></span>
+          <span className="fb-item-side"><span className="flex flex-wrap items-center gap-2"><StatusPill list={o.statuses} value={f.status} />{f.priority && <PriorityPill list={o.priorities} value={f.priority} />}{f.rating !== null && <span className="text-xs"><RatingShow value={f.rating} labels={o.labels} /></span>}</span><span className="mt-1.5 flex flex-wrap gap-x-3 text-xs muted"><span title={fmtDateTime(f.createdAt)}>{timeAgo(f.createdAt)}</span>{f.assignee ? <span className="font-semibold" data-no-translate>{f.assignee.name}</span> : !isDone(o, f.status) && <span className="font-semibold text-(--warn)">Nobody responsible</span>}</span></span>
+        </Link></li>)}</ul>{pages > 1 && <Pager page={page} pages={pages} onChange={(n) => set({ page: n > 1 ? String(n) : "" })} />}</>}
+    </Frame>
+  );
+}

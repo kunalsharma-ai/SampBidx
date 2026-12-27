@@ -119,14 +119,14 @@ export const HUB_STATUSES = [
   { key: "NEW", label: "New submission", tone: "accent" }, { key: "UNDER_REVIEW", label: "Under review", tone: "info" },
   { key: "INFO_REQUIRED", label: "Information required", tone: "warn" }, { key: "DOCS_PENDING", label: "Documents pending", tone: "warn" },
   { key: "COMMERCIAL", label: "Commercial discussion", tone: "info" }, { key: "APPROVED", label: "Approved", tone: "ok" },
-  { key: "REJECTED", label: "Rejected", tone: "bad" }, { key: "ADDED", label: "Added to Clients", tone: "ok" },
+  { key: "REJECTED", label: "Rejected", tone: "bad" }, { key: "DUPLICATE", label: "Duplicate record", tone: "neutral" }, { key: "ADDED", label: "Added to Clients", tone: "ok" },
 ] as const;
 export type HubStatus = (typeof HUB_STATUSES)[number]["key"];
 export const HUB_OPEN_STATUSES: HubStatus[] = ["NEW", "UNDER_REVIEW", "INFO_REQUIRED", "DOCS_PENDING", "COMMERCIAL"];
 /** Statuses a person can choose. "Added" is set only by the add step, and is final. */
 export const HUB_PICKABLE = HUB_STATUSES.map((s) => s.key).filter((k) => k !== "ADDED");
 export const hubStatusLabel = (s: string, kind: OnboardingKind = "CLIENT") =>
-  s === "DRAFT" ? "Draft" : s === "ADDED" && kind === "VENDOR" ? "Added to Vendors" : HUB_STATUSES.find((x) => x.key === s)?.label ?? s;
+  s === "DRAFT" ? "Draft" : s === "ADDED" && kind === "VENDOR" ? "Added to Vendors" : s === "UNDER_REVIEW" && kind === "VENDOR" ? "Under verification" : HUB_STATUSES.find((x) => x.key === s)?.label ?? s;
 export const HUB_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"] as const;
 export type HubPriority = (typeof HUB_PRIORITIES)[number];
 export const HUB_SOURCES: Record<string, string> = { WEBHOOK: "Connected form", PULL: "Scheduled pull", IMPORT: "JSON import", MANUAL: "Added by hand", INTERNAL: "SampBidX form", LINK: "Shared link", API: "API" };
@@ -321,8 +321,9 @@ export function mapAnswers(kind: OnboardingKind, answers: Answer[], map: FieldMa
   const extra: Answer[] = [], used: Record<string, string> = {};
   for (const a of answers) {
     const own = map[a.path];
-    const f = own ? (own === KEEP_EXTRA ? undefined : hubField(own)) : auto ? hubField(autoMapField(a.path, a.label, kind) ?? "") : undefined;
-    if (!f || (f.only && f.only !== kind)) { extra.push(a); continue; }
+    const keep = own === KEEP_EXTRA || !!own?.startsWith(`${KEEP_EXTRA}:`);
+    const f = own ? (keep ? undefined : hubField(own)) : auto ? hubField(autoMapField(a.path, a.label, kind) ?? "") : undefined;
+    if (!f || (f.only && f.only !== kind)) { extra.push(keep && own!.length > KEEP_EXTRA.length + 1 ? { ...a, label: own!.slice(KEEP_EXTRA.length + 1) } : a); continue; }
     used[a.path] = f.key;
     by.set(f.key, [...(by.get(f.key) ?? []), a]);
   }

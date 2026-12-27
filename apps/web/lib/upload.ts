@@ -4,7 +4,7 @@ import { post } from "./api";
 export interface UploadedFile { id: string; name: string; mime: string; size: number }
 export const MAX_UPLOAD = 8 * 1024 * 1024;
 
-const toBase64 = (f: File) => new Promise<string>((resolve, reject) => {
+export const toBase64 = (f: File) => new Promise<string>((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
   r.onerror = () => reject(r.error);

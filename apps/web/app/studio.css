@@ -1,0 +1,150 @@
+/* -----------------------------------------------------------------
+   Templates & Design Studio. Everything here waits for an attribute on
+   the root element, so an organisation that has not chosen a theme or
+   an event looks exactly as before. lib/look.ts sets the attributes.
+------------------------------------------------------------------ */
+
+/* ---------- Themes ---------- */
+[data-look="theme"] { font-weight: var(--body-weight); line-height: var(--line); letter-spacing: var(--tracking); }
+[data-look="theme"] :is(h1, h2, h3) { font-family: var(--head-font); }
+[data-look="theme"] :is(h1, h2).font-extrabold, [data-look="theme"] h3.font-bold { font-weight: var(--head-weight); }
+[data-look="theme"].app-bg { background: var(--bg); }
+[data-look="theme"] .stage-wear { background: linear-gradient(118deg, var(--hero-1), var(--hero-2)) !important; box-shadow: var(--shadow) !important; }
+[data-look="theme"] .bi { --ink1: var(--hero-1); --ink2: var(--hero-2); --d1: var(--accent); --d2: var(--accent-2); }
+[data-look="theme"] :is(.desk-bid, .desk-vendor, .desk-pm, .desk-tat) { --d1: var(--accent); --d2: var(--accent-2); }
+[data-look="theme"] .bid-stage { background: radial-gradient(60% 120% at 92% 0%, color-mix(in srgb, var(--theme-3) 45%, transparent), transparent 62%), linear-gradient(118deg, var(--hero-1), var(--hero-2)); }
+[data-look="theme"] .bid-hero-card { background: linear-gradient(125deg, var(--hero-1), var(--hero-2)); }
+[data-look="theme"] .desk-panel { border-radius: var(--radius); }
+
+/* Cards */
+[data-look="theme"]:not([data-card="glass"]) .card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-card="outline"] .card { box-shadow: none; border-width: 1.5px; }
+[data-card="flat"] .card { border-color: transparent; background: var(--surface-2); }
+[data-card="flat"][data-pattern] .card .inp { background: var(--surface-solid); }
+[data-card="gradient"] .card { border: 1.5px solid transparent; background: linear-gradient(var(--surface-solid), var(--surface-solid)) padding-box, linear-gradient(135deg, color-mix(in srgb, var(--theme-1) 60%, transparent), color-mix(in srgb, var(--theme-2) 35%, transparent), color-mix(in srgb, var(--theme-3) 55%, transparent)) border-box; }
+[data-card="glass"] .card { backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%); border-color: color-mix(in srgb, #fff 32%, var(--border)); }
+
+/* Buttons */
+[data-look="theme"] [data-variant] { border-radius: var(--button-radius); }
+[data-btn="solid"] [data-variant="primary"] { box-shadow: none; }
+[data-btn="outline"] [data-variant="primary"] { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); box-shadow: none; }
+[data-btn="outline"] [data-variant="primary"]:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+[data-btn="glow"] [data-variant="primary"] { box-shadow: 0 0 24px -2px var(--glow); }
+[data-btn="soft"] [data-variant="primary"] { background: color-mix(in srgb, var(--accent) 16%, var(--surface-solid)); color: var(--accent); box-shadow: none; }
+[data-btn="solid"] a.bg-\[linear-gradient\(135deg\,var\(--accent\)\,var\(--accent-2\)\)\] { background: var(--button-solid); color: var(--button-ink); }
+
+/* Side menu */
+[data-look="theme"] .side { background: var(--sidebar-bg); border-inline-end-color: color-mix(in srgb, var(--side-ink) 12%, transparent); }
+[data-look="theme"] aside.side:not([data-collapsed]):not(.side-touch) { width: var(--side-width); }
+[data-side="glass"] .side { backdrop-filter: blur(26px) saturate(160%); -webkit-backdrop-filter: blur(26px) saturate(160%); }
+[data-look="theme"] .side-fly { background: var(--sidebar-solid); }
+/* The colours of the sections stay; a theme sets the ground, the width and the shape of the open entry */
+[data-nav="fill"] .side-mark { background: linear-gradient(90deg, color-mix(in srgb, var(--c1) 62%, transparent), color-mix(in srgb, var(--c2) 40%, transparent)); }
+[data-nav="bar"] .side-part, [data-nav="bar"] .side-head, [data-nav="bar"] .side-entry, [data-nav="bar"] .side-mark { border-radius: 8px; }
+[data-nav="bar"] .side-mark { background: color-mix(in srgb, var(--c1) 20%, transparent); box-shadow: inset 3px 0 0 var(--c1); } [dir="rtl"] [data-nav="bar"] .side-mark { box-shadow: inset -3px 0 0 var(--c1); }
+[data-nav="bar"] .side-mark::after, [data-nav="line"] .side-mark::after { display: none; }
+[data-nav="line"] .side-part:not([data-active]) { background: none; }
+[data-nav="line"] .side-mark { background: none; box-shadow: inset 0 -2px 0 var(--c1); border-radius: 0; }
+[data-look="theme"] .sec-ribbon { background-image: linear-gradient(90deg, var(--theme-1), var(--theme-2), var(--theme-3)) !important; }
+[data-head="brand"] header.sticky { border-bottom: 2px solid var(--accent); }
+
+/* Spacing */
+[data-space="compact"] :is(.tbl, .bid-tbl) td { padding-block: .4rem; }
+[data-space="compact"] main .card.p-6 { padding: 1rem; } [data-space="compact"] main .card.p-5 { padding: .85rem; }
+[data-space="compact"] main :is(.space-y-6) > :not(:last-child) { margin-block-end: 1rem; }
+[data-space="roomy"] :is(.tbl, .bid-tbl) td { padding-block: .95rem; }
+[data-space="roomy"] main .card.p-5 { padding: 1.6rem; } [data-space="roomy"] main .card.p-6 { padding: 1.9rem; }
+
+/* Page backgrounds: one fixed layer behind the page */
+.look-back { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.pt { position: absolute; inset: 0; pointer-events: none; }
+.pt-mesh { background: radial-gradient(48% 46% at 6% 0%, color-mix(in srgb, var(--theme-2) 17%, transparent), transparent), radial-gradient(50% 50% at 100% 6%, color-mix(in srgb, var(--theme-1) 19%, transparent), transparent), radial-gradient(56% 46% at 50% 108%, color-mix(in srgb, var(--theme-3) 15%, transparent), transparent); }
+.pt-grid { background-image: linear-gradient(color-mix(in srgb, var(--theme-1) 13%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--theme-1) 13%, transparent) 1px, transparent 1px); background-size: 42px 42px; mask-image: radial-gradient(90% 80% at 70% 0%, #000, transparent); -webkit-mask-image: radial-gradient(90% 80% at 70% 0%, #000, transparent); }
+.pt-dots { background-image: radial-gradient(color-mix(in srgb, var(--theme-1) 26%, transparent) 1.2px, transparent 1.6px); background-size: 24px 24px; mask-image: linear-gradient(200deg, #000, transparent 70%); -webkit-mask-image: linear-gradient(200deg, #000, transparent 70%); }
+.pt-stars { background-image: radial-gradient(1.4px 1.4px at 30px 40px, #fff, transparent), radial-gradient(1px 1px at 120px 90px, #fff, transparent), radial-gradient(1.6px 1.6px at 190px 160px, var(--theme-3), transparent), radial-gradient(1px 1px at 80px 200px, #fff, transparent), radial-gradient(1.2px 1.2px at 230px 30px, var(--theme-1), transparent), radial-gradient(70% 60% at 85% 0%, color-mix(in srgb, var(--theme-2) 26%, transparent), transparent); background-size: 260px 240px, 260px 240px, 260px 240px, 260px 240px, 260px 240px, 100% 100%; opacity: .75; }
+.mode-light .pt-stars { filter: invert(.5); opacity: .35; }
+.pt-aurora { background: conic-gradient(from 210deg at 70% -10%, transparent 0 20%, color-mix(in srgb, var(--theme-1) 30%, transparent) 32%, color-mix(in srgb, var(--theme-3) 28%, transparent) 42%, color-mix(in srgb, var(--theme-2) 30%, transparent) 54%, transparent 68%); filter: blur(46px); }
+.pt-waves { background: radial-gradient(120% 60% at 20% 118%, color-mix(in srgb, var(--theme-2) 24%, transparent) 60%, transparent 60.4%), radial-gradient(120% 56% at 84% 120%, color-mix(in srgb, var(--theme-1) 20%, transparent) 60%, transparent 60.4%), radial-gradient(60% 40% at 90% 0%, color-mix(in srgb, var(--theme-3) 16%, transparent), transparent); }
+.pt-paper { background-image: repeating-linear-gradient(0deg, transparent 0 31px, color-mix(in srgb, var(--theme-1) 7%, transparent) 31px 32px), linear-gradient(180deg, color-mix(in srgb, var(--theme-3) 6%, transparent), transparent 40%); }
+.pt-rays { background: repeating-conic-gradient(from 0deg at 88% -8%, color-mix(in srgb, var(--theme-1) 11%, transparent) 0 5deg, transparent 5deg 12deg); mask-image: radial-gradient(70% 90% at 88% 0%, #000, transparent); -webkit-mask-image: radial-gradient(70% 90% at 88% 0%, #000, transparent); }
+@keyframes look-drift { 50% { transform: translate3d(2.5%, 1.5%, 0) scale(1.06); } }
+.pt-mesh, .pt-aurora { animation: look-drift 26s ease-in-out infinite; }
+
+/* ---------- Festivals ---------- */
+.fp-stars, [data-fpattern="stars"] .fest-pattern { background-image: radial-gradient(1.6px 1.6px at 24px 30px, #fff, transparent), radial-gradient(1.2px 1.2px at 90px 70px, #fff, transparent), radial-gradient(2px 2px at 140px 24px, var(--fest-3), transparent), radial-gradient(1.2px 1.2px at 60px 116px, var(--fest-3), transparent); background-size: 170px 140px; }
+.fp-rays, [data-fpattern="rays"] .fest-pattern { background: repeating-conic-gradient(from 0deg at 82% 60%, rgba(255, 255, 255, .13) 0 6deg, transparent 6deg 14deg); }
+.fp-dots, [data-fpattern="dots"] .fest-pattern { background-image: radial-gradient(var(--fest-1) 5px, transparent 5.6px), radial-gradient(var(--fest-3) 3px, transparent 3.6px), radial-gradient(var(--fest-2) 7px, transparent 7.6px); background-size: 120px 90px, 80px 110px, 190px 150px; background-position: 10px 14px, 50px 40px, 90px 80px; opacity: .55; }
+.fp-waves, [data-fpattern="waves"] .fest-pattern { background: radial-gradient(90% 90% at 20% 130%, color-mix(in srgb, var(--fest-1) 55%, transparent) 60%, transparent 60.5%), radial-gradient(90% 80% at 80% 135%, color-mix(in srgb, var(--fest-2) 55%, transparent) 60%, transparent 60.5%); }
+.fp-rangoli, [data-fpattern="rangoli"] .fest-pattern { background: radial-gradient(circle at 100% 50%, transparent 0 60px, var(--fest-3) 61px 62.5px, transparent 63px 92px, var(--fest-1) 93px 95px, transparent 96px 128px, var(--fest-2) 129px 130.5px, transparent 131px), repeating-conic-gradient(from 0deg at 100% 50%, rgba(255, 255, 255, .11) 0 9deg, transparent 9deg 18deg); opacity: .8; }
+.fp-snow, [data-fpattern="snow"] .fest-pattern { background-image: radial-gradient(3px 3px at 30px 30px, #fff, transparent), radial-gradient(2px 2px at 100px 80px, #fff, transparent), radial-gradient(4px 4px at 150px 30px, rgba(255, 255, 255, .7), transparent), radial-gradient(2.4px 2.4px at 60px 120px, #fff, transparent); background-size: 190px 150px; opacity: .8; }
+.fp-hearts, [data-fpattern="hearts"] .fest-pattern { background: radial-gradient(60px 60px at 20% 30%, color-mix(in srgb, var(--fest-3) 40%, transparent), transparent), radial-gradient(90px 90px at 60% 80%, color-mix(in srgb, var(--fest-2) 40%, transparent), transparent), radial-gradient(70px 70px at 88% 16%, color-mix(in srgb, var(--fest-1) 50%, transparent), transparent); }
+.fp-leaves, [data-fpattern="leaves"] .fest-pattern { background: repeating-linear-gradient(58deg, transparent 0 26px, color-mix(in srgb, var(--fest-3) 26%, transparent) 26px 28px), repeating-linear-gradient(-58deg, transparent 0 40px, color-mix(in srgb, var(--fest-1) 22%, transparent) 40px 42px); opacity: .7; }
+
+.fest-banner { position: relative; isolation: isolate; display: flex; align-items: center; gap: 1rem; overflow: hidden; margin-bottom: 1.5rem; min-height: 172px; border-radius: min(var(--radius), 30px); color: #fff; background: linear-gradient(112deg, var(--fest-s1) 30%, var(--fest-s2)); box-shadow: 0 26px 54px -34px var(--fest-s1); }
+.fest-pattern { position: absolute; inset: 0; z-index: -1; mask-image: linear-gradient(90deg, transparent 22%, #000); -webkit-mask-image: linear-gradient(90deg, transparent 22%, #000); }
+[dir="rtl"] .fest-pattern { mask-image: linear-gradient(270deg, transparent 22%, #000); -webkit-mask-image: linear-gradient(270deg, transparent 22%, #000); }
+.fest-chip { display: inline-block; border-radius: 99px; padding: .25rem .7rem; font-size: .72rem; font-weight: 700; color: #fff; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .25); }
+.fest-art { width: clamp(120px, 24vw, 250px); flex-shrink: 0; align-self: stretch; padding: .5rem 1rem .5rem 0; }
+/* The whole page takes a breath of the festival on the start page and dashboards; pages people work on stay as they are */
+[data-festival]:not([data-place="work"]) .fest-wash { background: radial-gradient(56% 48% at 100% 0%, color-mix(in srgb, var(--fest-1) 24%, transparent), transparent), radial-gradient(50% 44% at 0% 14%, color-mix(in srgb, var(--fest-2) 18%, transparent), transparent), radial-gradient(60% 40% at 60% 108%, color-mix(in srgb, var(--fest-3) 20%, transparent), transparent); }
+[data-festival]:not([data-place="work"]) main .card { border-top: 2px solid color-mix(in srgb, var(--fest-1) 55%, var(--border)); }
+[data-festival]:not([data-place="work"]) .stage-wear { background: linear-gradient(118deg, var(--fest-s1), var(--fest-s2)) !important; }
+[data-festival] .side { background: var(--sidebar-bg); }
+[data-festival] .side-fly { background: var(--sidebar-solid); }
+[data-festival] .sec-ribbon { background-image: linear-gradient(90deg, var(--fest-1), var(--fest-2), var(--fest-3)) !important; }
+.fest-side { position: relative; margin: 0 1rem .75rem; overflow: hidden; border-radius: 16px; padding: .55rem .8rem; font-size: .8rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, .2); display: flex; align-items: center; gap: .6rem; }
+.fest-side svg { width: 46px; height: 38px; flex-shrink: 0; }
+
+.greet-fest { --text: #fff; --muted: rgba(255, 255, 255, .82); --accent: #fff; --border: rgba(255, 255, 255, .3); --surface-solid: rgba(0, 0, 0, .28); color: #fff; }
+.greet-root .fest-pattern { z-index: 0; mask-image: none; -webkit-mask-image: none; opacity: .5; }
+
+/* Sign-in page in festival dress: the form itself stays plain and readable */
+.auth-root[data-festival] .auth-panel.card { background: color-mix(in srgb, var(--surface-solid) 95%, transparent); }
+.auth-root[data-festival] .auth-fest { position: absolute; inset: 0; z-index: -1; background: linear-gradient(118deg, var(--fest-s1), var(--fest-s2)); }
+.auth-root[data-festival] .auth-hero { color: #fff; }
+.auth-root .fest-art.big { width: min(30vw, 400px); height: auto; padding: 0; }
+.auth-root[data-look="theme"] .scene-app { display: none; }
+
+/* Pictures of the festivals */
+@keyframes fx-turn { to { transform: rotate(360deg); } }
+@keyframes fx-flame { 0%, 100% { transform: scale(1, 1) rotate(-2deg); } 40% { transform: scale(.9, 1.12) rotate(3deg); } 70% { transform: scale(1.06, .94) rotate(-1deg); } }
+@keyframes fx-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes fx-twinkle { 50% { opacity: .35; } }
+@keyframes fx-burst { 0% { transform: scale(.55); opacity: .3; } 40%, 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.05); opacity: .55; } }
+@keyframes fx-float { 50% { transform: translateY(-6px); } }
+@keyframes fx-puff { 50% { transform: scale(1.09); } }
+@keyframes fx-pull { 0%, 60%, 100% { transform: translateX(0); } 40% { transform: translateX(-12px); } }
+@keyframes fx-clap { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+@keyframes fx-water { to { transform: translateX(-40px); } }
+.fest-turn { animation: fx-turn 30s linear infinite; } .fest-turn.rev { animation-direction: reverse; animation-duration: 20s; }
+.fest-flame { animation: fx-flame 1.4s ease-in-out infinite; } .fest-sway { animation: fx-sway 5s ease-in-out infinite; } .fest-twinkle, .fest-glow { animation: fx-twinkle 2.4s ease-in-out infinite; }
+.fest-burst { animation: fx-burst 3.4s ease-out infinite; } .fest-float, .fest-kite, .fest-steam { animation: fx-float 5s ease-in-out infinite; } .fest-puff { animation: fx-puff 4.6s ease-in-out infinite; } .fest-pull { animation: fx-pull 3.6s ease-in-out infinite; }
+.fest-clap { animation: fx-clap 1.6s ease-in-out infinite; } .fest-water { animation: fx-water 5s linear infinite; } .fest-wave { animation: fx-sway 7s ease-in-out infinite; transform-origin: 60px 80px; } .fest-row { animation: fx-sway 1.8s ease-in-out infinite; } .fest-orbit { animation: fx-turn 14s linear infinite; }
+/* Many pictures at once (gallery) stand still until one is pointed at */
+.fest-calm svg * { animation-play-state: paused; } .fest-calm:hover svg *, .fest-calm:focus-within svg * { animation-play-state: running; }
+
+/* ---------- Effects that are switched off ---------- */
+[data-fx-off~="background"] :is(.blob, .pt) { animation: none !important; }
+[data-fx-off~="gradient"] .grad-move { animation: none !important; }
+[data-fx-off~="buttons"] [data-variant] { transform: none !important; transition: none !important; }
+[data-fx-off~="glow"] [data-variant="primary"] { box-shadow: none !important; }
+[data-fx-off~="icons"] .side-tile svg { transform: none !important; }
+.side-part:hover > .side-head .side-tile svg { transform: scale(1.12); transition: transform .2s; }
+@keyframes grad-move { 50% { background-position: 100% 50%; } }
+.grad-move { background-size: 180% 180% !important; animation: grad-move 14s ease-in-out infinite; }
+
+/* ---------- The studio itself ---------- */
+.st-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: min(var(--radius), 32px); color: #fff; background: linear-gradient(116deg, #15112e, #3a1a5e 48%, #a1245f 82%, #a84318); }
+[data-look="theme"] .st-hero { background: linear-gradient(116deg, var(--hero-1), var(--hero-2)); }
+[data-festival]:not([data-place="work"]) .st-hero { background: linear-gradient(116deg, var(--fest-s1), var(--fest-s2)); }
+.st-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: min(var(--radius), 22px); background: var(--surface-solid); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s, border-color .22s; }
+.st-card:hover, .st-card:focus-within { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 26px 44px -30px color-mix(in srgb, var(--accent) 60%, rgba(10, 10, 40, .5)); }
+.st-chip { display: inline-flex; min-height: 34px; align-items: center; gap: .4rem; white-space: nowrap; border-radius: 99px; border: 1px solid var(--border); padding: .3rem .8rem; font-size: .8rem; font-weight: 600; color: var(--muted); background: var(--surface-solid); }
+.st-chip:hover { color: var(--text); } .st-chip[aria-pressed="true"], .st-chip[aria-selected="true"] { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+.st-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; color: var(--muted); } .st-icon:hover:not(:disabled) { background: var(--surface-2); color: var(--text); } .st-icon:disabled { opacity: .35; }
+.st-mail { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; border: 0; pointer-events: none; background: #fff; }
+.st-canvas { background-color: var(--surface-2); background-image: radial-gradient(color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.2px); background-size: 20px 20px; }
+.st-range { width: 100%; accent-color: var(--accent); }
+.st-panel-title { font-size: .78rem; font-weight: 700; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .st-card:hover { transform: none; } .side-part:hover > .side-head .side-tile svg { transform: none; } }
+@media print { .look-back, canvas[data-effects], .fest-banner { display: none !important; } }

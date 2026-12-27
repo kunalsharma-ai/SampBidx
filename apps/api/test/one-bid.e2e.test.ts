@@ -280,14 +280,14 @@ describe("Fees, tax, advance payment, feasibility and terms", () => {
     const mk = async (title: string, mandatory: boolean) => { const t = ok(await sup.post("/terms").send({ category: "quantitative", title, body: `${title} text`, mandatory })) as { id: string }; await sup.post(`/terms/${t.id}/approve`); return t.id; };
     const must = await mk("Data protection", true), a = await mk("Cancellation", false), b = await mk("Late payment", false);
     const q = (await admin.get(`/ops/bids/${id}/quotation`)).body;
-    expect(q.terms.automatic).toBe(true); expect(q.terms.items.map((c: { id: string }) => c.id).sort()).toEqual([must, a, b].sort());
+    expect(q.terms.automatic).toBe(true); expect(q.terms.items.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining([must, a, b])); const fixed = q.terms.items.filter((c: { mandatory: boolean }) => c.mandatory).map((c: { id: string }) => c.id) as string[];
     const s = ok(await admin.put(`/ops/bids/${id}/quotation`).send({ termIds: [a] }), 200) as { terms: { automatic: boolean; items: { id: string; on: boolean }[] } };
-    expect(s.terms.automatic).toBe(false); expect(Object.fromEntries(s.terms.items.map((c) => [c.id, c.on]))).toEqual({ [must]: true, [a]: true, [b]: false });
+    expect(s.terms.automatic).toBe(false); expect(Object.fromEntries(s.terms.items.map((c) => [c.id, c.on]))).toMatchObject({ [must]: true, [a]: true, [b]: false }); expect(s.terms.items.filter((c) => c.on).map((c) => c.id).sort()).toEqual([...new Set([...fixed, a])].sort());
     ok(await admin.post(`/bids/${id}/submit`).send({})); ok(await sup.post(`/bids/${id}/approve`).send({}));
     const { DocumentsService } = await import("../src/documents/documents.service");
     const docs = app.get(DocumentsService, { strict: false }); const u = await prisma.user.findFirstOrThrow({ where: { email: "rita@o.example" } });
     const { snapshot } = await docs.snapshot((await docs.actingUser(u.id))!, id);
-    expect(snapshot.terms!.map((t) => t.title).sort()).toEqual(["Cancellation", "Data protection"]);
+    expect(snapshot.terms!.map((t) => t.title)).toEqual(expect.arrayContaining(["Cancellation", "Data protection"])); expect(snapshot.terms!.map((t) => t.title)).not.toContain("Late payment");
     expect(snapshot.quote).toMatchObject({ grandTotal: "1239.00", advance: { amount: "500.00", balance: "739.00" } });
     const made = ok(await sup.post(`/bids/${id}/documents`).send({})) as { attachmentId: string };
     const file = Buffer.from((await prisma.attachment.findUniqueOrThrow({ where: { id: made.attachmentId } })).data!).toString("latin1");

@@ -7,8 +7,8 @@ import type { AuthUser } from "../common/context";
 import { teamAdmins } from "../common/organisation";
 import { workspaceScope } from "../common/scope";
 
-export interface ChatPolicy { memberCanMessageSuper: boolean; memberCanCreateGroups: boolean; adminCanCreateGroups: boolean; crossTeamMembers: boolean }
-export const DEFAULT_CHAT_POLICY: ChatPolicy = { memberCanMessageSuper: true, memberCanCreateGroups: false, adminCanCreateGroups: true, crossTeamMembers: false };
+export interface ChatPolicy { memberCanMessageSuper: boolean; crossTeamMembers: boolean }
+export const DEFAULT_CHAT_POLICY: ChatPolicy = { memberCanMessageSuper: true, crossTeamMembers: false };
 
 export interface Colleague {
   id: string; name: string; email: string; title: string | null; role: OrgRole;
@@ -19,14 +19,15 @@ export interface Colleague {
   access: Record<string, EffectiveFeature>;
 }
 
-/** Who can talk to whom inside one organisation. Team Chat and the SAMPCONNECT directory follow the same rules. */
+/** Who can talk to whom inside one organisation. The Chat directory follows these rules. */
 @Injectable()
 export class PeersService {
   constructor(private prisma: PrismaService, private catalog: CatalogService) {}
 
   async policy(tenantId: string): Promise<ChatPolicy> {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { settings: true } });
-    return { ...DEFAULT_CHAT_POLICY, ...(((t.settings as { chatPolicy?: Partial<ChatPolicy> }).chatPolicy) ?? {}) };
+    const p = (t.settings as { chatPolicy?: Partial<ChatPolicy> }).chatPolicy ?? {};
+    return { memberCanMessageSuper: p.memberCanMessageSuper ?? DEFAULT_CHAT_POLICY.memberCanMessageSuper, crossTeamMembers: p.crossTeamMembers ?? DEFAULT_CHAT_POLICY.crossTeamMembers };
   }
 
   /** Every active person of the organisation with their own access. */

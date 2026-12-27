@@ -17,7 +17,7 @@ export async function resetDb() {
 
 export async function makeApp(): Promise<{ app: INestApplication; setupCode: string | null }> {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = mod.createNestApplication({ logger: false, rawBody: true });
+  const app = mod.createNestApplication({ logger: process.env.LOG ? ["error"] : false, rawBody: true });
   const setupCode = await configureApp(app, { quiet: true });
   await app.init();
   return { app, setupCode };
@@ -63,6 +63,13 @@ export async function signIn(app: INestApplication, email: string, password: str
     if (c.status !== 200) throw new Error(`change failed ${JSON.stringify(c.body)}`);
   }
   return a;
+}
+
+/** Imports a file and waits until the run is finished. */
+export async function importFile(a: ReturnType<typeof agent>, kind: string, body: object) {
+  const s = await a.post(`/imports/${kind}/run`).send(body);
+  if (s.status !== 202) throw new Error(`import refused ${s.status} ${JSON.stringify(s.body)}`);
+  for (;;) { const r = await a.get(`/imports/runs/${s.body.id}`); if (r.body.status !== "RUNNING") return r.body as { id: string; status: string; error: string | null; rows: number; progress: number; added: number; updated: number; contacts: number; skipped: number; failed: number; reportRows: number; by: string; newValues: { label: string; values: string[] }[] }; await new Promise((ok) => setTimeout(ok, 50)); }
 }
 
 /** Gives everyone placed directly in a team some individual access. A plain level means visible at that level ("none" hides it). */

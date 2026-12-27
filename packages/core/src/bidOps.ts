@@ -226,7 +226,8 @@ export function approvalRoute(p: ApprovalPolicy, valueBase: number | null, hasEx
 
 // ------------------------------------------------------------------ Project costing
 export const COST_KINDS = {
-  VENDOR: "Vendor cost", FIELDWORK: "Fieldwork cost", PROGRAMMING: "Programming cost", TRANSLATION: "Translation cost", DATA_PROCESSING: "Data processing cost", PROJECT_MANAGEMENT: "Project management cost", OTHER: "Other expenses",
+  VENDOR: "Vendor cost", FIELDWORK: "Fieldwork cost", PROGRAMMING: "Programming cost", TRANSLATION: "Translation cost", DATA_PROCESSING: "Data processing cost", PROJECT_MANAGEMENT: "Project management cost",
+  OPERATIONS: "Operational cost", RESOURCES: "Employee and resource cost", TRAVEL: "Travel and logistics", OVERHEAD: "Overheads", RATE_CARD: "Rate card cost", OTHER: "Other expenses",
 } as const;
 export type CostKind = keyof typeof COST_KINDS;
 export interface CostItem { id: string; kind: CostKind; label: string; quantity: string; unitCost: string; currency: string }

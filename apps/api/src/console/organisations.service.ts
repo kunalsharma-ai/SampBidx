@@ -75,7 +75,7 @@ const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
  * later is included without anyone having to remember this list.
  */
 async function deleteOrganisation(tx: Prisma.TransactionClient, tenantId: string): Promise<Record<string, number>> {
-  const tables = (await tx.$queryRaw<{ t: string }[]>`SELECT table_name AS t FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenantId'`).map((x) => x.t).filter((x) => !["User", "AuditLog", "Plan"].includes(x));
+  const tables = (await tx.$queryRaw<{ t: string }[]>`SELECT table_name AS t FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenantId'`).map((x) => x.t).filter((x) => !["User", "AuditLog", "Plan", "ControlChange"].includes(x));
   const links = await tx.$queryRaw<{ child: string; parent: string; col: string; ref: string; rule: string }[]>`
     SELECT c.conrelid::regclass::text AS child, c.confrelid::regclass::text AS parent, a.attname AS col, r.attname AS ref, c.confdeltype::text AS rule
     FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] JOIN pg_attribute r ON r.attrelid = c.confrelid AND r.attnum = c.confkey[1]
@@ -107,6 +107,7 @@ async function deleteOrganisation(tx: Prisma.TransactionClient, tenantId: string
     for (const t of free) { await run(t, orphans.get(t) ?? `"tenantId" = $1`); left.delete(t); }
   }
   // The organisation's own history goes with it. What the Console did, this deletion included, stays on record.
+  await run("CatalogueEntry", `"ownerTenantId" = $1`);
   await run("AuditLog", `"tenantId" = $1 AND action NOT LIKE 'platform.%'`);
   await tx.$executeRaw`UPDATE "Tenant" SET "primaryAdminId" = NULL WHERE id = ${tenantId}`;
   await run("User", `"tenantId" = $1`);

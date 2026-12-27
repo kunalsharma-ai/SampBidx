@@ -1,3 +1,4 @@
+import { CatalogService } from "../common/catalog.service";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Request } from "express";
@@ -155,16 +156,14 @@ export class OnboardingController {
 @Public()
 @Controller("public/onboarding")
 export class PublicOnboardingController {
-  constructor(private prisma: PrismaService, private files: FilesService, private svc: OnboardingService, private hub: HubService, private master: MasterService) {}
+  constructor(private prisma: PrismaService, private files: FilesService, private svc: OnboardingService, private hub: HubService, private master: MasterService, private catalog: CatalogService) {}
 
   private async form(token: string) {
     const f = await this.prisma.onboardingForm.findUnique({ where: { token } });
     if (!f || !f.enabled) throw new NotFoundException("This form is not available");
     const t = await this.prisma.tenant.findUnique({ where: { id: f.tenantId }, include: { plan: true } });
     if (!t || !["ACTIVE", "TRIAL"].includes(t.status)) throw new NotFoundException("This form is not available");
-    const feats = new Set([...(t.plan?.features ?? []), ...t.extraFeatures].filter((x) => !t.removedFeatures.includes(x)));
-    const feat = await this.prisma.feature.findUnique({ where: { key: featureFor(f.kind as OnboardingKind) } });
-    if (!feat || !feat.enabled || feat.deletedAt || feat.locked || !feats.has(feat.key)) throw new NotFoundException("This form is not available");
+    if (!(await this.catalog.available(t, featureFor(f.kind as OnboardingKind)))) throw new NotFoundException("This form is not available");
     return { f, t };
   }
 

@@ -121,10 +121,10 @@ export class AuthService {
     const email = emailIn.trim().toLowerCase();
     const fail = async (reason: string, userId?: string) => {
       await this.prisma.loginEvent.create({ data: { email, userId, console: consoleLogin, success: false, reason, ip, userAgent } });
-      return new UnauthorizedException("Email or password is incorrect");
+      return new UnauthorizedException(consoleLogin ? "The username or password is not correct." : "The username, email or password is not correct.");
     };
-    // The Console sign-in has no fixed email: it accepts only an existing Console Admin account (checked below).
-    const user = consoleLogin ? await this.prisma.user.findUnique({ where: { email }, include: { tenant: true } }) : await this.findByIdentifier(email, await this.usernameLoginEnabled());
+    // The Console username is the email chosen at setup, or the username chosen in My Security. Either way it accepts only an existing Console Admin account (checked below).
+    const user = consoleLogin ? await this.findByIdentifier(email, true) : await this.findByIdentifier(email, await this.usernameLoginEnabled());
     if (!user) {
       await argon2.hash(password); // keep timing similar for unknown accounts
       throw await fail("unknown_user");
@@ -132,7 +132,7 @@ export class AuthService {
     if (consoleLogin !== user.isPlatform) throw await fail(consoleLogin ? "not_platform_user" : "platform_user_on_app_login", user.id);
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       await this.prisma.loginEvent.create({ data: { email, userId: user.id, console: consoleLogin, success: false, reason: "locked", ip, userAgent } });
-      throw new UnauthorizedException(`Too many failed attempts. Try again after ${user.lockedUntil.toISOString().slice(11, 16)} UTC or ask an administrator to unlock you.`);
+      throw new UnauthorizedException(`Too many failed attempts. This account is paused for your safety. Try again in ${Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000))} min, or use Forgot password.`);
     }
     if (!(await argon2.verify(user.passwordHash, password))) {
       const failed = user.failedLogins + 1;
@@ -217,6 +217,17 @@ export class AuthService {
     await this.prisma.user.update({ where: { id: u.id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null } });
     await this.audit.log(u, "auth.mfa_disabled");
     return { mfaEnabled: false };
+  }
+
+  /** Asks for the password again before something important changes. Wrong entries count towards the same lock as at sign-in. */
+  async confirmPassword(user: { id: string; tenantId: string | null; passwordHash: string; failedLogins: number; lockedUntil: Date | null }, password: string) {
+    const wrong = (m: string) => new BadRequestException({ message: m, fields: [{ path: "password", message: m }] });
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw wrong("Too many wrong passwords. Try again later.");
+    if (await argon2.verify(user.passwordHash, password)) { if (user.failedLogins) await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0 } }); return; }
+    const lock = user.failedLogins + 1 >= MAX_FAILED_LOGINS;
+    await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: lock ? 0 : { increment: 1 }, lockedUntil: lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000) : undefined } });
+    if (lock) await this.audit.log(null, "auth.account_locked", { tenantId: user.tenantId, entityType: "user", entityId: user.id });
+    throw wrong("Your password is not correct");
   }
 
   async logout(u: AuthUser) {

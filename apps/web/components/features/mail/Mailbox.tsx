@@ -1,25 +1,31 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
-import { Ban, Copy, FileEdit, Inbox, Paperclip, RefreshCw, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Ban, BellRing, Briefcase, CalendarClock, Copy, FileEdit, Inbox, Layers, Link2, MessagesSquare, Paperclip, RefreshCw, RotateCcw, Search, Send, Star, Trash2, XCircle, type LucideIcon } from "lucide-react";
+import { MAIL_PURPOSES } from "@sampbidx/core";
 import { Badge, Button, Empty, Input, Modal, Select, Skeleton, errorText, useToast } from "@/components/ui";
-import { del, post } from "@/lib/api";
+import { del, patch, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
+import { One } from "@/components/features/ops/bits";
+import { Conversation } from "./Chain";
 import { cx, fmtDateTime, timeAgo } from "@/lib/format";
 import { fileUrl, fmtSize } from "@/lib/upload";
 import { KIND_LABEL, MESSAGE_STATUS, MessageStatus, newKey, SCOPE_LABEL, type MailLevel, type Message } from "./common";
 import { APP } from "@/lib/routing";
 
 interface ListResp { rows: Message[]; total: number; page: number; pages: number; folders: Record<string, number> }
-const FOLDERS = [
-  { key: "", label: "All" }, { key: "sent", label: "Sent" }, { key: "outbox", label: "Outbox" }, { key: "scheduled", label: "Scheduled" },
-  { key: "drafts", label: "Drafts" }, { key: "failed", label: "Failed" }, { key: "cancelled", label: "Cancelled" },
+const FOLDERS: { key: string; label: string; icon: LucideIcon; apart?: boolean }[] = [
+  { key: "sent", label: "Sent", icon: Send }, { key: "drafts", label: "Drafts", icon: FileEdit }, { key: "scheduled", label: "Scheduled", icon: CalendarClock }, { key: "outbox", label: "Outbox", icon: Inbox }, { key: "failed", label: "Failed", icon: XCircle },
+  { key: "bids", label: "Bid e-mails", icon: Briefcase, apart: true }, { key: "followups", label: "Follow-up e-mails", icon: BellRing },
+  { key: "starred", label: "Starred", icon: Star, apart: true }, { key: "archive", label: "Archive", icon: Archive }, { key: "cancelled", label: "Cancelled", icon: Ban }, { key: "", label: "All", icon: Layers },
 ];
 
 /** Sent, outbox, scheduled, drafts and failed e-mails, with search, filters and the actions each state allows. "logs" shows the technical delivery view. */
 export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel; mode?: "mailbox" | "logs"; canSend: boolean }) {
-  const [folder, setFolder] = useState(mode === "logs" ? "" : "sent");
+  const params = useSearchParams();
+  const [folder, setFolder] = useState(mode === "logs" ? "" : params.get("folder") ?? "sent");
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
@@ -32,19 +38,21 @@ export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel
   useEffect(() => setPage(1), [folder, query, kind, status, from, to]);
   const qs = new URLSearchParams(Object.entries({ folder, q: query, kind, status, from: from ? new Date(from).toISOString() : "", to: to ? new Date(`${to}T23:59:59`).toISOString() : "", page: String(page) }).filter(([, v]) => v));
   const { data, mutate, isLoading } = useApi<ListResp>(`/mail/messages?${qs}`, { refreshInterval: 20_000 });
-  const rows = data?.rows ?? [];
+  const rows = data?.rows ?? []; const toast = useToast();
+
+  const flag = async (m: Message, v: object) => { try { await patch(`/mail/messages/${m.id}`, v); await mutate(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
 
   return (
-    <div className="space-y-4">
+    <div className={cx(mode === "mailbox" ? "grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[210px_minmax(0,1fr)]" : "block")}>
       {mode === "mailbox" && (
-        <div className="scroll-thin flex gap-2 overflow-x-auto pb-1">
-          {FOLDERS.map((f) => (
-            <button key={f.key} onClick={() => setFolder(f.key)} className={cx("flex shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold transition", folder === f.key ? "border-(--accent) bg-(--accent) text-white shadow" : "hover:border-(--accent)")}>
-              {f.label}{f.key && !!data?.folders[f.key] && <span className={cx("rounded-full px-1.5 text-[0.65rem]", folder === f.key ? "bg-white/25" : "bg-(--surface-2)")}>{data.folders[f.key]}</span>}
-            </button>
-          ))}
-        </div>
+        <nav aria-label="Folders" className="scroll-thin flex gap-1 overflow-x-auto lg:rounded-(--radius) lg:border lg:bg-(--surface) lg:sticky lg:top-4 lg:block lg:space-y-0.5 lg:self-start lg:p-2">
+          {FOLDERS.map((f) => { const on = folder === f.key, n = f.key ? data?.folders[f.key] : 0; return (
+            <button key={f.key} type="button" aria-current={on || undefined} onClick={() => setFolder(f.key)} className={cx("flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition lg:w-full", f.apart && "lg:mt-3", on ? "bg-(--accent) text-(--accent-ink) shadow-sm" : "hover:bg-(--surface-2)")}>
+              <f.icon className="size-4 shrink-0" /><span className="whitespace-nowrap">{f.label}</span>{!!n && <span className={cx("ms-auto rounded-full px-1.5 text-[0.7rem] tabular-nums", on ? "bg-white/25" : "bg-(--surface-2)")}>{n}</span>}
+            </button>); })}
+        </nav>
       )}
+      <div className="min-w-0 space-y-4">
       <div className="card flex flex-wrap items-center gap-2 p-3">
         <div className="relative min-w-48 flex-1"><Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><Input className="ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search subject, recipient or sender" /></div>
         <Select className="w-auto!" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type"><option value="">All types</option>{Object.entries(KIND_LABEL).filter(([k]) => level === "super" || k !== "ACCOUNT").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
@@ -63,7 +71,7 @@ export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel
               <thead>
                 {mode === "logs"
                   ? <tr><th>When</th><th>Status</th><th>Type</th><th>To</th><th>Connection</th><th>Attempts</th><th>Server response / error</th></tr>
-                  : <tr><th>Status</th><th>To</th><th>Subject</th>{level !== "member" && <th>Sender</th>}<th>Type</th><th>When</th></tr>}
+                  : <tr><th aria-label="Star" /><th>Status</th><th>To</th><th>Subject</th>{level !== "member" && <th>Sender</th>}<th>Type</th><th>When</th></tr>}
               </thead>
               <tbody>
                 {rows.map((m, i) => (
@@ -80,11 +88,12 @@ export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel
                       </>
                     ) : (
                       <>
+                        <td className="w-10 pe-0!"><button type="button" aria-pressed={!!m.starred} aria-label={m.starred ? "Remove star" : "Add star"} onClick={(e) => { e.stopPropagation(); void flag(m, { starred: !m.starred }); }} className="grid size-8 place-items-center rounded-full hover:bg-(--surface-2)"><Star className={cx("size-4", m.starred ? "fill-current text-amber-500" : "muted")} /></button></td>
                         <td><MessageStatus s={m.status} /></td>
                         <td className="max-w-52 truncate" data-no-translate>{m.to.join(", ") || "—"}</td>
-                        <td className="max-w-72"><div className="flex items-center gap-1.5 truncate font-semibold" data-no-translate>{m.attachmentIds.length > 0 && <Paperclip className="size-3.5 shrink-0 muted" />}{m.subject || "(no subject)"}</div>{m.status === "SCHEDULED" && m.scheduledAt && <div className="text-xs text-(--accent)">Goes out {fmtDateTime(m.scheduledAt)}</div>}{m.status === "RETRYING" && m.nextAttemptAt && <div className="text-xs text-(--warn)">Next try {timeAgo(m.nextAttemptAt)}</div>}</td>
+                        <td className="max-w-72"><div className="flex items-center gap-1.5 truncate font-semibold" data-no-translate>{m.attachmentIds.length > 0 && <Paperclip className="size-3.5 shrink-0 muted" />}{m.subject || "(no subject)"}</div>{m.bid && <div className="truncate text-xs muted"><span className="font-mono text-(--accent)">{m.bid.ref}</span> <span data-no-translate>{m.bid.client.name}</span></div>}{m.status === "SCHEDULED" && m.scheduledAt && <div className="text-xs text-(--accent)">Goes out {fmtDateTime(m.scheduledAt)}</div>}{m.status === "RETRYING" && m.nextAttemptAt && <div className="text-xs text-(--warn)">Next try {timeAgo(m.nextAttemptAt)}</div>}</td>
                         {level !== "member" && <td className="whitespace-nowrap text-xs" data-no-translate>{m.senderName ?? "—"}</td>}
-                        <td className="text-xs muted">{KIND_LABEL[m.kind] ?? m.kind}</td>
+                        <td className="text-xs muted">{m.purpose ? MAIL_PURPOSES[m.purpose] : KIND_LABEL[m.kind] ?? m.kind}</td>
                         <td className="whitespace-nowrap text-xs muted">{fmtDateTime(m.sentAt ?? m.createdAt)}</td>
                       </>
                     )}
@@ -100,6 +109,7 @@ export function Mailbox({ level, mode = "mailbox", canSend }: { level: MailLevel
             <div className="flex gap-2"><Button size="sm" variant="soft" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="px-2 py-1">{page} / {data.pages}</span><Button size="sm" variant="soft" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Next</Button></div>
           </div>
         )}
+      </div>
       </div>
       <MessageDrawer id={open} level={level} canSend={canSend} onClose={() => setOpen(null)} onChanged={() => mutate()} />
     </div>
@@ -120,6 +130,7 @@ function MessageDrawer({ id, level, canSend, onClose, onChanged }: { id: string 
     setBusy(k);
     try { await fn(); toast({ tone: "ok", text: ok }); mutate(); onChanged(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } finally { setBusy(null); }
   };
+  const [chain, setChain] = useState(false); const [bidTo, setBidTo] = useState<string | null>(null); const { data: bids } = useApi<{ id: string; ref?: string | null; title: string; client?: { name: string } }[]>(bidTo !== null ? "/bids" : null);
   const compose = (draft: string) => router.push(`${APP}/email/compose?draft=${draft}`);
   const secret = m?.secret || m?.kind === "ACCOUNT";
   return (
@@ -174,8 +185,18 @@ function MessageDrawer({ id, level, canSend, onClose, onChanged }: { id: string 
             </div>
           )}
 
+          {!secret && m.status !== "DRAFT" && (
+            <div className="space-y-3 rounded-(--radius-sm) border p-4 text-sm" data-mail-bid>
+              <div className="flex flex-wrap items-center gap-2">{m.bid ? <><Briefcase className="size-4 text-(--accent)" /><Link href={`${APP}/bids/${m.bid.id}`} className="font-semibold hover:text-(--accent)"><span className="font-mono text-(--accent)">{m.bid.ref}</span> <span data-no-translate>{m.bid.title}</span></Link>{m.purpose && <Badge tone="accent">{MAIL_PURPOSES[m.purpose]}</Badge>}</> : <span className="muted">Not connected to a bid. No follow-up is planned for it.</span>}
+                <span className="ms-auto flex flex-wrap gap-2">{m.conversationId && <Button size="sm" variant="soft" icon={<MessagesSquare className="size-4" />} aria-expanded={chain} onClick={() => setChain(!chain)}>{chain ? "Hide conversation" : "Conversation"}</Button>}{!m.bid && canSend && <Button size="sm" variant="soft" icon={<Link2 className="size-4" />} onClick={() => setBidTo("")}>Connect to a bid</Button>}</span></div>
+              {bidTo !== null && !m.bid && <div className="flex flex-wrap items-center gap-2"><div className="min-w-56 flex-1"><One label="Bid" placeholder="Choose the bid" options={(bids ?? []).map((b) => ({ value: b.id, label: [b.ref, b.title].filter(Boolean).join(" · "), hint: b.client?.name }))} value={bidTo} onChange={setBidTo} /></div>
+                <Button size="sm" disabled={!bidTo} loading={busy === "link"} onClick={() => act("link", () => patch(`/mail/messages/${m.id}`, { bidId: bidTo, purpose: "INITIAL_BID", startFollowUps: true }), "Connected. The follow-up is planned.")}>Connect and plan follow-up</Button><Button size="sm" variant="ghost" disabled={!bidTo} onClick={() => act("link", () => patch(`/mail/messages/${m.id}`, { bidId: bidTo, purpose: "GENERAL" }), "Connected")}>Only connect</Button></div>}
+              {chain && m.conversationId && <div className="scroll-thin max-h-96 overflow-y-auto"><Conversation id={m.conversationId} compact /></div>}
+            </div>
+          )}
           {canSend && !secret && (
             <div className="flex flex-wrap gap-2 border-t pt-4">
+              {m.status !== "DRAFT" && <Button variant="ghost" icon={m.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} loading={busy === "arch"} onClick={() => act("arch", () => patch(`/mail/messages/${m.id}`, { archived: !m.archived }), m.archived ? "Moved back" : "Moved to your archive")}>{m.archived ? "Move back" : "Archive"}</Button>}
               {m.status === "DRAFT" && <Button icon={<FileEdit className="size-4" />} onClick={() => compose(m.id)}>Open draft</Button>}
               {(m.status === "DRAFT" || m.status === "SCHEDULED") && <Button variant="soft" icon={<Send className="size-4" />} loading={busy === "send"} onClick={() => act("send", () => post(`/mail/messages/${m.id}/send`), "Sent")}>Send now</Button>}
               {m.status === "SCHEDULED" && <Button variant="soft" icon={<FileEdit className="size-4" />} loading={busy === "todraft"} onClick={() => act("todraft", () => post(`/mail/messages/${m.id}/cancel`, { toDraft: true }), "Moved back to drafts")}>Edit (back to draft)</Button>}

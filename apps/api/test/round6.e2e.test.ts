@@ -283,9 +283,10 @@ describe("Invitations and sign-up", () => {
 
 describe("New Super Workspace requests", () => {
   let regId = "";
+  beforeAll(async () => { expect((await owner.put("/console/auth-settings").send({ autoApprove: false })).status).toBe(200); });
   it("waits for Console approval after the email is verified", async () => {
     const a = agent(app);
-    const s = await a.post("/auth/signup").send({ level: "super", values: person("lead@acme.example", { companyName: "Acme Research", designation: "Director" }), password: "Acme!Owner-Pass-7", confirmPassword: "Acme!Owner-Pass-7" });
+    const s = await a.post("/auth/signup").send({ level: "super", values: person("lead@acme.example", { companyName: "Acme Research", state: "Karnataka", city: "Bengaluru", businessType: "Partnership", username: "acme.lead" }), password: "Acme!Owner-Pass-7", confirmPassword: "Acme!Owner-Pass-7" });
     expect(s.status, JSON.stringify(s.body)).toBe(200);
     expect(s.body.needsApproval).toBe(true);
     const v = await a.post(`/auth/signup/${s.body.registrationId}/verify`).send({ code: lastCode("lead@acme.example") });

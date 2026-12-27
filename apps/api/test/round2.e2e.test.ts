@@ -91,7 +91,7 @@ describe("Console authorisation of the new features", () => {
   it("lists the governed features and allocation per client", async () => {
     const r = await owner.get("/console/permissions");
     expect(r.status).toBe(200);
-    expect(r.body.features.map((f: { key: string }) => f.key)).toEqual(expect.arrayContaining(["smtp", "sampforce", "samptrek", "sampconnect", "support_chat", "workspace_chat", "client_onboarding"]));
+    expect(r.body.features.map((f: { key: string }) => f.key)).toEqual(expect.arrayContaining(["smtp", "sampforce", "samptrek", "sampconnect", "support_chat", "client_onboarding"]));
     expect(r.body.tenants.find((t: { id: string }) => t.id === tenantId).features.sampforce.allowed).toBe(true);
   });
 
@@ -112,70 +112,44 @@ describe("Console authorisation of the new features", () => {
   });
 
   it("console accounts cannot read client business data through the new modules", async () => {
-    expect((await owner.get("/chat/conversations")).status).toBe(403);
+    for (const x of ["/chat/archive", "/chat/archive/count", "/chat/policy", "/support/chat", "/support/archive"]) expect((await owner.get(x)).status).toBe(403);
     expect((await owner.get("/smtp")).status).toBe(403);
     expect((await owner.get("/onboarding/clients/submissions")).status).toBe(403);
   });
 });
 
-describe("Help & Support (Console <-> Super only)", () => {
-  let ticketId = "";
-  it("Super Workspace opens a ticket and the Console is notified", async () => {
-    const r = await sup.post("/support/tickets").send({ subject: "Cannot export", priority: "HIGH", body: "Export button fails" });
-    expect(r.status).toBe(201);
-    ticketId = r.body.id;
-    expect(r.body.number).toBeGreaterThan(0);
-    const n = await owner.get("/notifications");
-    expect(n.body.items.some((x: { type: string }) => x.type === "support.ticket")).toBe(true);
+describe("Team Chat and the ticket desk are gone, their messages are kept", () => {
+  it("nothing can be written any more", async () => {
+    for (const r of [await ex1.get("/chat/conversations"), await ex1.post("/chat/conversations").send({ kind: "DIRECT", userId: ids.sue }), await sup.post("/chat/context").send({}), await sup.get("/support/tickets"), await sup.post("/support/tickets").send({ subject: "Cannot export", body: "x" }), await owner.get("/console/support/tickets")]) expect(r.status).toBe(404);
+    expect((await ex1.post("/files").send({ scope: "chat", name: "a.txt", mime: "text/plain", dataBase64: "eA==" })).status).toBe(400);
   });
-  it("managers and executives have no access", async () => {
-    expect((await mgr.get("/support/tickets")).status).toBe(403);
-    expect((await ex1.post("/support/tickets").send({ subject: "x x x", body: "y" })).status).toBe(403);
+  it("each person downloads only their own old conversations", async () => {
+    const file = await prisma.attachment.create({ data: { ownerId: ids.sue, tenantId, scope: "chat", name: "plan.txt", mime: "text/plain", size: 1, data: Buffer.from("x") } });
+    await prisma.conversation.create({ data: { tenantId, kind: "DIRECT", createdById: ids.sue, members: { create: [{ userId: ids.sue }, { userId: ids["max@t1.example"] }] }, messages: { create: [{ tenantId, authorId: ids.sue, body: "=India \"quote\"", attachmentIds: [file.id] }, { tenantId, authorId: ids.sue, body: "deleted one", deletedAt: new Date() }] } } });
+    expect((await mgr.get("/chat/archive/count")).body).toEqual({ messages: 1 });
+    const mine = await mgr.get("/chat/archive");
+    expect(mine.headers["content-type"]).toContain("text/csv");
+    expect(mine.text.split("\r\n")).toHaveLength(3);
+    expect(mine.text).toContain(`"'=India ""quote"""`);
+    expect(mine.text).toContain(`plan.txt (`);
+    expect((await mgr.get(`/files/${file.id}`)).status).toBe(200);
+    expect((await ex1.get("/chat/archive")).text).not.toContain("India");
+    expect((await ex1.get(`/files/${file.id}`)).status).toBe(404);
   });
-  it("console replies, assigns and resolves; client sees read receipt and can reopen", async () => {
-    expect((await owner.post(`/console/support/tickets/${ticketId}/messages`).send({ body: "Looking into it" })).status).toBe(201);
-    const t = await sup.get(`/support/tickets/${ticketId}`);
-    expect(t.body.status).toBe("IN_PROGRESS");
-    expect(t.body.messages.at(-1).author).toBe("SampBidX Support");
-    expect(t.body.seenByConsoleAt).toBeTruthy();
-    expect((await owner.patch(`/console/support/tickets/${ticketId}`).send({ status: "RESOLVED" })).body.status).toBe("RESOLVED");
-    expect((await sup.post(`/support/tickets/${ticketId}/status`).send({ status: "OPEN" })).status).toBe(201);
-    expect((await prisma.auditLog.count({ where: { action: "support.ticket_reopened" } }))).toBe(1);
+  it("Super Admins and the Console download old tickets", async () => {
+    for (const [id, body] of [[tenantId, "Export fails"], [otherTenantId, "Other client"]]) await prisma.supportTicket.create({ data: { tenantId: id, subject: "Help", createdById: ids.sue, messages: { create: { authorId: ids.sue, fromConsole: false, body } } } });
+    const t = (await sup.get("/support/archive")).text;
+    expect(t).toContain("Export fails");
+    expect(t).not.toContain("Other client");
+    expect((await mgr.get("/support/archive")).status).toBe(403);
+    const all = (await owner.get("/console/support/archive")).text;
+    expect(all).toContain("Export fails");
+    expect(all).toContain("Other client");
   });
-  it("other tenants cannot see the ticket", async () => {
-    expect((await other.get(`/support/tickets/${ticketId}`)).status).toBe(404);
-  });
-});
-
-describe("Workspace Chat", () => {
-  let convId = "";
-  it("executive can message their manager but not an unrelated desk", async () => {
-    const contacts = (await ex1.get("/chat/contacts")).body.map((c: { id: string }) => c.id);
-    expect(contacts).toContain(ids["max@t1.example"]);
-    expect(contacts).not.toContain(ids["eli@t1.example"]);
-    expect((await ex1.post("/chat/conversations").send({ kind: "DIRECT", userId: ids["eli@t1.example"] })).status).toBe(403);
-    const c = await ex1.post("/chat/conversations").send({ kind: "DIRECT", userId: ids["max@t1.example"] });
-    expect(c.status).toBe(201);
-    convId = c.body.id;
-  });
-  it("sends, replies, marks read and searches", async () => {
-    const m1 = await ex1.post(`/chat/conversations/${convId}/messages`).send({ body: "Need help with the India quote" });
-    expect(m1.status).toBe(201);
-    const list = await mgr.get("/chat/conversations");
-    expect(list.body[0].unread).toBe(1);
-    await mgr.post(`/chat/conversations/${convId}/messages`).send({ body: "Sure, sending margins", replyToId: m1.body.id });
-    expect((await mgr.post(`/chat/conversations/${convId}/read`)).status).toBe(201);
-    const msgs = await ex1.get(`/chat/conversations/${convId}/messages`);
-    expect(msgs.body.messages[1].replyTo.id).toBe(m1.body.id);
-    expect(msgs.body.conversation.members.find((x: { id: string }) => x.id === ids["max@t1.example"]).lastReadAt).toBeTruthy();
-    expect((await ex1.get("/chat/search?q=india")).body.length).toBe(1);
-    expect((await ex2.get(`/chat/conversations/${convId}/messages`)).status).toBe(404);
-  });
-  it("Super Workspace policy controls group creation", async () => {
-    expect((await ex1.post("/chat/conversations").send({ kind: "GROUP", title: "Team", userIds: [ids["max@t1.example"]] })).status).toBe(403);
-    await sup.put("/chat/policy").send({ memberCanMessageSuper: false, memberCanCreateGroups: true, adminCanCreateGroups: true, crossTeamMembers: false });
-    expect((await ex1.post("/chat/conversations").send({ kind: "GROUP", title: "Team", userIds: [ids["max@t1.example"]] })).status).toBe(201);
-    expect((await ex1.get("/chat/contacts")).body.map((c: { id: string }) => c.id)).not.toContain(ids.sue);
+  it("the chat rules stay with the Super Admin", async () => {
+    expect((await mgr.put("/chat/policy").send({ memberCanMessageSuper: false, crossTeamMembers: false })).status).toBe(403);
+    expect((await sup.put("/chat/policy").send({ memberCanMessageSuper: false, crossTeamMembers: true })).body).toEqual({ memberCanMessageSuper: false, crossTeamMembers: true });
+    expect((await ex1.get("/chat/policy")).body).toEqual({ memberCanMessageSuper: false, crossTeamMembers: true });
   });
 });
 
@@ -294,7 +268,7 @@ describe("Integrations", () => {
     await sup.put("/integrations/samptrek").send({ baseUrl: mockUrl, authType: "BEARER", credentials: { token: "trek-tok" }, options: { autoPushWonBids: true } });
     expect((await sup.post("/integrations/samptrek/test")).body.status).toBe("CONNECTED");
     const client = await prisma.company.findFirstOrThrow({ where: { tenantId } });
-    const bid = await prisma.bid.create({ data: { tenantId, ref: "BID-T-1", clientId: client.id, title: "Won study", category: "quantitative", currency: "USD", ownerId: ids["max@t1.example"], workspaceId: ids.mgrWs, status: "negotiation" } });
+    const bid = await prisma.bid.create({ data: { tenantId, ref: "BID-T-1", clientId: client.id, title: "Won study", category: "quantitative", currency: "USD", ownerId: ids["max@t1.example"], workspaceId: ids.mgrWs, status: "negotiation", approvedAt: new Date() } });
     const w = await mgr.post(`/bids/${bid.id}/status`).send({ to: "won", awardedValue: "12000" });
     expect(w.status).toBe(201);
     const t = await prisma.projectTracking.findFirst({ where: { bidId: bid.id } });

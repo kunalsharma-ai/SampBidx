@@ -1,18 +1,18 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
-import { SIGNUP_LEVELS, REGISTRATION_FIELDS, resolveFieldRules, sanitizeFieldRules } from "@sampbidx/core";
+import { SIGNUP_LEVELS, REGISTRATION_FIELDS, TRIAL_DAYS_MAX, resolveFieldRules, sanitizeFieldRules } from "@sampbidx/core";
 import { CurrentUser, Platform, RequireFeature, SuperOnly } from "../common/decorators";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
-import { createPendingUser } from "../common/users";
+import { openOrganisation } from "./organisation-opener";
+import { FreeSignupService } from "./free-signup.service";
 import { ActivationService } from "./activation.service";
 import { workspaceScope } from "../common/scope";
 import { seats } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
 import { AccountService } from "./account.service";
-import { sanitizeGreeting } from "./auth.controller";
 import { SystemMailer } from "./mailer";
 import { SampGuardService } from "../sampguard/sampguard.service";
 
@@ -20,36 +20,55 @@ import { SampGuardService } from "../sampguard/sampguard.service";
 @Platform()
 @Controller("console")
 export class ConsoleRegistrationsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private account: AccountService, private mailer: SystemMailer, private sampguard: SampGuardService, private activation: ActivationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private account: AccountService, private mailer: SystemMailer, private sampguard: SampGuardService, private activation: ActivationService, private free: FreeSignupService) {}
 
   @Get("auth-settings")
   async getSettings() {
     const s = await this.account.settings();
-    const st = await this.prisma.systemState.findUnique({ where: { id: 1 } });
-    return { ...s, rules: resolveFieldRules(s.fieldRules), fields: REGISTRATION_FIELDS, mailServer: await this.mailer.platformConfigured(), greeting: sanitizeGreeting((st?.settings as { greeting?: unknown } | null)?.greeting), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
+    return { ...s, rules: resolveFieldRules(s.fieldRules, true), fields: REGISTRATION_FIELDS, mailServer: await this.mailer.platformConfigured(), consoleRestricted: !!process.env.CONSOLE_ALLOWED_IPS, consoleHost: process.env.CONSOLE_HOST ?? null };
   }
 
   @Put("auth-settings")
   async putSettings(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), invitationDays: z.number().int().min(1).max(30).optional(), fieldRules: z.record(z.string(), z.string()).optional(), greeting: z.object({ enabled: z.boolean(), durationSeconds: z.number(), messages: z.record(z.string(), z.string().max(240)) }).partial().optional() }), body);
+    const b = parse(z.object({ usernameLogin: z.boolean().optional(), otpLogin: z.boolean().optional(), publicSignup: z.boolean().optional(), invitationDays: z.number().int().min(1).max(30).optional(), autoApprove: z.boolean().optional(), trialEnabled: z.boolean().optional(), trialDays: z.number().int("Use whole days").min(1, "At least 1 day. Switch the trial off for accounts without an end date.").max(TRIAL_DAYS_MAX, `At most ${TRIAL_DAYS_MAX} days`).optional(), freePlanId: z.string().uuid().optional(), blockDisposable: z.boolean().optional(), fieldRules: z.record(z.string(), z.string()).optional() }), body);
+    if (b.freePlanId) {
+      const p = await this.prisma.plan.findUnique({ where: { id: b.freePlanId } });
+      if (!p || p.status !== "ACTIVE" || p.forTenantId) throw new BadRequestException({ message: "Choose an active plan that is not made for one client", fields: [{ path: "freePlanId", message: "Choose an active plan" }] });
+    }
     const st = await this.prisma.systemState.findUniqueOrThrow({ where: { id: 1 } });
     const settings = (st.settings ?? {}) as Record<string, unknown>;
     const cur = await this.account.settings();
-    const { greeting, ...authPart } = b;
-    const next = { ...cur, ...authPart, fieldRules: b.fieldRules ? sanitizeFieldRules(b.fieldRules) : cur.fieldRules };
-    const g = greeting ? sanitizeGreeting({ ...sanitizeGreeting(settings.greeting), ...greeting, messages: { ...sanitizeGreeting(settings.greeting).messages, ...(greeting.messages ?? {}) } }) : settings.greeting;
-    await this.prisma.systemState.update({ where: { id: 1 }, data: { settings: { ...settings, auth: next, ...(g ? { greeting: g } : {}) } as object } });
-    await this.audit.log(u, "platform.auth_settings_changed", { tenantId: null, details: next });
+    const next = { ...cur, ...b, fieldRules: b.fieldRules ? sanitizeFieldRules(b.fieldRules, true) : cur.fieldRules };
+    await this.prisma.systemState.update({ where: { id: 1 }, data: { settings: { ...settings, auth: next } as object } });
+    await this.audit.log(u, "platform.auth_settings_changed", { tenantId: null, details: next, before: cur, after: next });
     return this.getSettings();
   }
 
   @Get("registrations")
   async list(@Query("status") status?: string, @Query("q") q?: string) {
-    return this.prisma.registration.findMany({
+    const rows = await this.prisma.registration.findMany({
       where: { ...(status ? { status } : { status: { not: "PENDING_VERIFICATION" } }), requestedLevel: "super", ...(q ? { OR: [{ email: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }, { companyName: { contains: q, mode: "insensitive" } }, { ref: { contains: q.toUpperCase() } }] } : {}) },
       orderBy: { createdAt: "desc" }, take: 200,
-      select: { id: true, ref: true, source: true, status: true, requestedLevel: true, email: true, username: true, name: true, phone: true, companyName: true, country: true, data: true, consents: true, emailVerifiedAt: true, decidedAt: true, decisionNote: true, tenantId: true, createdAt: true },
+      select: { id: true, ref: true, source: true, status: true, requestedLevel: true, email: true, username: true, name: true, phone: true, companyName: true, country: true, data: true, consents: true, emailVerifiedAt: true, decidedAt: true, decidedById: true, invitationId: true, decisionNote: true, tenantId: true, userId: true, createdAt: true },
     });
+    const own = rows.filter((r) => r.status === "APPROVED" && !r.decidedById && !r.invitationId);
+    const [mails, tenants] = await Promise.all([
+      this.prisma.emailLog.findMany({ where: { userId: { in: own.map((r) => r.userId).filter((x): x is string => !!x) }, templateKey: "WELCOME_FREE" }, orderBy: { createdAt: "desc" }, distinct: ["userId"], select: { userId: true, status: true, error: true, createdAt: true, attempts: true } }),
+      this.prisma.tenant.findMany({ where: { id: { in: own.map((r) => r.tenantId).filter((x): x is string => !!x) } }, select: { id: true, status: true, trialEndsAt: true, plan: { select: { name: true } } } }),
+    ]);
+    return rows.map(({ decidedById: _by, invitationId: _inv, userId, ...r }) => {
+      const automatic = own.some((o) => o.id === r.id), t = automatic ? tenants.find((x) => x.id === r.tenantId) : null;
+      return { ...r, automatic, client: t ? { status: t.status, trialEndsAt: t.trialEndsAt, plan: t.plan?.name ?? null } : null, welcomeEmail: automatic ? mails.find((m) => m.userId === userId) ?? null : null };
+    });
+  }
+
+  /** Sends the welcome e-mail of a free account again, with a new link. The answer says what the mail server made of it. */
+  @Post("registrations/:id/welcome")
+  @HttpCode(200)
+  async welcomeAgain(@CurrentUser() u: AuthUser, @Param("id") id: string) {
+    const reg = await this.prisma.registration.findUnique({ where: { id } });
+    if (!reg || reg.status !== "APPROVED" || !reg.userId || reg.decidedById || reg.invitationId) throw new NotFoundException("This is not a free account that opened by itself");
+    return this.free.welcome(reg.userId, u);
   }
 
   /** Approving creates the client organisation on the chosen plan and its first administrator. */
@@ -63,20 +82,9 @@ export class ConsoleRegistrationsController {
     if (!plan || plan.status !== "ACTIVE") throw new BadRequestException("Choose an active plan");
     if (await this.prisma.tenant.findUnique({ where: { slug: b.slug } })) throw new BadRequestException({ message: "This web address is taken", fields: [{ path: "slug", message: "Taken" }] });
     if (await this.prisma.user.findUnique({ where: { email: reg.email } })) throw new BadRequestException("An account already uses this email");
-    const d = reg.data as Record<string, string>;
-    const start = new Date();
+    const start = new Date(), rules = await this.free.rules();
     const r = await this.prisma.$transaction(async (tx) => {
-      const tenant = await tx.tenant.create({ data: {
-        name: reg.companyName || reg.name, slug: b.slug, planId: plan.id, status: b.trial ? "TRIAL" : "ACTIVE", trialEndsAt: b.trial ? new Date(start.getTime() + Math.max(plan.trialDays, 1) * 86400_000) : null,
-        contactName: reg.name, contactEmail: reg.email, phone: reg.phone, country: reg.country, website: d.website ?? null, address: [d.address, d.city, d.state, d.postalCode].filter(Boolean).join(", ") || null,
-      } });
-      let user;
-      if (reg.passwordHash) {
-        user = await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } });
-      } else {
-        user = await createPendingUser(tx, { tenantId: tenant.id, email: reg.email, name: reg.name, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: u.id });
-      }
-      await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: user.id } });
+      const { tenant, user } = await openOrganisation(tx, reg, { plan, slug: b.slug, start, trialEndsAt: b.trial ? new Date(start.getTime() + (plan.trialDays || rules.trialDays) * 86400_000) : null, createdById: u.id });
       if (reg.externalSubject) await tx.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", subject: reg.externalSubject, email: reg.email } }).catch(() => undefined);
       await tx.registration.update({ where: { id }, data: { status: "APPROVED", decidedById: u.id, decidedAt: new Date(), decisionNote: b.note, tenantId: tenant.id, userId: user.id, passwordHash: null } });
       return { tenant, user };

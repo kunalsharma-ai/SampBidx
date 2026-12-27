@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PDF_THEME, EMAIL_STYLES, PDF_THEMES, VISUAL_STYLES, combineTerms, pdfDesign, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml, resolveSignature, sanitizeHtml, themeByKey, withIds, withPriceTable, type QuoteSnapshot } from "./documents";
+import { CLIENT_TEMPLATES } from "./businessTemplates";
+import { letterBlocks, openPlaceholders, placeholderValues, DEFAULT_PDF_THEME, EMAIL_STYLES, PDF_THEMES, VISUAL_STYLES, combineTerms, pdfDesign, quoteTables, renderBlocksHtml, renderBlocksText, renderSignatureHtml, resolveSignature, sanitizeHtml, themeByKey, withIds, withPriceTable, type QuoteSnapshot } from "./documents";
 import { nextWorkingSlot, zonedTime, nextOccurrence } from "./scheduling";
 import { FOLLOW_UP_TEXTS, MAIL_SNIPPETS, addToLetter } from "./mailTexts";
 
@@ -106,5 +107,20 @@ describe("designs and ready-made texts", () => {
     const known = new Set(["contact_name", "client_name", "project_name", "bid_ref", "quote_date", "validity", "sender_name", "company_name"]);
     const all = [...MAIL_SNIPPETS.map((s) => s.text), ...FOLLOW_UP_TEXTS.flatMap((t) => [t.subject, t.body])].join(" ");
     expect([...all.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).filter((k) => !known.has(k))).toEqual([]);
+  });
+});
+
+describe("letters for clients as quotation e-mails", () => {
+  it("turns every ready client letter into blocks with real values and no gap", () => {
+    for (const t of CLIENT_TEMPLATES) {
+      const blocks = withPriceTable(letterBlocks(t.html), true); expect(blocks.filter((b) => b.type === "quote_tables")).toHaveLength(1); expect(blocks.at(-1)!.type).toBe("signature");
+      const vals = placeholderValues(snap, themeByKey("modern_corporate")); expect(openPlaceholders([t.subject, ...blocks.map((b) => b.text)], vals), t.name).toEqual([]);
+      const text = renderBlocksText(blocks, { snapshot: snap, theme: themeByKey("modern_corporate") }); expect(text).not.toMatch(/\{\{|<\w/); expect(text).toContain("Kind regards,");
+    }
+    expect(openPlaceholders(["{{proposal_link}} {{proposal_link|none}} {{quotation_table}}"], {})).toEqual(["proposal_link"]);
+  });
+  it("leaves out logo and colours, but never the prices", () => {
+    const html = renderBlocksHtml(withPriceTable(withIds([{ type: "paragraph", text: "Hello" }]), true), { snapshot: { ...snap, companyLogoUrl: "https://x.example/logo.png" }, theme: themeByKey("plain") });
+    expect(html).not.toContain("logo.png"); expect(html).not.toContain("linear-gradient"); expect(html).toContain("<table");
   });
 });

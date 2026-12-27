@@ -57,13 +57,11 @@ export class MailPolicyService {
 
   /** The plan allocates personal connections and the Console has not switched them off. */
   async personalEntitled(tenantId: string) {
-    const [t, platform, feats] = await Promise.all([
+    const [t, platform] = await Promise.all([
       this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { plan: true } }),
       this.platform(),
-      this.catalog.features(),
     ]);
-    const f = feats.find((x) => x.key === "smtp_personal");
-    return !!t && platform.personalSmtpAllowed && !!f && f.enabled && this.catalog.allocation(t).includes("smtp_personal");
+    return !!t && platform.personalSmtpAllowed && (await this.catalog.available(t, "smtp_personal"));
   }
 
   async actor(userId: string): Promise<MailActor | null> {

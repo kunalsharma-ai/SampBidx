@@ -65,6 +65,8 @@ export class SubscriptionService implements OnModuleInit, OnModuleDestroy {
         data: { phase: view.phase, endsAt: view.endsAt, ...(newPeriod ? { lockAt: null } : {}), ...(renewed ? { renewedAt: new Date() } : {}) },
       });
       if (!won.count) return;
+      // SampConnect gets the new dates at its next look
+      await this.prisma.sampConnectState.updateMany({ where: { tenantId }, data: { peopleCheckedAt: null } });
       if (renewed) await this.closeRenewalRequests(tenantId);
       await this.tell(tenantId);
     }

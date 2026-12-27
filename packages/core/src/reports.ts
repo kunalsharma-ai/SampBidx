@@ -5,15 +5,15 @@
 import Decimal from "decimal.js";
 import { evaluateFormula } from "./formula";
 
-export const PERIODS = ["today", "yesterday", "this_week", "last_week", "last_7_days", "fortnight", "last_30_days", "this_month", "last_month", "this_quarter", "last_quarter", "half_year", "this_year", "financial_year", "last_financial_year", "all", "custom"] as const;
+export const PERIODS = ["today", "yesterday", "this_week", "last_week", "last_7_days", "fortnight", "last_30_days", "this_month", "last_month", "this_quarter", "last_quarter", "half_year", "this_year", "last_year", "financial_year", "last_financial_year", "all", "custom"] as const;
 export type Period = (typeof PERIODS)[number];
-export const PERIOD_LABEL: Record<Period, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", last_7_days: "Last 7 days", fortnight: "Last 14 days", last_30_days: "Last 30 days", this_month: "This month", last_month: "Last month", this_quarter: "This quarter", last_quarter: "Last quarter", half_year: "Last 6 months", this_year: "Calendar year to date", financial_year: "Financial year to date", last_financial_year: "Last financial year", all: "All-time history", custom: "Custom range" };
+export const PERIOD_LABEL: Record<Period, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", last_7_days: "Last 7 days", fortnight: "Last 14 days", last_30_days: "Last 30 days", this_month: "This month", last_month: "Last month", this_quarter: "This quarter", last_quarter: "Last quarter", half_year: "Last 6 months", this_year: "Calendar year to date", last_year: "Previous calendar year", financial_year: "Financial year to date", last_financial_year: "Last financial year", all: "All-time history", custom: "Custom range" };
 export type DateBasis = "received" | "created" | "sent" | "decided";
 export const BASIS_LABEL: Record<DateBasis, string> = { received: "Request received date", created: "Bid created date", sent: "Quotation sent date", decided: "Award or closure date" };
 
 const startOfDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-/** Resolves a period to [from, to) in UTC, plus the equally long previous period for comparison. fyStartMonth is 1-12 (April = 4). */
-export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, custom?: { from?: string | null; to?: string | null }) {
+/** Resolves a period to [from, to) in UTC, plus the equally long previous period for comparison. fyStartMonth is 1-12 (April = 4), weekStart 0 for Sunday. */
+export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, custom?: { from?: string | null; to?: string | null }, weekStart = 1) {
   const today = startOfDay(now);
   const add = (d: Date, days: number) => new Date(d.getTime() + days * 86400000);
   const month = (y: number, m: number) => new Date(Date.UTC(y, m, 1));
@@ -22,8 +22,8 @@ export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, cus
   switch (p) {
     case "today": from = today; to = add(today, 1); break;
     case "yesterday": from = add(today, -1); to = today; break;
-    case "this_week": from = add(today, -((today.getUTCDay() + 6) % 7)); to = add(today, 1); break;
-    case "last_week": { const mon = add(today, -((today.getUTCDay() + 6) % 7)); from = add(mon, -7); to = mon; break; }
+    case "this_week": from = add(today, -((today.getUTCDay() + 7 - weekStart) % 7)); to = add(today, 1); break;
+    case "last_week": { const mon = add(today, -((today.getUTCDay() + 7 - weekStart) % 7)); from = add(mon, -7); to = mon; break; }
     case "last_7_days": from = add(today, -6); to = add(today, 1); break;
     case "last_30_days": from = add(today, -29); to = add(today, 1); break;
     case "fortnight": from = add(today, -13); to = add(today, 1); break;
@@ -33,6 +33,7 @@ export function resolvePeriod(p: Period, now = new Date(), fyStartMonth = 4, cus
     case "last_quarter": from = month(y, m - (m % 3) - 3); to = month(y, m - (m % 3)); break;
     case "half_year": from = month(y, m - 5); to = add(today, 1); break;
     case "this_year": from = month(y, 0); to = add(today, 1); break;
+    case "last_year": from = month(y - 1, 0); to = month(y, 0); break;
     case "financial_year": { const fy = m >= fyStartMonth - 1 ? y : y - 1; from = month(fy, fyStartMonth - 1); to = add(today, 1); break; }
     case "last_financial_year": { const fy = (m >= fyStartMonth - 1 ? y : y - 1) - 1; from = month(fy, fyStartMonth - 1); to = month(fy + 1, fyStartMonth - 1); break; }
     case "custom": from = custom?.from ? startOfDay(new Date(custom.from)) : null; to = custom?.to ? add(startOfDay(new Date(custom.to)), 1) : null; break;

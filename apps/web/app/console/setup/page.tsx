@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, AtSign, CheckCircle2, KeyRound, ShieldCheck, Terminal, User } from "lucide-react";
-import { Button, Field } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { Alert, GREET_FLAG, PasswordInput, StrengthMeter } from "@/components/auth/forms";
+import { AuthButton, AuthField } from "@/components/auth/fields";
+import { Alert, finishSignIn, PasswordField, StrengthMeter } from "@/components/auth/forms";
+import { leaveFor } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
 const STEPS = ["Setup code", "Your details", "Done"];
@@ -34,7 +35,7 @@ export default function ConsoleSetup() {
   useEffect(() => {
     (async () => {
       const me = await api<Me>("/auth/me").catch(() => null);
-      if (me?.level === "console" && me.stage === "FULL") { router.replace("/console"); return; }
+      if (me?.level === "console" && me.stage === "FULL") { leaveFor("/console"); return; }
       const s = await api<Status>("/auth/console/setup").catch(() => ({ required: false }) as Status);
       setState(s.required ? "open" : "closed");
     })();
@@ -65,8 +66,8 @@ export default function ConsoleSetup() {
     try {
       await post<{ stage: string }>("/auth/console/setup", { code, name, email: email.trim(), password: pw, confirmPassword: pw2 });
       setPw(""); setPw2(""); setStep(2);
-      sessionStorage.setItem(GREET_FLAG, String(Date.now()));
-      setTimeout(() => router.push("/console"), 1600);
+      // Long enough to read which email signs in from now on.
+      setTimeout(() => { finishSignIn("FULL", true).catch(fail); }, 1600);
     } catch (e) { fail(e); }
     setBusy(false);
   };
@@ -78,7 +79,7 @@ export default function ConsoleSetup() {
         <div className="space-y-4">
           <h1 className="font-mono text-2xl font-extrabold uppercase tracking-wider">Setup complete</h1>
           <p className="text-sm muted">A Console Admin already exists, so this setup page is closed. Sign in with the email you chose during setup. To start over with a new Console Admin, run the Console reset command on the server.</p>
-          <Link href="/console/login"><Button size="lg" className="w-full" icon={<ShieldCheck className="size-4" />}>Go to Console sign-in</Button></Link>
+          <Link href="/console/login" className="ab"><span className="ab-in"><span>Go to Console sign-in</span></span></Link>
         </div>
       )}
       {state === "open" && (
@@ -100,27 +101,21 @@ export default function ConsoleSetup() {
                   <Alert tone="info">
                     <span className="flex gap-2"><Terminal className="mt-0.5 size-4 shrink-0" /><span>The API printed a one-time setup code in its log when it started. It looks like <code className="font-mono">SETUP-XXXX-XXXX-XXXX-XXXX</code>. Restarting the API prints a new code.</span></span>
                   </Alert>
-                  <Field label="One-time setup code" error={fieldErr.code}>
-                    <input className="inp w-full font-mono uppercase tracking-wider" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} placeholder="SETUP-XXXX-XXXX-XXXX-XXXX" autoFocus />
-                  </Field>
+                  <AuthField label="One-time setup code" error={fieldErr.code} className="[&_input]:font-mono [&_input]:uppercase [&_input]:tracking-wider" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} placeholder="SETUP-XXXX-XXXX-XXXX-XXXX" autoFocus />
                   {err && <Alert>{err}</Alert>}
-                  <Button type="submit" size="lg" className="btn-glow w-full" icon={<ArrowRight className="size-4" />}>Continue</Button>
+                  <AuthButton type="submit" icon={<ArrowRight />}>Continue</AuthButton>
                 </form>
               )}
               {step === 1 && (
                 <form onSubmit={create} noValidate className="space-y-4">
                   <button type="button" onClick={() => { setStep(0); setErr(null); }} className="inline-flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><ArrowLeft className="size-3.5" />Change setup code</button>
-                  <Field label="Full name" error={fieldErr.name}>
-                    <div className="relative"><User className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input className="inp w-full ps-9" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
-                  </Field>
-                  <Field label="Your email (you sign in with this)" error={fieldErr.email}>
-                    <div className="relative"><AtSign className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 muted" /><input type="email" className="inp w-full ps-9" autoComplete="email" inputMode="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></div>
-                  </Field>
-                  <Field label="Password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" invalid={!!fieldErr.password} /></Field>
+                  <AuthField label="Full name" error={fieldErr.name} icon={<User />} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+                  <AuthField label="Your email (you sign in with this)" error={fieldErr.email} icon={<AtSign />} type="email" autoComplete="email" inputMode="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                  <PasswordField label="Password" value={pw} onChange={setPw} error={fieldErr.password} />
                   <StrengthMeter password={pw} context={[...name.split(/\s+/), email.split("@")[0]]} />
-                  <Field label="Confirm password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
+                  <PasswordField label="Confirm password" value={pw2} onChange={setPw2} error={pw2 && pw2 !== pw ? "The passwords do not match" : undefined} />
                   {err && <Alert>{err}</Alert>}
-                  <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<KeyRound className="size-4" />}>Create Console Admin</Button>
+                  <AuthButton type="submit" busy={busy} icon={<KeyRound />}>Create Console Admin</AuthButton>
                 </form>
               )}
               {step === 2 && (

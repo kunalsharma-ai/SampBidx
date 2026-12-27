@@ -1,12 +1,11 @@
 "use client";
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { BrandLoader } from "@/components/brand/Logo";
 import { finishSignIn } from "@/components/auth/forms";
+import { leaveFor } from "@/lib/routing";
 
 /** Landing page after SampGuard single sign-on: the session cookie is already set. */
 export default function Welcome() {
-  const router = useRouter();
-  useEffect(() => { finishSignIn("FULL", false, router.replace).catch(() => router.replace("/login?sso=failed")); }, [router]);
+  useEffect(() => { finishSignIn("FULL", false).catch(() => leaveFor("/login?sso=failed")); }, []);
   return <BrandLoader label="Signing you in" />;
 }

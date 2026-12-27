@@ -6,7 +6,9 @@ import {
   BID_STATUS_LABELS, canTransition, checkCondition, DEFAULT_SEQUENCE, localParts, validateWorkflow, WORKFLOW_ACTIONS, WORKFLOW_TRIGGERS, zonedTime,
   type BidStatus, type WorkflowStep,
 } from "@sampbidx/core";
+import { RecordsService } from "../records/records.service";
 import { PrismaService } from "../common/prisma.service";
+import { MailAutomationService } from "../design/automations";
 import { AuditService } from "../common/audit.service";
 import { NotifyService } from "../notifications/notify.service";
 import { DocumentsService } from "../documents/documents.service";
@@ -25,7 +27,7 @@ type LogEntry = { at: string; step: number; type: string; result: string };
 export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger("Workflows");
   private timer: NodeJS.Timeout | null = null;
-  constructor(private prisma: PrismaService, private notify: NotifyService, private docs: DocumentsService, private followups: FollowUpsService, private reports: ReportsService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private notify: NotifyService, private docs: DocumentsService, private followups: FollowUpsService, private reports: ReportsService, private audit: AuditService, private automations: MailAutomationService) {}
   onModuleInit() { if (!backgroundJobs()) return; this.timer = setInterval(() => this.tick().catch((e) => this.log.warn(String(e))), 60_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
@@ -33,8 +35,9 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   async emit(tenantId: string, event: string, ctx: Omit<Ctx, "tenantId">) {
     try {
       const flows = await this.prisma.workflow.findMany({ where: { tenantId, trigger: event, status: "ACTIVE" } });
-      for (const w of flows) await this.start(w, { tenantId, ...ctx }, false);
+      if (flows.length && !(await closedTenantIds(this.prisma, "workflows")).includes(tenantId)) for (const w of flows) await this.start(w, { tenantId, ...ctx }, false);
     } catch (e) { this.log.warn(`emit ${event}: ${String(e)}`); }
+    await this.automations.on(tenantId, event, ctx);
   }
 
   async context(tenantId: string, ctx: Ctx): Promise<Ctx> {
@@ -162,14 +165,14 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(now = new Date()) {
-    const waiting = await this.prisma.workflowRun.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "WAITING", resumeAt: { lte: now } }, take: 50 });
+    const waiting = await this.prisma.workflowRun.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "workflows") }, status: "WAITING", resumeAt: { lte: now } }, take: 50 });
     for (const r of waiting) {
       const w = await this.prisma.workflow.findUnique({ where: { id: r.workflowId } });
       if (!w || w.status !== "ACTIVE") { await this.prisma.workflowRun.update({ where: { id: r.id }, data: { status: "STOPPED", finishedAt: now } }); continue; }
       await this.prisma.workflowRun.update({ where: { id: r.id }, data: { status: "RUNNING", resumeAt: null } });
       await this.continue(r.id, w, r.stepIndex, false);
     }
-    const daily = await this.prisma.workflow.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma) }, status: "ACTIVE", trigger: "schedule.daily" } });
+    const daily = await this.prisma.workflow.findMany({ where: { tenantId: { notIn: await closedTenantIds(this.prisma, "workflows") }, status: "ACTIVE", trigger: "schedule.daily" } });
     for (const w of daily) {
       const cfg = w.config as { time?: string; timezone?: string };
       const tz = cfg.timezone || "UTC";
@@ -185,7 +188,7 @@ const body = z.object({ name: z.string().trim().min(3).max(120), description: z.
 
 @Controller("workflows")
 export class WorkflowsController {
-  constructor(private prisma: PrismaService, private svc: WorkflowService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private svc: WorkflowService, private audit: AuditService, private records: RecordsService) {}
   private tid(u: AuthUser) { return u.tenantId as string; }
 
   @RequireFeature("workflows", "view")
@@ -272,10 +275,7 @@ export class WorkflowsController {
   @RequireFeature("workflows", "full")
   @Delete(":id")
   async remove(@CurrentUser() u: AuthUser, @Param("id") id: string) {
-    const w = await this.prisma.workflow.findFirst({ where: { id, tenantId: this.tid(u) } });
-    if (!w) throw new NotFoundException("Workflow not found");
-    await this.prisma.workflow.update({ where: { id }, data: { status: "ARCHIVED" } });
-    await this.audit.log(u, "workflow.archive", { entityType: "workflow", entityId: id });
+    await this.records.one(u, "workflow", id, true);
     return { ok: true };
   }
 }

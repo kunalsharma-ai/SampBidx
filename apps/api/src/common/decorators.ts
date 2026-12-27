@@ -23,6 +23,10 @@ export const WHEN_LOCKED = "sbx:when-locked";
 /** Still works after the client's subscription ended and its workspaces locked (account, renewal, support). */
 export const AllowWhenLocked = () => SetMetadata(WHEN_LOCKED, true);
 
+export const PASSIVE = "sbx:passive";
+/** Sent by the page itself, not by the person: it does not count as use of the session, so idle limits still end it. */
+export const Passive = () => SetMetadata(PASSIVE, true);
+
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().user);
 
 /** Public endpoint called by another server and authenticated by a request signature, not a browser cookie. Exempt from the browser CSRF header. */

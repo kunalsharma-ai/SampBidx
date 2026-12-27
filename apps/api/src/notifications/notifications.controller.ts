@@ -4,6 +4,7 @@ import { NOTIFICATION_CATEGORIES } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { EventsService } from "../realtime/events.service";
 import { AllowWhenLocked, CurrentUser } from "../common/decorators";
+import { PresenceService } from "../people/presence.service";
 import type { AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 
@@ -11,12 +12,12 @@ import { parse, z } from "../common/zod";
 @AllowWhenLocked()
 @Controller()
 export class NotificationsController {
-  constructor(private prisma: PrismaService, private events: EventsService) {}
+  constructor(private prisma: PrismaService, private events: EventsService, private presence: PresenceService) {}
 
   /** Server-sent events: notifications, chat messages, typing and support updates for this user. */
   @Sse("events")
   stream(@CurrentUser() u: AuthUser): Observable<MessageEvent> {
-    return this.events.stream(u.id, () => {}, () => {}) as Observable<MessageEvent>;
+    return this.events.stream(u.id, () => {}, () => {}, () => this.presence.follows(u)) as Observable<MessageEvent>;
   }
 
   @Get("notifications")

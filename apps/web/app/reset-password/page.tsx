@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, CheckCircle2, KeyRound, LinkIcon, TimerOff } from "lucide-react";
-import { Button, Field } from "@/components/ui";
 import { api, post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { Alert, PasswordInput, StrengthMeter } from "@/components/auth/forms";
+import { AuthButton } from "@/components/auth/fields";
+import { Alert, PasswordField, StrengthMeter } from "@/components/auth/forms";
 
 /** Opened from the reset link in the "forgot password" email. The link works once and expires after 10 minutes. */
 function Reset() {
@@ -50,17 +50,17 @@ function Reset() {
           {state === "invalid" && (
             <div className="space-y-4">
               <div className="flex items-start gap-3 rounded-(--radius-sm) border p-4"><TimerOff className="mt-0.5 size-5 shrink-0 text-(--warn)" /><div><div className="font-bold">This link no longer works</div><p className="text-sm muted">Reset links work once and expire after 10 minutes. Ask for a new one.</p></div></div>
-              <Link href={forgotHref}><Button size="lg" className="w-full">Send me a new link</Button></Link>
+              <Link href={forgotHref} className="ab"><span className="ab-in"><span>Send me a new link</span></span></Link>
             </div>
           )}
           {state === "ready" && (
             <form onSubmit={submit} noValidate className="space-y-4">
               {email && <p className="text-sm muted">For the account <b className="text-(--text)" data-no-translate>{email}</b></p>}
-              <Field label="New password"><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" autoFocus /></Field>
+              <PasswordField label="New password" value={pw} onChange={setPw} autoFocus />
               <StrengthMeter password={pw} />
-              <Field label="Confirm new password"><PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" invalid={!!pw2 && pw2 !== pw} /></Field>
+              <PasswordField label="Confirm new password" value={pw2} onChange={setPw2} error={pw2 && pw2 !== pw ? "The passwords do not match" : undefined} />
               {err && <Alert>{err}</Alert>}
-              <Button type="submit" size="lg" className="btn-glow w-full" loading={busy} icon={<KeyRound className="size-4" />}>Save new password</Button>
+              <AuthButton type="submit" busy={busy} icon={<KeyRound />}>Save new password</AuthButton>
             </form>
           )}
           {state === "done" && (
@@ -70,7 +70,7 @@ function Reset() {
                 <Mark size={64} animated />
               </motion.div>
               <div><div className="flex items-center justify-center gap-2 text-xl font-extrabold"><CheckCircle2 className="size-5 text-(--ok)" />Password changed</div><p className="mt-1 text-sm muted">Every device that was signed in has been signed out. Sign in with your new password.</p></div>
-              <Link href={signInHref}><Button size="lg" className="w-full">Go to sign in</Button></Link>
+              <Link href={signInHref} className="ab"><span className="ab-in"><span>Go to sign in</span></span></Link>
             </div>
           )}
         </motion.div>

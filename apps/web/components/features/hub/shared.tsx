@@ -26,7 +26,7 @@ export interface Options { countries: string[]; services: string[]; assignees: {
 
 export const place = (c: string | null) => (!c ? "—" : /^[A-Z]{2}$/.test(c) ? countryName(c) : c);
 export const PRIORITY_LABEL: Record<HubPriority, string> = { LOW: "Low", NORMAL: "Normal", HIGH: "High", URGENT: "Urgent" };
-export const overdue = (d: string | null, status: string) => !!d && d.slice(0, 10) <= new Date().toISOString().slice(0, 10) && !["ADDED", "REJECTED"].includes(status);
+export const overdue = (d: string | null, status: string) => !!d && d.slice(0, 10) <= new Date().toISOString().slice(0, 10) && !["ADDED", "REJECTED", "DUPLICATE"].includes(status);
 
 export function HubStatusBadge({ status, side }: { status: string; side: Side }) {
   return <Badge tone={HUB_STATUSES.find((s) => s.key === status)?.tone ?? "neutral"}>{hubStatusLabel(status, kindOf(side))}</Badge>;

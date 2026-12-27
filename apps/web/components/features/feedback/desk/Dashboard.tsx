@@ -1,0 +1,56 @@
+"use client";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { motion } from "motion/react";
+import { AlarmClock, ArrowRight, Bug, CheckCircle2, CircleHelp, Hourglass, Inbox, Loader, MessageCircleHeart, ScanSearch, SmilePlus, type LucideIcon } from "lucide-react";
+import { AreaTrend, Donut, HBars } from "@/components/charts";
+import { AnimatedNumber, Button, Input, Select, Skeleton } from "@/components/ui";
+import { useApi } from "@/lib/hooks";
+import { dateLocale, fmtNumber, timeAgo } from "@/lib/format";
+import { CategoryMark, PriorityPill, RatingShow, StatusPill } from "../shared";
+import { Card, Downloads, Frame, Legend, NoData, span, useOptions, type Where } from "./kit";
+
+export const monthName = (m: string) => new Date(`${m}-15T00:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", timeZone: "UTC" });
+interface Overview {
+  totals: Record<"total" | "new" | "review" | "progress" | "waiting" | "planned" | "resolved" | "rejected" | "closed" | "withdrawn" | "questions" | "critical", number>; speed: { resolutionHours: number | null; resolvedCount: number; answerHours: number | null; answeredCount: number } | null; satisfaction: { average: number | null; count: number; spread: { value: number; count: number }[] } | null;
+  categories: { key: string; name: string; tone: string; count: number; open: number }[] | null; months: { month: string; received: number; resolved: number }[] | null; modules: { name: string; count: number }[] | null; statuses: { key: string; name: string; tone: string; count: number }[]; companies: { name: string; count: number }[] | null; attention: { id: string; ref: string; title: string; category: string; priority: string | null; status: string; company: string; createdAt: string }[];
+}
+export interface Range { company: string; from: string; to: string }
+export const rangeQuery = (r: Range) => new URLSearchParams(Object.entries(r).filter(([, v]) => v)).toString();
+/** Company and dates, shared by the dashboard and the insights. */
+export function RangeBar({ value, onChange, companies }: { value: Range; onChange: (r: Range) => void; companies: { id: string; name: string }[] | null }) {
+  return <div className="card mb-5 flex flex-wrap items-end gap-3 p-4">{companies && <label className="min-w-52 flex-1 text-xs font-bold sm:max-w-72">Company<Select aria-label="Company" className="mt-1" value={value.company} onChange={(e) => onChange({ ...value, company: e.target.value })}><option value="">All companies</option>{companies.map((c) => <option key={c.id} value={c.id} data-no-translate>{c.name}</option>)}</Select></label>}<label className="min-w-36 flex-1 text-xs font-bold sm:max-w-48">From<Input aria-label="From" type="date" className="mt-1" value={value.from} max={value.to || undefined} onChange={(e) => onChange({ ...value, from: e.target.value })} /></label><label className="min-w-36 flex-1 text-xs font-bold sm:max-w-48">To<Input aria-label="To" type="date" className="mt-1" value={value.to} min={value.from || undefined} onChange={(e) => onChange({ ...value, to: e.target.value })} /></label>{(value.company || value.from || value.to) && <Button variant="ghost" onClick={() => onChange({ company: "", from: "", to: "" })}>Reset</Button>}</div>;
+}
+
+export function FeedbackDashboard({ w }: { w: Where }) {
+  const [r, setR] = useState<Range>({ company: "", from: "", to: "" }); const q = rangeQuery(r); const { data: o } = useOptions(w); const { data: d, error } = useApi<Overview>(`${w.api}/overview${q ? `?${q}` : ""}`, { refreshInterval: 60_000 });
+  const to = (x: string) => `${w.home}/items?${[x, q].filter(Boolean).join("&")}`; const t = d?.totals;
+  const cards = useMemo((): { label: string; value: number | null; show?: string; href?: string; Icon: LucideIcon; tone: string; note?: string }[] => (!d || !t ? [] : [
+    { label: "Total submissions", value: t.total, href: "", Icon: MessageCircleHeart, tone: "#6d28d9" }, { label: "New", value: t.new, href: "stage=new", Icon: Inbox, tone: "#2563eb", note: "nobody has looked yet" }, { label: "Under review", value: t.review, href: "stage=review", Icon: ScanSearch, tone: "#7c3aed" }, { label: "In progress", value: t.progress, href: "stage=progress", Icon: Loader, tone: "#c2410c" },
+    { label: "Unresolved questions", value: t.questions, href: "stage=open&kindQuestion=1", Icon: CircleHelp, tone: "#0369a1" }, { label: "Critical bugs", value: t.critical, href: "critical=1", Icon: Bug, tone: "#b91c1c" }, { label: "Resolved", value: t.resolved, href: "stage=resolved", Icon: CheckCircle2, tone: "#15803d" }, { label: "Awaiting user", value: t.waiting, href: "stage=waiting", Icon: Hourglass, tone: "#b45309" },
+    ...(d.speed ? [{ label: "Average resolution time", value: null, show: span(d.speed.resolutionHours), Icon: AlarmClock, tone: "#0f766e", note: d.speed.resolvedCount ? `${fmtNumber(d.speed.resolvedCount)} resolved` : "nothing resolved yet" }] : []), ...(d.satisfaction ? [{ label: "Satisfaction", value: null, show: d.satisfaction.average === null ? "–" : `${fmtNumber(d.satisfaction.average)} / 5`, Icon: SmilePlus, tone: "#db2777", note: d.satisfaction.count ? `${fmtNumber(d.satisfaction.count)} ratings` : "no ratings yet" }] : []),
+  ]), [d, t]);
+  const questions = o?.categories.find((c) => c.kind === "question")?.key;
+  return (
+    <Frame w={w} title="Feedback & Suggestions" subtitle={w.console ? "What people say about SampBidx, and what became of it." : "What the people of your company say about SampBidx."} actions={o?.may.export ? <Downloads href={`${w.api}/insights/export`} query={q} /> : undefined}>
+      <RangeBar value={r} onChange={setR} companies={w.console ? o?.companies ?? [] : null} />
+      {error ? <p role="alert" className="card p-6 text-(--bad)">{(error as Error).message}</p> : !d || !o ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="h-32" />)}</div> : <div className="space-y-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">{cards.map((c, i) => { const body = <><span className="flex items-center justify-between gap-2"><span className="text-[0.82rem] font-bold leading-tight">{c.label}</span><span aria-hidden className="fb-mark size-9"><c.Icon className="size-[18px]" /></span></span><span className="mt-2 block text-3xl font-extrabold tracking-tight tabular-nums">{c.value === null ? c.show : <AnimatedNumber value={c.value} />}</span><span className="block min-h-4 text-xs muted">{c.note}</span></>; const look = { "--tone": c.tone } as React.CSSProperties; const href = c.href === undefined ? null : to(c.href.replace("kindQuestion=1", questions ? `category=${questions}` : ""));
+          return <motion.div key={c.label} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>{href ? <Link href={href} className="fb-kpi" style={look}>{body}</Link> : <div className="fb-kpi" style={look}>{body}</div>}</motion.div>; })}</div>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-5">
+            {d.months && <Card title="Monthly trend" text="Received and resolved submissions by month" aside={<Legend items={[{ label: "Received", color: "#7c3aed" }, { label: "Resolved", color: "#0d9488" }]} />}>{t!.total ? <AreaTrend series={[d.months.map((m) => m.received), d.months.map((m) => m.resolved)]} labels={d.months.map((m) => monthName(m.month))} names={["Received", "Resolved"]} colors={["#7c3aed", "#0d9488"]} height={230} /> : <NoData />}</Card>}
+            <Card title="Needs attention" text="Critical ones first, then the oldest without a look">{d.attention.length ? <ul className="space-y-2">{d.attention.map((f) => <li key={f.id}><Link href={`${w.home}/items/${f.id}`} className="fb-row items-center! py-2.5!"><CategoryMark c={o.categories.find((c) => c.key === f.category)} size={34} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold" data-no-translate>{f.title}</span><span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs muted"><span data-no-translate>{f.ref}</span>{w.console && <span data-no-translate>{f.company}</span>}<span>{timeAgo(f.createdAt)}</span>{f.priority && <PriorityPill list={o.priorities} value={f.priority} />}</span></span><ArrowRight aria-hidden className="size-4 shrink-0 muted rtl:rotate-180" /></Link></li>)}</ul> : <NoData>Nothing waits for a first look.</NoData>}</Card>
+            {d.satisfaction && <Card title="Satisfaction ratings" text="How people rate their experience">{d.satisfaction.count ? <div className="space-y-2.5">{d.satisfaction.spread.map((s, i) => <div key={s.value} className="flex items-center gap-3 text-sm"><span className="w-28 shrink-0 sm:w-32"><RatingShow value={s.value} labels={o.labels} /></span><div className="h-3 flex-1 overflow-hidden rounded-full bg-(--surface-2)" title={o.labels[i]}><motion.div className="h-full rounded-full" style={{ background: ["#15803d", "#65a30d", "#d97706", "#ea580c", "#b91c1c"][i] }} initial={{ width: 0 }} animate={{ width: `${(s.count / d.satisfaction!.count) * 100}%` }} transition={{ duration: 0.8, delay: i * 0.06 }} /></div><b className="w-8 text-end tabular-nums">{s.count}</b></div>)}</div> : <NoData>Nobody has given a rating in this period.</NoData>}</Card>}
+          </div>
+          <div className="min-w-0 space-y-5">
+            {d.categories && <Card title="Categories" text="Share of all submissions">{d.categories.length ? <div className="flex flex-wrap items-center justify-center gap-6"><Donut size={168} data={d.categories.map((c) => ({ label: c.name, value: c.count, color: c.tone }))} center={<div><div className="text-2xl font-extrabold tabular-nums">{fmtNumber(t!.total)}</div><div className="text-xs muted">total</div></div>} /><ul className="min-w-48 flex-1 space-y-1.5 text-sm">{d.categories.map((c) => <li key={c.key}><Link href={to(`category=${c.key}`)} className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 hover:bg-(--surface-2)"><i aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: c.tone }} /><span className="min-w-0 flex-1">{c.name}</span><b className="tabular-nums">{c.count}</b></Link></li>)}</ul></div> : <NoData />}</Card>}
+            <Card title="Status" text="Where submissions are now">{d.statuses.length ? <ul className="space-y-2">{d.statuses.map((s) => <li key={s.key}><Link href={to(`status=${s.key}`)} className="flex items-center justify-between gap-3 rounded-lg px-1.5 py-1 hover:bg-(--surface-2)"><StatusPill list={o.statuses} value={s.key} /><b className="tabular-nums">{s.count}</b></Link></li>)}</ul> : <NoData />}</Card>
+            {d.modules && <Card title="Parts of the application" text="Where feedback is about">{d.modules.length ? <HBars data={d.modules.slice(0, 7).map((m) => ({ label: m.name, value: m.count }))} color="#7c3aed" /> : <NoData />}</Card>}
+            {d.companies && d.companies.length > 1 && <Card title="Companies" text="Who sends feedback"><HBars data={d.companies.map((c) => ({ label: c.name, value: c.count }))} color="#db2777" /></Card>}
+          </div>
+        </div>
+      </div>}
+    </Frame>
+  );
+}

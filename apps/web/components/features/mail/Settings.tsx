@@ -91,7 +91,7 @@ export function MySettings({ ov, reload }: { ov: Overview; reload: () => void })
 
 function Preferences({ ov, reload }: { ov: Overview; reload: () => void }) {
   const toast = useToast();
-  const [f, setF] = useState({ source: ov.settings.source ?? "ORG", signatureHtml: ov.settings.signatureHtml ?? "", replyTo: ov.settings.replyTo ?? "", confirmBeforeSend: ov.settings.confirmBeforeSend ?? true });
+  const [f, setF] = useState({ source: ov.settings.source ?? "ORG", signatureHtml: ov.settings.signatureHtml ?? "", replyTo: ov.settings.replyTo ?? "", confirmBeforeSend: ov.settings.confirmBeforeSend ?? true, copyToMe: ov.settings.copyToMe ?? false });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
@@ -111,6 +111,7 @@ function Preferences({ ov, reload }: { ov: Overview; reload: () => void }) {
             <Field label="Send through by default"><Select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value as "ORG" | "PERSONAL" })}><option value="ORG">Organisation SMTP</option><option value="PERSONAL">My own SMTP</option></Select></Field>
           )}
           <div className="flex items-center justify-between gap-3 text-sm"><span>Ask before sending</span><Toggle checked={f.confirmBeforeSend} onChange={(v) => setF({ ...f, confirmBeforeSend: v })} label="Ask before sending" /></div>
+          <div className="flex items-center justify-between gap-3 text-sm"><span>Send me a hidden copy<span className="block text-xs muted">So that sent e-mails are also in your own mailbox. The client does not see it.</span></span><Toggle checked={f.copyToMe} onChange={(v) => setF({ ...f, copyToMe: v })} label="Send me a hidden copy" /></div>
           <Button loading={busy} onClick={save}>Save preferences</Button>
         </div>
       </div>

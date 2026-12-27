@@ -1,6 +1,7 @@
 "use client";
 import { useId, useMemo, useState } from "react";
 import { motion } from "motion/react";
+import { cx } from "@/lib/format";
 
 /* All charts are lightweight SVG/CSS with motion; no heavy chart library is loaded. */
 
@@ -167,15 +168,15 @@ export function HBars({ data, color = "var(--accent)", format = (v: number) => S
 export function Columns({ data, height = 160, colors = ["var(--accent)", "var(--accent-3)"] }: { data: { label: string; a: number; b?: number }[]; height?: number; colors?: string[] }) {
   const max = Math.max(1, ...data.flatMap((d) => [d.a, d.b ?? 0]));
   return (
-    <div className="flex items-stretch gap-3" style={{ height }}>
+    <div className={cx("flex items-stretch", data.length > 9 ? "gap-1 sm:gap-3" : "gap-3")} style={{ height }}>
       {data.map((d, i) => (
-        <div key={d.label} className="flex h-full flex-1 flex-col items-center gap-1.5">
+        <div key={d.label} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5">
           <div className="flex min-h-0 w-full flex-1 items-end justify-center gap-1">
             {[d.a, d.b].map((v, j) => v === undefined ? null : (
               <motion.div key={j} className="w-full max-w-5 rounded-t-md" style={{ background: `linear-gradient(180deg, ${colors[j]}, color-mix(in oklab, ${colors[j]} 40%, transparent))`, transformOrigin: "bottom" }} initial={{ height: 0 }} animate={{ height: `${Math.max(v ? 4 : 0, (v / max) * 100)}%` }} transition={{ type: "spring", stiffness: 90, damping: 16, delay: i * 0.05 }} title={String(v)} />
             ))}
           </div>
-          <span className="text-[0.68rem] muted">{d.label}</span>
+          <span className={cx("whitespace-nowrap text-[0.68rem] muted", data.length > 9 && i % 2 === 1 && "max-sm:invisible")}>{d.label}</span>
         </div>
       ))}
     </div>

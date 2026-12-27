@@ -41,9 +41,9 @@ export function PhoneInput({ value, onChange, country, disabled, invalid, placeh
   const known = (c?: string | null) => (c && DIAL_CODES.some((x) => x.code === c) ? c : null);
   const p = splitPhone(value, picked ?? country); const code = p.code ?? (value.trim() ? null : picked ?? known(country) ?? known(last));
   return (
-    <div className={cx("flex gap-1.5", className)}>
+    <div className={cx("flex flex-wrap gap-1.5", className)}>
       <DialPicker code={code} disabled={disabled} onChange={(c) => { setPicked(c); if (p.number.trim()) onChange(joinPhone(c, p.code ? p.number : p.number.replace(/^\+/, ""))); else if (value) onChange(""); }} />
-      <input type="tel" dir="ltr" autoComplete="tel-national" aria-label="Phone number" aria-invalid={invalid || undefined} disabled={disabled} value={p.number} maxLength={34} placeholder={placeholder} onChange={(e) => onChange(joinPhone(code, e.target.value))} className="inp min-w-0 flex-1" />
+      <input type="tel" dir="ltr" autoComplete="tel-national" aria-label="Phone number" aria-invalid={invalid || undefined} disabled={disabled} value={p.number} maxLength={34} placeholder={placeholder} onChange={(e) => onChange(joinPhone(code, e.target.value))} className="inp min-w-0 flex-1 basis-28" />
     </div>
   );
 }

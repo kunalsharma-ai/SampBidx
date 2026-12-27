@@ -1,13 +1,15 @@
 "use client";
+import { MasterOne } from "@/components/features/MasterPick";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, Download, GripVertical, History, ImagePlus, Monitor, Plus, Send, Smartphone, Star, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Copy, Download, GripVertical, History, ImagePlus, Monitor, Plus, Send, Smartphone, Star, Trash2, Upload } from "lucide-react";
 import { BLOCK_TYPES, type Block, type BlockType, type SignatureData, type Theme } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, timeAgo } from "@/lib/format";
+import { RecordActions, WithArchive } from "./records";
 
 export interface Library { emailStyles: { key: string; name: string; subject: string; blocks: Block[] }[]; visualStyles: Theme[]; signatureLayouts: { key: string; name: string; description: string }[]; placeholders: { key: string; label: string }[]; pdfThemes: { key: string; name: string; description: string }[]; pdfLayouts: string[]; documentTypes: Record<string, string>; sections: string[]; defaultSections: string[]; defaultPdfTheme: string; scopes: string[] }
 type Tpl = { id: string; kind: string; name: string; style: string; visual: string; subject: string | null; blocks: Block[]; signature: SignatureData | null; scope: string | null; userId: string | null; clientId: string | null; department: string | null; brand: string | null; status: string; version: number; versions: { version: number; approvedAt: string }[]; isDefault: boolean; favorite: boolean; validFrom: string | null; validTo: string | null; clicks: number; archivedAt: string | null; updatedAt: string; preview?: string; canEdit?: boolean; canApprove?: boolean };
@@ -34,9 +36,8 @@ export function TemplateGallery({ base }: { base: string }) {
   const toast = useToast();
   const { data: lib } = useLibrary();
   const [tab, setTab] = useState<"EMAIL" | "SIGNATURE" | "library">("EMAIL");
-  const [archived, setArchived] = useState(false);
-  const { data: rows, mutate } = useApi<Tpl[]>(tab === "library" ? null : `/templates?kind=${tab}${archived ? "&archived=1" : ""}`);
-  const canEdit = canUse(me, "templates", "edit");
+  const { data: rows, mutate } = useApi<Tpl[]>(tab === "library" ? null : `/templates?kind=${tab}`);
+  const canEdit = canDo(me, "templates", "edit");
   const [newSig, setNewSig] = useState(false);
   const use = async (style: string, name: string) => { try { const t = await post<{ id: string }>("/templates/duplicate", { fromStyle: style, name }); router.push(`${base}/templates/${t.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } };
   return (
@@ -44,8 +45,7 @@ export function TemplateGallery({ base }: { base: string }) {
       <PageHeader title="Template and signature studio" subtitle="Pick a visual design, an e-mail body style and a signature independently. Quotation tables are filled from the approved quotation."
         actions={<>{tab === "SIGNATURE" && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSig(true)}>New signature</Button>}{tab === "EMAIL" && canEdit && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setTab("library")}>New from library</Button>}
           {canEdit && tab !== "library" && <ImportButton onDone={(id) => router.push(`${base}/templates/${id}`)} />}</>} />
-      <div className="flex flex-wrap items-center gap-3"><Tabs value={tab} onChange={setTab} tabs={[{ key: "EMAIL", label: "E-mail templates" }, { key: "SIGNATURE", label: "Signatures" }, { key: "library", label: `Pre-built library (${lib?.emailStyles.length ?? "…"} styles)` }]} />
-        {tab !== "library" && <label className="ms-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />Show archived</label>}</div>
+      <div className="flex flex-wrap items-center gap-3"><Tabs value={tab} onChange={setTab} tabs={[{ key: "EMAIL", label: "E-mail templates" }, { key: "SIGNATURE", label: "Signatures" }, { key: "library", label: `Pre-built library (${lib?.emailStyles.length ?? "…"} styles)` }]} /></div>
       {tab === "library" && lib && (
         <div className="space-y-6">
           <div><div className="mb-2 font-bold">E-mail body styles</div>
@@ -59,9 +59,10 @@ export function TemplateGallery({ base }: { base: string }) {
           <p className="text-xs muted">The library holds {lib.emailStyles.length} e-mail body styles, {lib.visualStyles.length} visual designs, {lib.signatureLayouts.length} signature designs and {lib.pdfThemes.length} PDF themes. Each is structurally different; colour-only variants are not counted. Your own templates are unlimited.</p>
         </div>
       )}
-      {tab !== "library" && !rows && <Skeleton className="h-40" />}
-      {tab !== "library" && rows?.length === 0 && <Empty title={tab === "EMAIL" ? "No e-mail templates yet" : "No signatures yet"} text={tab === "EMAIL" ? "Start from a pre-built style in the library." : "Create your personal signature. Company and campaign signatures need full template access."} />}
-      {tab !== "library" && !!rows?.length && (
+      {tab !== "library" && <WithArchive kind="template" onChanged={() => mutate()} href={(r) => `${base}/templates/${r.id}`}>
+      {!rows && <Skeleton className="h-40" />}
+      {rows?.length === 0 && <Empty title={tab === "EMAIL" ? "No e-mail templates yet" : "No signatures yet"} text={tab === "EMAIL" ? "Start from a pre-built style in the library." : "Create your personal signature. Company and campaign signatures need full template access."} />}
+      {!!rows?.length && (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{rows.map((t) => (
           <Link key={t.id} href={`${base}/templates/${t.id}`} className="card block p-4 transition hover:-translate-y-0.5 hover:shadow-lg">
             <div className="flex items-start justify-between gap-2"><div className="font-semibold">{t.name}</div><div className="flex items-center gap-1">{t.favorite && <Star className="size-4 fill-amber-400 text-amber-400" />}{t.isDefault && <Badge tone="accent">Default</Badge>}<Badge tone={TONE[t.status]}>{human(t.status)}</Badge></div></div>
@@ -70,6 +71,7 @@ export function TemplateGallery({ base }: { base: string }) {
           </Link>
         ))}</div>
       )}
+      </WithArchive>}
       {newSig && <NewSignatureModal base={base} onClose={() => setNewSig(false)} canScope={canUse(me, "templates", "full")} me={me?.name ?? ""} />}
     </div>
   );
@@ -122,7 +124,7 @@ function Toolbar({ base, t, dirty, save, onChange }: { base: string; t: Tpl; dir
           {!dirty && t.status === "DRAFT" && <Button icon={<Send className="size-4" />} loading={busy === "sub"} onClick={() => act("sub", () => post(`/templates/${t.id}/submit`), "Submitted for approval")}>Submit</Button>}
           {!dirty && ["DRAFT", "PENDING"].includes(t.status) && (t.canApprove || (t.kind === "SIGNATURE" && t.scope === "USER")) && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={busy === "ap"} onClick={() => act("ap", () => post(`/templates/${t.id}/approve`, {}), "Approved")}>Approve</Button>}
           {!dirty && t.status === "APPROVED" && !t.isDefault && <Button variant="soft" onClick={() => act("def", () => post(`/templates/${t.id}/default`), "Set as default")}>Make default</Button>}
-          <Button variant="ghost" icon={<Archive className="size-4" />} onClick={() => act("arch", () => post(`/templates/${t.id}/archive`, { restore: !!t.archivedAt }), t.archivedAt ? "Restored" : "Archived")}>{t.archivedAt ? "Restore" : "Archive"}</Button>
+          <RecordActions kind="template" id={t.id} archived={!!t.archivedAt} onDone={onChange} onGone={() => router.push(`${base}/templates`)} />
         </>} />
       {t.status === "APPROVED" && <div className="card p-3 text-sm muted">Approved. Saving a change starts version {t.version + 1} as a draft that needs approval again.</div>}
       <Modal open={versions} onClose={() => setVersions(false)} title="Approved versions">
@@ -167,7 +169,7 @@ function BodyEditor({ base, t, onChange }: { base: string; t: Tpl; onChange: () 
           <div><div className="mb-1 text-xs font-semibold muted">Placeholders</div><div className="flex flex-wrap gap-1">{lib?.placeholders.map((p) => <button key={p.key} title={p.label} className="rounded bg-(--surface-2) px-1.5 py-0.5 font-mono text-[11px] hover:bg-(--accent)/15" onClick={() => cur && ["heading", "paragraph", "html"].includes(cur.type) && setCur({ text: `${cur.text ?? ""}{{${p.key}}}` })}>{`{{${p.key}}}`}</button>)}</div></div>
         </div>
         <div className="space-y-3">
-          <div className="card divide-y">{blocks.map((b, i) => (
+          <div className="card divide-y overflow-hidden">{blocks.map((b, i) => (
             <div key={b.id} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (drag === null || drag === i) return; const n = [...blocks]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); setBlocks(n); setDrag(null); }}
               className={cx("flex cursor-pointer items-center gap-2 px-3 py-2 text-sm", sel === b.id && "bg-(--accent)/10")} onClick={() => setSel(b.id)}>
               <GripVertical className="size-4 shrink-0 cursor-grab muted" /><Badge>{BLOCK_LABEL[b.type]}</Badge><span className="flex-1 truncate muted">{b.text ?? b.label ?? b.url ?? ""}</span>{b.showFor?.length ? <Badge tone="info">{b.showFor.join("/")}</Badge> : null}
@@ -235,7 +237,7 @@ function SignatureEditor({ base, t, onChange }: { base: string; t: Tpl; onChange
         <div className="card space-y-3 p-4">
           <div className="grid grid-cols-2 gap-3"><Field label="Signature name"><Input value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} /></Field>
             <Field label="Level"><Select disabled={!full} value={meta.scope} onChange={(e) => setMeta({ ...meta, scope: e.target.value })}>{(lib?.scopes ?? ["USER"]).map((s) => <option key={s} value={s}>{s === "USER" ? "Personal" : human(s)}</option>)}</Select></Field></div>
-          {meta.scope === "DEPARTMENT" && <Field label="Department"><Input value={meta.department} onChange={(e) => setMeta({ ...meta, department: e.target.value })} /></Field>}
+          {meta.scope === "DEPARTMENT" && <Field label="Department"><MasterOne list="departments" label="Department" value={meta.department} onChange={(v) => setMeta({ ...meta, department: v })} /></Field>}
           {meta.scope === "BRAND" && <Field label="Brand"><Input value={meta.brand} onChange={(e) => setMeta({ ...meta, brand: e.target.value })} /></Field>}
           {["CAMPAIGN", "CLIENT", "USER", "BRAND"].includes(meta.scope) && <div className="grid grid-cols-2 gap-3"><Field label="Active from"><Input type="date" value={meta.validFrom} onChange={(e) => setMeta({ ...meta, validFrom: e.target.value })} /></Field><Field label="Expires"><Input type="date" value={meta.validTo} onChange={(e) => setMeta({ ...meta, validTo: e.target.value })} /></Field></div>}
           <Field label="Design"><div className="grid grid-cols-2 gap-2">{lib?.signatureLayouts.map((l) => <button key={l.key} onClick={() => setStyle(l.key)} className={cx("rounded-xl border p-2 text-left text-xs", style === l.key && "border-(--accent) bg-(--accent)/10")}><b>{l.name}</b><div className="muted">{l.description}</div></button>)}</div></Field>

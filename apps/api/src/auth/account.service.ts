@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import {
-  OTP_LENGTH, OTP_MAX_ATTEMPTS, OTP_MAX_PER_HOUR, OTP_RESEND_SECONDS, OTP_TTL_MINUTES, checkRegistration, fullName, passwordProblems, resolveFieldRules, type FieldRules, type SignupLevel,
+  DEFAULT_FREE_SIGNUP, OTP_LENGTH, OTP_MAX_ATTEMPTS, OTP_MAX_PER_HOUR, OTP_RESEND_SECONDS, OTP_TTL_MINUTES, USERNAME_RE, checkRegistration, freeSignupRules, fullName, isDisposableMail, passwordProblems, resolveFieldRules, type FieldRules, type FreeSignupRules, type SignupLevel,
 } from "@sampbidx/core";
+import type { Registration } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
@@ -12,28 +13,35 @@ import { invitationCode, keyedHash, newToken, numericCode, sha256 } from "../com
 import { AuthService } from "./auth.service";
 import { SystemMailer } from "./mailer";
 import { ActivationService } from "./activation.service";
+import { FreeSignupService, type OpenedAccount } from "./free-signup.service";
+import { captcha } from "./human-check";
+import { searchPlaces, type PlaceList } from "../master/places";
 import { SampGuardService } from "../sampguard/sampguard.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { closedProblem, isClosed, takeSeat } from "../common/organisation";
 import { PeopleService } from "../organisation/people.service";
 
-type Purpose = "LOGIN" | "RESET" | "SIGNUP";
+type Purpose = "LOGIN" | "RESET" | "SIGNUP" | "EMAIL_CHANGE";
 const GENERIC = `If an account exists for this email, we have sent a ${OTP_LENGTH}-digit code. It expires in ${OTP_TTL_MINUTES} minutes.`;
 
-export interface AuthSettings { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; fieldRules: Record<string, string>; invitationDays: number }
-export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLogin: true, publicSignup: true, fieldRules: {}, invitationDays: 7 };
+/** Free accounts one network may open within a day. The hourly limit on attempts comes on top. */
+const FREE_PER_NETWORK_AND_DAY = 10;
+
+export interface AuthSettings extends FreeSignupRules { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; fieldRules: Record<string, string>; invitationDays: number }
+export const DEFAULT_AUTH_SETTINGS: AuthSettings = { usernameLogin: true, otpLogin: true, publicSignup: true, fieldRules: {}, invitationDays: 7, ...DEFAULT_FREE_SIGNUP };
 
 /** Email codes (sign-in, password reset), sign-up and invitations. */
 @Injectable()
 export class AccountService {
+  private log = new Logger("Account");
   constructor(
     private prisma: PrismaService, private audit: AuditService, private auth: AuthService, private mailer: SystemMailer,
-    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService, private activation: ActivationService, private subscription: SubscriptionAccess) {}
+    private catalog: CatalogService, private notify: NotifyService, private sampguard: SampGuardService, private people: PeopleService, private activation: ActivationService, private subscription: SubscriptionAccess, private free: FreeSignupService) {}
 
   async settings(): Promise<AuthSettings> {
     const s = await this.prisma.systemState.findUnique({ where: { id: 1 } });
     const a = ((s?.settings as { auth?: Partial<AuthSettings> } | null)?.auth ?? {}) as Partial<AuthSettings>;
-    return { ...DEFAULT_AUTH_SETTINGS, ...a, fieldRules: a.fieldRules ?? {} };
+    return { ...DEFAULT_AUTH_SETTINGS, ...a, ...freeSignupRules(a), fieldRules: a.fieldRules ?? {} };
   }
 
   private codeHash(purpose: string, email: string, code: string) {
@@ -41,7 +49,7 @@ export class AccountService {
   }
 
   /** Creates and e-mails a code. Silently does nothing when limits are reached (the caller always answers the same way). */
-  private async issueCode(purpose: Purpose, email: string, ip: string | undefined, link: { userId?: string; registrationId?: string }, send: (code: string) => Promise<{ ok: boolean; error?: string }>) {
+  private async issueCode(purpose: Purpose, email: string, ip: string | undefined, link: { userId?: string; registrationId?: string }, send: (code: string) => Promise<{ ok: boolean; error?: string; queued?: boolean }>) {
     const since = new Date(Date.now() - 3600_000);
     const recent = await this.prisma.authCode.findMany({ where: { email, purpose, createdAt: { gt: since } }, orderBy: { createdAt: "desc" }, take: OTP_MAX_PER_HOUR });
     if (recent[0] && Date.now() - recent[0].createdAt.getTime() < OTP_RESEND_SECONDS * 1000) return { sent: false, reason: "too_soon" as const };
@@ -51,7 +59,7 @@ export class AccountService {
     const code = numericCode(OTP_LENGTH);
     await this.prisma.authCode.create({ data: { email, purpose, codeHash: this.codeHash(purpose, email, code), userId: link.userId, registrationId: link.registrationId, ip, expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000) } });
     const r = await send(code);
-    return { sent: r.ok, reason: r.ok ? undefined : ("delivery" as const), error: r.error };
+    return { sent: r.ok, waiting: !!r.queued, reason: r.ok ? undefined : ("delivery" as const), error: r.error };
   }
 
   /** Checks a code; counts wrong attempts against the newest code and locks it after OTP_MAX_ATTEMPTS. */
@@ -65,7 +73,9 @@ export class AccountService {
       await this.prisma.authCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 }, consumedAt: left <= 0 ? new Date() : undefined } });
       throw bad(left > 0 ? `That code is not correct. ${left} ${left === 1 ? "try" : "tries"} left.` : "Too many wrong codes. Ask for a new one.");
     }
-    await this.prisma.authCode.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
+    // Only one of two requests with the same code gets through.
+    const used = await this.prisma.authCode.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date() } });
+    if (!used.count) throw bad("This code was already used.");
     return row;
   }
 
@@ -152,6 +162,42 @@ export class AccountService {
     return { ok: true };
   }
 
+  // ------------------------------------------------------------------ change of the own e-mail address
+
+  /** The password proves that it is the person, the code that the new address is theirs. Nothing changes before both are given. */
+  async startEmailChange(userId: string, emailIn: string, password: string, ip?: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } }), email = emailIn.trim().toLowerCase();
+    await this.auth.confirmPassword(user, password);
+    if (email === user.email) throw new BadRequestException({ message: "This is already your address", fields: [{ path: "email", message: "Already your address" }] });
+    if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException({ message: "This address cannot be used", fields: [{ path: "email", message: "Choose another address" }] });
+    if (!(await this.mailer.canDeliver(user.tenantId))) throw new ServiceUnavailableException("The confirmation code cannot be sent, because no mail server is connected yet. Ask your administrator.");
+    const r = await this.issueCode("EMAIL_CHANGE", email, ip, { userId }, (code) => this.mailer.sendTemplate("EMAIL_CHANGE", email, { user_name: user.name, verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId: user.tenantId, userId }));
+    if (r.reason === "too_soon") throw new HttpException({ message: `Please wait ${OTP_RESEND_SECONDS} seconds before asking for another code.` }, HttpStatus.TOO_MANY_REQUESTS);
+    if (r.reason === "hourly_limit") throw new HttpException({ message: "Too many codes requested. Try again in an hour." }, HttpStatus.TOO_MANY_REQUESTS);
+    if (!r.sent) throw new ServiceUnavailableException(`We could not send the code: ${r.error}`);
+    await this.audit.log(user, "profile.email_change_requested", { entityType: "user", entityId: userId, ip });
+    return { expiresInMinutes: OTP_TTL_MINUTES, resendInSeconds: OTP_RESEND_SECONDS };
+  }
+
+  async confirmEmailChange(u: { id: string; sessionId: string }, emailIn: string, code: string, ip?: string) {
+    const email = emailIn.trim().toLowerCase();
+    const asked = await this.prisma.authCode.findFirst({ where: { email, purpose: "EMAIL_CHANGE", consumedAt: null }, orderBy: { createdAt: "desc" } });
+    if (asked && asked.userId !== u.id) throw new BadRequestException({ message: "This code has expired. Ask for a new one.", fields: [{ path: "code", message: "Ask for a new code" }] });
+    try { await this.consumeCode("EMAIL_CHANGE", email, code); }
+    // The person stays signed in: a wrong code is a wrong entry here, not a lost session.
+    catch (e) { throw e instanceof UnauthorizedException ? new BadRequestException(e.getResponse() as object) : e; }
+    const before = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: u.id }, data: { email, emailVerifiedAt: new Date() } }),
+      this.prisma.session.updateMany({ where: { userId: u.id, id: { not: u.sessionId }, revokedAt: null }, data: { revokedAt: new Date() } }),
+      // Codes and links that went to the old address stop working.
+      this.prisma.authCode.updateMany({ where: { userId: u.id, consumedAt: null }, data: { consumedAt: new Date() } }),
+    ]).catch((e: { code?: string }) => { throw e.code === "P2002" ? new ConflictException({ message: "This address cannot be used", fields: [{ path: "email", message: "Choose another address" }] }) : e; });
+    await this.audit.log({ ...before, email }, "profile.email_changed", { entityType: "user", entityId: u.id, before: { email: before.email }, after: { email }, ip });
+    await this.mailer.sendTemplate("EMAIL_CHANGED", before.email, { user_name: before.name, new_email: email }, { tenantId: before.tenantId, userId: u.id, queue: true }).catch(() => undefined);
+    return { email };
+  }
+
   // ------------------------------------------------------------------ invitations
 
   private normaliseCode = (c: string) => c.trim().toUpperCase().replace(/\s+/g, "");
@@ -182,7 +228,7 @@ export class AccountService {
 
   private async rulesFor(tenantId?: string | null): Promise<FieldRules> {
     const st = await this.settings();
-    if (!tenantId) return resolveFieldRules(st.fieldRules);
+    if (!tenantId) return resolveFieldRules(st.fieldRules, true);
     const t = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
     const tenantRules = (t?.settings as { registrationFields?: Record<string, string> } | null)?.registrationFields ?? {};
     return resolveFieldRules({ ...st.fieldRules, ...tenantRules });
@@ -198,7 +244,36 @@ export class AccountService {
         rules: await this.rulesFor(f.tenant.id), publicSignup: st.publicSignup, emailDelivery: await this.mailer.canDeliver(f.tenant.id),
       };
     }
-    return { invitation: null, rules: await this.rulesFor(null), publicSignup: st.publicSignup, emailDelivery: await this.mailer.platformConfigured() };
+    return { invitation: null, rules: await this.rulesFor(null), publicSignup: st.publicSignup, emailDelivery: await this.mailer.platformConfigured(), free: await this.freeOffer(st), captcha: captcha() };
+  }
+
+  /** What the sign-up page may promise: null while new organisations wait for approval. */
+  private async freeOffer(st: AuthSettings) {
+    const plan = st.autoApprove ? await this.free.plan(st) : null;
+    return plan ? { plan: plan.name, trialDays: st.trialEnabled ? st.trialDays : null } : null;
+  }
+
+  async usernameFree(raw: string) {
+    const u = raw.trim().toLowerCase();
+    if (!USERNAME_RE.test(u)) return { valid: false, available: false, suggestion: null };
+    const taken = async (username: string) => !!(await this.prisma.user.findUnique({ where: { username }, select: { id: true } })) || !!(await this.prisma.registration.findFirst({ where: { username, status: { in: ["PENDING_VERIFICATION", "PENDING_APPROVAL"] }, createdAt: { gt: new Date(Date.now() - 86400_000) } }, select: { id: true } }));
+    if (!(await taken(u))) return { valid: true, available: true, suggestion: null };
+    for (let n = 2; n < 30; n++) { const s = `${u.slice(0, 29)}${n}`; if (!(await taken(s))) return { valid: true, available: false, suggestion: s }; }
+    return { valid: true, available: false, suggestion: null };
+  }
+
+  /** States and cities for the sign-up form, from the shared directory only. */
+  async places(list: PlaceList, o: { country: string; state: string; q: string }) {
+    const r = await searchPlaces(this.prisma, "", list, { ...o, only: !!o.state, shared: true, size: 100 });
+    return { items: [...new Set(r.rows.map((x) => x.value))] };
+  }
+
+  async legal() {
+    const s = ((await this.prisma.systemState.findUnique({ where: { id: 1 } }))?.settings ?? {}) as { termsText?: string; privacyText?: string };
+    // Without a text of its own the form shows the page of the public website, so there is only ever one version.
+    const pages = await this.prisma.siteEntry.findMany({ where: { kind: "PAGE", status: "PUBLISHED", slug: { in: ["terms", "privacy-policy"] } }, select: { slug: true, live: true } });
+    const page = (slug: string) => String((pages.find((p) => p.slug === slug)?.live as { body?: string } | undefined)?.body ?? "").replace(/^#+ /gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*{1,2}([^*\n]+)\*{1,2}/g, "$1").trim() || null;
+    return { terms: s.termsText?.trim() || page("terms"), privacy: s.privacyText?.trim() || page("privacy-policy") };
   }
 
   async startSignup(body: { level: SignupLevel; invitationCode?: string; values: Record<string, string | boolean>; password: string; confirmPassword: string }, ip?: string) {
@@ -214,10 +289,12 @@ export class AccountService {
       throw new ForbiddenException("New organisation requests are closed. Contact the SampBidX team.");
     }
 
+    const st = await this.settings();
     const rules = await this.rulesFor(invitation?.tenant.id);
     const { values, problems } = checkRegistration(body.values, rules);
     const email = String(values.email ?? "");
     if (invitation?.inv.email && email && invitation.inv.email !== email) problems.push({ path: "email", message: "Use the email address the invitation was sent to" });
+    if (!invitation && email && st.blockDisposable && isDisposableMail(email)) problems.push({ path: "email", message: "Use a permanent email address. Temporary mailboxes are not accepted." });
     if (body.password !== body.confirmPassword) problems.push({ path: "confirmPassword", message: "The passwords do not match" });
     for (const m of passwordProblems(body.password, undefined, [email.split("@")[0], String(values.firstName ?? ""), String(values.lastName ?? "")])) problems.push({ path: "password", message: m });
     if (problems.length) throw new BadRequestException({ message: "Please check the highlighted fields", fields: problems });
@@ -226,6 +303,9 @@ export class AccountService {
     const username = typeof values.username === "string" ? values.username : undefined;
     if (username && ((await this.prisma.user.findUnique({ where: { username } })) || (await this.prisma.registration.findFirst({ where: { username, status: { in: ["PENDING_VERIFICATION", "PENDING_APPROVAL"] }, email: { not: email } } })))) {
       throw new ConflictException({ message: "This username is taken", fields: [{ path: "username", message: "Taken, try another" }] });
+    }
+    if (!invitation && ip && process.env.NODE_ENV !== "test" && (await this.prisma.registration.count({ where: { ip, source: "SELF", invitationId: null, status: "APPROVED", createdAt: { gt: new Date(Date.now() - 86400_000) } } })) >= FREE_PER_NETWORK_AND_DAY) {
+      throw new HttpException({ message: "Too many new accounts were opened from this network today. Try again tomorrow, or contact the SampBidX team." }, HttpStatus.TOO_MANY_REQUESTS);
     }
     const pending = await this.prisma.registration.findFirst({ where: { email, status: "PENDING_APPROVAL" } });
     if (pending) throw new ConflictException({ message: `A request for this email is already waiting for approval (${pending.ref}).`, fields: [{ path: "email", message: "Request already pending" }] });
@@ -249,7 +329,7 @@ export class AccountService {
     const r = await this.issueCode("SIGNUP", email, ip, { registrationId: reg.id }, (code) =>
       this.mailer.sendTemplate("EMAIL_VERIFICATION", email, { verification_code: code, expiry_minutes: OTP_TTL_MINUTES }, { tenantId }));
     if (!r.sent && r.reason === "delivery") throw new ServiceUnavailableException(`We could not send the verification code: ${r.error}`);
-    return { registrationId: reg.id, ref: reg.ref, email, level, expiresInMinutes: OTP_TTL_MINUTES, resendInSeconds: OTP_RESEND_SECONDS, needsApproval: !invitation };
+    return { registrationId: reg.id, ref: reg.ref, email, level, expiresInMinutes: OTP_TTL_MINUTES, resendInSeconds: OTP_RESEND_SECONDS, needsApproval: !invitation && !(await this.freeOffer(st)), codeWaiting: !!r.waiting };
   }
 
   async resendSignupCode(registrationId: string, ip?: string) {
@@ -260,18 +340,34 @@ export class AccountService {
     if (r.reason === "too_soon") throw new HttpException({ message: `Please wait ${OTP_RESEND_SECONDS} seconds before asking for another code.` }, HttpStatus.TOO_MANY_REQUESTS);
     if (r.reason === "hourly_limit") throw new HttpException({ message: "Too many codes requested. Try again in an hour." }, HttpStatus.TOO_MANY_REQUESTS);
     if (!r.sent) throw new ServiceUnavailableException(`We could not send the code: ${r.error}`);
-    return { resendInSeconds: OTP_RESEND_SECONDS };
+    return { resendInSeconds: OTP_RESEND_SECONDS, codeWaiting: !!r.waiting };
   }
 
-  /** Confirms the email. Invited people get their account straight away; requests for a new organisation wait for Console approval. */
+  /**
+   * Confirms the email. Invited people get their account straight away. A new organisation opens on the Free plan by itself,
+   * or waits for the Console when automatic opening is off or could not finish.
+   */
   async verifySignup(registrationId: string, code: string, remember: boolean, ip?: string, userAgent?: string) {
     const reg = await this.prisma.registration.findUnique({ where: { id: registrationId } });
     if (!reg || reg.status !== "PENDING_VERIFICATION") throw new NotFoundException("This sign-up has already finished or expired. Start again.");
     await this.consumeCode("SIGNUP", reg.email, code, reg.id);
 
     if (!reg.invitationId) {
-      const upd = await this.prisma.registration.update({ where: { id: reg.id }, data: { status: "PENDING_APPROVAL", emailVerifiedAt: new Date() } });
       const owners = await this.prisma.user.findMany({ where: { isPlatform: true, status: "ACTIVE" }, select: { id: true } });
+      let note: string | undefined;
+      if ((await this.settings()).autoApprove) {
+        let opened: OpenedAccount | null = null;
+        try {
+          opened = await this.free.open(reg, ip);
+        } catch (e) {
+          if (e instanceof HttpException) throw e;
+          // The address is confirmed and nothing was half created. The request waits in the Console instead of being lost.
+          note = `Automatic opening did not finish: ${(e as Error).message}`.slice(0, 400);
+          this.log.error(`${reg.ref}: ${note}`);
+        }
+        if (opened) return this.enterFree(reg, opened, owners.map((o) => o.id), remember, ip, userAgent);
+      }
+      const upd = await this.prisma.registration.update({ where: { id: reg.id }, data: { status: "PENDING_APPROVAL", emailVerifiedAt: new Date(), decisionNote: note } });
       await this.notify.send(owners.map((o) => o.id), { tenantId: null, category: "announcement", type: "account.signup", params: { company: upd.companyName ?? upd.name, ref: upd.ref }, link: "/console/registrations" });
       await this.audit.log(null, "registration.verified", { tenantId: null, entityType: "registration", entityId: reg.id, ip, details: { ref: reg.ref, level: reg.requestedLevel } });
       await this.mailer.sendTemplate("REGISTRATION_RECEIVED", upd.email, { user_name: upd.name, company_name: upd.companyName ?? upd.name, reference: upd.ref }, { tenantId: null });
@@ -286,7 +382,6 @@ export class AccountService {
     const sender = await this.people.invitationSender(inv);
     if (!sender) throw new BadRequestException("This invitation is no longer valid. Ask for a new invitation.");
     const role = inv.level === "super" ? "SUPER_ADMIN" : inv.level === "admin" ? "ADMIN" : "MEMBER";
-    const access = await this.people.startingAccess(sender, role);
     if (await this.prisma.user.findUnique({ where: { email: reg.email } })) throw new ConflictException("An account already uses this email");
 
     const data = reg.data as Record<string, string>;
@@ -299,7 +394,7 @@ export class AccountService {
         data: {
           tenantId: tenant.id, email: reg.email, name: reg.name, username: reg.username, phone: reg.phone, passwordHash: reg.passwordHash as string,
           mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: new Date(), title: data.designation ?? null,
-          role, workspaceId: role === "SUPER_ADMIN" ? null : inv.workspaceId, access: access as object, createdById: inv.createdById,
+          role, workspaceId: role === "SUPER_ADMIN" ? null : inv.workspaceId, ...this.people.origin(sender), createdById: inv.createdById,
           profile: { ...data, consents: reg.consents } as object, preferences: data.language ? { language: data.language } : {},
         },
       });
@@ -314,5 +409,18 @@ export class AccountService {
     await this.sampguard.enqueue("sampbidx.account.created", { user_id: user.id, email: user.email, name: user.name, organisation: tenant.name, workspace_level: inv.level, role, created_via: "invitation" });
     const s = await this.auth.issueSession(user, { method: "OTP", remember, ip, userAgent, console: false });
     return { status: "ACTIVE" as const, ...s };
+  }
+
+  /** Everything after the account exists. None of it may cost the person their account when it fails. */
+  private async enterFree(reg: Registration, { tenant, user, plan }: OpenedAccount, console: string[], remember: boolean, ip?: string, userAgent?: string) {
+    const quietly = (what: string, p: Promise<unknown>) => p.catch((e) => this.log.warn(`${reg.ref} ${what}: ${String(e)}`));
+    await quietly("console notification", this.notify.send(console, { tenantId: null, category: "announcement", type: "account.free_signup", params: { company: tenant.name, plan: plan.name }, link: `/console/clients/${tenant.id}` }));
+    await quietly("SampGuard event", this.sampguard.enqueue("sampbidx.account.created", { user_id: user.id, email: user.email, name: user.name, organisation: tenant.name, workspace_level: "super", role: "SUPER_ADMIN", created_via: "free_signup" }));
+    const welcome = await this.free.welcome(user.id).catch((e) => { this.log.error(`${reg.ref} welcome e-mail: ${String(e)}`); return { state: "failed" as const, error: null }; });
+    const s = await this.auth.issueSession(user, { method: "OTP", remember, ip, userAgent, console: false });
+    return {
+      status: "ACTIVE" as const, ...s, welcomeEmail: welcome.state,
+      account: { workspace: tenant.name, address: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/w/${tenant.slug}`, username: user.username ?? user.email, email: user.email, plan: plan.name, trialStartsAt: tenant.trialEndsAt ? tenant.subscriptionStart : null, trialEndsAt: tenant.trialEndsAt },
+    };
   }
 }

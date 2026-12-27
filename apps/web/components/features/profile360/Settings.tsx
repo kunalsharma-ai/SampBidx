@@ -1,0 +1,19 @@
+"use client";
+import { useState } from "react";
+import { Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
+import { errorText, useToast } from "@/components/ui";
+import { canUse, useMe } from "@/lib/hooks";
+import { cx } from "@/lib/format";
+import { PeriodPicker } from "../ops/bits";
+import type { Q } from "../desk/kit";
+import { AlertRulesForm } from "./Alerts";
+import type { Profile, Side } from "./types";
+
+/** The whole profile as a PDF or an Excel file, with the sections and the dates somebody chooses. */
+export function ReportsTab({ side, p, q }: { side: Side; p: Profile; q: Q }) {
+  const { data: me } = useMe(); const all = Object.keys(p.reportSections ?? {}); const [off, setOff] = useState<string[]>([]); const [f, setF] = useState<Q>(Object.fromEntries(["period", "from", "to"].filter((k) => q[k]).map((k) => [k, q[k]]))); const [busy, setBusy] = useState(""); const toast = useToast(); const on = all.filter((k) => !off.includes(k));
+  const get = async (format: "pdf" | "xlsx") => { setBusy(format); try { const r = await fetch(`/api/partner360/${side}/${p.id}/report?${new URLSearchParams({ ...f, format, sections: on.join(",") })}`, { credentials: "include" }); if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "The report could not be made"); const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = url; a.download = decodeURIComponent(/filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? `${p.code}.${format}`); a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(""); };
+  return <div className="space-y-5">{p.rights.export && p.reportSections ? <section className="desk-panel p-5"><h2 className="text-lg font-extrabold">{side === "clients" ? "Client report" : "Vendor report"}</h2><p className="mb-4 text-sm muted">The report holds only what you may see. Bank details are never part of it.</p><PeriodPicker q={f} set={(n) => setF((x) => Object.fromEntries(Object.entries({ ...x, ...n }).filter(([, v]) => v)) as Q)} /><fieldset className="mt-5"><legend className="mb-2 text-sm font-bold">Sections</legend><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(p.reportSections).map(([k, l]) => <label key={k} className={cx("flex cursor-pointer items-center gap-3 rounded-2xl border p-3 text-sm font-semibold", !off.includes(k) && "border-(--d1)")}><input type="checkbox" className="size-4 accent-(--d1)" checked={!off.includes(k)} onChange={() => setOff((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))} />{l}</label>)}</div></fieldset>
+    <div className="mt-5 grid gap-3 sm:grid-cols-2">{([["pdf", "PDF", "To read, print or send", FileText, "#dc2626"], ["xlsx", "Excel", "One sheet for each section", FileSpreadsheet, "#15803d"]] as const).map(([k, l, t, I, c]) => <button key={k} type="button" disabled={!on.length || !!busy} onClick={() => get(k)} className="desk-panel flex items-center gap-4 p-4 text-start transition enabled:hover:-translate-y-0.5 disabled:opacity-60"><span className="grid size-12 place-items-center rounded-2xl text-white" style={{ background: c }}>{busy === k ? <Loader2 className="size-5 animate-spin" /> : <I className="size-5" />}</span><span className="flex-1"><b className="block">{l}</b><span className="text-xs muted">{t}</span></span><Download className="size-4 muted" /></button>)}</div></section> : <p className="desk-panel p-5 text-sm muted">You do not have permission to download reports.</p>}
+    {canUse(me, "partner_rules") && <section className="desk-panel p-5"><p className="mb-4 text-xs muted">{side === "clients" ? "These rules count for all clients." : "These rules count for all vendors."}</p><AlertRulesForm side={side} /></section>}</div>;
+}

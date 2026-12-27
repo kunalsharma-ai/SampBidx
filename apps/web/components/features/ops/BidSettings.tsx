@@ -1,17 +1,17 @@
 "use client";
+import { CurrencyOne } from "@/components/features/MasterPick";
 import { useState } from "react";
-import { Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from "lucide-react";
 import { Button, Field, Input, PageHeader, Select, Skeleton, Toggle } from "@/components/ui";
 import { put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { RFQ_STAGE_LABELS, type ApprovalPolicy, type RfqStage, type StageSettings } from "@sampbidx/core";
-import { CURRENCIES } from "../bids/ClientPick";
-import { COUNTRY_OPTIONS, One, opts, useAct } from "./bits";
+import { CARD_CRITERIA, RFQ_STAGE_LABELS, type ApprovalPolicy, type CardCriterion, type CostLimits, type RfqStage, type StageSettings } from "@sampbidx/core";
+import { COUNTRY_OPTIONS, One, useAct } from "./bits";
 import { Failed } from "./Work";
 
 type Fee = { amount: string; currency: string };
 type QuoteDefaults = { taxes: { country: string; label: string; rate: string }[]; pmf: (Fee & { per: "project" | "country" }) | null; setupFee: Fee | null; advancePercent: string | null };
-type S = { quoteDefaults: QuoteDefaults; projectCategories: string[]; departments: string[]; stages: StageSettings; approval: ApprovalPolicy; defaultCapacity: number; approvalReminderHours: number; currency: string; optionalStages: RfqStage[]; allStages: RfqStage[]; sharing: { id: string; name: string; shareRecords: boolean }[] };
+type S = { quoteDefaults: QuoteDefaults; costing: CostLimits; projectCategories: string[]; departments: string[]; stages: StageSettings; approval: ApprovalPolicy; defaultCapacity: number; approvalReminderHours: number; currency: string; optionalStages: RfqStage[]; allStages: RfqStage[]; sharing: { id: string; name: string; shareRecords: boolean }[] };
 
 function List({ label, hint, value, onChange }: { label: string; hint: string; value: string[]; onChange: (v: string[]) => void }) {
   const [t, setT] = useState(""); const add = () => { const x = t.trim(); if (x && !value.some((v) => v.toLowerCase() === x.toLowerCase())) onChange([...value, x]); setT(""); };
@@ -24,7 +24,7 @@ function PriceRules({ d, currency, onChange }: { d: QuoteDefaults; currency: str
   const set = (p: Partial<QuoteDefaults>) => onChange({ ...d, ...p });
   const tax = (i: number, p: Partial<QuoteDefaults["taxes"][number]>) => set({ taxes: d.taxes.map((t, j) => (j === i ? { ...t, ...p } : t)) });
   const pmf = { currency, per: "project" as const, ...d.pmf }; const setup = { currency, ...d.setupFee };
-  const cur = (label: string, value: string, change: (v: string) => void) => <div className="w-28 shrink-0"><One label={label} clearable={false} options={opts([...new Set([...CURRENCIES, value])])} value={value} onChange={change} /></div>;
+  const cur = (label: string, value: string, change: (v: string) => void) => <div className="w-28 shrink-0"><CurrencyOne label={label} value={value} onChange={change} /></div>;
   return (
     <section className="card space-y-5 p-6"><div><h3 className="font-bold">Minimum fee, setup fee, advance payment and tax</h3><p className="text-xs muted">Every new bid starts with these values. They can be changed on the Pricing tab of each bid. Other currencies are converted with your exchange rates.</p></div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -36,6 +36,18 @@ function PriceRules({ d, currency, onChange }: { d: QuoteDefaults; currency: str
       <div><div className="mb-1 text-sm font-semibold">Tax by the client’s country</div><p className="mb-3 text-xs muted">Enter the rates that your accountant confirms. A country can have more than one row, for example CGST and SGST.</p>
         <div className="space-y-2">{d.taxes.map((t, i) => <div key={i} className="flex flex-wrap items-center gap-2"><div className="w-56"><One label="Country" clearable={false} options={COUNTRY_OPTIONS} value={t.country} onChange={(v) => tax(i, { country: v })} /></div><Input aria-label="Tax name" className="w-44" maxLength={60} placeholder="Tax name" value={t.label} onChange={(e) => tax(i, { label: e.target.value })} /><Input aria-label="Tax rate" className="w-24" inputMode="decimal" placeholder="Rate" value={t.rate} onChange={(e) => tax(i, { rate: digits(e.target.value) })} /><span className="text-sm muted">%</span><button type="button" aria-label="Remove tax" className="rounded p-1.5 muted hover:text-(--bad)" onClick={() => set({ taxes: d.taxes.filter((_, j) => j !== i) })}><Trash2 className="size-4" /></button></div>)}</div>
         <Button className="mt-3" size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => set({ taxes: [...d.taxes, { country: "", label: "", rate: "" }] })}>Add tax</Button></div>
+    </section>
+  );
+}
+/** When a change to a rate needs approval, and which rate card wins when several fit. */
+function CostingRules({ v, onChange }: { v: CostLimits; onChange: (v: CostLimits) => void }) {
+  const move = (i: number, by: number) => { const o = [...v.cardOrder]; [o[i], o[i + by]] = [o[i + by], o[i]]; onChange({ ...v, cardOrder: o }); };
+  return (
+    <section className="card space-y-5 p-6"><div><h3 className="font-bold">Costing with rate cards and vendors</h3><p className="text-xs muted">A bid that breaks one of these rules can only be sent after somebody approved it.</p></div>
+      <div className="grid items-start gap-4 md:grid-cols-2"><Field label="A rate may be changed by hand by up to (%)" hint="Empty means no limit. Every change needs a reason."><Input inputMode="decimal" disabled={v.approveChanges} placeholder="No limit" value={v.maxRateChange ?? ""} onChange={(e) => onChange({ ...v, maxRateChange: digits(e.target.value) || null })} /></Field>
+        <div className="flex items-center gap-3 text-sm md:pt-7"><Toggle checked={v.approveChanges} onChange={(x) => onChange({ ...v, approveChanges: x })} label="Approve every change by hand" /><span>Every change of a rate or quantity by hand needs approval</span></div></div>
+      <div><div className="mb-1 text-sm font-semibold">Which rate card comes first</div><p className="mb-3 text-xs muted">When several cards fit a bid, the card that matches the first line wins, then the second, and so on.</p>
+        <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{v.cardOrder.map((k: CardCriterion, i) => <li key={k} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><b className="w-5 tabular-nums muted">{i + 1}</b><span className="min-w-0 flex-1">{CARD_CRITERIA[k]}</span><button type="button" disabled={!i} aria-label={`Move ${CARD_CRITERIA[k]} up`} className="rounded-md p-1 hover:bg-(--surface-2) disabled:opacity-30" onClick={() => move(i, -1)}><ArrowUp className="size-4" /></button><button type="button" disabled={i === v.cardOrder.length - 1} aria-label={`Move ${CARD_CRITERIA[k]} down`} className="rounded-md p-1 hover:bg-(--surface-2) disabled:opacity-30" onClick={() => move(i, 1)}><ArrowDown className="size-4" /></button></li>)}</ol></div>
     </section>
   );
 }
@@ -60,6 +72,7 @@ export function BidSettings() {
           <div className="flex items-center gap-3 text-sm"><Toggle checked={pol.requireCostSheet} onChange={(v) => setP({ requireCostSheet: v })} label="Require a cost sheet" /><span>A cost sheet must be filled in before a quotation can be submitted for approval</span></div>
           <div className="flex items-center gap-3 text-sm"><Toggle checked={pol.superApprovesOwn !== false} onChange={(v) => setP({ superApprovesOwn: v })} label="Super Admins approve their own quotations" /><span>A Super Admin can approve and send a quotation they prepared themselves, without a second person</span></div></section>
         <PriceRules d={f.quoteDefaults} currency={f.currency} onChange={(quoteDefaults) => setF({ ...f, quoteDefaults })} />
+        <CostingRules v={f.costing} onChange={(costing) => setF({ ...f, costing })} />
         <section className="card overflow-x-auto"><div className="p-6 pb-3"><h3 className="font-bold">Bid stages</h3><p className="text-xs muted">Rename stages, switch optional ones off, and set how long a bid may stay in a stage before the owner and the Admins are alerted.</p></div><table className="tbl text-sm"><thead><tr><th>Stage</th><th>Your name for it</th><th>Used</th><th>Alert after (hours)</th></tr></thead><tbody>{f.allStages.map((k) => { const c = f.stages[k] ?? {}; const opt = f.optionalStages.includes(k); return <tr key={k}><td className="font-semibold">{RFQ_STAGE_LABELS[k]}</td><td><Input aria-label={`Name for ${RFQ_STAGE_LABELS[k]}`} className="h-9! min-w-44" maxLength={60} placeholder={RFQ_STAGE_LABELS[k]} value={c.label ?? ""} onChange={(e) => stage(k, { label: e.target.value })} /></td><td>{opt ? <Toggle checked={c.enabled !== false} onChange={(v) => stage(k, { enabled: v })} label={`Use ${RFQ_STAGE_LABELS[k]}`} /> : <span className="text-xs muted">Always</span>}</td><td><Input aria-label={`Hours for ${RFQ_STAGE_LABELS[k]}`} className="h-9! w-28" type="number" min={1} placeholder="No alert" value={c.slaHours ?? ""} onChange={(e) => stage(k, { slaHours: num(e.target.value) })} /></td></tr>; })}</tbody></table></section>
         <section className="card space-y-6 p-6"><List label="Project categories" hint="Used on bids, in filters and in assignment suggestions. The same list is in Master Data. Removing one keeps it on old bids." value={f.projectCategories} onChange={(v) => setF({ ...f, projectCategories: v })} /><List label="Departments" hint="Offered on people’s profiles and in filters." value={f.departments} onChange={(v) => setF({ ...f, departments: v })} /></section>
         <section className="card space-y-4 p-6"><Field label="Default capacity of one person (points)" hint="A medium bid is 1 point. Critical, high and near-deadline bids count for more." className="max-w-sm"><Input type="number" min={1} max={200} value={f.defaultCapacity} onChange={(e) => setF({ ...f, defaultCapacity: Number(e.target.value) })} /></Field></section>

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { frameHeaders } from "./lib/frameHeaders";
 
 /**
  * Separate Console address. When CONSOLE_HOST is set (for example console.sampbidx.com):
@@ -6,9 +7,15 @@ import { NextResponse, type NextRequest } from "next/server";
  *  - that host serves only the Console (its home opens the Console sign-in).
  * Without CONSOLE_HOST the Console stays at /console/login, which is never linked from the workspace sign-in.
  */
-const SHARED = /^\/(_next|brand|flags|i18n|favicon|apple-touch|android-chrome|api\/)/; // the API checks roles itself
+const SHARED = /^\/(_next|brand|art\/|apps\/|site\/|flags|i18n|favicon|apple-touch|android-chrome|api\/)/; // the API checks roles itself
 
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
+  const res = route(req);
+  for (const [k, v] of await frameHeaders(req)) res.headers.set(k, v);
+  return res;
+}
+
+function route(req: NextRequest) {
   const consoleHost = process.env.CONSOLE_HOST?.toLowerCase();
   const path = req.nextUrl.pathname;
   const isConsolePath = path === "/console" || path.startsWith("/console/") || path.startsWith("/api/console") || path.startsWith("/api/auth/console");

@@ -1,0 +1,8 @@
+/* Employee Productivity & Performance: plum to copper with gold for results. Shares its forms with Employee Work Status (work.css). */
+.wk.ep { --d1: #8a1c5a; --d2: #b4541a; --ep-ext: #2b7a8c; --ep-own: #b4541a; --ep-gold: #d99a1c; }
+.mode-dark .wk.ep { --d1: #f29ac6; --d2: #f5ae7c; --ep-ext: #67c7da; --ep-own: #f5ae7c; --ep-gold: #f3c04f; }
+.wk.ep .wk-hero { background: radial-gradient(50% 130% at 96% 0%, rgba(214, 112, 40, 0.8), transparent 64%), radial-gradient(44% 120% at 56% 118%, rgba(217, 154, 28, 0.42), transparent 66%), linear-gradient(112deg, #2b0a33 0%, #651a50 50%, #8a1c5a 100%); }
+.wk.ep .wk-glass { background: rgba(43, 10, 51, 0.45); }
+.wk.ep button.wk-glass:hover { background: rgba(43, 10, 51, 0.68); border-color: rgba(255, 213, 138, 0.85); }
+.wk.ep .wk-card::before { background: linear-gradient(120deg, color-mix(in oklab, var(--tone) 18%, transparent), color-mix(in oklab, var(--ep-gold) 14%, transparent) 60%, transparent); }
+.wk.ep .ep-tight :is(th, td) { padding-inline: 0.6rem; }

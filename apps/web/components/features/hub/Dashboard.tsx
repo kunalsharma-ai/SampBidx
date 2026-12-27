@@ -19,7 +19,7 @@ interface Data {
 }
 const PRIORITY: HubPriority[] = ["LOW", "NORMAL", "HIGH", "URGENT"];
 /** One colour per status, in the order of the workflow. */
-export const STATUS_COLOR: Record<string, string> = { NEW: "var(--accent)", UNDER_REVIEW: "#3b82f6", INFO_REQUIRED: "#f59e0b", DOCS_PENDING: "#f97316", COMMERCIAL: "#8b5cf6", APPROVED: "#22c55e", REJECTED: "#ef4444", ADDED: "#0f766e" };
+export const STATUS_COLOR: Record<string, string> = { NEW: "var(--accent)", UNDER_REVIEW: "#3b82f6", INFO_REQUIRED: "#f59e0b", DOCS_PENDING: "#f97316", COMMERCIAL: "#8b5cf6", APPROVED: "#22c55e", REJECTED: "#ef4444", DUPLICATE: "#64748b", ADDED: "#0f766e" };
 
 function Panel({ title, children, className, more }: { title: string; children: React.ReactNode; className?: string; more?: string }) {
   return <section className={`card min-w-0 p-5 ${className ?? ""}`}><div className="mb-4 flex items-center justify-between gap-2"><h2 className="font-bold">{title}</h2>{more && <Link href={more} className="text-xs font-semibold text-(--accent) hover:underline">See all</Link>}</div>{children}</section>;

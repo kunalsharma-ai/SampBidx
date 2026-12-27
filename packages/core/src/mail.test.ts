@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { MAIL_ART_NAMES, MAIL_LOOKS, mailButton, mailLayout, whiteContrast } from "./mailDesign";
+import { MAIL_ART_NAMES, MAIL_LOOKS, mailAppLogo, mailButton, mailCards, mailLayout, whiteContrast } from "./mailDesign";
+import { noteAppName } from "./connectionHub";
 import { mailTitle, renderMailTemplate, extractPlaceholders, htmlToText, classifySmtpError, cleanSmtpPassword, smtpEncryption, effectiveEmailMode, emailFeatures, attachmentAllowed, splitEmails, DEFAULT_MAIL_TEMPLATES, MAIL_PLACEHOLDER_KEYS, providerPreset } from "./mail";
 
 describe("mail templates", () => {
@@ -87,7 +88,7 @@ describe("invitation e-mails", () => {
 
 describe("e-mail design", () => {
   it("every built-in message has a picture and a title, except the plain letter", () => {
-    expect(DEFAULT_MAIL_TEMPLATES.filter((t) => !t.look).map((t) => t.key)).toEqual(["GENERAL"]);
+    expect(DEFAULT_MAIL_TEMPLATES.filter((t) => !t.look).map((t) => t.key)).toEqual(["GENERAL", "CLIENT_CUSTOM", "VENDOR_CUSTOM"]);
     for (const l of [...DEFAULT_MAIL_TEMPLATES.flatMap((t) => (t.look ? [t.look] : [])), ...Object.values(MAIL_LOOKS)]) expect(MAIL_ART_NAMES).toContain(l.art);
   });
   it("keeps white text readable on any organisation colour", () => {
@@ -109,5 +110,15 @@ describe("e-mail design", () => {
     const l = DEFAULT_MAIL_TEMPLATES.find((t) => t.key === "WELCOME")!.look!;
     expect(mailTitle(l, { user_name: "Ann" })).toBe("Great to have you, Ann");
     expect(mailTitle(l, {}, "The subject")).toBe("The subject");
+  });
+});
+
+describe("logos of the connected applications in e-mails", () => {
+  it("shows the logo of the application a notification comes from, and none otherwise", () => {
+    expect(mailAppLogo(noteAppName("project.update", { name: "SampForce study" }))).toContain('cid:sbx-samptrek"');
+    expect(mailAppLogo(noteAppName("integration.failure", { provider: "SampForce" }))).toContain('alt="SampForce"');
+    expect(mailAppLogo(noteAppName("deadline.bid", { title: "SampTrek" }))).toBeUndefined();
+    expect(mailAppLogo(noteAppName("integration.failure", { provider: '"><script>' }))).toBeUndefined();
+    expect(mailCards([{ text: "Late" }])).not.toContain("<img");
   });
 });

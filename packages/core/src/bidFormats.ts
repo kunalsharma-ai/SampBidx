@@ -6,6 +6,7 @@
  */
 import { COUNTRIES } from "./countries";
 import { isPassed } from "./pricing";
+import { catalogueRateKey } from "./catalogue";
 
 export type BidPart = "quantitative" | "qualitative" | "other";
 export type Values = Record<string, unknown>;
@@ -88,6 +89,16 @@ const text = (v: unknown) => (v === undefined || v === null ? "" : Array.isArray
 const number = (v: unknown) => (text(v) !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 const partOf = (category: string): BidPart => (category === "qualitative" ? "qualitative" : category === "other" ? "other" : "quantitative");
 
+/**
+ * A row for a service of the catalogue (see catalogue.ts) carries the key of the service in `svc` and its own unit, so it is never
+ * recognised by its name: "Report design" of a creative agency is not the report of a survey.
+ */
+export function catalogueFormat(v: Values): BidFormat | null {
+  const svc = text(v.svc); if (!svc) return null; const one = (text(v.unit) || "unit").toLowerCase(), many = /s$/.test(one) ? one : `${one}s`;
+  return { ...GENERAL_FORMATS.other, key: catalogueRateKey(svc, text(v.prd)), name: text(v.methodology) || "Service", fields: ["methodology", "sampleSize"], unit: [one, many], price: `Price per ${one}`, card: false };
+}
+/** The format to fill in for these values. */
+export const formatForValues = (v: Values, category: string): BidFormat => catalogueFormat(v) ?? formatFor(v.methodology, category);
 export const knownFormat = (methodology: unknown): BidFormat | null => { const t = text(methodology); return t ? BID_FORMATS.find((x) => x.match!.test(t)) ?? null : null; };
 /** The format to fill in for this methodology. */
 export const formatFor = (methodology: unknown, category: string): BidFormat => knownFormat(methodology) ?? GENERAL_FORMATS[partOf(category)];
@@ -96,7 +107,7 @@ export const formatFor = (methodology: unknown, category: string): BidFormat => 
  * without a number of groups they keep doing so.
  */
 export function formatOf(v: Values, category: string): BidFormat {
-  const x = formatFor(v.methodology, category);
+  const x = formatForValues(v, category);
   return x.qty === "sessions" && (number(v.sessions) === null || text(v.participants)) ? GENERAL_FORMATS.qualitative : x;
 }
 /** True when a methodology belongs to the study type. Own entries that are not recognised belong to every one. */
@@ -115,16 +126,16 @@ export function formatField(k: string, x: BidFormat): FormatField {
 }
 /** Columns for a list of countries. Rows with different methodologies share one list; a column that is counted differently gets a neutral heading. */
 export function formatColumns(rows: Values[], category: string, fallback?: unknown): FormatField[] {
-  const used = [...new Set((rows.length ? rows.map((v) => v.methodology) : [fallback]).map((m) => formatFor(m, category)))];
+  const used = [...new Set(rows.length ? rows.map((v) => formatForValues(v, category)) : [formatFor(fallback, category)])];
   const keys = new Set(used.flatMap((x) => x.fields));
   // In a general format nothing that was entered earlier may disappear from view.
-  for (const v of rows) if (!knownFormat(v.methodology)) for (const d of FORMAT_FIELDS) if (text(v[d.k])) keys.add(d.k);
+  for (const v of rows) if (!v.svc && !knownFormat(v.methodology)) for (const d of FORMAT_FIELDS) if (text(v[d.k])) keys.add(d.k);
   const first = used.reduce((a, x) => (x.fields.length > a.fields.length ? x : a), used[0]).fields;
   const order = [...first, ...FORMAT_FIELDS.map((d) => d.k).filter((k) => !first.includes(k))].filter((k) => keys.has(k));
   return order.map((k) => { const labels = new Set(used.filter((x) => x.fields.includes(k)).map((x) => formatField(k, x).label)); return labels.size === 1 ? { ...field.get(k)!, label: [...labels][0] } : labels.size ? { ...field.get(k)!, label: k === "methodology" ? "Methodology" : "Quantity" } : field.get(k)!; });
 }
 /** True when the field means something for the methodology of this row. */
-export const usesField = (v: Values, k: string, category: string) => { const x = formatFor(v.methodology, category); return x.fields.includes(k) || (!knownFormat(v.methodology) && text(v[k]) !== ""); };
+export const usesField = (v: Values, k: string, category: string) => { const x = formatForValues(v, category); return x.fields.includes(k) || (!v.svc && !knownFormat(v.methodology) && text(v[k]) !== ""); };
 
 /** Values after another methodology was chosen. Figures that count something else in the new format are dropped, so that 500 completes never become 500 groups. */
 export function changeMethodology(v: Values, methodology: string, category: string): Values {
@@ -199,8 +210,8 @@ export function formatWording(countries: { name: string; values: Values }[], cat
   const by = new Map<string, { x: BidFormat; name: string; rows: string[] }>();
   for (const c of countries) for (const p of specParts("", c.values, category)) {
     if (isPassed(p.values.feasibility)) continue;
-    const x = formatFor(p.values.methodology, p.part); const name = text(p.values.methodology) || x.name; const s = formatSummary(p.values, p.part);
-    if (!knownFormat(p.values.methodology) && !s) continue;
+    const x = formatForValues(p.values, p.part); const name = text(p.values.methodology) || x.name; const s = formatSummary(p.values, p.part);
+    if (!p.values.svc && !knownFormat(p.values.methodology) && !s) continue;
     const g = by.get(name) ?? { x, name, rows: [] }; if (s) g.rows.push(`${c.name}${p.values.groupName ? `, ${text(p.values.groupName)}` : ""}: ${s}`); by.set(name, g);
   }
   const list = [...by.values()];
@@ -232,8 +243,8 @@ export function qualitativeInText(t: string): { sessions: number | null; perSess
 }
 
 /** What the rate cards need to know about one part of a country. */
-export interface PriceQuery { key: string; country: string; segment: string | null; loi: number | null; ir: number | null; qty: number | null; audience: string | null; component: string; service: string | null; /** Duration, days or LOI, whichever the service is priced by */ band: number | null; /** The general survey card may price it */ general: boolean }
+export interface PriceQuery { key: string; country: string; segment: string | null; loi: number | null; ir: number | null; qty: number | null; audience: string | null; component: string; service: string | null; /** Duration, days or LOI, whichever the service is priced by */ band: number | null; /** The general survey card may price it */ general: boolean; /** What one unit of a catalogue service is, and its chosen sub-services */ unit?: string | null; subs?: string[] }
 export function priceQuery(p: SpecPart): PriceQuery {
   const v = p.values, x = formatOf(v, p.part), b = bandField(x);
-  return { key: p.key, country: p.country, segment: text(v.segment) || null, loi: number(v.loi), ir: number(v.ir), qty: formatQuantity(v, p.part), audience: text(v.audience) || null, component: p.part === "qualitative" ? "qualitative" : "quantitative", service: serviceKey(v.methodology), band: b ? number(v[b]) : null, general: x.card };
+  return { key: p.key, country: p.country, segment: text(v.segment) || null, loi: number(v.loi), ir: number(v.ir), qty: formatQuantity(v, p.part), audience: text(v.audience) || null, component: p.part === "qualitative" ? "qualitative" : "quantitative", service: v.svc ? x.key : serviceKey(v.methodology), band: b ? number(v[b]) : null, general: x.card, ...(v.svc ? { unit: text(v.unit) || null, subs: Array.isArray(v.subs) ? v.subs.map(text).filter(Boolean) : [] } : {}) };
 }

@@ -1,0 +1,40 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import { Bug, HeartHandshake, Lightbulb, MousePointerClick, Repeat2, type LucideIcon } from "lucide-react";
+import { AreaTrend, HBars } from "@/components/charts";
+import { Empty, Skeleton } from "@/components/ui";
+import { useApi } from "@/lib/hooks";
+import { StatusPill } from "../shared";
+import { monthName, RangeBar, rangeQuery, type Range } from "./Dashboard";
+import { Card, Downloads, Frame, NoData, span, useOptions, type Where } from "./kit";
+
+interface Ref { id: string; ref: string; title: string }
+interface Group { key: string; title: string; count: number; companies: number; open: number; topicId: string | null; suggested: boolean; items: Ref[] }
+interface Data {
+  total: number; requests: Group[]; issues: Group[]; complaints: Group[]; usability: Group[]; negativeModules: { name: string; count: number }[]; appreciated: { name: string; count: number }[]; praise: Ref[]; satisfaction: { month: string; average: number | null; count: number }[];
+  pending: { count: number; oldest: (Ref & { status: string; company: string; days: number })[] }; performance: { key: string; name: string; received: number; resolved: number; open: number; hours: number | null; answerHours: number | null }[];
+}
+export function FeedbackInsightsPage({ w }: { w: Where }) {
+  const [r, setR] = useState<Range>({ company: "", from: "", to: "" }); const q = rangeQuery(r); const { data: o } = useOptions(w); const { data: d, error } = useApi<Data>(`${w.api}/insights${q ? `?${q}` : ""}`); const rated = d?.satisfaction.filter((m) => m.average !== null) ?? [];
+  const groups = (title: string, text: string, Icon: LucideIcon, tone: string, list: Group[], none: string) => <Card title={title} text={text} aside={<span aria-hidden className="fb-mark size-9" style={{ "--tone": tone } as React.CSSProperties}><Icon className="size-[18px]" /></span>}>{list.length ? <ol className="space-y-2.5">{list.map((g, i) => <li key={g.key} className="flex gap-3 rounded-2xl border p-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold" style={{ background: `color-mix(in oklab, ${tone} 16%, transparent)` }}>{i + 1}</span><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-3"><b className="min-w-0 break-words text-sm leading-snug" data-no-translate>{g.title}</b><span className="shrink-0 text-lg font-extrabold leading-none tabular-nums">{g.count}</span></div><p className="mt-1 text-xs muted">{w.console && <><span>{g.companies === 1 ? "1 company" : `${g.companies} companies`}</span> · </>}<span>{`${g.open} open`}</span>{g.topicId ? <> · <span>Linked by the team</span></> : g.suggested ? <> · <span>Grouped by similar words</span></> : null}</p><div className="mt-1.5 flex flex-wrap gap-1.5">{g.items.slice(0, 4).map((x) => <Link key={x.id} href={`${w.home}/items/${x.id}`} title={x.title} className="rounded-lg border px-1.5 py-0.5 text-[0.7rem] font-semibold hover:border-(--accent)" data-no-translate>{x.ref}</Link>)}</div></div></li>)}</ol> : <NoData>{none}</NoData>}</Card>;
+  return (
+    <Frame w={w} title="Feedback insights" subtitle="What people ask for most, what troubles them and what they like." actions={o?.may.export ? <Downloads href={`${w.api}/insights/export`} query={q} /> : undefined}>
+      <RangeBar value={r} onChange={setR} companies={w.console ? o?.companies ?? [] : null} />
+      {error ? <p role="alert" className="card p-6 text-(--bad)">{(error as Error).message}</p> : !d || !o ? <div className="grid gap-5 lg:grid-cols-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-64" />)}</div> : !d.total ? <div className="card"><Empty title="Nothing to evaluate yet" text="Insights are worked out from real submissions. They appear with the first ones." /></div> : <div className="space-y-5">
+        <p className="text-sm muted">Similar submissions are counted together. They stay separate records: nothing is merged, changed or deleted.</p>
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          {groups("Most requested features", "Feature requests about the same thing", Lightbulb, "#7c3aed", d.requests, "No feature requests in this period.")}{groups("Most reported issues", "Bugs and slow pages about the same thing", Bug, "#dc2626", d.issues, "No problems were reported in this period.")}
+          {groups("Usability problems", "Feedback about design and navigation", MousePointerClick, "#be185d", d.usability, "No feedback about usability in this period.")}{groups("Recurring complaints", "Negative feedback that came at least twice", Repeat2, "#c2410c", d.complaints, "Nothing negative came up more than once.")}
+          <Card title="Modules with the most negative feedback" text="Bugs, slow pages and ratings of 1 or 2">{d.negativeModules.length ? <HBars data={d.negativeModules.map((m) => ({ label: m.name, value: m.count }))} color="#dc2626" /> : <NoData>No negative feedback names a module.</NoData>}</Card>
+          <Card title="Most appreciated" text="Compliments and ratings of 4 or 5" aside={<HeartHandshake aria-hidden className="size-5 text-[#e11d48]" />}>{d.appreciated.length || d.praise.length ? <div className="space-y-4">{d.appreciated.length > 0 && <HBars data={d.appreciated.map((m) => ({ label: m.name, value: m.count }))} color="#0f766e" />}{d.praise.length > 0 && <ul className="space-y-1.5 text-sm">{d.praise.map((p) => <li key={p.id}><Link href={`${w.home}/items/${p.id}`} className="font-semibold hover:underline" data-no-translate>{p.title}</Link></li>)}</ul>}</div> : <NoData>No compliments in this period.</NoData>}</Card>
+        </div>
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <Card title="Satisfaction trend" text="Average rating by month, from 1 to 5. Months without a rating are left out.">{rated.length > 1 ? <AreaTrend series={[rated.map((m) => m.average!)]} labels={rated.map((m) => monthName(m.month))} names={["Average rating"]} colors={["#db2777"]} height={210} /> : rated.length === 1 ? <p className="text-sm"><b className="text-2xl font-extrabold">{rated[0].average} / 5</b> <span className="muted">{`in ${monthName(rated[0].month)}, ${rated[0].count} ratings. A trend needs a second month.`}</span></p> : <NoData>Nobody has given a rating in this period.</NoData>}</Card>
+          <Card title="Pending improvement suggestions" text="The oldest open ideas first" aside={<b className="text-2xl font-extrabold tabular-nums">{d.pending.count}</b>}>{d.pending.oldest.length ? <ul className="space-y-2">{d.pending.oldest.map((p) => <li key={p.id}><Link href={`${w.home}/items/${p.id}`} className="block rounded-xl border px-3 py-2 hover:border-(--accent)"><span className="block truncate text-sm font-bold" data-no-translate>{p.title}</span><span className="mt-1 flex flex-wrap items-center gap-2 text-xs muted"><StatusPill list={o.statuses} value={p.status} />{w.console && <span data-no-translate>{p.company}</span>}<span>{p.days === 1 ? "1 day" : `${p.days} days`}</span></span></Link></li>)}</ul> : <NoData>No open suggestions.</NoData>}</Card>
+        </div>
+        <Card title="Resolution performance" text="Counted from the times in each record"><div className="scroll-thin overflow-x-auto"><table className="tbl text-sm"><thead><tr><th>Category</th><th className="text-end!">Received</th><th className="text-end!">Resolved</th><th className="text-end!">Open</th><th className="text-end!">First answer</th><th className="text-end!">Resolution</th></tr></thead><tbody>{d.performance.map((p) => <tr key={p.key}><td className="font-semibold">{p.name}</td><td className="text-end tabular-nums">{p.received}</td><td className="text-end tabular-nums">{p.resolved}</td><td className="text-end tabular-nums">{p.open}</td><td className="whitespace-nowrap text-end tabular-nums">{span(p.answerHours)}</td><td className="whitespace-nowrap text-end tabular-nums">{span(p.hours)}</td></tr>)}</tbody></table></div></Card>
+      </div>}
+    </Frame>
+  );
+}

@@ -1,0 +1,183 @@
+/* -----------------------------------------------------------------
+   One identity per role: Console Admin, Super Admin, Admin (Bid
+   Manager) and Member (Bid Executive). The shells set data-role on
+   their root element. Only variables and shapes are changed here, so
+   every shared component follows. Themes and festivals of the design
+   studio (studio.css, loaded after this file, and inline variables)
+   always win over the identity of a role.
+------------------------------------------------------------------ */
+
+/* ---------- Console Admin: command center in navy, royal blue and metal ---------- */
+.ws-console[data-role] {
+  --bg: #050d22; --bg-2: #0a1733; --surface: rgba(13, 27, 60, .72); --surface-2: rgba(42, 66, 124, .34); --surface-solid: #0c1a3b;
+  --text: #edf3ff; --muted: #9db0d6; --border: rgba(138, 170, 240, .17);
+  --accent: #7ba7ff; --accent-2: #4d82ff; --accent-3: #e9cf9a; --accent-ink: #05102b; --ring: rgba(110, 160, 255, .45);
+  --ok: #3ddba4; --warn: #f3c969; --bad: #ff8593; --radius: 14px; --radius-sm: 10px;
+  --shadow: 0 22px 50px -28px rgba(0, 4, 20, .9), inset 0 1px 0 rgba(214, 228, 255, .09);
+  --metal: linear-gradient(135deg, #f4e2b8, #c49a4d 45%, #f6e7c4 70%, #a87f38);
+  --v1: #4c8dff; --v2: #e0913f; --v3: #1fb08f; --v4: #c9a227; --v5: #e06a9b; --v6: #3fae4d; --v7: #9b87f5; --v8: #ea6464; --v0: #7486ad; --win: #1fb08f; --loss: #ea6464;
+}
+.ws-console[data-role].mode-light {
+  --bg: #eff3fb; --bg-2: #e2e9f7; --surface: rgba(255, 255, 255, .9); --surface-2: #e9effb; --surface-solid: #fff;
+  --text: #0a1a3d; --muted: #4d5f86; --border: rgba(20, 52, 120, .15);
+  --accent: #1d4ed8; --accent-2: #3b6fe0; --accent-3: #8a6420; --accent-ink: #fff; --ring: rgba(29, 78, 216, .3);
+  --ok: #0b7d54; --warn: #96650a; --bad: #c62a40; --shadow: 0 18px 40px -28px rgba(10, 34, 90, .4);
+  --v1: #257de0; --v2: #d9622a; --v3: #00997b; --v4: #b98100; --v5: #d6558c; --v6: #008a17; --v7: #6a4ce2; --v8: #d93f40; --v0: #8390ab; --win: #00997b; --loss: #d93a3c;
+}
+.console-bg[data-role] { background: radial-gradient(1100px 620px at 88% -12%, color-mix(in srgb, var(--accent-2) 24%, transparent), transparent 62%), radial-gradient(820px 520px at -8% 34%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 60%), var(--bg); }
+.ws-console[data-role] .neon-edge::before { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 65%, transparent), transparent 38%, color-mix(in srgb, var(--accent-3) 60%, transparent)); }
+
+/* ---------- Super Admin: royal blue, white and glass ---------- */
+.ws-app[data-role="super"] {
+  --bg: #f2f6ff; --bg-2: #e4ecff; --surface: rgba(255, 255, 255, .74); --surface-2: #ecf2ff; --surface-solid: #fff;
+  --text: #0c1c44; --muted: #52638c; --border: rgba(35, 86, 214, .15);
+  --accent: #1f57e7; --accent-2: #2f78f0; --accent-3: #0e93b8; --accent-ink: #fff; --ring: rgba(31, 87, 231, .32);
+  --radius: 24px; --radius-sm: 14px; --shadow: 0 26px 54px -32px rgba(22, 62, 170, .42), inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+.ws-app.mode-dark[data-role="super"] {
+  --bg: #071128; --bg-2: #0d1b3e; --surface: rgba(20, 38, 84, .62); --surface-2: #14275a; --surface-solid: #0e1d45;
+  --text: #edf3ff; --muted: #a3b6df; --border: rgba(126, 165, 255, .2);
+  --accent: #7ea9ff; --accent-2: #5c90ff; --accent-3: #55cdea; --accent-ink: #05102b; --shadow: 0 26px 54px -30px rgba(0, 4, 22, .85), inset 0 1px 0 rgba(200, 220, 255, .08);
+}
+/* ---------- Admin (Bid Manager): teal, blue and white, drawn like a control panel ---------- */
+.ws-app[data-role="admin"] {
+  --bg: #f0f8f8; --bg-2: #dff0f0; --surface: rgba(255, 255, 255, .94); --surface-2: #e8f4f4; --surface-solid: #fff;
+  --text: #0a2a33; --muted: #4a6a73; --border: rgba(11, 110, 118, .17);
+  --accent: #0b7f78; --accent-2: #1673c4; --accent-3: #b86a00; --accent-ink: #fff; --ring: rgba(11, 127, 120, .3);
+  --radius: 14px; --radius-sm: 10px; --shadow: 0 16px 34px -28px rgba(6, 66, 78, .5), 0 1px 2px rgba(6, 50, 60, .05);
+}
+.ws-app.mode-dark[data-role="admin"] {
+  --bg: #061a20; --bg-2: #0b282f; --surface: rgba(13, 42, 50, .9); --surface-2: #12383f; --surface-solid: #0c2930;
+  --text: #e6f7f6; --muted: #98bcc0; --border: rgba(94, 214, 206, .17);
+  --accent: #2dd4bf; --accent-2: #4cb4f5; --accent-3: #f5b95a; --accent-ink: #04211f; --shadow: 0 18px 38px -26px rgba(0, 12, 16, .9);
+}
+/* ---------- Member (Bid Executive): violet and coral on a warm ground ---------- */
+.ws-app[data-role="member"] {
+  --bg: #fff9f4; --bg-2: #ffeee4; --surface: rgba(255, 255, 255, .9); --surface-2: #faf1f6; --surface-solid: #fff;
+  --text: #2a1746; --muted: #6d5b82; --border: rgba(112, 60, 190, .14);
+  --accent: #6d3bea; --accent-2: #c93a78; --accent-3: #c25e00; --accent-ink: #fff; --ring: rgba(109, 59, 234, .3);
+  --radius: 28px; --radius-sm: 16px; --shadow: 0 22px 44px -32px rgba(106, 44, 170, .42), 0 2px 6px rgba(70, 30, 110, .03);
+}
+.ws-app.mode-dark[data-role="member"] {
+  --bg: #160f29; --bg-2: #231740; --surface: rgba(41, 27, 74, .82); --surface-2: #33225a; --surface-solid: #251843;
+  --text: #f8f1ff; --muted: #c0aedb; --border: rgba(206, 170, 255, .17);
+  --accent: #bfa3ff; --accent-2: #ff93ad; --accent-3: #ffbe73; --accent-ink: #1b0b3d; --shadow: 0 22px 44px -28px rgba(8, 0, 24, .85);
+}
+
+/* ---------- Ground of the page ---------- */
+.app-bg[data-role="super"] { background: radial-gradient(1000px 560px at 100% -6%, color-mix(in srgb, var(--accent-2) 24%, transparent), transparent 62%), radial-gradient(760px 520px at -6% 30%, color-mix(in srgb, var(--accent-3) 15%, transparent), transparent 62%), var(--bg); }
+.app-bg[data-role="admin"] { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 420px), repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent) 5%, transparent) 0 1px, transparent 1px 96px), var(--bg); }
+.app-bg[data-role="member"] { background: radial-gradient(760px 520px at 104% 0%, color-mix(in srgb, #ffb36b 24%, transparent), transparent 64%), radial-gradient(700px 520px at 0% 8%, color-mix(in srgb, var(--accent-2) 13%, transparent), transparent 62%), radial-gradient(800px 560px at 60% 108%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--bg); }
+.app-bg.mode-dark[data-role="member"] { background: radial-gradient(760px 520px at 104% 0%, rgba(255, 140, 107, .14), transparent 64%), radial-gradient(800px 560px at 40% 108%, rgba(157, 116, 255, .16), transparent 60%), var(--bg); }
+.ws-app[data-role="admin"] > .blob { display: none; }
+
+/* ---------- Cards ---------- */
+.ws-app[data-role="super"] .card { border-color: color-mix(in srgb, #fff 45%, var(--border)); }
+.ws-app.mode-dark[data-role="super"] .card { border-color: var(--border); }
+.ws-app[data-role="admin"] .card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ---------- Side menu: its ground, and the shape of its tiles ---------- */
+.ws-app[data-role="super"] { --side-solid: #0c2160; } .ws-app[data-role="super"] .side { background: var(--sidebar-bg, radial-gradient(420px 340px at 0% 0%, color-mix(in srgb, var(--c1) 26%, transparent), transparent 72%), linear-gradient(190deg, #17389c 0%, #0f2673 46%, #0a1a50 100%)); }
+.ws-app[data-role="admin"] { --side-solid: #082c36; } .ws-app[data-role="admin"] .side { background: var(--sidebar-bg, linear-gradient(90deg, color-mix(in srgb, var(--c1) 14%, transparent), transparent 60%), linear-gradient(180deg, #0a3b45 0%, #07262f 100%)); }
+.ws-app[data-role="member"] { --side-solid: #2c1552; } .ws-app[data-role="member"] .side { background: var(--sidebar-bg, radial-gradient(360px 300px at 100% 0%, rgba(255, 128, 110, .32), transparent 70%), radial-gradient(420px 380px at 0% 100%, color-mix(in srgb, var(--c1) 22%, transparent), transparent 72%), linear-gradient(200deg, #4a2282 0%, #2a1350 62%, #1f0d3f 100%)); }
+.ws-app[data-role] .side-fly { background: var(--sidebar-solid, var(--sidebar-bg, var(--side-solid))); }
+[data-role="super"] :is(.side-tile, .side-knob, .side-dot) { border-radius: 99px; }
+[data-role="admin"] :is(.side-tile, .side-knob) { border-radius: 7px; } [data-role="admin"] :is(.side-dot) { border-radius: 5px; }
+[data-role="admin"] :is(.side-part, .side-head, .side-entry, .side-mark, .side-jump, .side-jump button) { border-radius: 8px; }
+[data-role="member"] :is(.side-tile, .side-knob) { border-radius: 58% 42% 48% 52% / 46% 54% 46% 54%; } [data-role="member"] .side-dot { border-radius: 52% 48% 40% 60%; }
+[data-role="member"] :is(.side-part, .side-head) { border-radius: 22px; }
+
+/* ---------- Header strip under the top bar ---------- */
+[data-role="super"] header.sticky { box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 12%, transparent); }
+[data-role="admin"] header.sticky { border-bottom: 2px solid color-mix(in srgb, var(--accent) 34%, var(--border)); }
+
+/* ---------- Page headers: the picture of the section ---------- */
+.page-pic { position: relative; display: grid; place-items: center; width: 64px; height: 64px; flex-shrink: 0; border-radius: min(var(--radius), 20px); background: linear-gradient(140deg, color-mix(in srgb, var(--s1) 20%, var(--surface-solid)), color-mix(in srgb, var(--s2) 12%, var(--surface-solid))); border: 1px solid color-mix(in srgb, var(--s1) 24%, transparent); }
+.page-pic img { width: 58px; height: 58px; object-fit: contain; }
+.page-rule { height: 3px; width: 68px; margin-top: .55rem; border-radius: 9px; background: linear-gradient(90deg, var(--s1), var(--s2)); transform-origin: left; animation: role-draw .7s cubic-bezier(.2, .8, .2, 1) both; }
+[dir="rtl"] .page-rule { transform-origin: right; }
+@media (max-width: 639px) { .page-pic { width: 48px; height: 48px; } .page-pic img { width: 44px; height: 44px; } }
+@keyframes role-draw { from { transform: scaleX(0); } }
+
+/* ---------- Windows (dialogs) ---------- */
+[role="dialog"].card::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; z-index: 1; background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3)); }
+
+/* ---------- Pictures ---------- */
+@keyframes role-float { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -9px, 0); } }
+.scene-pic { display: block; width: 100%; height: auto; animation: role-float 8s ease-in-out infinite; }
+.scene-tilt { transition: transform .5s cubic-bezier(.2, .8, .2, 1); transform-style: preserve-3d; }
+.scene-orb { position: absolute; border-radius: 50%; animation: role-float 6s ease-in-out infinite; }
+
+/* ---------- Stage: the head of each dashboard ---------- */
+.role-stage { position: relative; isolation: isolate; overflow: hidden; color: var(--stage-ink); --stage-ink: #fff; --stage-soft: color-mix(in srgb, var(--stage-ink) 80%, transparent); --stage-line: color-mix(in srgb, var(--stage-ink) 20%, transparent); --stage-tile: color-mix(in srgb, var(--stage-ink) 11%, transparent); }
+.stage-soft { color: var(--stage-soft); }
+.stage-tile { border: 1px solid var(--stage-line); background: var(--stage-tile); }
+a.stage-tile { transition: background .2s, transform .2s; } a.stage-tile:hover { background: color-mix(in srgb, var(--stage-ink) 19%, transparent); transform: translateY(-2px); }
+.stage-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 42px; padding: 0 1.05rem; border-radius: var(--radius-sm); font-size: .88rem; font-weight: 700; white-space: nowrap; transition: transform .18s, background .18s, filter .18s; }
+.stage-btn:hover { transform: translateY(-1px); }
+.stage-btn.main { background: var(--stage-ink); color: var(--stage-on, #10286b); } .stage-btn.main:hover { filter: brightness(.95); }
+.stage-btn.line { border: 1px solid color-mix(in srgb, var(--stage-ink) 42%, transparent); color: var(--stage-ink); } .stage-btn.line:hover { background: var(--stage-tile); }
+.stage-over { font-size: .72rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--stage-soft); }
+
+/* Super Admin */
+.stage-super { border-radius: 30px; --stage-on: #143a9e; background: radial-gradient(60% 120% at 88% 8%, color-mix(in oklab, var(--accent-3) 48%, transparent), transparent 62%), linear-gradient(118deg, color-mix(in oklab, var(--accent) 62%, #04123f) 0%, color-mix(in oklab, var(--accent) 90%, #0b2a86) 52%, color-mix(in oklab, var(--accent-2) 86%, #0b2a86) 100%); box-shadow: 0 34px 60px -40px color-mix(in srgb, var(--accent) 80%, #000); }
+.mode-dark .stage-super { background: radial-gradient(60% 120% at 88% 8%, color-mix(in oklab, var(--accent-3) 34%, transparent), transparent 62%), linear-gradient(118deg, #0a1a4d 0%, color-mix(in oklab, var(--accent-2) 48%, #0a1a4d) 100%); }
+.stage-super::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(112deg, transparent 44%, rgba(255, 255, 255, .1) 44.2% 52%, transparent 52.2% 58%, rgba(255, 255, 255, .06) 58.2% 74%, transparent 74.2%); }
+.glass { border: 1px solid rgba(255, 255, 255, .24); background: linear-gradient(140deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .07)); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); }
+/* Console Admin */
+.stage-console { border-radius: 18px; background: radial-gradient(48% 90% at 72% 46%, rgba(64, 120, 255, .38), transparent 70%), linear-gradient(120deg, #07132f 0%, #0d2156 58%, #0a1a45 100%); border: 1px solid rgba(138, 170, 240, .26); box-shadow: 0 34px 70px -44px #000, inset 0 1px 0 rgba(220, 232, 255, .16); }
+.stage-console::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(140, 175, 255, .09) 1px, transparent 1px), linear-gradient(90deg, rgba(140, 175, 255, .09) 1px, transparent 1px); background-size: 38px 38px; mask-image: radial-gradient(70% 90% at 70% 40%, #000, transparent); -webkit-mask-image: radial-gradient(70% 90% at 70% 40%, #000, transparent); }
+.stage-console::after { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: linear-gradient(90deg, transparent, #f0d8a0 30%, #fff7e2 50%, #c49a4d 70%, transparent); }
+.metal-text { background: linear-gradient(100deg, #f7ecd0, #d3ac62 38%, #fff6df 58%, #c79c4e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes role-sweep { to { transform: rotate(360deg); } }
+.radar { position: absolute; border-radius: 50%; border: 1px solid rgba(140, 175, 255, .25); } .radar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, rgba(110, 160, 255, .34), transparent 24%); animation: role-sweep 9s linear infinite; }
+.deck-tile { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 9%, var(--surface-solid)), var(--surface-solid)); transition: transform .22s, border-color .22s, box-shadow .22s; }
+a.deck-tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent-3) 60%, var(--border)); box-shadow: 0 24px 40px -30px var(--accent-2); }
+/* Admin (Bid Manager) */
+.stage-admin { border-radius: 14px; --stage-on: #07474a; background: linear-gradient(100deg, color-mix(in oklab, var(--accent) 62%, #042129) 0%, color-mix(in oklab, var(--accent) 74%, #06323c) 48%, color-mix(in oklab, var(--accent-2) 76%, #06263c) 100%); box-shadow: 0 26px 46px -36px color-mix(in srgb, var(--accent) 80%, #000); }
+.mode-dark .stage-admin { background: linear-gradient(100deg, #073039, color-mix(in oklab, var(--accent) 34%, #06232b) 50%, color-mix(in oklab, var(--accent-2) 36%, #06232b)); }
+.stage-admin::before { content: ""; position: absolute; inset: 0; z-index: -1; background: repeating-linear-gradient(115deg, rgba(255, 255, 255, .05) 0 2px, transparent 2px 26px); }
+@keyframes role-belt { to { background-position: 48px 0; } }
+.belt { height: 12px; border-radius: 9px; border: 1px solid var(--stage-line); background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--stage-ink) 24%, transparent) 0 12px, transparent 12px 24px); background-size: 48px 100%; animation: role-belt 2.6s linear infinite; }
+[dir="rtl"] .belt { animation-direction: reverse; }
+/* Member (Bid Executive): the sky follows the hour */
+.stage-member { border-radius: 34px; --stage-ink: #2a1246; --stage-on: #fff; --sky1: #ffe3c2; --sky2: #ffc4c0; --sky3: #dcc8ff; background: radial-gradient(38% 70% at 82% 24%, rgba(255, 255, 255, .75), transparent 70%), linear-gradient(112deg, var(--sky1) 0%, var(--sky2) 46%, var(--sky3) 100%); box-shadow: 0 30px 54px -42px rgba(120, 50, 180, .7); --stage-tile: rgba(255, 255, 255, .56); --stage-line: rgba(255, 255, 255, .8); --stage-soft: #59406f; }
+.stage-member[data-sky="noon"] { --sky1: #ffe9b8; --sky2: #ffd0c4; --sky3: #cfe0ff; } .stage-member[data-sky="evening"] { --sky1: #ffcfb0; --sky2: #f7b3cb; --sky3: #c3b2fb; }
+.stage-member .stage-btn.main { background: #5b2bd6; color: #fff; }
+.mode-dark .stage-member { --stage-ink: #fff5fb; --stage-soft: #e3cdee; --stage-tile: rgba(255, 255, 255, .1); --stage-line: rgba(255, 255, 255, .17); background: radial-gradient(40% 80% at 84% 16%, rgba(255, 160, 120, .38), transparent 70%), linear-gradient(112deg, #40206e 0%, #6d2a69 54%, #45308c 100%); }
+.mode-dark .stage-member .stage-btn.main { background: #fff; color: #44207c; }
+.sun { position: absolute; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #fff7dc, #ffcf6e 58%, #ff9d6b); animation: role-float 10s ease-in-out infinite; box-shadow: 0 0 70px 14px rgba(255, 190, 110, .55); }
+
+/* A theme of the organisation or a running event takes the stage over (see .stage-wear in studio.css), with white text on it */
+[data-look="theme"] .role-stage, [data-festival]:not([data-place="work"]) .role-stage { --stage-ink: #fff !important; --stage-soft: rgba(255, 255, 255, .84); --stage-line: rgba(255, 255, 255, .24); --stage-tile: rgba(255, 255, 255, .13); --stage-on: #1b1838; }
+:is([data-look="theme"], [data-festival]:not([data-place="work"])) .stage-member .stage-btn.main { background: #fff; color: #1b1838; }
+:is([data-look="theme"], [data-festival]:not([data-place="work"])) .sun { opacity: .35; }
+
+/* ---------- Tiles of the management hub (Super Admin) ---------- */
+.hub-tile { position: relative; display: flex; min-height: 148px; flex-direction: column; overflow: hidden; border-radius: 22px; padding: 1rem 1.1rem; border: 1px solid color-mix(in srgb, var(--s1) 22%, transparent); background: linear-gradient(150deg, color-mix(in srgb, var(--s1) 17%, var(--surface-solid)), color-mix(in srgb, var(--s2) 8%, var(--surface-solid)) 70%); transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s, border-color .25s; }
+.hub-tile:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--s1) 55%, transparent); box-shadow: 0 26px 40px -30px var(--s1); }
+.hub-tile img, .deck-tile img { transition: transform .35s cubic-bezier(.2, .8, .2, 1); } :is(.hub-tile, .deck-tile):hover img { transform: translateY(-4px) scale(1.06); }
+
+/* ---------- Panels ---------- */
+.panel-title { display: flex; min-width: 0; align-items: center; gap: .6rem; font-weight: 750; }
+.ws-console[data-role] .panel-title { letter-spacing: .01em; } .ws-console[data-role] .panel-title::before { content: ""; width: 4px; height: 1.05em; flex-shrink: 0; border-radius: 2px; background: var(--metal, var(--accent)); }
+[data-role="admin"] .panel-title::before { content: ""; width: 9px; height: 9px; flex-shrink: 0; border-radius: 2px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+[data-role="super"] .panel-title::before { content: ""; width: 9px; height: 9px; flex-shrink: 0; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--accent-3)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 13%, transparent); }
+[data-role="member"] .panel-title::before { content: ""; width: 14px; height: 8px; flex-shrink: 0; border-radius: 9px; background: linear-gradient(90deg, var(--accent-2), var(--accent-3)); }
+.chip-tile { display: flex; min-width: 0; align-items: center; gap: .7rem; border-radius: 20px; padding: .6rem .8rem .6rem .6rem; border: 1px solid color-mix(in srgb, var(--tone) 24%, transparent); background: color-mix(in srgb, var(--tone) 9%, var(--surface-solid)); transition: transform .2s, border-color .2s; }
+.chip-tile:hover { transform: translateY(-2px) rotate(-.4deg); border-color: color-mix(in srgb, var(--tone) 60%, transparent); }
+.chip-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 14px; color: #fff; background: linear-gradient(140deg, var(--tone), color-mix(in oklab, var(--tone) 64%, #2a1246)); }
+.gauge-tile { border-radius: 12px; border: 1px solid var(--border); border-top: 3px solid var(--tone); background: var(--surface-solid); padding: .7rem .85rem; transition: border-color .2s, transform .2s; }
+a.gauge-tile:hover { transform: translateY(-2px); border-color: var(--tone); }
+
+/* Arranging the dashboard */
+.arrange-card { border-radius: var(--radius-sm); border: 1.5px solid var(--border); padding: .7rem; text-align: start; transition: border-color .15s, background .15s; } .arrange-card:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.arrange-card[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.arrange-card i { display: block; border-radius: 4px; background: color-mix(in srgb, var(--accent) 34%, var(--surface-2)); }
+.width-pick { display: inline-flex; gap: 2px; border-radius: 9px; padding: 2px; background: var(--surface-2); } .width-pick button { display: grid; place-items: center; min-width: 30px; height: 28px; border-radius: 7px; font-size: .7rem; font-weight: 700; color: var(--muted); }
+.width-pick button[aria-pressed="true"] { background: var(--surface-solid); color: var(--accent); box-shadow: 0 1px 4px rgba(10, 20, 60, .18); }
+
+@media (prefers-reduced-motion: reduce) { .scene-pic, .scene-orb, .sun, .belt, .radar::after, .page-rule { animation: none !important; } .scene-tilt { transform: none !important; } }
+.anim-off .scene-tilt { transform: none !important; }
+[data-fx-off~="background"] :is(.scene-pic, .scene-orb, .sun, .belt, .radar::after) { animation: none !important; }
+@media print { .role-stage { print-color-adjust: exact; -webkit-print-color-adjust: exact; } .scene-tilt { display: none; } }

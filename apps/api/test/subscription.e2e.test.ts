@@ -119,7 +119,7 @@ describe("expired, grace and locked", () => {
     await svc.tick();
     for (const p of ["/rfqs", "/bids", "/dashboard"]) expect((await alpha.member.get(p)).status).toBe(402);
     expect((await alpha.member.get("/auth/me")).status).toBe(200);
-    expect((await alpha.sup.get("/support/tickets")).status).toBe(200);
+    expect((await alpha.sup.get("/support/chat")).status).toBe(200);
     const again = await signIn(app, alpha.superEmail, "N3w!Secure-Pass");
     expect((await again.get("/subscription")).body).toMatchObject({ phase: "LOCKED", lockMode: "FULL" });
     expect(await actions(alpha.id)).toContain("locked");

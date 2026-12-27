@@ -37,6 +37,8 @@ const grants = async (id: string, set: Record<string, string>) => {
 };
 
 beforeAll(async () => {
+  // Other test files switch these on; the address checks below need them off.
+  delete process.env.INTEGRATIONS_ALLOW_PRIVATE; delete process.env.INTEGRATIONS_ALLOW_HTTP;
   await resetDb();
   const r = await makeApp();
   app = r.app; hub = app.get(HubService);

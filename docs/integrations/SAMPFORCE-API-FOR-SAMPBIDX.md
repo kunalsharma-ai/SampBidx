@@ -111,6 +111,7 @@ an RFQ's status, a deal or revenue in SampForce. Answer:
 As in your spec: `POST` to the URL you show, body `{"event","data"}`, headers `X-Samp-Timestamp`, `X-Samp-Event-Id`,
 `X-Samp-Signature: sha256=<HMAC-SHA256(secret, "<timestamp>.<raw body>")>`, exact bytes signed.
 
+- Asked for, not published yet: `activity.upserted` and the user number in `sales_rep` (see specs/SampForce-Integration-Specification.md).
 - Events: `rfq.created`, `rfq.updated`, `client.upserted`, `company_profile.upserted` (only for companies with profile
   content). `data` is the same object as the lists return.
 - They are sent within about 10 seconds of a change. Webhooks start from the moment the client switches them on;
