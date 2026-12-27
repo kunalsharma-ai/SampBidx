@@ -1,5 +1,7 @@
 import { CalculatorController } from "./calculator/calculator";
 import { QuickNotesController } from "./notes/notes";
+import { NotesJob } from "./notes/notes.job";
+import { NotesService } from "./notes/notes.service";
 import { OpsController } from "./ops/ops.controller";
 import { CommercialController } from "./ops/commercial.controller";
 import { InsightController } from "./ops/insight.controller";
@@ -234,7 +236,7 @@ import { TermsLibraryService } from "./terms/library.service";
     FeedbackSettingsService, FeedbackNews, FeedbackService, FeedbackInsights, FeedbackJobs,
     TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, CatalogueService, BidPricingService, CostingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, NotesService, NotesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,

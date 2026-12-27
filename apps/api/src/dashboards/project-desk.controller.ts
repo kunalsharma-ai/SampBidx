@@ -9,7 +9,7 @@ import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { rateLimit } from "../common/ratelimit";
 import { sendTable } from "../common/table";
-import { bidWhere } from "../common/scope";
+import { bidWhere, projectWhere } from "../common/scope";
 import { IntegrationsService } from "../integrations/integrations.service";
 import { ProjectSyncService } from "./project-sync.service";
 
@@ -32,13 +32,7 @@ export class ProjectDeskController {
   private tid(u: AuthUser) { return u.tenantId as string; }
   private everything(u: AuthUser) { return u.level === "super" || can(u, "pm_dashboard", "full"); }
 
-  /** Projects of the bids a person can open. Projects without a bid only for those who may see every project. */
-  private async scope(u: AuthUser): Promise<Prisma.ProjectTrackingWhereInput> {
-    const real: Prisma.ProjectTrackingWhereInput = { tenantId: this.tid(u), OR: [{ externalId: { not: null } }, { pushStatus: "PUSHED" }] };
-    if (this.everything(u)) return real;
-    const bids = await this.prisma.bid.findMany({ where: await bidWhere(this.prisma, u), select: { id: true } });
-    return { AND: [real, { bidId: { in: bids.map((b) => b.id) } }] };
-  }
+  private scope(u: AuthUser) { return projectWhere(this.prisma, u); }
   /** The first moment a project counts as late: a date means the whole day (see projectDeadline). */
   private late(now = new Date()) { return new Date(+now - 86400_000); }
   private async where(u: AuthUser, f: F, skip: (keyof F)[] = []): Promise<Prisma.ProjectTrackingWhereInput> {

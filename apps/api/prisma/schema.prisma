@@ -215,6 +215,9 @@ model User {
   calculatorEntries     CalculatorEntry[]
   quickNotes            QuickNote[]
   guideSteps            GuideStep[]
+  noteFolders           NoteFolder[]
+  noteShares            NoteShare[]
+  noteReminders         NoteReminder[]
   passwordHash          String
   mustChangePassword    Boolean            @default(true)
   tempPasswordExpiresAt DateTime?
@@ -3379,17 +3382,170 @@ model CalculatorEntry {
 
 /// Quick Notes: a person's own notes. Private: only their author can read them.
 model QuickNote {
-  id        String   @id
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  text      String
-  pinned    Boolean  @default(false)
-  /// Goes up with every change, so that two open pages never overwrite each other
-  version   Int      @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  /// Chosen by the page, so that a repeated request never makes a second note
+  id           String      @id
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null for the Console's own notes
+  tenantId     String?
+  title        String      @default("")
+  /// The formatted document; null for a note written before formatting existed
+  doc          Json?
+  /// The same words without formatting
+  text         String
+  /// Title, words and tags without capitals and accents
+  search       String      @default("")
+  tasksDone    Int         @default(0)
+  tasksAll     Int         @default(0)
+  pinned       Boolean     @default(false)
+  starred      Boolean     @default(false)
+  favourite    Boolean     @default(false)
+  draft        Boolean     @default(false)
+  folderId     String?
+  folder       NoteFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  category     String?
+  tags         String[]
+  color        String?
+  /// 0 none, 1 low, 2 medium, 3 high, 4 critical
+  priority     Int         @default(0)
+  /// Date on which the note should be read again (REVIEW) or stops being valid (EXPIRY)
+  reviewAt     DateTime?
+  reviewKind   String      @default("REVIEW")
+  reviewSentAt DateTime?
+  /// Place in the person's own order, the smallest first
+  position     Float       @default(0)
+  /// Goes up with every change of title or content, so that two open pages never overwrite each other
+  version      Int         @default(1)
+  updatedById  String?
+  archivedAt   DateTime?
+  /// In the recycle bin since
+  deletedAt    DateTime?
+  createdAt    DateTime    @default(now())
+  /// The last change of title or content; pinning or moving a note does not count
+  updatedAt    DateTime    @default(now())
+
+  shares    NoteShare[]
+  links     NoteLink[]
+  reminders NoteReminder[]
+  versions  NoteVersion[]
+  events    NoteEvent[]
+  files     NoteFile[]
 
   @@index([userId, updatedAt])
+  @@index([folderId])
+  @@index([reviewAt])
+}
+
+model NoteFolder {
+  id        String      @id @default(uuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  icon      String      @default("folder")
+  color     String      @default("yellow")
+  position  Int         @default(0)
+  createdAt DateTime    @default(now())
+  notes     QuickNote[]
+
+  @@index([userId])
+}
+
+/// Somebody else who may read (VIEW) or change (EDIT) a note, with marks of their own
+model NoteShare {
+  noteId    String
+  note      QuickNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  access    String    @default("VIEW")
+  pinned    Boolean   @default(false)
+  starred   Boolean   @default(false)
+  favourite Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@id([noteId, userId])
+  @@index([userId])
+}
+
+/// A record of the business a note is about: bid, client, vendor or project
+model NoteLink {
+  id        String    @id @default(uuid())
+  noteId    String
+  note      QuickNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  kind      String
+  refId     String
+  label     String
+  /// The label without capitals and accents
+  search    String
+  createdAt DateTime  @default(now())
+
+  @@unique([noteId, kind, refId])
+  @@index([refId])
+}
+
+/// A reminder belongs to one person, also on a note that several people read
+model NoteReminder {
+  id        String    @id @default(uuid())
+  noteId    String
+  note      QuickNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// reminder, follow_up, review
+  kind      String    @default("reminder")
+  /// none, daily, weekly, monthly
+  repeat    String    @default("none")
+  /// The first time; repeats keep its time of day in this time zone
+  at        DateTime
+  timeZone  String
+  /// Null once it is over
+  nextAt    DateTime?
+  lastAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([nextAt])
+  @@index([noteId, userId])
+  @@index([userId, nextAt])
+}
+
+/// Earlier states of a note. At most one in ten minutes per writer, the newest fifty
+model NoteVersion {
+  id        String    @id @default(uuid())
+  noteId    String
+  note      QuickNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  title     String
+  doc       Json?
+  text      String
+  /// Who had written this state, and when
+  byId      String?
+  writtenAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([noteId, createdAt])
+}
+
+/// What happened to a note, for the people who can open it
+model NoteEvent {
+  id        String    @id @default(uuid())
+  noteId    String
+  note      QuickNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  userId    String
+  type      String
+  data      Json      @default("{}")
+  createdAt DateTime  @default(now())
+
+  @@index([noteId, createdAt])
+}
+
+model NoteFile {
+  attachmentId String    @id
+  noteId       String
+  note         QuickNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  byId         String
+  name         String
+  mime         String
+  size         Int
+  createdAt    DateTime  @default(now())
+
+  @@index([noteId])
 }
 
 /// Links a SampBidX user to an external identity (SampGuard OIDC subject).
@@ -5170,14 +5326,14 @@ model PartnerAlert {
 
 /// Feedback & Suggestions Centre, docs/FEEDBACK-CENTRE.md
 model Feedback {
-  id              String    @id @default(uuid())
-  ref             String    @unique
+  id              String          @id @default(uuid())
+  ref             String          @unique
   tenantId        String
   /// Kept on the server also for anonymous feedback, so that the person finds it and gets answers. Never shown for it.
   userId          String?
   /// Chosen by the browser: sending the same form twice saves it once
   submitKey       String
-  anonymous       Boolean   @default(false)
+  anonymous       Boolean         @default(false)
   authorName      String?
   authorEmail     String?
   authorRole      String?
@@ -5191,33 +5347,33 @@ model Feedback {
   module          String?
   description     String
   /// Answers to the fields the Console added: [{ key, label, value }]
-  answers         Json      @default("[]")
+  answers         Json            @default("[]")
   priority        String?
   rating          Int?
   attachmentIds   String[]
   recordingId     String?
   /// Browser, device, version and page, when the Console allows it
-  context         Json      @default("{}")
-  status          String    @default("SUBMITTED")
+  context         Json            @default("{}")
+  status          String          @default("SUBMITTED")
   /// The status before the user was asked something
   waitFrom        String?
   /// console:<user>, user:<user> or team:<key>
   assignee        String?
   assigneeName    String?
   topicId         String?
-  topic           FeedbackTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  topic           FeedbackTopic?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
   resolution      String?
   resolvedAt      DateTime?
   resolvedByName  String?
   closedAt        DateTime?
   closedByName    String?
   firstResponseAt DateTime?
-  reopened        Int       @default(0)
-  version         Int       @default(1)
+  reopened        Int             @default(0)
+  version         Int             @default(1)
   archivedAt      DateTime?
   archivedByName  String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @default(now())
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @default(now())
   entries         FeedbackEntry[]
 
   @@unique([userId, submitKey])
@@ -5253,19 +5409,19 @@ model FeedbackEntry {
 
 /// A planned improvement, a task for a fix or a group of similar submissions
 model FeedbackTopic {
-  id             String     @id @default(uuid())
+  id            String     @id @default(uuid())
   /// IMPROVEMENT, FIX or GROUP
-  kind           String
-  title          String
-  text           String?
-  link           String?
-  targetVersion  String?
+  kind          String
+  title         String
+  text          String?
+  link          String?
+  targetVersion String?
   /// OPEN, PLANNED, IN_PROGRESS, DONE or DROPPED
-  state          String     @default("OPEN")
-  createdByName  String
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
-  feedback       Feedback[]
+  state         String     @default("OPEN")
+  createdByName String
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  feedback      Feedback[]
 }
 
 /// One row: the settings of the Feedback Centre for all companies

@@ -1,6 +1,6 @@
 # Navigation
 
-The application menu has exactly seven sections. The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
+The application menu has ten sections: six, and four the owner asked for by name (Workflow & Process Guide, My Notes, Templates & Design Studio, Revenue & Performance Hub). The list is `MENU` in `apps/web/components/shells/menu.tsx`; its labels are in `apps/web/lib/i18n-menu.ts` (six languages). The Console has its own menu and is not part of this.
 
 ## How the menu looks and works
 
@@ -15,13 +15,13 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 
 ## Rules for new features
 
-1. A new feature becomes an entry of one of the seven sections, or a page behind an existing entry. Never add another section; the seventh, Templates & Design Studio, was asked for by the owner.
+1. A new feature becomes an entry of one of the sections, or a page behind an existing entry. Never add another section without the owner asking for it.
 2. Pages of one subject share one entry. They appear as a row of links above the page.
 3. Do not add entries per bid status, vendor category or report. Use filters inside the page.
 4. Give every page its feature key. The menu, the direct address and the API follow the same access; the API is what protects the data.
 5. An address that moves keeps working: leave a redirect behind.
 
-## The seven sections
+## The sections
 
 | Section | Entry | Pages behind it |
 |---|---|---|
@@ -34,6 +34,22 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | My Profile | `/app/profile` |
 | | Notifications | `/app/notifications` |
 | | Messages | Email, Inbox replies, Chat directory, Help & support |
+| Workflow & Process Guide | Organization overview | `/app/guide` |
+| | How SampBidx works | `/app/guide/how` |
+| | RFQ to project workflow | `/app/guide/workflow` |
+| | Follow a bid | `/app/guide/bids`, one bid `/app/guide/bids/:id` |
+| | Organization live map | `/app/guide/people` |
+| | Roles & responsibilities | `/app/guide/roles` |
+| | Team coordination | `/app/guide/coordination` |
+| | My work journey | `/app/guide/journey` |
+| | Where is my work? | `/app/guide/work` |
+| | Workflow analytics | `/app/guide/analytics` |
+| | Getting started | `/app/guide/start` |
+| | Workflow settings | `/app/guide/settings` (people with Workflow Settings) |
+| My Notes | All Notes | `/app/notes`, one note `/app/notes/:id`; Recent, Pinned, Starred, folders, categories and tags are views inside the page |
+| | Shared Notes | `/app/notes/shared` |
+| | Note Reminders | `/app/notes/reminders` |
+| | Archive & Recycle Bin | `/app/notes/bin` |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` |
 | | Client Dashboard | `/app/dashboards/clients`, Import clients, Client onboarding, Client intelligence, Classification rules, Contracts; one client `/app/clients/:id` |
 | | Vendor Dashboard | `/app/dashboards/vendors`; one vendor `/app/dashboards/vendors/:id` |

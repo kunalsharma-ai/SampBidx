@@ -7,7 +7,7 @@ export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const BLOCKED = /\.(exe|bat|cmd|com|msi|scr|js|vbs|ps1|sh|jar)$/i;
 
 /** Files that people attach by hand; the database counts the same ones (sbx_people_file). */
-const PEOPLE_SCOPES = ["procurement", "remark", "contract", "rfq", "vendor_quote", "submission", "client_document", "onboarding", "company_file"];
+const PEOPLE_SCOPES = ["procurement", "remark", "contract", "rfq", "vendor_quote", "submission", "client_document", "onboarding", "company_file", "note"];
 const KINDS: [string, RegExp][] = [["documents", /\.(pdf|docx?|odt|rtf|txt|pptx?|odp|md|eml|msg)$/i], ["sheets", /\.(xlsx?|xlsm|ods|csv|tsv)$/i], ["images", /\.(png|jpe?g|gif|webp|svg|bmp|tiff?|heic)$/i], ["archives", /\.(zip|rar|7z|tar|gz)$/i]];
 export const fileKind = (name: string) => KINDS.find(([, r]) => r.test(name))?.[0] ?? "other";
 const KIND_LABEL: Record<string, string> = { documents: "documents", sheets: "spreadsheets", images: "pictures", archives: "archives", other: "other files" };
@@ -58,6 +58,8 @@ export class FilesService {
   async allowed(u: AuthUser, f: { id: string; ownerId: string; tenantId: string | null; scope: string }) {
     // Onboarding documents open through the Onboarding Hub, which checks the side and records every download.
     if (f.scope === "onboarding_hub") return false;
+    // Files in notes open through the note, which knows who may read it.
+    if (f.scope === "note") return false;
     if (f.scope === "onboarding" && (await this.prisma.onboardingDocument.findFirst({ where: { attachmentId: f.id }, select: { id: true } }))) return false;
     // Files sent with a question from the public website belong to the Console team.
     if (f.scope === "site_enquiry") return u.isPlatform;
