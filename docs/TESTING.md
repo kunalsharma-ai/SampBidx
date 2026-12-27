@@ -249,3 +249,9 @@ Not tested, because it needs systems outside this repository:
 
 ## Workflow & Process Guide (27 December 2026)
 - `process.test.ts` (18): states from records, side-by-side stages, revisions, gates, versions, scope, problems of a workflow. `process-guide.e2e.test.ts` (19): figures from accounts, reporting lines, the way of a bid through return, approval, revision and cancellation, versions and moves, access of every role, other organisations, first steps, escalation.
+
+## Vendor quotations and pricing analysis (27 December 2026)
+
+- `apps/api/test/vendor-quotations.e2e.test.ts` (27 tests) and `packages/core/src/quoteSpace.test.ts` (9 tests): links, codes, registration, limits, form, revisions, comparison, selection, export, rights, and what vendors must never see.
+- By hand in Chromium with invented companies: public link on a 390 px phone from the code to the confirmation, e-mails to several vendors, approval of a new vendor, selection. `scripts/check-layout.mjs` on every tab and both public pages in five sizes.
+- Not tested: Safari, Firefox, a real phone, a real mail server, WhatsApp and Telegram themselves (only their addresses).

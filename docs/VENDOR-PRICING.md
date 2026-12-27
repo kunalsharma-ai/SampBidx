@@ -22,6 +22,8 @@ Both lead to the same steps: cost, internal expenses, profit, "Use this price fo
 
 ## Vendors
 
+Shared links, the quotation page, comparison and selection: [VENDOR-QUOTATIONS.md](VENDOR-QUOTATIONS.md).
+
 - Several vendors can be asked at once. Each gets an e-mail of its own with a personal link. The same request is never sent twice.
 - Before sending, the text is checked for the name and addresses of the client and for the names of other vendors.
 - A quotation comes in through the vendor's link, by hand, or from a saved e-mail (.eml). SampBidX does not read any mailbox.
