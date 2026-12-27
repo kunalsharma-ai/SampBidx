@@ -2114,7 +2114,7 @@ model VendorQuote {
   channel           String?
   /// Number of the quotation, for example VQ-2026-0012
   code              String?
-  /// The other answers of the form, by field (packages/core vendorForm.ts)
+  /// The other answers of the form, by field (packages/core quoteSpace.ts)
   details           Json         @default("{}")
   discount          Decimal?     @db.Decimal(18, 2)
   /// The same key never submits twice

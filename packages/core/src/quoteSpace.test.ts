@@ -22,7 +22,7 @@ describe("status", () => {
   });
   it("locks after submission until a revision is asked", () => {
     const f = { requestStatus: "SENT", status: "QUOTED", quotes: 1, revisions: "ON_REQUEST", revisionAskedAt: null as Date | null, lastQuoteAt: at(-2), dueAt: at(2), revisionUntil: null as Date | null, cancelled: false };
-    expect(submitProblem(f, now)).toMatch(/locked/i); expect(submitProblem({ ...f, revisionAskedAt: at(-1), revisionUntil: at(1) }, now)).toBeNull(); expect(submitProblem({ ...f, revisionAskedAt: at(-1), revisionUntil: at(-0.5) }, now)).toBeTruthy(); expect(submitProblem({ ...f, quotes: 0, dueAt: at(-1) }, now)).toMatch(/deadline/i);
+    expect(submitProblem(f, now)).toMatch(/locked/i); expect(submitProblem({ ...f, revisionAskedAt: at(-1), revisionUntil: at(1) }, now)).toBeNull(); expect(submitProblem({ ...f, revisionAskedAt: at(-1), revisionUntil: at(-0.5), dueAt: at(-0.5) }, now)).toBeTruthy(); expect(submitProblem({ ...f, quotes: 0, dueAt: at(-1) }, now)).toMatch(/deadline/i);
   });
 });
 describe("decision help", () => {

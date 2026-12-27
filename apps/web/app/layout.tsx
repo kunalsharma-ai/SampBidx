@@ -8,6 +8,7 @@ import "./catalogue.css";
 import "./profile360.css";
 import "./feedback.css";
 import "./guide.css";
+import "./quotes.css";
 import { COVER } from "@/lib/welcome";
 import { Providers } from "./providers";
 
