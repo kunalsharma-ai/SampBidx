@@ -1,0 +1,54 @@
+/* Quick Notes. It floats with .qc-float (quickcalc.css), which also holds the layers, and has the colours of the workspace with a paper yellow of its own. */
+.qn-launch { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 999px; color: #452a03; cursor: pointer; background: linear-gradient(140deg, #ffe08a, #fbbf24 55%, #f59e0b); box-shadow: 0 6px 14px -6px rgba(217, 119, 6, .8), inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 4px rgba(146, 64, 14, .25); transition: transform .2s cubic-bezier(.2, .9, .3, 1.4), box-shadow .2s; }
+.qn-launch:hover { transform: translateY(-2px) rotate(-5deg) scale(1.06); }
+.qn-launch:active { transform: scale(.94); }
+.qn-launch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qn-launch.is-open { box-shadow: 0 0 0 3px rgba(245, 158, 11, .45), inset 0 1px 0 rgba(255, 255, 255, .6); }
+
+/* The narrowest phones: nine buttons share the header */
+@media (max-width: 359.98px) {
+  .ws .tight-head:has(.qn-launch), .ws .tight-head:has(.qn-launch) > div, .ws .tight-head:has(.qn-launch) [data-tour="tools"] { gap: 2px; }
+  .ws .tight-head .qc-launch, .ws .tight-head .qn-launch { width: 30px; height: 30px; }
+  .ws .tight-head:has(.qn-launch) button:has(> kbd) { justify-content: center; width: 32px; padding-inline: 0; }
+}
+@media (max-width: 339.98px) { .ws .tight-head:has(.qn-launch) { padding-inline: 5px; } .ws .tight-head:has(.qn-launch) .size-9 { width: 30px; height: 30px; } .ws .tight-head:has(.qn-launch) button:has(> kbd) { width: 30px; } }
+
+.qn-panel { --paper: color-mix(in oklab, #fbbf24 9%, var(--surface-solid)); --rule: color-mix(in oklab, #f59e0b 32%, var(--border)); display: flex; flex-direction: column; width: 360px; height: min(460px, calc(100dvh - 96px)); overflow: hidden; border: 1px solid var(--rule); border-radius: 22px; background: var(--paper); color: var(--text); box-shadow: 0 34px 70px -28px rgba(15, 23, 42, .6), 0 10px 24px -14px rgba(146, 64, 14, .4); }
+.qn-panel.is-dragging { user-select: none; }
+.qn-panel.is-sheet { inset-inline: 8px; top: 72px; width: auto; height: min(440px, calc(var(--seen, 100dvh) - 80px), calc(100dvh - 72px - var(--below))); } /* above the keyboard, the quick menu and the chat button */
+.qn-panel svg { width: 17px; height: 17px; flex: none; }
+.qn-panel button { cursor: pointer; }
+.qn-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+
+.qn-bar { display: flex; align-items: center; gap: 9px; padding: 9px 9px 8px 12px; border-bottom: 1px solid var(--rule); background: linear-gradient(100deg, color-mix(in oklab, #fbbf24 30%, var(--surface-solid)), var(--paper)); touch-action: none; user-select: none; -webkit-user-select: none; }
+[dir="rtl"] .qn-bar { padding: 9px 12px 8px 9px; }
+.qn-panel:not(.is-sheet) .qn-bar { cursor: grab; } .qn-panel.is-dragging .qn-bar { cursor: grabbing; }
+.qn-art { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 10px; color: #452a03; background: linear-gradient(140deg, #ffe08a, #f59e0b); }
+.qn-name { min-width: 0; flex: 1; font-size: 1rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
+.qn-tools { display: flex; flex: none; gap: 2px; }
+.qn-tool { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: color-mix(in oklab, var(--text) 72%, transparent); transition: background .15s, color .15s; }
+.qn-tool:hover, .qn-tool[aria-pressed="true"] { background: color-mix(in oklab, #f59e0b 22%, transparent); color: var(--text); }
+.qn-tool.is-bad:hover { background: color-mix(in oklab, var(--bad) 16%, transparent); color: var(--bad); }
+
+.qn-page { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: none; padding: 12px 16px; background: transparent; color: var(--text); font: inherit; font-size: .95rem; line-height: 1.6; }
+.qn-page::placeholder { color: var(--muted); }
+.qn-list { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.qn-search { display: flex; align-items: center; gap: 8px; margin: 10px 12px 6px; padding: 0 11px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface-solid); }
+.qn-search:focus-within { border-color: #f59e0b; box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 26%, transparent); }
+.qn-search input { flex: 1; min-width: 0; height: 38px; border: 0; outline: none; background: none; font: inherit; font-size: .9rem; }
+.qn-list ul { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+.qn-item { display: block; width: 100%; padding: 8px 10px; border-radius: 12px; text-align: start; }
+.qn-item:hover, .qn-item[aria-current] { background: color-mix(in oklab, #f59e0b 15%, transparent); }
+.qn-item-top { display: flex; align-items: center; gap: 7px; } .qn-item-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; } .qn-item-top time { flex: none; font-size: .72rem; color: var(--muted); } .qn-item-top svg { width: 13px; height: 13px; }
+.qn-item-more { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; color: var(--muted); }
+.qn-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 34px 18px; text-align: center; font-size: .88rem; color: var(--muted); } .qn-empty small { font-size: .78rem; }
+.qn-btn { padding: 6px 14px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface-solid); color: var(--text); font-weight: 700; }
+
+.qn-foot { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 8px 5px 14px; border-top: 1px solid var(--rule); }
+[dir="rtl"] .qn-foot { padding: 4px 14px 5px 8px; }
+.qn-state { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; font-size: .78rem; line-height: 1.25; font-weight: 600; color: var(--muted); } .qn-state svg { width: 14px; height: 14px; } .qn-state[data-bad] { color: var(--bad); }
+.qn-say p { position: absolute; inset: auto 10px 50px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; font-size: .82rem; font-weight: 600; color: #fff; background: #3b2a14; box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .6); } .qn-say span { flex: 1; min-width: 0; } .qn-say button { flex: none; padding: 3px 9px; border-radius: 8px; font-weight: 800; color: #ffd873; } .qn-say button:hover { background: rgba(255, 255, 255, .14); }
+
+@media (pointer: coarse) { .qn-tool { width: 38px; height: 38px; } .qn-page, .qn-search input { font-size: 16px; } /* smaller, and an iPhone zooms into the page */ }
+@media (prefers-reduced-motion: reduce) { .qn-panel *, .qn-launch { transition: none !important; } }
+@media print { .qn-panel, .qn-launch { display: none !important; } }

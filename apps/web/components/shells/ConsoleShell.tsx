@@ -69,7 +69,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <SectionRibbon {...sec} />
           <header className="tight-head sticky top-0 z-30 flex h-16 items-center gap-3 border-b px-4 backdrop-blur-xl md:px-8" style={{ background: "var(--header-bg, color-mix(in srgb, var(--bg) 70%, transparent))" }}>
             <MenuButton onClick={() => setOpen(true)} />
-            <Mark size={30} className="max-[429px]:hidden lg:hidden" />
+            <Mark size={30} className="max-[499px]:hidden lg:hidden" />
             <CommandPalette items={nav.map((n) => ({ href: n.href, label: n.label }))} />
             <div className="ms-auto flex items-center gap-2 text-xs muted sm:gap-3">
               <span className="hidden items-center gap-2 xl:flex"><span className="pulse-dot size-2 rounded-full bg-emerald-400" />Live · <Clock /></span>

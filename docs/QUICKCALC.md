@@ -22,6 +22,6 @@ It is mounted once, in `HeaderTools`, which both shells show. The panel itself i
 
 **Private.** Every query is tied to the signed-in person, and no address shows somebody else's calculations. The newest 100 are kept. Switching the history off deletes them. The unfinished calculation stays in the browser tab and is removed when another person signs in there.
 
-**Layers.** Over the page and the SampConnect panel (z 41), under an open header menu (29), over an open dialog (55). On first opening it stands beside the SampConnect button and panel.
+**Layers.** Over the page and the SampConnect panel (z 41), under an open header menu (29), over an open dialog (55). On first opening it stands beside the SampConnect button and panel, and beside Quick Notes (`QUICK-NOTES.md`). The one of the two in use lies on top; on a phone opening one closes the other.
 
 **Access.** Everybody who is signed in may use it, so its addresses are listed as "own" in `route-access.ts`.
