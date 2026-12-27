@@ -172,7 +172,7 @@ export class BidCostingController {
       if (status !== fresh.status) await recordBidStatus(tx, { bidId: id, from: fresh.status, to: status, byId: u.id, note: `Priced with ${COST_METHODS[b.method]}` });
       // "Accepted for costing" is true for the quotations in this price and for no others.
       const taken = b.method === "VENDOR" ? [...new Set(c.rows.flatMap((r) => (r.source.type === "VENDOR" ? [r.source.inviteId] : [])))] : [];
-      await tx.vendorInvite.updateMany({ where: { vendorRfq: { bidId: id }, status: "SELECTED", id: { notIn: taken } }, data: { status: "QUOTED" } }); if (taken.length) await tx.vendorInvite.updateMany({ where: { id: { in: taken } }, data: { status: "SELECTED", phase: null, phaseAt: null } });
+      await tx.vendorInvite.updateMany({ where: { vendorRfq: { bidId: id }, /* a vendor selected for the request stays selected, whatever the price is made of */ selections: { none: { cancelledAt: null } }, status: "SELECTED", id: { notIn: taken } }, data: { status: "QUOTED" } }); if (taken.length) await tx.vendorInvite.updateMany({ where: { id: { in: taken } }, data: { status: "SELECTED", phase: null, phaseAt: null } });
       return { number, result };
     });
     await recordCosting(this.prisma, bid, u.id);
@@ -189,7 +189,7 @@ export class BidCostingController {
     await this.prisma.$transaction(async (tx) => {
       if (input?.costing) await invalidateApproval(tx, u, bid, "The price was taken out of the costing");
       if (input?.costing) { const { costing: _c, exceptions: _e, ...rest } = input; const next = { ...rest, lines: rest.lines.map(({ fromCosting: _f, total: _t, ...l }) => l) }; await tx.bid.update({ where: { id }, data: { pricingInput: next as object, pricingResult: calculateQuote(next) as object } }); }
-      await tx.costSheet.updateMany({ where: { bidId: id }, data: { method: null, version: { increment: 1 }, updatedById: u.id } }); await tx.vendorInvite.updateMany({ where: { vendorRfq: { bidId: id }, status: "SELECTED" }, data: { status: "QUOTED" } });
+      await tx.costSheet.updateMany({ where: { bidId: id }, data: { method: null, version: { increment: 1 }, updatedById: u.id } }); await tx.vendorInvite.updateMany({ where: { vendorRfq: { bidId: id }, selections: { none: { cancelledAt: null } }, status: "SELECTED" }, data: { status: "QUOTED" } });
     });
     await this.audit.log(u, "costing.released", { entityType: "bid", entityId: id, rfqId: bid.rfqId, before: { costing: input?.costing ?? null } }); return this.get(u, id);
   }

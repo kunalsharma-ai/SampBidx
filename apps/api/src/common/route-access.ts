@@ -49,6 +49,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /procurement/invites/:id/quote": "procurement.edit", "POST /procurement/invites/:id/negotiate": "procurement.edit", "POST /procurement/rfqs/:id/select": "procurement.approve", "POST /procurement/purchase-orders/:id/status": "procurement.manage", "POST /procurement/invoices/:id/decision": "procurement.approve",
   // pricing inside the bid: from a rate card or from vendor quotations
   "GET /bids/:id/costing": "bids.view", "POST /bids/:id/costing/calculate": "bids.view", "PUT /bids/:id/costing": "bids.edit", "POST /bids/:id/costing/apply": "bids.edit", "POST /bids/:id/costing/release": "bids.edit", "GET /bids/:id/costing/versions/:number": "bids.view", "POST /bids/:id/costing/request-card": "rate_card_pricing.view",
+  // Vendor Quotations & Pricing Analysis
+  "GET /vendor-quotes": "vendor_pricing.view", "GET /vendor-quotes/templates": "vendor_pricing.view", "POST /vendor-quotes/templates": "vendor_compare.configure", "DELETE /vendor-quotes/templates/:id": "vendor_compare.configure", "GET /vendor-quotes/:id": "vendor_pricing.view", "PATCH /vendor-quotes/:id": "vendor_pricing.view",
+  "POST /vendor-quotes/:id/links": "vendor_links.create", "GET /vendor-quotes/:id/links/:linkId": "vendor_links.create", "PATCH /vendor-quotes/:id/links/:linkId": "vendor_links.manage", "DELETE /vendor-quotes/:id/links/:linkId": "vendor_links.manage", "POST /vendor-quotes/:id/links/:linkId/shared": "vendor_links.create",
+  "POST /vendor-quotes/:id/invites/:inviteId/share": "vendor_pricing.manage", "POST /vendor-quotes/:id/email": "vendor_pricing.manage", "POST /vendor-quotes/:id/remind": "vendor_pricing.manage", "POST /vendor-quotes/:id/messages": "vendor_pricing.manage",
+  "POST /vendor-quotes/:id/invites/:inviteId/evaluate": "vendor_compare.edit", "POST /vendor-quotes/:id/invites/:inviteId/revision": "vendor_compare.edit", "POST /vendor-quotes/:id/select": "vendor_compare.approve", "POST /vendor-quotes/:id/unselect": "vendor_compare.approve", "GET /vendor-quotes/:id/export": "vendor_compare.export",
+  "POST /vendor-quotes/:id/invites/:inviteId/registration": "vendors.edit", "GET /vendor-quotes/:id/invites/:inviteId/twins": "vendor_pricing.view",
   "GET /bids/:id/vendor-pricing": "vendor_pricing.view", "GET /bids/:id/vendor-pricing/vendors": "vendor_pricing.view", "GET /bids/:id/vendor-pricing/vendors/:vendorId": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/vendors": "vendor_pricing.view vendors.create", "GET /bids/:id/vendor-pricing/draft": "vendor_pricing.create", "POST /bids/:id/vendor-pricing/requests": "vendor_pricing.create",
   "GET /bids/:id/vendor-pricing/mail": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/mail/preview": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/mail": "vendor_pricing.manage", "POST /bids/:id/vendor-pricing/read-mail": "vendor_pricing.edit",
   "POST /bids/:id/vendor-pricing/invites/:inviteId/status": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/invites/:inviteId/quote": "vendor_pricing.edit", "POST /bids/:id/vendor-pricing/invites/:inviteId/deadline": "vendor_pricing.create", "GET /bids/:id/vendor-pricing/invites/:inviteId/link": "vendor_pricing.manage",
@@ -198,6 +204,7 @@ export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACT
  */
 const PART_OF: [RegExp, string | null][] = [
   [/ \/calculator(\/|$)/, "quick_calc"], [/^PUT \/notes\/:id\/shares\/|^GET \/notes\/people$/, "notes_share"], [/^(GET|POST) \/notes\/:id\/files/, "notes_files"], [/ \/notes(\/|$)/, "quick_notes"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  [/ \/vendor-quotes\/:id\/links(\/|$)/, "vendor_links"],
   // Bids convert with the stored rates, whoever may look after them
   [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],
 ];

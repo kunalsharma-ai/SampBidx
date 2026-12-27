@@ -69,7 +69,8 @@ export class ProcurementService implements OnModuleInit, OnModuleDestroy {
       include: { vendorRfq: true },
     });
     const resting = new Set((await this.prisma.bid.findMany({ where: { id: { in: invites.map((i) => i.vendorRfq.bidId) }, archivedAt: { not: null } }, select: { id: true } })).map((b) => b.id));
-    for (const i of invites) if (!resting.has(i.vendorRfq.bidId)) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder", false, true).catch(() => false);
+    // Requests with their own reminder plan are looked after by quotes/quotes.service.ts
+    for (const i of invites) if (!i.cancelledAt && !Object.keys((i.vendorRfq.reminders ?? {}) as object).length && !resting.has(i.vendorRfq.bidId)) await this.email(i.tenantId, i.vendorRfq.createdById, i.id, "reminder", false, true).catch(() => false);
   }
 
   assertOpen(rfq: { status: string; deadline: Date }) {

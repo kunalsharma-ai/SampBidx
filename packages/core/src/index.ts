@@ -89,5 +89,6 @@ export * from "./followUpPolicy";
 export * from "./bid360";
 export * from "./profile360";
 export * from "./bidCosting";
+export * from "./quoteSpace";
 export * from "./businessTemplates";
 export * from "./feedback";

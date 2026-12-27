@@ -259,7 +259,7 @@ export function requestState(f: RequestFacts, now = new Date()): RequestState {
 
 // ------------------------------------------------------------------ Quotations item by item
 export interface QuoteItem { id: string; /** Service or part of the project */ service: string; description?: string; country?: string | null; quantity: string; unitRate: string }
-export interface QuoteFigures { lines: { country: string; cpi?: string | number | null; setupFee?: string | number | null }[]; items?: QuoteItem[]; totalCost?: string | null; additionalCharges?: string | null; taxes?: string | null; taxPercent?: string | null; taxIncluded?: boolean }
+export interface QuoteFigures { lines: { country: string; cpi?: string | number | null; setupFee?: string | number | null }[]; items?: QuoteItem[]; totalCost?: string | null; additionalCharges?: string | null; taxes?: string | null; taxPercent?: string | null; taxIncluded?: boolean; /** Taken off the price, not off the additional charges */ discount?: string | null }
 export interface QuotePart { id: string; label: string; country: string | null; quantity: string; rate: string }
 /**
  * A quotation in one form, whichever way it came in: items, prices per country, or one sum. When the prices include tax the
@@ -270,7 +270,10 @@ export function quoteFigures(q: QuoteFigures, needs: { country: string; sampleSi
   if (!parts.length && q.totalCost) parts = [{ id: "total", label: "Whole project", country: null, quantity: "1", rate: String(q.totalCost) }];
   if (!parts.length) parts = q.lines.flatMap((l) => (l.cpi == null || l.cpi === "" ? [] : [{ id: l.country, label: countryByCode(l.country)?.name ?? l.country, country: l.country, quantity: String(needs.find((n) => n.country === l.country)?.sampleSize || 1), rate: String(l.cpi) }, ...(Number(l.setupFee) > 0 ? [{ id: `${l.country}:setup`, label: `${countryByCode(l.country)?.name ?? l.country}: set-up`, country: l.country, quantity: "1", rate: String(l.setupFee) }] : [])]));
   if (!parts.length) return null;
-  const pct = D(q.taxPercent); const sum = parts.reduce((a, p) => a.add(D(p.quantity).mul(D(p.rate))), D(0)); const extra = D(q.additionalCharges); let less = new Decimal(1);
+  // A discount lowers every part by the same share, so that a part of a quotation carries its share too.
+  const full = parts.reduce((a, p) => a.add(D(p.quantity).mul(D(p.rate))), D(0)); const off = Decimal.min(D(q.discount), full);
+  if (off.gt(0)) parts = parts.map((p) => ({ ...p, rate: D(p.rate).mul(full.sub(off)).div(full).toDecimalPlaces(8).toString() }));
+  const pct = D(q.taxPercent); const sum = off.gt(0) ? full.sub(off) : parts.reduce((a, p) => a.add(D(p.quantity).mul(D(p.rate))), D(0)); const extra = D(q.additionalCharges); let less = new Decimal(1);
   if (q.taxIncluded && sum.add(extra).gt(0)) less = pct.gt(0) ? new Decimal(1).div(pct.div(100).add(1)) : D(q.taxes).gt(0) ? sum.add(extra).sub(D(q.taxes)).div(sum.add(extra)) : new Decimal(1);
   if (!less.eq(1)) parts = parts.map((p) => ({ ...p, rate: D(p.rate).mul(less).toDecimalPlaces(8).toString() }));
   const net = sum.mul(less), additional = extra.mul(less); const tax = q.taxIncluded ? sum.add(extra).sub(net).sub(additional) : D(q.taxes).gt(0) ? D(q.taxes) : net.add(additional).mul(pct).div(100);

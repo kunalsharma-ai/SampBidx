@@ -78,9 +78,9 @@ export class CostingService {
   // ---------------------------------------------------------------- Vendor quotations
   /** Every request and quotation of a bid, newest quotation first. */
   invites(tenantId: string, bidId: string) { return this.prisma.vendorInvite.findMany({ where: { tenantId, vendorRfq: { bidId, archivedAt: null } }, include: { vendorRfq: true, quotes: { orderBy: { version: "desc" } } }, orderBy: { sentAt: "asc" } }); }
-  figures(q: { lines: unknown; items: unknown; totalCost: unknown; additionalCharges: unknown; taxes: unknown; taxPercent: unknown; taxIncluded: boolean }, requirements: unknown) {
+  figures(q: { lines: unknown; items: unknown; totalCost: unknown; additionalCharges: unknown; taxes: unknown; taxPercent: unknown; taxIncluded: boolean; discount?: unknown }, requirements: unknown) {
     const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
-    return quoteFigures({ lines: q.lines as { country: string }[], items: q.items as QuoteItem[], totalCost: s(q.totalCost), additionalCharges: s(q.additionalCharges), taxes: s(q.taxes), taxPercent: s(q.taxPercent), taxIncluded: q.taxIncluded }, requirements as { country: string; sampleSize: number }[]);
+    return quoteFigures({ lines: q.lines as { country: string }[], items: q.items as QuoteItem[], totalCost: s(q.totalCost), additionalCharges: s(q.additionalCharges), taxes: s(q.taxes), taxPercent: s(q.taxPercent), taxIncluded: q.taxIncluded, discount: s(q.discount) }, requirements as { country: string; sampleSize: number }[]);
   }
   private async fromQuotes(bid: CostingBid, plan: CostPlan) {
     const rows: CostRow[] = [], problems: Problem[] = [], notices: string[] = [], quotes: NonNullable<CostingInput["quotes"]> = [];

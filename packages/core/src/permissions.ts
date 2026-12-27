@@ -173,7 +173,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("costing", "bidding", "Project Costing", "Cost sheets per bid with vendor, fieldwork and other costs. Shows cost, profit and margin of the bids a person can open.", "calculator", ALL, "full", ["bids"]),
   f("rate_card_pricing", "bidding", "Manual Pricing (rate card)", "View: price a bid from the organisation's rate cards, with every step of the calculation. Edit: also change a rate or quantity by hand, with a reason. Changes beyond the organisation's limits need approval.", "layers", ALL, "edit", ["bids", "view_selling"]),
   f("vendor_pricing", "bidding", "Vendor-Assisted Pricing", "View: see the vendor requests and quotations of the bids a person can open. Edit: ask vendors, send them e-mails and record their quotations. Vendors never see the client, other vendors or the client's price.", "truck", ALL, "edit", ["bids", "vendors", "view_costs"]),
-  f("vendor_compare", "bidding", "Compare Vendor Quotations", "View: compare the quotations of a bid side by side. Edit: also select the one the bid is priced with, or reject one.", "scale", ALL, "edit", ["vendor_pricing"]),
+  f("vendor_compare", "bidding", "Compare Vendor Quotations", "View: compare the quotations of a bid side by side. Edit: also evaluate, shortlist, ask for revisions, select a vendor, or reject one.", "scale", ALL, "edit", ["vendor_pricing"]),
+  f("vendor_links", "bidding", "Vendor Quotation Links", "One shared link or QR code for a request, which many vendors can use. New vendors register through it and wait for approval. Without it shared links stop working at once; personal links of invited vendors stay open.", "send", ALL, "edit", ["vendor_pricing"]),
   f("bid_markup", "bidding", "Markup and Profit on Bids", "Edit: decide markup, target margin and contingency of a bid. Seeing the profit follows See margins and profit.", "percent", ALL, "edit", ["bids", "view_costs"]),
   f("submissions", "bidding", "Bid Submissions", "Record how and when an approved quotation was submitted, with proof and the client's response.", "send", ALL, "full", ["bids"]),
   f("follow_up_tasks", "automation", "Follow-up Tasks", "Dated follow-ups against a bid with type, next action and reminders. Needs no mail server.", "calendar-check", ALL, "full", ["rfqs"]),
@@ -227,7 +228,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
 ];
 
 /** Part of every organisation without being named in its plan. The Console can still take each of them away, for everyone or for one organisation. */
-export const STANDARD_FEATURES = ["client_workspaces", "vendor_workspaces", "external_release", "external_messages", "quick_calc", "quick_notes", "notes_share", "notes_files", "process_guide", "process_analytics", "process_config", "company_logos", "currency_rates", "mail_inbox", "api_access", "feedback", "feedback_shortcut", "feedback_files"];
+export const STANDARD_FEATURES = ["client_workspaces", "vendor_workspaces", "external_release", "external_messages", "quick_calc", "quick_notes", "notes_share", "notes_files", "process_guide", "process_analytics", "process_config", "vendor_links", "company_logos", "currency_rates", "mail_inbox", "api_access", "feedback", "feedback_shortcut", "feedback_files"];
 
 export const LEVEL_LABEL: Record<RoleLevel, string> = { super: "Super Admin", admin: "Admin", member: "Member" };
 

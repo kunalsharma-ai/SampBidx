@@ -1,23 +1,23 @@
-import { assertOrganisationOpen } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { recordBidStatus } from "../ops/flow";
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import Decimal from "decimal.js";
+import { Prisma, type VendorInvite, type VendorQuote, type VendorRfq } from "@prisma/client";
 import { formatOf, formatQuantity, formatSummary, specParts, compareQuotes, DEFAULT_WEIGHTS, PO_TRANSITIONS, sanitizeForVendors, type PoStatus, type QuoteForCompare, type Weights } from "@sampbidx/core";
 import { MailAutomationService } from "../design/automations";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { CurrentUser, Public, RequireFeature } from "../common/decorators";
+import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { bidWhere } from "../common/scope";
 import { nextRef } from "../common/counters";
 import { FilesService } from "../files/files.service";
-import { NotifyService } from "../notifications/notify.service";
-import { hashToken, ProcurementService } from "./procurement.service";
+import { QuotesService } from "../quotes/quotes.service";
+import { ProcurementService } from "./procurement.service";
 
-const money = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform((v) => String(v));
+export const money = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]).transform((v) => String(v));
 const quoteLine = z.object({ country: z.string().length(2).transform((s) => s.toUpperCase()), feasible: z.number().int().min(0).max(10_000_000).nullable().optional(), cpi: money.nullable().optional(), setupFee: money.nullable().optional(), note: z.string().max(500).optional() });
 export const quoteSchema = z.object({
   currency: z.string().length(3).transform((s) => s.toUpperCase()), lines: z.array(quoteLine).min(1).max(200),
@@ -32,13 +32,13 @@ export const quoteSchema = z.object({
 }).refine((q) => !q.taxIncluded || Number(q.taxPercent) > 0, { path: ["taxPercent"], message: "Enter the tax rate that is included in the price" });
 const requirement = z.object({ country: z.string().length(2), sampleSize: z.number().int().min(0).max(10_000_000).default(0), loi: z.number().min(0).max(600).nullable().optional(), ir: z.number().min(0).max(100).nullable().optional(), audience: z.string().max(500).optional(), notes: z.string().max(2000).optional() });
 
-type Line = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
+export type Line = { country: string; feasible?: number | null; cpi?: string | null; setupFee?: string | null; note?: string };
 
 /** Vendor procurement: sanitised vendor RFQs, invitations, quotations, comparison, negotiation and purchase orders. */
 @RequireFeature("procurement", "view")
 @Controller("procurement")
 export class ProcurementController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService, private automations: MailAutomationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private svc: ProcurementService, private files: FilesService, private own: OwnershipService, private automations: MailAutomationService, private quotes: QuotesService) {}
 
   private tid(u: AuthUser) { return u.tenantId as string; }
   private edit(u: AuthUser) { if (!can(u, "procurement", "edit")) throw new ForbiddenException("Your workspace can only view procurement"); }
@@ -227,6 +227,7 @@ export class ProcurementController {
       const tok = this.svc.mintToken();
       const inv = await this.prisma.vendorInvite.create({ data: { tenantId: this.tid(u), vendorRfqId: r.id, vendorId: co.id, email, contactName: contact?.name ?? null, tokenHash: tok.tokenHash, tokenEnc: tok.tokenEnc, countries: v.countries.map((c) => c.toUpperCase()), channel: b.channel, assignedToId: b.assignedToId ?? null, dueAt: b.dueAt ?? null } });
       created.push(inv.id);
+      if (!quiet && r.status === "SENT") await this.quotes.requestSent([inv.id], { byId: u.id, way: b.channel });
       if (!quiet && r.status === "SENT" && b.channel === "EMAIL") await this.svc.email(this.tid(u), u.id, inv.id, "invite");
     }
     await this.audit.log(u, "procurement.vendors_invited", { entityType: "VendorRfq", entityId: id, details: { invited: created.length, skipped } });
@@ -243,6 +244,7 @@ export class ProcurementController {
     if (!invites.length) throw new BadRequestException("Add at least one vendor first");
     await this.prisma.vendorRfq.update({ where: { id }, data: { status: "SENT", sentAt: new Date() } });
     await this.prisma.vendorInvite.updateMany({ where: { vendorRfqId: id }, data: { sentAt: new Date() } });
+    await this.quotes.requestSent(invites.map((i) => i.id), { byId: u.id, way: "RELEASE" });
     let emailed = 0;
     // Many e-mails go through the outbox, so nobody waits for a mail server.
     const queue = invites.length > 10;
@@ -312,23 +314,33 @@ export class ProcurementController {
     return q;
   }
 
-  async saveQuote(inv: { id: string; tenantId: string; status: string; countries: string[] }, b: z.infer<typeof quoteSchema>, source: "PORTAL" | "MANUAL", userId: string | null) {
+  /**
+   * Stores a quotation as the next version. The invitation is locked while it happens, so that two answers at the same moment
+   * become two versions, and the same submission key gives back the version it made before.
+   */
+  async saveQuote(inv: { id: string; tenantId: string; status: string; countries: string[] }, b: z.infer<typeof quoteSchema>, source: "PORTAL" | "MANUAL", userId: string | null, more: { details?: object; discount?: string | null; key?: string; /** Throws when the vendor may not send a quotation now */ check?: (now: VendorInvite & { vendorRfq: VendorRfq }, last: VendorQuote | null) => void } = {}) {
     const allowed = inv.countries.length ? new Set(inv.countries) : null;
     const lines = b.lines.filter((l) => !allowed || allowed.has(l.country));
     if (!lines.length) throw new BadRequestException("Quote at least one of the requested countries");
     if (new Set(b.items.map((x) => x.id)).size !== b.items.length) throw new BadRequestException("A line of the quotation is listed twice");
     // Lists and reports that only know one sum read it from here.
-    const sum = b.items.length ? b.items.reduce((a, x) => a.plus(new Decimal(x.quantity).mul(x.unitRate)), new Decimal(0)).toFixed(2) : b.totalCost ?? null; const plus = b.additionalCharges ?? 0; const tax = b.taxIncluded || !Number(b.taxPercent) ? (b.taxIncluded ? null : b.taxes ?? null) : b.taxes ?? (sum ? new Decimal(sum).plus(plus).mul(b.taxPercent as string).div(100).toFixed(2) : null);
-    const last = await this.prisma.vendorQuote.findFirst({ where: { inviteId: inv.id }, orderBy: { version: "desc" } });
+    const sum = b.items.length ? b.items.reduce((a, x) => a.plus(new Decimal(x.quantity).mul(x.unitRate)), new Decimal(0)).toFixed(2) : b.totalCost ?? null; const plus = new Decimal(b.additionalCharges ?? 0).minus(more.discount ?? 0); const tax = b.taxIncluded || !Number(b.taxPercent) ? (b.taxIncluded ? null : b.taxes ?? null) : b.taxes ?? (sum ? new Decimal(sum).plus(plus).mul(b.taxPercent as string).div(100).toFixed(2) : null);
     const at = source === "MANUAL" ? b.receivedAt : undefined;
     if (at && at > new Date(Date.now() + 60_000)) throw new BadRequestException("The time of receipt cannot be in the future");
-    const q = await this.prisma.vendorQuote.create({ data: { tenantId: inv.tenantId, inviteId: inv.id, version: (last?.version ?? 0) + 1, currency: b.currency, lines: lines as object, timelineDays: b.timelineDays ?? null, paymentTerms: b.paymentTerms ?? null, validUntil: b.validUntil ?? null, notes: b.notes ?? null, attachmentIds: b.attachmentIds, source, enteredById: userId, totalCost: sum, additionalCharges: b.additionalCharges ?? null, taxes: tax, reference: b.reference ?? null, items: b.items as object, taxPercent: b.taxPercent ?? null, taxIncluded: b.taxIncluded, deliveryTimeline: b.deliveryTimeline ?? null, channel: source === "PORTAL" ? "PORTAL" : b.channel ?? null, sampleAvailable: b.sampleAvailable ?? null, feasibilityNote: b.feasibilityNote ?? null, ...(at ? { createdAt: at } : {}) } });
-    // The first answer decides the vendor's response time; later versions do not make it slower.
-    const first = last ? (await this.prisma.vendorInvite.findUniqueOrThrow({ where: { id: inv.id }, select: { respondedAt: true } })).respondedAt : null;
-    await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { status: ["SELECTED", "NOT_SELECTED"].includes(inv.status) ? inv.status : "QUOTED", respondedAt: first ?? at ?? new Date(), phase: null, phaseAt: null } });
-    const total = sum ? new Decimal(sum) : lines.reduce((a, l) => a.plus(new Decimal(l.cpi ?? 0)), new Decimal(0));
-    await this.prisma.negotiationEntry.create({ data: { tenantId: inv.tenantId, scope: "VENDOR", inviteId: inv.id, kind: last ? "REVISED" : "ORIGINAL", amount: total.toFixed(4), currency: b.currency, note: last ? `Revised quotation v${q.version}` : "Original quotation", byUserId: userId, byVendor: source === "PORTAL", visibleToVendor: true } });
-    return q;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "VendorInvite" WHERE id = ${inv.id} FOR UPDATE`;
+      if (more.key) { const before = await tx.vendorQuote.findUnique({ where: { inviteId_submitKey: { inviteId: inv.id, submitKey: more.key } } }); if (before) return before; }
+      const [now, last] = await Promise.all([tx.vendorInvite.findUniqueOrThrow({ where: { id: inv.id }, include: { vendorRfq: true } }), tx.vendorQuote.findFirst({ where: { inviteId: inv.id }, orderBy: { version: "desc" } })]);
+      more.check?.(now, last);
+      const q = await tx.vendorQuote.create({ data: { tenantId: inv.tenantId, inviteId: inv.id, code: await nextRef(tx, inv.tenantId, "vendor_quote", "VQ"), version: (last?.version ?? 0) + 1, currency: b.currency, lines: lines as object, timelineDays: b.timelineDays ?? null, paymentTerms: b.paymentTerms ?? null, validUntil: b.validUntil ?? null, notes: b.notes ?? null, attachmentIds: b.attachmentIds, source, enteredById: userId, totalCost: sum, additionalCharges: b.additionalCharges ?? null, taxes: tax, reference: b.reference ?? null, items: b.items as object, taxPercent: b.taxPercent ?? null, taxIncluded: b.taxIncluded, deliveryTimeline: b.deliveryTimeline ?? null, channel: source === "PORTAL" ? "PORTAL" : b.channel ?? null, sampleAvailable: b.sampleAvailable ?? null, feasibilityNote: b.feasibilityNote ?? null, details: more.details ?? {}, discount: more.discount ?? null, submitKey: more.key ?? null, ...(at ? { createdAt: at } : {}) } });
+      // The first answer decides the vendor's response time; later versions do not make it slower.
+      const first = last ? now.respondedAt : null;
+      await tx.vendorInvite.update({ where: { id: inv.id }, data: { status: ["SELECTED", "NOT_SELECTED"].includes(now.status) ? now.status : "QUOTED", respondedAt: first ?? at ?? new Date(), phase: null, phaseAt: null, ...(source === "PORTAL" ? { draft: Prisma.DbNull, draftAt: null } : {}) } });
+      const total = sum ? new Decimal(sum) : lines.reduce((a, l) => a.plus(new Decimal(l.cpi ?? 0)), new Decimal(0));
+      await tx.negotiationEntry.create({ data: { tenantId: inv.tenantId, scope: "VENDOR", inviteId: inv.id, kind: last ? "REVISED" : "ORIGINAL", amount: total.toFixed(4), currency: b.currency, note: last ? `Revised quotation v${q.version}` : "Original quotation", byUserId: userId, byVendor: source === "PORTAL", visibleToVendor: true } });
+      await tx.quoteEvent.create({ data: { tenantId: inv.tenantId, vendorRfqId: now.vendorRfqId, inviteId: inv.id, kind: last ? "REVISED" : "SUBMITTED", byVendor: source === "PORTAL", byId: userId, details: { code: q.code, version: q.version } } });
+      return q;
+    });
   }
 
   /** Counteroffer, target price, note or agreed price. Entries are append-only. */
@@ -366,6 +378,7 @@ export class ProcurementController {
       ...invites.map((i) => this.prisma.vendorInvite.update({ where: { id: i.id }, data: { status: chosen.has(i.id) ? "SELECTED" : i.status === "DECLINED" ? "DECLINED" : "NOT_SELECTED" } })),
       this.prisma.vendorRfq.update({ where: { id }, data: { status: b.close ? "AWARDED" : r.status, closedAt: b.close ? new Date() : r.closedAt, requirements: (r.requirements as object[]).map((x) => ({ ...(x as object), allocation: costs.filter((c) => c.country === (x as { country: string }).country).map((c) => ({ inviteId: c.inviteId, backupInviteId: c.backupInviteId, quantity: c.quantity })) })) as object } }),
     ]);
+    for (const i of chosen) await this.quotes.vendorSelected({ inviteId: i, tenantId: this.tid(u), vendorRfqId: id, bidId: r.bidId, byId: u.id, selectionId: null });
     for (const i of chosen) await this.automations.on(this.tid(u), "vendor.selected", { inviteId: i, bidId: r.bidId });
     await this.audit.log(u, "procurement.vendors_selected", { entityType: "VendorRfq", entityId: id, details: { allocations: costs.map((c) => ({ country: c.country, vendor: c.source })) } });
     return { bidId: bid.id, bidCurrency: bid.currency, costs };
@@ -456,176 +469,5 @@ export class ProcurementController {
     const e = await this.prisma.negotiationEntry.create({ data: { tenantId: this.tid(u), scope: "CLIENT", bidId, kind: b.kind, amount: b.amount ?? null, currency: bid.currency, note: b.note ?? null, visibleToVendor: false, byUserId: u.id } });
     await this.audit.log(u, "bid.client_negotiation", { entityType: "Bid", entityId: bidId, details: { kind: b.kind } });
     return e;
-  }
-}
-
-/** Secure vendor self-service portal. Access is by a personal, unguessable link; no SampBidX subscription needed. */
-@Controller("public/vendor")
-export class VendorPortalController {
-  constructor(private prisma: PrismaService, private files: FilesService, private notify: NotifyService, private procurement: ProcurementController) {}
-
-  private async inv(token: string) {
-    const inv = await this.prisma.vendorInvite.findUnique({ where: { tokenHash: hashToken(String(token)) }, include: { vendorRfq: true } });
-    const rests = inv && (inv.vendorRfq.archivedAt || (await this.prisma.bid.count({ where: { id: inv.vendorRfq.bidId, archivedAt: { not: null } } })));
-    const expired = inv && inv.vendorRfq.deadline.getTime() + 180 * 86400_000 < Date.now();
-    if (!inv || rests || inv.vendorRfq.status === "DRAFT" || inv.vendorRfq.status === "CANCELLED" || expired) throw new NotFoundException("This link is not valid. Ask the buyer for a new one.");
-    await assertOrganisationOpen(this.prisma, inv.tenantId, "procurement");
-    return inv;
-  }
-
-  private async tell(inv: { tenantId: string; vendorRfq: { createdById: string; ref: string; id: string } }, what: string) {
-    await this.notify.send([inv.vendorRfq.createdById], { category: "rfq_received", type: "procurement.vendor_update", params: { ref: inv.vendorRfq.ref, what }, link: `/procurement/${inv.vendorRfq.id}`, tenantId: inv.tenantId });
-  }
-
-  @Public()
-  @Get(":token")
-  async view(@Param("token") token: string) {
-    const inv = await this.inv(token);
-    if (!inv.viewedAt) await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { viewedAt: new Date(), status: inv.status === "INVITED" ? "VIEWED" : inv.status } });
-    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: inv.tenantId } });
-    const br = t.branding as { displayName?: string; logoUrl?: string };
-    const vendor = await this.prisma.company.findUniqueOrThrow({ where: { id: inv.vendorId }, select: { name: true } });
-    const reqs = (inv.vendorRfq.requirements as { country: string; sampleSize: number; loi?: number | null; ir?: number | null; audience?: string; notes?: string }[])
-      .filter((r) => !inv.countries.length || inv.countries.includes(r.country)).map(({ country, sampleSize, loi, ir, audience, notes }) => ({ country, sampleSize, loi, ir, audience, notes }));
-    const quotes = await this.prisma.vendorQuote.findMany({ where: { inviteId: inv.id }, orderBy: { version: "desc" } });
-    const negotiation = await this.prisma.negotiationEntry.findMany({ where: { inviteId: inv.id, visibleToVendor: true }, orderBy: { createdAt: "asc" }, select: { id: true, kind: true, amount: true, currency: true, country: true, note: true, byVendor: true, createdAt: true } });
-    const pos = await this.prisma.purchaseOrder.findMany({ where: { inviteId: inv.id }, include: { invoices: true }, orderBy: { createdAt: "desc" } });
-    let rank: { country: string; position: number; of: number }[] | null = null;
-    if (inv.vendorRfq.rankFeedback && quotes[0]) {
-      // Only this vendor's position is shown, never other vendors' names or prices
-      const all = await this.prisma.vendorInvite.findMany({ where: { vendorRfqId: inv.vendorRfqId }, include: { quotes: { orderBy: { version: "desc" }, take: 1 } } });
-      rank = (quotes[0].lines as Line[]).filter((l) => l.cpi).map((l) => {
-        const prices = all.map((a) => (a.quotes[0]?.lines as Line[] | undefined)?.find((x) => x.country === l.country)?.cpi).filter(Boolean).map((p) => Number(p)).sort((a, b) => a - b);
-        return { country: l.country, position: prices.indexOf(Number(l.cpi)) + 1, of: prices.length };
-      });
-    }
-    return {
-      organisation: br.displayName || t.name, logoUrl: br.logoUrl ?? null, vendor: vendor.name,
-      acknowledged: ["ACKNOWLEDGED", "UNDER_REVIEW"].includes(inv.phase ?? ""), ownDeadline: inv.dueAt,
-      rfq: { requestedCosting: inv.vendorRfq.requestedCosting, methodology: inv.vendorRfq.methodology, ref: inv.vendorRfq.ref, title: inv.vendorRfq.title, brief: inv.vendorRfq.brief, deadline: inv.vendorRfq.deadline, status: inv.vendorRfq.status, requirements: reqs, attachments: await this.files.meta(inv.vendorRfq.attachmentIds) },
-      invite: { status: inv.status, declineReason: inv.declineReason }, open: inv.vendorRfq.status === "SENT" && inv.vendorRfq.deadline > new Date() && !["SELECTED", "NOT_SELECTED"].includes(inv.status),
-      quotes: await Promise.all(quotes.map(async (q) => ({ ...q, attachments: await this.files.meta(q.attachmentIds) }))), negotiation, rank,
-      purchaseOrders: pos.map((p) => ({ id: p.id, ref: p.ref, status: p.status, currency: p.currency, lines: p.lines, total: p.total, terms: p.terms, dueDate: p.dueDate, issuedAt: p.issuedAt, deliveries: p.deliveries, invoices: p.invoices.map((i) => ({ id: i.id, number: i.number, amount: i.amount, currency: i.currency, status: i.status, note: i.note, submittedAt: i.submittedAt, paidAt: i.paidAt, paymentRef: i.paymentRef })) })),
-    };
-  }
-
-  @Public()
-  @Post(":token/quote")
-  async quote(@Param("token") token: string, @Body() body: unknown) {
-    const inv = await this.inv(token);
-    const rfq = inv.vendorRfq;
-    if (rfq.status !== "SENT") throw new BadRequestException("This request is not open for quotations");
-    if (rfq.deadline < new Date()) throw new BadRequestException("The response deadline has passed. Ask the buyer to extend it.");
-    if (["SELECTED", "NOT_SELECTED"].includes(inv.status)) throw new BadRequestException("A decision has already been made on this request");
-    const b = parse(quoteSchema, body);
-    const own = new Set((await this.prisma.attachment.findMany({ where: { id: { in: b.attachmentIds }, ownerId: `vendor:${inv.id}` }, select: { id: true } })).map((a) => a.id));
-    if (b.attachmentIds.some((x) => !own.has(x))) throw new BadRequestException("One or more attachments were not found");
-    const q = await this.procurement.saveQuote(inv, b, "PORTAL", null);
-    await this.tell(inv, q.version > 1 ? `revised quotation v${q.version}` : "quotation received");
-    return { version: q.version };
-  }
-
-  /** "We have it and are working on it." Tells the buyer without a price. */
-  @Public()
-  @Post(":token/acknowledge")
-  async acknowledge(@Param("token") token: string) {
-    const inv = await this.inv(token);
-    if (inv.vendorRfq.status !== "SENT" || !["INVITED", "VIEWED"].includes(inv.status)) throw new BadRequestException("This request no longer waits for an answer");
-    if (inv.phase !== "ACKNOWLEDGED") {
-      await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { phase: "ACKNOWLEDGED", phaseAt: new Date() } });
-      await this.prisma.vendorActivity.create({ data: { tenantId: inv.tenantId, vendorId: inv.vendorId, kind: "PHASE", text: "ACKNOWLEDGED", details: { byVendor: true, ref: inv.vendorRfq.ref }, bidId: inv.vendorRfq.bidId, inviteId: inv.id } });
-      await this.tell(inv, "vendor acknowledged the request");
-    }
-    return { ok: true };
-  }
-
-  @Public()
-  @Post(":token/decline")
-  async decline(@Param("token") token: string, @Body() body: unknown) {
-    const inv = await this.inv(token);
-    const { reason } = parse(z.object({ reason: z.string().trim().min(2, "Tell the buyer why").max(1000) }), body);
-    if (["SELECTED", "NOT_SELECTED"].includes(inv.status)) throw new BadRequestException("A decision has already been made");
-    await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { status: "DECLINED", declineReason: reason, respondedAt: new Date() } });
-    await this.tell(inv, "vendor declined");
-    return { ok: true };
-  }
-
-  @Public()
-  @Post(":token/message")
-  async message(@Param("token") token: string, @Body() body: unknown) {
-    const inv = await this.inv(token);
-    const { note } = parse(z.object({ note: z.string().trim().min(1).max(2000) }), body);
-    await this.prisma.negotiationEntry.create({ data: { tenantId: inv.tenantId, scope: "VENDOR", inviteId: inv.id, kind: "NOTE", note, byVendor: true, visibleToVendor: true } });
-    await this.tell(inv, "new message from vendor");
-    return { ok: true };
-  }
-
-  @Public()
-  @Post(":token/files")
-  async upload(@Param("token") token: string, @Body() body: unknown) {
-    const inv = await this.inv(token);
-    const b = parse(z.object({ name: z.string().min(1).max(200), mime: z.string().max(120), dataBase64: z.string().min(1) }), body);
-    const recent = await this.prisma.attachment.count({ where: { ownerId: `vendor:${inv.id}`, createdAt: { gte: new Date(Date.now() - 3600_000) } } });
-    if (recent > 100) throw new BadRequestException("Too many uploads. Please try again later.");
-    return this.files.store({ id: `vendor:${inv.id}`, tenantId: inv.tenantId }, "procurement", b, inv.tenantId);
-  }
-
-  @Public()
-  @Get(":token/files/:id")
-  async download(@Param("token") token: string, @Param("id") id: string, @Res() res: Response) {
-    const inv = await this.inv(token);
-    const f = await this.prisma.attachment.findUnique({ where: { id } });
-    if (!f || (!inv.vendorRfq.attachmentIds.includes(id) && f.ownerId !== `vendor:${inv.id}`)) throw new NotFoundException("File not found");
-    res.setHeader("Content-Type", f.mime);
-    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(f.name)}"`);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.send(Buffer.from(f.data));
-  }
-
-  private async po(token: string, poId: string) {
-    const inv = await this.inv(token);
-    const po = await this.prisma.purchaseOrder.findFirst({ where: { id: poId, inviteId: inv.id }, include: { invoices: true } });
-    if (!po) throw new NotFoundException("Purchase order not found");
-    return { inv, po };
-  }
-
-  @Public()
-  @Post(":token/po/:poId/respond")
-  async respond(@Param("token") token: string, @Param("poId") poId: string, @Body() body: unknown) {
-    const { inv, po } = await this.po(token, poId);
-    const b = parse(z.object({ accept: z.boolean(), note: z.string().max(1000).optional() }), body);
-    if (po.status !== "ISSUED") throw new BadRequestException("This purchase order was already answered");
-    const to = b.accept ? "ACCEPTED" : "DECLINED";
-    await this.prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: to, acceptedAt: b.accept ? new Date() : null, history: [...(po.history as object[]), { at: new Date(), from: po.status, to, byVendor: true, note: b.note ?? null }] as object } });
-    await this.tell(inv, `${po.ref} ${b.accept ? "accepted" : "declined"} by vendor`);
-    return { ok: true };
-  }
-
-  @Public()
-  @Post(":token/po/:poId/delivery")
-  async delivery(@Param("token") token: string, @Param("poId") poId: string, @Body() body: unknown) {
-    const { inv, po } = await this.po(token, poId);
-    const b = parse(z.object({ delivered: z.number().int().min(0).max(10_000_000), note: z.string().max(2000).optional(), complete: z.boolean().default(false) }), body);
-    if (!["ACCEPTED", "IN_DELIVERY"].includes(po.status)) throw new BadRequestException("Deliveries can be recorded after you accept the order");
-    const to = b.complete ? "DELIVERED" : "IN_DELIVERY";
-    await this.prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: to, deliveries: [...(po.deliveries as object[]), { at: new Date(), delivered: b.delivered, note: b.note ?? null, byVendor: true }] as object, history: po.status === to ? (po.history as object) : ([...(po.history as object[]), { at: new Date(), from: po.status, to, byVendor: true }] as object) } });
-    await this.tell(inv, `${po.ref} delivery update`);
-    return { ok: true };
-  }
-
-  @Public()
-  @Post(":token/po/:poId/invoice")
-  async submitInvoice(@Param("token") token: string, @Param("poId") poId: string, @Body() body: unknown) {
-    const { inv, po } = await this.po(token, poId);
-    const b = parse(z.object({ number: z.string().trim().min(1).max(60), amount: money, attachmentIds: z.array(z.string()).max(10).default([]) }), body);
-    if (!["DELIVERED", "INVOICED"].includes(po.status)) throw new BadRequestException("Invoices can be submitted after delivery is complete");
-    const own = new Set((await this.prisma.attachment.findMany({ where: { id: { in: b.attachmentIds }, ownerId: `vendor:${inv.id}` }, select: { id: true } })).map((a) => a.id));
-    if (b.attachmentIds.some((x) => !own.has(x))) throw new BadRequestException("One or more attachments were not found");
-    const invoiced = po.invoices.filter((i) => i.status !== "REJECTED").reduce((a, i) => a.plus(i.amount), new Decimal(0));
-    if (invoiced.plus(b.amount).gt(new Decimal(po.total).mul(1.0001))) throw new BadRequestException("The invoices would exceed the purchase order total");
-    await this.prisma.vendorInvoice.create({ data: { tenantId: inv.tenantId, poId: po.id, number: b.number, amount: b.amount, currency: po.currency, attachmentIds: b.attachmentIds } });
-    if (po.status !== "INVOICED") await this.prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "INVOICED", history: [...(po.history as object[]), { at: new Date(), from: po.status, to: "INVOICED", byVendor: true }] as object } });
-    await this.tell(inv, `invoice ${b.number} for ${po.ref}`);
-    return { ok: true };
   }
 }
