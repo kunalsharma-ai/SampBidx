@@ -14,7 +14,7 @@ import { clockOf, tatConfig } from "../dashboards/clock";
 
 export const QUOTE_KINDS = ["QUOTATION", "SCHEDULED_QUOTATION"];
 const QUOTE_PURPOSES = ["INITIAL_BID", "QUOTATION", "REVISED_QUOTATION", "UPDATED_PROPOSAL", "COMMERCIAL_PROPOSAL", "TECHNICAL_PROPOSAL"];
-const SOURCES: Record<string, string> = { MANUAL: "Manual", PASTE: "Pasted e-mail text", EMAIL: "E-mail", UPLOAD: "Imported", API: "Connected system", SAMPFORCE: "SampForce" };
+const SOURCES: Record<string, string> = { MANUAL: "Manual", PASTE: "Pasted e-mail text", EMAIL: "E-mail", UPLOAD: "Imported", API: "Connected system", SAMPFORCE: "SampForce", CLIENT_WORKSPACE: "Client Workspace" };
 const MAIL = { id: true, sentById: true, to: true, cc: true, bcc: true, subject: true, kind: true, purpose: true, attachmentIds: true, status: true, error: true, provider: true, fromName: true, fromEmail: true, templateId: true, templateKey: true, scheduledAt: true, sentAt: true, deliveredAt: true, bouncedAt: true, events: true, smtpResponse: true, automatic: true, conversationId: true, createdAt: true } satisfies Prisma.EmailLogSelect;
 const OPEN_TASKS = ["PENDING", "RESCHEDULED", "IN_PROGRESS", "PAUSED"];
 const str = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
