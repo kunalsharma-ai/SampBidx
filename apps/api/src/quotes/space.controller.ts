@@ -170,6 +170,14 @@ export class QuoteSpaceController {
   /** The checks are done here with the rights of this feature; the shared code of Vendor Management does the work. */
   private buyer(u: AuthUser): AuthUser { return { ...u, access: { ...u.access, procurement: { ...u.access.vendor_pricing, level: "full", actions: undefined } } }; }
 
+  /** More vendors for a request that is running. They get it with the next link or e-mail. */
+  @Post(":id/vendors")
+  async addVendors(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
+    const { r } = await this.load(u, id, true); this.undecided(r); const { vendorIds } = parse(z.object({ vendorIds: z.array(z.string().uuid()).min(1, "Choose at least one vendor").max(300) }), body); const before = await this.prisma.vendorInvite.findMany({ where: { vendorRfqId: id }, select: { vendorId: true } });
+    if (new Set([...before.map((x) => x.vendorId), ...vendorIds]).size > 1) this.allow(u, "vendor_pricing", "import", "You can ask one vendor for this bid. Asking several vendors needs another permission."); const x = await this.buying.invite(this.buyer(u), id, { vendors: vendorIds.map((vendorId) => ({ vendorId })) }, true); const made = await this.prisma.vendorInvite.findMany({ where: { vendorRfqId: id, vendorId: { in: vendorIds.filter((v) => !before.some((y) => y.vendorId === v)) } }, select: { id: true } });
+    await this.log(u, "vendor_quotes.vendors_added", r, { vendorIds, skipped: x.skipped }); return { inviteIds: made.map((i) => i.id), skipped: x.skipped };
+  }
+
   @Post(":id/remind")
   @HttpCode(200)
   async remind(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {

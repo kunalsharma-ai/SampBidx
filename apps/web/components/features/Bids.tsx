@@ -1,4 +1,5 @@
 "use client";
+import { GetPricingButton } from "./quotes/GetPricing";
 import { ScopeCard } from "./catalogue/ScopeCard";
 import { AddNote } from "@/components/features/notes/AddNote";
 import { ServiceLines, isServiceBid } from "./catalogue/ServiceLines";
@@ -140,6 +141,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
     {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
   </>;
   const side = <>
+    {running && <GetPricingButton bidId={id} onChanged={() => void reload()} />}
     {chatOn && <Button variant="ghost" icon={<AppMark app="sampconnect" size={20} />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
     <SampConnectButton type="bid" id={id} />
     <AddNote kind="bid" id={id} name={bid.ref ?? bid.title ?? ""} />

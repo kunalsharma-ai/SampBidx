@@ -1,15 +1,17 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { AlertTriangle, Ban, CalendarClock, ChevronDown, CircleHelp, Copy, FileText, Handshake, Mail, MessageSquareText, PencilLine, Plus, RotateCcw, Scale, Send, Trophy, Undo2, X } from "lucide-react";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { api, post } from "@/lib/api";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDate, fmtDateTime, fmtMoney, fmtNumber, fmtRate, zoneHint } from "@/lib/format";
+import { APP } from "@/lib/routing";
 import type { Bid } from "../../Bids";
 import { CompanyMark } from "../../logos/Mark";
 import { ClassBadge, ScoreRing } from "../../partners/look";
 import { FileList, ReasonModal, UploadButton, fromLocal, nowLocal, toLocal, useAct, type FileMeta } from "../../ops/bits";
-import { AskVendors } from "./AskVendors";
+import { GetPricing } from "../../quotes/GetPricing";
 import { AdjustDialog, Note, RowsTable } from "./Breakdown";
 import { CHANNELS, QuoteForm } from "./QuoteForm";
 import type { Costing, Row } from "./state";
@@ -33,7 +35,8 @@ export function VendorCosting({ c, bid }: { c: Costing; bid: Bid }) {
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b px-5 py-4"><div className="min-w-0 flex-1 basis-56"><h3 className="font-bold">Vendor requests</h3><p className="text-xs muted">Every vendor gets its own request. Nobody sees another vendor or your client.</p></div>
           {write && r.send && ready.length > 1 && <Button variant="soft" icon={<Send className="size-4" />} onClick={() => setDialog({ is: "mail", ids: ready.map((i) => i.id), kind: "REQUEST" })}><span>Send all</span> <span data-no-translate>({ready.length})</span></Button>}
-          {write && r.create && <Button icon={<Plus className="size-4" />} onClick={() => setDialog({ is: "ask" })}>{v.invites.length ? "Ask more vendors" : "Choose vendors"}</Button>}</div>
+          {v.requests.length > 0 && <Link href={`${APP}/vendors/quotations/${v.requests[0].id}`}><Button variant="soft" icon={<Scale className="size-4" />}>Compare and decide</Button></Link>}
+          {write && r.create && <Button icon={<Plus className="size-4" />} onClick={() => setDialog({ is: "ask" })}>Get Pricing from Vendors</Button>}</div>
         {v.invites.length ? <ul className="divide-y">{v.invites.map((i) => <InviteRow key={i.id} i={i} bidId={bid.id} write={write} rights={r} busy={busy} open={(d) => setDialog(d)} status={status} />)}</ul>
           : <Empty icon={<Handshake className="size-8" />} title="No vendor has been asked yet" text={r.create ? "Choose vendors from your directory or add a new one. The request is filled in from this bid." : "You can see the requests of this bid here. Asking vendors needs another permission."} />}
       </section>
@@ -44,7 +47,7 @@ export function VendorCosting({ c, bid }: { c: Costing; bid: Bid }) {
       {now.calc && can && s!.rights.markup && s!.rights.costs && now.calc.rows.some((x) => Number(x.source.tax) > 0) && <div className="card p-4"><ToggleRow checked={!!plan.vendorTax} onChange={(x) => change({ vendorTax: x })} label="Count the vendor's tax as a cost, because we cannot reclaim it" /></div>}
 
       {edit && <AdjustDialog row={edit.row} field={edit.field} cur={s!.currency} onClose={() => setEdit(null)} onSave={store} onReset={() => { change({ adjustments: list.filter((a) => !(a.key === edit.row.key && a.field === edit.field)) }); setEdit(null); }} />}
-      {dialog?.is === "ask" && <AskVendors bidId={bid.id} rights={r} invites={v.invites} seeVendors={canUse(me, "vendors")} onClose={close} onReady={(ids) => void mutate().then(() => { void c.reload(); setDialog(r.send ? { is: "mail", ids, kind: "REQUEST" } : null); })} />}
+      {dialog?.is === "ask" && <GetPricing bidId={bid.id} onClose={close} onChanged={again} />}
       {dialog?.is === "mail" && <VendorMail bidId={bid.id} kind={dialog.kind} invites={dialog.ids.map(at).filter(Boolean)} files={dialog.kind === "REQUEST" ? v.requests.find((q) => q.id === at(dialog.ids[0])?.requestId)?.files : []} onClose={close} onChanged={again} />}
       {dialog?.is === "quote" && <QuoteForm bidId={bid.id} invite={at(dialog.id)} request={v.requests.find((q) => q.id === at(dialog.id).requestId)} currency={v.currency} onClose={close} onSaved={(x) => { fresh(x); close(); }} />}
       {dialog?.is === "answer" && <Answer i={at(dialog.id)} busy={busy === `status-${dialog.id}`} onClose={close} onSave={(body) => status(dialog.id, body, "Answer saved").then((ok) => { if (ok) close(); })} />}
