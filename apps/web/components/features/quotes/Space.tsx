@@ -1,0 +1,69 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, BellRing, ChartNoAxesColumn, Eye, History, MessagesSquare, Settings2, Share2, Sparkles, Users } from "lucide-react";
+import { Badge, Button, Empty, PageInfo, Select, Skeleton, errorText, useToast } from "@/components/ui";
+import { post } from "@/lib/api";
+import { cx, fmtDateTime, fmtMoney, timeAgo } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import { APP } from "@/lib/routing";
+import { DeskTabs, ExportMenu } from "../desk/kit";
+import { CompanyMark } from "../logos/Mark";
+import { useAct, useQuery } from "../ops/bits";
+import { CompareTab } from "./Compare";
+import { DecideTab, ScoreDial, SelectDialog } from "./Decide";
+import { GetPricing } from "./GetPricing";
+import { Clock } from "./portal/shell";
+import { SettingsTab } from "./Settings";
+import { ShareTab } from "./Share";
+import { Talk } from "./Talk";
+import { STAGE_TONE, V_COLOR, type Row, type Space } from "./types";
+import { VendorSheet } from "./VendorSheet";
+
+const EVENT: Record<string, string> = { LINK_CREATED: "Link created", LINK_CLOSED: "Link closed", LINK_CHANGED: "Link changed", LINK_SHARED: "Link shared", LINK_EMAILED: "Link sent by e-mail", INVITED: "Request sent", JOINED: "Joined through the shared link", REGISTERED: "Registered as a new vendor", OPENED: "Opened the request", VIEWED: "Read the request", CONFIRMED: "Confirmed the company details", STARTED: "Started the quotation", SUBMITTED: "Quotation received", REVISED: "Revised quotation received", REMINDER: "Reminder sent", REMINDER_FAILED: "Reminder could not be sent", DEADLINE_PASSED: "Deadline passed", EXPIRES_SOON: "Quotation expires soon", SELECTED: "Vendor selected", UNSELECTED: "Selection withdrawn", EVALUATION: "Assessment changed", REVISION_ASKED: "Revision asked for", REVISION_WANTED: "Vendor asks to change the quotation", DECLINED: "Declined", QUESTION: "Question of the vendor", ANSWER: "Message to the vendor", SETTINGS: "Rules of the request changed", APPROVED: "New vendor approved", REFUSED: "New vendor refused", MERGED: "New vendor joined with a known one" };
+const WAY: Record<string, string> = { WHATSAPP: "WhatsApp", TELEGRAM: "Telegram", SMS: "Text message", EMAIL: "E-mail", QR: "QR code", COPY: "Copied", LINK: "Shared link", SELECTED: "for chosen vendors", PUBLIC: "public" };
+type Tab = "decide" | "compare" | "vendors" | "talk" | "share" | "activity" | "settings";
+
+/** All quotations of one bid, whichever way they came: assess, compare, ask, share and decide. */
+export function QuoteSpace({ id }: { id: string }) {
+  const { q, set } = useQuery(); const { data: s, error, mutate } = useApi<Space>(`/vendor-quotes/${id}`, { refreshInterval: 30_000 }); const [pick, setPick] = useState<Row | null>(null); const [add, setAdd] = useState(false); const reload = () => mutate(); const change = (n: Space) => void mutate(n, { revalidate: true });
+  if (error && !s) return <Empty title="These quotations cannot be opened" text={errorText(error)} action={<Link href={`${APP}/vendors/quotations`}><Button>All vendor quotations</Button></Link>} />; if (!s) return <div className="space-y-5"><Skeleton className="h-56" /><Skeleton className="h-96" /></div>;
+  const tab = (q.tab as Tab) || "decide"; const go = (t: Tab) => set({ tab: t, vendor: undefined }); const open = (v: string) => set({ vendor: v }, true); const x = q.vendor ? s.rows.find((r) => r.id === q.vendor) : undefined; const st = s.stats; const talk = s.rows.filter((r) => { const l = s.messages.filter((m) => m.inviteId === r.id && m.note); return l.length && l[l.length - 1].byVendor; }).length; const closed = s.status !== "SENT" || new Date(s.deadline) < new Date();
+  const fig = (label: string, v: number | string, on?: Tab) => <button type="button" className="min-w-0 text-start" onClick={() => on && go(on)}><span className="block text-2xl font-extrabold tabular-nums leading-none sm:text-3xl">{v}</span><span className="mt-1.5 block text-xs text-white/85">{label}</span></button>;
+  return (
+    <div className="vq space-y-6">
+      <Link href={`${APP}/vendors/quotations`} className="inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />All vendor quotations</Link>
+      <header className="vq-band p-5 sm:p-7"><div className="flex flex-wrap items-start justify-between gap-6"><div className="min-w-0 flex-1 basis-80"><p className="text-sm text-white/85"><Link className="font-bold underline underline-offset-2" href={`${APP}/bids/${s.bid.id}`} data-no-translate>{s.bid.ref}</Link> <span data-no-translate>{s.bid.title}</span></p><h1 className="mt-1.5 flex items-center gap-2 break-words text-2xl font-extrabold leading-tight sm:text-3xl"><span className="min-w-0" data-no-translate>{s.title}</span><PageInfo /></h1>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm"><span className="rounded-full bg-white/18 px-3 py-1 font-bold" data-no-translate>{s.ref}</span><span className="rounded-full bg-white px-3 py-1 font-bold text-[#1a3ab4]">{s.status === "AWARDED" ? "Vendor selected" : s.status === "CANCELLED" ? "Cancelled" : s.status === "DRAFT" ? "Not sent yet" : closed ? "Deadline passed" : "Collecting quotations"}</span>{s.requests.length > 1 && <Select aria-label="Request of this bid" className="!w-56 !text-(--text)" value={s.id} onChange={(e) => { window.location.assign(`${APP}/vendors/quotations/${e.target.value}?tab=${tab}`); }}>{s.requests.map((r) => <option key={r.id} value={r.id}>{`${r.ref}, ${r.vendors} vendors`}</option>)}</Select>}</div></div>
+        {!closed && <div className="rounded-2xl border border-white/20 bg-black/20 px-5 py-4"><Clock at={s.deadline} /><p className="mt-2 text-xs text-white/85">{fmtDateTime(s.deadline)}</p></div>}</div>
+        <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-5 border-t border-white/20 pt-5 min-[480px]:grid-cols-3 lg:grid-cols-6">{fig("Vendors asked", st.invited, "vendors")}{fig("Opened", st.opened, "vendors")}{fig("Quotations", st.received, "decide")}{fig("Waiting", st.pending, "vendors")}{s.rights.compare ? <>{fig("Lowest price", st.lowest === null ? "—" : fmtMoney(st.lowest, s.bid.currency), "compare")}{fig("Average price", st.average === null ? "—" : fmtMoney(st.average, s.bid.currency), "compare")}</> : <>{fig("Declined", st.declined, "vendors")}{fig("Expired", st.expired, "vendors")}</>}</div>
+      </header>
+      <div className="flex flex-wrap items-end justify-between gap-3"><div className="min-w-0 max-w-full flex-1"><DeskTabs value={tab} onChange={go} tabs={[{ key: "decide", label: "Go or not", icon: <Sparkles className="size-4" /> }, { key: "compare", label: "Compare", icon: <ChartNoAxesColumn className="size-4" /> }, { key: "vendors", label: "Vendors", icon: <Users className="size-4" />, count: st.invited }, { key: "talk", label: "Clarifications", icon: <MessagesSquare className="size-4" />, count: talk }, { key: "share", label: "Invite and share", icon: <Share2 className="size-4" /> }, { key: "activity", label: "Activity", icon: <History className="size-4" /> }, { key: "settings", label: "Rules", icon: <Settings2 className="size-4" /> }]} /></div>{s.rights.export && st.received > 0 && <ExportMenu path={`/vendor-quotes/${s.id}/export`} query="" right="vendor_compare" />}</div>
+      {tab === "decide" && <DecideTab s={s} open={open} change={change} share={() => go("share")} />}{tab === "compare" && <CompareTab s={s} open={open} />}{tab === "vendors" && <VendorList s={s} open={open} reload={reload} />}{tab === "talk" && <Talk s={s} rows={s.rows} reload={reload} />}{tab === "share" && <ShareTab s={s} reload={reload} addVendors={() => setAdd(true)} />}{tab === "activity" && <Activity s={s} open={open} />}{tab === "settings" && <SettingsTab key={s.id} s={s} change={change} />}
+      {x && !pick && <VendorSheet key={x.id} s={s} x={x} onClose={() => set({ vendor: undefined }, true)} change={change} select={() => setPick(x)} reload={reload} />}{pick && <SelectDialog s={s} x={pick} onClose={() => setPick(null)} onDone={(n) => { setPick(null); set({ vendor: undefined, tab: "decide" }); change(n); }} />}
+      {add && <GetPricing bidId={s.bid.id} start="SELECTED" addTo={s.id} onClose={() => setAdd(false)} onChanged={() => void reload()} />}
+    </div>
+  );
+}
+
+function VendorList({ s, open, reload }: { s: Space; open: (id: string) => void; reload: () => Promise<unknown> }) {
+  const [on, setOn] = useState<string[]>([]); const { act, busy } = useAct(); const toast = useToast(); const late = (x: Row) => x.requestId === s.id && ["INVITED", "OPENED", "VIEWED", "IN_PROGRESS"].includes(x.stage); const may = s.rights.send && s.rights.mail && s.status === "SENT"; const waiting = s.rows.filter(late);
+  if (!s.rows.length) return <div className="vq-panel p-8"><Empty title="No vendor yet" text="Vendors appear here when you invite them or when they join through the public link." /></div>;
+  const steps = (x: Row) => [x.times.sent, x.times.opened, x.times.viewed, x.times.started ?? (x.versions.length ? x.times.answered : null), x.versions.length ? x.times.answered : null]; const names = ["Request sent", "Link opened", "Request read", "Quotation started", "Quotation received"];
+  return (
+    <section className="vq-panel overflow-hidden">
+      {may && waiting.length > 0 && <div className="flex flex-wrap items-center gap-3 border-b p-4 text-sm"><label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={on.length === waiting.length} onChange={(e) => setOn(e.target.checked ? waiting.map((x) => x.id) : [])} />Everyone who has not answered</label><Button size="sm" disabled={!on.length} loading={busy === "r"} icon={<BellRing className="size-4" />} onClick={() => act("r", async () => { const r = await post<{ sent: number; skipped: number }>(`/vendor-quotes/${s.id}/remind`, { inviteIds: on }); toast({ tone: r.sent ? "ok" : "info", text: r.sent ? `${r.sent} reminders sent${r.skipped ? `, ${r.skipped} left out because they were reminded within the last hour` : ""}` : "Nobody was reminded. These vendors were reminded within the last hour." }); setOn([]); await reload(); })}>Send reminder</Button></div>}
+      <ul className="divide-y">{s.rows.map((x) => { const q = x.versions[0]; return <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">{may && waiting.length > 0 && <input type="checkbox" aria-label={`Choose ${x.vendor.name}`} className={cx(!late(x) && "invisible")} disabled={!late(x)} checked={on.includes(x.id)} onChange={(e) => setOn(e.target.checked ? [...on, x.id] : on.filter((i) => i !== x.id))} />}
+        <CompanyMark id={x.vendor.id} name={x.vendor.name} logo={x.vendor.logoUrl} className="size-10" /><button type="button" className="min-w-0 flex-1 basis-44 text-start" onClick={() => open(x.id)}><b className="block break-words hover:text-(--vq-2)" data-no-translate>{x.vendor.name}</b><span className="block truncate text-xs muted" data-no-translate>{[x.contact.name, x.contact.email].filter(Boolean).join(", ")}</span></button>
+        <div className="flex w-40 gap-1" role="img" aria-label={names.filter((_, i) => steps(x)[i]).join(", ") || "Not sent yet"}>{steps(x).map((t, i) => <span key={i} title={t ? `${names[i]}: ${fmtDateTime(t)}` : names[i]} className="h-2 flex-1 rounded-full" style={{ background: t ? "var(--vq-2)" : "var(--border)" }} />)}</div>
+        <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STAGE_TONE[x.stage]}>{x.stageLabel}</Badge>{x.vendor.status === "PENDING" && <Badge tone="warn">New vendor</Badge>}{s.requests.length > 1 && <Badge><span data-no-translate>{x.requestRef}</span></Badge>}</div>
+        {q && <b className="tabular-nums" data-no-translate>{q.net === null ? "—" : fmtMoney(Number(q.net) + Number(q.additional ?? 0), q.currency)}</b>}{x.score && <ScoreDial size={42} value={x.score.score} color={x.verdict ? V_COLOR[x.verdict.verdict] : undefined} />}<Button size="sm" variant="ghost" aria-label={`Open ${x.vendor.name}`} icon={<Eye className="size-4" />} onClick={() => open(x.id)}>Open</Button></li>; })}</ul>
+    </section>
+  );
+}
+
+function Activity({ s, open }: { s: Space; open: (id: string) => void }) {
+  const [who, setWho] = useState(""); const list = s.events.filter((e) => !who || e.inviteId === who); if (!s.events.length) return <Empty title="Nothing has happened yet" />;
+  return <section className="vq-panel p-5"><div className="mb-5 max-w-72"><Select aria-label="Vendor" value={who} onChange={(e) => setWho(e.target.value)}><option value="">All vendors</option>{s.rows.map((x) => <option key={x.id} value={x.id}>{x.vendor.name}</option>)}</Select></div><ol className="relative space-y-4 border-s-2 ps-5">{list.map((e) => { const x = s.rows.find((r) => r.id === e.inviteId); const d = e.details as { way?: string; kind?: string; to?: string; automatic?: boolean; code?: string }; return <li key={e.id} className="relative text-sm"><span aria-hidden className="absolute -start-[1.72rem] top-1 size-3 rounded-full border-2 border-(--surface-solid)" style={{ background: e.byVendor ? "var(--vq-2)" : "var(--muted)" }} /><p><b>{EVENT[e.kind] ?? "Change"}</b>{x && <> <button type="button" className="font-semibold text-(--vq-2)" onClick={() => open(x.id)} data-no-translate>{x.vendor.name}</button></>}{d.code && <span className="muted" data-no-translate> {d.code}</span>}{(d.way || (d.kind && WAY[d.kind])) && <span className="muted"> ({WAY[d.way ?? d.kind!] ?? ""})</span>}{d.to && <span className="muted" data-no-translate> {d.to}</span>}</p><p className="text-xs muted" title={fmtDateTime(e.at)}>{timeAgo(e.at)}{e.by ? <>, <span data-no-translate>{e.by}</span></> : d.automatic ? ", automatic" : ""}</p></li>; })}</ol>{s.events.length >= 400 && <p className="mt-4 text-xs muted">The newest 400 entries are shown.</p>}</section>;
+}
+

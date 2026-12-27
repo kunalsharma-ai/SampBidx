@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, AlarmClock, ArchiveRestore, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookOpenCheck, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, GraduationCap, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MapPinned, Medal, MessageSquareHeart, MessagesSquare, Milestone, Network, NotebookPen, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Route, Scale, ScrollText, Send, Settings2, Share2, SlidersHorizontal, Sparkles, StickyNote, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, Workflow, type LucideIcon } from "lucide-react";
+import { Activity, AlarmClock, ArchiveRestore, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookOpenCheck, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, GraduationCap, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MapPinned, Medal, MessageSquareHeart, MessagesSquare, Milestone, Network, NotebookPen, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Route, Scale, ScanSearch, ScrollText, Send, Settings2, Share2, SlidersHorizontal, Sparkles, StickyNote, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, Workflow, type LucideIcon } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -10,10 +10,11 @@ import type { WorkMenuKey } from "@/lib/i18n-work";
 import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
 import type { GuideMenuKey } from "@/lib/i18n-guide";
 import type { NotesMenuKey } from "@/lib/i18n-notes";
+import type { QuotesMenuKey } from "@/lib/i18n-quotes";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | QuotesMenuKey;
 
 /**
  * The menu of the application: six sections and four more that Kunal asked for by name: Templates & Design Studio and the
@@ -168,6 +169,7 @@ export const MENU: SectionDef[] = [
       { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
       { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
     ] },
+    one("menu.vendorQuotes", ScanSearch, "/vendors/quotations", "vendor_pricing", { also: ["/vendors/quotations/*"] }),
     { key: "menu.vendorRfqs", icon: Inbox, pages: [
       { path: "/vendors/requests", label: "menu.requests", feature: "procurement", also: ["/procurement"] },
       { path: "/vendors/orders", label: "menu.orders", feature: "procurement" },
