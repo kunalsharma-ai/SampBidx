@@ -137,7 +137,7 @@ export class QuoteSpaceController {
   @HttpCode(200)
   async share(@CurrentUser() u: AuthUser, @Param("id") id: string, @Param("inviteId") inviteId: string, @Body() body: unknown) {
     const { r } = await this.load(u, id, true); const { way } = parse(z.object({ way: WAYS }), body); const i = await this.inviteOf(r, inviteId); if (i.cancelledAt || r.status === "CANCELLED") throw new ConflictException("This request was cancelled"); const first = !(await this.prisma.quoteEvent.count({ where: { inviteId, kind: "INVITED" } }));
-    await this.release(r); if (first) { if (!i.emailedAt) await this.prisma.vendorInvite.update({ where: { id: inviteId }, data: { sentAt: new Date(), channel: way === "WHATSAPP" ? "WHATSAPP" : "OTHER" } }); await this.quotes.requestSent([inviteId], { byId: u.id, way }); } else await this.quotes.event({ tenantId: r.tenantId, id: inviteId, vendorRfqId: id }, "LINK_SHARED", { byId: u.id, details: { way, personal: true } });
+    await this.release(r); if (!i.emailedAt && i.channel === "EMAIL") await this.prisma.vendorInvite.update({ where: { id: inviteId }, data: { sentAt: new Date(), channel: way === "WHATSAPP" ? "WHATSAPP" : "OTHER" } }); if (first) { await this.quotes.requestSent([inviteId], { byId: u.id, way }); } else await this.quotes.event({ tenantId: r.tenantId, id: inviteId, vendorRfqId: id }, "LINK_SHARED", { byId: u.id, details: { way, personal: true } });
     await this.log(u, "vendor_quotes.personal_link", r, { inviteId, way }); return { url: this.portal.linkFor(i) };
   }
 

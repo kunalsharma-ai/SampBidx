@@ -19,3 +19,5 @@ export interface Space {
 export type { PriceWay };
 export const STAGE_TONE: Record<string, "neutral" | "ok" | "warn" | "bad" | "accent" | "info"> = { PREPARED: "neutral", INVITED: "info", OPENED: "info", VIEWED: "info", IN_PROGRESS: "accent", SUBMITTED: "ok", REVISION_REQUESTED: "warn", REVISED: "ok", EVALUATION: "accent", SHORTLISTED: "accent", SELECTED: "ok", REJECTED: "bad", DECLINED: "neutral", EXPIRED: "warn", CANCELLED: "neutral" };
 export const V_COLOR = { GO: "var(--ok)", CHECK: "var(--warn)", STOP: "var(--bad)" } as const;
+/** Not selected is no fault of the vendor, so it is not shown in red. */
+export const toneOf = (x: { stage: string; stageLabel: string }) => (x.stageLabel === "Not Selected" ? "neutral" : STAGE_TONE[x.stage]);

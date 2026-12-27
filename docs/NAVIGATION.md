@@ -64,6 +64,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 | | Follow-Up Center | `/app/follow-up-center` (calendar, performance, templates, policy), Client follow-ups, Follow-up emails |
 | Vendor Management | Vendor directory | `/app/vendors` |
 | | Add or import vendors | `/app/vendors/add`, Vendor onboarding |
+| | Vendor Quotations & Pricing Analysis | `/app/vendors/quotations`; one request `/app/vendors/quotations/:id` |
 | | Vendor RFQs | Requests `/app/vendors/requests`, Orders `/app/vendors/orders` |
 | | Costing & comparison | Compare `/app/vendors/compare`, Rate history `/app/vendors/rates` |
 | | Performance & history | Performance `/app/vendors/performance`, Ranking rules `/app/vendors/ranking` |

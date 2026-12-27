@@ -11,6 +11,7 @@
 }
 .vq-hero { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: radial-gradient(70% 130% at 88% -10%, #3f74ff 0%, transparent 58%), linear-gradient(118deg, #0a1a5c 0%, #1a3ab4 62%, #2453dc 100%); }
 .vq-hero > .vq-paths { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+@media (max-width: 639px) { .vq-hero > .vq-paths { opacity: .55; } .vq-hero > .vq-paths circle { display: none; } }
 .vq-paths path { fill: none; stroke: rgb(255 255 255 / 0.16); stroke-width: 1.5; }
 @keyframes vq-run { from { stroke-dashoffset: 620; } to { stroke-dashoffset: 0; } }
 .vq-paths path.go { stroke: #a9c5ff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 46 574; animation: vq-run 5.5s linear infinite; }

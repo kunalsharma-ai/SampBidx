@@ -145,7 +145,7 @@ export function quoteStage(f: StageFacts, now = new Date()): QuoteStage {
     if (!fresh && (f.evalStatus === "SHORTLISTED" || f.evalStatus === "PREFERRED")) return "SHORTLISTED"; if (!fresh && f.evalStatus === "UNDER_EVALUATION") return "EVALUATION";
     return f.quotes > 1 ? "REVISED" : "SUBMITTED";
   }
-  if (f.status === "NOT_SELECTED" || f.evalStatus === "REJECTED") return "REJECTED"; if (f.requestStatus !== "DRAFT" && (at(f.dueAt) < +now || ["CLOSED", "AWARDED"].includes(f.requestStatus))) return "EXPIRED";
+  if ((f.status === "NOT_SELECTED" && f.requestStatus !== "AWARDED") || f.evalStatus === "REJECTED") return "REJECTED"; if (f.requestStatus !== "DRAFT" && (at(f.dueAt) < +now || ["CLOSED", "AWARDED"].includes(f.requestStatus))) return "EXPIRED";
   if (f.startedAt || f.draftAt) return "IN_PROGRESS"; if (f.seenAt) return "VIEWED"; if (f.viewedAt) return "OPENED"; return f.sent ? "INVITED" : "PREPARED";
 }
 /** May this vendor send a quotation now? null: yes. Otherwise the reason, in words for the vendor. */
