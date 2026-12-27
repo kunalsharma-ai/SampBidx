@@ -117,7 +117,8 @@ model Tenant {
   /// When the Master Data lists were first filled
   masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int               @default(0)
+  masterListsVersion Int                 @default(0)
+  externalWorkspaces ExternalWorkspace[]
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -562,9 +563,10 @@ model Company {
   logo          CompanyLogo?
 
   /// Background of the company's page: "preset:<key>" or the address of an uploaded picture. Empty: one of the built-in ones.
-  cover  String?
-  terms  CompanyTerms[]
-  alerts PartnerAlert[]
+  cover              String?
+  terms              CompanyTerms[]
+  alerts             PartnerAlert[]
+  externalWorkspaces ExternalWorkspace[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -795,22 +797,27 @@ model Rfq {
   processPins  ProcessPin[]
 
   // Turnaround time. The clock starts once and is never reset; only an extension moves the deadline.
-  tatStartedAt  DateTime?
-  tatRuleId     String?
-  tatRuleName   String?
-  tatMinutes    Int?
+  tatStartedAt     DateTime?
+  tatRuleId        String?
+  tatRuleName      String?
+  tatMinutes       Int?
   /// elapsed or working
-  tatBasis      String?
+  tatBasis         String?
   /// First deadline; stays when the time is extended
-  tatOriginalAt DateTime?
-  tatDeadline   DateTime?
+  tatOriginalAt    DateTime?
+  tatDeadline      DateTime?
   /// From this moment on the bid counts as close to its deadline (75% used)
-  tatWarnAt     DateTime?
+  tatWarnAt        DateTime?
   /// Set by a person instead of by a rule
-  tatManual     Boolean   @default(false)
-  tatEndedAt    DateTime?
+  tatManual        Boolean            @default(false)
+  tatEndedAt       DateTime?
   /// MET, MISSED or STOPPED (closed without a quotation). Null while the clock runs.
-  tatResult     String?
+  tatResult        String?
+  /// The Client Workspace this request came from
+  extWorkspaceId   String?
+  extWorkspace     ExternalWorkspace? @relation(fields: [extWorkspaceId], references: [id], onDelete: SetNull)
+  extUserId        String?
+  externalMessages ExternalMessage[]
 
   @@unique([tenantId, ref])
   @@unique([tenantId, externalSource, externalId])
@@ -826,6 +833,7 @@ model Rfq {
   @@index([tenantId, closedAt])
   @@index([tenantId, submittedAt])
   @@index([tenantId, relationshipOwnerId])
+  @@index([extWorkspaceId])
 }
 
 /// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
@@ -896,16 +904,17 @@ model Bid {
   /// Only for very old bids without a request record; otherwise the owner is on the Rfq
   relationshipOwnerId String?
 
-  countries       BidCountry[]
-  history         BidStatusHistory[]
-  costSheet       CostSheet?
-  mailDraft       QuotationDraft?
-  costingVersions CostingVersion[]
-  versions        QuoteVersion[]
-  submissions     BidSubmission[]
-  approvals       Approval[]
-  recipients      BidRecipient[]
-  costings        CostingWork[]
+  countries        BidCountry[]
+  history          BidStatusHistory[]
+  costSheet        CostSheet?
+  mailDraft        QuotationDraft?
+  costingVersions  CostingVersion[]
+  versions         QuoteVersion[]
+  submissions      BidSubmission[]
+  approvals        Approval[]
+  recipients       BidRecipient[]
+  costings         CostingWork[]
+  externalReleases ExternalRelease[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])
@@ -5508,4 +5517,237 @@ model GuideStep {
   at     DateTime @default(now())
 
   @@id([userId, key])
+}
+
+/// A portal for one client or one vendor. People in it have accounts of their own (ExternalUser) and are never users of the organisation.
+model ExternalWorkspace {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// CLIENT or VENDOR
+  side          String
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code          String
+  /// The own address, with a part nobody can guess
+  slug          String    @unique
+  name          String
+  contactName   String?
+  contactEmail  String?
+  contactPhone  String?
+  managerId     String?
+  /// What people set: ACTIVE, SUSPENDED or REVOKED. Dates and the first sign-in decide the rest.
+  status        String    @default("ACTIVE")
+  statusReason  String?
+  startsAt      DateTime?
+  expiresAt     DateTime?
+  modules       String[]
+  /// What a Bid Executive prepares for this workspace waits for a Bid Manager
+  needsApproval Boolean   @default(true)
+  maxUsers      Int       @default(10)
+  mfa           String    @default("OPTIONAL")
+  activatedAt   DateTime?
+  lastActiveAt  DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  users    ExternalUser[]
+  drafts   ExternalDraft[]
+  messages ExternalMessage[]
+  releases ExternalRelease[]
+  rfqs     Rfq[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, companyId, side])
+  @@index([tenantId, side, status])
+}
+
+model ExternalUser {
+  id                    String            @id @default(uuid())
+  tenantId              String
+  workspaceId           String
+  workspace             ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  username              String
+  email                 String
+  name                  String
+  jobTitle              String?
+  phone                 String?
+  /// The preset the permissions started from
+  preset                String            @default("VIEWER")
+  permissions           String[]
+  /// ACTIVE, LOCKED or REMOVED
+  status                String            @default("ACTIVE")
+  passwordHash          String
+  mustChangePassword    Boolean           @default(true)
+  tempPasswordExpiresAt DateTime?
+  passwordChangedAt     DateTime?
+  failedLogins          Int               @default(0)
+  lockedUntil           DateTime?
+  mfaEnabled            Boolean           @default(false)
+  mfaSecretEnc          String?
+  mfaPendingEnc         String?
+  /// News by e-mail, without prices
+  emailNews             Boolean           @default(true)
+  invitedAt             DateTime?
+  inviteOpenedAt        DateTime?
+  activatedAt           DateTime?
+  lastLoginAt           DateTime?
+  /// A user of the organisation, or null when a colleague in the workspace added this account
+  createdById           String?
+  createdByExtId        String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  sessions ExternalSession[]
+  logins   ExternalLogin[]
+  tokens   ExternalToken[]
+  notices  ExternalNotice[]
+
+  @@unique([workspaceId, username])
+  @@unique([workspaceId, email])
+  @@index([tenantId])
+}
+
+model ExternalSession {
+  id         String       @id @default(uuid())
+  userId     String
+  user       ExternalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String       @unique
+  /// PASSWORD_CHANGE, MFA, MFA_SETUP or FULL
+  stage      String       @default("FULL")
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+model ExternalLogin {
+  id          BigInt        @id @default(autoincrement())
+  tenantId    String
+  workspaceId String
+  userId      String?
+  user        ExternalUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username    String
+  success     Boolean
+  reason      String?
+  ip          String?
+  userAgent   String?
+  at          DateTime      @default(now())
+
+  @@index([workspaceId, at])
+  @@index([userId, at])
+}
+
+/// One-time links to choose a password: INVITE or RESET
+model ExternalToken {
+  id        String       @id @default(uuid())
+  userId    String
+  user      ExternalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId])
+}
+
+/// A request a client is still writing. After it is sent the request lives in Rfq and the draft is gone.
+model ExternalDraft {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId        String
+  title         String?
+  data          Json
+  attachmentIds String[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([workspaceId, updatedAt])
+}
+
+model ExternalMessage {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rfqId         String?
+  rfq           Rfq?              @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  /// GENERAL, RFQ, PRICING or CLARIFICATION
+  kind          String            @default("GENERAL")
+  /// True: written by the organisation, false: by somebody in the workspace
+  fromUs        Boolean
+  userId        String?
+  extUserId     String?
+  authorName    String
+  text          String
+  attachmentIds String[]
+  /// A question that waits for an answer of the other side
+  needsAnswer   Boolean           @default(false)
+  answeredAt    DateTime?
+  readAt        DateTime?
+  createdAt     DateTime          @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([rfqId])
+}
+
+/// News for one person in a workspace
+model ExternalNotice {
+  id        String       @id @default(uuid())
+  userId    String
+  user      ExternalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  text      String
+  /// A place inside the workspace, for example /requests/<id>
+  path      String?
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Something that leaves the house: a quotation for a client. What was released is kept as it was, whatever happens to the bid later.
+model ExternalRelease {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  bidId         String
+  bid           Bid               @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  kind          String            @default("QUOTATION")
+  number        Int
+  /// PENDING, RELEASED, RETURNED, CANCELLED or REPLACED
+  status        String
+  /// The hash of the approved prices this is about
+  hash          String
+  /// What the client reads: prices to the client, terms and texts. Never costs, vendors, margins or notes.
+  data          Json?
+  note          String?
+  attachmentId  String?
+  validUntil    DateTime?
+  requestedById String
+  requestedAt   DateTime          @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  firstViewedAt DateTime?
+  /// ACCEPTED, REJECTED, ON_HOLD or REVISION
+  response      String?
+  responseNote  String?
+  respondedAt   DateTime?
+  respondedById String?
+  respondedName String?
+  respondedIp   String?
+
+  @@unique([bidId, number])
+  @@index([tenantId, status])
+  @@index([workspaceId, status])
 }

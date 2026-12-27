@@ -11,6 +11,7 @@ export * from "./quickCalc";
 export * from "./quickCalcPad";
 export * from "./quickNotes";
 export * from "./process";
+export * from "./external";
 export * from "./lifecycle";
 export * from "./themes";
 export * from "./help";

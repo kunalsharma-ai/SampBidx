@@ -90,6 +90,20 @@ export async function saveQuoteVersion(tx: Tx, bidId: string, event: string, byI
   await tx.quoteVersion.create({ data: { tenantId: b.tenantId, bidId, number: (last?.number ?? 0) + 1, revision: b.revision, event, currency: b.currency, grandTotal: b.quotedValue, details: b.quoteDetails as object, result: b.pricingResult as object, terms: terms ?? undefined, hash, createdById: byId } });
 }
 
+/**
+ * Hands in the approved quotation: status, submission, version and history belong together, whether a person recorded it or a Client
+ * Workspace received it. False when somebody else was faster.
+ */
+export async function handIn(tx: Tx, bid: { id: string; tenantId: string; status: string; revision: number; submittedAt: Date | null }, s: { method: string; label: string; at: Date; byId: string; hash: string; recipient?: string | null; confirmationRef?: string | null; notes?: string | null; attachmentIds?: string[] }) {
+  const n = await tx.bid.updateMany({ where: { id: bid.id, status: bid.status, revision: bid.revision }, data: { status: "quotation_sent", ...(bid.submittedAt ? {} : { submittedAt: s.at }) } });
+  if (!n.count) return null;
+  const made = await tx.bidSubmission.create({ data: { tenantId: bid.tenantId, bidId: bid.id, revision: bid.revision, method: s.method, submittedAt: s.at, submittedById: s.byId, recipient: s.recipient, confirmationRef: s.confirmationRef, notes: s.notes, attachmentIds: s.attachmentIds ?? [], snapshotHash: s.hash } });
+  await saveQuoteVersion(tx, bid.id, "SUBMITTED", s.byId, s.hash);
+  await tx.scheduledSend.updateMany({ where: { bidId: bid.id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: "Submitted another way" } });
+  await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: "quotation_sent", byId: s.byId, note: `Submitted: ${s.label}${s.confirmationRef ? ` (${s.confirmationRef})` : ""}` });
+  return made;
+}
+
 export const textHash = (t: string | null | undefined) => (t && normText(t).length > 20 ? createHash("sha256").update(normText(t)).digest("hex") : null);
 
 /** What the approval covers: prices plus the client-facing details. Older approvals (no details) keep their hash. */

@@ -22,6 +22,10 @@ export const ACTION_INFO: Record<AccessAction, { name: string; text: string }> =
 
 /** Clearer names for features whose actions mean something of their own. */
 export const FEATURE_ACTION_INFO: Record<string, Partial<Record<AccessAction, { name: string; text: string }>>> = {
+  client_workspaces: { view: { name: "View", text: "See the workspaces of clients, their figures and history" }, create: { name: "Create workspaces", text: "Open a workspace for one of the clients" }, edit: { name: "Edit workspaces", text: "Change details, modules, permissions and people" }, manage: { name: "Manage credentials", text: "Set passwords, send invitations, lock accounts, end sessions, suspend and reactivate" }, delete: { name: "Revoke access", text: "End the access of a workspace for good" } },
+  vendor_workspaces: { view: { name: "View", text: "See the workspaces of vendors, their figures and history" }, create: { name: "Create workspaces", text: "Open a workspace for one of the vendors" }, edit: { name: "Edit workspaces", text: "Change details, modules, permissions and people" }, manage: { name: "Manage credentials", text: "Set passwords, send invitations, lock accounts, end sessions, suspend and reactivate" }, delete: { name: "Revoke access", text: "End the access of a workspace for good" } },
+  external_release: { view: { name: "View releases", text: "See what was released to workspaces and what waits" }, create: { name: "Prepare", text: "Prepare a quotation or a vendor request and ask for its release" }, approve: { name: "Approve release", text: "Release it, or send it back with a reason" } },
+  external_messages: { view: { name: "Read", text: "Read the messages with clients and vendors" }, create: { name: "Answer", text: "Write to clients and vendors in their workspaces" } },
   process_guide: { view: { name: "Read", text: "See people, stages and the way of the bids one can open" }, edit: { name: "Confirm stages", text: "Confirm, skip, block or reopen a stage by hand" } },
   process_config: { view: { name: "View", text: "See the workflows and their versions" }, create: { name: "Add workflows", text: "Make a workflow for an industry or service" }, edit: { name: "Change stages", text: "Save a new version of a workflow" }, manage: { name: "Move bids", text: "Move a bid to another version" }, delete: { name: "Retire workflows", text: "Take a workflow out of use and back" } },
   follow_up_policy: { view: { name: "View settings", text: "See the follow-up policy and its history" }, edit: { name: "Edit settings", text: "Change working days, times, permissions and closing rules" }, configure: { name: "Change intervals", text: "Change when follow-ups are due and how many there are" }, create: { name: "Create rules", text: "Add and change rules for kinds of bids and clients" } },
@@ -41,6 +45,10 @@ const need = (e: Need): Need => ({ view: "view", ...e });
 
 /** The actions of a feature and the lowest level that includes each of them. */
 const TABLE: Record<string, Need> = {
+  client_workspaces: need({ export: "view", create: "edit", edit: "edit", manage: "edit", delete: "full" }),
+  vendor_workspaces: need({ export: "view", create: "edit", edit: "edit", manage: "edit", delete: "full" }),
+  external_release: need({ create: "edit", approve: "full" }),
+  external_messages: need({ create: "edit" }),
   process_guide: need({ edit: "edit" }),
   process_analytics: need({}),
   process_config: need({ create: "full", edit: "full", manage: "full", delete: "full" }),

@@ -1,4 +1,4 @@
-import { PlansService } from "../followups/plans.service";
+import { ClientResponses, type ResponseKind } from "./client-response";
 import { assertOrganisationOpen, closedTenantIds, isClosed } from "../common/organisation";
 import { OwnershipService } from "../ops/ownership.guard";
 import { backgroundJobs } from "../common/jobs";
@@ -105,7 +105,7 @@ export class PortalController {
 @Controller("public/portal")
 export class PublicPortalController {
   private log = new Logger("Portal");
-  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private integrations: IntegrationsService, private plans: PlansService) {}
+  constructor(private prisma: PrismaService, private portal: PortalService, private audit: AuditService, private notify: NotifyService, private files: FilesService, private responses: ClientResponses) {}
 
   @Public()
   @Get(":token")
@@ -183,45 +183,12 @@ export class PublicPortalController {
     }
     if (link.kind !== "QUOTE") throw new BadRequestException("Use the bid form on this link");
     const bid = await this.prisma.bid.findUniqueOrThrow({ where: { id: link.bidId! } });
-    const snap = bid.approvedSnapshot as { result: QuoteResult; hash: string } | null;
-    const decisive = ["ACCEPT", "PARTIAL", "REJECT"].includes(b.kind);
-    let to: BidStatus | null = null, awarded: string | null = null;
-    if (decisive) {
-      if (!snap || snap.hash !== snapshotHash(bid.pricingInput, bid.pricingResult, bid.quoteDetails)) throw new ConflictException("This quotation changed. Ask your contact for the current version.");
-      if (bid.validUntil && bid.validUntil < new Date()) throw new ConflictException("This quotation has expired");
-      if (b.kind !== "REJECT" && !b.agree) throw new BadRequestException("Confirm that you accept the quotation and its terms");
-      to = b.kind === "ACCEPT" ? "won" : b.kind === "PARTIAL" ? "partially_won" : "lost";
-      if (!canTransition(bid.status as BidStatus, to)) throw new ConflictException("This quotation can no longer be decided online. Please contact us.");
-      if (b.kind === "ACCEPT") awarded = snap.result.grandTotal;
-      if (b.kind === "PARTIAL") {
-        const set = new Set(b.countries ?? []);
-        if (!set.size) throw new BadRequestException("Choose the countries you approve");
-        awarded = snap.result.lines.filter((l) => l.country && set.has(l.country)).reduce((s, l) => s.plus(l.lineTotal), new Decimal(0)).toFixed(2);
-      }
-    }
+    if (b.kind === "ACCEPT_CONTRACT") throw new BadRequestException("This link is for a quotation");
+    const quote = { ...b, kind: b.kind as ResponseKind }, outcome = this.responses.check(bid, quote), { to, awarded } = outcome;
     const action = await this.prisma.portalAction.create({ data: { tenantId: link.tenantId, linkId: link.id, kind: b.kind, name: b.name, email: b.email.toLowerCase(), note: b.note, scope: b.countries ? { countries: b.countries, awardedValue: awarded } : {}, attachmentIds, ip, userAgent: ua } });
-    const text = `[Client portal: ${b.kind.toLowerCase().replace(/_/g, " ")} by ${b.name} <${b.email}>]${b.note ? `\n${b.note}` : ""}${b.countries ? `\nApproved countries: ${b.countries.join(", ")}` : ""}`;
-    const cls = b.kind === "ACCEPT" || b.kind === "PARTIAL" ? "award" : b.kind === "REJECT" ? "rejection" : b.kind === "REVISION" ? "revision_requested" : b.kind === "PO_UPLOAD" ? "award" : classifyReply(b.note ?? "").label;
-    await this.prisma.bidRemark.create({ data: { tenantId: link.tenantId, bidId: bid.id, kind: "CLIENT_FEEDBACK", text, classification: cls, needsReview: b.kind === "FEEDBACK" && classifyReply(b.note ?? "").needsReview, attachmentIds, clientVisible: true, revision: bid.revision, byId: link.createdById, tags: ["Client portal", REPLY_LABEL[cls as keyof typeof REPLY_LABEL] ?? cls] } });
-    // A reply from the client pauses automated follow-ups; a decision stops them.
-    const seqs = await this.prisma.followUpSequence.findMany({ where: { tenantId: link.tenantId, bidId: bid.id, target: "CLIENT", status: { in: ["ACTIVE", "AWAITING_APPROVAL"] } } });
-    for (const s of seqs) {
-      await this.prisma.followUpSequence.update({ where: { id: s.id }, data: { status: decisive || b.kind === "REVISION" ? "STOPPED" : "PAUSED", stopReason: "Client responded in the portal", nextAt: null } });
-      await this.prisma.followUpEvent.create({ data: { tenantId: s.tenantId, sequenceId: s.id, kind: "REPLY", note: `Client portal: ${b.kind}` } });
-      await this.plans.sync(this.prisma, s.id);
-    }
-    await this.plans.responded(this.prisma, bid.id);
-    if (to) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.bid.update({ where: { id: bid.id }, data: { status: to!, awardedValue: awarded ?? undefined, outcomeReason: b.kind === "REJECT" ? (b.note || "Rejected by the client in the portal").slice(0, 300) : bid.outcomeReason } });
-        await recordBidStatus(tx, { bidId: bid.id, from: bid.status, to: to!, byId: link.createdById, note: `Client portal: ${b.name} <${b.email}> (${ip})` });
-        await tx.scheduledSend.updateMany({ where: { bidId: bid.id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: "Client decided in the portal" } });
-      });
-      if (to !== "lost") await this.integrations.onBidWon(bid.tenantId, bid.id).catch((e) => this.log.warn(String(e)));
-    }
+    await this.responses.record(bid, { ...quote, attachmentIds, ip }, { label: "Client portal", place: "portal", byId: link.createdById }, outcome);
     await this.audit.log(null, `portal.${b.kind.toLowerCase()}`, { tenantId: link.tenantId, entityType: "bid", entityId: bid.id, details: { actionId: action.id, name: b.name, email: b.email, awarded }, ip });
-    const audience = [...new Set([bid.ownerId, ...(await this.notify.workspaceAudience(bid.tenantId, bid.workspaceId))])];
-    await this.notify.send(audience, { category: "bid_status", type: "portal.action", params: { ref: bid.ref, name: b.name, action: b.kind.toLowerCase().replace(/_/g, " ") }, link: `/bids/${bid.id}`, tenantId: bid.tenantId });
+    await this.responses.tell(bid, b.name, b.kind);
     return { ok: true, status: to };
   }
 
