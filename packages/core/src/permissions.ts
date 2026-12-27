@@ -123,7 +123,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("bi_revenue", "insights", "Revenue & Turnover", "Quoted, won, collected and outstanding money. Needs See selling prices.", "trending-up", ALL, "view", ["bi", "view_selling"]),
   f("bi_projects", "insights", "PM & Project Analytics", "Reports about projects from SAMPTREK, read-only.", "folder", ALL, "view", ["bi"]),
   f("bi_tat", "insights", "TAT & Operational Efficiency", "Turnaround time, compliance and the time each step takes.", "alarm-clock", ALL, "view", ["bi", "rfqs"]),
-  f("bi_people", "insights", "Employee Performance", "Bids, turnaround and conversion per person and team. Members see their own figures only.", "users", ALL, "view", ["bi", "rfqs"]),
+  f("bi_people", "insights", "Employee Analytics", "Bids, turnaround and conversion per person and team. Members see their own figures only.", "users", ALL, "view", ["bi", "rfqs"]),
   f("bi_clients", "insights", "Client & Business Analysis", "Activity, conversion and value per client.", "building", ALL, "view", ["bi", "clients"]),
   f("reports", "insights", "Custom Reports & Data Export", "View: run and download reports. Edit: build, save and schedule them. Full: share them with the organisation.", "chart", ALL, "full", ["bi"]),
   f("rate_cards", "commercial", "Rate Card Intelligence", "Client and vendor rate cards with versioning and approval.", "layers", ALL, "full"),

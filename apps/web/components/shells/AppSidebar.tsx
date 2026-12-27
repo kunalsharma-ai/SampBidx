@@ -69,7 +69,7 @@ function Sections({ sections, place, unread, name, onNavigate }: { sections: Men
         <ul className="space-y-3">
           {sections.map((s, i) => {
             const active = here === s.key; const Icon = s.icon; const id = `side-${name}-${s.key.replace(".", "-")}`;
-            const head = <><span className="side-tile"><Icon className="size-5" /></span><span className="min-w-0 flex-1">{s.text}</span></>;
+            const head = <><span className="side-tile"><Icon className="size-5" /></span><span className="min-w-0 flex-1"><span className="block">{s.text}</span><span className="side-hint">{s.hint}</span></span></>;
             return (
               <li key={s.key} style={{ ...tone(s), "--i": i } as CSSProperties} className="side-part" data-menu={s.key} data-active={active || undefined}>
                 <h2 id={id} className="side-head">{s.home?.state === "active" ? <Link href={s.home.href} onClick={onNavigate} aria-current={active && place?.entry.key === s.key ? "page" : undefined}>{head}</Link> : <span>{head}</span>}</h2>
@@ -107,7 +107,7 @@ function Rail({ sections, place, unread }: { sections: MenuSection[]; place: Pla
               </button>
               {on && (
                 <div ref={box} className="side-fly" style={{ top }} onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={hide}>
-                  <div className="side-part" data-active><div className="side-head">{x.home?.state === "active" ? <Link href={x.home.href} onClick={() => setFly(null)}>{x.text}</Link> : <span>{x.text}</span>}</div></div>
+                  <div className="side-part" data-active><div className="side-head">{x.home?.state === "active" ? <Link href={x.home.href} onClick={() => setFly(null)}>{x.text}</Link> : <span>{x.text}</span>}</div><p className="side-hint mt-2.5! px-3 pb-1">{x.hint}</p></div>
                   <ul className="mt-1.5 space-y-0.5">{x.entries.map((e) => <li key={e.key}><EntryLink e={e} active={place?.section.key === x.key && place.entry.key === e.key} unread={unread} onNavigate={() => setFly(null)} /></li>)}</ul>
                 </div>
               )}

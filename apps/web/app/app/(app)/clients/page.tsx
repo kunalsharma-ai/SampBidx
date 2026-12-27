@@ -1,8 +1,11 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { ClientsHub } from "@/components/features/clients/ClientsHub";
 
-/** The client list lives in the Client Dashboard. Old links and bookmarks still arrive, with their filters. ?open=<id> opens one client. */
+/** Every client in one list. Old addresses still arrive: ?open=<id> opens one client, ?kind=vendors leads to the vendors. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const q = new URLSearchParams(Object.entries(await searchParams).filter((x): x is [string, string] => typeof x[1] === "string"));
-  const open = q.get("open"); if (q.get("kind") === "vendors") redirect(`/app/vendors${open ? `?open=${encodeURIComponent(open)}` : ""}`);
-  if (open) redirect(`/app/clients/${encodeURIComponent(open)}`); q.set("tab", "clients"); redirect(`/app/dashboards/clients?${q}`);
+  const { open, kind } = await searchParams; const id = typeof open === "string" ? open : "";
+  if (kind === "vendors") redirect(`/app/vendors${id ? `?open=${encodeURIComponent(id)}` : ""}`);
+  if (id) redirect(`/app/clients/${encodeURIComponent(id)}`);
+  return <Suspense><ClientsHub /></Suspense>;
 }

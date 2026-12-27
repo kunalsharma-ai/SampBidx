@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // A client's own logo may be dark, so it stands on a light plate in the dark menu.
   // eslint-disable-next-line @next/next/no-img-element
   const logo = brand?.logoUrl ? <span className="inline-block rounded-lg bg-[#fff] px-2 py-1"><img src={brand.logoUrl} alt="" className="h-7 w-auto max-w-40 object-contain" /></span> : <Logo height={42} dark={!dress.themed || !!dress.event || inkFor(String((dress.style as Record<string, string>)["--sidebar-solid"] ?? "#0a0e1c")) === "#ffffff"} className="-ms-1" />;
-  const quick = sections.flatMap((s) => s.entries).filter((e) => e.quick && e.state === "active").slice(0, 4);
+  const quick = sections.flatMap((s) => s.entries).filter((e) => e.quick && e.state === "active").sort((a, b) => a.quick! - b.quick!).slice(0, 4);
   const home = sections.flatMap((s) => s.entries).find((e) => e.state === "active")?.href ?? `${APP}/account`;
   // The lists of bids have a New bid button of their own.
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);

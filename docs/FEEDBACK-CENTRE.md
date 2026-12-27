@@ -1,6 +1,6 @@
 # Feedback & Suggestions Centre
 
-One place for ideas, questions, problems and compliments about SampBidx. People send them from **Overview > Feedback & Suggestions** or from the small **Feedback** button on every page. The Console, and people of a company to whom the Console gave the right, work on them.
+One place for ideas, questions, problems and compliments about SampBidx. People send them from **Home > Help & Feedback** or from the small **Feedback** button on every page. The Console, and people of a company to whom the Console gave the right, work on them.
 
 It is not a second support chat. Conversations with the SampBidx team stay in SampConnect.
 

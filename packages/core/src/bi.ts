@@ -23,7 +23,7 @@ export const BI_SECTIONS: BiSection[] = [
   { key: "revenue", path: "revenue", name: "Revenue & Turnover", feature: "bi_revenue", text: "From quoted to collected" },
   { key: "projects", path: "projects", name: "PM & Project Analytics", feature: "bi_projects", text: "Projects from SAMPTREK, read-only" },
   { key: "tat", path: "efficiency", name: "TAT & Operational Efficiency", feature: "bi_tat", text: "Where the time goes" },
-  { key: "people", path: "employees", name: "Employee Performance", feature: "bi_people", text: "People and teams, fairly compared" },
+  { key: "people", path: "employees", name: "Employee Analytics", feature: "bi_people", text: "People and teams, fairly compared" },
   { key: "clients", path: "clients", name: "Client & Business Analysis", feature: "bi_clients", text: "Best clients and opportunities" },
   { key: "reports", path: "reports", name: "Custom Reports & Data Export", feature: "reports", text: "Build, schedule and download" },
 ];

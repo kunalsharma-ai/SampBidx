@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, AlarmClock, ArchiveRestore, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookOpenCheck, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Globe2, GraduationCap, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MapPinned, Medal, MessageSquareHeart, MessagesSquare, Milestone, Network, NotebookPen, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Route, Scale, ScanSearch, ScrollText, Send, Settings2, Share2, SlidersHorizontal, Sparkles, StickyNote, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, Workflow, type LucideIcon } from "lucide-react";
+import { Activity, Award, BadgeCheck, BadgePercent, Bell, BellRing, BookUser, BriefcaseBusiness, Building, Building2, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, ContactRound, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Globe2, Handshake, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MessageSquareHeart, MessagesSquare, NotebookPen, Palette, PanelsTopLeft, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Store, Table2, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, type LucideIcon } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -11,16 +11,17 @@ import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
 import type { GuideMenuKey } from "@/lib/i18n-guide";
 import type { NotesMenuKey } from "@/lib/i18n-notes";
 import type { QuotesMenuKey } from "@/lib/i18n-quotes";
+import type { GroupMenuKey } from "@/lib/i18n-groups";
 import type { ExternalMenuKey } from "@/lib/i18n-external";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | QuotesMenuKey | ExternalMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | QuotesMenuKey | ExternalMenuKey | GroupMenuKey;
 
 /**
- * The menu of the application: six sections and five more that Kunal asked for by name: Templates & Design Studio and the
- * Revenue & Performance Hub (Dec 26 2026), the Workflow & Process Guide, My Notes and External Workspace Management (Dec 27 2026). A new feature becomes an entry of one of them, or a page behind an
- * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
+ * The menu of the application: eight sections, one per subject (Kunal, Dec 27 2026). Everything about clients is in Clients and
+ * everything about vendors in Vendors, analytics and workspaces included. A new feature becomes a page behind an entry of its
+ * subject (shown as a row of links above the page) or an entry, never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
   path: string;
@@ -42,10 +43,10 @@ interface PageDef {
   /** Pages below this address keep the row of related pages */
   deep?: boolean;
 }
-interface EntryDef { key: MenuKey; memberKey?: MenuKey; icon: LucideIcon; badge?: "clients" | "vendors"; /** In the quick bar of a phone */ quick?: boolean; pages: PageDef[] }
+interface EntryDef { key: MenuKey; memberKey?: MenuKey; icon: LucideIcon; badge?: "clients" | "vendors"; /** Rank in the quick bar of a phone; the first four a person may open are shown */ quick?: number; pages: PageDef[] }
 interface SectionDef { key: MenuKey; icon: LucideIcon; tone: [string, string]; /** The section has a start page of its own, opened by its name */ home?: Omit<PageDef, "label">; entries: EntryDef[] }
 
-const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | string[], more: Partial<PageDef> & { quick?: boolean } = {}): EntryDef => {
+const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | string[], more: Partial<PageDef> & { quick?: number } = {}): EntryDef => {
   const { quick, ...page } = more;
   return { key, icon, quick, memberKey: page.memberLabel, pages: [{ path, label: key, feature, ...page }] };
 };
@@ -57,12 +58,120 @@ const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", 
 
 export const MENU: SectionDef[] = [
   { key: "menu.overview", icon: LayoutDashboard, tone: ["#a5a1ff", "#5b8cff"], entries: [
-    one("menu.home", LayoutDashboard, "", "dashboard", { quick: true }),
+    one("menu.home", LayoutDashboard, "", "dashboard", { quick: 1 }),
     { key: "menu.activities", icon: ListChecks, pages: [
       { path: "/tasks", label: "menu.tasks", feature: "rfqs" },
       { path: "/activities", label: "menu.recent", feature: "dashboard" },
+    ] },
+    { key: "menu.messages", icon: MessagesSquare, pages: [
+      { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
+      { path: "/settings/inbox", label: "menu.inbox", feature: "mail_inbox", needs: ["smtp"], superOnly: true },
+      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
+    ] },
+    one("menu.notifications", Bell, "/notifications", "notifications"),
+    { key: "menu.notes", icon: NotebookPen, pages: [
+      { path: "/notes", label: "menu.ntAll", feature: NOTES, also: ["/notes/*"] },
+      { path: "/notes/shared", label: "menu.ntShared", feature: NOTES },
+      { path: "/notes/reminders", label: "menu.ntReminders", feature: NOTES },
+      { path: "/notes/bin", label: "menu.ntBin", feature: NOTES },
+    ] },
+    { key: "menu.myProfile", icon: CircleUserRound, pages: [
+      { path: "/profile", label: "menu.myProfile" },
       { path: "/access/mine", label: "menu.myAccess" },
     ] },
+    { key: "menu.guide", icon: Waypoints, pages: [
+      { path: "/guide", label: "menu.gdOrganisation", feature: GUIDE },
+      { path: "/guide/start", label: "menu.gdStart", feature: GUIDE },
+      { path: "/guide/how", label: "menu.gdHow", feature: GUIDE },
+      { path: "/guide/workflow", label: "menu.gdWorkflow", feature: GUIDE },
+      { path: "/guide/bids", label: "menu.gdFollow", feature: GUIDE, needs: ["rfqs"], deep: true },
+      { path: "/guide/work", label: "menu.gdWork", feature: GUIDE, needs: ["rfqs"] },
+      { path: "/guide/journey", label: "menu.gdJourney", feature: GUIDE },
+      { path: "/guide/people", label: "menu.gdPeople", feature: GUIDE },
+      { path: "/guide/roles", label: "menu.gdRoles", feature: GUIDE },
+      { path: "/guide/coordination", label: "menu.gdCoordination", feature: GUIDE },
+      { path: "/guide/analytics", label: "menu.gdAnalytics", feature: "process_analytics", needs: ["rfqs"] },
+    ] },
+    { key: "menu.help", icon: MessageSquareHeart, pages: [
+      { path: "/support", label: "menu.support" },
+      { path: "/feedback", label: "menu.feedback", feature: "feedback" },
+      { path: "/feedback/mine", label: "menu.fbMine", feature: "feedback", also: ["/feedback/*"] },
+      { path: "/feedback/desk", label: "menu.fbDesk", feature: "feedback_manage", deep: true, needs: ["feedback"] },
+    ] },
+  ] },
+  { key: "menu.bidding", icon: FileText, tone: ["#ffb066", "#fb8a3c"], entries: [
+    one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: 2 }),
+    one("menu.allBids", FileStack, "/bids", REQUESTS, { memberLabel: "menu.myBids", also: ["/rfqs"], quick: 5 }),
+    one("menu.newBid", CirclePlus, "/bids/new", "bids", { does: "create", also: ["/rfqs/new"] }),
+    one("menu.rfqs", FileInput, "/bids/requests", "rfqs"),
+    one("menu.assignment", UserCheck, "/workload", "workload"),
+    one("menu.approvals", BadgeCheck, "/approvals", "approvals"),
+    one("menu.rateCards", Table2, "/rate-cards", "rate_cards"),
+    { key: "menu.submission", icon: Send, pages: [
+      { path: "/submissions", label: "menu.submissions", feature: "submissions" },
+      { path: "/schedule", label: "menu.scheduled", feature: "scheduling" },
+    ] },
+    { key: "menu.followUpCenter", icon: BellRing, quick: 6, pages: [
+      { path: "/follow-up-center", label: "menu.followUpCenter", feature: "follow_ups", deep: true },
+      { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
+      { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
+    ] },
+    { key: "menu.pmDashboard", icon: BriefcaseBusiness, pages: [
+      { path: "/dashboards/projects", label: "menu.projectStatus", feature: "pm_dashboard" },
+      { path: "/projects", label: "menu.wonBids", feature: "samptrek" },
+      { path: "/analytics/projects", label: "menu.anProjects", feature: "bi_projects" },
+    ] },
+  ] },
+  { key: "menu.clients", icon: Building2, tone: ["#38d6f5", "#3b82f6"], entries: [
+    one("menu.clientDashboard", Gauge, "/dashboards/clients", "clients", { quick: 3 }),
+    { key: "menu.clientList", icon: ContactRound, pages: [
+      { path: "/clients", label: "menu.allClients", feature: "clients" },
+      { path: "/clients/contacts", label: "menu.clientContacts", feature: "client_contacts", needs: ["clients"] },
+    ] },
+    { key: "menu.clientAdd", icon: UserPlus, badge: "clients", pages: [
+      { path: "/clients/new", label: "menu.clientNew", feature: "clients", does: "create" },
+      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
+      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
+    ] },
+    { key: "menu.exClients", icon: Globe2, pages: [
+      { path: "/external/clients", label: "menu.exClients", feature: "client_workspaces", also: ["/external/clients/*"] },
+      { path: "/external/releases", label: "menu.exReleases", feature: "external_release" },
+    ] },
+    { key: "menu.clientIntel", icon: Award, pages: [
+      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
+      { path: "/analytics/clients", label: "menu.anClients", feature: "bi_clients" },
+      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
+    ] },
+    one("menu.contracts", ScrollText, "/contracts", "contracts"),
+  ] },
+  { key: "menu.vendors", icon: Store, tone: ["#34d399", "#0d9488"], entries: [
+    one("menu.vendorDashboard", Gauge, "/dashboards/vendors", "vendor_dashboard", { quick: 4, also: ["/dashboards/vendors/*"] }),
+    one("menu.vendorDirectory", BookUser, "/vendors", "vendors"),
+    { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
+      { path: "/vendors/add", label: "menu.vendorNew", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
+      { path: "/vendors/import", label: "menu.vendorImport", feature: "vendor_import", edit: true, needs: ["vendors"], deep: true },
+      { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
+    ] },
+    { key: "menu.vendorRfqs", icon: Inbox, pages: [
+      { path: "/vendors/requests", label: "menu.requests", feature: "procurement", also: ["/procurement"] },
+      { path: "/vendors/orders", label: "menu.orders", feature: "procurement" },
+    ] },
+    { key: "menu.vendorQuotes", icon: Scale, pages: [
+      { path: "/vendors/quotations", label: "menu.vqAll", feature: "vendor_pricing", also: ["/vendors/quotations/*"] },
+      { path: "/vendors/compare", label: "menu.compare", feature: "procurement", needs: ["vendor_dashboard", "view_costs"] },
+      { path: "/vendors/rates", label: "menu.rateHistory", feature: "vendor_rate_history", also: ["/vendor-rates"] },
+    ] },
+    one("menu.exVendors", Globe2, "/external/vendors", "vendor_workspaces", { also: ["/external/vendors/*"] }),
+    { key: "menu.vendorPerformance", icon: Award, pages: [
+      { path: "/vendors/intelligence", label: "menu.vendorIntel", feature: "vendor_performance", needs: ["vendors"] },
+      { path: "/vendors/performance", label: "menu.performance", feature: "procurement", needs: ["vendor_dashboard", "vendors"] },
+      { path: "/analytics/vendors", label: "menu.anVendors", feature: "bi_vendors" },
+      { path: "/vendors/evaluations", label: "menu.evaluations", feature: "vendor_performance", needs: ["vendors"] },
+      { path: "/vendors/rules", label: "menu.scoreRules", feature: "partner_rules", needs: ["vendors", "vendor_performance"] },
+      { path: "/vendors/ranking", label: "menu.ranking", feature: "vendors", needs: ["vendor_dashboard"] },
+    ] },
+  ] },
+  { key: "menu.teamwork", icon: UsersRound, tone: ["#fde047", "#eab308"], entries: [
     one("menu.teamStatus", Radio, "/team-status", "team_status", { also: ["/profile/*"] }),
     { key: "menu.workStatus", memberKey: "menu.myWork", icon: Activity, pages: [
       { path: "/work", label: "menu.wkLive", memberLabel: "menu.myWork", feature: "work_status" },
@@ -75,8 +184,10 @@ export const MENU: SectionDef[] = [
       { path: "/work/leave", label: "menu.wkLeave", feature: "work_status" },
       { path: "/work/alerts", label: "menu.wkAlerts", feature: "work_status" },
     ] },
-    { key: "menu.productivity", memberKey: "menu.myPerformance", icon: Award, pages: [
+    { key: "menu.productivity", memberKey: "menu.myPerformance", icon: TrendingUp, pages: [
       { path: "/productivity", label: "menu.pfOverview", memberLabel: "menu.myPerformance", feature: "emp_perf", also: ["/productivity/people/*"] },
+      { path: "/team", label: "menu.team", feature: "team_performance" },
+      { path: "/analytics/employees", label: "menu.anEmployees", feature: "bi_people" },
       { path: "/productivity/compare", label: "menu.pfCompare", feature: "emp_compare", team: true },
       { path: "/productivity/reports", label: "menu.pfReports", feature: "emp_reports", team: true },
       { path: "/productivity/alerts", label: "menu.pfAlerts", feature: "emp_alerts" },
@@ -84,165 +195,68 @@ export const MENU: SectionDef[] = [
       { path: "/productivity/appraisals", label: "menu.pfAppraisals", feature: "emp_appraisals", deep: true },
       { path: "/productivity/history", label: "menu.pfHistory", feature: "emp_history", deep: true },
     ] },
-    one("menu.myProfile", CircleUserRound, "/profile"),
-    one("menu.notifications", Bell, "/notifications", "notifications"),
-    { key: "menu.feedback", icon: MessageSquareHeart, pages: [
-      { path: "/feedback", label: "menu.feedback", feature: "feedback" },
-      { path: "/feedback/mine", label: "menu.fbMine", feature: "feedback", also: ["/feedback/*"] },
-      { path: "/feedback/desk", label: "menu.fbDesk", feature: "feedback_manage", deep: true, needs: ["feedback"] },
+    { key: "menu.hub", icon: Gem, pages: [
+      { path: "/performance", label: "menu.hbOverview", feature: "rp" },
+      { path: "/performance/me", label: "menu.hbMine", feature: "rp" },
+      { path: "/performance/people", label: "menu.hbPeople", feature: "rp_people", deep: true },
+      { path: "/performance/reports", label: "menu.hbReports", feature: "rp" },
     ] },
-    { key: "menu.messages", icon: MessagesSquare, pages: [
-      { path: "/email", label: "menu.email", feature: "smtp", deep: true, also: ["/settings/smtp"] },
-      { path: "/settings/inbox", label: "menu.inbox", feature: "mail_inbox", needs: ["smtp"], superOnly: true },
-      { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
-      { path: "/support", label: "menu.support" },
+    { key: "menu.hbOwners", icon: Handshake, pages: [
+      { path: "/performance/directory", label: "menu.hbDirectory", feature: "rp_owners" },
+      { path: "/performance/ownership", label: "menu.hbOwnership", feature: "rp_ownership" },
+      { path: "/performance/sampforce", label: "menu.hbSampforce", feature: "rp" },
     ] },
-  ] },
-  { key: "menu.guide", icon: Waypoints, tone: ["#3fe0bd", "#ffd84d"], entries: [
-    one("menu.gdOrganisation", Building2, "/guide", GUIDE),
-    one("menu.gdHow", BookOpenCheck, "/guide/how", GUIDE),
-    one("menu.gdWorkflow", Waypoints, "/guide/workflow", GUIDE),
-    one("menu.gdFollow", Route, "/guide/bids", GUIDE, { needs: ["rfqs"], deep: true }),
-    one("menu.gdPeople", Network, "/guide/people", GUIDE),
-    one("menu.gdRoles", UsersRound, "/guide/roles", GUIDE),
-    one("menu.gdCoordination", Workflow, "/guide/coordination", GUIDE),
-    one("menu.gdJourney", Milestone, "/guide/journey", GUIDE),
-    one("menu.gdWork", MapPinned, "/guide/work", GUIDE, { needs: ["rfqs"] }),
-    one("menu.gdAnalytics", ChartSpline, "/guide/analytics", "process_analytics", { needs: ["rfqs"] }),
-    one("menu.gdStart", GraduationCap, "/guide/start", GUIDE),
-    one("menu.gdSettings", Settings2, "/guide/settings", "process_config"),
-  ] },
-  { key: "menu.notes", icon: NotebookPen, tone: ["#fcd34d", "#fbbf24"], entries: [
-    one("menu.ntAll", StickyNote, "/notes", NOTES, { also: ["/notes/*"] }),
-    one("menu.ntShared", Share2, "/notes/shared", NOTES),
-    one("menu.ntReminders", AlarmClock, "/notes/reminders", NOTES),
-    one("menu.ntBin", ArchiveRestore, "/notes/bin", NOTES),
-  ] },
-  { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
-    one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),
-    { key: "menu.clientDashboard", icon: Building2, badge: "clients", quick: true, pages: [
-      { path: "/dashboards/clients", label: "menu.clientDashboard", feature: "clients", also: ["/clients"] },
-      { path: "/clients/import", label: "menu.clientImport", feature: "client_import", edit: true, needs: ["clients"], deep: true },
-      { path: "/onboarding/clients", label: "menu.clientOnboarding", feature: "client_onboarding", deep: true, also: ["/onboarding/new-client", "/onboarding/settings"] },
-      { path: "/clients/intelligence", label: "menu.clientIntel", feature: "client_intelligence", needs: ["clients"] },
-      { path: "/clients/rules", label: "menu.classRules", feature: "partner_rules", needs: ["clients", "client_intelligence"] },
-      { path: "/contracts", label: "menu.contracts", feature: "contracts" },
+    { key: "menu.hbMoney", icon: BadgePercent, pages: [
+      { path: "/performance/revenue", label: "menu.hbRevenue", feature: "rp_revenue" },
+      { path: "/performance/commissions", label: "menu.hbCommission", feature: "rp" },
+      { path: "/performance/incentives", label: "menu.hbIncentives", feature: "rp" },
     ] },
-    one("menu.vendorDashboard", Store, "/dashboards/vendors", "vendor_dashboard", { quick: true, also: ["/dashboards/vendors/*"] }),
-    { key: "menu.pmDashboard", icon: BriefcaseBusiness, pages: [
-      { path: "/dashboards/projects", label: "menu.projectStatus", feature: "pm_dashboard" },
-      { path: "/projects", label: "menu.wonBids", feature: "samptrek" },
+    { key: "menu.hbGoals", icon: Trophy, pages: [
+      { path: "/performance/targets", label: "menu.hbTargets", feature: "rp" },
+      { path: "/performance/leaderboard", label: "menu.hbBoard", feature: "rp" },
+      { path: "/performance/champions", label: "menu.hbChampions", feature: "rp" },
+      { path: "/performance/settings", label: "menu.hbRules", feature: "rp_ranking" },
     ] },
   ] },
-  { key: "menu.bidding", icon: FileText, tone: ["#fbbf24", "#f97316"], entries: [
-    one("menu.allBids", FileStack, "/bids", REQUESTS, { memberLabel: "menu.myBids", also: ["/rfqs"], quick: true }),
-    one("menu.newBid", CirclePlus, "/bids/new", "bids", { does: "create", also: ["/rfqs/new"] }),
-    one("menu.rfqs", FileInput, "/bids/requests", "rfqs"),
-    { key: "menu.assignment", icon: UserCheck, pages: [
-      { path: "/workload", label: "menu.workload", feature: "workload" },
-      { path: "/team", label: "menu.team", feature: "team_performance" },
-    ] },
-    { key: "menu.costing", icon: Calculator, pages: [
-      { path: "/approvals", label: "menu.approvals", feature: "approvals" },
-    ] },
-    one("menu.rateCards", Table2, "/rate-cards", "rate_cards"),
-    { key: "menu.submission", icon: Send, pages: [
-      { path: "/submissions", label: "menu.submissions", feature: "submissions" },
-      { path: "/schedule", label: "menu.scheduled", feature: "scheduling" },
-    ] },
-    { key: "menu.followUpCenter", icon: BellRing, quick: true, pages: [
-      { path: "/follow-up-center", label: "menu.followUpCenter", feature: "follow_ups", deep: true },
-      { path: "/follow-up-tasks", label: "menu.clientFollowUps", feature: "follow_up_tasks" },
-      { path: "/follow-ups", label: "menu.followUpMails", feature: "follow_ups" },
-    ] },
-  ] },
-  { key: "menu.vendors", icon: Handshake, tone: ["#34d399", "#0d9488"], entries: [
-    { key: "menu.vendorDirectory", icon: BookUser, pages: [
-      { path: "/vendors", label: "menu.vendorDirectory", feature: "vendors" },
-      { path: "/vendors/import", label: "menu.vendorImport", feature: "vendor_import", edit: true, needs: ["vendors"], deep: true },
-    ] },
-    { key: "menu.vendorIntel", icon: Award, pages: [
-      { path: "/vendors/intelligence", label: "menu.vendorIntel", feature: "vendor_performance", needs: ["vendors"] },
-      { path: "/vendors/evaluations", label: "menu.evaluations", feature: "vendor_performance", needs: ["vendors"] },
-      { path: "/vendors/rules", label: "menu.scoreRules", feature: "partner_rules", needs: ["vendors", "vendor_performance"] },
-    ] },
-    { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
-      { path: "/vendors/add", label: "menu.vendorAdd", feature: "vendors", does: "create", needs: ["vendor_dashboard"] },
-      { path: "/onboarding/vendors", label: "menu.vendorOnboarding", feature: "vendor_onboarding", deep: true, also: ["/onboarding/new-vendor"] },
-    ] },
-    one("menu.vendorQuotes", ScanSearch, "/vendors/quotations", "vendor_pricing", { also: ["/vendors/quotations/*"] }),
-    { key: "menu.vendorRfqs", icon: Inbox, pages: [
-      { path: "/vendors/requests", label: "menu.requests", feature: "procurement", also: ["/procurement"] },
-      { path: "/vendors/orders", label: "menu.orders", feature: "procurement" },
-    ] },
-    { key: "menu.vendorCosting", icon: Scale, pages: [
-      { path: "/vendors/compare", label: "menu.compare", feature: "procurement", needs: ["vendor_dashboard", "view_costs"] },
-      { path: "/vendors/rates", label: "menu.rateHistory", feature: "vendor_rate_history", also: ["/vendor-rates"] },
-    ] },
-    { key: "menu.vendorPerformance", icon: Gauge, pages: [
-      { path: "/vendors/performance", label: "menu.performance", feature: "procurement", needs: ["vendor_dashboard", "vendors"] },
-      { path: "/vendors/ranking", label: "menu.ranking", feature: "vendors", needs: ["vendor_dashboard"] },
-    ] },
-  ] },  { key: "menu.external", icon: Globe2, tone: ["#7aa2ff", "#2dd4a7"], entries: [
-    one("menu.exOverview", PanelsTopLeft, "/external", ["client_workspaces", "vendor_workspaces"]),
-    one("menu.exClients", BriefcaseBusiness, "/external/clients", "client_workspaces", { also: ["/external/clients/*"] }),
-    one("menu.exVendors", Store, "/external/vendors", "vendor_workspaces", { also: ["/external/vendors/*"] }),
-    one("menu.exReleases", BadgeCheck, "/external/releases", "external_release"),
-  ] },
-
   { key: "menu.analytics", icon: ChartNoAxesCombined, tone: ["#e58bff", "#8b5cf6"], entries: [
     one("menu.anExecutive", ChartPie, "/analytics", "bi_overview"),
-    one("menu.anBids", ChartColumn, "/analytics/bids", "bi_bids"),
-    one("menu.anWonLost", Trophy, "/analytics/won-lost", "lost_analysis"),
-    one("menu.anVendors", Store, "/analytics/vendors", "bi_vendors"),
-    one("menu.anCosting", Calculator, "/analytics/costing", "bi_costing"),
-    one("menu.anRevenue", Wallet, "/analytics/revenue", "bi_revenue"),
-    one("menu.anProjects", BriefcaseBusiness, "/analytics/projects", "bi_projects"),
+    { key: "menu.anOutcome", icon: ChartColumn, pages: [
+      { path: "/analytics/bids", label: "menu.anBids", feature: "bi_bids" },
+      { path: "/analytics/won-lost", label: "menu.anWonLost", feature: "lost_analysis" },
+    ] },
+    { key: "menu.anMoney", icon: Wallet, pages: [
+      { path: "/analytics/revenue", label: "menu.anRevenue", feature: "bi_revenue" },
+      { path: "/analytics/costing", label: "menu.anCosting", feature: "bi_costing" },
+    ] },
     one("menu.anEfficiency", Clock4, "/analytics/efficiency", "bi_tat"),
-    one("menu.anEmployees", TrendingUp, "/analytics/employees", "bi_people"),
-    one("menu.anClients", Building2, "/analytics/clients", "bi_clients"),
-    one("menu.anReports", FileText, "/analytics/reports", "reports"),
-  ] },
-  { key: "menu.hub", icon: Gem, tone: ["#5fa8ff", "#12b5a6"], entries: [
-    one("menu.hbOverview", ChartSpline, "/performance", "rp"),
-    one("menu.hbMine", CircleUserRound, "/performance/me", "rp"),
-    one("menu.hbPeople", UsersRound, "/performance/people", "rp_people", { deep: true }),
-    one("menu.hbOwnership", Handshake, "/performance/ownership", "rp_ownership"),
-    one("menu.hbDirectory", ContactRound, "/performance/directory", "rp_owners"),
-    one("menu.hbSampforce", Rocket, "/performance/sampforce", "rp"),
-    one("menu.hbRevenue", Banknote, "/performance/revenue", "rp_revenue"),
-    one("menu.hbCommission", BadgePercent, "/performance/commissions", "rp"),
-    one("menu.hbIncentives", Gift, "/performance/incentives", "rp"),
-    one("menu.hbTargets", Target, "/performance/targets", "rp"),
-    one("menu.hbBoard", Medal, "/performance/leaderboard", "rp"),
-    one("menu.hbChampions", Crown, "/performance/champions", "rp"),
-    one("menu.hbReports", FileChartColumn, "/performance/reports", "rp"),
-    one("menu.hbRules", ListOrdered, "/performance/settings", "rp_ranking"),
+    one("menu.anReports", FileChartColumn, "/analytics/reports", "reports"),
   ] },
   { key: "menu.studio", icon: WandSparkles, tone: ["#ff8095", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
     { key: "menu.stEmails", icon: LayoutTemplate, pages: [
-      { path: "/studio/emails", label: "menu.stEmails", feature: STUDIO },
+      { path: "/studio/emails", label: "menu.stLibrary", feature: STUDIO },
+      { path: "/studio/editor", label: "menu.stEditor", feature: STUDIO },
       { path: "/templates", label: "menu.stText", feature: "templates" },
+      { path: "/studio/automatic-emails", label: "menu.stAutomatic", feature: STUDIO, superOnly: true },
     ] },
-    one("menu.stEditor", Brush, "/studio/editor", STUDIO),
-    one("menu.stThemes", SwatchBook, "/studio/themes", STUDIO),
-    one("menu.stCustomizer", Palette, "/studio/customizer", STUDIO),
-    one("menu.stFestivals", PartyPopper, "/studio/festivals", STUDIO),
+    { key: "menu.stDocuments", icon: FileStack, pages: [
+      { path: "/studio/documents", label: "menu.stPapers", feature: STUDIO },
+      { path: "/terms", label: "menu.terms", feature: "terms" },
+    ] },
+    { key: "menu.stLook", icon: Palette, pages: [
+      { path: "/studio/themes", label: "menu.stThemes", feature: STUDIO },
+      { path: "/studio/customizer", label: "menu.stCustomizer", feature: STUDIO },
+      { path: "/studio/festivals", label: "menu.stFestivals", feature: STUDIO },
+      { path: "/studio/effects", label: "menu.stEffects", feature: STUDIO },
+    ] },
     { key: "menu.stBranding", icon: BadgeCheck, pages: [
       { path: "/branding", label: "menu.branding", feature: "branding" },
       { path: "/studio/branding", label: "menu.stParts", feature: STUDIO },
       { path: "/studio/rules", label: "menu.stRules", feature: STUDIO, superOnly: true },
     ] },
-    one("menu.stEffects", Sparkles, "/studio/effects", STUDIO),
-    { key: "menu.stDocuments", icon: FileStack, pages: [
-      { path: "/studio/documents", label: "menu.stDocuments", feature: STUDIO },
-      { path: "/terms", label: "menu.terms", feature: "terms" },
-    ] },
-    { key: "menu.stSchedule", icon: CalendarClock, pages: [
+    { key: "menu.stPlan", icon: CalendarClock, pages: [
       { path: "/studio/schedule", label: "menu.stSchedule", feature: STUDIO },
-      { path: "/studio/automatic-emails", label: "menu.stAutomatic", feature: STUDIO, superOnly: true },
+      { path: "/studio/history", label: "menu.stHistory", feature: STUDIO },
     ] },
-    one("menu.stHistory", History, "/studio/history", STUDIO),
   ] },
   { key: "menu.admin", icon: Settings2, tone: ["#bbe35a", "#65a30d"], entries: [
     { key: "menu.company", icon: Building, pages: [
@@ -276,7 +290,19 @@ export const MENU: SectionDef[] = [
       { path: "/access/sign-ins", label: "menu.roSignIns", feature: "users" },
       { path: "/access/history", label: "menu.roHistory", feature: "users" },
     ] },
-    one("menu.tat", Timer, "/dashboards/tat", "tat"),
+    { key: "menu.masterData", icon: ListOrdered, pages: [
+      { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
+      { path: "/master-data/import", label: "menu.import", feature: "master_import", edit: true, deep: true, also: ["/import"] },
+    ] },
+    { key: "menu.rules", icon: SlidersHorizontal, pages: [
+      { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
+      { path: "/dashboards/tat", label: "menu.tat", feature: "tat" },
+      { path: "/settings/currency", label: "menu.currency", feature: "currency_rates", superOnly: true },
+      { path: "/settings/escalations", label: "menu.escalations", feature: "notifications", superOnly: true },
+      { path: "/workflows", label: "menu.workflows", feature: "workflows" },
+      { path: "/guide/settings", label: "menu.gdSettings", feature: "process_config" },
+    ] },
+    one("menu.external", PanelsTopLeft, "/external", ["client_workspaces", "vendor_workspaces"]),
     { key: "menu.integrations", icon: Plug, pages: [
       { path: "/integrations", label: "menu.inOverview", feature: CONNECTED },
       { path: "/integrations/apps", label: "menu.inApps", feature: CONNECTED },
@@ -289,28 +315,18 @@ export const MENU: SectionDef[] = [
       { path: "/integrations/api", label: "menu.inApi", feature: "api_access", superOnly: true },
       { path: "/integrations/logs", label: "menu.inLogs", feature: CONNECTED },
     ] },
-    { key: "menu.masterData", icon: Database, pages: [
-      { path: "/master-data", label: "menu.masterData", feature: ["master_data", "bids", "rfqs", "clients"], also: ["/industries", "/catalog"] },
-      { path: "/master-data/import", label: "menu.import", feature: "master_import", edit: true, deep: true, also: ["/import"] },
-    ] },
-    { key: "menu.system", icon: SlidersHorizontal, pages: [
-      { path: "/settings/bidding", label: "menu.biddingRules", superOnly: true },
-      { path: "/settings/currency", label: "menu.currency", feature: "currency_rates", superOnly: true },
-      { path: "/settings/escalations", label: "menu.escalations", feature: "notifications", superOnly: true },
-      { path: "/workflows", label: "menu.workflows", feature: "workflows" },
-      { path: "/system/storage", label: "menu.storage", feature: "storage" },
-    ] },
-    { key: "menu.audit", icon: ScrollText, pages: [
+    { key: "menu.audit", icon: Database, pages: [
       { path: "/activity", label: "menu.activityLog", feature: "audit" },
       { path: "/system/archive", label: "menu.archive", feature: "log_archive" },
+      { path: "/system/storage", label: "menu.storage", feature: "storage" },
     ] },
   ] },
 ];
 
 export type State = "active" | "locked" | "hidden";
 export interface MenuPage extends PageDef { href: string; text: string; state: State; reason?: string; /** Closed by the Console Admin, so asking for access does not help */ platform?: boolean; readOnly?: boolean }
-export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href: string; state: State; reason?: string; badge?: "clients" | "vendors"; quick?: boolean; /** Only what this person can open */ pages: MenuPage[] }
-export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; home?: MenuEntry; entries: MenuEntry[] }
+export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href: string; state: State; reason?: string; badge?: "clients" | "vendors"; quick?: number; /** Only what this person can open */ pages: MenuPage[] }
+export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; /** One line that says what is in it */ hint: string; home?: MenuEntry; entries: MenuEntry[] }
 export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage; /** On the page itself or on a part of it, not on a single record */ top: boolean }
 
 const CLOSED = { locked: "Locked by the platform", off: "Switched off by the platform" };
@@ -358,7 +374,7 @@ export function buildMenu(me: Me | undefined, t: (k: string) => string) {
     return { key: s.key, icon: s.icon, text: page.text, href: page.href, state: a.state, reason: a.reason, pages: [page] };
   };
   const all: MenuSection[] = arrange(MENU, (s) => v?.menu[s.key]?.order).map((s) => ({
-    key: s.key, icon: s.icon, tone: s.tone, text: name(s.key), home: start(s),
+    key: s.key, icon: s.icon, tone: s.tone, text: name(s.key), hint: t(`${s.key}.hint`), home: start(s),
     entries: arrange(s.entries, (e) => v?.menu[e.key]?.order).map((e) => {
       const pages: MenuPage[] = arrange(e.pages, (p) => v?.pages[p.path || "/"]?.order).map((p) => ({ ...p, href: APP + p.path, text: v?.pages[p.path || "/"]?.label ?? (p.label === e.key ? name(p.label, p.memberLabel) : t(me?.level === "member" && p.memberLabel ? p.memberLabel : p.label)), ...governed(me, p, [s.key, e.key]) }));
       const first = pages.find((p) => p.state === "active") ?? pages.find((p) => p.state === "locked") ?? pages[0];

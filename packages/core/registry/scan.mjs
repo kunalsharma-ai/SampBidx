@@ -205,7 +205,7 @@ const load = (file) => {
   vm.runInNewContext(js, { module: m, exports: m.exports, require: req, process: { env: {} }, console }); return m.exports;
 };
 const MENU = load(join(WEB, "components/shells/menu.tsx")).MENU;
-const texts = {}; for (const f of ["i18n-menu.ts", "i18n-work.ts", "i18n-feedback.ts", "i18n-notes.ts", "i18n-extra.ts", "i18n-side.ts", "i18n.tsx"]) { try { for (const v of Object.values(load(join(WEB, "lib", f)))) if (v && typeof v === "object" && v.en) for (const [k, t] of Object.entries(v.en)) if (typeof t === "string") texts[k] ??= t; } catch { /* only files that hold data count */ } }
+const texts = {}; for (const f of ["i18n-menu.ts", "i18n-work.ts", "i18n-feedback.ts", "i18n-notes.ts", "i18n-guide.ts", "i18n-quotes.ts", "i18n-external.ts", "i18n-productivity.ts", "i18n-groups.ts", "i18n-extra.ts", "i18n-side.ts", "i18n.tsx"]) { try { for (const v of Object.values(load(join(WEB, "lib", f)))) if (v && typeof v === "object" && v.en) for (const [k, t] of Object.entries(v.en)) if (typeof t === "string") texts[k] ??= t; } catch { /* only files that hold data count */ } }
 const say = (k) => texts[k] ?? words(String(k).replace(/^menu\.([a-z]{2}(?=[A-Z]))?/, ""));
 const list = (v) => (v === undefined ? [] : Array.isArray(v) ? [...v] : [v]);
 const menu = []; const pages = new Map();
@@ -218,7 +218,7 @@ for (const s of MENU) {
   for (const e of s.entries) { menu.push({ key: e.key, kind: "entry", name: say(e.key), parent: s.key }); for (const p of e.pages) add(e.key, p); }
 }
 /** Which menu page an address without an entry of its own belongs to: the longest one it lies below. */
-const above = (path) => { let hit = null, n = 0; for (const p of pages.values()) for (const a of [p.path, ...p.also]) { const at = a.replace(/\/\*$/, ""); if (at !== "/" && (path === at || path.startsWith(`${at}/`)) && at.length > n) { hit = p.path; n = at.length; } } return hit; };
+const above = (path) => { let hit = null, n = 0; for (const p of pages.values()) for (const a of [p.path, ...p.also]) { const at = a.replace(/\/\*$/, ""); const len = at.length * 2 + (a.endsWith("/*") && path !== at ? 1 : 0); if (at !== "/" && (path === at || path.startsWith(`${at}/`)) && len > n) { hit = p.path; n = len; } } return hit; };
 const users = new Map(); const unitPages = new Map(); const extra = [];
 const shared = reach([key(join(WEB, "components/shells/AppShell.tsx"), "AppShell")]);
 const collect = (path, start) => { for (const k of start) { unitPages.set(k, (unitPages.get(k) ?? new Set()).add(path)); if (!path.startsWith("!console")) for (const [m, p] of units.get(k).calls) for (const o of operationsAt(m, p)) users.set(o, (users.get(o) ?? new Set()).add(path)); } };

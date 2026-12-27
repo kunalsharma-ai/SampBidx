@@ -1,10 +1,11 @@
 # Client Dashboard, Client 360 and Vendor 360
 
-Everything about clients is under **Dashboards > Client Dashboard**, everything about vendors under **Dashboards > Vendor Dashboard**. Opening one company from any list leads to its own dashboard.
+Everything about clients is in the section **Clients**, everything about vendors in the section **Vendors**. Opening one company from any list leads to its own dashboard.
 
 | Page | Address |
 |---|---|
-| Client Dashboard: overview, all clients, form submissions, SampForce and imports, contacts, agreements, opportunities, alerts | `/app/dashboards/clients` |
+| Client Dashboard: overview, form submissions, SampForce and imports, agreements, opportunities, alerts | `/app/dashboards/clients` |
+| All clients, and the contacts of all clients | `/app/clients`, `/app/clients/contacts` |
 | One client | `/app/clients/:id` |
 | Vendor Dashboard, with dependency, agreements and compliance, alerts | `/app/dashboards/vendors` |
 | One vendor | `/app/dashboards/vendors/:id` |

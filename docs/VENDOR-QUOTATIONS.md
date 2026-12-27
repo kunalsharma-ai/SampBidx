@@ -5,7 +5,7 @@ Ask many vendors for a price, collect their quotations and decide. All quotation
 | Where | What |
 |---|---|
 | Bid, button "Get Pricing from Vendors" (also in the pricing step) | Choose the way: e-mail to chosen vendors, one link for chosen vendors, public link |
-| Vendor Management > Vendor Quotations & Pricing Analysis, `/app/vendors/quotations` | Every request of every bid with its figures |
+| Vendors > Vendor Quotations & Pricing Analysis, `/app/vendors/quotations` | Every request of every bid with its figures |
 | `/app/vendors/quotations/:id` | One request: Go or not, Compare, Vendors, Clarifications, Invite and share, Activity, Rules |
 | `/quote/:token` | Shared link. The vendor confirms an e-mail address with a code, a new company registers |
 | `/v/:token` | Personal link of one vendor, without a code |

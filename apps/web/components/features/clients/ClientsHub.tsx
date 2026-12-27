@@ -10,7 +10,6 @@ import { patch, post } from "@/lib/api";
 import { canUse, canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx, timeAgo, numLocale } from "@/lib/format";
-import { CompanyDetail } from "../Companies";
 import { Flag } from "../PhoneInput";
 import { One, useAct, type Page } from "../ops/bits";
 import type { Q, SetQ } from "../desk/kit";
@@ -46,7 +45,8 @@ export const sampforceState = (s: string): [string, "ok" | "warn" | "bad" | "neu
 
 /** Filters that come from recorded business, also as part of the address: ?class=platinum, ?owner=… */
 const FACTS = ["class", "group", "owner", "region", "category", "minRequests", "maxRequests", "minValue", "maxValue", "from", "to"];
-export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, which shows the figures, the submissions and the ways in elsewhere */ embedded?: boolean }) {
+/** The list of every client. The Client Dashboard shows the figures, the submissions and the ways in. */
+export function ClientsHub() {
   const { data: me } = useMe(); const router = useRouter(); const params = useSearchParams();
   const [q, setQ] = useState(""); const [asked, setAsked] = useState(""); const [source, setSource] = useState<ClientSource | "">(""); const [type, setType] = useState(""); const [industry, setIndustry] = useState(""); const [country, setCountry] = useState(""); const [sort, setSort] = useState("name"); const [missing, setMissing] = useState(false); const [archived, setArchived] = useState(false);
   const [facts, setFacts] = useState<Q>(() => Object.fromEntries(FACTS.filter((k) => params.get(k)).map((k) => [k, params.get(k)!]))); const setFact: SetQ = (n) => setFacts((p) => Object.fromEntries(Object.entries({ ...p, ...n }).filter(([, v]) => v)) as Q); const { data: ch } = useChoices("clients", canUse(me, "client_intelligence") || canUse(me, "client_export")); const sees = !!ch?.sees; const factsKey = filterQuery(facts);
@@ -56,9 +56,7 @@ export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, whic
   useEffect(() => setPage(1), [asked, source, type, industry, country, sort, missing, archived, factsKey]);
   const find = new URLSearchParams({ page: String(page), pageSize: "24", sort, ...(asked ? { q: asked } : {}), ...(source ? { source } : {}), ...(type ? { type } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}), ...(missing ? { missing: "contact" } : {}), ...(archived ? { view: "archived" } : facts) });
   const { data, error, mutate } = useApi<Page<Row> & { base?: string }>(`/clients?${find}`); const goto = (id: string) => router.push(`${APP}/clients/${id}`); const { data: o, mutate: reload } = useOverview();
-  // The Onboarding Hub and other pages link to a client with ?open=<id>
-  const open = params.get("open"); const show = (id: string | null) => router.replace(`${APP}/dashboards/clients?tab=clients${id ? `&open=${id}` : ""}`, { scroll: false });
-  const changed = () => { void mutate(); void reload(); }; const { busy, sync } = useSampforceSync(changed);
+  const changed = () => { void mutate(); void reload(); };
   const mayEdit = canDo(me, "clients", "edit") || canDo(me, "clients", "create"), mayImport = canDo(me, "client_import", "import"), filtered = !!(asked || source || type || industry || country || missing || factsKey); const count = [type, industry, country, missing].filter(Boolean).length + Object.keys(facts).length;
   const clear = () => { setQ(""); setAsked(""); setSource(""); setType(""); setIndustry(""); setCountry(""); setMissing(false); setFacts({}); };
   const mayDrop = mayRemove(me, "client"); const [pick, setPick] = useState<string[]>([]); useEffect(() => setPick([]), [find.toString()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -67,9 +65,7 @@ export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, whic
   if (error && !data) return <Empty title="Clients are not available" text={errorText(error)} />;
   return (
     <div>
-      <PageHeader title="Clients" subtitle="One list for every client, however they reach you." actions={<>{sees && <Link href={`${APP}/clients/intelligence`}><Button variant="outline" tabIndex={-1} icon={<ChartNoAxesCombined className="size-4" />}>Client intelligence</Button></Link>}<LogosButton side="clients" onChanged={changed} /><ExportButton side="clients" q={{ ...facts, ...(asked ? { q: asked } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}) }} />{mayImport && <Link href={`${APP}/clients/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import clients</Button></Link>}{mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link>}</>} />
-      {!embedded && <><Ways o={o} mayImport={mayImport} mayEdit={mayEdit} busy={busy} sync={sync} source={source} onSource={(s) => setSource(source === s ? "" : s)} />
-      {!!o?.form?.waiting && <WaitingForms o={o} onDone={changed} onOpen={show} />}</>}
+      <PageHeader title="All clients" subtitle="One list for every client, however they reach you." actions={<>{sees && <Link href={`${APP}/clients/intelligence`}><Button variant="outline" tabIndex={-1} icon={<ChartNoAxesCombined className="size-4" />}>Client intelligence</Button></Link>}<LogosButton side="clients" onChanged={changed} /><ExportButton side="clients" q={{ ...facts, ...(asked ? { q: asked } : {}), ...(industry ? { industry } : {}), ...(country ? { country } : {}) }} />{mayImport && <Link href={`${APP}/clients/import`}><Button variant="outline" tabIndex={-1} icon={<FileSpreadsheet className="size-4" />}>Import clients</Button></Link>}{mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>New client</Button></Link>}</>} />
 
       <div className="card mb-5 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -95,7 +91,7 @@ export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, whic
       </div>
 
       {pick.length > 0 && !archived && <div className="card stick-top mb-4 flex flex-wrap items-center gap-2 bg-(--surface-solid)! px-4 py-2.5 text-sm"><b className="tabular-nums">{pick.length}</b><span className="me-2 font-bold">selected</span><BulkRemove kind="client" ids={pick} onDone={() => { setPick([]); changed(); }} /><Button size="sm" variant="ghost" onClick={() => setPick([])}>Clear</Button></div>}
-      {archived ? <ArchivedList kind="client" onChanged={changed} onOpen={(r) => show(r.id)} /> : !data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-44" />)}</div>
+      {archived ? <ArchivedList kind="client" onChanged={changed} onOpen={(r) => goto(r.id)} /> : !data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-44" />)}</div>
         : !data.items.length ? <div className="card">{filtered ? <Empty icon={<Search className="size-7" />} title="No client matches" text="Try another word or remove a filter." action={<Button variant="soft" onClick={() => { clear(); setArchived(false); }}>Show all clients</Button>} /> : <Empty icon={<Building2 className="size-7" />} title="Your client list starts here" text="Connect SampForce, import a file, share your client form, or add the first one yourself." action={mayEdit && <Link href={`${APP}/clients/new`}><Button icon={<Plus className="size-4" />}>Add the first client</Button></Link>} />}</div>
         : <>
           {rows ? <List items={data.items} base={data.base} sees={sees} onOpen={goto} pick={pick} flip={flip} /> : <Stagger key={`${find}`} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.items.map((c) => <Item key={c.id}><div className="relative h-full"><Card c={c} base={data.base} onOpen={() => goto(c.id)} />{flip && <input type="checkbox" aria-label={`Select ${c.name}`} className="absolute bottom-5 end-5 size-4 cursor-pointer accent-(--accent)" checked={pick.includes(c.id)} onChange={() => flip(c.id)} />}</div></Item>)}</Stagger>}
@@ -103,7 +99,6 @@ export function ClientsHub({ embedded }: { /** Inside the Client Dashboard, whic
             {pages > 1 && <div className="flex items-center gap-1"><Button size="sm" variant="soft" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-4 rtl:rotate-180" /></Button><span className="px-2 tabular-nums">{page} / {pages}</span><Button size="sm" variant="soft" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="size-4 rtl:rotate-180" /></Button></div>}
           </div>
         </>}
-      {open && <CompanyDetail id={open} base={APP} onClose={() => show(null)} onChanged={changed} />}
     </div>
   );
 }

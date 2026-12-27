@@ -10,6 +10,7 @@ import { GUIDE_WORDS } from "./i18n-guide";
 import { NOTES_WORDS } from "./i18n-notes";
 import { QUOTES_WORDS } from "./i18n-quotes";
 import { EXTERNAL_WORDS } from "./i18n-external";
+import { GROUP_WORDS } from "./i18n-groups";
 
 /**
  * Central localisation. Every key has English; other languages fall back to English for keys not yet translated.
@@ -254,8 +255,8 @@ const de: Dict = {
 };
 
 export const DICTS: Record<string, Dict> = { en, hi, fr, es, ar, de };
-for (const more of [EXTRA, MENU_WORDS, SIDE_WORDS, WORK_WORDS, PRODUCTIVITY_WORDS, FEEDBACK_WORDS, GUIDE_WORDS, NOTES_WORDS, QUOTES_WORDS, EXTERNAL_WORDS]) for (const [lang, d] of Object.entries(more)) DICTS[lang] = { ...DICTS[lang], ...d };
-Object.assign(en, EXTRA.en, MENU_WORDS.en, SIDE_WORDS.en, WORK_WORDS.en, PRODUCTIVITY_WORDS.en, FEEDBACK_WORDS.en, GUIDE_WORDS.en, NOTES_WORDS.en, QUOTES_WORDS.en, EXTERNAL_WORDS.en);
+for (const more of [EXTRA, MENU_WORDS, SIDE_WORDS, WORK_WORDS, PRODUCTIVITY_WORDS, FEEDBACK_WORDS, GUIDE_WORDS, NOTES_WORDS, QUOTES_WORDS, EXTERNAL_WORDS, GROUP_WORDS]) for (const [lang, d] of Object.entries(more)) DICTS[lang] = { ...DICTS[lang], ...d };
+Object.assign(en, EXTRA.en, MENU_WORDS.en, SIDE_WORDS.en, WORK_WORDS.en, PRODUCTIVITY_WORDS.en, FEEDBACK_WORDS.en, GUIDE_WORDS.en, NOTES_WORDS.en, QUOTES_WORDS.en, EXTERNAL_WORDS.en, GROUP_WORDS.en);
 
 export function translate(lang: string, key: string, params?: Record<string, unknown>) {
   const s = DICTS[lang]?.[key] ?? en[key] ?? key;

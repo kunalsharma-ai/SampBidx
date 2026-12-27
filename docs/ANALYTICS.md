@@ -1,6 +1,6 @@
 # Analytics & Business Intelligence
 
-One main section with eleven pages. It replaces the separate Analytics, Lost bids and Reports pages. The operational pages (Bid, Vendor and PM Dashboard, bids, vendors, costing, TAT management) stay where they are; every figure links back to their records.
+Eleven pages. The overview, bids, won and lost, revenue, costing, efficiency and reports are in the section **Reports & Analytics**. The page about clients is in **Clients > Client intelligence**, the one about vendors in **Vendors > Vendor performance**, the one about employees in **Team & Performance > Productivity & Performance**, the one about projects in **Bids & Projects > PM Dashboard & projects**. They replace the separate Analytics, Lost bids and Reports pages. The operational pages (Bid, Vendor and PM Dashboard, bids, vendors, costing, TAT management) stay where they are; every figure links back to their records.
 
 ## Pages
 
@@ -14,7 +14,7 @@ One main section with eleven pages. It replaces the separate Analytics, Lost bid
 | Revenue & Turnover | `/app/analytics/revenue` | `bi_revenue` |
 | PM & Project Analytics | `/app/analytics/projects` | `bi_projects` |
 | TAT & Operational Efficiency | `/app/analytics/efficiency` | `bi_tat` |
-| Employee Performance | `/app/analytics/employees` | `bi_people` |
+| Employee Analytics | `/app/analytics/employees` | `bi_people` |
 | Client & Business Analysis | `/app/analytics/clients` | `bi_clients` |
 | Custom Reports & Data Export | `/app/analytics/reports` | `reports` |
 
@@ -50,13 +50,13 @@ Eight criteria: answers, answers in time, costings sent, price, feasibility, com
 
 ## Access
 
-- The section needs `bi` and the right of the page. Super Admins set both under People, teams & access.
-- Everybody sees only records they may open anyway. Members see only themselves in Employee Performance.
+- The pages need `bi` and the right of the page. Super Admins set both under People, teams & access.
+- Everybody sees only records they may open anyway. Members see only themselves in Employee Analytics.
 - Selling prices, purchase costs and margins need their own rights. The server leaves hidden values out of pages, lists, files and schedules, and the page names what is missing.
 - Files need the dashboard export right.
 - The activity log records exports, changed win and loss reasons, and views of Costing, Revenue, Vendors and Employees (once an hour per person and page).
 
-By default, Super Admins and Admins have all pages. Members have Bid Analytics, Operational Efficiency and Employee Performance (their own).
+By default, Super Admins and Admins have all pages. Members have Bid Analytics, Operational Efficiency and Employee Analytics (their own).
 
 ## Reports, files and schedules
 

@@ -21,6 +21,14 @@ The API tests cover:
 - **Role dashboards** (`role-dashboards.e2e.test.ts`): tiles and figures disappear with their right, stay inside the organisation, and a saved layout opens nothing.
 - **Bid workspaces** (`bid-workspaces.e2e.test.ts`, 40 tests): intake, duplicates and import; assignment, sharing and isolation; the editing lock and takeover; the whole way from RFQ to won and lost; approval limits and escalation; follow-ups and files; dashboard numbers against the lists behind them; permissions changed while people work.
 
+## Menu with eight sections (27 December 2026)
+
+- Core: 704 tests passed. API: 1,189 tests passed, and the 128 that touch rights, the Control Center, the menu, analytics, the guide and the workspaces once more at the end.
+- Migration `20270112090000_menu_eight_sections`: 120 random sets of Console rules, 103,680 comparisons of a page before and after. No page became more open. One became stricter: a single feedback now follows *My Feedback*. The rollback restores every rule.
+- Browser: every menu page (175) opened as Super Admin, Admin and Member with the right entry highlighted; 17 old addresses forward; an old personal order, moving by keyboard and reset work.
+- Layout: 209 pages in 3 sizes and the 9 changed pages in 10 sizes without a finding, German and Arabic on 4 pages. Colours: all 64 looks, nothing below 3:1. Windows: 382 buttons on 9 pages; four reports about one Close button on a phone were looked at by hand, the button can be pressed and closes the window.
+- Not tested: Safari, Firefox, a real phone; 18 pages of single records without test data.
+
 ## Manual run
 
 The full stack was run in a browser. One script used the real API to create plans and clients, then worked through:

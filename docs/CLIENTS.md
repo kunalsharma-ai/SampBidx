@@ -1,6 +1,6 @@
 # Clients: one list, several ways in
 
-Clients live in one list in the [Client Dashboard](PROFILE-360.md), `/app/dashboards/clients?tab=clients` (`/app/clients` leads there). Every client shows where it came from: SampForce, a file import,
+Clients live in one list, **Clients > All clients & contacts**, `/app/clients` (the old address `/app/dashboards/clients?tab=clients` leads there). Every client shows where it came from: SampForce, a file import,
 the client form, or added by hand. A client that arrives from two places stays one client with two labels.
 
 | Page | What it does | Needs |

@@ -54,12 +54,12 @@ export function VendorDesk({ base }: { base: string }) {
 export type VendorView = "directory" | "add" | "requests" | "orders" | "compare" | "rates" | "performance" | "ranking";
 const VIEWS: Record<VendorView, [string, string]> = {
   directory: ["Vendor directory", "Every vendor with its priority, contacts, coverage and status. Filters show priority, inactive or waiting vendors."],
-  add: ["Add or import vendors", "One vendor by form, or a whole list from Excel or CSV."],
-  requests: ["Vendor RFQs", "What you asked vendors, who answered and who is late."],
+  add: ["Add vendors", "One vendor by form, or a whole list from Excel or CSV."],
+  requests: ["Vendor requests", "What you asked vendors, who answered and who is late."],
   orders: ["Purchase orders", "Orders given to vendors, with their amount and delivery."],
   compare: ["Compare costings", "All costings of one bid side by side."],
   rates: ["Vendor rate history", "Earlier vendor prices by country, compared with a new one."],
-  performance: ["Vendor performance", "Answers, punctuality, costings and finished orders of every vendor. Choose a column to sort."],
+  performance: ["Vendor answers and delivery", "Answers, punctuality, costings and finished orders of every vendor. Choose a column to sort."],
   ranking: ["Ranking rules", "How the automatic priority of a vendor is weighed and when it may change by itself. The performance score has its own rules."],
 };
 /** The pages of Vendor Management. All of them use the same vendors, requests, costings and orders as the dashboard. */
