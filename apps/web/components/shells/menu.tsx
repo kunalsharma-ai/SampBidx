@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessageSquareHeart, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookOpenCheck, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, GraduationCap, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MapPinned, Medal, MessageSquareHeart, MessagesSquare, Milestone, Network, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Route, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, Workflow, type LucideIcon } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -8,14 +8,16 @@ import type { MenuKey as MainKey } from "@/lib/i18n-menu";
 import type { ProductivityMenuKey } from "@/lib/i18n-productivity";
 import type { WorkMenuKey } from "@/lib/i18n-work";
 import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
+import type { GuideMenuKey } from "@/lib/i18n-guide";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey;
 
 /**
  * The menu of the application: six sections, Templates & Design Studio as the seventh and the
- * Revenue & Performance Hub as the eighth, both asked for by Kunal on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
+ * Revenue & Performance Hub as the eighth, both asked for by Kunal on Dec 26 2026, and the
+ * Workflow & Process Guide as the ninth, asked for on Dec 27 2026. A new feature becomes an entry of one of them, or a page behind an
  * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
@@ -47,6 +49,7 @@ const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | st
 };
 const REQUESTS = ["bids", "rfqs"];
 const STUDIO = "design_studio";
+const GUIDE = "process_guide";
 const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 export const MENU: SectionDef[] = [
@@ -91,6 +94,20 @@ export const MENU: SectionDef[] = [
       { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
       { path: "/support", label: "menu.support" },
     ] },
+  ] },
+  { key: "menu.guide", icon: Waypoints, tone: ["#3fe0bd", "#ffd84d"], entries: [
+    one("menu.gdOrganisation", Building2, "/guide", GUIDE),
+    one("menu.gdHow", BookOpenCheck, "/guide/how", GUIDE),
+    one("menu.gdWorkflow", Waypoints, "/guide/workflow", GUIDE),
+    one("menu.gdFollow", Route, "/guide/bids", GUIDE, { needs: ["rfqs"], deep: true }),
+    one("menu.gdPeople", Network, "/guide/people", GUIDE),
+    one("menu.gdRoles", UsersRound, "/guide/roles", GUIDE),
+    one("menu.gdCoordination", Workflow, "/guide/coordination", GUIDE),
+    one("menu.gdJourney", Milestone, "/guide/journey", GUIDE),
+    one("menu.gdWork", MapPinned, "/guide/work", GUIDE, { needs: ["rfqs"] }),
+    one("menu.gdAnalytics", ChartSpline, "/guide/analytics", "process_analytics", { needs: ["rfqs"] }),
+    one("menu.gdStart", GraduationCap, "/guide/start", GUIDE),
+    one("menu.gdSettings", Settings2, "/guide/settings", "process_config"),
   ] },
   { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
     one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),

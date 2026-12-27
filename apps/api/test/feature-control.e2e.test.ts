@@ -32,7 +32,7 @@ const level = async (s: Agent, k: string) => (await s.get("/auth/me")).body.acce
 
 beforeAll(async () => {
   await resetDb(); const m = await makeApp(); app = m.app; control = app.get(ControlService); owner = await setupConsole(app, m.setupCode as string, "C0nsole!Secure-Pass");
-  const all = SYSTEM_FEATURES.map((f) => f.key).filter((k) => !["quick_calc", "quick_notes", "company_logos", "currency_rates", "mail_inbox", "api_access"].includes(k));
+  const all = SYSTEM_FEATURES.map((f) => f.key).filter((k) => !["quick_calc", "quick_notes", "company_logos", "currency_rates", "mail_inbox", "api_access", "process_guide", "process_analytics", "process_config"].includes(k));
   planA = (await owner.post("/console/plans").send({ name: "Everything", price: "10", features: all })).body.id; planB = (await owner.post("/console/plans").send({ name: "Small", price: "5", features: all.filter((k) => k !== "contracts") })).body.id;
   a = await organisation("Alpha", "alpha", planA); b = await organisation("Beta", "beta", planB);
 }, 120_000);

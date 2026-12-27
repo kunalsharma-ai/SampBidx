@@ -215,7 +215,8 @@ export class ProcessService {
     ]);
     const found = new Map(["profile", "open_bid", "team", "first_bid", "assign", "review", "quote", "approve", "hand_in", "follow", "notifications", "talk"].map((k, i) => [k, proof[i]])), said = new Map(confirmed.map((c) => [c.key, c.at]));
     const items = list.map((s) => { const rec = found.get(s.key) ?? null, at = rec ?? said.get(s.key) ?? null; return { key: s.key, title: s.title, text: s.text, where: s.where, path: s.path, icon: s.icon, proof: s.proof, doneAt: at, how: !at ? null : rec ? "RECORD" as const : "CONFIRMED" as const }; });
-    return { items, done: items.filter((x) => x.doneAt).length, total: items.length, hidden: said.has("card_hidden") };
+    const done = items.filter((x) => x.doneAt).length; const since = (await db.user.findUniqueOrThrow({ where: { id }, select: { activatedAt: true, createdAt: true } })); const fresh = Date.now() - +(since.activatedAt ?? since.createdAt) < 45 * 86400_000;
+    return { items, done, total: items.length, /** Shown on the dashboard of somebody who is new, until it is finished or put away */ suggest: fresh && done < items.length && !said.has("card_hidden") };
   }
 
   // ---------------------------------------------------------------- Who works with whom

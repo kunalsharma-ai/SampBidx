@@ -237,7 +237,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
 
 /* ---------- Page header ---------- */
 /** The page's own information icon, looked up from the route (spec 10). */
-function PageInfo() {
+export function PageInfo() {
   const path = usePathname();
   const h = path ? helpForPath(path) : null;
   return h ? <InfoTip entry={h.entry} /> : null;

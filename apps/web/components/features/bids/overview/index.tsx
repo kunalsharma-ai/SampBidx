@@ -1,10 +1,12 @@
 "use client";
-import { AlertTriangle, BadgeCheck, CalendarPlus, ChevronDown, FileUp, History, Mail, MessageSquareReply, MessagesSquare, NotebookPen, Pencil, ReceiptText, Send, Shuffle, Undo2, Users, UsersRound, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, BadgeCheck, CalendarPlus, ChevronDown, FileUp, History, Mail, MessageSquareReply, MessagesSquare, NotebookPen, Pencil, ReceiptText, Route, Send, Shuffle, Undo2, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { REPLY_LABEL } from "@sampbidx/core";
 import { Button, Field, Modal, SECTION_TONES, Skeleton, Textarea, errorText, usePopover, useToast } from "@/components/ui";
 import { post } from "@/lib/api";
-import { canDo, useApi, useMe } from "@/lib/hooks";
+import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
+import { APP } from "@/lib/routing";
 import { uploadFiles } from "@/lib/upload";
 import { ExportMenu } from "../../desk/kit";
 import { ReplyModal } from "../../FollowUps";
@@ -58,6 +60,7 @@ export function Bid360View({ o, error, base, go, can, reload, extra }: { o: Bid3
         {quick.filter(([on]) => on).map(([, l, I, c, f]) => <button key={l} type="button" className="b3-act" style={tone(c)} disabled={l === "Upload documents" && busy === "upload"} onClick={f}><i><I className="size-4" aria-hidden /></i>{l}</button>)}
         {can.status && can.status.length > 0 && <StatusMenu items={can.status} />}
         <ExportMenu path={`/bids/${h.id}/360/summary`} query="" label="Download summary" right="bid_360_summary" />
+        {h.rfqId && canUse(me, "process_guide") && <Link href={`${APP}/guide/bids/${h.rfqId}`} className="b3-act" style={tone(SECTION_TONES.place)}><i><Route className="size-4" aria-hidden /></i>Follow this bid</Link>}
         {extra}
       </nav>}
       {o.progress && <Tracker d={o.progress} i={0} />}

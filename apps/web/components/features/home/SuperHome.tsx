@@ -11,6 +11,7 @@ import { SetupReminder } from "@/components/features/company/views";
 import { SECTIONS } from "@/lib/sections";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import type { Seats } from "@/lib/people";
+import { StartCard } from "../guide/Start";
 import { fmtDate, timeAgo, numLocale } from "@/lib/format";
 import { HubTile, Legend, NotesPanel, SERIES, greeting, parts, useHub } from "./bits";
 
@@ -87,6 +88,7 @@ export function SuperHome() {
           <motion.div variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }} className="glass flex min-w-0 flex-wrap items-center gap-2.5 rounded-2xl px-3 py-3 sm:px-4"><Ring value={d.capacity.active} max={d.capacity.capacity} size={64} thickness={7} color="#fff" label={<span className="text-xs font-extrabold">{d.capacity.capacity ? Math.round((d.capacity.active / d.capacity.capacity) * 100) : 0}%</span>} /><span className="min-w-0"><span className="block text-sm font-semibold">Seats in use</span><b className="whitespace-nowrap tabular-nums">{d.capacity.active} / {d.capacity.capacity}</b></span></motion.div>
         </motion.div>
       </Stage>
+      <StartCard />
       <SetupReminder />
       <WidgetBoard level="super" widgets={widgets} />
     </div>
