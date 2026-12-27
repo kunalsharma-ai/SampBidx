@@ -17,15 +17,15 @@ const one = (s: string) => s.replace(/[\r\n\t]+/g, " ").trim();
 const bad = (path: string, message: string) => new BadRequestException({ message, fields: [{ path, message }] });
 
 /** The first bytes have to match the name, so a program cannot arrive as a picture. */
-function looksRight(name: string, b: Buffer): boolean {
+export function looksRight(name: string, b: Buffer): boolean {
   const ext = name.toLowerCase().split(".").pop() ?? "", at = (s: string, i = 0) => b.subarray(i, i + s.length).toString("latin1") === s;
   if (ext === "pdf") return at("%PDF");
   if (ext === "png") return at("\x89PNG");
   if (ext === "jpg" || ext === "jpeg") return at("\xff\xd8\xff");
   if (ext === "gif") return at("GIF8");
   if (ext === "webp") return at("RIFF") && at("WEBP", 8);
-  if (ext === "docx" || ext === "xlsx") return at("PK");
-  if (ext === "doc" || ext === "xls") return at("\xd0\xcf\x11\xe0");
+  if (ext === "docx" || ext === "xlsx" || ext === "pptx") return at("PK");
+  if (ext === "doc" || ext === "xls" || ext === "ppt") return at("\xd0\xcf\x11\xe0");
   return !b.subarray(0, 4096).includes(0); // csv and txt are plain text
 }
 

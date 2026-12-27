@@ -152,6 +152,8 @@ export class Removal {
     if (!ids.length) return;
     const quotes = await tx.vendorQuote.findMany({ where: { inviteId: { in: ids } }, select: { attachmentIds: true } });
     this.files(quotes); this.took("vendor quotations", quotes.length);
+    // Files a vendor uploaded and never sent with a quotation. Links, events, notes and selections go with the request itself.
+    this.files([{ attachmentIds: (await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids.map((x) => `vendor:${x}`) } }, select: { id: true } })).map((x) => x.id) }]);
     await tx.negotiationEntry.deleteMany({ where: { tenantId, inviteId: { in: ids } } });
     await tx.vendorActivity.deleteMany({ where: { tenantId, inviteId: { in: ids } } });
     await tx.tatNotice.deleteMany({ where: { tenantId, targetId: { in: ids } } });
