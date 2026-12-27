@@ -1,4 +1,5 @@
 import { ConversationsService } from "../followups/conversations";
+import { assertProcessGates } from "../process/load";
 import { applyTat, customTat } from "../dashboards/clock";
 import { BadRequestException, Body, ConflictException, ForbiddenException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { formatPeople, isPassed, type LineInput, industryList, formatForValues, formatOf, formatQuantity, specParts, type SpecPart, amountInWords, allocateSample, applyMaster, approvalRoute, toBase, BID_CATEGORIES, BID_STATUSES, BidStatus, calculateQuote, canTransition, clientFacingQuote, CountrySpec, countryByCode, LOCKED_PRICING, QuoteInput, QuoteResult, redactQuote, undoChanges, ExtractionResult, checkOutcome, awardSummary, type Outcome, type AwardLine, mailFacts, mailTable, withFeasibility, RESEARCH, type BidChoice, type BidScope } from "@sampbidx/core";
@@ -549,6 +550,7 @@ export class BidsController {
     const settings = await opsSettings(this.prisma, bid.tenantId);
     // A costing that was only started is no cost sheet yet.
     if (settings.approval.requireCostSheet && !costing && !(await this.prisma.costSheet.findFirst({ where: { bidId: id, method: null }, select: { id: true } }))) throw new BadRequestException("Your organisation asks for a cost sheet before a quotation is submitted. Fill in Costing first.");
+    await assertProcessGates(this.prisma, bid.tenantId, bid.rfqId);
     const exceptions = result.warnings.some((w) => w.requiresApproval);
     const inBase = toBase(result.grandTotal, bid.currency, await this.fx.table(bid.tenantId));
     const valueBase = inBase === null ? null : Number(inBase);

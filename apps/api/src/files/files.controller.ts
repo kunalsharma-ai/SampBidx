@@ -8,6 +8,17 @@ import { FilesService } from "./files.service";
 
 const SCOPE_FEATURE: Record<string, string | null> = { onboarding: null, email: "smtp", procurement: "procurement", remark: "bids", contract: "contracts", rfq: "rfqs", vendor_quote: "vendor_coordination", submission: "submissions", ratecard: "rate_cards" };
 
+/** Sends a stored file with headers under which nothing in it can run. */
+export function sendFile(res: Response, f: { name: string; mime: string; data: Uint8Array }, inline = false) {
+  res.setHeader("Content-Type", f.mime);
+  // Only types a browser shows without running anything can open in place; everything else downloads.
+  const preview = inline && ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"].includes(f.mime);
+  if (preview && f.mime !== "application/pdf") res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  res.setHeader("Content-Disposition", `${preview ? "inline" : "attachment"}; filename="${encodeURIComponent(f.name)}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(Buffer.from(f.data));
+}
+
 @Controller("files")
 export class FilesController {
   constructor(private prisma: PrismaService, private files: FilesService) {}
@@ -28,12 +39,6 @@ export class FilesController {
     const f = await this.prisma.attachment.findUnique({ where: { id } });
     if (!f) throw new NotFoundException("File not found");
     if (!(await this.files.allowed(u, f))) throw new NotFoundException("File not found");
-    res.setHeader("Content-Type", f.mime);
-    // Only types a browser shows without running anything can open in place; everything else downloads.
-    const preview = inline === "1" && ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"].includes(f.mime);
-    if (preview && f.mime !== "application/pdf") res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
-    res.setHeader("Content-Disposition", `${preview ? "inline" : "attachment"}; filename="${encodeURIComponent(f.name)}"`);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.send(Buffer.from(f.data));
+    sendFile(res, f, inline === "1");
   }
 }

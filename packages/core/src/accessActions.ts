@@ -22,6 +22,8 @@ export const ACTION_INFO: Record<AccessAction, { name: string; text: string }> =
 
 /** Clearer names for features whose actions mean something of their own. */
 export const FEATURE_ACTION_INFO: Record<string, Partial<Record<AccessAction, { name: string; text: string }>>> = {
+  process_guide: { view: { name: "Read", text: "See people, stages and the way of the bids one can open" }, edit: { name: "Confirm stages", text: "Confirm, skip, block or reopen a stage by hand" } },
+  process_config: { view: { name: "View", text: "See the workflows and their versions" }, create: { name: "Add workflows", text: "Make a workflow for an industry or service" }, edit: { name: "Change stages", text: "Save a new version of a workflow" }, manage: { name: "Move bids", text: "Move a bid to another version" }, delete: { name: "Retire workflows", text: "Take a workflow out of use and back" } },
   follow_up_policy: { view: { name: "View settings", text: "See the follow-up policy and its history" }, edit: { name: "Edit settings", text: "Change working days, times, permissions and closing rules" }, configure: { name: "Change intervals", text: "Change when follow-ups are due and how many there are" }, create: { name: "Create rules", text: "Add and change rules for kinds of bids and clients" } },
   follow_up_templates: { view: { name: "Use templates", text: "See and use the follow-up e-mails" }, edit: { name: "Modify templates", text: "Change the company's follow-up e-mails" }, create: { name: "Create templates", text: "Add follow-up e-mails" }, approve: { name: "Activate templates", text: "Switch follow-up e-mails on and off" }, delete: { name: "Delete templates", text: "Remove follow-up e-mails" } },
   rate_card_pricing: { view: { name: "Use rate cards", text: "Price a bid from the rate cards" }, edit: { name: "Change rates", text: "Change a rate or quantity by hand, with a reason" } },
@@ -39,6 +41,9 @@ const need = (e: Need): Need => ({ view: "view", ...e });
 
 /** The actions of a feature and the lowest level that includes each of them. */
 const TABLE: Record<string, Need> = {
+  process_guide: need({ edit: "edit" }),
+  process_analytics: need({}),
+  process_config: need({ create: "full", edit: "full", manage: "full", delete: "full" }),
   rfqs: need({ create: "edit", edit: "edit", delete: "full" }),
   rfq_assignment: need({ manage: "edit", configure: "full" }),
   rfq_override: need({ manage: "full" }),

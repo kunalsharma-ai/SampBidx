@@ -1,5 +1,6 @@
 "use client";
 import { ScopeCard } from "./catalogue/ScopeCard";
+import { AddNote } from "@/components/features/notes/AddNote";
 import { ServiceLines, isServiceBid } from "./catalogue/ServiceLines";
 import { useCatalogue } from "./catalogue/look";
 import { BidTerms } from "./terms/BidTerms";
@@ -141,6 +142,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
   const side = <>
     {chatOn && <Button variant="ghost" icon={<AppMark app="sampconnect" size={20} />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
     <SampConnectButton type="bid" id={id} />
+    <AddNote kind="bid" id={id} name={bid.ref ?? bid.title ?? ""} />
     {w?.rights.claim && running && <Button icon={<UserCheck className="size-4" />} loading={busy === "claim"} onClick={() => act("claim", async () => { await post(`/ops/rfqs/${rfq}/claim`); await reload(); }, "This bid is yours now")}>Take this bid</Button>}
     {w?.rights.assign && running && r?.assigneeId && r.assigneeId !== me?.id && <Button variant="ghost" icon={<BellRing className="size-4" />} loading={busy === "remind"} onClick={() => act("remind", () => post(`/ops/remind/${rfq}`), "Reminder sent")}>Remind</Button>}
     {canEdit && !seeSelling && bid.status === "quotation_prepared" && <Button icon={<Send className="size-4" />} onClick={async () => { try { await post(`/bids/${id}/submit`, {}); mutate(); toast({ tone: "ok", text: "Sent for approval" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } }}>Submit for approval</Button>}

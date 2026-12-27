@@ -11,6 +11,7 @@ import { Cards, METRIC, Money, PATH, PerfTable, Timeline, Trend, Upcoming, useDa
 import { RoleScene, Stage, StageLink } from "@/components/roles";
 import { SECTIONS } from "@/lib/sections";
 import { canUse, useApi, useMe } from "@/lib/hooks";
+import { StartCard } from "../guide/Start";
 import { cx, fmtMoney, timeAgo, numLocale } from "@/lib/format";
 import { HubTile, NotesPanel, greeting, today, useHub } from "./bits";
 import { CompanyName } from "@/components/features/logos/Mark";
@@ -82,6 +83,7 @@ export function AdminHome({ base }: { base: string }) {
           </div>
         )}
       </Stage>
+      <StartCard />
       {error && !d ? <div className="card p-6 text-sm text-(--bad)">{(error as Error).message}</div> : !d ? <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
         : <WidgetBoard level="admin" base="columns" widgets={widgets} lead={<><PeriodPicker q={q} set={set} fallback="this_month" /><FilterPanel q={q} set={set} /></>} />}
     </div>

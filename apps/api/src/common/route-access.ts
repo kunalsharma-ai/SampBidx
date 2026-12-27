@@ -15,6 +15,8 @@ import { RECORD_ACTIONS, type AccessAction } from "@sampbidx/core";
  * $company, $side, $provider: the feature depends on the record or the address; the handler checks the level
  */
 export const ROUTE_ACCESS: Record<string, string> = {
+  // ---------------------------------------------------------------- Workflow & Process Guide
+  "POST /process/steps/:key": "process_guide.view", "POST /process/bids/:rfqId/version": "process_config.manage", "POST /process/workflows": "process_config.create", "POST /process/workflows/:id/restore": "process_config.delete",
   // ---------------------------------------------------------------- bids and requests
   "POST /rfqs/extract": "rfqs.view", "POST /rfqs/:id/assign": "rfq_assignment.manage", "POST /rfqs/:id/archive": "rfqs.delete bids.delete",
   "POST /rfqs": "rfqs.create", "POST /ops/rfqs/from-inbox/:messageId": "rfqs.create", "POST /ops/rfqs/parse-email": "rfqs.create", "POST /ops/rfqs/check-duplicates": "rfqs.view",
@@ -166,7 +168,14 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /feedback": "feedback.create", "POST /feedback/files": "feedback.view", "POST /feedback/:id/withdraw": "feedback.delete",
   "POST /feedback-desk/items/:id/assign": "feedback_manage.manage", "POST /feedback-desk/items/:id/messages": "feedback_manage.create", "POST /feedback-desk/items/:id/files": "feedback_manage.create", "POST /feedback-desk/items/:id/restore": "feedback_manage.delete",
   "GET /calculator": "own", "PUT /calculator/settings": "own", "POST /calculator/history": "own", "DELETE /calculator/history": "own", "DELETE /calculator/history/:id": "own",
+  // A note is its owner's; who else may read or change it is decided inside, note by note
   "GET /notes": "own", "PUT /notes/:id": "own", "DELETE /notes/:id": "own",
+  "GET /notes/overview": "own", "GET /notes/people": "own", "GET /notes/records": "own", "GET /notes/reminders": "own", "PUT /notes/reminders/:reminderId": "own",
+  "DELETE /notes/reminders/:reminderId": "own", "PUT /notes/order": "own", "POST /notes/bulk": "own", "POST /notes/purge": "own", "POST /notes/folders": "own",
+  "PUT /notes/folders/order": "own", "PUT /notes/folders/:folderId": "own", "DELETE /notes/folders/:folderId": "own", "GET /notes/:id": "own", "PATCH /notes/:id": "own",
+  "POST /notes/:id/duplicate": "own", "GET /notes/:id/versions": "own", "GET /notes/:id/versions/:versionId": "own", "POST /notes/:id/versions/:versionId/restore": "own", "GET /notes/:id/activity": "own",
+  "PUT /notes/:id/shares/:userId": "own", "DELETE /notes/:id/shares/:userId": "own", "POST /notes/:id/links": "own", "DELETE /notes/:id/links/:linkId": "own", "POST /notes/:id/reminders": "own",
+  "POST /notes/:id/files": "own", "GET /notes/:id/files/:fileId": "own", "DELETE /notes/:id/files/:fileId": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
   "POST /presence/beat": "own", "POST /presence/leave": "own", "GET /presence/me": "own", "PUT /presence/me": "own",
@@ -188,7 +197,7 @@ export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACT
  * is closed to everyone, Super Admins included. The first match counts; null: open although a wider line would close it.
  */
 const PART_OF: [RegExp, string | null][] = [
-  [/ \/calculator(\/|$)/, "quick_calc"], [/ \/notes(\/|$)/, "quick_notes"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  [/ \/calculator(\/|$)/, "quick_calc"], [/^PUT \/notes\/:id\/shares\/|^GET \/notes\/people$/, "notes_share"], [/^(GET|POST) \/notes\/:id\/files/, "notes_files"], [/ \/notes(\/|$)/, "quick_notes"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
   // Bids convert with the stored rates, whoever may look after them
   [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],
 ];

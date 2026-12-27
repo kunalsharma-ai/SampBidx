@@ -1,0 +1,3 @@
+export const mac = () => typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform);
+export const keyName = (k: string) => (mac() ? k.replace("Ctrl", "⌘").replace("Alt", "⌥").replace("Shift", "⇧") : k);
+export const SHORTCUTS: [string, string][] = [["New note, from anywhere", "Ctrl+Alt+N"], ["Open or close Quick Notes", "Alt+N"], ["Close the notepad", "Esc"], ["Save now", "Ctrl+S"], ["Find in a note or in all notes", "Ctrl+F"], ["Bold, italic, underline", "Ctrl+B / I / U"], ["Undo, redo", "Ctrl+Z / Y"], ["Heading 1 to 3", "Ctrl+Alt+1 … 3"], ["Bullets, numbers, checklist", "Ctrl+Shift+8 / 7 / 9"], ["Move in, move out", "Tab / Shift+Tab"]];

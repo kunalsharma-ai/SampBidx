@@ -13,6 +13,7 @@ import { METRIC, PATH, Timeline, Upcoming, useDash } from "@/components/features
 import { TaskList, type Task } from "@/components/features/ops/Work";
 import { Prop, RoleScene, Stage, StageLink } from "@/components/roles";
 import { canUse, useApi, useMe } from "@/lib/hooks";
+import { StartCard } from "../guide/Start";
 import { cx, dayOf, fmtMoney } from "@/lib/format";
 import { NotesPanel, greeting, today } from "./bits";
 
@@ -74,6 +75,7 @@ export function MemberHome({ base }: { base: string }) {
           </motion.li>
         ))}</ol>}
       </Stage>
+      <StartCard />
       {error && !d ? <div className="card p-6 text-sm text-(--bad)">{(error as Error).message}</div> : !d ? <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div> : <WidgetBoard level="member" widgets={widgets} lead={<PeriodPicker q={q} set={set} fallback="this_month" />} />}
     </div>
   );
