@@ -218,8 +218,25 @@ import { TermsEngine } from "./terms/engine.service";
 import { TermsExceptions } from "./terms/exceptions.service";
 import { TermsLibraryService } from "./terms/library.service";
 
+import { ExternalAccounts } from "./external/accounts.service";
+import { ExternalAdminController } from "./external/admin.controller";
+import { ExternalAdmin } from "./external/admin.service";
+import { ExternalAuth } from "./external/auth.service";
+import { ClientWorkspaceController } from "./external/client.controller";
+import { ClientPortal } from "./external/client.service";
+import { ExternalGuard } from "./external/external.guard";
+import { ExternalMessages } from "./external/messages.service";
+import { ExternalNews } from "./external/news.service";
+import { ExternalPortalController } from "./external/portal.controller";
+import { ReleaseService } from "./external/release.service";
+import { SourcingService } from "./external/sourcing.service";
+import { VendorWorkspaceController } from "./external/vendor.controller";
+import { VendorPortal } from "./external/vendor.service";
+import { ClientResponses } from "./portal/client-response";
+
 @Module({
   controllers: [
+    ExternalAdminController, ClientWorkspaceController, VendorWorkspaceController, ExternalPortalController,
     AccessController, MyAccessController, ConsoleAccessController, ImportsController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, FollowUpCenterController, ConversationsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, Bid360Controller, BidsController, DashboardController, MetaController, HealthController,
@@ -238,6 +255,7 @@ import { TermsLibraryService } from "./terms/library.service";
     ConsoleWelcomeController, PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
+    ExternalGuard, ExternalAuth, ExternalAccounts, ExternalNews, ExternalMessages, ExternalAdmin, ClientPortal, VendorPortal, ReleaseService, SourcingService, ClientResponses, QuoteSpaceController,
     SiteService, EnquiryService,
     FeedbackSettingsService, FeedbackNews, FeedbackService, FeedbackInsights, FeedbackJobs,
     TermsEngine, TermsExceptions, TermsLibraryService,

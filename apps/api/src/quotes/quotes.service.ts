@@ -15,6 +15,7 @@ export type PortalInvite = VendorInvite & { vendorRfq: VendorRfq };
 type VendorCard = { name: string; code: string; country: string | null; city: string | null; website: string | null; vendorStatus: string; contacts: { name: string; email: string | null; phone: string | null; designation: string | null; isPrimary: boolean }[] };
 export type QuoteEventKind = "LINK_CREATED" | "LINK_CLOSED" | "LINK_CHANGED" | "LINK_SHARED" | "LINK_EMAILED" | "INVITED" | "JOINED" | "REGISTERED" | "OPENED" | "VIEWED" | "CONFIRMED" | "STARTED" | "SUBMITTED" | "REVISED" | "DECLINED" | "QUESTION" | "ANSWER" | "REVISION_ASKED" | "REVISION_WANTED" | "REMINDER" | "REMINDER_FAILED" | "DEADLINE_PASSED" | "EXPIRES_SOON" | "EVALUATION" | "SELECTED" | "UNSELECTED" | "APPROVED" | "REFUSED" | "MERGED" | "SETTINGS";
 export interface SentEvent { inviteId: string; tenantId: string; vendorRfqId: string; vendorId: string; byId: string; way: string }
+export interface QuoteHistoryEvent { tenantId: string; inviteId: string; vendorRfqId: string; kind: QuoteEventKind; byVendor: boolean; byId: string | null; details: Record<string, unknown> }
 export interface SelectedEvent { inviteId: string; tenantId: string; vendorRfqId: string; bidId: string; byId: string; /** Null: chosen per country on the page of the vendor request */ selectionId: string | null }
 const GONE = "This link is not valid. Ask the buyer for a new one.";
 const DAY = 86_400_000;
@@ -52,10 +53,12 @@ export class QuotesService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ---------------------------------------------------------------- Two moments other parts of the application hang on to
-  private sentTo: ((e: SentEvent) => Promise<unknown>)[] = []; private chosen: ((e: SelectedEvent) => Promise<unknown>)[] = [];
+  private sentTo: ((e: SentEvent) => Promise<unknown>)[] = []; private chosen: ((e: SelectedEvent) => Promise<unknown>)[] = []; private history: ((e: QuoteHistoryEvent) => Promise<unknown>)[] = [];
   /** Called for every vendor a request was sent to, whichever way: e-mail, link or release. */
   onRequestSent(f: (e: SentEvent) => Promise<unknown>) { this.sentTo.push(f); }
   onVendorSelected(f: (e: SelectedEvent) => Promise<unknown>) { this.chosen.push(f); }
+  /** Every entry of the history that concerns one vendor. */
+  onEvent(f: (e: QuoteHistoryEvent) => Promise<unknown>) { this.history.push(f); }
   async requestSent(inviteIds: string[], o: { byId: string; way: string }) {
     for (const i of await this.prisma.vendorInvite.findMany({ where: { id: { in: inviteIds } }, select: { id: true, tenantId: true, vendorRfqId: true, vendorId: true } })) { await this.event(i, "INVITED", { byId: o.byId, details: { way: o.way } }); for (const f of this.sentTo) await f({ inviteId: i.id, tenantId: i.tenantId, vendorRfqId: i.vendorRfqId, vendorId: i.vendorId, ...o }).catch((e) => this.log.warn(String(e))); }
   }
@@ -63,7 +66,9 @@ export class QuotesService implements OnModuleInit, OnModuleDestroy {
 
   /** Adds to the history of a request. With a key, the second attempt returns false and changes nothing. */
   async event(inv: { tenantId: string; id?: string; vendorRfqId: string }, kind: QuoteEventKind, o: { byVendor?: boolean; byId?: string; details?: object; key?: string } = {}): Promise<boolean> {
-    const r = await this.prisma.quoteEvent.createMany({ data: [{ tenantId: inv.tenantId, vendorRfqId: inv.vendorRfqId, inviteId: inv.id ?? null, kind, byVendor: o.byVendor ?? false, byId: o.byId ?? null, details: o.details ?? {}, key: o.key ?? null }], skipDuplicates: true }); return r.count > 0;
+    const r = await this.prisma.quoteEvent.createMany({ data: [{ tenantId: inv.tenantId, vendorRfqId: inv.vendorRfqId, inviteId: inv.id ?? null, kind, byVendor: o.byVendor ?? false, byId: o.byId ?? null, details: o.details ?? {}, key: o.key ?? null }], skipDuplicates: true });
+    if (r.count && inv.id) for (const f of this.history) await f({ tenantId: inv.tenantId, inviteId: inv.id, vendorRfqId: inv.vendorRfqId, kind, byVendor: o.byVendor ?? false, byId: o.byId ?? null, details: (o.details ?? {}) as Record<string, unknown> }).catch((x) => this.log.warn(String(x)));
+    return r.count > 0;
   }
 
   /** The person who asked, the owner of the bid, and who looks after this vendor. */

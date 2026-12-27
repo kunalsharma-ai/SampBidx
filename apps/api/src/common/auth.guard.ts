@@ -144,6 +144,7 @@ export class AuthGuard implements CanActivate {
   private async featuresFor(u: AuthUser, key: string, req: { params: Record<string, string>; body?: { type?: unknown } }): Promise<string[]> {
     if (key === "$provider") return [req.params.provider];
     if (key === "$side") return [/^vendor/i.test(req.params.side) ? "vendor_onboarding" : "client_onboarding"];
+    if (key === "$space") return [/^vendor/i.test(req.params.side) ? "vendor_workspaces" : "client_workspaces"];
     if (key !== "$company") return [key];
     const type = req.params.id ? (await this.prisma.company.findFirst({ where: { id: req.params.id, tenantId: u.tenantId ?? "-" }, select: { type: true } }))?.type : String(req.body?.type ?? "CLIENT");
     return !type ? [] : type === "BOTH" ? ["clients", "vendors"] : type === "VENDOR" ? ["vendors"] : ["clients"];

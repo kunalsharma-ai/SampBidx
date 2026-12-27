@@ -148,3 +148,23 @@ export const mayReleaseNow = (o: { canApprove: boolean; needsApproval: boolean; 
 
 export const EXT_MESSAGE_KINDS = { GENERAL: "General", RFQ: "About a request", PRICING: "About pricing", CLARIFICATION: "Clarification" } as const;
 export type ExtMessageKind = keyof typeof EXT_MESSAGE_KINDS;
+
+// ------------------------------------------------------------------ the vendor's side of a request
+/** How far a request is, in words for the vendor. Other vendors, scores and internal notes have no part in it. */
+export const VENDOR_STATES = { NEW: "New", VIEWED: "Viewed", CONSIDERING: "Under consideration", DRAFTING: "Quotation in progress", SUBMITTED: "Submitted", REVISED: "Revised quotation submitted", UNDER_REVIEW: "Under review", CLARIFY: "Clarification required", REVISION: "Revision requested", SHORTLISTED: "Shortlisted", APPROVED: "Approved", AWARDED: "Awarded", REJECTED: "Rejected", DECLINED: "Declined", CLOSED: "Closed" } as const;
+export type VendorState = keyof typeof VENDOR_STATES;
+export interface VendorFacts { status: string; phase?: string | null; evalStatus?: string | null; viewed: boolean; draft: boolean; quotes: number; revisionAsked: boolean; question: boolean; requestStatus: string; overdue: boolean; awarded: boolean }
+export function vendorState(f: VendorFacts): VendorState {
+  if (f.awarded) return "AWARDED"; if (f.status === "SELECTED") return "APPROVED"; if (f.status === "DECLINED") return "DECLINED";
+  if (f.status === "NOT_SELECTED") return f.quotes ? "REJECTED" : "CLOSED"; if (f.requestStatus === "CANCELLED") return "CLOSED";
+  if (f.quotes) {
+    if (f.revisionAsked) return "REVISION"; if (f.question) return "CLARIFY"; if (f.evalStatus === "REJECTED") return "REJECTED";
+    if (f.evalStatus === "SHORTLISTED" || f.evalStatus === "PREFERRED") return "SHORTLISTED"; if (f.evalStatus === "UNDER_EVALUATION" || f.phase === "UNDER_REVIEW") return "UNDER_REVIEW";
+    return f.quotes > 1 ? "REVISED" : "SUBMITTED";
+  }
+  if (f.requestStatus !== "SENT" || f.overdue) return "CLOSED"; if (f.question) return "CLARIFY"; if (f.draft) return "DRAFTING";
+  return f.phase === "ACKNOWLEDGED" ? "CONSIDERING" : f.viewed ? "VIEWED" : "NEW";
+}
+/** The states in which the vendor still has something to do. */
+export const VENDOR_TODO: VendorState[] = ["NEW", "VIEWED", "CONSIDERING", "DRAFTING", "CLARIFY", "REVISION"];
+export const AWARD_STATES = { AWARDED: "Waiting for your confirmation", ACKNOWLEDGED: "Confirmed", CANCELLED: "Withdrawn" } as const;

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomInt } from "crypto";
 import type { ExternalUser, ExternalWorkspace, Prisma } from "@prisma/client";
-import { cleanModules, cleanPermissions, EXT_FEATURE, EXT_MODULES, EXT_PERMISSIONS, EXT_PRESETS, EXT_USERNAME, extPreset, extState, slugPart, type ExtSide } from "@sampbidx/core";
+import { cleanModules, cleanPermissions, EXT_FEATURE, EXT_MODULES, EXT_PERMISSIONS, EXT_PRESETS, EXT_USERNAME, extPreset, extState, passwordProblems, slugPart, type ExtSide } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { mayDo, type AuthUser } from "../common/context";
 import { nextRef } from "../common/counters";
@@ -69,6 +69,8 @@ export class ExternalAccounts {
     if (!email) throw new BadRequestException({ message: "Enter the e-mail address", fields: [{ path: "contactEmail", message: "Required" }] });
     const password = b.person.generate ? temporaryPassword() : b.person.password;
     if (!password) throw new BadRequestException({ message: "Enter or generate a password", fields: [{ path: "password", message: "Required" }] });
+    // Checked before anything is written, so a weak password neither leaves a company behind nor uses up a number.
+    const weak = passwordProblems(password, undefined, [b.person.username, email.split("@")[0], ...name.split(/\s+/)]); if (weak.length) throw new BadRequestException({ message: weak[0], fields: weak.map((m) => ({ path: "password", message: m })) });
     const w = await this.prisma.$transaction(async (tx) => {
       let companyId = b.companyId as string;
       if (b.companyId) {

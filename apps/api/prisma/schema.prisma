@@ -915,6 +915,7 @@ model Bid {
   recipients       BidRecipient[]
   costings         CostingWork[]
   externalReleases ExternalRelease[]
+  externalAwards   ExternalAward[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])
@@ -2025,6 +2026,8 @@ model VendorRfq {
   events           QuoteEvent[]
   reviews          QuoteReview[]
   selections       VendorSelection[]
+  externalReleases ExternalRelease[]
+  externalAwards   ExternalAward[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, bidId])
@@ -2084,6 +2087,7 @@ model VendorInvite {
   reviews         QuoteReview[]
   selections      VendorSelection[]
   sessions        QuoteSession[]
+  externalAwards  ExternalAward[]
 
   @@unique([vendorRfqId, vendorId])
   @@index([tenantId, vendorId])
@@ -5716,6 +5720,7 @@ model ExternalWorkspace {
   drafts   ExternalDraft[]
   messages ExternalMessage[]
   releases ExternalRelease[]
+  awards   ExternalAward[]
   rfqs     Rfq[]
 
   @@unique([tenantId, code])
@@ -5882,7 +5887,11 @@ model ExternalRelease {
   workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   bidId         String
   bid           Bid               @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  /// QUOTATION to a client or VENDOR_RFQ to a vendor
   kind          String            @default("QUOTATION")
+  /// The vendor request, when that is what is released
+  vendorRfqId   String?
+  vendorRfq     VendorRfq?        @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
   number        Int
   /// PENDING, RELEASED, RETURNED, CANCELLED or REPLACED
   status        String
@@ -5907,7 +5916,42 @@ model ExternalRelease {
   respondedName String?
   respondedIp   String?
 
-  @@unique([bidId, number])
+  @@unique([bidId, workspaceId, kind, number])
   @@index([tenantId, status])
   @@index([workspaceId, status])
+}
+
+/// A project given to a vendor, with the terms as they were agreed at that moment. Written once; only the answer and an end are added.
+model ExternalAward {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  bidId         String
+  bid           Bid               @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  vendorRfqId   String
+  vendorRfq     VendorRfq         @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  inviteId      String
+  invite        VendorInvite      @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  quoteId       String
+  /// For example AWD-2026-0004
+  ref           String
+  /// AWARDED, ACKNOWLEDGED or CANCELLED
+  status        String            @default("AWARDED")
+  /// What the vendor reads: the own quotation, requirements, dates and agreed terms. Never the client or another vendor.
+  data          Json
+  awardedById   String
+  awardedAt     DateTime          @default(now())
+  ackAt         DateTime?
+  ackById       String?
+  ackName       String?
+  ackNote       String?
+  ackIp         String?
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+
+  @@unique([tenantId, ref])
+  @@index([workspaceId, status])
+  @@index([inviteId])
 }

@@ -28,7 +28,7 @@ const REQUEST = z.object({
   documents: z.array(z.object({ id: z.string().uuid(), name: z.string().max(200), kind: z.enum(keys(EXT_RFQ_DOCS)) })).max(20).default([]),
 });
 const name = (code: string) => countryByCode(code)?.name ?? code;
-const include = { bids: { where: { archivedAt: null }, orderBy: { createdAt: "desc" as const }, take: 1, include: { externalReleases: { where: { status: "RELEASED" }, orderBy: { number: "desc" as const }, take: 1 } } }, externalMessages: { where: { fromUs: true, needsAnswer: true, answeredAt: null }, select: { id: true } } } satisfies Prisma.RfqInclude;
+const include = { bids: { where: { archivedAt: null }, orderBy: { createdAt: "desc" as const }, take: 1, include: { externalReleases: { where: { kind: "QUOTATION", status: "RELEASED" }, orderBy: { number: "desc" as const }, take: 1 } } }, externalMessages: { where: { fromUs: true, needsAnswer: true, answeredAt: null }, select: { id: true } } } satisfies Prisma.RfqInclude;
 type Row = Prisma.RfqGetPayload<{ include: typeof include }>;
 export type Quotation = { ref: string; title: string; currency: string; quote: { grandTotal: string } & Record<string, unknown>; [k: string]: unknown };
 const expired = (r: Pick<ExternalRelease, "validUntil" | "response">, now = new Date()) => !!r.validUntil && r.validUntil < now && !["ACCEPTED", "REJECTED"].includes(r.response ?? "");

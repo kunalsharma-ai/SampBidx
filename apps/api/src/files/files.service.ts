@@ -7,7 +7,7 @@ export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const BLOCKED = /\.(exe|bat|cmd|com|msi|scr|js|vbs|ps1|sh|jar)$/i;
 
 /** Files that people attach by hand; the database counts the same ones (sbx_people_file). */
-const PEOPLE_SCOPES = ["procurement", "remark", "contract", "rfq", "vendor_quote", "submission", "client_document", "onboarding", "company_file", "note"];
+const PEOPLE_SCOPES = ["procurement", "remark", "contract", "rfq", "vendor_quote", "submission", "client_document", "onboarding", "company_file", "note", "external"];
 const KINDS: [string, RegExp][] = [["documents", /\.(pdf|docx?|odt|rtf|txt|pptx?|odp|md|eml|msg)$/i], ["sheets", /\.(xlsx?|xlsm|ods|csv|tsv)$/i], ["images", /\.(png|jpe?g|gif|webp|svg|bmp|tiff?|heic)$/i], ["archives", /\.(zip|rar|7z|tar|gz)$/i]];
 export const fileKind = (name: string) => KINDS.find(([, r]) => r.test(name))?.[0] ?? "other";
 const KIND_LABEL: Record<string, string> = { documents: "documents", sheets: "spreadsheets", images: "pictures", archives: "archives", other: "other files" };
@@ -70,6 +70,12 @@ export class FilesService {
       const list = { attachmentIds: { has: f.id } }; const x = await this.prisma.feedback.findFirst({ where: { OR: [list, { recordingId: f.id }, { entries: { some: list } }] }, select: { userId: true, tenantId: true, workspaceId: true } });
       if (!x) return f.ownerId === u.id; if (u.isPlatform) return true; if (u.tenantId !== x.tenantId) return false; if (x.userId === u.id) return can(u, "feedback");
       if (!can(u, "feedback_manage")) return false; const teams = await workspaceScope(this.prisma, u); return !teams || (!!x.workspaceId && teams.includes(x.workspaceId));
+    }
+    // Files of Client Workspaces belong to a request or to a message, and open for people who may read that.
+    if (f.scope === "external") {
+      if (u.isPlatform || u.tenantId !== f.tenantId) return false; if (f.ownerId === u.id) return true; const has = { has: f.id }, sees = async (id: string) => !!(await this.prisma.rfq.findFirst({ where: await rfqWhere(this.prisma, u, { id }), select: { id: true } }));
+      const r = await this.prisma.rfq.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: has }, select: { id: true } }); if (r) return can(u, "rfqs") && sees(r.id);
+      const m = await this.prisma.externalMessage.findFirst({ where: { tenantId: u.tenantId as string, attachmentIds: has }, select: { rfqId: true, workspace: { select: { side: true } } } }); return !!m && can(u, "external_messages") && can(u, m.workspace.side === "CLIENT" ? "client_workspaces" : "vendor_workspaces") && (!m.rfqId || sees(m.rfqId));
     }
     if (f.ownerId === u.id && f.scope !== "client_document") return true;
     // Files of old support tickets and of the old Team Chat stay available to the people who had them.
