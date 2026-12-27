@@ -255,3 +255,10 @@ Not tested, because it needs systems outside this repository:
 - `apps/api/test/vendor-quotations.e2e.test.ts` (27 tests) and `packages/core/src/quoteSpace.test.ts` (9 tests): links, codes, registration, limits, form, revisions, comparison, selection, export, rights, and what vendors must never see.
 - By hand in Chromium with invented companies: public link on a 390 px phone from the code to the confirmation, e-mails to several vendors, approval of a new vendor, selection. `scripts/check-layout.mjs` on every tab and both public pages in five sizes.
 - Not tested: Safari, Firefox, a real phone, a real mail server, WhatsApp and Telegram themselves (only their addresses).
+
+## Client and Vendor Workspaces
+
+- `external.test.ts` (7 cases): states, permissions, usernames, release rule. `external-workspaces.e2e.test.ts` (31 cases): two client and two vendor workspaces, several people, first sign-in, wrong passwords, release and approval, versions, answers, award, suspended and expired workspaces, and attempts to read or change something of another company from both sides.
+- In Chromium with invented companies: the whole way of a client and of a vendor. `scripts/check-layout.mjs` in ten sizes and `scripts/check-windows.mjs` in two, for the portals (`CLIENT_WORKSPACE`, `VENDOR_WORKSPACE`) and the pages under `/app/external`.
+- The migration was rolled back and applied again on a database with data.
+- Not tested: Safari, Firefox, a real phone, a real mail server.
