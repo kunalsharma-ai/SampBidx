@@ -4,7 +4,7 @@ import { backgroundJobs } from "../common/jobs";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
-  addInterval, classifyReply, DEFAULT_RULES, fillText, letterDate, FOLLOWUP_ELIGIBLE_STATUSES, FOLLOWUP_EXCLUDED_REASON, REPLY_LABEL, REPLY_SUGGESTION,
+  addInterval, addressesOf, classifyReply, DEFAULT_RULES, fillText, letterDate, FOLLOWUP_ELIGIBLE_STATUSES, FOLLOWUP_EXCLUDED_REASON, REPLY_LABEL, REPLY_SUGGESTION,
   type FollowUpStep, type FollowUpTarget, type WorkingRules,
 } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
@@ -15,6 +15,7 @@ import { NotifyService } from "../notifications/notify.service";
 import { artForScreen, brandOf, DESIGNED, frameMail } from "../smtp/frame";
 import { SmtpService } from "../smtp/smtp.service";
 import { DocumentsService } from "../documents/documents.service";
+import { savedRecipients, unreachable } from "../bids/recipients";
 import { ConversationsService } from "./conversations";
 import { PlansService, type PlanStep } from "./plans.service";
 import { FollowUpMailService } from "./followup-mail.service";
@@ -51,10 +52,15 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     return null;
   }
 
-  private async clientRecipients(tenantId: string, clientId: string, wanted: string[] | undefined, u: AuthUser) {
+  /** Who was chosen for the bid, otherwise the client's main contacts. Inactive people are never taken by themselves. */
+  private async clientRecipients(tenantId: string, bid: { id: string; clientId: string }, wanted: string[] | undefined, u: AuthUser) {
+    const clientId = bid.clientId, saved = await savedRecipients(this.prisma, bid.id); const chosen = saved ? addressesOf(saved) : null;
     const contacts = await this.prisma.contact.findMany({ where: { tenantId, companyId: clientId, email: { not: null } } });
-    const known = new Set(contacts.map((c) => c.email!.toLowerCase()));
-    const list = (wanted?.length ? wanted : contacts.filter((c) => c.defaultTo || c.isPrimary).map((c) => c.email!).slice(0, 3)).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const known = new Set([...contacts.map((c) => c.email!.toLowerCase()), ...(chosen ? Object.values(chosen).flat() : [])]);
+    let list = (wanted?.length ? wanted : chosen?.to.length ? chosen.to : contacts.filter((c) => c.status !== "INACTIVE" && (c.defaultTo || c.isPrimary)).map((c) => c.email!).slice(0, 3)).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const inactive = [...(await unreachable(this.prisma, tenantId, clientId, list)).values()].filter((w) => w.code === "INACTIVE");
+    if (inactive.length && (wanted?.length || inactive.length === list.length)) throw new ConflictException(inactive.map((w) => w.message).join(" "));
+    list = list.filter((e) => !inactive.some((w) => w.email === e));
     if (!list.length) throw new BadRequestException("The client has no contact e-mail. Add a contact first.");
     const unknown = list.filter((e) => !known.has(e));
     if (unknown.length && !can(u, "mailer", "full")) throw new ForbiddenException(`Only the client's saved contacts can receive follow-ups: ${unknown.join(", ")}`);
@@ -72,7 +78,7 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       if (!bid) throw new NotFoundException("Bid not found");
       const why = await this.ineligible(bid);
       if (why) throw new ConflictException(why);
-      recipients = await this.clientRecipients(tid, bid.clientId, b.recipients, u);
+      recipients = await this.clientRecipients(tid, bid, b.recipients, u);
       const supp = await this.prisma.suppression.findMany({ where: { tenantId: tid, email: { in: recipients } } });
       if (supp.length) throw new ConflictException(`These addresses opted out or bounced: ${supp.map((s) => s.email).join(", ")}`);
       from = bid.history[0]?.at ?? new Date();
@@ -196,6 +202,16 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
     return { id: c.id, subject: this.chains.subject(c), cc };
   }
 
+  /** The people of the plan who may still be written to. When none is left, whoever is chosen on the bid now. */
+  private async reachable(s: { tenantId: string; bidId: string | null; recipients: string[] }) {
+    const { clientId } = await this.prisma.bid.findUniqueOrThrow({ where: { id: s.bidId ?? "" }, select: { clientId: true } });
+    const off = await unreachable(this.prisma, s.tenantId, clientId, s.recipients); let to = s.recipients.filter((e) => !off.has(e.toLowerCase()));
+    if (!to.length) {
+      const saved = await savedRecipients(this.prisma, s.bidId as string), now = saved ? addressesOf(saved).to : []; const gone = await unreachable(this.prisma, s.tenantId, clientId, now); to = now.filter((e) => !gone.has(e));
+    }
+    return { clientId, to, inactive: [...off.values()].find((w) => w.code === "INACTIVE")?.message ?? null };
+  }
+
   /** Sends (or reminds) for one sequence now. Used by the scheduler and by "send now"/"approve". */
   async fire(id: string, opts: { force?: boolean; byId?: string; draft?: MailDraft } = {}) {
     const s = await this.prisma.followUpSequence.findUnique({ where: { id } });
@@ -227,17 +243,25 @@ export class FollowUpsService implements OnModuleInit, OnModuleDestroy {
       await this.notify.send(who, { category: "deadline", type: "followup.reminder", params: { subject: d.subject }, link: s.target === "APPROVAL" ? "/approvals" : "/follow-ups", tenantId: s.tenantId });
       await this.event(id, s.tenantId, "REMINDER", { step: s.attempts, note: d.subject, byId: opts.byId });
     } else {
-      const supp = await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: s.recipients } } });
-      const to = s.recipients.filter((r) => !supp.some((x) => x.email === r));
-      if (!to.length) return this.stop(id, "All recipients opted out or bounced", opts.byId);
+      const reach = s.target === "CLIENT" ? await this.reachable(s) : null;
+      const supp = reach ? [] : await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: s.recipients } } });
+      const to = reach?.to ?? s.recipients.filter((r) => !supp.some((x) => x.email === r));
+      if (!to.length) {
+        if (!reach?.inactive) return this.stop(id, "All recipients opted out or bounced", opts.byId);
+        // Somebody left the client. The plan waits for a person to name the new contact instead of ending unnoticed.
+        const why = `${reach.inactive} Write to another contact, then continue.`;
+        if (opts.byId) throw new ConflictException(why);
+        await this.notify.send([senderId], { category: "deadline", type: "followup.reminder", params: { subject: d.subject }, link: "/follow-up-center", tenantId: s.tenantId });
+        return this.stop(id, why, undefined, "PAUSED");
+      }
       const all = s.steps as unknown as FollowUpStep[]; const now = all[Math.min(s.attempts, all.length - 1)];
       const letter = s.target === "CLIENT" && s.bidId && now ? await this.designed(owner, s.bidId, now, d.body) : null;
       // A price never travels alone: the quotation goes with it, unless a step says otherwise.
       const pdf = letter && now.attachPdf !== false && s.bidId ? await this.docs.quotationPdf(owner, s.bidId, s.tenantId, letter.hash) : d.pdf && s.target === "CLIENT" && s.bidId ? await this.docs.approvedPdf(owner, s.bidId).catch(() => null) : null;
       const terms = s.target === "CLIENT" && s.bidId ? await this.terms.forMail({ id: senderId }, s.bidId, "FOLLOW_UP") : null;
       const chain = await this.chain(s);
-      const blocked = new Set((await this.prisma.suppression.findMany({ where: { tenantId: s.tenantId, email: { in: chain?.cc ?? [] } }, select: { email: true } })).map((x) => x.email));
-      const cc = (chain?.cc ?? []).filter((x) => !blocked.has(x));
+      const blocked = reach && s.bidId ? await unreachable(this.prisma, s.tenantId, reach.clientId, chain?.cc ?? []) : new Map();
+      const cc = (chain?.cc ?? []).filter((x) => !blocked.has(x) && !to.includes(x));
       const r = await this.smtp.send(s.tenantId, senderId, { to, ...(cc.length ? { cc } : {}), subject: chain?.subject ?? d.subject, text: letter?.text ?? (d.html ? undefined : d.body), html: letter?.html ?? d.html ?? undefined, ...(pdf ? { attachments: [{ filename: pdf.name, content: Buffer.from(pdf.data), contentType: pdf.mime }] } : {}) }, { kind: "FOLLOW_UP", attachmentIds: terms ? [terms.file.id] : [], automatic: !opts.byId, bidId: s.bidId ?? undefined, sequenceId: s.id, ...(s.target === "CLIENT" ? { purpose: "FOLLOW_UP", conversationId: chain?.id ?? null, signatureHtml: d.html ? await this.mails.signature(s.tenantId, senderId) : null, followUp: opts.byId ? { byId: opts.byId } : null } : {}), ...(letter ? { templateKey: DESIGNED } : d.templateKey ? { templateKey: d.templateKey, templateId: d.templateId } : {}), ...(pdf ? { attachmentIds: [pdf.id] } : {}) });
       if (!r.ok) {
         // This plan decides when to try again. Left in the queue, the same follow-up could reach the client twice.

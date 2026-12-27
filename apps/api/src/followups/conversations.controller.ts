@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query } from "@nestjs/common";
 import type { Bid, EmailLog, MailConversation, Prisma } from "@prisma/client";
-import { FOLLOWUP_EXCLUDED_REASON, FOLLOW_UP_MODES, followUpDue, MAIL_PURPOSES, REPLY_LABEL, stripQuotedReply, type MailPurpose, type PolicyStage } from "@sampbidx/core";
+import { addressesOf, FOLLOWUP_EXCLUDED_REASON, FOLLOW_UP_MODES, followUpDue, MAIL_PURPOSES, REPLY_LABEL, stripQuotedReply, type MailPurpose, type PolicyStage } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
@@ -9,6 +9,7 @@ import { bidWhere, rfqWhere } from "../common/scope";
 import { parse, z } from "../common/zod";
 import { WriteRule } from "../ops/ownership.guard";
 import { FilesService } from "../files/files.service";
+import { RecipientsService, unreachable } from "../bids/recipients";
 import { ConversationsService, chainFromEml, chainFromHeaders } from "./conversations";
 import { FollowUpMailService } from "./followup-mail.service";
 import { OPEN_PLAN, OPEN_TASK, PlansService } from "./plans.service";
@@ -19,7 +20,7 @@ const source = z.object({ bidId: z.string().uuid().nullish(), rfqId: z.string().
 /** E-mail chains of bids and requests, and everything that was written to a client. */
 @Controller()
 export class ConversationsController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private chains: ConversationsService, private plans: PlansService, private mails: FollowUpMailService, private files: FilesService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private chains: ConversationsService, private plans: PlansService, private mails: FollowUpMailService, private files: FilesService, private recipients: RecipientsService) {}
   private tid = (u: AuthUser) => u.tenantId as string;
 
   private async bid(u: AuthUser, id: string) {
@@ -57,11 +58,16 @@ export class ConversationsController {
     ]);
     const task = open ? await this.prisma.followUpTask.findFirst({ where: { sequenceId: open.id, status: { in: OPEN_TASK } } }) : null;
     const step = eff.plan.stages[0] as PolicyStage | undefined; const owner = await this.prisma.user.findUnique({ where: { id: b.ownerId }, select: { id: true, name: true } });
-    const withMail = contacts.filter((c) => c.email); const main = withMail.find((c) => c.defaultTo) ?? withMail.find((c) => c.isPrimary) ?? withMail[0]; const people = active ? await this.chains.people(active) : null;
+    const withMail = contacts.filter((c) => c.email); const people = active ? await this.chains.people(active) : null;
+    // The people chosen on the bid. Somebody inactive or not to be e-mailed is left out and named in the warnings.
+    const chosen = addressesOf(await this.recipients.read(u, b.id, can(u, "bids", "edit")));
+    const off = await unreachable(this.prisma, b.tenantId, b.clientId, [...withMail.map((c) => c.email as string), ...Object.values(chosen).flat(), ...(people ? [...people.to, ...people.cc] : [])]);
+    const ok = (l: string[]) => l.filter((e) => !off.has(e.toLowerCase())); const fresh = { to: ok(chosen.to), cc: ok(chosen.cc), bcc: ok(chosen.bcc) };
+    const chain = people && { to: ok(people.to), cc: ok(people.cc) }; if (chain && !chain.to.length) { chain.to = fresh.to; chain.cc = chain.cc.filter((e) => !fresh.to.includes(e)); }
     return {
       bid: { id: b.id, ref: b.ref, title: b.title, status: b.status, closed: FOLLOWUP_EXCLUDED_REASON[b.status] ?? null }, /** The approved quotation can be attached */ quotation: can(u, "view_selling") && !!b.approvedSnapshot, client, rfq, owner,
       conversation: active ? { ...this.card(active, active.id), replySubject: this.chains.subject(active) } : null, conversations: (active && !list.some((x) => x.id === active.id) ? [...list, active] : list).map((c) => this.card(c, active?.id)),
-      recipients: { chain: people, fresh: { to: main?.email ? [main.email.toLowerCase()] : [], cc: withMail.filter((c) => c !== main && c.defaultCc).map((c) => c.email!.toLowerCase()) } },
+      recipients: { chain, fresh }, warnings: [...off.values()],
       contacts: withMail.map((c) => ({ id: c.id, name: c.name, email: c.email!.toLowerCase(), title: c.designation, isPrimary: c.isPrimary, defaultTo: c.defaultTo, defaultCc: c.defaultCc })),
       followUp: {
         on: eff.plan.on && !FOLLOWUP_EXCLUDED_REASON[b.status], rule: eff.plan.ruleName, version: eff.policy.version, mode: eff.plan.mode, modeLabel: FOLLOW_UP_MODES[eff.plan.mode], stages: eff.plan.stages, repeat: eff.plan.repeat, max: eff.plan.max, template: step?.template ?? null,

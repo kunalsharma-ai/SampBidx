@@ -51,6 +51,13 @@ The client's own request becomes the start of the chain when its `.eml` file or 
 
 People who may not open a bid cannot read its conversation. Hidden recipients and prices need their rights. "Send me a hidden copy" (My settings) puts a copy into the sender's own mailbox.
 
+## Who gets it
+
+- The composer suggests the people of the conversation, or the recipients chosen on the bid (see [CLIENT-CONTACTS.md](CLIENT-CONTACTS.md)) when a new conversation starts.
+- Inactive contacts are left out of the suggestion. Writing to one by hand is possible after a warning. Addresses that opted out or bounced are refused.
+- A follow-up skips both. When nobody is left it goes to the main recipients chosen on the bid now; without one the plan pauses, says why, and reminds its owner.
+- E-mails already sent keep their recipients.
+
 ## What the states mean
 
 **Accepted** means that the SMTP server took the message. **Delivered** appears only when the provider reports it. Both are counted apart.

@@ -14,6 +14,7 @@ import { mailContext } from "./smtp.controller";
 import { FilesService } from "../files/files.service";
 import { artForScreen, brandOf, designKey, frameMail, PLAIN, signMail } from "./frame";
 import { MailDataService } from "../design/mail-data";
+import { unreachable } from "../bids/recipients";
 import { bidWhere } from "../common/scope";
 import { ConversationsService } from "../followups/conversations";
 import { may, PlansService } from "../followups/plans.service";
@@ -172,6 +173,10 @@ export class MailController {
     if (!purpose || (mode !== "draft" && !outside.client)) {
       if (purpose && purpose !== "GENERAL" && mode !== "draft") throw new BadRequestException({ message: "Add the client as a recipient, or choose \"Other message\"", fields: [{ path: "to", message: "No client address" }] });
       return { purpose: null, conversationId: null, subject: null, followUp: null };
+    }
+    if (mode !== "draft") {
+      const off = [...(await unreachable(this.prisma, bid.tenantId, bid.clientId, all)).values()].filter((w) => w.code === "DO_NOT_EMAIL");
+      if (off.length) throw new ConflictException(off.map((w) => w.message).join(" "));
     }
     let conv = null as Awaited<ReturnType<ConversationsService["active"]>>;
     if (b.chain !== "new") {

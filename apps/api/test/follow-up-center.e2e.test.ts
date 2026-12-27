@@ -219,6 +219,22 @@ describe("Working with follow-ups", () => {
     // Reminding is the default: nothing left the application by itself.
     expect(await prisma.emailLog.count({ where: { bidId: x.id } })).toBe(1);
   });
+  it("writes to the people chosen on the bid, and never by itself to somebody who left or opted out", async () => {
+    const add = (name: string, email: string) => prisma.contact.create({ data: { tenantId, companyId: clientId, name, email } }); const lena = await add("Lena Left", "lena@orbit.example"), nico = await add("Nico New", "nico@orbit.example");
+    const x = await bid("Changing people"); expect((await ex.put(`/bids/${x.id}/recipients`).send({ to: [{ email: lena.email }], cc: [{ email: nico.email }], bcc: [] })).status).toBe(200);
+    const compose = async () => (await ex.get(`/bids/${x.id}/compose?purpose=INITIAL_BID`)).body; expect((await compose()).recipients.fresh).toEqual({ to: ["lena@orbit.example"], cc: ["nico@orbit.example"], bcc: [] });
+    await send(ex, x.id, { to: ["lena@orbit.example"], cc: ["nico@orbit.example"] }); const seq = await prisma.followUpSequence.findFirstOrThrow({ where: { bidId: x.id } }); await prisma.followUpSequence.update({ where: { id: seq.id }, data: { mode: "AUTO" } });
+    // Lena leaves: nobody is written to, the plan waits and its owner is told.
+    await prisma.contact.update({ where: { id: lena.id }, data: { status: "INACTIVE" } }); const info = await compose(); expect(info.recipients.fresh.to).toEqual([]); expect(info.warnings.map((w: { code: string }) => w.code)).toEqual(["INACTIVE"]);
+    const before = raw.length, t = (await openTasks(x.id))[0]; expect((await ex.patch(`/follow-up-center/items/${t.id}`).send({ action: "send" })).status).toBe(409);
+    await prisma.followUpSequence.update({ where: { id: seq.id }, data: { nextAt: new Date(Date.now() - 1000) } }); await app.get(FollowUpsService).runDue(); expect(raw.length).toBe(before);
+    const held = await prisma.followUpSequence.findUniqueOrThrow({ where: { id: seq.id } }); expect(held.status).toBe("PAUSED"); expect(held.stopReason).toContain("Lena Left"); expect(await prisma.notification.count({ where: { userId: exId, link: "/follow-up-center" } })).toBeGreaterThan(0);
+    // Another person is chosen on the bid: the next one goes there, in the same chain, and Lena is not in copy.
+    expect((await ex.put(`/bids/${x.id}/recipients`).send({ to: [{ email: nico.email }], cc: [], bcc: [] })).status).toBe(200); expect((await ex.patch(`/follow-up-center/items/${t.id}`).send({ action: "resume" })).status).toBe(200);
+    const sent = await ex.patch(`/follow-up-center/items/${(await openTasks(x.id))[0].id}`).send({ action: "send" }); expect(sent.status, JSON.stringify(sent.body)).toBe(200); expect((await last()).rcpt).toEqual(["nico@orbit.example"]);
+    // An address that must not be e-mailed is refused in the composer too.
+    await prisma.suppression.create({ data: { tenantId, email: "nico@orbit.example", reason: "Opted out" } }); expect((await ex.post("/mail/messages").send(mail(x.id, { to: ["nico@orbit.example"] }))).status).toBe(409); expect((await ex.post("/mail/messages").send(mail(x.id, { to: ["nico@orbit.example"], action: "draft" }))).status).toBe(200);
+  });
   it("counts what was really sent, per person", async () => {
     const p = (await mgr.get("/follow-up-center/performance")).body; const e = p.rows.find((r: { id: string }) => r.id === exId); const sent = await prisma.emailLog.count({ where: { sentById: exId, status: "SENT" } }); expect(e.sent).toBe(sent); expect(e.failed).toBeGreaterThan(0); expect(e.delivered).toBe(0); expect(e.followUp).toBeGreaterThan(2);
     expect((await ex.get("/follow-up-center/performance")).body.rows.map((r: { id: string }) => r.id)).toEqual([exId]); expect((await sup.get("/follow-up-center/performance")).body.rows.some((r: { id: string }) => r.id === supId)).toBe(true);

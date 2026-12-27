@@ -145,7 +145,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const { data: bids } = useApi<{ id: string; ref?: string | null; title: string; client?: { name: string } }[]>("/bids");
   const { data: info, mutate: reloadInfo } = useApi<ComposeInfo>(f.bidId ? `/bids/${f.bidId}/compose?purpose=${f.purpose}` : null);
   /** The addresses filled in last; only those are replaced when the chain changes, never what somebody typed. */
-  const filled = useRef({ to: "", cc: "" });
+  const filled = useRef({ to: "", cc: "", bcc: "" });
   const [live, setLive] = useState<{ html: string; missing: string[]; known: Record<string, string> } | null>(null);
   const [vars, setVars] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<UploadedFile[]>([]);
@@ -180,8 +180,8 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   // Recipients come from the conversation, or from the client's contacts when a new one starts.
   useEffect(() => {
     if (!info || info.bid.id !== f.bidId || (draftId && loadedDraft !== draftId)) return;
-    const from = f.chain === "continue" && info.recipients.chain ? info.recipients.chain : info.recipients.fresh; const to = from.to.join(", "), cc = from.cc.join(", ");
-    setF((x) => { const free = (now: string, last: string) => !now.trim() || now === last; const next = { ...x, to: free(x.to, filled.current.to) ? to : x.to, cc: free(x.cc, filled.current.cc) ? cc : x.cc }; if (next.cc) setShowCc(true); filled.current = { to: next.to === to ? to : filled.current.to, cc: next.cc === cc ? cc : filled.current.cc }; return next; });
+    const from = f.chain === "continue" && info.recipients.chain ? info.recipients.chain : info.recipients.fresh; const to = from.to.join(", "), cc = from.cc.join(", "), bcc = from === info.recipients.fresh ? info.recipients.fresh.bcc.join(", ") : "";
+    setF((x) => { const free = (now: string, last: string) => !now.trim() || now === last; const next = { ...x, to: free(x.to, filled.current.to) ? to : x.to, cc: free(x.cc, filled.current.cc) ? cc : x.cc, bcc: free(x.bcc, filled.current.bcc) ? bcc : x.bcc }; if (next.cc || next.bcc) setShowCc(true); filled.current = { to: next.to === to ? to : filled.current.to, cc: next.cc === cc ? cc : filled.current.cc, bcc: next.bcc === bcc ? bcc : filled.current.bcc }; return next; });
   }, [info, f.chain, f.bidId]); // eslint-disable-line react-hooks/exhaustive-deps
   const conversation = info ? info.conversations.find((c) => c.id === f.conversationId) ?? info.conversation : null;
   const lockedSubject = f.bidId && f.chain === "continue" && conversation ? (conversation.id === info?.conversation?.id ? info.conversation.replySubject : /^re\s*:/i.test(conversation.subject) ? conversation.subject : `Re: ${conversation.subject}`) : null;
@@ -190,6 +190,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   const needed = useMemo(() => placeholderKeys(f.subject, f.html).filter((k) => !AUTO_VARS.has(k)), [f.subject, f.html]);
   const known = useMemo(() => new Map((tpl?.placeholders ?? []).map((x) => [x.key, x])), [tpl]);
   const totalSize = files.reduce((s, x) => s + x.size, 0);
+  const written = new Set([f.to, f.cc, f.bcc].flatMap((l) => splitList(l.toLowerCase()))); const stale = f.bidId ? (info?.warnings ?? []).filter((w) => written.has(w.email)) : [];
   const recipients = splitList(f.to).length + splitList(f.cc).length + splitList(f.bcc).length;
 
   const addFiles = useCallback(async (list: FileList | File[]) => {
@@ -235,7 +236,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
   });
 
   const reset = () => {
-    setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "", bidId: "", chain: "continue", conversationId: null })); setFollow(NO_FOLLOW_UP); filled.current = { to: "", cc: "" }; setVars({}); setFiles([]); setWhen(""); setErrors({});
+    setF((x) => ({ ...x, to: "", cc: "", bcc: "", subject: "", html: "", templateId: "", bidId: "", chain: "continue", conversationId: null })); setFollow(NO_FOLLOW_UP); filled.current = { to: "", cc: "", bcc: "" }; setVars({}); setFiles([]); setWhen(""); setErrors({});
     key.current = newKey();
     if (draftId) router.replace(`${APP}/email/compose`);
   };
@@ -317,7 +318,8 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
             <input data-no-translate value={subject} readOnly={!!lockedSubject} title={lockedSubject ? "Kept, so that the e-mail stays in the conversation" : undefined} onChange={(e) => setF({ ...f, subject: e.target.value })} className={cx("w-full bg-transparent py-1.5 text-sm font-semibold outline-none", lockedSubject && "muted")} aria-label="Subject" placeholder="What is this email about?" />
           </div>
         </div>
-        {info && info.contacts.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span className="muted">Client contacts:</span>{info.contacts.slice(0, 12).map((c) => { const on = [f.to, f.cc, f.bcc].some((l) => splitList(l.toLowerCase()).includes(c.email)); return <button key={c.id} type="button" disabled={on} title={c.email} onClick={() => { setF((x) => { const k = x.to.trim() ? "cc" as const : "to" as const; return { ...x, [k]: [...splitList(x[k]), c.email].join(", ") }; }); setShowCc(true); }} className={cx("rounded-full border px-2.5 py-1 font-semibold transition", on ? "border-transparent bg-(--accent)/12 text-(--accent)" : "hover:border-(--accent)")}><span data-no-translate>{on ? "" : "+ "}{c.name}</span></button>; })}</div>}
+        {stale.map((w) => <p key={w.email} role="alert" className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-(--warn)"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /><span>{w.message}</span></p>)}
+        {info && info.contacts.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span className="muted">Client contacts:</span>{info.contacts.filter((c) => !info.warnings.some((w) => w.email === c.email)).slice(0, 12).map((c) => { const on = [f.to, f.cc, f.bcc].some((l) => splitList(l.toLowerCase()).includes(c.email)); return <button key={c.id} type="button" disabled={on} title={c.email} onClick={() => { setF((x) => { const k = x.to.trim() ? "cc" as const : "to" as const; return { ...x, [k]: [...splitList(x[k]), c.email].join(", ") }; }); setShowCc(true); }} className={cx("rounded-full border px-2.5 py-1 font-semibold transition", on ? "border-transparent bg-(--accent)/12 text-(--accent)" : "hover:border-(--accent)")}><span data-no-translate>{on ? "" : "+ "}{c.name}</span></button>; })}</div>}
         {errors.subject && <p className="mt-1 text-xs text-(--bad)">{errors.subject}</p>}
         {designed ? (
           <div className="mt-4 space-y-3" data-designed-mail>
@@ -430,6 +432,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           {f.bcc && <div className="flex gap-3"><dt className="w-20 muted">BCC</dt><dd className="min-w-0 flex-1 break-words" data-no-translate>{splitList(f.bcc).join(", ")}</dd></div>}
           <div className="flex gap-3"><dt className="w-20 muted">Subject</dt><dd className="flex-1 font-semibold" data-no-translate>{subject}</dd></div>
           {info && <><div className="flex gap-3"><dt className="w-20 shrink-0 muted">Bid</dt><dd className="flex-1" data-no-translate>{info.bid.ref} · {info.client.name}</dd></div>
+            {stale.length > 0 && <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Check</dt><dd className="flex-1 font-semibold text-(--warn)">{stale.map((w) => w.message).join(" ")}</dd></div>}
             <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Chain</dt><dd className="flex-1 font-semibold">{f.chain === "continue" && conversation ? "Continues the existing conversation" : "Starts a new conversation"}</dd></div>
             <div className="flex gap-3"><dt className="w-20 shrink-0 muted">Follow-up</dt><dd className="flex-1">{info.bid.closed || !(follow.on ?? (info.followUp.on || !!info.followUp.open)) ? "None" : follow.at || info.followUp.next ? <><b data-no-translate>{fmtDateTime(follow.at ?? info.followUp.next)}</b> · <span>{info.followUp.modeLabel}</span></> : "By the company policy"}</dd></div></>}
           <div className="flex gap-3"><dt className="w-20 muted">Files</dt><dd className="flex-1">{attachQuotation && <span>Quotation PDF{files.length ? ", " : ""}</span>}{files.length ? `${files.length} (${fmtSize(totalSize)})` : attachQuotation ? "" : "None"}</dd></div>

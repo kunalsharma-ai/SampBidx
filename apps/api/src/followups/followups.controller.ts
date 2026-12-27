@@ -11,6 +11,7 @@ import { FilesService } from "../files/files.service";
 import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
+import { unreachable } from "../bids/recipients";
 import { bidWhere } from "../common/scope";
 import { FollowUpsService, type MailDraft } from "./followups.service";
 import { PlansService, type PlanStep } from "./plans.service";
@@ -138,7 +139,7 @@ export class FollowUpsController {
         ...(f.ownerIds?.length ? { ownerId: { in: f.ownerIds } } : {}), ...(f.workspaceIds?.length ? { workspaceId: { in: f.workspaceIds } } : {}), ...(f.industry ? { AND: [{ OR: hasIndustry([f.industry]) }] } : {}),
         ...(f.clientGroup ? { client: { clientGroup: f.clientGroup } } : {}), ...(f.country ? { countries: { some: { country: f.country } } } : {}),
       }),
-      include: { client: { select: { id: true, name: true, contacts: { select: { email: true, isPrimary: true, defaultTo: true } } } }, history: { where: { to: "quotation_sent" }, orderBy: { at: "desc" }, take: 1 } },
+      include: { recipients: { where: { line: "TO" }, select: { email: true } }, client: { select: { id: true, name: true, contacts: { select: { email: true, isPrimary: true, defaultTo: true, status: true } } } }, history: { where: { to: "quotation_sent" }, orderBy: { at: "desc" }, take: 1 } },
       orderBy: { updatedAt: "desc" }, take: 2000,
     });
     const ids = bids.map((b) => b.id);
@@ -158,7 +159,8 @@ export class FollowUpsController {
       if (!reason && to && sent! > to) reason = "Sent after the chosen range";
       if (!reason && f.minDaysSinceSent && Date.now() - sent!.getTime() < f.minDaysSinceSent * 86400_000) reason = `Sent less than ${f.minDaysSinceSent} days ago`;
       if (!reason && f.unansweredOnly && replied) reason = "The client already replied";
-      const emails = b.client.contacts.filter((c) => c.email && (c.isPrimary || c.defaultTo)).map((c) => c.email!.toLowerCase());
+      const gone = new Set(b.client.contacts.filter((c) => c.status === "INACTIVE").map((c) => c.email?.toLowerCase()));
+      const emails = (b.recipients.length ? b.recipients.map((r) => r.email) : b.client.contacts.filter((c) => c.email && (c.isPrimary || c.defaultTo)).map((c) => c.email!.toLowerCase())).filter((e) => !gone.has(e));
       if (!reason && !emails.length) reason = "No client contact e-mail";
       if (!reason && emails.every((e) => suppressed.has(e))) reason = "Client contacts opted out or bounced";
       const existing = active.find((a) => a.bidId === b.id);
@@ -205,6 +207,7 @@ export class FollowUpsController {
     if (b.to.some((e) => !known.has(e.toLowerCase())) && !can(u, "mailer", "full")) throw new ForbiddenException("Only the client's saved contacts can receive follow-ups");
     const supp = await this.prisma.suppression.findMany({ where: { tenantId: this.tid(u), email: { in: b.to.map((e) => e.toLowerCase()) } } });
     if (supp.length) throw new ConflictException(`Opted out or bounced: ${supp.map((s) => s.email).join(", ")}`);
+    const left = [...(await unreachable(this.prisma, this.tid(u), b.clientId, b.to)).values()]; if (left.length) throw new ConflictException(left.map((w) => w.message).join(" "));
     const sel = can(u, "view_selling");
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     const rowsTxt = bids.map((x) => `- ${x.ref} ${x.title} (sent ${x.history[0]?.at.toISOString().slice(0, 10) ?? "n/a"}${sel && x.quotedValue ? `, ${x.currency} ${x.quotedValue.toFixed(2)}` : ""})`).join("\n");
