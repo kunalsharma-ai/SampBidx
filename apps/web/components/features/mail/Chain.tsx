@@ -17,7 +17,9 @@ export interface ComposeInfo {
   /** The approved quotation can be attached */ quotation: boolean;
   bid: { id: string; ref: string; title: string; status: string; closed: string | null }; client: { id: string; name: string }; rfq: { id: string; ref: string } | null; owner: { id: string; name: string } | null;
   conversation: (ChainCard & { replySubject: string }) | null; conversations: ChainCard[];
-  recipients: { chain: { to: string[]; cc: string[] } | null; fresh: { to: string[]; cc: string[] } };
+  recipients: { chain: { to: string[]; cc: string[] } | null; fresh: { to: string[]; cc: string[]; bcc: string[] } };
+  /** People who are inactive at the client, opted out or whose address bounced */
+  warnings: { email: string; code: "INACTIVE" | "DO_NOT_EMAIL" | "NOT_IN_DIRECTORY"; message: string }[];
   contacts: { id: string; name: string; email: string; title: string | null; isPrimary: boolean; defaultTo: boolean; defaultCc: boolean }[];
   followUp: { on: boolean; rule: string | null; version: number; mode: string; modeLabel: string; max: number; template: string | null; next: string | null; timezone: string; mayChangeDate: boolean; maxDaysLater: number; open: { id: string; status: string; attempts: number; max: number; dueAt: string | null; taskId: string | null } | null };
 }

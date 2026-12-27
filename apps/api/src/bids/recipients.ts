@@ -26,6 +26,18 @@ export async function savedRecipients(db: Db, bidId: string): Promise<RecipientL
   return rows.length ? lists(rows) : null;
 }
 
+/** Addresses that must not get a mail about a client by itself: the person is inactive there, opted out, or the address bounced. */
+export async function unreachable(db: Db, tenantId: string, clientId: string, emails: string[]): Promise<Map<string, RecipientWarning>> {
+  const all = [...new Set(emails.map(mailKey).filter(Boolean))], out = new Map<string, RecipientWarning>(); if (!all.length) return out;
+  const [contacts, stopped] = await Promise.all([db.contact.findMany({ where: { tenantId, companyId: clientId } }), db.suppression.findMany({ where: { tenantId, email: { in: all } }, select: { email: true } })]);
+  for (const email of all) {
+    const c = contactWithMail(contacts, [email]);
+    if (stopped.some((x) => x.email === email)) out.set(email, { email, code: "DO_NOT_EMAIL", message: `${email} must not be e-mailed: the person opted out or the address bounced.` });
+    else if (c?.status === "INACTIVE") out.set(email, { email, code: "INACTIVE", message: `${c.name} is marked as inactive. Check whether this person still works there.` });
+  }
+  return out;
+}
+
 /** The request says who the contact person of the bid is. When that person changes, the main recipient follows; everybody else stays. */
 export async function followContact(db: Db, bidId: string, tenantId: string, clientId: string, person: { contactName: string | null; contactEmail: string | null; contactPhone: string | null }) {
   const saved = await savedRecipients(db, bidId); if (!saved || saved.to[0]?.email === mailKey(person.contactEmail)) return;
