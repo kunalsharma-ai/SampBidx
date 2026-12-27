@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, Medal, MessageSquareHeart, MessagesSquare, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, type LucideIcon } from "lucide-react";
+import { Activity, AlarmClock, ArchiveRestore, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, type LucideIcon, Medal, MessageSquareHeart, MessagesSquare, NotebookPen, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Scale, ScrollText, Send, Settings2, Share2, SlidersHorizontal, Sparkles, StickyNote, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -8,14 +8,15 @@ import type { MenuKey as MainKey } from "@/lib/i18n-menu";
 import type { ProductivityMenuKey } from "@/lib/i18n-productivity";
 import type { WorkMenuKey } from "@/lib/i18n-work";
 import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
+import type { NotesMenuKey } from "@/lib/i18n-notes";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | NotesMenuKey;
 
 /**
- * The menu of the application: six sections, Templates & Design Studio as the seventh and the
- * Revenue & Performance Hub as the eighth, both asked for by Kunal on Dec 26 2026. A new feature becomes an entry of one of them, or a page behind an
+ * The menu of the application: six sections and three more that Kunal asked for by name: Templates & Design Studio
+ * and the Revenue & Performance Hub (Dec 26 2026) and My Notes (Dec 27 2026). A new feature becomes an entry of one of them, or a page behind an
  * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
@@ -47,6 +48,7 @@ const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | st
 };
 const REQUESTS = ["bids", "rfqs"];
 const STUDIO = "design_studio";
+const NOTES = "quick_notes";
 const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 export const MENU: SectionDef[] = [
@@ -91,6 +93,12 @@ export const MENU: SectionDef[] = [
       { path: "/chat-directory", label: "menu.chatDirectory", feature: "sampconnect", also: ["/chat"] },
       { path: "/support", label: "menu.support" },
     ] },
+  ] },
+  { key: "menu.notes", icon: NotebookPen, tone: ["#fcd34d", "#fbbf24"], entries: [
+    one("menu.ntAll", StickyNote, "/notes", NOTES, { also: ["/notes/*"] }),
+    one("menu.ntShared", Share2, "/notes/shared", NOTES),
+    one("menu.ntReminders", AlarmClock, "/notes/reminders", NOTES),
+    one("menu.ntBin", ArchiveRestore, "/notes/bin", NOTES),
   ] },
   { key: "menu.dashboards", icon: PanelsTopLeft, tone: ["#38d6f5", "#3b82f6"], entries: [
     one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: true }),

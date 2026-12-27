@@ -66,10 +66,10 @@ export function useFloat(ref: RefObject<HTMLElement | null>, saved: Spot | undef
   return { spot, dragging, handle, keys, /** true right after a drag, so that letting go is not a click */ moved: () => !!grab.current?.moved };
 }
 
-/** Beside what already floats at the edge of the page: the SampConnect button and its open panel, the calculator, Quick Notes. */
+/** Beside what already floats at the edge of the page: the SampConnect and Quick Notes buttons, the open chat panel, the calculator and the notepad. */
 export function freePlace(el: HTMLElement, x: number, y: number): Spot {
   const w = el.offsetWidth, h = el.offsetHeight, rtl = document.documentElement.dir === "rtl";
-  const others = [...document.querySelectorAll('.sc-panel[data-open="true"], .sc-launcher, .qc-float')].filter((o) => o !== el).map((o) => o.getBoundingClientRect()).filter((r) => r.width);
+  const others = [...document.querySelectorAll('.sc-panel[data-open="true"], .sc-launcher, .qn-fab:not([data-hidden]), .qc-float')].filter((o) => o !== el).map((o) => o.getBoundingClientRect()).filter((r) => r.width);
   // Moving away from one may lead onto the next
   for (let i = 0; i <= others.length; i++) {
     const r = others.find((o) => x < o.right && x + w > o.left && y < o.bottom && y + h > o.top);

@@ -52,3 +52,11 @@ export async function rfqWhere(prisma: PrismaService, u: AuthUser, extra: Prisma
   const intake: Prisma.RfqWhereInput[] = u.level === "admin" && can(u, "rfq_assignment", "edit") ? [{ workspaceId: null, assigneeId: null }] : [];
   return { tenantId, OR: [{ workspaceId: { in: ws } }, { assigneeId: u.id }, onTeam(u.id), { createdById: u.id }, ...intake], ...within(extra) };
 }
+
+/** Projects of the bids a person can open. Projects without a bid only for those who may see every project. */
+export async function projectWhere(prisma: PrismaService, u: AuthUser): Promise<Prisma.ProjectTrackingWhereInput> {
+  const real: Prisma.ProjectTrackingWhereInput = { tenantId: u.tenantId as string, OR: [{ externalId: { not: null } }, { pushStatus: "PUSHED" }] };
+  if (u.level === "super" || can(u, "pm_dashboard", "full")) return real;
+  const bids = await prisma.bid.findMany({ where: await bidWhere(prisma, u), select: { id: true } });
+  return { AND: [real, { bidId: { in: bids.map((b) => b.id) } }] };
+}

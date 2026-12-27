@@ -121,6 +121,7 @@ export class Removal {
   private async traces(ids: string[]) {
     await this.tx.customValue.deleteMany({ where: { tenantId: this.tenantId, recordId: { in: ids } } });
     if (!ids.length) return;
+    await this.tx.noteLink.deleteMany({ where: { refId: { in: ids }, note: { tenantId: this.tenantId } } });
     const like = ids.map((id) => `%${id}%`);
     await this.tx.$executeRaw`DELETE FROM "Notification" WHERE "tenantId" = ${this.tenantId} AND link LIKE ANY (${like}::text[])`;
     await this.tx.$executeRaw`DELETE FROM "EscalationEvent" WHERE "tenantId" = ${this.tenantId} AND split_part("entityId", ':', 1) = ANY (${ids}::text[])`;
@@ -311,6 +312,9 @@ export class Removal {
     await tx.reportExport.deleteMany({ where: own });
     await tx.integrationUserLink.deleteMany({ where: own });
     for (const x of await tx.attachment.findMany({ where: { tenantId, ownerId: { in: ids }, scope: { startsWith: "profile_" } }, select: { id: true } })) this.file(x.id);
+    for (const x of await tx.noteFile.findMany({ where: { note: { userId: { in: ids } } }, select: { attachmentId: true } })) this.file(x.attachmentId);
+    this.took("personal notes", await tx.quickNote.deleteMany({ where: { userId: { in: ids } } }));
+    for (const t of [tx.noteFolder, tx.noteShare, tx.noteReminder] as { deleteMany(a: object): Promise<unknown> }[]) await t.deleteMany({ where: { userId: { in: ids } } });
     this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
     await tx.controlRule.deleteMany({ where: { tenantId, scope: "USER", target: { in: ids } } });
     // Feedback stays without the address of the person and without the link to the account.

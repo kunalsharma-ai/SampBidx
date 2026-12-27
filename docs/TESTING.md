@@ -241,3 +241,8 @@ Not tested, because it needs systems outside this repository:
 - `quick-notes.e2e.test.ts` (5): everybody signed in and nobody else, one note for a repeated request, changes from two pages, privacy between people and from the Console, limits. `quickNotes.test.ts` (4): titles, search, order.
 - In Chromium with a production build: saving while typing, reload in the middle of a word, lost connection, a change from a second device, search, pin, delete and undo, shortcut, command palette; beside QuickCalc and the SampConnect button and panel; header and notepad in 18 widths from 320 to 1280, in the application and the Console, English and Arabic, dark.
 - Not tested: Safari, Firefox, a real phone with its keyboard, live SampConnect.
+
+## My Notes (27 December 2026)
+- `quick-notes.e2e.test.ts` (14): saving, privacy between people, from administrators and from the Console, folders, links, sharing to read and to edit, reminders, files, versions, recycle bin, search, filters, limits. `quickNotes.test.ts` (5).
+- In Chromium with a production build: the notepad stays open with its text through five modules and a reload, lost connection, note from a client page, a second person writing in the same note, view only, access taken back, earlier version, dragging into a folder, own order, reminder, file, recycle bin; notepad and pages at 320, 390, 768, 1024, 1440 and 1920 pixels, light and dark, Arabic and German.
+- Not tested: Safari, Firefox, a real phone with its keyboard, the live SampConnect panel.
