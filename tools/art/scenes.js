@@ -34,6 +34,34 @@ export const heroes = {
     const g = group(s, 1.75, 0.3, 1.55, [0, 0.5, 0], 1); cyl(g, steel(), 0, 0, 0, 0.36, 0.1, 0.03); shield(g, mat("#2f6bff", { rough: 0.2, coat: 1 }), 0, 0.72, 0, 0.8); check(g, steel("#f3f7ff"), -0.01, 0.72, 0.15, 0.5);
     for (const [x, h] of [[-0.42, 0.5], [0, 0.82], [0.42, 1.15]]) box(group(s, -1.6, 0.3, 1.7, [0, -0.45, 0]), x ? mat("#2f6bff", { rough: 0.2, coat: 1 }) : gold(), x, 0, 0, 0.3, h, 0.3, 0.05);
   }, { ...HERO, view: 5.95, look: [0, 1.24, 0], from: [3.4, 4.1, 9] }],
+  /** Client Workspace: a request flies in, the quotation stands ready on the desk and is accepted. */
+  client: [(s) => {
+    const royal = mat("#1f49d6", { rough: 0.22, coat: 1 }), navy = mat("#101f57", { rough: 0.28, coat: 0.9 }), white = "#f8faff", gilt = mat("#ffc53d", { rough: 0.2, coat: 1 });
+    cyl(s, white, 0, 0, 0, 3.5, 0.28, 0.12); cyl(s, "#d6e2ff", 0, 0.28, 0, 3.2, 0.04, 0.015); ring(s, glow("#5b8cff", 0.9), 0, 0.33, 0, 3.02, 0.022);
+    const w = group(s, -0.35, 0.32, -0.55, [0, 0.2, 0]); box(w, navy, 0, 0, 0, 1.5, 0.12, 0.95, 0.05); box(w, navy, 0, 0.1, -0.05, 0.34, 0.6, 0.16, 0.06); box(w, navy, 0, 0.62, 0, 3.5, 2.35, 0.2, 0.14); box(w, white, 0, 0.75, 0.09, 3.24, 2.09, 0.06, 0.05);
+    box(w, royal, 0, 2.5, 0.14, 3.24, 0.34, 0.04, 0.03); for (const [x, c] of [[-1.45, "#ff6b57"], [-1.28, "#ffc53d"], [-1.11, "#2fd19a"]]) ball(w, c, x, 2.67, 0.19, 0.055);
+    for (const [i, c] of ["#1f49d6", "#5b8cff", "#ffb02e"].entries()) { box(w, "#e6edff", -1.04 + i * 1.04, 1.82, 0.13, 0.94, 0.56, 0.05, 0.05); box(w, c, -1.24 + i * 1.04, 2.16, 0.17, 0.34, 0.09, 0.03, 0.02); box(w, "#b9caf5", -1.09 + i * 1.04, 1.96, 0.17, 0.64, 0.06, 0.03, 0.02); }
+    for (const [i, h] of [0.24, 0.4, 0.33, 0.56, 0.72].entries()) box(w, i === 4 ? gilt : royal, -1.36 + i * 0.27, 0.92, 0.17, 0.18, h, 0.1, 0.03); ring(w, "#d5e0fb", 0.86, 1.32, 0.16, 0.36, 0.08, [0, 0, 0]); ring(w, royal, 0.86, 1.32, 0.18, 0.36, 0.085, [0, 0, 0.3], PI * 1.35);
+    const q = sheet(s, 1.75, 0.32, 0.95, 1.15, 1.6, { rot: [0, -0.12, 0], head: "#1f49d6", ink: "#c3d2f8", lines: 5 }); const b = group(q, 0.36, 0.3, 0.13); cyl(b, mat("#12b886", { rough: 0.2, coat: 1 }), 0, 0, -0.04, 0.27, 0.1, 0.04, 0.27, [PI / 2, 0, 0]); check(b, "#ffffff", 0, -0.01, 0.1, 0.34);
+    plane(s, "#ffffff", "#bcd0ff", -2.25, 3.15, 0.75, 0.85, [-0.2, 1.05, 0.2]); tube(s, glow("#8fb0ff", 0.9), [[-3.3, 1.5, 1.2], [-3.2, 2.2, 1.05], [-2.95, 2.75, 0.9], [-2.7, 2.98, 0.82]], 0.02);
+    const h = group(s, -2.05, 0.32, 1.1, [0, 0.3, 0]); pawn(h, royal, 0, 0, 0.95); const m = group(h, 0.62, 0.95, 0.1); box(m, "#ffffff", 0, 0, 0, 0.82, 0.5, 0.12, 0.12); for (const x of [-0.2, 0, 0.2]) ball(m, royal, x, 0.25, 0.08, 0.055);
+    pawn(s, "#ff8a2b", -0.55, 1.75, 0.72, "#e9b994", 0.32); for (let i = 0; i < 3; i++) cyl(s, gilt, 0.55, 0.32 + i * 0.11, 1.95, 0.25, 0.1, 0.03); cyl(s, gilt, 1.05, 0.32, 2.2, 0.25, 0.1, 0.03);
+    for (const [x, z, k] of [[-2.55, -0.75, 1.2], [2.45, -0.75, 1.25], [2.75, 0.2, 0.85]]) tree(s, x, z, k, "#38c79a", 0.3);
+  }, { ...HERO, view: 6.5, look: [0, 1.5, 0], from: [2.6, 3.4, 9] }],
+  /** Vendor Workspace: the supplier's house with requests coming in, crates going out and the award on its stand. */
+  vendor: [(s) => {
+    const teal = mat("#0d8a78", { rough: 0.22, coat: 1 }), deep = mat("#073f3b", { rough: 0.28, coat: 0.9 }), mint = mat("#2fd19a", { rough: 0.22, coat: 1 }), white = "#f6fffb", gilt = mat("#ffc53d", { rough: 0.18, coat: 1 });
+    box(s, white, 0, 0, 0, 6.6, 0.28, 4.6, 0.14); box(s, "#c6f1e2", 0, 0.28, 0, 6, 0.04, 4, 0.02);
+    const g = group(s, -0.7, 0.32, -0.85); box(g, white, 0, 0, 0, 3.3, 1.75, 1.7, 0.08); slab(g, teal, [[-1.85, 0], [1.85, 0], [0, 0.95]], 1.95, 0.05, 0, 1.75, 0); cyl(g, white, 0, 2.12, 0.96, 0.24, 0.08, 0.03, 0.24, [PI / 2, 0, 0]); check(g, teal, 0, 2.1, 1.09, 0.3);
+    box(g, deep, -0.72, 0, 0.84, 1.2, 1.2, 0.08, 0.05); for (let i = 0; i < 4; i++) box(g, "#0f6d61", -0.72, 0.82 + i * 0.085, 0.88, 1.08, 0.05, 0.05, 0.01); box(g, "#c89b63", -0.95, 0, 0.98, 0.46, 0.42, 0.36, 0.04); box(g, "#dfb47c", -0.45, 0, 1, 0.38, 0.34, 0.34, 0.04);
+    box(g, "#bfe9ff", 0.8, 0.62, 0.85, 0.95, 0.58, 0.05, 0.04); for (let i = 0; i < 6; i++) box(g, i % 2 ? white : mint, 0.42 + i * 0.152, 1.22, 1.02, 0.15, 0.06, 0.46, 0.02, [0.35, 0, 0]);
+    box(s, deep, 0.75, 0.32, 1.25, 4.2, 0.3, 0.85, 0.14); box(s, "#125f57", 0.75, 0.6, 1.25, 4, 0.04, 0.64, 0.02); for (let i = 0; i < 6; i++) cyl(s, steel(), -0.95 + i * 0.68, 0.47, 1.7, 0.095, 0.05, 0.02, 0.095, [PI / 2, 0, 0]);
+    sheet(s, -0.7, 0.64, 1.25, 0.62, 0.86, { head: "#0d8a78", ink: "#bfe8da", rot: [0, 0.3, 0] }); sheet(s, 0.35, 0.64, 1.25, 0.62, 0.86, { head: "#ffb02e", ink: "#ffe2ab", rot: [0, 0.3, 0] }); const q = sheet(s, 1.4, 0.64, 1.25, 0.62, 0.86, { head: "#0d8a78", ink: "#bfe8da", rot: [0, 0.3, 0] }); check(q, mint, 0.18, 0.18, 0.12, 0.38);
+    const t = group(s, 2.2, 0.32, -0.75, [0, 0.25, 0], 1.12), cup = [[0, 0], [0.32, 0], [0.3, 0.06], [0.1, 0.16], [0.09, 0.38], [0.3, 0.52], [0.5, 0.8], [0.56, 1.2], [0.5, 1.2], [0.42, 0.82], [0, 0.62]].map(([a, b]) => new T.Vector3(a, b, 0));
+    cyl(t, deep, 0, 0, 0, 0.72, 0.62, 0.05); ring(t, gilt, 0, 0.62, 0, 0.66, 0.03); put(t, new T.LatheGeometry(new T.CatmullRomCurve3(cup, false, "catmullrom", 0.2).getPoints(80).map((v) => new T.Vector2(Math.max(0, v.x), v.y)), 72), mat("#ffc53d", { rough: 0.18, coat: 1, side: T.DoubleSide }), 0, 0.62, 0); for (const x of [-1, 1]) ring(t, gilt, x * 0.6, 1.54, 0, 0.23, 0.045, [0, 0, 0]);
+    pawn(s, teal, -2.45, 1.2, 0.85, "#ffe1c9", 0.32); pawn(s, "#ffb02e", -1.75, 1.6, 0.72, "#e9b994", 0.32); plane(s, "#ffffff", "#a9ecd3", -2.7, 3.2, 0.9, 0.78, [-0.2, 1.05, 0.2]); tube(s, glow("#5fe3b6", 0.9), [[-3.55, 1.7, 1.3], [-3.5, 2.3, 1.15], [-3.3, 2.8, 1.02], [-3.1, 3.02, 0.96]], 0.02);
+    for (const [x, z, k] of [[-2.85, -1.35, 1.25], [2.9, 0.45, 0.8], [1.15, -1.6, 1.05]]) tree(s, x, z, k, "#38c79a", 0.3);
+  }, { ...HERO, view: 6.7, look: [0, 1.4, 0], from: [3, 4, 9] }],
   /** Super Admin: the headquarters with its people, teams and growth. */
   super: [(s) => {
     const white = "#f8faff", royal = mat("#2455f0", { rough: 0.25, coat: 0.9 }), sky = "#a9c9ff", pane = mat("#3f7bff", { rough: 0.1, coat: 1, glow: 0.18 }), lite = mat("#d5e5ff", { rough: 0.12, coat: 1 });

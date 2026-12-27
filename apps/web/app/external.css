@@ -1,0 +1,22 @@
+/* External Workspace Management inside the application, and the two portals.
+   .xw  inside: navy for clients, emerald for vendors, on the usual surfaces
+   .xp  the portals: data-side="CLIENT" royal blue and white, data-side="VENDOR" deep teal and emerald
+   Loops move with transform and opacity only and stand still when a person asks for less motion. */
+.xw-head { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; padding: clamp(1.25rem, 3vw, 2rem); color: #fff; background: linear-gradient(118deg, #0b1b57 0%, #1f49d6 100%); box-shadow: 0 26px 50px -34px rgba(16, 38, 120, 0.9); }
+.xw-head[data-side="vendors"] { background: linear-gradient(118deg, #053b38 0%, #0b7f6c 100%); box-shadow: 0 26px 50px -34px rgba(4, 80, 70, 0.9); }
+.xw-head[data-side="both"] { background: linear-gradient(108deg, #0b1b57 0%, #1c46cc 46%, #0b7f6c 100%); }
+.xw-orb { position: absolute; z-index: -1; inset-block-start: -7rem; inset-inline-end: -4rem; width: 20rem; height: 20rem; border-radius: 50%; background: radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.03) 66%); animation: xw-drift 16s ease-in-out infinite alternate; }
+.xw-orb2 { inset-block: auto -9rem; inset-inline: 28% auto; width: 16rem; height: 16rem; animation-duration: 21s; animation-direction: alternate-reverse; }
+@keyframes xw-drift { to { transform: translate3d(-2rem, 1.4rem, 0) scale(1.08); } }
+.xw-fig { min-width: 0; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 18px; background: rgb(4 12 48 / 0.24); padding: 0.85rem 0.95rem; text-align: start; }
+button.xw-fig { transition: background 0.2s, transform 0.2s; } button.xw-fig:hover { transform: translateY(-2px); background: rgb(4 12 48 / 0.38); }
+.xw-on { background: rgb(255 255 255 / 0.22) !important; border-color: rgb(255 255 255 / 0.6); }
+.xw-btn { display: inline-flex; max-width: 100%; min-height: 2.6rem; align-items: center; gap: 0.5rem; border: 1px solid rgb(255 255 255 / 0.34); border-radius: 14px; background: rgb(4 12 48 / 0.22); padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 700; color: #fff; transition: transform 0.15s, background 0.2s; }
+.xw-btn:hover:not(:disabled) { transform: translateY(-1px); background: rgb(4 12 48 / 0.4); } .xw-btn:disabled { opacity: 0.55; } .xw-btn svg { width: 1.05rem; height: 1.05rem; flex: none; }
+.xw-solid { border-color: #fff; background: #fff; color: #12307f; } .xw-solid:hover:not(:disabled) { background: #eef3ff; } [data-side="vendors"] .xw-solid { color: #064f47; }
+.xw-chip { border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface-solid); padding: 0.4rem 0.9rem; font-size: 0.82rem; font-weight: 650; transition: border-color 0.2s, background 0.2s; } .xw-chip:hover { border-color: var(--accent); }
+.xw-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.xw-panel { min-width: 0; border: 1px solid var(--border); border-radius: 22px; background: var(--surface-solid); }
+.xw-way { display: flex; min-width: 0; width: 100%; align-items: flex-start; gap: 0.85rem; border: 1.5px solid var(--border); border-radius: 18px; background: var(--surface-solid); padding: 1rem; text-align: start; transition: border-color 0.2s, transform 0.2s; } .xw-way:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); } .xw-way[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 7%, var(--surface-solid)); }
+.xw-bubble { width: fit-content; max-width: min(100%, 38rem); border-radius: 20px; padding: 0.7rem 1rem; font-size: 0.875rem; } .xw-bubble[data-mine="true"] { margin-inline-start: auto; background: var(--accent); color: var(--accent-ink); border-end-end-radius: 6px; } .xw-bubble[data-mine="false"] { border: 1px solid var(--border); background: var(--surface-2); border-end-start-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .xw-orb { animation: none; } .xw-way:hover, .xw-btn:hover, button.xw-fig:hover { transform: none !important; } }

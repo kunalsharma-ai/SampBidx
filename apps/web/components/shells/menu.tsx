@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, AlarmClock, ArchiveRestore, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookOpenCheck, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, GraduationCap, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MapPinned, Medal, MessageSquareHeart, MessagesSquare, Milestone, Network, NotebookPen, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Route, Scale, ScanSearch, ScrollText, Send, Settings2, Share2, SlidersHorizontal, Sparkles, StickyNote, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, Workflow, type LucideIcon } from "lucide-react";
+import { Activity, AlarmClock, ArchiveRestore, Award, BadgeCheck, BadgePercent, Banknote, Bell, BellRing, BookOpenCheck, BookUser, BriefcaseBusiness, Brush, Building, Building2, Calculator, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, ChartSpline, CirclePlus, CircleUserRound, Clock4, ContactRound, Crown, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Gift, Globe2, GraduationCap, Handshake, History, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MapPinned, Medal, MessageSquareHeart, MessagesSquare, Milestone, Network, NotebookPen, Palette, PanelsTopLeft, PartyPopper, Plug, Radar, Radio, Rocket, Route, Scale, ScanSearch, ScrollText, Send, Settings2, Share2, SlidersHorizontal, Sparkles, StickyNote, Store, SwatchBook, Table2, Target, Timer, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, Workflow, type LucideIcon } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -11,14 +11,15 @@ import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
 import type { GuideMenuKey } from "@/lib/i18n-guide";
 import type { NotesMenuKey } from "@/lib/i18n-notes";
 import type { QuotesMenuKey } from "@/lib/i18n-quotes";
+import type { ExternalMenuKey } from "@/lib/i18n-external";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | QuotesMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | QuotesMenuKey | ExternalMenuKey;
 
 /**
- * The menu of the application: six sections and four more that Kunal asked for by name: Templates & Design Studio and the
- * Revenue & Performance Hub (Dec 26 2026), the Workflow & Process Guide and My Notes (Dec 27 2026). A new feature becomes an entry of one of them, or a page behind an
+ * The menu of the application: six sections and five more that Kunal asked for by name: Templates & Design Studio and the
+ * Revenue & Performance Hub (Dec 26 2026), the Workflow & Process Guide, My Notes and External Workspace Management (Dec 27 2026). A new feature becomes an entry of one of them, or a page behind an
  * entry (shown as a row of links above the page), never a section of its own. docs/NAVIGATION.md has the full map.
  */
 interface PageDef {
@@ -182,7 +183,13 @@ export const MENU: SectionDef[] = [
       { path: "/vendors/performance", label: "menu.performance", feature: "procurement", needs: ["vendor_dashboard", "vendors"] },
       { path: "/vendors/ranking", label: "menu.ranking", feature: "vendors", needs: ["vendor_dashboard"] },
     ] },
+  ] },  { key: "menu.external", icon: Globe2, tone: ["#7aa2ff", "#2dd4a7"], entries: [
+    one("menu.exOverview", PanelsTopLeft, "/external", ["client_workspaces", "vendor_workspaces"]),
+    one("menu.exClients", BriefcaseBusiness, "/external/clients", "client_workspaces", { also: ["/external/clients/*"] }),
+    one("menu.exVendors", Store, "/external/vendors", "vendor_workspaces", { also: ["/external/vendors/*"] }),
+    one("menu.exReleases", BadgeCheck, "/external/releases", "external_release"),
   ] },
+
   { key: "menu.analytics", icon: ChartNoAxesCombined, tone: ["#e58bff", "#8b5cf6"], entries: [
     one("menu.anExecutive", ChartPie, "/analytics", "bi_overview"),
     one("menu.anBids", ChartColumn, "/analytics/bids", "bi_bids"),

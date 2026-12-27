@@ -42,7 +42,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   let data;
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: res.ok ? "The server sent an unreadable answer" : "The server is not reachable right now. Try again in a moment." }; if (res.ok) throw new ApiError(502, data.message); }
   if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event(LOCKED_EVENT));
-  if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") window.dispatchEvent(new Event(ENDED_EVENT));
+  if (res.status === 401 && !/^\/(auth|ext)\//.test(path) && typeof window !== "undefined") window.dispatchEvent(new Event(ENDED_EVENT));
   if (!res.ok) throw new ApiError(res.status, (Array.isArray(data.message) ? data.message.join(", ") : data.message) ?? res.statusText, data);
   return data as T;
 }

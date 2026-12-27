@@ -11,7 +11,7 @@ const S = {
 
 /** First match wins, so narrower addresses stand before wider ones. */
 const APP: [RegExp, Section][] = [
-  [/^\/guide/, S.projects], [/^\/notes/, S.notes],
+  [/^\/external\/vendors/, S.vendors], [/^\/external/, S.clients], [/^\/guide/, S.projects], [/^\/notes/, S.notes],
   [/^\/(clients\/import|import)/, S.import], [/^\/(clients|onboarding)/, S.clients], [/^\/(vendors|procurement|vendor-rates|dashboards\/vendor)/, S.vendors], [/^\/(projects|dashboards\/pm)/, S.projects], [/^\/(schedule|tasks|activities|activity|dashboards\/tat)/, S.time],
   [/^\/(rfqs|bids|submissions|lost-bids|approvals|contracts|dashboards)/, S.bids], [/^\/rate-cards/, S.prices], [/^\/(analytics|reports)/, S.analytics], [/^\/(master-data|catalog|industries)/, S.lists], [/^\/(people|profile|teams|team-status|team|workload|invitations|chat)/, S.team],
   [/^\/(access|account)/, S.security], [/^\/(studio|branding|templates|terms)/, S.studio], [/^\/(follow-ups|follow-up-tasks|email|settings\/inbox)/, S.mail], [/^\/integrations/, S.link], [/^\/notifications/, S.bell], [/^\/(support|feedback)/, S.help],
