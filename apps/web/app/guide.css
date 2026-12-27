@@ -31,3 +31,7 @@ button.gd-stop:hover { border-color: var(--tone); transform: translateY(-2px); b
 .gd-tree > li::before { content: ""; position: absolute; top: 1.4rem; inset-inline-start: -0.9rem; width: 0.8rem; height: 2px; background: var(--gd-line); }
 @media (prefers-reduced-motion: reduce) { .gd-flow, .gd-beat { animation: none; } .gd-stop, button.gd-stop:hover { transition: none; transform: none; } }
 @media print { .gd-hero { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+
+/* The information sign stands on the dark head */
+.gd-hero h1 button { color: rgb(255 255 255 / 0.85); }
+.gd-hero h1 button:hover { color: #ffcf3f; }
