@@ -214,6 +214,7 @@ model User {
   calculatorSetting     CalculatorSetting?
   calculatorEntries     CalculatorEntry[]
   quickNotes            QuickNote[]
+  guideSteps            GuideStep[]
   passwordHash          String
   mustChangePassword    Boolean            @default(true)
   tempPasswordExpiresAt DateTime?
@@ -787,6 +788,8 @@ model Rfq {
   vendors      RfqVendor[]
   followUps    FollowUpTask[]
   bids         Bid[]
+  processMarks ProcessMark[]
+  processPins  ProcessPin[]
 
   // Turnaround time. The clock starts once and is never reset; only an extension moves the deadline.
   tatStartedAt  DateTime?
@@ -5272,4 +5275,81 @@ model FeedbackSettings {
   version   Int      @default(0)
   updatedAt DateTime @updatedAt
   updatedBy String?
+}
+
+/// Workflow & Process Guide: a way bids take through the organisation. Without a row the standard stages of packages/core process.ts apply.
+model ProcessWorkflow {
+  id          String           @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  /// The process of every bid no other workflow fits. One per organisation (partial unique index in the migration).
+  isDefault   Boolean          @default(false)
+  createdById String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  /// New bids no longer follow it. Bids created before keep it.
+  archivedAt  DateTime?
+  /// Earlier times out of use, [{ from, to }]: bids created in between keep the process they had
+  pauses      Json             @default("[]")
+  versions    ProcessVersion[]
+
+  @@index([tenantId])
+}
+
+/// Never changed after it was saved: a bid keeps the version that was in force when it was created.
+model ProcessVersion {
+  id          String          @id @default(uuid())
+  workflowId  String
+  workflow    ProcessWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  number      Int
+  /// ProcessScope and ProcessStage[] of packages/core process.ts
+  scope       Json            @default("{}")
+  stages      Json
+  note        String?
+  createdById String
+  createdAt   DateTime        @default(now())
+
+  @@unique([workflowId, number])
+}
+
+/// A bid was moved to another version by an authorised person. The newest row counts, the others are its history.
+model ProcessPin {
+  id        String   @id @default(uuid())
+  tenantId  String
+  rfqId     String
+  rfq       Rfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  /// Null: the standard stages
+  versionId String?
+  byId      String
+  reason    String
+  at        DateTime @default(now())
+
+  @@index([rfqId, at])
+}
+
+/// What a person recorded about a stage by hand: DONE, APPROVED, REJECTED, SKIPPED, BLOCKED or REOPENED. Rows are only added.
+model ProcessMark {
+  id       String   @id @default(uuid())
+  tenantId String
+  rfqId    String
+  rfq      Rfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  stageKey String
+  action   String
+  note     String?
+  byId     String
+  at       DateTime @default(now())
+
+  @@index([rfqId, at])
+  @@index([tenantId, at])
+}
+
+/// Steps of the Getting Started guide a person confirmed. Steps that records of the application prove have no row.
+model GuideStep {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key    String
+  at     DateTime @default(now())
+
+  @@id([userId, key])
 }

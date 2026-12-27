@@ -15,6 +15,8 @@ import { RECORD_ACTIONS, type AccessAction } from "@sampbidx/core";
  * $company, $side, $provider: the feature depends on the record or the address; the handler checks the level
  */
 export const ROUTE_ACCESS: Record<string, string> = {
+  // ---------------------------------------------------------------- Workflow & Process Guide
+  "POST /process/steps/:key": "process_guide.view", "POST /process/bids/:rfqId/version": "process_config.manage", "POST /process/workflows": "process_config.create", "POST /process/workflows/:id/restore": "process_config.delete",
   // ---------------------------------------------------------------- bids and requests
   "POST /rfqs/extract": "rfqs.view", "POST /rfqs/:id/assign": "rfq_assignment.manage", "POST /rfqs/:id/archive": "rfqs.delete bids.delete",
   "POST /rfqs": "rfqs.create", "POST /ops/rfqs/from-inbox/:messageId": "rfqs.create", "POST /ops/rfqs/parse-email": "rfqs.create", "POST /ops/rfqs/check-duplicates": "rfqs.view",
