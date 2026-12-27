@@ -160,3 +160,9 @@ Addresses that only forward: `/app/clients`, `/app/clients/sources`, `/app/clien
 ## Public website
 
 `/` and the pages listed in [WEBSITE.md](WEBSITE.md) are open to everybody and have a menu of their own, managed under Console > Public website. The application menu does not change.
+
+## External Workspace Management
+
+- A section of its own: Workspaces overview `/app/external`, Client Workspace Management `/app/external/clients`, Vendor Workspace Management `/app/external/vendors`, Approve and release `/app/external/releases`.
+- On a bid: the card *Client Workspace*. On the vendor quotations of a bid: the tab *Workspaces and award*.
+- The portals `/client-workspace/<address>` and `/vendor-workspace/<address>` have a menu and a sign-in of their own, see [EXTERNAL-WORKSPACES.md](EXTERNAL-WORKSPACES.md).

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Bid, ExternalRelease, ExternalWorkspace, Prisma } from "@prisma/client";
-import { canTransition, CLIENT_ANSWERS, CLIENT_STATES, clientState, countryByCode, EXT_AUDIENCES, EXT_RESEARCH_TYPES, EXT_RFQ_DOCS, EXT_URGENCY, projectState, requestPlain, requestText, type ClientRequest, type ClientState } from "@sampbidx/core";
+import { canTransition, CLIENT_ANSWERS, CLIENT_STATES, clientState, countryByCode, dayText, EXT_AUDIENCES, EXT_RESEARCH_TYPES, EXT_RFQ_DOCS, EXT_URGENCY, projectState, requestPlain, requestText, type ClientRequest, type ClientState } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { nextRef } from "../common/counters";
 import { PrismaService } from "../common/prisma.service";
@@ -89,7 +89,7 @@ export class ClientPortal {
         tenantId: x.tenantId, ref, title: r.title, clientId: x.companyId, source: "CLIENT_WORKSPACE", extWorkspaceId: w.id, extUserId: x.id, sourceText: plain, textHash: textHash(plain), description: [r.objective, r.description].filter(Boolean).join("\n\n"),
         contactName: x.name, contactEmail: x.email, contactPhone: w.contactPhone, senderName: x.name, senderEmail: x.email, countries: r.countries, industry: r.industry, projectCategory: r.category, budget: r.budget, currency: r.currency, priority: r.urgency ?? "NORMAL",
         dueAt: r.quoteBy ? new Date(`${r.quoteBy}T17:00:00Z`) : null, projectStartAt: r.startAt ? new Date(r.startAt) : null, attachmentIds, createdById: byId.id, ownerId: byId.id, workspaceId: manager?.workspaceId ?? null, extracted: { request: r, portalAttachmentIds: attachmentIds } as object,
-        spec: { sampleSize: r.sampleSize ?? null, audience: r.audience ?? null, methodology: r.methodology ?? null, ir: r.ir ?? null, loi: r.loi ?? null, languages: r.languages ?? null, timeline: [r.fieldworkBy && `Fieldwork until ${r.fieldworkBy}`, r.deliveryBy && `Delivery by ${r.deliveryBy}`].filter(Boolean).join(", ") || null },
+        spec: { sampleSize: r.sampleSize ?? null, audience: r.audience ?? null, methodology: r.methodology ?? null, ir: r.ir ?? null, loi: r.loi ?? null, languages: r.languages ?? null, timeline: [r.fieldworkBy && `Fieldwork until ${dayText(r.fieldworkBy)}`, r.deliveryBy && `Delivery by ${dayText(r.deliveryBy)}`].filter(Boolean).join(", ") || null },
       } });
       await openRfq(tx, rfq, byId.id, `Sent by ${x.name} from the Client Workspace ${w.code}`);
       if (manager) await assignOwner(tx, rfq.id, manager, byId.id, { reason: "Account manager of the Client Workspace" });

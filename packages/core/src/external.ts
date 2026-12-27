@@ -67,7 +67,7 @@ export const extPreset = (key: string) => EXT_PRESETS.find((p) => p.key === key)
 export const cleanModules = (side: ExtSide, keys: readonly string[]) => EXT_MODULES[side].map((m) => m.key).filter((k) => keys.includes(k));
 /** Known permissions only, each with the one it builds on. */
 export function cleanPermissions(side: ExtSide, keys: readonly string[]): string[] {
-  const set = new Set(keys); for (const k of keys) if (EXT_NEEDS[k]) set.add(EXT_NEEDS[k]);
+  const own = keys.filter((k) => EXT_PERMISSIONS[side].some((p) => p.key === k)), set = new Set(own); for (const k of own) if (EXT_NEEDS[k]) set.add(EXT_NEEDS[k]);
   return EXT_PERMISSIONS[side].map((p) => p.key).filter((k) => set.has(k));
 }
 /** What somebody can really do: the own permissions, cut by the modules of the workspace. */
@@ -107,6 +107,7 @@ export interface ClientRequest {
   quoteBy?: string; startAt?: string; fieldworkBy?: string; deliveryBy?: string; urgency?: keyof typeof EXT_URGENCY;
   documents: { id: string; name: string; kind: keyof typeof EXT_RFQ_DOCS }[];
 }
+export const dayText = (d?: string) => d && new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** The whole request in plain words, in the order of the form. People inside read it as the text of the bid. */
 export function requestText(r: ClientRequest, countryName: (code: string) => string = (c) => c): { title: string; rows: [string, string][] }[] {
   const row = (k: string, v: unknown): [string, string][] => (v === undefined || v === null || v === "" ? [] : [[k, String(v)]]);
@@ -115,7 +116,7 @@ export function requestText(r: ClientRequest, countryName: (code: string) => str
     { title: "Geography", rows: [...row(r.countries.length > 1 ? "Countries" : "Country", r.countries.map(countryName).join(", ")), ...row("Region", r.region), ...row("State", r.state), ...row("City", r.city)] },
     { title: "Sample", rows: [...row("Audience", r.audienceTypes?.map((k) => EXT_AUDIENCES[k]).join(", ")), ...row("Target audience", r.audience), ...row("Respondent profile", r.profile), ...row("Sample size", r.sampleSize), ...row("Incidence rate", r.ir != null ? `${r.ir}%` : null), ...row("Interview length", r.loi != null ? `${r.loi} minutes` : null), ...row("Demographics", r.demographics), ...row("Quotas", r.quotas), ...row("Languages", r.languages)] },
     { title: "Commercial", rows: [...row("Budget", r.budget && `${r.currency ?? ""} ${r.budget}`.trim()), ...row("Currency", r.budget ? null : r.currency), ...row("Cost breakdown wanted", r.breakdown), ...row("Commercial expectations", r.expectations), ...row("Tax", r.tax)] },
-    { title: "Timeline", rows: [...row("Quotation needed by", r.quoteBy), ...row("Project start", r.startAt), ...row("Fieldwork deadline", r.fieldworkBy), ...row("Delivery deadline", r.deliveryBy), ...row("Urgency", r.urgency && EXT_URGENCY[r.urgency])] },
+    { title: "Timeline", rows: [...row("Quotation needed by", dayText(r.quoteBy)), ...row("Project start", dayText(r.startAt)), ...row("Fieldwork deadline", dayText(r.fieldworkBy)), ...row("Delivery deadline", dayText(r.deliveryBy)), ...row("Urgency", r.urgency && EXT_URGENCY[r.urgency])] },
   ].filter((s) => s.rows.length);
 }
 export const requestPlain = (r: ClientRequest, countryName?: (code: string) => string) => requestText(r, countryName).map((s) => `${s.title}\n${s.rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`).join("\n\n");
