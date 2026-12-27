@@ -1,4 +1,5 @@
 import { CalculatorController } from "./calculator/calculator";
+import { QuickNotesController } from "./notes/notes";
 import { OpsController } from "./ops/ops.controller";
 import { CommercialController } from "./ops/commercial.controller";
 import { InsightController } from "./ops/insight.controller";
@@ -214,7 +215,7 @@ import { TermsLibraryService } from "./terms/library.service";
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
-    CalculatorController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
+    CalculatorController, QuickNotesController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,

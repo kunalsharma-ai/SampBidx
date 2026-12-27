@@ -10,6 +10,7 @@ import { Bubble, Panel, startOf } from "./Panel";
 import { useCalcText } from "./text";
 import { useCalculator, type Calc } from "./state";
 import { isNumberField } from "./insert";
+import { sheetOpened, useOtherSheet } from "./useFloat";
 import "./quickcalc.css";
 
 const OPEN = "sbx:quickcalc";
@@ -51,6 +52,9 @@ function Mounted({ userId }: { userId: string }) {
   const { view, setView, setPad, change } = calc;
   // The colours are defined on the open workspace, so the calculator lives inside it, outside the header.
   useEffect(() => { setHost(button.current?.closest(".ws") ?? null); }, []);
+
+  useOtherSheet("calculator", () => { if (view === "open") setView("closed"); });
+  useEffect(() => { if (view === "open") sheetOpened("calculator"); }, [view]);
 
   const toggle = useCallback(() => {
     const panel = document.querySelector<HTMLElement>("[data-quickcalc=panel]");

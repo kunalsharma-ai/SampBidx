@@ -36,6 +36,7 @@
 
 /* Floating: above the page and the SampConnect panel, under an open menu of the header, over an open dialog so that a form in it can be filled */
 .qc-float { position: fixed; z-index: 41; }
+.qc-float:focus-within { z-index: 42; } /* the calculator and Quick Notes: the one in use lies on top */
 .ws:has(header.sticky [role="dialog"], header.sticky [role="menu"]) .qc-float { z-index: 29; }
 .ws:has([role="dialog"][aria-modal="true"]) .qc-float { z-index: 55; }
 

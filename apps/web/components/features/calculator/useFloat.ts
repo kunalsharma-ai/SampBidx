@@ -66,13 +66,27 @@ export function useFloat(ref: RefObject<HTMLElement | null>, saved: Spot | undef
   return { spot, dragging, handle, keys, /** true right after a drag, so that letting go is not a click */ moved: () => !!grab.current?.moved };
 }
 
-/** Beside what already floats at the edge of the page: the SampConnect button and its open panel. */
+/** Beside what already floats at the edge of the page: the SampConnect button and its open panel, the calculator, Quick Notes. */
 export function freePlace(el: HTMLElement, x: number, y: number): Spot {
   const w = el.offsetWidth, h = el.offsetHeight, rtl = document.documentElement.dir === "rtl";
-  for (const o of document.querySelectorAll('.sc-panel[data-open="true"], .sc-launcher')) {
-    const r = o.getBoundingClientRect();
-    if (!r.width || x >= r.right || x + w <= r.left || y >= r.bottom || y + h <= r.top) continue;
+  const others = [...document.querySelectorAll('.sc-panel[data-open="true"], .sc-launcher, .qc-float')].filter((o) => o !== el).map((o) => o.getBoundingClientRect()).filter((r) => r.width);
+  // Moving away from one may lead onto the next
+  for (let i = 0; i <= others.length; i++) {
+    const r = others.find((o) => x < o.right && x + w > o.left && y < o.bottom && y + h > o.top);
+    if (!r) break;
     x = rtl ? r.right + 12 : r.left - w - 12;
   }
   return { x, y };
+}
+
+const SHEET = "sbx:sheet";
+/** On a phone the calculator and Quick Notes take the same place: opening one closes the other. */
+export const sheetOpened = (who: string) => { if (window.matchMedia("(max-width: 639.98px)").matches) window.dispatchEvent(new CustomEvent(SHEET, { detail: who })); };
+export function useOtherSheet(me: string, close: () => void) {
+  const ref = useRef(close); ref.current = close;
+  useEffect(() => {
+    const f = (e: Event) => { if ((e as CustomEvent<string>).detail !== me) ref.current(); };
+    window.addEventListener(SHEET, f);
+    return () => window.removeEventListener(SHEET, f);
+  }, [me]);
 }

@@ -16,6 +16,7 @@ import { MoodLine, StatusChoices, StatusDialog, StatusPill, useSetStatus } from 
 import { homeFor, leaveFor, loginFor, markSignedIn, signInAgain } from "@/lib/routing";
 import type { Level, Me } from "@/lib/types";
 import { CalcCommand } from "@/components/features/calculator/CalcCommand";
+import { NotesCommand } from "@/components/features/notes/NotesCommand";
 import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { Layer, useDialog } from "@/components/ui/layer";
@@ -146,6 +147,7 @@ export function CommandPalette({ items }: { items: { href: string; label: string
             <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("hdr.search")} initial={{ y: -10, scale: 0.98 }} animate={{ y: 0, scale: 1 }} className="card bare flex max-h-[80dvh] w-full max-w-lg flex-col overflow-hidden bg-(--surface-solid)! text-(--text)" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-2 border-b px-4"><Search className="size-4 muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…" className="h-12 min-w-0 flex-1 bg-transparent outline-none" aria-label="Search pages" /></div>
               {featureOn(me, "quick_calc") && <CalcCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />}
+              {featureOn(me, "quick_notes") && <NotesCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />}
               <ul className="max-h-80 min-h-0 overflow-y-auto p-2">
                 {list.map((i) => <li key={i.href}><button onClick={() => { setOpen(false); setQ(""); router.push(i.href); }} className="w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-(--surface-2)">{i.label}{i.hint && <span className="block text-xs muted">{i.hint}</span>}</button></li>)}
                 {!list.length && <li className="px-3 py-6 text-center text-sm muted">No matches</li>}

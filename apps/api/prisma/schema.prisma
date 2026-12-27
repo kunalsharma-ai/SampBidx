@@ -213,6 +213,7 @@ model User {
   name                  String
   calculatorSetting     CalculatorSetting?
   calculatorEntries     CalculatorEntry[]
+  quickNotes            QuickNote[]
   passwordHash          String
   mustChangePassword    Boolean            @default(true)
   tempPasswordExpiresAt DateTime?
@@ -3371,6 +3372,21 @@ model CalculatorEntry {
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Quick Notes: a person's own notes. Private: only their author can read them.
+model QuickNote {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String
+  pinned    Boolean  @default(false)
+  /// Goes up with every change, so that two open pages never overwrite each other
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
 }
 
 /// Links a SampBidX user to an external identity (SampGuard OIDC subject).

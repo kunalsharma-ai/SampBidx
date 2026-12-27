@@ -9,6 +9,7 @@ export * from "./accessTemplates";
 export * from "./formula";
 export * from "./quickCalc";
 export * from "./quickCalcPad";
+export * from "./quickNotes";
 export * from "./lifecycle";
 export * from "./themes";
 export * from "./help";

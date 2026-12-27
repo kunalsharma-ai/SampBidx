@@ -22,7 +22,7 @@ export function portalHere(): "console" | "app" {
   return /^\/console(\/|$)/.test(pathname) || /[?&](console=1|ws=console)(&|$)/.test(search) ? "console" : "app";
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; /** Give up after this many milliseconds */ timeout?: number } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; /** Give up after this many milliseconds */ timeout?: number; /** The request finishes even when the page is left. Only for small ones: the browser allows 64 KB */ keepalive?: boolean } = {}): Promise<T> {
   let res: Response, text: string;
   try {
     res = await fetch(`/api${path}`, {
@@ -30,6 +30,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
       credentials: "same-origin",
       headers: { "content-type": "application/json", "x-sbx-csrf": "1", "x-sbx-portal": portalHere() },
       signal: opts.timeout ? AbortSignal.timeout(opts.timeout) : undefined,
+      keepalive: opts.keepalive,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
     text = await res.text();

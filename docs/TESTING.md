@@ -236,3 +236,8 @@ Not tested, because it needs systems outside this repository:
 - `feature-control.e2e.test.ts` has one case more: a hidden name in the company profile no longer empties the list of features.
 - Found by looking at pictures, not by the checks: text on the drawing behind a long client name, and dark text for a moment in dark mode when a device asks for less motion.
 - Not tested: Safari, Firefox, a real phone, a live SampConnect chat beside the floating bars, French, Spanish and Hindi, print.
+
+## Quick Notes (27 December 2026)
+- `quick-notes.e2e.test.ts` (5): everybody signed in and nobody else, one note for a repeated request, changes from two pages, privacy between people and from the Console, limits. `quickNotes.test.ts` (4): titles, search, order.
+- In Chromium with a production build: saving while typing, reload in the middle of a word, lost connection, a change from a second device, search, pin, delete and undo, shortcut, command palette; beside QuickCalc and the SampConnect button and panel; header and notepad in 18 widths from 320 to 1280, in the application and the Console, English and Arabic, dark.
+- Not tested: Safari, Firefox, a real phone with its keyboard, live SampConnect.

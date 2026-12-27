@@ -32,7 +32,7 @@ const level = async (s: Agent, k: string) => (await s.get("/auth/me")).body.acce
 
 beforeAll(async () => {
   await resetDb(); const m = await makeApp(); app = m.app; control = app.get(ControlService); owner = await setupConsole(app, m.setupCode as string, "C0nsole!Secure-Pass");
-  const all = SYSTEM_FEATURES.map((f) => f.key).filter((k) => !["quick_calc", "company_logos", "currency_rates", "mail_inbox", "api_access"].includes(k));
+  const all = SYSTEM_FEATURES.map((f) => f.key).filter((k) => !["quick_calc", "quick_notes", "company_logos", "currency_rates", "mail_inbox", "api_access"].includes(k));
   planA = (await owner.post("/console/plans").send({ name: "Everything", price: "10", features: all })).body.id; planB = (await owner.post("/console/plans").send({ name: "Small", price: "5", features: all.filter((k) => k !== "contracts") })).body.id;
   a = await organisation("Alpha", "alpha", planA); b = await organisation("Beta", "beta", planB);
 }, 120_000);
@@ -129,8 +129,8 @@ describe("features", () => {
     expect((await apply([{ node: "feature:tat", scope: "GLOBAL", effect: { state: "off" }, until: "2020-01-01" }])).status).toBe(400);
   });
 
-  it("parts nobody could switch off before: calculator, logos, exchange rates, mailbox, keys", async () => {
-    for (const [k, url] of [["quick_calc", "/calculator"], ["company_logos", "/logos/map"], ["mail_inbox", "/inbox"], ["api_access", "/integration-hub/keys"]]) {
+  it("parts nobody could switch off before: calculator, notes, logos, exchange rates, mailbox, keys", async () => {
+    for (const [k, url] of [["quick_calc", "/calculator"], ["quick_notes", "/notes"], ["company_logos", "/logos/map"], ["mail_inbox", "/inbox"], ["api_access", "/integration-hub/keys"]]) {
       expect((await a.s.get(url)).status, url).toBe(200); await set(`feature:${k}`, "TENANT", { state: "off" }, { tenantId: a.id }); expect((await a.s.get(url)).status, url).toBe(403); expect((await b.s.get(url)).status, url).toBe(200); await set(`feature:${k}`, "TENANT", null, { tenantId: a.id }); expect((await a.s.get(url)).status, url).toBe(200);
     }
     await set("feature:currency_rates", "TENANT", { state: "off" }, { tenantId: a.id }); expect((await a.s.post("/fx/import-ecb").send({})).status).toBe(403); expect((await a.s.get("/fx/rates")).status).toBe(200); await set("feature:currency_rates", "TENANT", null, { tenantId: a.id });

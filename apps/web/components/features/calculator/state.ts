@@ -82,19 +82,20 @@ export function useCalculator(userId: string) {
 export type Calc = ReturnType<typeof useCalculator>;
 
 /** crypto.randomUUID only exists on secure pages. */
-function newId() {
+export function newId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
   const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** Where the calculator and its small icon stand on this device. */
+type Spots = Partial<Record<"panel" | "bubble" | "notes", Spot>>;
+/** Where the calculator, its small icon and Quick Notes stand on this device. */
 export function useSpots(userId: string) {
   const key = `sbx-qc-place-${userId}`;
-  const [spots, set] = useState<{ panel?: Spot; bubble?: Spot }>(() => read(localStorage, key));
-  const setSpot = useCallback((which: "panel" | "bubble", s: Spot | undefined) => set(() => {
-    const next = { ...read<{ panel?: Spot; bubble?: Spot }>(localStorage, key), [which]: s };
+  const [spots, set] = useState<Spots>(() => read(localStorage, key));
+  const setSpot = useCallback((which: keyof Spots, s: Spot | undefined) => set(() => {
+    const next = { ...read<Spots>(localStorage, key), [which]: s };
     write(localStorage, key, next);
     return next;
   }), [key]);
