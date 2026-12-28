@@ -9,6 +9,7 @@ Calculations: `packages/core/src/performance.ts` (figures and commission), `perf
 The person who brought the client or the project. Not the creator, the Bid Manager or the Bid Executive.
 
 - Chosen from the **Relationship Owner Directory** in every form, import and e-mail intake. No free text, no two spellings of one name. A new name is in every form at once.
+- **Add new BRO** stands below the field in the bid and client form and takes one or many names, one on each line or separated by commas. Names that exist already are not added twice. **Edit the list** opens the directory, where a person can be renamed, archived and brought back. Nobody is deleted, because their business stays. Adding needs the right for the directory.
 - Required for new bids as soon as the directory has an active person. Without a choice, the owner of the client is used. A client without an owner gets the owner of its first bid.
 - A request from SampForce belongs to the salesperson who sent it, once that SampForce account is linked (see *SampForce activity*).
 - Other requests from outside without an owner are listed under *Business ownership > Bids without an owner*, where many can be assigned together. Older bids are listed there too. Nothing is guessed.

@@ -84,7 +84,7 @@ The bundled nginx configuration allows 115 MB on the onboarding routes. If anoth
 
 Afterwards:
 
-1. Fill the Relationship Owner Directory: **Revenue & Performance Hub > Relationship Owner Directory > Add several**. Or set `RELATIONSHIP_OWNERS="organisation-address=First Person;Second Person"` before the start: the names are added once, only while the directory is empty.
+1. Fill the Relationship Owner Directory: **Revenue & Performance Hub > Relationship Owner Directory > Add several**, or **Add new BRO** in the bid form. Or set `RELATIONSHIP_OWNERS="organisation-address=First Person;Second Person"` before the start: the names are added once, only while the directory is empty.
 2. Link each name with the person's account, so that they see their own figures.
 3. Give existing bids an owner under **Business ownership > Bids without an owner**. Nothing is guessed.
 
