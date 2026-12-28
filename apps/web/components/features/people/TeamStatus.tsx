@@ -6,6 +6,7 @@ import { Building2, Crown, LayoutGrid, Radio, Rows3, Search, Settings2, ShieldCh
 import { PRESENCE, PRESENCE_COLOR, PRESENCE_LABEL, PRESENCE_ORDER, type PresenceSettings, type PresenceStatus } from "@sampbidx/core";
 import { AnimatedNumber, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Skeleton, errorText, useToast } from "@/components/ui";
 import { Avatar, StatusDot } from "@/components/ui/Avatar";
+import { ChatWith } from "@/components/features/sampconnect/ChatWith";
 import { Failed } from "@/components/features/ops/Work";
 import { put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
@@ -88,7 +89,13 @@ function PersonCard({ p, href, me, now }: { p: Person; href: string | null; me: 
     </>
   );
   const c = "person-card card group flex h-full min-w-0 flex-col overflow-hidden"; const style = { "--tone": PRESENCE_COLOR[p.status] } as React.CSSProperties;
-  return href ? <Link href={href} className={c} style={style}>{body}</Link> : <div className={c} style={style}>{body}</div>;
+  return (
+    <div className="relative h-full">
+      {href ? <Link href={href} className={c} style={style}>{body}</Link> : <div className={c} style={style}>{body}</div>}
+      {/* Beside the picture, where the card is empty; a button cannot be inside the link */}
+      <span className="absolute end-4 top-22" data-layout-ok><ChatWith person={{ id: p.id, name: p.name }} /></span>
+    </div>
+  );
 }
 function PersonRow({ p, href, me, now }: { p: Person; href: string | null; me: boolean; now: number }) {
   const body = (
@@ -98,8 +105,8 @@ function PersonRow({ p, href, me, now }: { p: Person; href: string | null; me: b
       <span className="hidden min-w-0 flex-1 text-sm lg:block"><MoodLine mood={p.mood} message={p.message} /></span>
       <span className="flex shrink-0 flex-col items-end gap-0.5"><StatusPill status={p.status} note={p.status === "OFFLINE" ? null : span(p.since, now)} /><Seen p={p} now={now} /></span></>
   );
-  const c = "flex items-center gap-3 px-4 py-3 transition hover:bg-(--surface-2)";
-  return href ? <Link href={href} className={c}>{body}</Link> : <div className={c}>{body}</div>;
+  const c = "flex min-w-0 flex-1 items-center gap-3 py-3 ps-4";
+  return <div className="flex items-center gap-2 pe-4 transition hover:bg-(--surface-2)">{href ? <Link href={href} className={c}>{body}</Link> : <div className={c}>{body}</div>}<ChatWith compact person={{ id: p.id, name: p.name }} /></div>;
 }
 
 const VIEW = "sbx-team-view"; const PAGE = 60;

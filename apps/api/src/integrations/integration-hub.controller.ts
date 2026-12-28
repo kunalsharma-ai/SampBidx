@@ -79,7 +79,7 @@ export class IntegrationHubController {
       const health = (c?.options as { health?: { sandbox?: boolean; organisation?: { name?: string | null } } } | undefined)?.health;
       cards.push({
         key: p.key, name: p.name, kind: "app", state: connectionState(c, { failed }), lastSuccessAt: c?.lastSyncAt ?? (c?.status === "CONNECTED" ? c.lastTestedAt : null), lastFailureAt: c?.lastFailureAt ?? null, lastError: u.level === "member" ? null : c?.lastError ?? null, lastTestedAt: c?.lastTestedAt ?? null,
-        received, synced, pending, failed, configured: !!c?.baseUrl, prepared: isPrepared(c), canConfigure: u.level === "super" && can(u, p.feature, "full"), canSync: can(u, p.feature, "edit") && p.key !== "sampconnect" ? true : p.key === "sampconnect" && u.level === "super", organisation: health?.organisation?.name ?? null, sandbox: !!health?.sandbox,
+        received, synced, pending, failed, configured: !!c?.baseUrl, prepared: isPrepared(c), canConfigure: p.key !== "sampconnect" && u.level === "super" && can(u, p.feature, "full"), canSync: p.key === "sampconnect" ? u.level === "super" && !!c?.credentialsEnc && !isPrepared(c) : can(u, p.feature, "edit"), organisation: health?.organisation?.name ?? null, sandbox: !!health?.sandbox,
       });
     }
     for (const kind of ["CLIENT", "VENDOR"] as OnboardingKind[]) {

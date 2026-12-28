@@ -270,3 +270,10 @@ Not tested, because it needs systems outside this repository:
 - In Chromium with invented companies: the whole way of a client and of a vendor. `scripts/check-layout.mjs` in ten sizes and `scripts/check-windows.mjs` in two, for the portals (`CLIENT_WORKSPACE`, `VENDOR_WORKSPACE`) and the pages under `/app/external`.
 - The migration was rolled back and applied again on a database with data.
 - Not tested: Safari, Firefox, a real phone, a real mail server.
+
+## SampConnect connection code and new launcher (28 December 2026)
+
+- Core: 704 tests passed. API: 1,201 tests passed in parallel parts, 93 of them for SampConnect. One time limit (3,000 vendors in under 3 seconds) was missed while three parts ran together and passed alone.
+- New cases: valid, incomplete and foreign codes, a refused code, older SampConnect without the address route, proved and unproved e-mails, every organisation sent once more, an organisation put together with an existing one, a hand-made connection made automatic, no way for a Super Admin to connect.
+- In Chromium with a production build and the stand-in: sizes and places of the launcher and panel, bursts only, no movement with reduced motion, cards, foreign messages ignored, Escape, chat on a person, the same chat in the full application, the notice after 20 seconds.
+- Not tested: a live SampConnect with a real code, calls, Safari, Firefox, a real phone.

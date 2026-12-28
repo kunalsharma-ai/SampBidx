@@ -74,6 +74,7 @@ export class SampGuardSsoController {
       return res.redirect(302, `${web()}/login?sso=blocked`);
     }
     await this.prisma.userIdentity.update({ where: { id: ident.id }, data: { lastLoginAt: new Date(), refreshTokenEnc: id.refreshToken ? encryptSecret(id.refreshToken) : null, email: id.email ?? ident.email } });
+    if (!u.emailVerifiedAt && id.emailVerified && id.email === u.email) await this.prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date() } });
     // SampGuard vouches for the person, so their first sign-in through it activates the account; an open invitation is no longer needed.
     if (!u.activatedAt) {
       await this.prisma.$transaction([

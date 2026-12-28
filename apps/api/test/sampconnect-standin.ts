@@ -1,6 +1,9 @@
 import { createServer, type Server } from "http";
 import type { AddressInfo } from "net";
 
+/** What SampConnect's Console shows once: its address and our key in one string */
+export const codeOf = (u: unknown, k: unknown) => `scc1_${Buffer.from(JSON.stringify({ u, k })).toString("base64url")}`;
+
 /**
  * A stand-in SampConnect for tests: the partner API, the launch route and a small page that behaves like the embedded app.
  * Paths, bodies and errors follow SampConnect's own code (packages/contracts/src/partner.ts).
@@ -14,8 +17,12 @@ export async function startStandIn(port = 0) {
     /** Set to answer every call with this */
     down: null as null | { status: number; code: string; message: string; details?: unknown },
     orgProblem: null as null | { status: number; code: string; message: string; details?: unknown },
-    planRoute: true, knowsMode: true, prefix: "/api", loseKeyOnce: false,
-    unverified: new Set<string>(),
+    planRoute: true, originsRoute: true,
+    /** Existing organisation of a company, by the e-mail of its owner: a proved owner joins it */
+    companies: new Map<string, string>(),
+    knowsMode: true, prefix: "/api", loseKeyOnce: false,
+    /** Accounts with an address that was never verified there, and accounts that are fine */
+    unverified: new Set<string>(), existing: new Set<string>(),
     orgs: new Map<string, Org>(), signedOut: [] as string[],
     hits: [] as { method: string; path: string; body: any; auth: string }[],
     of: (path: RegExp, method?: string) => s.hits.filter((h) => path.test(h.path) && (!method || h.method === method)),
@@ -39,12 +46,15 @@ export async function startStandIn(port = 0) {
       if (p.startsWith("/v1/partner/")) {
         if (auth !== s.partnerKey) return fail(401, "UNAUTHENTICATED", "Invalid or revoked partner key");
         if (p === "/v1/partner/me") return send(200, { partnerId: "p1", product: s.product, name: "SampBidx", origins: s.origins, orgCount: s.orgs.size, webUrl: s.webUrl ?? s.url });
+        if (p === "/v1/partner/me/origins" && method === "PUT") { if (!s.originsRoute) return nest(); s.origins = [...new Set([...s.origins, ...body.origins])]; return send(200, { origins: s.origins }); }
         const [, id, rest = ""] = /^\/v1\/partner\/orgs\/([^/]+)(.*)$/.exec(p) ?? [];
         const org = s.orgs.get(id ?? "");
         if (method === "PUT" && id && !rest) {
           if (s.orgProblem) return fail(s.orgProblem.status, s.orgProblem.code, s.orgProblem.message, s.orgProblem.details);
           const created = !org, o = org ?? { tenantId: `sc-${++n}`, name: "", status: "", owner: "", key: "", people: new Map() };
           Object.assign(o, { name: body.name, status: body.status, owner: body.owner.externalUserId });
+          const joins = body.owner.emailProved ? s.companies.get(body.owner.email) : undefined;
+          if (joins) o.tenantId = joins;
           const issue = created || body.issueModuleKey;
           if (issue) o.key = `sk_sampbidx_${o.tenantId}_${++n}`;
           s.orgs.set(id, o);
@@ -56,10 +66,10 @@ export async function startStandIn(port = 0) {
         if (method === "PUT" && rest === "/people") {
           if (body.people.length > 100 || body.people.some((x: { email: string }) => !/^\S+@\S+\.\S+$/.test(x.email))) return fail(400, "VALIDATION_FAILED", "Request validation failed");
           return send(200, { results: body.people.map((x: Record<string, any>) => {
-            if (s.unverified.has(x.email)) return { externalUserId: x.externalUserId, userId: null, outcome: "failed", error: "This email already has a SampConnect account and the email is not verified yet." };
+            if (s.unverified.has(x.email) && !x.emailProved) return { externalUserId: x.externalUserId, userId: null, outcome: "failed", error: "This email already has a SampConnect account and the email is not verified yet." };
             const had = org.people.has(x.externalUserId);
             org.people.set(x.externalUserId, x);
-            return { externalUserId: x.externalUserId, userId: `sc-${x.externalUserId}`, outcome: x.status !== "active" ? "deactivated" : had ? "updated" : "created", error: null };
+            return { externalUserId: x.externalUserId, userId: `sc-${x.externalUserId}`, outcome: x.status !== "active" ? "deactivated" : had ? "updated" : s.existing.has(x.email) ? "linked" : "created", error: null };
           }) });
         }
         if (method === "PUT" && rest === "/support-conversations/support") {
@@ -86,7 +96,7 @@ export async function startStandIn(port = 0) {
         if (org.people.get(body.user.externalUserId)?.status !== "active") return fail(404, "NOT_FOUND", "Connect user for this person not found");
         if (body.conversationId && !(org.support?.id === body.conversationId && org.support?.members.has(body.user.externalUserId))) return fail(404, "NOT_FOUND", "Conversation not found");
         const who = body.conversationId ? `&with=${encodeURIComponent(org.support!.title)}` : body.withUser ? `&with=${encodeURIComponent(org.people.get(body.withUser.externalUserId)?.name ?? "")}` : "";
-        return send(201, { code: `c${++n}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), userId: "u", url: `${s.webUrl ?? s.url}/launch#code=c${n}&u=u${who}${body.view === "embed" ? "&embed=1" : ""}` });
+        return send(201, { code: `c${++n}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), userId: "u", url: `${s.webUrl ?? s.url}/launch#code=c${n}&u=u${who}${body.conversationId ? `&c=${body.conversationId}` : ""}${body.view === "embed" ? "&embed=1" : ""}&app=sampbidx` });
       }
       return nest();
     });

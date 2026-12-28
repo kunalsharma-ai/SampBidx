@@ -13,7 +13,6 @@ type Step = "about" | "details" | "testing" | "done" | "failed";
 const HINT: Record<string, { address: string; token: string; example: string }> = {
   sampforce: { address: "The address of your SampForce, as you open it in the browser.", token: "In SampForce: Settings, API keys. The key starts with sbxk_.", example: "https://sampforce.example.com" },
   samptrek: { address: "The address the SampTrek team gave you.", token: "The key or token the SampTrek team gave you.", example: "https://samptrek.example.com" },
-  sampconnect: { address: "The address of your SampConnect.", token: "In SampConnect: Integrations, Sampledge modules, SampBidx, Keys and test. The key starts with sk_.", example: "https://connect.example.com" },
 };
 const EMPTY = { token: "", apiKey: "", username: "", password: "", clientId: "", clientSecret: "", scope: "" };
 
@@ -68,7 +67,7 @@ export function ConnectFlow({ i, open, onClose: close, onChanged }: { i: Integra
       ) : (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready) void go(); }}>
           <Field label="Address" hint={h.address}><Input type="url" autoFocus placeholder={h.example} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
-          {i.provider !== "sampconnect" && <Field label="How SampBidx signs in"><Select value={auth} onChange={(e) => setAuth(e.target.value)}><option value="BEARER">Key (bearer token)</option><option value="API_KEY">API key (X-API-Key)</option><option value="BASIC">Username and password</option>{i.provider === "samptrek" && <option value="OAUTH2">OAuth 2.0</option>}</Select></Field>}
+          <Field label="How SampBidx signs in"><Select value={auth} onChange={(e) => setAuth(e.target.value)}><option value="BEARER">Key (bearer token)</option><option value="API_KEY">API key (X-API-Key)</option><option value="BASIC">Username and password</option>{i.provider === "samptrek" && <option value="OAUTH2">OAuth 2.0</option>}</Select></Field>
           {auth === "BEARER" && <Field label="Key" hint={stored ? "A key is stored. Leave empty to keep it." : h.token}><Input type="password" autoComplete="off" value={cred.token} onChange={set("token")} /></Field>}
           {auth === "API_KEY" && <Field label="API key" hint={stored ? "A key is stored. Leave empty to keep it." : undefined}><Input type="password" autoComplete="off" value={cred.apiKey} onChange={set("apiKey")} /></Field>}
           {auth === "BASIC" && <><Field label="Username"><Input autoComplete="off" value={cred.username} onChange={set("username")} /></Field><Field label="Password"><Input type="password" autoComplete="off" value={cred.password} onChange={set("password")} /></Field></>}

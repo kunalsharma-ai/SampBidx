@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+import { createHash } from "crypto";
 import { agent, makeApp, resetDb, setupConsole, signIn } from "./helpers";
-import { startStandIn } from "./sampconnect-standin";
+import { codeOf, startStandIn } from "./sampconnect-standin";
 import { SampConnectService } from "../src/sampconnect/sampconnect.service";
 import { resetRateLimits } from "../src/common/ratelimit";
 import { decryptSecret } from "../src/common/crypto";
@@ -85,11 +86,11 @@ describe("Console settings", () => {
   });
 
   it("warns when SampConnect does not list our address, and refuses another product's key", async () => {
-    mock.origins = [];
+    mock.origins = []; mock.originsRoute = false;
     expect((await con.post("/console/sampconnect/test")).body).toMatchObject({ status: "CONNECTED", warning: expect.stringContaining("https://bids.example.com") });
     mock.origins = ["https://bids.example.com/"]; mock.product = "sampforce";
     expect((await con.post("/console/sampconnect/test")).body).toMatchObject({ status: "ERROR", lastError: expect.stringContaining("another Sampledge product") });
-    mock.product = "sampbidx";
+    mock.product = "sampbidx"; mock.originsRoute = true;
     expect((await con.post("/console/sampconnect/test")).body.status).toBe("CONNECTED");
   });
 
@@ -111,13 +112,58 @@ describe("Console settings", () => {
   });
 });
 
+describe("Connection code", () => {
+  const paste = (code: string) => con.put("/console/sampconnect").send({ code });
+  const cfg = () => prisma.sampConnectConfig.findUniqueOrThrow({ where: { id: 1 } });
+
+  it("fills address and key at once, sealed, and tells SampConnect our address", async () => {
+    mock.origins = [];
+    const r = await paste(` ${codeOf(mock.base, mock.partnerKey)} `);
+    expect(r.body).toMatchObject({ status: "CONNECTED", url: mock.base, warning: null, partnerName: "SampBidx", ourOrigin: "https://bids.example.com" });
+    expect(mock.origins).toEqual(["https://bids.example.com"]);
+    expect(mock.of(/partner\/me/).slice(-2).map((h) => [h.method, h.path, h.body])).toEqual([["GET", "/api/v1/partner/me", {}], ["PUT", "/api/v1/partner/me/origins", { origins: ["https://bids.example.com"] }]]);
+    expect(decryptSecret((await cfg()).partnerKeyEnc!)).toBe(mock.partnerKey);
+    const written = JSON.stringify([r.body, await cfg(), await prisma.auditLog.findMany({ where: { action: { startsWith: "sampconnect" } }, select: { details: true } })]);
+    expect(written).not.toMatch(/pk_|scc1_/);
+  });
+
+  it("refuses an incomplete code or the code of another app and keeps what is stored", async () => {
+    const before = await cfg(), good = codeOf(mock.base, mock.partnerKey);
+    for (const bad of [good.slice(0, -12), "scc1_", "scc1_%%%", mock.partnerKey, codeOf(mock.base, "sk_sampbidx_0123456789"), codeOf("javascript:alert(1)", mock.partnerKey), codeOf(undefined, mock.partnerKey), codeOf(mock.base, null), `scc1_${Buffer.from("null").toString("base64url")}`]) {
+      const r = await paste(bad);
+      expect([bad, r.status, r.body.message]).toEqual([bad, 400, "This connection code is incomplete. Copy it again from SampConnect Console > Connected apps."]);
+    }
+    expect((await paste(codeOf(mock.base, "pk_sampforce_0123456789"))).body.message).toContain("belongs to another app");
+    expect(await cfg()).toEqual(before);
+    expect((await sue.put("/console/sampconnect").send({ code: good })).status).toBe(403);
+  });
+
+  it("asks for a new code when SampConnect refuses it, and says so only in the Console", async () => {
+    const r = await paste(codeOf(mock.base, "pk_sampbidx_replaced000"));
+    expect(r.body).toMatchObject({ status: "ERROR", lastError: "SampConnect refused this connection code. Paste a new one from SampConnect Console > Connected apps." });
+    const x = await launch(sue);
+    expect(x.status).toBe(503);
+    expect(x.body.message).toBe("SampConnect cannot be opened right now. Please try again later.");
+    expect((await status(sue)).message ?? "").not.toContain("Paste");
+    expect((await paste(codeOf(mock.base, mock.partnerKey))).body.status).toBe("CONNECTED");
+  });
+
+  it("still connects with an older SampConnect and names the address to add by hand", async () => {
+    mock.originsRoute = false; mock.origins = [];
+    expect((await con.post("/console/sampconnect/test")).body).toMatchObject({ status: "CONNECTED", warning: "Add https://bids.example.com in SampConnect Console > Connected apps > SampBidx > More." });
+    mock.origins = ["https://bids.example.com"];
+    expect((await con.post("/console/sampconnect/test")).body).toMatchObject({ status: "CONNECTED", warning: null });
+    mock.originsRoute = true;
+  });
+});
+
 describe("Organisations", () => {
   it("opens at the first click, before the worker has run", async () => {
     expect(await status(max)).toMatchObject({ state: "PENDING", account: "NONE" });
     const r = await launch(max);
     expect(r.status).toBe(200);
     expect(r.body.origin).toBe(mock.url);
-    expect(r.body.url).toMatch(/\/launch#code=.*&embed=1$/);
+    expect(r.body.url).toMatch(/\/launch#code=.*&embed=1&app=sampbidx$/);
     expect(Object.keys(r.body).sort()).toEqual(["origin", "url"]);
     const body = mock.of(/integration\/launch$/).at(-1)!.body;
     expect(body).toMatchObject({ user: { externalUserId: ids.Max }, view: "embed", mode: "communication" });
@@ -295,7 +341,10 @@ describe("People", () => {
     await prisma.user.update({ where: { id: ids.Ena }, data: { name: "Ena Roy-Das" } });
     await tick();
     expect(await link(t1, ids.Ena)).toMatchObject({ status: "ERROR", error: expect.stringContaining("not verified yet") });
-    const ena = await signIn(app, "ena@acme.example", null), r = await launch(ena);
+    const ena = await signIn(app, "ena@acme.example", null);
+    // Signing in for the first time proved the address; here it stays unproved
+    await prisma.user.update({ where: { id: ids.Ena }, data: { emailVerifiedAt: null } });
+    const r = await launch(ena);
     expect([r.status, r.body.code]).toEqual([503, "SAMPCONNECT_ACCOUNT_FAILED"]);
     expect(r.body.message).toContain("not verified yet");
     expect(await status(ena)).toMatchObject({ state: "READY", account: "FAILED", message: expect.stringContaining("not verified") });
@@ -328,6 +377,82 @@ describe("People", () => {
     await prisma.user.update({ where: { id: second.id }, data: { status: "INACTIVE" } });
     await tick();
     expect(mock.orgs.get(t2)!.people.get(`operator:${second.id}`)!.status).toBe("deactivated");
+  });
+});
+
+describe("One e-mail, one account", () => {
+  const owner = (id: string) => mock.of(new RegExp(`orgs/${id}$`), "PUT").at(-1)!.body.owner;
+
+  it("says that an address is proved only when SampBidx proved it", async () => {
+    // Sue and Max opened their invitation link, Ena signed in later, this person never did
+    const p = mock.orgs.get(t1)!.people;
+    expect([ids.Sue, ids.Max].map((id) => p.get(id)!.emailProved)).toEqual([true, true]);
+    const typed = await prisma.user.findFirstOrThrow({ where: { email: "p9@acme.example" } });
+    expect(p.get(typed.id)!.emailProved).toBe(false);
+    expect([...p.values()].filter((x) => x.role === "guest").every((x) => x.emailProved === false)).toBe(true);
+    expect(owner(t1)).toMatchObject({ externalUserId: ids.Sue, emailProved: true });
+  });
+
+  it("uses the account that exists, and links an unproved one as soon as the person proves the address", async () => {
+    mock.unverified.add("kim@acme.example"); mock.existing.add("kim@acme.example");
+    const kim = await prisma.user.create({ data: { tenantId: t1, name: "Kim Old", email: "kim@acme.example", passwordHash: "x", role: "MEMBER" } });
+    await tick();
+    expect(await link(t1, kim.id)).toMatchObject({ status: "ERROR", error: expect.stringContaining("not verified yet") });
+    expect((await con.get("/console/sampconnect")).body.clients.find((c: { id: string }) => c.id === t1).failed).toBeGreaterThan(0);
+    await signIn(app, "kim@acme.example", null);
+    await tick();
+    expect(await link(t1, kim.id)).toMatchObject({ status: "LINKED", error: null });
+  });
+
+  it("does not call an owner proved whose link left through the organisation's own mail server", async () => {
+    const c = await client("Kappa", "kappa", "tia@kappa.example"), u = await prisma.user.findUniqueOrThrow({ where: { email: "tia@kappa.example" } });
+    const mail = await prisma.emailLog.create({ data: { tenantId: c.client.id, userId: u.id, to: [u.email], subject: "x", kind: "ACCOUNT", status: "SENT", configScope: "ORG" } });
+    await signIn(app, u.email, null);
+    await tick();
+    expect(owner(c.client.id).emailProved).toBe(false);
+    await prisma.emailLog.update({ where: { id: mail.id }, data: { configScope: "PLATFORM" } });
+    await tick();
+    expect(owner(c.client.id).emailProved).toBe(true);
+  });
+
+  it("every organisation is sent once more after this release", async () => {
+    const h = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
+    const { emailProved: _, ...old } = owner(t2);
+    await prisma.sampConnectState.update({ where: { tenantId: t2 }, data: { provisionHash: h([mock.base, { name: "Beta Insights", owner: old, status: "active" }]) } });
+    const n = mock.of(new RegExp(`orgs/${t2}$`)).length;
+    await tick(); await tick();
+    expect(mock.of(new RegExp(`orgs/${t2}$`)).length).toBe(n + 1);
+  });
+
+  it("keeps its key when the company is put together with the organisation it already had", async () => {
+    const key = mock.orgs.get(t2)!.key, where = { tenantId_provider: { tenantId: t2, provider: "sampconnect" } };
+    await prisma.integrationConnection.update({ where, data: { options: { preparedBy: "SampBidX (automatic)", organisationId: "old", privateChats: true } } });
+    mock.companies.set("ola@beta.example", "sc-before");
+    await prisma.sampConnectState.update({ where: { tenantId: t2 }, data: { provisionHash: null } });
+    const n = mock.hits.length;
+    await tick();
+    const sent = mock.hits.slice(n);
+    expect(sent.some((x) => x.body.issueModuleKey)).toBe(false);
+    expect(mock.orgs.get(t2)!.key).toBe(key);
+    expect((await state(t2)).connectTenantId).toBe("sc-before");
+    // Private channels were confirmed for the other organisation
+    expect((await prisma.integrationConnection.findUniqueOrThrow({ where })).options).toEqual({ preparedBy: "SampBidX (automatic)", organisationId: "sc-before" });
+    expect(sent.filter((x) => /people$/.test(x.path)).flatMap((x) => x.body.people.map((p: { externalUserId: string }) => p.externalUserId))).toContain(ids.Ola);
+    expect(sent.some((x) => /plan$/.test(x.path))).toBe(true);
+    mock.companies.clear();
+    expect((await launch(ola)).status).toBe(200);
+  });
+
+  it("the Console turns a connection made by hand into an automatic one", async () => {
+    const c = await client("Lambda", "lambda", "ivy@lambda.example"), id = c.client.id;
+    expect((await con.post(`/console/sampconnect/${id}/automatic`)).status).toBe(409);
+    await prisma.integrationConnection.create({ data: { tenantId: id, provider: "sampconnect", baseUrl: mock.base, authType: "BEARER", status: "CONNECTED", credentialsEnc: "own", options: {} } });
+    await tick();
+    expect((await state(id)).provisionStatus).toBe("MANUAL");
+    expect((await sue.post(`/console/sampconnect/${id}/automatic`)).status).toBe(403);
+    const r = await con.post(`/console/sampconnect/${id}/automatic`);
+    expect(r.body.clients.find((x: { id: string }) => x.id === id)).toMatchObject({ state: "READY" });
+    expect(mock.orgs.has(id)).toBe(true);
   });
 });
 
@@ -518,6 +643,16 @@ describe("Help and support", () => {
     expect((await launch(max, { support: true })).status).toBe(200);
   });
 
+  it("opens the full app on the same chat, and passes the address on unchanged", async () => {
+    const chat = (await sue.post("/sampconnect/chat/launch").send({ support: true })).body.url.match(/&c=([^&]+)/)[1];
+    const r = await launch(sue, { view: "tab", conversationId: chat });
+    expect(mock.of(/launch$/).at(-1)!.body).toMatchObject({ view: "tab", conversationId: chat });
+    expect(r.body.url).toMatch(new RegExp(`/launch#code=c\\d+&u=u&with=.*&c=${chat}&app=sampbidx$`));
+    // The chat of another app is not one of ours
+    const x = await launch(sue, { view: "tab", conversationId: "chat-of-sampforce" });
+    expect([x.status, x.body.message]).toEqual([503, "Conversation not found"]);
+  });
+
   it("does not put back somebody who was removed in SampConnect, and a removed person cannot open it", async () => {
     chat().members.delete(ids.Max);
     await launch(sue, { support: true });
@@ -592,12 +727,17 @@ describe("Connections made by hand", () => {
     const all = (await con.get("/console/features")).body.map((f: { key: string }) => f.key);
     await prisma.tenant.update({ where: { id: t1 }, data: { extraFeatures: all.filter((k: string) => k === "sampconnect") } });
     const i = (await sue.get("/integrations/sampconnect")).body;
-    expect(i.prepared).toBe(true);
-    expect((await sue.post("/integrations/sampconnect/disconnect")).status).toBe(400);
+    expect(i).toMatchObject({ prepared: true, canConfigure: false, canSetPrivate: true });
+    expect(i.config).toBeUndefined();
+    expect(JSON.stringify(i)).not.toContain(mock.base);
+    expect((await sue.post("/integrations/sampconnect/test")).status).toBe(403);
+    expect((await sue.get("/integration-hub/overview")).body.cards.find((c: { key: string }) => c.key === "sampconnect")).toMatchObject({ canConfigure: false, canSync: false });
+    expect((await sue.post("/integrations/sampconnect/disconnect")).body.code).toBe("SAMPCONNECT_CONSOLE_ONLY");
     const put = (more: object) => sue.put("/integrations/sampconnect").send({ baseUrl: mock.base, authType: "BEARER", ...more });
-    expect((await put({ credentials: { token: "sk_sampbidx_other" } })).status).toBe(400);
-    expect((await put({ baseUrl: "https://other.example.com" })).status).toBe(400);
-    expect((await put({ options: { privateChats: true } })).body).toMatchObject({ prepared: true, chatReady: true });
+    expect((await put({ credentials: { token: "sk_sampbidx_other" } })).status).toBe(403);
+    expect((await put({ baseUrl: "https://other.example.com" })).status).toBe(403);
+    expect((await max.put("/integrations/sampconnect/private-chats").send({ on: true })).status).toBe(403);
+    expect((await sue.put("/integrations/sampconnect/private-chats").send({ on: true })).body).toMatchObject({ prepared: true, chatReady: true });
     await tick();
     expect((await state(t1)).provisionStatus).toBe("READY");
   });

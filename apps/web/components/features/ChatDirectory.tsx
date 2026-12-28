@@ -53,7 +53,7 @@ export function ChatDirectory() {
   return (
     <div>
       {header}
-      {!data.connected && !panel && <Notice text={isSuper ? "SAMPCONNECT is not connected. Connect it to open chats from here." : "SAMPCONNECT is not connected yet. Ask a Super Admin to connect it."} link={isSuper} />}
+      {!data.connected && !panel && <Notice text="SampConnect is not set up on this SampBidx yet. Ask the Console to add it." />}
       {data.connected && !data.canOpen && !panel && <Notice text="You can see the directory but not open chats. Ask an administrator for edit access to SAMPCONNECT." />}
       {usable && !panel && data.myAccount === "NO_ACCOUNT" && <Notice text="You have no SAMPCONNECT account with the same email. Ask the SAMPCONNECT administrator to invite you." />}
       {usable && !data.groupsReady && <Notice text={isSuper ? "Group chats are off until you confirm, in the SAMPCONNECT settings, that new record channels are private." : "Group chats are off until a Super Admin confirms in the SAMPCONNECT settings that they are private."} link={isSuper} />}

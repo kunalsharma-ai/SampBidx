@@ -14,6 +14,7 @@ Wherever SampBidx names another application of the family in a heading, a button
 
 Keys: `sampforce`, `sampbidx`, `samptrek`, `sampconnect`, `sampcrew`, `sampcode`, `sampaudience`, `talk2tax`.
 
+- The round SampConnect button on every page shows a plain white messages icon, not the logo: its look is fixed by the SampConnect master prompt, and nothing on it may move for ever.
 - **SampConnect** has one logo only, a sign without the name. It reads on light and dark, and the name is written beside it. Its `icon.png` is a still picture of the supplied file.
 - **SampAudience:** the files are called "SampAudience-A", the artwork itself says "SampAudience".
 - **Supply 360:** no logo was supplied and SampBidx does not name it anywhere. Add it to the list below when the file arrives.

@@ -50,6 +50,8 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
   const turn = useRef(0);
   const wanted = useRef<ConnectTarget>({});
   const count = useRef(0);
+  /** The chat that is open in the panel, so that the full application opens on the same one */
+  const chat = useRef<string | null>(null);
   const isOpen = useRef(false);
 
   const say = useCallback((message: object) => { if (frame) iframe.current?.contentWindow?.postMessage(message, frame.origin); }, [frame]);
@@ -62,6 +64,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
     try {
       const r = await post<{ url: string; origin: string }>("/sampconnect/chat/launch", { view: "embed", ...target });
       if (n !== turn.current) return;
+      chat.current = null;
       setSignedIn(false);
       setFrame({ n, ...r });
     } catch (e) {
@@ -110,6 +113,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
       const m = readConnectMessage(e.data);
       if (m?.type === "ready") { setSignedIn(true); setSlow(false); say({ type: "sampconnect:shown", shown: isOpen.current }); reload(); }
       if (m?.type === "unread") { if (m.count > count.current) setBurst((b) => b + 1); count.current = m.count; setUnread(m.count); }
+      if (m?.type === "conversation") chat.current = m.id;
       if (m?.type === "notify" && !isOpen.current) {
         const card: Card = { id: m.id, title: m.title, body: m.body, kind: m.kind };
         setCards((c) => [...c.filter((x) => x.id !== card.id), card].slice(-MAX_CARDS));
@@ -126,7 +130,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
     if (!tab) return setTabError("Your browser blocked the new tab. Allow pop-ups for SampBidX and try again.");
     tab.document.title = "SampConnect";
     try {
-      const { url } = await post<{ url: string }>("/sampconnect/chat/launch", { view: "tab" });
+      const { url } = await post<{ url: string }>("/sampconnect/chat/launch", { view: "tab", ...(chat.current ? { conversationId: chat.current } : {}) });
       tab.opener = null;
       tab.location.replace(url);
     } catch (e) { tab.close(); setTabError(errorText(e)); }
@@ -140,7 +144,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
         <span key={`r${burst}`} className="sc-ripple" aria-hidden /><span key={`s${burst}`} className="sc-ripple" aria-hidden />
         <span className="sc-shine" aria-hidden />
         <span className="sc-face">
-          <span key={`i${burst}`} className={cx("sc-icon", burst > 0 && "sc-wave")}>{open ? <X aria-hidden /> : <span className="grid size-9 place-items-center rounded-full bg-white"><AppMark app="sampconnect" size={28} /></span>}</span>
+          <span key={`i${burst}`} className={cx("sc-icon", burst > 0 && "sc-wave")}>{open ? <X aria-hidden /> : <MessagesSquare aria-hidden />}</span>
           <span className="sc-label" data-no-translate>SampConnect</span>
         </span>
         {unread > 0 && <span key={unread} className="sc-badge" aria-hidden>{unread > 99 ? "99+" : unread}</span>}
@@ -148,7 +152,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
 
       <section ref={panel} id="sc-panel" className="sc-panel outline-none" data-open={open} data-wide={wide} aria-label="SampConnect" aria-hidden={!open} inert={!open} tabIndex={-1}>
         <header className="flex h-13 shrink-0 items-center gap-1 border-b ps-4 pe-2">
-          <AppMark app="sampconnect" size={26} className="me-1.5" />
+          <AppMark app="sampconnect" size={26} still className="me-1.5" />
           <h2 className="min-w-0 flex-1 truncate text-sm font-bold" data-no-translate>SampConnect</h2>
           <button type="button" className="sc-tool max-sm:hidden!" onClick={() => setWide(!wide)} aria-label={wide ? "Make smaller" : "Make larger"} title={wide ? "Make smaller" : "Make larger"}>{wide ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}</button>
           <button type="button" className="sc-tool" onClick={() => void full()} aria-label="Open full SampConnect" title="Open full SampConnect"><ExternalLink className="size-4" /></button>
@@ -157,7 +161,7 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
         {tabError && <div className="sc-strip" data-tone="bad" role="alert"><span className="flex-1">{tabError}</span><button type="button" className="sc-tool size-7!" onClick={() => setTabError(null)} aria-label="Dismiss"><X className="size-3.5" /></button></div>}
         {slow && !error && (
           <div className="sc-strip" data-tone="warn" role="status">
-            <p>SampConnect has not opened here. Your SampConnect may not allow this SampBidX address yet (SampConnect Console, SampBidx link), or it needs updating.</p>
+            <p>{"SampConnect has not opened here. Your SampConnect may not allow this SampBidx address yet (SampConnect Console > Connected apps), or it needs updating."}</p>
             <Button size="sm" variant="outline" onClick={() => void full()}>Open full SampConnect</Button>
             <Button size="sm" variant="ghost" loading={asking} onClick={() => void signIn(wanted.current)}>Try again</Button>
           </div>
@@ -193,7 +197,7 @@ function NoticeCard({ c, onOpen, onClose }: { c: Card; onOpen: () => void; onClo
   return (
     <div className="sc-card" data-kind={c.kind}>
       <button type="button" className="flex min-w-0 flex-1 items-start gap-3 text-start" onClick={onOpen}>
-        <span className={cx("grid size-9 shrink-0 place-items-center rounded-full", c.kind === "call" ? "bg-(--ok)/15 text-(--ok)" : "bg-(--surface-2) text-(--accent)")}>{c.kind === "call" ? <PhoneIncoming className="size-4" /> : <AppMark app="sampconnect" size={24} />}</span>
+        <span className={cx("grid size-9 shrink-0 place-items-center rounded-full", c.kind === "call" ? "bg-(--ok)/15 text-(--ok)" : "bg-(--surface-2) text-(--accent)")}>{c.kind === "call" ? <PhoneIncoming className="size-4" /> : <AppMark app="sampconnect" size={24} still />}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-bold" data-no-translate>{c.title}</span>
           {c.body && <span className="line-clamp-2 text-sm" data-no-translate>{c.body}</span>}

@@ -13,7 +13,7 @@ export async function openOrganisation(tx: Prisma.TransactionClient, reg: Regist
     contactName: reg.name, contactEmail: reg.email, phone: reg.phone, country: reg.country, website: d.website ?? null, address: [d.address, d.city, d.state, d.postalCode].filter(Boolean).join(", ") || null,
   } });
   const user = reg.passwordHash
-    ? await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: o.username === undefined ? reg.username : o.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt ?? new Date(), role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: o.createdById, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } })
+    ? await tx.user.create({ data: { tenantId: tenant.id, email: reg.email, name: reg.name, username: o.username === undefined ? reg.username : o.username, phone: reg.phone, passwordHash: reg.passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), activatedAt: new Date(), emailVerifiedAt: reg.emailVerifiedAt, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: o.createdById, profile: { ...d, consents: reg.consents } as object, preferences: d.language ? { language: d.language } : {} } })
     : await createPendingUser(tx, { tenantId: tenant.id, email: reg.email, name: reg.name, role: "SUPER_ADMIN", title: d.designation ?? "Super Admin", createdById: o.createdById as string });
   await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: user.id } });
   return { tenant, user };

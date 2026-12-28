@@ -31,7 +31,7 @@ export function AppMark({ app, size = 24, tile, still, label, className, childre
 /** The full logo with name and line, made for the light or the dark background it stands on. */
 export function AppWordmark({ app, height = 56, className }: { app: SampApp; height?: number; className?: string }) {
   const b = APP_BRANDS[app];
-  if (!b.aspect) return <span className={cx("app-word gap-3 px-1", className)} data-app-logo={app}><AppMark app={app} size={Math.round(height * 0.72)} tile /><span className="font-extrabold tracking-tight" style={{ fontSize: height * 0.36 }} data-no-translate>{b.name}</span></span>;
+  if (!b.aspect) return <span className={cx("app-word gap-3 px-1", className)} data-app-logo={app}><AppMark app={app} size={Math.round(height * 0.72)} tile /><span className="font-extrabold tracking-tight" style={{ fontSize: `min(${height * 0.36}px, 8vw)` }} data-no-translate>{b.name}</span></span>;
   const file = (mode: string, type: string) => `/apps/${app}/logo-${mode}.${type}`, width = Math.round(height * b.aspect);
   return <span className={cx("app-word app-in", className)} data-app-logo={app}>{(["light", "dark"] as const).map((m) => <Art key={m} className={`for-${m}`} moving={file(m, "svg")} still={file(m, "png")} width={width} height={height} alt={b.name} />)}</span>;
 }

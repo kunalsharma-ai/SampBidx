@@ -16,7 +16,8 @@ import { assertSafeBaseUrl, IntegrationsService } from "./integrations.service";
 import { SendersService } from "../performance/senders.service";
 import { isPrepared } from "../sampconnect/sampconnect.service";
 
-const BY_PLATFORM = "The Console prepares this connection, so there is nothing to set up or change here.";
+/** SampConnect is connected once, by the Console Admin. No route of an organisation can enter, test or remove a key. */
+const consoleOnly = (key: string) => { if (key === "sampconnect") throw new ForbiddenException({ message: "SampConnect is connected by the SampBidx Console. There is nothing to set up here.", code: "SAMPCONNECT_CONSOLE_ONLY" }); };
 
 const providerKey = z.enum(["sampforce", "samptrek", "sampconnect"]);
 
@@ -47,9 +48,9 @@ export class IntegrationsController {
       provider: key, name: def.name, tagline: def.tagline, sends: def.sends, receives: def.receives,
       status: integrationStatus(true, c), lastTestedAt: c?.lastTestedAt ?? null, lastSyncAt: c?.lastSyncAt ?? null, lastError: c?.lastError ?? null,
       health: ((c?.options as Record<string, unknown> | undefined)?.health ?? null) as Record<string, unknown> | null,
-      access: u.access[def.feature]?.level ?? "none", canConfigure: u.level === "super" && can(u, def.feature, "full"),
-      ...(key === "sampconnect" ? { chatReady: this.svc.chatReady(c), prepared: isPrepared(c) } : {}),
+      access: u.access[def.feature]?.level ?? "none", canConfigure: key !== "sampconnect" && u.level === "super" && can(u, def.feature, "full"),
     };
+    if (key === "sampconnect") return { ...base, chatReady: this.svc.chatReady(c), prepared: isPrepared(c), canSetPrivate: !!c?.credentialsEnc && u.level === "super" && can(u, def.feature, "full"), privateChats: !!(c?.options as { privateChats?: boolean } | undefined)?.privateChats };
     if (u.level !== "super") return base;
     return {
       ...base,
@@ -82,6 +83,7 @@ export class IntegrationsController {
   @Put(":provider")
   async save(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Body() body: unknown) {
     const p = this.provider(u, key, "full");
+    consoleOnly(key);
     const b = parse(z.object({
       baseUrl: z.string().trim().url("Enter a valid URL").max(500),
       authType: z.enum(["API_KEY", "BEARER", "BASIC", "OAUTH2"]),
@@ -90,22 +92,20 @@ export class IntegrationsController {
       options: z.record(z.string(), z.union([z.boolean(), z.number()])).default({}),
       enabled: z.boolean().default(true),
     }), body);
-    if (p.key === "sampconnect" && b.authType !== "BEARER") throw new BadRequestException({ message: "SampConnect accepts its key only as a Bearer token", fields: [{ path: "authType", message: "Choose Bearer token" }] });
     if (b.authType === "OAUTH2" && p.key !== "samptrek") throw new BadRequestException({ message: `${p.name} does not use OAuth 2.0`, fields: [{ path: "authType", message: "Choose another way" }] });
     const c2 = b.credentials;
     if (b.authType === "OAUTH2" && c2 && Object.values(c2).some(Boolean) && !(c2.clientId && c2.clientSecret)) throw new BadRequestException({ message: "Enter both the client ID and the client secret", fields: [{ path: c2.clientId ? "clientSecret" : "clientId", message: "Required" }] });
     await assertSafeBaseUrl(b.baseUrl);
     const tenantId = u.tenantId as string;
     const existing = await this.svc.conn(tenantId, p.key);
-    const endpoints = isPrepared(existing) ? (existing!.endpoints as Record<string, string>) : Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
+    const endpoints = Object.fromEntries(Object.entries(b.endpoints).filter(([k]) => p.endpoints.some((e) => e.key === k)));
     const options = Object.fromEntries(Object.entries(b.options).filter(([k]) => p.options.some((o) => o.key === k)));
     const credsGiven = b.credentials && Object.values(b.credentials).some(Boolean);
-    if (isPrepared(existing) && (credsGiven || !b.enabled || existing!.baseUrl !== b.baseUrl.replace(/\/$/, ""))) throw new BadRequestException(BY_PLATFORM);
     if (!credsGiven && !existing?.credentialsEnc) throw new BadRequestException({ message: "Enter the credentials the other team gave you", fields: [{ path: "credentials", message: "Required" }] });
     const changedConn = !existing || existing.baseUrl !== b.baseUrl.replace(/\/$/, "") || existing.authType !== b.authType || credsGiven || JSON.stringify(existing.endpoints) !== JSON.stringify(endpoints);
     // What the last test found out stays with an unchanged connection
-    const was = existing?.options as { health?: object; organisationId?: string; preparedBy?: string } | undefined;
-    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}), ...(was?.preparedBy ? { preparedBy: was.preparedBy } : {}) };
+    const was = existing?.options as { health?: object; organisationId?: string } | undefined;
+    const kept = { ...(!changedConn && was?.health ? { health: was.health } : {}), ...(was?.organisationId ? { organisationId: was.organisationId } : {}) };
     const data = {
       baseUrl: b.baseUrl.replace(/\/$/, ""), authType: b.authType, enabled: b.enabled, endpoints, options: { ...options, ...kept },
       credentialsEnc: credsGiven ? encryptSecret(JSON.stringify(b.credentials)) : existing?.credentialsEnc,
@@ -122,6 +122,7 @@ export class IntegrationsController {
   @Post(":provider/webhook-secret")
   async secret(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
     const p = this.provider(u, key, "full");
+    consoleOnly(key);
     if (p.providerSecret) throw new BadRequestException(`${p.name} creates the secret. Copy it from there and save it here.`);
     const tenantId = u.tenantId as string;
     const c = await this.svc.conn(tenantId, p.key);
@@ -137,11 +138,11 @@ export class IntegrationsController {
   @Put(":provider/webhook-secret")
   async saveSecret(@CurrentUser() u: AuthUser, @Param("provider") key: string, @Body() body: unknown) {
     const p = this.provider(u, key, "full");
+    consoleOnly(key);
     if (!p.providerSecret) throw new BadRequestException(`SampBidx creates the secret for ${p.name}`);
     const b = parse(z.object({ secret: z.string().trim().min(16, "Paste the whole signing secret").max(500) }), body);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new BadRequestException("Save the connection settings first");
-    if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
     await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { webhookSecretEnc: encryptSecret(b.secret) } });
     await this.audit.log(u, "integration.webhook_secret_saved", { entityType: "Integration", entityId: p.key });
     return this.get(u, key);
@@ -151,6 +152,7 @@ export class IntegrationsController {
   @Post(":provider/test")
   async test(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
     const p = this.provider(u, key, "full");
+    consoleOnly(key);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c?.baseUrl) throw new BadRequestException("Save the connection settings first");
     const r = await this.svc.test(c);
@@ -162,10 +164,10 @@ export class IntegrationsController {
   @Post(":provider/disconnect")
   async disconnect(@CurrentUser() u: AuthUser, @Param("provider") key: string) {
     const p = this.provider(u, key, "full");
+    consoleOnly(key);
     const c = await this.svc.conn(u.tenantId as string, p.key);
     if (!c) throw new NotFoundException("Not configured");
-    if (isPrepared(c)) throw new BadRequestException(BY_PLATFORM);
-    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", disconnectedAt: new Date(), syncingSince: null, lastFailureCode: null, credentialsEnc: null, webhookSecretEnc: null, lastError: null, ...(p.key === "sampconnect" ? { options: {} } : {}) } });
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", disconnectedAt: new Date(), syncingSince: null, lastFailureCode: null, credentialsEnc: null, webhookSecretEnc: null, lastError: null } });
     await this.prisma.integrationUserLink.deleteMany({ where: { tenantId: c.tenantId, provider: p.key } });
     await this.audit.log(u, "integration.disconnected", { entityType: "Integration", entityId: p.key });
     return this.get(u, key);
@@ -228,6 +230,19 @@ export class IntegrationsController {
   }
 
   // ----- SampConnect
+  /** A Super Admin confirms how channels are made in their SampConnect; bid and client chats stay hidden until then. */
+  @SuperOnly()
+  @Put("sampconnect/private-chats")
+  async privateChats(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    this.provider(u, "sampconnect", "full");
+    const { on } = parse(z.object({ on: z.boolean() }), body);
+    const c = await this.svc.conn(u.tenantId as string, "sampconnect");
+    if (!c?.credentialsEnc) throw new BadRequestException("SampConnect is still being prepared for your organisation. Try again in a minute.");
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { options: { ...(c.options as object), privateChats: on } } });
+    await this.audit.log(u, "integration.updated", { entityType: "Integration", entityId: "sampconnect", details: { options: { privateChats: on } } });
+    return this.get(u, "sampconnect");
+  }
+
   /** Opens the chat of one bid, RFQ or client. The service checks that this person may see the record. */
   @HttpCode(200)
   @Post("sampconnect/open")
