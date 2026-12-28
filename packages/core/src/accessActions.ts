@@ -22,13 +22,18 @@ export const ACTION_INFO: Record<AccessAction, { name: string; text: string }> =
 
 /** Clearer names for features whose actions mean something of their own. */
 export const FEATURE_ACTION_INFO: Record<string, Partial<Record<AccessAction, { name: string; text: string }>>> = {
+  client_workspaces: { view: { name: "View", text: "See the workspaces of clients, their figures and history" }, create: { name: "Create workspaces", text: "Open a workspace for one of the clients" }, edit: { name: "Edit workspaces", text: "Change details, modules, permissions and people" }, manage: { name: "Manage credentials", text: "Set passwords, send invitations, lock accounts, end sessions, suspend and reactivate" }, delete: { name: "Revoke access", text: "End the access of a workspace for good" } },
+  vendor_workspaces: { view: { name: "View", text: "See the workspaces of vendors, their figures and history" }, create: { name: "Create workspaces", text: "Open a workspace for one of the vendors" }, edit: { name: "Edit workspaces", text: "Change details, modules, permissions and people" }, manage: { name: "Manage credentials", text: "Set passwords, send invitations, lock accounts, end sessions, suspend and reactivate" }, delete: { name: "Revoke access", text: "End the access of a workspace for good" } },
+  external_release: { view: { name: "View releases", text: "See what was released to workspaces and what waits" }, create: { name: "Prepare", text: "Prepare a quotation or a vendor request and ask for its release" }, approve: { name: "Approve release", text: "Release it, or send it back with a reason" } },
+  external_messages: { view: { name: "Read", text: "Read the messages with clients and vendors" }, create: { name: "Answer", text: "Write to clients and vendors in their workspaces" } },
   process_guide: { view: { name: "Read", text: "See people, stages and the way of the bids one can open" }, edit: { name: "Confirm stages", text: "Confirm, skip, block or reopen a stage by hand" } },
   process_config: { view: { name: "View", text: "See the workflows and their versions" }, create: { name: "Add workflows", text: "Make a workflow for an industry or service" }, edit: { name: "Change stages", text: "Save a new version of a workflow" }, manage: { name: "Move bids", text: "Move a bid to another version" }, delete: { name: "Retire workflows", text: "Take a workflow out of use and back" } },
   follow_up_policy: { view: { name: "View settings", text: "See the follow-up policy and its history" }, edit: { name: "Edit settings", text: "Change working days, times, permissions and closing rules" }, configure: { name: "Change intervals", text: "Change when follow-ups are due and how many there are" }, create: { name: "Create rules", text: "Add and change rules for kinds of bids and clients" } },
   follow_up_templates: { view: { name: "Use templates", text: "See and use the follow-up e-mails" }, edit: { name: "Modify templates", text: "Change the company's follow-up e-mails" }, create: { name: "Create templates", text: "Add follow-up e-mails" }, approve: { name: "Activate templates", text: "Switch follow-up e-mails on and off" }, delete: { name: "Delete templates", text: "Remove follow-up e-mails" } },
   rate_card_pricing: { view: { name: "Use rate cards", text: "Price a bid from the rate cards" }, edit: { name: "Change rates", text: "Change a rate or quantity by hand, with a reason" } },
   vendor_pricing: { view: { name: "View quotations", text: "See the vendor quotations of a bid" }, create: { name: "Ask vendors", text: "Choose a vendor and prepare a request" }, import: { name: "Ask several vendors", text: "Choose more than one vendor for a bid" }, manage: { name: "Send vendor e-mails", text: "Send requests, reminders and questions" }, edit: { name: "Record quotations", text: "Enter quotations and answers by hand" } },
-  vendor_compare: { view: { name: "Compare quotations", text: "See the quotations side by side" }, approve: { name: "Select preferred", text: "Choose or reject a quotation for the costing" } },
+  vendor_compare: { view: { name: "Compare quotations", text: "See the quotations side by side" }, export: { name: "Export", text: "Download a comparison as Excel, CSV or PDF" }, edit: { name: "Evaluate", text: "Give marks, write notes, shortlist and ask for revisions" }, configure: { name: "Scoring", text: "Change the weights and save scoring templates" }, approve: { name: "Select preferred", text: "Select a vendor, and choose or reject a quotation" } },
+  vendor_links: { view: { name: "See links", text: "See the shared link of a request and how often it was opened" }, create: { name: "Create links", text: "Create, renew and share the link of a request" }, manage: { name: "Close links", text: "Change the expiry and close a shared link" } },
   bid_markup: { view: { name: "Open", text: "See how the price is built" }, edit: { name: "Apply markup", text: "Set markup, margin and contingency" } },
   follow_up_control: { view: { name: "View team", text: "See the figures of each person" }, manage: { name: "Manage assignments", text: "Give follow-ups to another person" }, edit: { name: "Override dates", text: "Change the date of any follow-up" }, approve: { name: "Pause and resume", text: "Pause and resume automatic follow-ups" }, configure: { name: "Manage escalations", text: "Decide when and to whom late follow-ups are reported" } },
   feedback: { view: { name: "Read", text: "Open the Feedback Centre and the own submissions" }, create: { name: "Send", text: "Send feedback" }, edit: { name: "Answer", text: "Answer, add information and reopen" }, delete: { name: "Withdraw", text: "Take back an own submission" } },
@@ -41,6 +46,10 @@ const need = (e: Need): Need => ({ view: "view", ...e });
 
 /** The actions of a feature and the lowest level that includes each of them. */
 const TABLE: Record<string, Need> = {
+  client_workspaces: need({ export: "view", create: "edit", edit: "edit", manage: "edit", delete: "full" }),
+  vendor_workspaces: need({ export: "view", create: "edit", edit: "edit", manage: "edit", delete: "full" }),
+  external_release: need({ create: "edit", approve: "full" }),
+  external_messages: need({ create: "edit" }),
   process_guide: need({ edit: "edit" }),
   process_analytics: need({}),
   process_config: need({ create: "full", edit: "full", manage: "full", delete: "full" }),
@@ -59,7 +68,8 @@ const TABLE: Record<string, Need> = {
   bid_360_summary: need({ export: "view" }),
   rate_card_pricing: need({ edit: "edit" }),
   vendor_pricing: need({ create: "edit", import: "edit", manage: "edit", edit: "edit" }),
-  vendor_compare: need({ approve: "edit" }),
+  vendor_compare: need({ approve: "edit", edit: "edit", export: "view", configure: "edit" }),
+  vendor_links: need({ create: "edit", manage: "edit" }),
   bid_markup: need({ edit: "edit" }),
   submissions: need({ create: "edit", edit: "edit" }),
   clients: need({ create: "edit", edit: "edit", delete: "full" }),

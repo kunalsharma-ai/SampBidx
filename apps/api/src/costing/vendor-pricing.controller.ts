@@ -1,8 +1,8 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, Post, Query } from "@nestjs/common";
-import type { EmailLog } from "@prisma/client";
+import type { EmailLog, Prisma } from "@prisma/client";
 import Decimal from "decimal.js";
 import {
-  attachmentAllowed, escapeHtml, fxConvert, htmlToText, renderMailTemplate, requestState, REQUEST_STATES, sanitizeForVendors, splitEmails, isEmail, VENDOR_TEMPLATES, withAliases, type EffectiveFeature,
+  attachmentAllowed, escapeHtml, fxConvert, htmlToText, renderMailTemplate, requestState, REQUEST_STATES, sanitizeForVendors, splitEmails, STANDARD_REMINDERS, isEmail, VENDOR_TEMPLATES, withAliases, type EffectiveFeature,
 } from "@sampbidx/core";
 import { AuditService } from "../common/audit.service";
 import { can, mayDo, type AuthUser } from "../common/context";
@@ -19,6 +19,8 @@ import { FxService } from "../fx/fx";
 import { OwnershipService } from "../ops/ownership.guard";
 import { ProcurementController, quoteSchema } from "../procurement/procurement.controller";
 import { ProcurementService } from "../procurement/procurement.service";
+import { formBody, reminderBody } from "../quotes/bodies";
+import { QuotesService } from "../quotes/quotes.service";
 import { artForScreen, brandOf, frameMail, PLAIN, signMail } from "../smtp/frame";
 import { MailPolicyService } from "../smtp/policy";
 import { sanitizeMailHtml } from "../smtp/sanitize";
@@ -49,7 +51,7 @@ const FAILED = ["FAILED", "BOUNCED", "CANCELLED"];
 @RequireFeature("vendor_pricing", "view")
 @Controller("bids/:id/vendor-pricing")
 export class VendorPricingController {
-  constructor(private prisma: PrismaService, private audit: AuditService, private costing: CostingService, private buying: ProcurementController, private portal: ProcurementService, private desk: VendorDeskController, private own: OwnershipService, private fx: FxService, private smtp: SmtpService, private policies: MailPolicyService, private data: MailDataService, private files: FilesService, private automations: MailAutomationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private costing: CostingService, private buying: ProcurementController, private portal: ProcurementService, private desk: VendorDeskController, private own: OwnershipService, private fx: FxService, private smtp: SmtpService, private policies: MailPolicyService, private data: MailDataService, private files: FilesService, private automations: MailAutomationService, private quotes: QuotesService) {}
 
   private allow(u: AuthUser, action: "create" | "import" | "manage" | "edit", text: string) { if (!mayDo(u, "vendor_pricing", action)) throw new ForbiddenException(text); }
   /** After the checks here the shared code of Vendor Management does the work, for people who have this feature and not the other one. */
@@ -128,15 +130,18 @@ export class VendorPricingController {
   @Post("requests")
   async create(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
     this.allow(u, "create", "You do not have permission to ask vendors"); const bid = await this.load(u, id, true);
-    const b = parse(z.object({ vendorIds: z.array(z.string().uuid()).min(1, "Choose at least one vendor").max(50).transform((v) => [...new Set(v)]), title: z.string().trim().min(3, "Give the request a title").max(200), brief: z.string().max(20_000).default(""), requirements: z.array(need).min(1, "Add at least one country").max(200), deadline: z.coerce.date(), methodology: z.string().trim().max(500).nullable().optional(), attachmentIds: z.array(z.string().uuid()).max(20).default([]), /** Add the vendors to a request that exists */ requestId: z.string().uuid().optional() }), body);
+    const b = parse(z.object({ /** Empty: the vendors come through a link */ vendorIds: z.array(z.string().uuid()).max(300).transform((v) => [...new Set(v)]), openToLinks: z.boolean().default(false), form: formBody.optional(), reminders: reminderBody.optional(), revisions: z.enum(["FREE", "ON_REQUEST"]).optional(), deliverables: z.string().trim().max(5000).optional(), timeline: z.string().trim().max(2000).optional(), title: z.string().trim().min(3, "Give the request a title").max(200), brief: z.string().max(20_000).default(""), requirements: z.array(need).min(1, "Add at least one country").max(200), deadline: z.coerce.date(), methodology: z.string().trim().max(500).nullable().optional(), attachmentIds: z.array(z.string().uuid()).max(20).default([]), /** Add the vendors to a request that exists */ requestId: z.string().uuid().optional() }).refine((v) => v.openToLinks || v.vendorIds.length, { path: ["vendorIds"], message: "Choose at least one vendor" }), body); if (b.openToLinks) { if (!mayDo(u, "vendor_links", "create")) throw new ForbiddenException("You do not have permission to create quotation links"); this.allow(u, "import", "You can ask one vendor for this bid. Asking several vendors needs another permission."); }
     if (!OPEN_FOR_COSTING.includes(bid.status)) throw new ConflictException("Vendors can be asked while the price of the bid is still open. Create a revision to ask again.");
     const now = await this.costing.invites(bid.tenantId, id); if (new Set([...now.filter((i) => !i.cancelledAt).map((i) => i.vendorId), ...b.vendorIds]).size > 1) this.allow(u, "import", "You can ask one vendor for this bid. Asking several vendors needs another permission.");
     const open = now.filter((i) => b.vendorIds.includes(i.vendorId) && !i.cancelledAt && ["INVITED", "VIEWED"].includes(i.status) && !["CANCELLED", "CLOSED"].includes(i.vendorRfq.status));
     if (open.length) { const names = await this.prisma.company.findMany({ where: { id: { in: open.map((i) => i.vendorId) } }, select: { name: true } }); throw new ConflictException({ message: `There is already an open request for ${names.map((n) => n.name).join(", ")}. Continue with it in the list below.`, inviteIds: open.map((i) => i.id) }); }
     const attachmentIds = await this.files.ownIds(u, "procurement", b.attachmentIds); const me = this.buyer(u); let requestId = b.requestId ?? null; let removed = 0;
     if (requestId && !now.some((i) => i.vendorRfqId === requestId)) throw new NotFoundException("Vendor request not found");
-    if (!requestId) { const r = await this.buying.create(me, { bidId: id, title: b.title, brief: b.brief, requirements: b.requirements, deadline: b.deadline, methodology: b.methodology, attachmentIds }); requestId = r.id; removed = r.removed.length; }
+    if (!requestId) { const r = await this.buying.create(me, { bidId: id, title: b.title, brief: b.brief, requirements: b.requirements, deadline: b.deadline, methodology: b.methodology, attachmentIds }); requestId = r.id; removed = r.removed.length;
+      const conf = this.buying.confidential(bid); const clean = (v?: string) => (v ? sanitizeForVendors(v, conf).text : null);
+      if (b.form) await this.prisma.vendorRfq.update({ where: { id: r.id }, data: { form: b.form as Prisma.InputJsonValue, reminders: (b.reminders ?? STANDARD_REMINDERS) as unknown as Prisma.InputJsonValue, revisions: b.revisions ?? "ON_REQUEST", deliverables: clean(b.deliverables), timeline: clean(b.timeline) } }); }
     // Added to a request that is out already, a vendor still gets the e-mail from the composer and not by itself.
+    if (!b.vendorIds.length) { await this.audit.log(u, "vendor_pricing.request_prepared", { entityType: "bid", entityId: id, rfqId: bid.rfqId, details: { requestId, vendors: [] } }); return { requestId, inviteIds: [], skipped: [], removed }; }
     const r = await this.buying.invite(me, requestId, { vendors: b.vendorIds.map((vendorId) => ({ vendorId })) }, true);
     const invites = await this.prisma.vendorInvite.findMany({ where: { vendorRfqId: requestId, vendorId: { in: b.vendorIds } }, select: { id: true } });
     if (!invites.length) { if (!b.requestId) await this.prisma.vendorRfq.delete({ where: { id: requestId } }); throw new BadRequestException(`These vendors cannot be asked: ${r.skipped.join(", ")}. Each vendor needs an active record with an e-mail address.`); }
@@ -214,9 +219,10 @@ export class VendorPricingController {
       const earlier = await this.prisma.emailLog.findUnique({ where: { sentById_idempotencyKey: { sentById: u.id, idempotencyKey: `${b.key}:${inv.id}` } }, select: { id: true } });
       const r = await this.smtp.send(bid.tenantId, u.id, { to: [b.to ?? inv.email], cc: b.cc, bcc: b.bcc, subject, html }, { kind: b.kind === "REMINDER" ? "VENDOR_REMINDER" : "VENDOR_RFQ", bidId: id, attachmentIds: ids, templateKey: b.branding ? b.templateKey ?? null : PLAIN, idempotencyKey: `${b.key}:${inv.id}`, signatureHtml }, b.action === "draft" ? { draft: true } : ready.length > 10 ? { deliver: "queue" } : {});
       const going = r.ok || r.queued; results.push({ inviteId: inv.id, ok: r.ok, status: r.log.status, error: r.ok ? null : r.error ?? null }); if (earlier) continue;
-      const now = new Date(); const phase = b.kind === "CLARIFICATION" ? { phase: "CLARIFICATION", phaseAt: now } : b.kind === "REVISION" ? { phase: "NEGOTIATION", phaseAt: now } : {};
+      const now = new Date(); const phase = b.kind === "CLARIFICATION" ? { phase: "CLARIFICATION", phaseAt: now } : b.kind === "REVISION" ? { phase: "NEGOTIATION", phaseAt: now, revisionAskedAt: now } : {};
       await this.prisma.vendorInvite.update({ where: { id: inv.id }, data: { ...(b.kind === "REQUEST" || !inv.mailId ? { mailId: r.log.id } : {}), ...(b.to ? { email: b.to } : {}), ...(b.action === "send" && going ? { ...(b.kind === "REMINDER" ? { lastReminderAt: now } : b.kind === "REQUEST" ? { emailedAt: now, ...(inv.emailedAt ? {} : { sentAt: now }) } : {}), ...phase } : {}) } });
       if (b.action === "send" && going) {
+        if (b.kind === "REQUEST") await this.quotes.requestSent([inv.id], { byId: u.id, way: "EMAIL" });
         if (b.kind === "REQUEST") await this.prisma.vendorRfq.updateMany({ where: { id: inv.vendorRfqId, status: "DRAFT" }, data: { status: "SENT", sentAt: now } });
         if (["CLARIFICATION", "REVISION"].includes(b.kind)) await this.prisma.negotiationEntry.create({ data: { tenantId: bid.tenantId, scope: "VENDOR", inviteId: inv.id, kind: b.kind, note: (b.message || htmlToText(html)).slice(0, 4000), byUserId: u.id, visibleToVendor: true } });
       }

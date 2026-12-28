@@ -12,7 +12,7 @@ import { RECORD_ACTIONS, type AccessAction } from "@sampbidx/core";
  * "bids.edit"       the action this address needs
  * "a.edit b.create" the first is needed; the others are checked when the person has that feature
  * "own"             the person's own things, or rules of its own inside the handler
- * $company, $side, $provider: the feature depends on the record or the address; the handler checks the level
+ * $company, $side, $space, $provider: the feature depends on the record or the address; the handler checks the level
  */
 export const ROUTE_ACCESS: Record<string, string> = {
   // ---------------------------------------------------------------- Workflow & Process Guide
@@ -49,6 +49,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /procurement/invites/:id/quote": "procurement.edit", "POST /procurement/invites/:id/negotiate": "procurement.edit", "POST /procurement/rfqs/:id/select": "procurement.approve", "POST /procurement/purchase-orders/:id/status": "procurement.manage", "POST /procurement/invoices/:id/decision": "procurement.approve",
   // pricing inside the bid: from a rate card or from vendor quotations
   "GET /bids/:id/costing": "bids.view", "POST /bids/:id/costing/calculate": "bids.view", "PUT /bids/:id/costing": "bids.edit", "POST /bids/:id/costing/apply": "bids.edit", "POST /bids/:id/costing/release": "bids.edit", "GET /bids/:id/costing/versions/:number": "bids.view", "POST /bids/:id/costing/request-card": "rate_card_pricing.view",
+  // Vendor Quotations & Pricing Analysis
+  "GET /vendor-quotes": "vendor_pricing.view", "GET /vendor-quotes/templates": "vendor_pricing.view", "POST /vendor-quotes/templates": "vendor_compare.configure", "DELETE /vendor-quotes/templates/:id": "vendor_compare.configure", "GET /vendor-quotes/:id": "vendor_pricing.view", "PATCH /vendor-quotes/:id": "vendor_pricing.view",
+  "POST /vendor-quotes/:id/links": "vendor_links.create", "GET /vendor-quotes/:id/links/:linkId": "vendor_links.create", "PATCH /vendor-quotes/:id/links/:linkId": "vendor_links.manage", "DELETE /vendor-quotes/:id/links/:linkId": "vendor_links.manage", "POST /vendor-quotes/:id/links/:linkId/shared": "vendor_links.create",
+  "POST /vendor-quotes/:id/invites/:inviteId/share": "vendor_pricing.manage", "POST /vendor-quotes/:id/email": "vendor_pricing.manage", "POST /vendor-quotes/:id/vendors": "vendor_pricing.create", "POST /vendor-quotes/:id/remind": "vendor_pricing.manage", "POST /vendor-quotes/:id/messages": "vendor_pricing.manage",
+  "POST /vendor-quotes/:id/invites/:inviteId/evaluate": "vendor_compare.edit", "POST /vendor-quotes/:id/invites/:inviteId/revision": "vendor_compare.edit", "POST /vendor-quotes/:id/select": "vendor_compare.approve", "POST /vendor-quotes/:id/unselect": "vendor_compare.approve", "GET /vendor-quotes/:id/export": "vendor_compare.export",
+  "POST /vendor-quotes/:id/invites/:inviteId/registration": "vendors.edit", "GET /vendor-quotes/:id/invites/:inviteId/twins": "vendor_pricing.view",
   "GET /bids/:id/vendor-pricing": "vendor_pricing.view", "GET /bids/:id/vendor-pricing/vendors": "vendor_pricing.view", "GET /bids/:id/vendor-pricing/vendors/:vendorId": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/vendors": "vendor_pricing.view vendors.create", "GET /bids/:id/vendor-pricing/draft": "vendor_pricing.create", "POST /bids/:id/vendor-pricing/requests": "vendor_pricing.create",
   "GET /bids/:id/vendor-pricing/mail": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/mail/preview": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/mail": "vendor_pricing.manage", "POST /bids/:id/vendor-pricing/read-mail": "vendor_pricing.edit",
   "POST /bids/:id/vendor-pricing/invites/:inviteId/status": "vendor_pricing.view", "POST /bids/:id/vendor-pricing/invites/:inviteId/quote": "vendor_pricing.edit", "POST /bids/:id/vendor-pricing/invites/:inviteId/deadline": "vendor_pricing.create", "GET /bids/:id/vendor-pricing/invites/:inviteId/link": "vendor_pricing.manage",
@@ -150,6 +156,12 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /performance/incentives/programs": "rp_incentives.create", "PUT /performance/incentives/programs/:id": "rp_incentives.edit", "POST /performance/incentives/run": "rp_incentives.create", "POST /performance/incentives": "rp_incentives.create", "POST /performance/incentives/:id/decide": "rp_incentives.approve",
   "POST /performance/targets": "rp_targets.create", "PATCH /performance/targets/:id": "rp_targets.edit", "POST /performance/targets/:id/withdraw": "rp_targets.delete",
   "POST /performance/periods": "rp_ranking.manage", "POST /performance/recognition": "rp_ranking.manage", "POST /performance/recognition/:id/revoke": "rp_ranking.manage", "GET /performance/rules": "rp_ranking.configure", "PUT /performance/rules": "rp_ranking.configure", "POST /performance/rules/formula": "rp_ranking.configure", "POST /performance/rules/preview": "rp_ranking.configure", "POST /performance/badges": "rp_ranking.configure", "PUT /performance/badges/:id": "rp_ranking.configure", "DELETE /performance/badges/:id": "rp_ranking.configure",
+  // ---------------------------------------------------------------- External Workspace Management. $space: client_workspaces or vendor_workspaces, by the side in the address; the handler checks it too
+  "GET /external/overview": "own", "GET /external/:side/workspaces": "$space.view", "GET /external/:side/export": "$space.export", "GET /external/:side/choices": "$space.create", "POST /external/:side/workspaces": "$space.create", "GET /external/:side/workspaces/:id": "$space.view", "PUT /external/:side/workspaces/:id": "$space.edit",
+  "POST /external/:side/workspaces/:id/status": "$space.manage", "POST /external/:side/workspaces/:id/revoke": "$space.delete", "GET /external/:side/workspaces/:id/records": "$space.view", "GET /external/:side/workspaces/:id/activity": "$space.view", "GET /external/:side/workspaces/:id/logins": "$space.manage", "DELETE /external/:side/workspaces/:id/sessions/:session": "$space.manage",
+  "GET /external/:side/workspaces/:id/messages": "external_messages.view $space.view", "POST /external/:side/workspaces/:id/messages": "external_messages.create $space.view", "POST /external/:side/workspaces/:id/people": "$space.manage", "PUT /external/:side/people/:id": "$space.manage", "POST /external/:side/people/:id/:action": "$space.manage",
+  "GET /external/releases": "external_release.view", "GET /external/releases/:id": "external_release.view", "POST /external/releases/:id/approve": "external_release.approve", "POST /external/releases/:id/return": "external_release.approve", "GET /external/bids/:id": "external_release.view", "POST /external/bids/:id/release": "external_release.create",
+  "GET /external/requests/:id": "vendor_workspaces.view", "POST /external/requests/:id/send": "external_release.create vendor_workspaces.view", "POST /external/invites/:id/award": "vendor_compare.approve vendor_workspaces.view", "POST /external/awards/:id/withdraw": "vendor_compare.approve vendor_workspaces.view",
   // ---------------------------------------------------------------- open to every signed-in person
   "GET /access/mine": "own", "POST /access/requests": "own", "POST /access/requests/:id/cancel": "own",
   "PUT /auth/username": "own", "GET /auth/me": "own", "POST /auth/mfa/verify": "own", "POST /auth/change-password": "own", "POST /auth/logout": "own", "POST /auth/mfa/setup": "own", "POST /auth/mfa/confirm": "own", "POST /auth/mfa/disable": "own", "GET /auth/sessions": "own", "DELETE /auth/sessions/:id": "own", "GET /auth/appearance-policy": "own", "PUT /auth/preferences": "own", "PUT /auth/preferences/menu": "own", "PUT /auth/preferences/welcome": "welcome_experience.configure", "GET /auth/welcome/media/:id": "own",
@@ -198,6 +210,7 @@ export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACT
  */
 const PART_OF: [RegExp, string | null][] = [
   [/ \/calculator(\/|$)/, "quick_calc"], [/^PUT \/notes\/:id\/shares\/|^GET \/notes\/people$/, "notes_share"], [/^(GET|POST) \/notes\/:id\/files/, "notes_files"], [/ \/notes(\/|$)/, "quick_notes"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  [/ \/vendor-quotes\/:id\/links(\/|$)/, "vendor_links"],
   // Bids convert with the stored rates, whoever may look after them
   [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],
 ];

@@ -26,7 +26,7 @@ import { ClassBadge } from "../partners/look";
 import { CompanyMark } from "@/components/features/logos/Mark";
 
 /** How the request came in. */
-const CAME: Record<string, string> = { MANUAL: "Entered by hand", PASTE: "Pasted text", EMAIL: "E-mail", UPLOAD: "Import", API: "Connected system", SAMPFORCE: "SampForce" };
+const CAME: Record<string, string> = { MANUAL: "Entered by hand", PASTE: "Pasted text", EMAIL: "E-mail", UPLOAD: "Import", API: "Connected system", SAMPFORCE: "SampForce", CLIENT_WORKSPACE: "Client Workspace" };
 type Rfq = Record<string, unknown> & { archivedAt: string | null; id: string; ref: string; title: string; stage: string; priority: string; version: number; dueAt: string | null; internalDeadline: string | null; receivedAt: string; clientId: string | null; clientCompany: string | null; client: { id: string; name: string } | null; instructions: string | null; sourceText: string | null; emailSubject: string | null; senderName: string | null; senderEmail: string | null; source: string; assigneeId: string | null; assignee: { id: string; name: string } | null; workspace: { id: string; name: string; type: string } | null; extracted: Partial<ExtractionResult>; review: Record<string, string | null>; bids: { id: string; ref: string; title: string; status: string; currency?: string }[] };
 type Note = { id: string; kind: string; kindLabel: string; text: string; by: string | null; byId: string; recipients: string[]; parentId: string | null; createdAt: string; resolvedAt: string | null; resolvedBy: string | null; mine: boolean };
 type Space = {

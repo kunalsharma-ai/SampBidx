@@ -6,7 +6,7 @@ Every client and vendor gets a class from recorded business. Nothing is typed in
 
 | Page | Address | What it does |
 |---|---|---|
-| Clients | `/app/dashboards/clients?tab=clients` | Labels on every card and row, filters, export, import |
+| Clients | `/app/clients` | Labels on every card and row, filters, export, import |
 | Client intelligence | `/app/clients/intelligence` | Dashboard, ranking and list (`?view=list`), comparison (`?view=compare&compare=id,id`) |
 | Classification rules | `/app/clients/rules` | Classes and conditions for clients |
 | Client profile | `/app/clients/:id` | The Client 360 dashboard, see [PROFILE-360.md](PROFILE-360.md); the class with its reasons is the tab Classification |
@@ -61,7 +61,7 @@ Quality 25, on-time delivery 25, response time 15, cost 15, completion 10, commu
 
 - Quality comes only from evaluations that a person with the right approved. A quality number typed into the vendor form does not count.
 - Cost compares quotations for the same request in the same currency. A low price can never lead to Elite, Preferred, Premium or Reliable by itself.
-- The older *ranking value* under Vendor Management > Performance & history > Ranking rules still exists, and only drives the automatic priority.
+- The older *ranking value* under Vendors > Vendor performance > Ranking rules still exists, and only drives the automatic priority.
 
 ## Changes of a class
 

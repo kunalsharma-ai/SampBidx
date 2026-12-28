@@ -2,12 +2,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, LockKeyhole } from "lucide-react";
+import { BI_SECTIONS } from "@sampbidx/core";
 import { Button, Empty } from "@/components/ui";
 import { AppMark } from "@/components/brand/AppBrand";
 import { sampApp } from "@/lib/apps";
 import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
 import { cx } from "@/lib/format";
+import { canUse } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
 import type { Place } from "./menu";
 
@@ -50,7 +52,7 @@ function ruleFor(pathname: string, me: Me | undefined) {
 /** An address somebody may not open shows this instead of the page. The server refuses the data as well. */
 export function AccessGate({ place, home, pathname, me, children }: { place: Place | null; home: string; pathname: string; me: Me | undefined; children: ReactNode }) {
   // The first Analytics address leads people without the overview to the first page they may open.
-  const onward = place?.page.href === `${APP}/analytics` && !place.page.platform && place.section.entries.some((e) => e.pages.some((p) => p.state === "active"));
+  const onward = place?.page.href === `${APP}/analytics` && !place.page.platform && BI_SECTIONS.some((s) => canUse(me, s.feature));
   const own = place?.page.href === pathname ? null : ruleFor(pathname, me); const shut = own === "off" || own === "locked"; const platform = shut || !!place?.page.platform;
   if (!shut && (!place || place.page.state === "active" || onward)) return <>{(own === "readonly" || place?.page.readOnly) && <p role="note" className="mb-4 flex items-center gap-2 rounded-xl border bg-(--surface) px-4 py-2.5 text-sm font-semibold"><LockKeyhole aria-hidden className="size-4 shrink-0 text-(--warn)" />This page is read only, set by the platform.</p>}{children}</>;
   const page = place?.page;

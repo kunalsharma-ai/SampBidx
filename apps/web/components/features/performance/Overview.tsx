@@ -10,7 +10,7 @@ import { Records } from "../bi/Records";
 import { BASE, can, Face, Hero, HubPage, hubQuery, Notice, Part, RangeLine, RankMark, useHub, useHubQuery } from "./kit";
 import type { Board } from "./Leaderboard";
 
-const AREAS = [["people", "people", "Employee performance", "All figures of every person, with the full history", UsersRound, "rp_people"], ["ownership", "ownership", "Business ownership", "Who holds which client, and every handover", Handshake, "rp_ownership"], ["money", "revenue", "Revenue & business tracking", "Invoices and payments, entered once", Banknote, "rp_revenue"], ["commission", "commissions", "Commission", "Worked out, approved and paid step by step", BadgePercent, "rp"], ["incentive", "incentives", "Incentives & rewards", "Programs, milestones and rewards", Gift, "rp"], ["target", "targets", "Targets & goals", "What is reached and what is still missing", Target, "rp"]] as const;
+const AREAS = [["people", "people", "Business by employee", "All figures of every person, with the full history", UsersRound, "rp_people"], ["ownership", "ownership", "Business ownership", "Who holds which client, and every handover", Handshake, "rp_ownership"], ["money", "revenue", "Revenue & business tracking", "Invoices and payments, entered once", Banknote, "rp_revenue"], ["commission", "commissions", "Commission", "Worked out, approved and paid step by step", BadgePercent, "rp"], ["incentive", "incentives", "Incentives & rewards", "Programs, milestones and rewards", Gift, "rp"], ["target", "targets", "Targets & goals", "What is reached and what is still missing", Target, "rp"]] as const;
 
 /** What the figures mean and which rates are missing. */
 export function PageNotes({ p }: { p: BiPage }) {

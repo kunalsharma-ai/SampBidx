@@ -13,9 +13,11 @@ import type { MenuSection } from "./menu";
 /** The sections in the order this person chose. Only the order changes; what is in the list was decided before. */
 export function arrangeMenu(sections: MenuSection[], saved?: MenuArrangement | null): MenuSection[] {
   if (!saved) return sections;
+  // An entry that moved to another section since keeps its place among the entries that moved with it
+  const every = Object.values(saved.entries).flat();
   return arrangeKeys(sections.map((s) => s.key), saved.sections).map((k) => {
-    const s = sections.find((x) => x.key === k)!; const own = saved.entries[k];
-    return own ? { ...s, entries: arrangeKeys(s.entries.map((e) => e.key), own).map((e) => s.entries.find((x) => x.key === e)!) } : s;
+    const s = sections.find((x) => x.key === k)!; const own = [...(saved.entries[k] ?? []), ...every].filter((e) => s.entries.some((x) => x.key === e));
+    return own.length ? { ...s, entries: arrangeKeys(s.entries.map((e) => e.key), own).map((e) => s.entries.find((x) => x.key === e)!) } : s;
   });
 }
 

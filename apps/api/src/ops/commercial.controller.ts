@@ -15,7 +15,7 @@ import { CurrentUser, RequireFeature } from "../common/decorators";
 import { can, type AuthUser } from "../common/context";
 import { notBackdated, parse, z } from "../common/zod";
 import { archivedBids, bidWhere, rfqWhere } from "../common/scope";
-import { approvalEvent, recordBidStatus, saveQuoteVersion, setRfqStage, snapshotHash } from "./flow";
+import { approvalEvent, handIn, recordBidStatus, setRfqStage, snapshotHash } from "./flow";
 import { OwnershipService, WriteRule } from "./ownership.guard";
 import { OpsQuery, parseFilters } from "./query";
 import { RfqService } from "./rfq.service";
@@ -258,12 +258,8 @@ export class CommercialController {
     if (bid.approvedAt && +at < +bid.approvedAt - 60_000) throw new BadRequestException({ message: "The submission time is before the approval", fields: [{ path: "submittedAt", message: "Before the approval" }] });
     const attachmentIds = await this.files.ownIds(u, "submission", b.attachmentIds);
     const s = await this.prisma.$transaction(async (tx) => {
-      const n = await tx.bid.updateMany({ where: { id, status: bid.status, revision: bid.revision }, data: { status: "quotation_sent", ...(bid.submittedAt ? {} : { submittedAt: at }) } });
-      if (!n.count) throw new ConflictException("Someone else just submitted or changed this quotation. Reload to see it.");
-      const made = await tx.bidSubmission.create({ data: { tenantId: bid.tenantId, bidId: id, revision: bid.revision, method: b.method, submittedAt: at, submittedById: u.id, recipient: b.recipient, confirmationRef: b.confirmationRef, notes: b.notes, attachmentIds, snapshotHash: hash } });
-      await saveQuoteVersion(tx, id, "SUBMITTED", u.id, hash);
-      await tx.scheduledSend.updateMany({ where: { bidId: id, status: { in: ["SCHEDULED", "PAUSED"] } }, data: { status: "CANCELLED", lastError: "Submitted another way" } });
-      await recordBidStatus(tx, { bidId: id, from: bid.status, to: "quotation_sent", byId: u.id, note: `Submitted: ${SUBMISSION_METHODS[b.method]}${b.confirmationRef ? ` (${b.confirmationRef})` : ""}` });
+      const made = await handIn(tx, bid, { method: b.method, label: SUBMISSION_METHODS[b.method], at, byId: u.id, hash, recipient: b.recipient, confirmationRef: b.confirmationRef, notes: b.notes, attachmentIds });
+      if (!made) throw new ConflictException("Someone else just submitted or changed this quotation. Reload to see it.");
       return made;
     });
     await this.audit.log(u, "bid.submitted", { entityType: "bid", entityId: id, rfqId: bid.rfqId, before: { status: bid.status }, after: { status: "quotation_sent" }, details: { method: b.method, hash, revision: bid.revision } });

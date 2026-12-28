@@ -1,6 +1,6 @@
 # Workflow & Process Guide
 
-A section of the application menu (`/app/guide`) that explains the organisation, the way of a bid and each person's part. Everything is worked out from records. There is no stored progress that could go wrong, no sample data and no call to an AI service.
+An entry of **Home** (`/app/guide`) that explains the organisation, the way of a bid and each person's part. Everything is worked out from records. There is no stored progress that could go wrong, no sample data and no call to an AI service.
 
 ## Three pictures, never mixed
 

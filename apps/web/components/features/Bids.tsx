@@ -1,4 +1,5 @@
 "use client";
+import { GetPricingButton } from "./quotes/GetPricing";
 import { ScopeCard } from "./catalogue/ScopeCard";
 import { AddNote } from "@/components/features/notes/AddNote";
 import { ServiceLines, isServiceBid } from "./catalogue/ServiceLines";
@@ -26,6 +27,7 @@ import { useMaster } from "./MasterPick";
 import { BidDrafts, Restored, useKept } from "./bids/Drafts";
 import { PriceStep } from "./bids/costing/PriceStep";
 import { NextStep, type Bar } from "./bids/Steps";
+import { BidRelease } from "./external/BidRelease";
 import { Banner, Bid360View, use360, type Can } from "./bids/overview";
 import { TargetGroups, useGroups } from "./bids/TargetGroups";
 import { useCardPrices, type OwnPrices, type Spec } from "./bids/SpecTable";
@@ -140,6 +142,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
     {canEdit && next.length > 0 && <Select aria-label="Move to stage" className="h-10! w-48" value="" onChange={(e) => setStatusTo(e.target.value as BidStatus)}><option value="">Move to stage…</option>{next.map((s) => <option key={s} value={s}>{BID_STATUS_LABELS[s]}</option>)}</Select>}
   </>;
   const side = <>
+    {running && <GetPricingButton bidId={id} onChanged={() => void reload()} />}
     {chatOn && <Button variant="ghost" icon={<AppMark app="sampconnect" size={20} />} title="Opens SampConnect" onClick={() => openConnect(bid.ownerId && bid.ownerId !== me?.id ? { withUserId: bid.ownerId } : {})}>Discuss</Button>}
     <SampConnectButton type="bid" id={id} />
     <AddNote kind="bid" id={id} name={bid.ref ?? bid.title ?? ""} />
@@ -181,6 +184,7 @@ export function BidView({ base, id }: { base: string; id: string }) {
       {!over && rfq && !bid.archivedAt && canUse(me, "tat") && <TatPanel id={rfq} base={base} />}
       <div className="mb-4 flex flex-wrap items-center gap-2"><Tabs value={tab} onChange={setTab} tabs={main} /><MoreTabs items={more} value={tab} onChange={setTab} /></div>
       {over && bid.scope && <div className="mb-5"><ScopeCard bid={bid} editable={canEdit && !bid.pricingLocked && running && !blocked} onChange={reload} /></div>}
+      {over && !bid.archivedAt && <BidRelease bidId={id} stamp={`${bid.status}${bid.revision}`} reload={reload} />}
       {over && <Bid360View o={all} error={noAll} base={base} go={(t) => setTab(t as BidTab)} can={can} reload={reload} extra={side} />}
       {!over && <OutcomeCard status={bid.status} currency={bid.currency} outcome={bid.outcome} reason={bid.outcomeReason} lines={bid.awardLines} />}
       {tab === "insights" && <InsightsPanel bidId={id} currency={bid.currency} />}

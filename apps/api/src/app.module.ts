@@ -88,7 +88,13 @@ import { IntegrationsController, ProjectsController, WebhooksController } from "
 import { SampConnectService } from "./sampconnect/sampconnect.service";
 import { ConsoleSampConnectController, SampConnectController } from "./sampconnect/sampconnect.controller";
 import { ProcurementService } from "./procurement/procurement.service";
-import { ProcurementController, VendorPortalController } from "./procurement/procurement.controller";
+import { ProcurementController } from "./procurement/procurement.controller";
+import { VendorPortalController } from "./procurement/vendor-portal.controller";
+import { QuotesService } from "./quotes/quotes.service";
+import { VendorSideService } from "./quotes/vendor-side.service";
+import { QuoteBoard } from "./quotes/board.service";
+import { QuotePortalController } from "./quotes/portal.controller";
+import { QuoteSpaceController } from "./quotes/space.controller";
 import { RateCardsController } from "./ratecards/ratecards.controller";
 import { RateCardService } from "./ratecards/ratecards.service";
 import { SegmentRatesService } from "./ratecards/segment-rates.service";
@@ -212,14 +218,31 @@ import { TermsEngine } from "./terms/engine.service";
 import { TermsExceptions } from "./terms/exceptions.service";
 import { TermsLibraryService } from "./terms/library.service";
 
+import { ExternalAccounts } from "./external/accounts.service";
+import { ExternalAdminController } from "./external/admin.controller";
+import { ExternalAdmin } from "./external/admin.service";
+import { ExternalAuth } from "./external/auth.service";
+import { ClientWorkspaceController } from "./external/client.controller";
+import { ClientPortal } from "./external/client.service";
+import { ExternalGuard } from "./external/external.guard";
+import { ExternalMessages } from "./external/messages.service";
+import { ExternalNews } from "./external/news.service";
+import { ExternalPortalController } from "./external/portal.controller";
+import { ReleaseService } from "./external/release.service";
+import { SourcingService } from "./external/sourcing.service";
+import { VendorWorkspaceController } from "./external/vendor.controller";
+import { VendorPortal } from "./external/vendor.service";
+import { ClientResponses } from "./portal/client-response";
+
 @Module({
   controllers: [
+    ExternalAdminController, ClientWorkspaceController, VendorWorkspaceController, ExternalPortalController,
     AccessController, MyAccessController, ConsoleAccessController, ImportsController,
     TemplatesController, PublicDocsController, TermsController, MailerController, ReportsController, PublicReportsController, FollowUpsController, FollowUpCenterController, ConversationsController, StudioController, PortalController, PublicPortalController, ChangeOrdersController, ContractsController, SystemController, ConsoleStorageController, WorkflowsController,
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, Bid360Controller, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
-    ProcurementController, VendorPortalController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    ProcurementController, VendorPortalController, QuotePortalController, QuoteSpaceController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     CalculatorController, QuickNotesController, ProcessConfigController, ProcessController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
@@ -232,11 +255,12 @@ import { TermsLibraryService } from "./terms/library.service";
     ConsoleWelcomeController, PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
   ],
   providers: [
+    ExternalGuard, ExternalAuth, ExternalAccounts, ExternalNews, ExternalMessages, ExternalAdmin, ClientPortal, VendorPortal, ReleaseService, SourcingService, ClientResponses, QuoteSpaceController,
     SiteService, EnquiryService,
     FeedbackSettingsService, FeedbackNews, FeedbackService, FeedbackInsights, FeedbackJobs,
     TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, CatalogueService, BidPricingService, CostingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, NotesService, NotesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, QuotesService, VendorSideService, QuoteBoard, NotesService, NotesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,

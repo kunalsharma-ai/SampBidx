@@ -79,8 +79,8 @@ export function vendorResponse(i: { status: string; phase?: string | null; viewe
 // ------------------------------------------------------------------ Price of a quotation
 export interface PricedLine { country: string; cpi?: string | number | null; setupFee?: string | number | null; feasible?: number | null }
 /** Whole price of a quotation: each country's CPI times its sample, set-up fees, extra charges and taxes. A stated project total wins. */
-export function quoteTotal(lines: PricedLine[], needs: { country: string; sampleSize: number }[], extra: { totalCost?: string | number | null; additionalCharges?: string | number | null; taxes?: string | number | null } = {}): string | null {
-  const add = new Decimal(extra.additionalCharges || 0).plus(new Decimal(extra.taxes || 0));
+export function quoteTotal(lines: PricedLine[], needs: { country: string; sampleSize: number }[], extra: { totalCost?: string | number | null; additionalCharges?: string | number | null; taxes?: string | number | null; discount?: string | number | null } = {}): string | null {
+  const add = new Decimal(extra.additionalCharges || 0).plus(new Decimal(extra.taxes || 0)).minus(new Decimal(extra.discount || 0));
   if (extra.totalCost !== null && extra.totalCost !== undefined && extra.totalCost !== "") return new Decimal(extra.totalCost).plus(add).toFixed(2);
   const priced = lines.filter((l) => l.cpi !== null && l.cpi !== undefined && l.cpi !== "");
   if (!priced.length) return null;

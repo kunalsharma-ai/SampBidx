@@ -1,6 +1,6 @@
 # My Notes and Quick Notes
 
-Two views of the same notes. **Quick Notes** is the notepad that floats over every page of the application and of the Console. **My Notes** is the section of the menu with all notes, folders, search and reminders.
+Two views of the same notes. **Quick Notes** is the notepad that floats over every page of the application and of the Console. **My Notes** is an entry of Home with all notes, folders, search and reminders.
 
 | Part | Where |
 |---|---|

@@ -1,6 +1,6 @@
 # Company Setup
 
-One place for everything about a company: its profile, the package it bought from the SampBidx team, its limits, its people and the way dates, times and money are shown. In the menu: **Administration & Integrations > Company Setup** (`/app/company`). The SampBidx team works with the same data under **Console > Usage and billing** and in the tab **Company, billing and usage** of a client.
+One place for everything about a company: its profile, the package it bought from the SampBidx team, its limits, its people and the way dates, times and money are shown. In the menu: **Administration > Company Setup** (`/app/company`). The SampBidx team works with the same data under **Console > Usage and billing** and in the tab **Company, billing and usage** of a client.
 
 ## Pages
 

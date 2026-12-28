@@ -15,6 +15,9 @@ export const LOCKED_EVENT = "sbx:subscription-locked";
 /** Raised when the server no longer knows the session, so the person is asked to sign in again instead of working on a dead page. */
 export const ENDED_EVENT = "sbx:session-ended";
 
+/** The same for the workspace of a client or vendor, which has a sign-in of its own. */
+export const EXT_ENDED_EVENT = "sbx:workspace-session-ended";
+
 /** The Console and the application keep separate sign-ins in one browser. This tells the server which of the two a page belongs to. */
 export function portalHere(): "console" | "app" {
   if (typeof window === "undefined") return "app";
@@ -42,7 +45,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   let data;
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: res.ok ? "The server sent an unreadable answer" : "The server is not reachable right now. Try again in a moment." }; if (res.ok) throw new ApiError(502, data.message); }
   if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event(LOCKED_EVENT));
-  if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") window.dispatchEvent(new Event(ENDED_EVENT));
+  if (res.status === 401 && path.startsWith("/ext/") && typeof window !== "undefined") window.dispatchEvent(new Event(EXT_ENDED_EVENT));
+  if (res.status === 401 && !/^\/(auth|ext)\//.test(path) && typeof window !== "undefined") window.dispatchEvent(new Event(ENDED_EVENT));
   if (!res.ok) throw new ApiError(res.status, (Array.isArray(data.message) ? data.message.join(", ") : data.message) ?? res.statusText, data);
   return data as T;
 }

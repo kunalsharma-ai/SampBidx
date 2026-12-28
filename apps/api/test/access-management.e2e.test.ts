@@ -89,7 +89,7 @@ describe("Every address of the application", () => {
   });
   it("covers every action the screens offer", () => {
     const used = new Set<string>(CHECKED_INSIDE);
-    for (const r of routes()) { const rules = routeRules(r.method, r.path, r.feature?.key); if (rules && rules !== "own") for (const x of rules) for (const k of x.key === "$company" ? ["clients", "vendors"] : x.key === "$side" ? ["client_onboarding", "vendor_onboarding"] : x.key === "$provider" ? ["sampforce", "samptrek", "sampconnect"] : [x.key]) used.add(`${k}.${x.action}`); }
+    for (const r of routes()) { const rules = routeRules(r.method, r.path, r.feature?.key); if (rules && rules !== "own") for (const x of rules) for (const k of x.key === "$company" ? ["clients", "vendors"] : x.key === "$side" ? ["client_onboarding", "vendor_onboarding"] : x.key === "$space" ? ["client_workspaces", "vendor_workspaces"] : x.key === "$provider" ? ["sampforce", "samptrek", "sampconnect"] : [x.key]) used.add(`${k}.${x.action}`); }
     expect(ACTION_FEATURES.flatMap((k) => featureActions(k).filter((a) => a !== "view" && !used.has(`${k}.${a}`)).map((a) => `${k}.${a}`))).toEqual([]);
     expect(derive("DELETE", "/x/:id")).toBe("delete");
   });

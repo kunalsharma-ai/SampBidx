@@ -19,6 +19,9 @@ function pages(dir, at = "") {
 const all = pages(root).sort();
 const isConsole = (r) => r === "/console" || (r.startsWith("/console/") && !/^\/console\/(login|setup|create-password)/.test(r));
 const isApp = (r) => r === "/app" || r.startsWith("/app/");
+/** Pages of a Client or Vendor Workspace. The accounts come as "address:username:password". */
+const portal = (side) => (r) => r.startsWith(`/${side}-workspace/`); const isPortal = (r) => portal("client")(r) || portal("vendor")(r);
+const SPACES = { client: process.env.CLIENT_WORKSPACE?.split(":"), vendor: process.env.VENDOR_WORKSPACE?.split(":") };
 const wanted = (r) => !ONLY || ONLY.some((o) => (o.endsWith("*") ? r.startsWith(o.slice(0, -1)) : r === o));
 const pattern = (r) => new RegExp(`^${r.replace(/\/\[\[\.\.\.\w+\]\]/g, "").replace(/\[\w+\]/g, "(?!new$|import$)[\\w-]{6,}")}$`);
 
@@ -34,6 +37,12 @@ export async function session(user, password, login, home) {
   await page.waitForURL((u) => u.pathname.startsWith(home) && u.pathname !== login, { timeout: 20_000 });
   await page.waitForTimeout(1500); await page.close();
   return context;
+}
+/** The same for a workspace: the sign-in is shown in place, so the address stays. */
+async function workspace(side) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" }), page = await context.newPage(), [slug, user, password] = SPACES[side];
+  await page.goto(`${WEB}/${side}-workspace/${slug}`); await page.locator('input[autocomplete="username"]').fill(user); await page.locator('input[autocomplete="current-password"]').fill(password); await page.locator("form button[type=submit]").click();
+  await page.locator("#content").waitFor({ timeout: 20_000 }); await page.close(); return context;
 }
 /** A page that crashed looks tidy to every other check. */
 export const crashed = async (page) => { if (await page.evaluate(() => /This page couldn.t load|Application error/.test(document.body.innerText))) throw new Error("The page crashed"); };
@@ -58,15 +67,16 @@ export async function groups(check) {
   const parts = [
     [isApp, () => session(process.env.APP_USER, process.env.APP_PASSWORD, "/login", "/app"), !!process.env.APP_USER],
     [isConsole, () => session(process.env.CONSOLE_USER, process.env.CONSOLE_PASSWORD, "/console/login", "/console"), !!process.env.CONSOLE_USER],
-    [(r) => !isApp(r) && !isConsole(r), () => session(), true],
+    ...["client", "vendor"].map((side) => [portal(side), () => workspace(side), !!SPACES[side], (r) => r.replace("[slug]", SPACES[side][0])]),
+    [(r) => !isApp(r) && !isConsole(r) && !isPortal(r), () => session(), true],
   ];
   const missing = [];
-  for (const [belongs, open, able] of parts) {
+  for (const [belongs, open, able, fill = (r) => r] of parts) {
     const mine = all.filter((r) => belongs(r) && wanted(r)); if (!mine.length) continue;
     if (!able) { missing.push(...mine); continue; }
-    const context = await open(); const plain = mine.filter((r) => !/\[\w/.test(r));
-    await run(check, context, plain.map((r) => [r, r.replace(/\/\[\[.*/, "")]));
-    const ids = mine.filter((r) => /\[\w/.test(r)).map((r) => [r, PARAMS[r] ?? [...links].find((l) => pattern(r).test(l))]);
+    const context = await open(); const plain = mine.filter((r) => !/\[\w/.test(fill(r)));
+    await run(check, context, plain.map((r) => [r, fill(r).replace(/\/\[\[.*/, "")]));
+    const ids = mine.filter((r) => /\[\w/.test(fill(r))).map((r) => [r, PARAMS[r] ?? [...links].find((l) => pattern(fill(r)).test(l))]);
     missing.push(...ids.filter(([, a]) => !a).map(([r]) => r)); await run(check, context, ids.filter(([, a]) => a)); await context.close();
   }
   await browser.close(); return missing;

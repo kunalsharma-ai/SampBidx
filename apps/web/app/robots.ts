@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const s = await getSite();
   if (!s?.on || s.settings.seo.index !== true) return { rules: { userAgent: "*", disallow: "/" } };
-  return { rules: { userAgent: "*", allow: ["/", "/api/public/site/media/"], disallow: ["/app/", "/api/", "/p/", "/f/", "/d/", "/v/", "/w/", "/activate", "/verify", "/create-password", "/reset-password"] }, sitemap: siteUrl("/sitemap.xml") };
+  return { rules: { userAgent: "*", allow: ["/", "/api/public/site/media/"], disallow: ["/app/", "/api/", "/p/", "/f/", "/d/", "/v/", "/quote/", "/w/", "/client-workspace/", "/vendor-workspace/", "/activate", "/verify", "/create-password", "/reset-password"] }, sitemap: siteUrl("/sitemap.xml") };
 }

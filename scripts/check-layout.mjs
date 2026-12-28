@@ -5,6 +5,7 @@
  *   WEB=http://localhost:3000 APP_USER=… APP_PASSWORD=… node scripts/check-layout.mjs
  *
  * Optional: CONSOLE_USER, CONSOLE_PASSWORD   also the pages of the Console
+ *           CLIENT_WORKSPACE, VENDOR_WORKSPACE   also the workspaces, each as address:username:password
  *           ONLY=/app/bids,/console          only these addresses (each with everything below it when it ends in *)
  *           SIZES=320x568,1440x900           other screens (the default is the list SIZES below)
  *           SCHEME=dark                      the device prefers dark

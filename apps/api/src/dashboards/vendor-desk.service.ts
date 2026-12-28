@@ -4,7 +4,7 @@ import { DEFAULT_RANKING, EMPTY_STATS, quoteTotal, rankedPriority, reliability, 
 import { PrismaService } from "../common/prisma.service";
 
 export interface StatsFilter { from?: Date; to?: Date; methodology?: string; country?: string }
-export const lineTotal = (q: { lines: unknown; totalCost: Prisma.Decimal | null; additionalCharges: Prisma.Decimal | null; taxes: Prisma.Decimal | null }, requirements: unknown) => quoteTotal(q.lines as { country: string }[], requirements as { country: string; sampleSize: number }[], { totalCost: q.totalCost?.toString(), additionalCharges: q.additionalCharges?.toString(), taxes: q.taxes?.toString() });
+export const lineTotal = (q: { lines: unknown; totalCost: Prisma.Decimal | null; additionalCharges: Prisma.Decimal | null; taxes: Prisma.Decimal | null; discount?: Prisma.Decimal | null }, requirements: unknown) => quoteTotal(q.lines as { country: string }[], requirements as { country: string; sampleSize: number }[], { totalCost: q.totalCost?.toString(), additionalCharges: q.additionalCharges?.toString(), taxes: q.taxes?.toString(), discount: q.discount?.toString() });
 
 /** Figures of vendors, always worked out from requests, quotations and orders. Nothing is typed in or stored twice. */
 @Injectable()

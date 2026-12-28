@@ -117,7 +117,8 @@ model Tenant {
   /// When the Master Data lists were first filled
   masterSeededAt     DateTime?
   /// Which edition of the predefined lists was added (apps/api/assets/master)
-  masterListsVersion Int               @default(0)
+  masterListsVersion Int                 @default(0)
+  externalWorkspaces ExternalWorkspace[]
 }
 
 /// Console-managed feature library. System features are referenced by key in the API.
@@ -562,9 +563,10 @@ model Company {
   logo          CompanyLogo?
 
   /// Background of the company's page: "preset:<key>" or the address of an uploaded picture. Empty: one of the built-in ones.
-  cover  String?
-  terms  CompanyTerms[]
-  alerts PartnerAlert[]
+  cover              String?
+  terms              CompanyTerms[]
+  alerts             PartnerAlert[]
+  externalWorkspaces ExternalWorkspace[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, externalSource, externalId])
@@ -795,22 +797,27 @@ model Rfq {
   processPins  ProcessPin[]
 
   // Turnaround time. The clock starts once and is never reset; only an extension moves the deadline.
-  tatStartedAt  DateTime?
-  tatRuleId     String?
-  tatRuleName   String?
-  tatMinutes    Int?
+  tatStartedAt     DateTime?
+  tatRuleId        String?
+  tatRuleName      String?
+  tatMinutes       Int?
   /// elapsed or working
-  tatBasis      String?
+  tatBasis         String?
   /// First deadline; stays when the time is extended
-  tatOriginalAt DateTime?
-  tatDeadline   DateTime?
+  tatOriginalAt    DateTime?
+  tatDeadline      DateTime?
   /// From this moment on the bid counts as close to its deadline (75% used)
-  tatWarnAt     DateTime?
+  tatWarnAt        DateTime?
   /// Set by a person instead of by a rule
-  tatManual     Boolean   @default(false)
-  tatEndedAt    DateTime?
+  tatManual        Boolean            @default(false)
+  tatEndedAt       DateTime?
   /// MET, MISSED or STOPPED (closed without a quotation). Null while the clock runs.
-  tatResult     String?
+  tatResult        String?
+  /// The Client Workspace this request came from
+  extWorkspaceId   String?
+  extWorkspace     ExternalWorkspace? @relation(fields: [extWorkspaceId], references: [id], onDelete: SetNull)
+  extUserId        String?
+  externalMessages ExternalMessage[]
 
   @@unique([tenantId, ref])
   @@unique([tenantId, externalSource, externalId])
@@ -826,6 +833,7 @@ model Rfq {
   @@index([tenantId, closedAt])
   @@index([tenantId, submittedAt])
   @@index([tenantId, relationshipOwnerId])
+  @@index([extWorkspaceId])
 }
 
 /// A new bid that somebody is still writing. Only its author sees it; it goes away when the bid is created.
@@ -896,16 +904,18 @@ model Bid {
   /// Only for very old bids without a request record; otherwise the owner is on the Rfq
   relationshipOwnerId String?
 
-  countries       BidCountry[]
-  history         BidStatusHistory[]
-  costSheet       CostSheet?
-  mailDraft       QuotationDraft?
-  costingVersions CostingVersion[]
-  versions        QuoteVersion[]
-  submissions     BidSubmission[]
-  approvals       Approval[]
-  recipients      BidRecipient[]
-  costings        CostingWork[]
+  countries        BidCountry[]
+  history          BidStatusHistory[]
+  costSheet        CostSheet?
+  mailDraft        QuotationDraft?
+  costingVersions  CostingVersion[]
+  versions         QuoteVersion[]
+  submissions      BidSubmission[]
+  approvals        Approval[]
+  recipients       BidRecipient[]
+  costings         CostingWork[]
+  externalReleases ExternalRelease[]
+  externalAwards   ExternalAward[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, submittedAt])
@@ -1978,7 +1988,7 @@ model OnboardingActivity {
 
 /// A sanitised request for quotation sent to vendors for one bid.
 model VendorRfq {
-  id               String         @id @default(uuid())
+  id               String            @id @default(uuid())
   tenantId         String
   ref              String
   bidId            String
@@ -1986,62 +1996,98 @@ model VendorRfq {
   /// Sanitised brief that vendors see. The client's original RFQ stays on the bid.
   brief            String
   /// Per-country requirements: [{country, sampleSize, loi, ir, audience, notes}]
-  requirements     Json           @default("[]")
+  requirements     Json              @default("[]")
   attachmentIds    String[]
   deadline         DateTime
   /// Vendors see their price rank per country (reverse auction feedback). Prices of others are never shown.
-  rankFeedback     Boolean        @default(false)
-  status           String         @default("DRAFT")
+  rankFeedback     Boolean           @default(false)
+  status           String            @default("DRAFT")
   createdById      String
   sentAt           DateTime?
   closedAt         DateTime?
   archivedAt       DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
   invites          VendorInvite[]
   /// What the vendor is asked to price, for example "CPI and set-up fee"
   requestedCosting String?
   methodology      String?
+  /// Which fields the vendor's form shows: { fields: { key: "off" | "optional" | "required" }, pricing: [] }. Empty: the standard form.
+  form             Json              @default("{}")
+  deliverables     String?
+  timeline         String?
+  /// FREE: vendors change their quotation until the deadline. ON_REQUEST: only after the buyer asked for a revision.
+  revisions        String            @default("FREE")
+  /// Automatic reminders: { on, steps: [{ kind: "AFTER", days } | { kind: "BEFORE", hours }], expiry }. Empty: one reminder 24 hours before the deadline.
+  reminders        Json              @default("{}")
+  /// How quotations are scored: { name, weights }. Empty: the standard of the organisation.
+  evaluation       Json              @default("{}")
+  links            QuoteLink[]
+  events           QuoteEvent[]
+  reviews          QuoteReview[]
+  selections       VendorSelection[]
+  externalReleases ExternalRelease[]
+  externalAwards   ExternalAward[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, bidId])
 }
 
 model VendorInvite {
-  id             String        @id @default(uuid())
-  tenantId       String
-  vendorRfqId    String
-  vendorRfq      VendorRfq     @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
-  vendorId       String
-  email          String
-  contactName    String?
+  id              String            @id @default(uuid())
+  tenantId        String
+  vendorRfqId     String
+  vendorRfq       VendorRfq         @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  vendorId        String
+  email           String
+  contactName     String?
   /// SHA-256 of the portal token. The token itself is only shown or emailed once.
-  tokenHash      String        @unique
+  tokenHash       String            @unique
   /// Encrypted token so authorised staff can re-share the same link
-  tokenEnc       String
+  tokenEnc        String
   /// Countries this vendor is asked to quote (empty = all)
-  countries      String[]
-  status         String        @default("INVITED")
-  sentAt         DateTime      @default(now())
-  emailedAt      DateTime?
-  viewedAt       DateTime?
-  respondedAt    DateTime?
-  lastReminderAt DateTime?
-  declineReason  String?
-  createdAt      DateTime      @default(now())
-  quotes         VendorQuote[]
+  countries       String[]
+  status          String            @default("INVITED")
+  sentAt          DateTime          @default(now())
+  emailedAt       DateTime?
+  viewedAt        DateTime?
+  respondedAt     DateTime?
+  lastReminderAt  DateTime?
+  declineReason   String?
+  createdAt       DateTime          @default(now())
+  quotes          VendorQuote[]
   /// Step set by hand (acknowledged, under review, clarification, negotiation, approved, rejected)
-  phase          String?
-  phaseAt        DateTime?
+  phase           String?
+  phaseAt         DateTime?
   /// EMAIL, PHONE, WHATSAPP, PORTAL or OTHER
-  channel        String        @default("EMAIL")
+  channel         String            @default("EMAIL")
   /// The employee who looks after this request
-  assignedToId   String?
+  assignedToId    String?
   /// This vendor's own deadline. Null: the deadline of the request. It has nothing to do with the client's TAT.
-  dueAt          DateTime?
+  dueAt           DateTime?
   /// The last request or question that was e-mailed (EmailLog)
-  mailId         String?
-  cancelledAt    DateTime?
+  mailId          String?
+  cancelledAt     DateTime?
+  /// DIRECTORY: invited by name. LINK: a known vendor who came through the shared link. REGISTERED: a new company from the shared link.
+  origin          String            @default("DIRECTORY")
+  /// The request itself was read (viewedAt: the link was opened)
+  seenAt          DateTime?
+  startedAt       DateTime?
+  /// The vendor's details for this quotation. The vendor's record in the directory is never changed by them.
+  confirmedAt     DateTime?
+  confirmedInfo   Json?
+  draft           Json?
+  draftAt         DateTime?
+  revisionAskedAt DateTime?
+  revisionUntil   DateTime?
+  /// UNDER_EVALUATION, SHORTLISTED, PREFERRED or REJECTED
+  evalStatus      String?
+  evalAt          DateTime?
+  events          QuoteEvent[]
+  reviews         QuoteReview[]
+  selections      VendorSelection[]
+  sessions        QuoteSession[]
+  externalAwards  ExternalAward[]
 
   @@unique([vendorRfqId, vendorId])
   @@index([tenantId, vendorId])
@@ -2079,8 +2125,135 @@ model VendorQuote {
   deliveryTimeline  String?
   /// How a quotation entered by staff came in: EMAIL, PHONE, WHATSAPP, PORTAL or OTHER
   channel           String?
+  /// Number of the quotation, for example VQ-2026-0012
+  code              String?
+  /// The other answers of the form, by field (packages/core quoteSpace.ts)
+  details           Json         @default("{}")
+  discount          Decimal?     @db.Decimal(18, 2)
+  /// The same key never submits twice
+  submitKey         String?
 
   @@unique([inviteId, version])
+  @@unique([inviteId, submitKey])
+  @@unique([tenantId, code])
+}
+
+/// One address for many vendors. The token opens nothing but the front page of one request.
+model QuoteLink {
+  /// SELECTED: only vendors who were invited to the request. PUBLIC: anybody who confirms an e-mail address; new companies register.
+  kind         String         @default("SELECTED")
+  /// PUBLIC: how many companies may join through it. Null: no limit.
+  maxVendors   Int?
+  id           String         @id @default(uuid())
+  tenantId     String
+  vendorRfqId  String
+  vendorRfq    VendorRfq      @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  tokenHash    String         @unique
+  tokenEnc     String
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  revokedById  String?
+  createdById  String
+  opens        Int            @default(0)
+  lastOpenedAt DateTime?
+  createdAt    DateTime       @default(now())
+  sessions     QuoteSession[]
+
+  @@index([tenantId, vendorRfqId])
+}
+
+/// A vendor who proved an e-mail address on the shared link. Only hashes of the code and the session are stored.
+model QuoteSession {
+  id          String        @id @default(uuid())
+  tenantId    String
+  linkId      String
+  link        QuoteLink     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  inviteId    String?
+  invite      VendorInvite? @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  email       String
+  codeHash    String?
+  codeExpires DateTime
+  attempts    Int           @default(0)
+  verifiedAt  DateTime?
+  tokenHash   String?       @unique
+  expiresAt   DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([linkId, email])
+}
+
+/// What happened on a request, with its time. `key` makes automatic steps happen once.
+model QuoteEvent {
+  id          String        @id @default(uuid())
+  tenantId    String
+  vendorRfqId String
+  vendorRfq   VendorRfq     @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  inviteId    String?
+  invite      VendorInvite? @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  kind        String
+  byVendor    Boolean       @default(false)
+  byId        String?
+  details     Json          @default("{}")
+  key         String?       @unique
+  at          DateTime      @default(now())
+
+  @@index([vendorRfqId, at])
+}
+
+/// Internal evaluation: notes, scores and decisions. Entries are only added. Vendors never see them.
+model QuoteReview {
+  id          String        @id @default(uuid())
+  tenantId    String
+  vendorRfqId String
+  vendorRfq   VendorRfq     @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  inviteId    String?
+  invite      VendorInvite? @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  quoteId     String?
+  /// NOTE, SCORE, UNDER_EVALUATION, SHORTLISTED, PREFERRED, REJECTED, CLEARED
+  kind        String
+  text        String?
+  scores      Json?
+  byId        String
+  at          DateTime      @default(now())
+
+  @@index([vendorRfqId, at])
+}
+
+/// The vendor a person chose for a request, with the comparison as it was at that moment. One is open per request.
+model VendorSelection {
+  id            String       @id @default(uuid())
+  tenantId      String
+  vendorRfqId   String
+  vendorRfq     VendorRfq    @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  inviteId      String
+  invite        VendorInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  quoteId       String
+  vendorId      String
+  reason        String
+  snapshot      Json
+  vendorTold    Boolean      @default(false)
+  byId          String
+  at            DateTime     @default(now())
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+
+  @@index([vendorRfqId])
+  @@index([tenantId, vendorId])
+}
+
+/// Named sets of weights for scoring vendor quotations
+model EvaluationTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  weights     Json
+  isDefault   Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, name])
 }
 
 /// Immutable negotiation history for vendors (VENDOR) and clients (CLIENT).
@@ -5508,4 +5681,277 @@ model GuideStep {
   at     DateTime @default(now())
 
   @@id([userId, key])
+}
+
+/// A portal for one client or one vendor. People in it have accounts of their own (ExternalUser) and are never users of the organisation.
+model ExternalWorkspace {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// CLIENT or VENDOR
+  side          String
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code          String
+  /// The own address, with a part nobody can guess
+  slug          String    @unique
+  name          String
+  contactName   String?
+  contactEmail  String?
+  contactPhone  String?
+  managerId     String?
+  /// What people set: ACTIVE, SUSPENDED or REVOKED. Dates and the first sign-in decide the rest.
+  status        String    @default("ACTIVE")
+  statusReason  String?
+  startsAt      DateTime?
+  expiresAt     DateTime?
+  modules       String[]
+  /// What a Bid Executive prepares for this workspace waits for a Bid Manager
+  needsApproval Boolean   @default(true)
+  maxUsers      Int       @default(10)
+  mfa           String    @default("OPTIONAL")
+  activatedAt   DateTime?
+  lastActiveAt  DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  users    ExternalUser[]
+  drafts   ExternalDraft[]
+  messages ExternalMessage[]
+  releases ExternalRelease[]
+  awards   ExternalAward[]
+  rfqs     Rfq[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, companyId, side])
+  @@index([tenantId, side, status])
+}
+
+model ExternalUser {
+  id                    String            @id @default(uuid())
+  tenantId              String
+  workspaceId           String
+  workspace             ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  username              String
+  email                 String
+  name                  String
+  jobTitle              String?
+  phone                 String?
+  /// The preset the permissions started from
+  preset                String            @default("VIEWER")
+  permissions           String[]
+  /// ACTIVE, LOCKED or REMOVED
+  status                String            @default("ACTIVE")
+  passwordHash          String
+  mustChangePassword    Boolean           @default(true)
+  tempPasswordExpiresAt DateTime?
+  passwordChangedAt     DateTime?
+  failedLogins          Int               @default(0)
+  lockedUntil           DateTime?
+  mfaEnabled            Boolean           @default(false)
+  mfaSecretEnc          String?
+  mfaPendingEnc         String?
+  /// News by e-mail, without prices
+  emailNews             Boolean           @default(true)
+  invitedAt             DateTime?
+  inviteOpenedAt        DateTime?
+  activatedAt           DateTime?
+  lastLoginAt           DateTime?
+  /// A user of the organisation, or null when a colleague in the workspace added this account
+  createdById           String?
+  createdByExtId        String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  sessions ExternalSession[]
+  logins   ExternalLogin[]
+  tokens   ExternalToken[]
+  notices  ExternalNotice[]
+
+  @@unique([workspaceId, username])
+  @@unique([workspaceId, email])
+  @@index([tenantId])
+}
+
+model ExternalSession {
+  id         String       @id @default(uuid())
+  userId     String
+  user       ExternalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String       @unique
+  /// PASSWORD_CHANGE, MFA, MFA_SETUP or FULL
+  stage      String       @default("FULL")
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+model ExternalLogin {
+  id          BigInt        @id @default(autoincrement())
+  tenantId    String
+  workspaceId String
+  userId      String?
+  user        ExternalUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username    String
+  success     Boolean
+  reason      String?
+  ip          String?
+  userAgent   String?
+  at          DateTime      @default(now())
+
+  @@index([workspaceId, at])
+  @@index([userId, at])
+}
+
+/// One-time links to choose a password: INVITE or RESET
+model ExternalToken {
+  id        String       @id @default(uuid())
+  userId    String
+  user      ExternalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId])
+}
+
+/// A request a client is still writing. After it is sent the request lives in Rfq and the draft is gone.
+model ExternalDraft {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId        String
+  title         String?
+  data          Json
+  attachmentIds String[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([workspaceId, updatedAt])
+}
+
+model ExternalMessage {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rfqId         String?
+  rfq           Rfq?              @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  /// GENERAL, RFQ, PRICING or CLARIFICATION
+  kind          String            @default("GENERAL")
+  /// True: written by the organisation, false: by somebody in the workspace
+  fromUs        Boolean
+  userId        String?
+  extUserId     String?
+  authorName    String
+  text          String
+  attachmentIds String[]
+  /// A question that waits for an answer of the other side
+  needsAnswer   Boolean           @default(false)
+  answeredAt    DateTime?
+  readAt        DateTime?
+  createdAt     DateTime          @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([rfqId])
+}
+
+/// News for one person in a workspace
+model ExternalNotice {
+  id        String       @id @default(uuid())
+  userId    String
+  user      ExternalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  text      String
+  /// A place inside the workspace, for example /requests/<id>
+  path      String?
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Something that leaves the house: a quotation for a client. What was released is kept as it was, whatever happens to the bid later.
+model ExternalRelease {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  bidId         String
+  bid           Bid               @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  /// QUOTATION to a client or VENDOR_RFQ to a vendor
+  kind          String            @default("QUOTATION")
+  /// The vendor request, when that is what is released
+  vendorRfqId   String?
+  vendorRfq     VendorRfq?        @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  number        Int
+  /// PENDING, RELEASED, RETURNED, CANCELLED or REPLACED
+  status        String
+  /// The hash of the approved prices this is about
+  hash          String
+  /// What the client reads: prices to the client, terms and texts. Never costs, vendors, margins or notes.
+  data          Json?
+  note          String?
+  attachmentId  String?
+  validUntil    DateTime?
+  requestedById String
+  requestedAt   DateTime          @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  firstViewedAt DateTime?
+  /// ACCEPTED, REJECTED, ON_HOLD or REVISION
+  response      String?
+  responseNote  String?
+  respondedAt   DateTime?
+  respondedById String?
+  respondedName String?
+  respondedIp   String?
+
+  @@unique([bidId, workspaceId, kind, number])
+  @@index([tenantId, status])
+  @@index([workspaceId, status])
+}
+
+/// A project given to a vendor, with the terms as they were agreed at that moment. Written once; only the answer and an end are added.
+model ExternalAward {
+  id            String            @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  workspace     ExternalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  bidId         String
+  bid           Bid               @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  vendorRfqId   String
+  vendorRfq     VendorRfq         @relation(fields: [vendorRfqId], references: [id], onDelete: Cascade)
+  inviteId      String
+  invite        VendorInvite      @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  quoteId       String
+  /// For example AWD-2026-0004
+  ref           String
+  /// AWARDED, ACKNOWLEDGED or CANCELLED
+  status        String            @default("AWARDED")
+  /// What the vendor reads: the own quotation, requirements, dates and agreed terms. Never the client or another vendor.
+  data          Json
+  awardedById   String
+  awardedAt     DateTime          @default(now())
+  ackAt         DateTime?
+  ackById       String?
+  ackName       String?
+  ackNote       String?
+  ackIp         String?
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+
+  @@unique([tenantId, ref])
+  @@index([workspaceId, status])
+  @@index([inviteId])
 }
