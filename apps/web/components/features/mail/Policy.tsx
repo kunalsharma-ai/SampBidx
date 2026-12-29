@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { Building2, Gauge, KeyRound, Lock, PauseCircle, Search, ShieldCheck, SlidersHorizontal, UserCog, Users } from "lucide-react";
 import { Badge, Button, Field, Input, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
 import { put } from "@/lib/api";
@@ -9,6 +9,7 @@ import { cx, toField, fromField, numLocale } from "@/lib/format";
 import { DEFAULT_EMAIL_FEATURES, EMAIL_FEATURE_KEYS, type EmailFeatureFlags, type EmailMode } from "@sampbidx/core";
 import { TEAM_KIND } from "@/lib/people";
 import { QuotaBar, type Usage } from "./common";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 interface Policy {
   adminMode: EmailMode; memberMode: EmailMode; adminCanEdit: boolean; adminCanDelete: boolean; memberCanEdit: boolean; memberCanDelete: boolean; showOrgDetails: boolean;
@@ -133,18 +134,15 @@ export function PolicyPanel() {
         </section>
       </div>
 
-      <AnimatePresence>
-        {dirty && (
-          <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} className="dock-aware fixed bottom-6 end-6 z-30 flex items-center gap-3 rounded-full border bg-(--surface-solid) p-1.5 ps-4 shadow-2xl">
-            <span className="text-sm font-semibold">Unsaved changes</span>
-            <Button variant="ghost" size="sm" onClick={() => setP(data.policy)}>Undo</Button>
-            <Button loading={busy} onClick={save}>Save policy</Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <PeopleOverrides data={data} reload={mutate} />
       <TeamOverrides data={data} reload={mutate} />
+      {dirty && (
+        <ActionBar>
+          <span className="min-w-0 flex-1 text-sm font-semibold">Unsaved changes</span>
+          <Button variant="ghost" onClick={() => setP(data.policy)}>Undo</Button>
+          <Button loading={busy} onClick={save}>Save policy</Button>
+        </ActionBar>
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { useApi, useMe } from "@/lib/hooks";
 import { WelcomePlayer } from "./Player";
 import { SCENES } from "./Scenes";
 import { ROLE_NAME, guestOf } from "./WelcomeExperience";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 interface View { live: WelcomeSettings; draft: WelcomeSettings | null; draftAt: string | null; draftBy: string | null; publishedAt: string | null; publishedBy: string | null; version: number }
 const PART: Record<DayPart, string> = { morning: "Morning", afternoon: "Afternoon", evening: "Evening", night: "Night" };
@@ -39,7 +40,7 @@ export function WelcomeSettingsPage() {
   const waiting = !!own || !!data.draft;
 
   return (
-    <div className="space-y-5 pb-24">
+    <div className="space-y-5">
       <PageHeader title="Welcome experience" subtitle="The animated welcome everybody sees after signing in: words, pictures, timing and who sees what." actions={<ToggleRow checked={s.enabled} onChange={(v) => set({ enabled: v })} label="Welcome is on" />} />
 
       <section className="card p-5">
@@ -112,14 +113,14 @@ export function WelcomeSettingsPage() {
           </div>))}
       </FormSection>
 
-      <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border bg-(--surface-solid) px-4 py-3 shadow-xl">
+      <ActionBar>
         <div className="min-w-0 flex-1 text-sm">{own ? <Badge tone="warn">Changes not saved</Badge> : data.draft ? <Badge tone="info">Draft, not published</Badge> : <Badge tone="ok">Published</Badge>}
           {data.publishedAt ? <span className="ms-2 inline-block text-xs muted"><span>Published</span> <span data-no-translate>{fmtDateTime(data.publishedAt)} · {data.publishedBy}</span></span> : <span className="ms-2 inline-block text-xs muted">The standard welcome is running</span>}</div>
         <Button variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setOwn({ ...DEFAULT_WELCOME })}>Standard texts and settings</Button>
         {waiting && <Button variant="ghost" loading={busy === "discard"} icon={<X className="size-4" />} onClick={() => (data.draft ? send("discard", () => del<View>("/console/welcome/draft"), "Draft discarded") : setOwn(null))}>Discard changes</Button>}
         <Button variant="outline" disabled={!own} loading={busy === "draft"} onClick={() => send("draft", () => put<View>("/console/welcome/draft", { settings: s }), "Draft saved. People still see the published version.")}>Save draft</Button>
         <Button disabled={!waiting} loading={busy === "publish"} onClick={() => send("publish", () => post<View>("/console/welcome/publish", { settings: s }), "Published. It counts from the next sign-in.")}>Publish</Button>
-      </div>
+      </ActionBar>
 
       {plan && me && createPortal(
         <div className={cx("ws", level === "console" ? "ws-console" : "ws-app", `mode-${dark ? "dark" : "light"}`)} data-role={level} style={{ position: "fixed", inset: 0, zIndex: 95, minHeight: 0, background: "transparent" }}>

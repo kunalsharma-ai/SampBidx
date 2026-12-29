@@ -12,6 +12,7 @@ import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
 import { BrandPreview, BrandingFields, Offices, Papers, PreferenceFields, ProfileFields, RegionalFields, SaveBar, forServer, regionalStart, useDraft, type Prefs, type PrefsDraft, type RegionalDraft } from "./forms";
 import { Card, CoPage, Dial, HeroButton, Note, Num, TONE, useCompany, zoneName, type Profile, type Progress, type Regional } from "./kit";
 import { FeaturesView, LoadingCo, PeopleView, PlanView } from "./views";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 const useRights = () => { const { data: me } = useMe(); return { canEdit: canUse(me, "company_setup", "edit"), canAll: canUse(me, "company_setup", "full"), canLogo: canDo(me, "branding", "edit") }; };
 
@@ -90,11 +91,11 @@ export function SetupPage() {
             {at === "preferences" && <PreferenceFields f={pre.f} canEdit />}
             {at === "review" && all && <Review s={s} rows={{ company: [profile.name, profile.email, profile.contactName, countryByCode(profile.country)?.name], branding: [profile.logoUrl ? "Logo" : null, profile.coverUrl ? "Banner" : null, profile.accent], regional: [zoneName(all.regional), all.regional.currency, all.regional.dateFormat], subscription: [all.plan.name], people: [`${all.people.seats} / ${all.people.limits.users}`], features: [`${all.features.included + all.features.additional}`], preferences: [`${pre.data.uploads.maxMb} MB`] }} go={setStep} />}
           </motion.div></AnimatePresence>
-          <div className="co-card dock-aware sticky bottom-20 z-20 flex flex-wrap items-center gap-2 p-3 md:bottom-4">
+          <ActionBar>
             <Button variant="ghost" disabled={!i || busy} icon={<ArrowLeft className="size-4 rtl:rotate-180" />} onClick={() => setStep(SETUP_STEPS[i - 1].key)}>Back</Button><Button variant="ghost" disabled={busy} onClick={later}>Save and continue later</Button><span className="flex-1" />
             {def.optional && of(at).status !== "completed" && <Button variant="ghost" disabled={busy} onClick={skip}>Skip</Button>}
             {last ? <Button loading={busy} icon={<PartyPopper className="size-4" />} onClick={finish}>Finish setup</Button> : <Button loading={busy} onClick={next}>Save and continue</Button>}
-          </div>
+          </ActionBar>
         </div>
       </div>
     </CoPage>

@@ -1,7 +1,7 @@
 "use client";
 import { TermsAttachment, useTermsMail } from "./terms/TermsAttachment";
 import { Recipients, inLine, savedRoles, startRoles, type MailContact, type Roles } from "./Recipients";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Palette, Paperclip, Save, X, Send, ShieldCheck } from "lucide-react";
 import { CLIENT_TEMPLATES, letterBlocks, PLAIN_VISUAL, type RecipientLists, fillText, pdfDesign, withIds, withPriceTable, WRITE_HERE, type Block } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
@@ -86,7 +86,7 @@ export function DocumentsPanel({ bidId, client, approved, canEdit }: { bidId: st
 }
 
 /** Smart Mailer: template, signature, recipients, quotation tables in the body, PDF attached, now or scheduled. */
-export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; onClose: () => void; onSent: () => void; /** The last of the guided steps: on the page instead of in a window */ guided?: { theme: string | null; contact: string | null; back: () => void } }) {
+export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; onClose: () => void; onSent: () => void; /** The last of the guided steps: on the page instead of in a window */ guided?: { theme: string | null; contact: string | null; back: () => void; /** Stands between the e-mail and the buttons at the end */ children?: ReactNode } }) {
   const toast = useToast();
   const { data: me } = useMe();
   const { data: lib } = useLibrary();
@@ -215,6 +215,6 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
       {preview ? <EmailPreview className={cx("self-start", !guided && "lg:sticky lg:top-0")} html={preview.html} /> : <Skeleton className="h-96" />}
     </div>
   </>);
-  if (guided) return <>{form}<StepBar back={guided.back} extra={<Button variant="ghost" size="sm" disabled={busy || !blocks.length} icon={<Save className="size-4" />} onClick={() => void saveDraft()}>Save draft</Button>} label={label} icon={icon} busy={busy} disabled={!!why} onNext={() => void send()} note={why ? <span className="text-(--warn)">{why}</span> : <><span className="muted">Goes to</span> <b data-no-translate>{to.join(", ")}</b>{cc.length > 0 && <span data-no-translate> · CC {cc.length}</span>}{bcc.length > 0 && <span data-no-translate> · BCC {bcc.length}</span>}</>} /></>;
+  if (guided) return <>{form}{guided.children}<StepBar back={guided.back} extra={<Button variant="ghost" size="sm" disabled={busy || !blocks.length} icon={<Save className="size-4" />} onClick={() => void saveDraft()}>Save draft</Button>} label={label} icon={icon} busy={busy} disabled={!!why} onNext={() => void send()} note={why ? <span className="text-(--warn)">{why}</span> : <><span className="muted">Goes to</span> <b data-no-translate>{to.join(", ")}</b>{cc.length > 0 && <span data-no-translate> · CC {cc.length}</span>}{bcc.length > 0 && <span data-no-translate> · BCC {bcc.length}</span>}</>} /></>;
   return <Modal open onClose={onClose} wide title={`Send quotation ${bid.ref}`} footer={<><span className="me-auto self-center text-xs text-(--warn)">{why}</span><Button variant="ghost" disabled={busy || !blocks.length} icon={<Save className="size-4" />} onClick={() => void saveDraft()}>Save draft</Button><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!!why} icon={icon} onClick={send}>{label}</Button></>}>{form}</Modal>;
 }

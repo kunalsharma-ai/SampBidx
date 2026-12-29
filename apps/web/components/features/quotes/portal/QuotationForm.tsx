@@ -12,6 +12,7 @@ import { ApiError, post, put } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber } from "@/lib/format";
 import { uploadFiles, type UploadedFile } from "@/lib/upload";
 import { firstAnswer, type Need, type Profile, type VendorView } from "./answer";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 export const cname = (c: string) => countryByCode(c)?.name ?? c;
 export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">{rows.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-xs muted">{k}</dt><dd className="mt-0.5 whitespace-pre-line break-words font-semibold">{v}</dd></div>)}</dl>;
@@ -143,12 +144,12 @@ export function QuotationForm({ d, base, onSent, aside }: { d: VendorView; base:
           {at >= steps.indexOf("prices") && <div className="vq-panel hidden p-5 lg:block"><h2 className="mb-3 font-extrabold">Your quotation</h2><Totals a={a} needs={needs} form={form} /></div>}{aside}
         </aside>
       </div>
-      <div className="vq-bar vq-panel flex flex-wrap items-center gap-3 p-3 shadow-(--shadow) sm:px-5">
+      <ActionBar>
         {at > 0 && <Button variant="ghost" icon={<ArrowLeft className="size-4 rtl:rotate-180" />} onClick={() => go(steps[at - 1])}>Back</Button>}
         {at >= steps.indexOf("prices") && <div className="flex items-center gap-3 max-sm:order-first max-sm:w-full max-sm:justify-between"><span className="text-sm lg:hidden"><span className="muted">Total</span> <b data-no-translate>{fmtMoney(total, a.currency)}</b></span><Button variant="ghost" icon={<Save className="size-4" />} onClick={() => void save()}>Save draft</Button><span role="status" className="hidden text-xs muted md:inline">{failed ? "Not saved yet. Check your connection." : dirty ? "Saving…" : saved ? `Saved ${fmtDateTime(saved)}` : ""}</span></div>}
         <span className="flex-1" />
         {step === "review" ? <Button size="lg" loading={busy === "send"} disabled={!sure || !!busy} icon={<Send className="size-4" />} onClick={send}>Submit quotation</Button> : <Button size="lg" loading={busy === "next"} onClick={next} icon={step === "details" ? <CheckCircle2 className="size-4" /> : null}>{step === "request" ? "Start your quotation" : step === "details" ? "Confirm details" : "Continue"}<ArrowRight className="size-4 rtl:rotate-180" /></Button>}
-      </div>
+      </ActionBar>
     </div>
   );
 }

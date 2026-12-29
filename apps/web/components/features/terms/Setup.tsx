@@ -12,6 +12,7 @@ import { DesignGallery } from "../quote/DesignGallery";
 import { PdfView } from "../bids/PdfView";
 import { Clauses, Issues, Trace, type BidClause, type Issue, type TraceRow } from "./BidParts";
 import { optionsOf, useMeta, useWhenText, type Meta, type Rights } from "./shared";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 /* ---------------------------------------------------------------- History */
 interface Change { id: string; kind: string; ref: string | null; name: string; action: string; version: number; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason: string | null; by: string | null; at: string }
@@ -105,7 +106,7 @@ function SettingsForm({ meta, reload }: { meta: Meta; reload: () => Promise<unkn
   const save = () => act("s", async () => { await put("/terms/settings", s); setDirty(false); await reload(); }, "Settings saved");
   const color = (k: "from" | "to" | "accent", l: string) => <Field label={l} hint="Empty uses the colour of the design"><div className="flex items-center gap-2"><input type="color" aria-label={l} disabled={!edit} className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border bg-transparent p-1" value={s.pdf[k] ?? "#4f46e5"} onChange={(e) => pdf({ [k]: e.target.value })} /><Input aria-label={l} disabled={!edit} value={s.pdf[k] ?? ""} placeholder="#4F46E5" onChange={(e) => pdf({ [k]: e.target.value || null })} /></div></Field>;
   return (
-    <fieldset disabled={!edit} className="space-y-5 pb-20">
+    <fieldset disabled={!edit} className="space-y-5">
       {!edit && <p className="card p-4 text-sm">You can see these settings. A person with the right to set up the terms can change them.</p>}
       <FormSection title="Terms with client e-mails" text="The terms go along as a PDF of their own." icon={Mail} tone="company" cols={2}>
         <div className="grid gap-x-6 gap-y-1 sm:col-span-2 sm:grid-cols-2">{meta.purposes.map((p) => <label key={p.value} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={s.attachFor.includes(p.value)} onChange={() => set({ attachFor: flip(s.attachFor, p.value) })} />{p.label}</label>)}</div>
@@ -124,7 +125,7 @@ function SettingsForm({ meta, reload }: { meta: Meta; reload: () => Promise<unkn
         {s.variables.map((v, i) => { const up = (p: Partial<typeof v>) => set({ variables: s.variables.map((x, j) => (j === i ? { ...x, ...p } : x)) }); return <div key={i} className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto]"><Field label="Label"><Input value={v.label} onChange={(e) => up({ label: e.target.value, ...(meta.settings.variables.some((x) => x.key === v.key) ? {} : { key: areaKey(e.target.value).replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "") }) })} /></Field><Field label="Name in the text"><Input disabled value={v.key ? `{{${v.key}}}` : ""} /></Field><Field label="Value" hint={undefined}><Input value={v.value} placeholder="Empty: asked for on every bid" onChange={(e) => up({ value: e.target.value })} /></Field><Button type="button" variant="ghost" aria-label="Remove variable" icon={<Trash2 className="size-4" />} onClick={() => set({ variables: s.variables.filter((_, j) => j !== i) })} /></div>; })}
         {edit && <div><Button type="button" size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => set({ variables: [...s.variables, { key: "", label: "", value: "" }] })}>Add variable</Button></div>}
       </FormSection>
-      {edit && <div className="sticky bottom-4 z-10 flex justify-end"><div className="card flex items-center gap-3 bg-(--surface-solid)! px-4 py-3">{dirty && <span className="text-sm muted">Not saved yet</span>}<Button type="button" icon={<Save className="size-4" />} loading={busy === "s"} disabled={!dirty || s.variables.some((v) => !v.key || v.label.trim().length < 2)} onClick={save}>Save settings</Button></div></div>}
+      {edit && <ActionBar>{dirty && <span className="text-sm muted">Not saved yet</span>}<Button type="button" icon={<Save className="size-4" />} loading={busy === "s"} disabled={!dirty || s.variables.some((v) => !v.key || v.label.trim().length < 2)} onClick={save}>Save settings</Button></ActionBar>}
       {see && <Modal open wide onClose={() => setSee(null)} title="Example of the terms PDF" text="With your published terms and an invented client."><PdfView url={`/api/terms/sample?v=${see}`} title="Terms and Conditions" /></Modal>}
     </fieldset>
   );

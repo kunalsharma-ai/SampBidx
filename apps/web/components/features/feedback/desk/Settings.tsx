@@ -10,6 +10,7 @@ import { cx, fmtDateTime } from "@/lib/format";
 import { Button, Field, Input, Select, Skeleton, Textarea, Toggle, ToggleRow, errorText, useToast } from "@/components/ui";
 import { CategoryMark, Pill } from "../shared";
 import { COLOURS, Frame, type Where } from "./kit";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 type Tab = "categories" | "form" | "workflow" | "people" | "notices" | "texts" | "files" | "ratings" | "team" | "privacy" | "access";
 const TABS: { key: Tab; label: string; text: string; Icon: LucideIcon }[] = [
@@ -32,7 +33,7 @@ export function FeedbackSettingsPage({ w }: { w: Where }) {
         <div className="min-w-0 space-y-4"><div><h2 className="text-lg font-extrabold">{cur.label}</h2><p className="text-sm muted">{cur.text}</p></div>
           {tab === "categories" && <Categories x={x} set={set} />}{tab === "form" && <Fields x={x} set={set} />}{tab === "ratings" && <Ratings x={x} set={set} />}{tab === "files" && <Files x={x} set={set} />}{tab === "workflow" && <Workflow x={x} set={set} />}{tab === "people" && <Rights x={x} set={set} />}{tab === "notices" && <Notices x={x} set={set} />}{tab === "texts" && <Texts x={x} set={set} />}{tab === "team" && <Team x={x} set={set} />}{tab === "privacy" && <Privacy x={x} set={set} />}{tab === "access" && <Access />}
           {data.updatedAt && <p className="text-xs muted"><span>Last saved</span> {fmtDateTime(data.updatedAt)}{data.updatedBy && <>, <span data-no-translate>{data.updatedBy}</span></>}</p>}
-          <AnimatePresence>{(dirty || bad) && <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} className="dock-aware sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border bg-(--surface-solid) p-3 shadow-xl">{bad ? <span role="alert" className="min-w-0 flex-1 text-sm font-semibold text-(--bad)">{bad}</span> : <span className="min-w-0 flex-1 text-sm font-semibold">There are changes that are not saved yet.</span>}<Button variant="ghost" onClick={() => { setX(data.config); setBad(""); }}>Discard</Button><Button loading={busy} disabled={!dirty} onClick={save}>Save settings</Button></motion.div>}</AnimatePresence>
+          {(dirty || bad) && <ActionBar>{bad ? <span role="alert" className="min-w-0 flex-1 text-sm font-semibold text-(--bad)">{bad}</span> : <span className="min-w-0 flex-1 text-sm font-semibold">There are changes that are not saved yet.</span>}<Button variant="ghost" onClick={() => { setX(data.config); setBad(""); }}>Discard</Button><Button loading={busy} disabled={!dirty} onClick={save}>Save settings</Button></ActionBar>}
         </div>
       </div>}
     </Frame>
