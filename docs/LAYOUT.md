@@ -10,7 +10,7 @@ How the pages keep their shape on every screen, which shared parts take care of 
 4. A table stands in a box that scrolls sideways (`scroll-thin overflow-x-auto`). Columns are never left out without a card view for phones.
 5. A shortened text (`truncate`, `line-clamp-*`) needs nothing else: the whole text appears on hover, on keyboard focus and on a long press.
 6. No fixed heights around text. Use `min-h-*`.
-7. A bar that stays at the bottom gets the class `dock-aware`, one that stays below the header gets `stick-top`. Never a number of your own.
+7. The buttons that save, send or go on stand in `ActionBar`, as the last thing on the page, after all content. They never float (`sticky`, `fixed`), and the page gets no extra space for them. Only the tools for chosen rows of a list (People, My Notes) float, with the class `dock-aware`. A bar that stays below the header gets `stick-top`. Never a number of your own.
 8. A shortcut that floats on every page lies in the page margin (32px, on a phone 16px), like the feedback button, and never on the page.
 9. Boxes with figures use `grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]` instead of a fixed number of columns, so that they also fit beside a menu, in another language, and when the Console switches one off.
 10. White text is only for grounds that are always dark. On the accent colour use `text-(--accent-ink)`: some themes have a light accent.
@@ -21,6 +21,7 @@ How the pages keep their shape on every screen, which shared parts take care of 
 | --- | --- |
 | `components/ui/layer.tsx` | `Layer` draws above the page and carries the colours of its place along. `useDialog` gives a window Escape (only the newest one closes), a page that stays still behind it, Tab inside, and focus back afterwards. The list of layers (z-index) is at the top of the file |
 | `Modal` in `components/ui/index.tsx` | Fits the screen, scrolls its own content, head and buttons always stay in view |
+| `components/ui/ActionBar.tsx` | The buttons at the end of a page: Back and Next, Undo and Save. Lies in the page and never covers anything |
 | `components/ui/popover.tsx` | Drop-downs, date fields and hints. Opens to the side with more room, is never higher than that room, stays inside the screen. Escape closes it and leaves the window behind it open |
 | `components/ui/FullText.tsx` | The whole text of anything shortened |
 | `Button`, `Badge` | Short texts stay on one line, long ones may take two, never wider than their place |

@@ -16,6 +16,7 @@ import { smallLogo } from "../quote/LogoUpload";
 import { ColorField } from "@/components/studio/shared";
 import { SocialRows } from "@/components/studio/Inspector";
 import { CompanyLogo, type Office, type Profile, type Regional } from "./kit";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 /** Values of a form over what the server has. Only changed fields are sent; the server's messages appear at their field. */
 export function useDraft<T extends object>(saved: T | undefined, path: string, whole = false) {
@@ -34,10 +35,10 @@ export function useDraft<T extends object>(saved: T | undefined, path: string, w
 }
 export type Draft<T extends object> = ReturnType<typeof useDraft<T>>;
 
-/** Stays at the bottom while something is not saved. */
+/** At the end of the page while something is not saved. */
 export function SaveBar({ f, disabled, confirm }: { f: { dirty: boolean; busy: boolean; save: (quiet?: boolean, force?: boolean) => Promise<boolean>; reset: () => void }; disabled?: boolean; /** Values nobody saved yet, to be confirmed as they are */ confirm?: boolean }) {
   if ((!f.dirty && !confirm) || disabled) return null;
-  return <div className="dock-aware sticky bottom-20 z-20 mx-auto flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-2xl border bg-(--surface-solid) p-3 ps-5 shadow-2xl md:bottom-4" role="status"><span className="min-w-0 flex-1 text-sm font-semibold">{f.dirty ? "You have changes that are not saved." : "Check these settings and save them once."}</span>{f.dirty && <Button variant="ghost" disabled={f.busy} onClick={f.reset}>Discard</Button>}<Button loading={f.busy} onClick={() => void f.save(false, confirm)}>Save changes</Button></div>;
+  return <ActionBar role="status"><span className="min-w-0 flex-1 text-sm font-semibold">{f.dirty ? "You have changes that are not saved." : "Check these settings and save them once."}</span>{f.dirty && <Button variant="ghost" disabled={f.busy} onClick={f.reset}>Discard</Button>}<Button loading={f.busy} onClick={() => void f.save(false, confirm)}>Save changes</Button></ActionBar>;
 }
 
 // ------------------------------------------------------------------ company profile

@@ -7,6 +7,7 @@ import { put } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { MasterMany } from "../MasterPick";
 import { COUNTRY_OPTIONS, Picker, opts, useAct } from "../ops/bits";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 type Range = { min?: number | null; max?: number | null } | null | undefined;
 const digits = (v: string) => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
@@ -61,7 +62,7 @@ export function RulesPanel({ c, onSaved }: { c: RuledCard; onSaved: () => void }
               <Field label="Complexity"><Select disabled={off} value={r.complexity ?? ""} onChange={(e) => rule(i, { complexity: (e.target.value || null) as CardRule["complexity"] })}><option value="">Any</option>{Object.entries(COMPLEXITY).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</Select></Field></div></details></li>))}</ul>
         {!off && <div><Button size="sm" variant="soft" icon={<Plus className="size-3.5" />} onClick={() => set({ rules: [...v.rules, { id: `r${Date.now()}`, label: "", kind: "CHARGE", per: "UNIT", amount: "" }] })}>Add a charge or discount</Button></div>}
       </FormSection>}
-      {f && <div className="card sticky bottom-3 z-10 flex flex-wrap items-center gap-2 p-3 text-sm"><span className="min-w-0 flex-1 text-xs muted">{problems[0] ?? (c.status === "APPROVED" ? "Saving starts a new draft. The approved version stays in use until you approve it. A new priority counts at once." : "Unsaved changes")}</span><Button size="sm" variant="ghost" onClick={() => setF(null)}>Discard</Button><Button size="sm" disabled={problems.length > 0} loading={!!busy} onClick={save}>Save rules</Button></div>}
+      {f && <ActionBar className="text-sm"><span className="min-w-0 flex-1 text-xs muted">{problems[0] ?? (c.status === "APPROVED" ? "Saving starts a new draft. The approved version stays in use until you approve it. A new priority counts at once." : "Unsaved changes")}</span><Button size="sm" variant="ghost" onClick={() => setF(null)}>Discard</Button><Button size="sm" disabled={problems.length > 0} loading={!!busy} onClick={save}>Save rules</Button></ActionBar>}
     </div>
   );
 }

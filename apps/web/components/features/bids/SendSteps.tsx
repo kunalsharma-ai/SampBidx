@@ -44,7 +44,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       onNext={async () => { if (edit && (dirty || must) && !(await save())) return; await reload(); go(next); }} />;
   };
   return (
-    <div className="pb-24" onInputCapture={lock.onInputCapture}>
+    <div onInputCapture={lock.onInputCapture}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm"><Link href={`${base}/bids`} className="inline-flex items-center gap-1.5 muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Bids</Link>
         <Link href={`${base}/bids/${id}`} className="inline-flex items-center gap-1.5 font-semibold text-(--accent)">Open the full bid<ExternalLink className="size-3.5" /></Link></div>
       <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight"><span data-no-translate>{bid.title}</span><StatusBadge status={bid.status} label={BID_STATUS_LABELS[bid.status as BidStatus]} /></h1>
@@ -114,7 +114,7 @@ function EmailStep({ bid, edit, theme, contact, reload, go }: { bid: Bid; edit: 
   const { data: me } = useMe(); const mail = canUse(me, "mailer", "edit") && edit; const back = () => go("pdf");
   const other = edit && <OtherWay bid={bid} theme={theme} reload={reload} open={!mail} />;
   if (!mail) return <><p className="card mb-4 p-5 text-sm">You cannot send e-mails from here. Download the PDF, or ask a person with access to the mailer.</p>{other}<StepBar back={back} label="" /></>;
-  return <><SmartMailer bid={bid} guided={{ theme, contact, back }} onClose={() => undefined} onSent={() => void reload()} />{other}</>;
+  return <SmartMailer bid={bid} guided={{ theme, contact, back, children: other }} onClose={() => undefined} onSent={() => void reload()} />;
 }
 
 /** For clients who want the quotation in a portal, on paper, or from the person's own mailbox. */

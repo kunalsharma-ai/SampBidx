@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react";
+import { motion, Reorder, useDragControls } from "motion/react";
 import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Globe, GripVertical, ImageOff, KeyRound, LayoutTemplate, ListOrdered, Lock, Smile, UserRound, Users, type LucideIcon } from "lucide-react";
 import { ABOUT_PARTS, ageOn, dobProblem, FIELD_LABEL, GENDERS, LIST_SECTIONS, plainOf, PROFILE_BANNERS, PROFILE_CARDS, PROFILE_LAYOUTS, PROFILE_THEMES, profileCompletion, SECTION_LABEL, SHARE, viewProfile, type ListSection, type PrivateField, type ProfileAccount, type ProfileData, type ProfileSection, type Share, type Viewer } from "@sampbidx/core";
 import { Button, Field, Input, Modal, PageHeader, Select, Skeleton, errorText, useToast } from "@/components/ui";
@@ -21,6 +21,7 @@ import { ListEditor, SkillsEditor } from "./Entries";
 import { ProfileLayout, SECTION_ICON, SHARE_LABEL, type LivePresence } from "./ProfileView";
 import { RichEditor, RichText } from "./Rich";
 import { StatusDialog } from "./Status";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 interface Mine { account: ProfileAccount; profile: ProfileData; version: number; completion: { percent: number }; updatedAt: string | null }
 type Draft = { name: string; title: string; department: string; profile: ProfileData };
@@ -76,7 +77,7 @@ export function MyProfile({ base }: { base: string }) {
   const org = me?.level !== "console"; const cur = TABS.find((t) => t.key === tab)!; const next = done.steps.filter((s) => !s.done);
 
   return (
-    <div className="space-y-5 pb-24">
+    <div className="space-y-5">
       <PageHeader title="My Profile" subtitle="How colleagues see you. Nothing changes for them until you publish." actions={<><Link href={`${base}/account`}><Button variant="ghost" icon={<KeyRound className="size-4" />}>Password and security</Button></Link><Button variant="outline" icon={<Eye className="size-4" />} onClick={() => setPreview(true)}>Preview</Button></>} />
       <Head account={account} p={p} live={presence} onPhoto={() => setCrop("photo")} onBanner={() => setCrop("banner")} onRemove={remove} onStatus={() => setStatus(true)} percent={done.percent}>
         {next.length > 0 ? <div className="flex flex-wrap gap-1.5">{next.slice(0, 4).map((s) => <button key={s.key} type="button" onClick={() => (s.at === "photo" ? setCrop("photo") : s.key === "phone" ? (go("personal"), setContact("phone")) : go(s.at as Tab))} className="rounded-full border bg-(--surface-solid) px-2.5 py-1 text-xs font-semibold hover:border-(--accent) hover:text-(--accent)"><span>{s.label}</span> <span className="muted tabular-nums">+{s.points}</span></button>)}</div> : <p className="text-sm font-semibold text-(--ok)">Your profile is complete.</p>}
@@ -96,10 +97,7 @@ export function MyProfile({ base }: { base: string }) {
           {tab === "sharing" && <Sharing p={p} set={set} see={see} />}
         </motion.section>
       </div>
-      <AnimatePresence>{dirty && !preview && (
-        <motion.div initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 90, opacity: 0 }} transition={{ type: "spring", stiffness: 320, damping: 30 }} className="dock-aware pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-3 md:bottom-6">
-          <div role="region" aria-label="Unpublished changes" className="card pointer-events-auto flex flex-wrap items-center justify-center gap-2 bg-(--surface-solid)! px-4 py-2.5 shadow-2xl"><span className="flex w-full items-center justify-center gap-2 text-sm font-bold sm:me-2 sm:w-auto"><span className="pulse-dot size-2 rounded-full bg-(--warn)" /><span>Unpublished changes</span></span><Button size="sm" variant="ghost" onClick={discard}>Discard</Button><Button size="sm" variant="outline" onClick={() => setPreview(true)}>Preview</Button><Button size="sm" loading={busy} onClick={publish}>Publish</Button></div>
-        </motion.div>)}</AnimatePresence>
+      {dirty && !preview && <ActionBar role="region" aria-label="Unpublished changes"><span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold"><span className="pulse-dot size-2 shrink-0 rounded-full bg-(--warn)" /><span>Unpublished changes</span></span><Button variant="ghost" onClick={discard}>Discard</Button><Button variant="outline" onClick={() => setPreview(true)}>Preview</Button><Button loading={busy} onClick={publish}>Publish</Button></ActionBar>}
       {preview && <Preview p={p} account={account} live={presence} org={org} dirty={dirty} busy={busy} onClose={() => setPreview(false)} onPublish={publish} />}
       {crop && <CropDialog kind={crop} onClose={() => setCrop(null)} onSaved={() => void refresh()} />}
       <StatusDialog open={status} onClose={() => setStatus(false)} />

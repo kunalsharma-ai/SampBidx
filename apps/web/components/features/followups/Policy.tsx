@@ -1,6 +1,5 @@
 "use client";
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronDown, Clock, GitBranch, History, Lock, Pencil, Plus, ShieldCheck, Tags, Trash2, Undo2 } from "lucide-react";
 import { BID_CATEGORIES, FOLLOW_UP_MODES, SYSTEM_CATEGORIES, followUpDue, intervalText, policyChange, policyProblems, stageAt, type FollowUpPolicyData, type PolicyRule, type PolicyStage, type PolicyUnit, type WorkingRules } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input, Modal, Select, Skeleton, Toggle, errorText, useToast } from "@/components/ui";
@@ -10,6 +9,7 @@ import { canUse, useApi, useMe } from "@/lib/hooks";
 import { Picker, fromLocal } from "../ops/bits";
 import { Failed } from "../ops/Work";
 import type { TplResp } from "./Templates";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 type Part = "settings" | "intervals" | "rules" | "escalation";
 interface Version { version: number; state: "CURRENT" | "PLANNED" | "EARLIER" | "CANCELLED"; effectiveFrom: string; createdAt: string; by: string | null; note: string | null; existing: string; changed: Part[]; data: FollowUpPolicyData }
@@ -48,9 +48,9 @@ export function Policy() {
         </Card>
         {d.view && <Rules p={p} d={d} templates={templates} change={change} />}
         <Categories p={p} may={r.settings} change={change} />
-        <AnimatePresence>{parts.length > 0 && <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} className="dock-aware card sticky bottom-20 z-20 mt-4 bg-(--surface-solid)! p-3 shadow-lg md:bottom-4"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1 text-sm">{wrong.length ? <span className="text-(--bad)">{wrong[0]}</span> : <><b>Not saved yet:</b> <span>{parts.map((x) => PARTS[x]).join(", ")}</span></>}</span><Button variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setDraft(null)}>Undo</Button><Button disabled={wrong.length > 0} onClick={() => setSave(true)}>Save policy</Button></div></motion.div>}</AnimatePresence>
       </div>
       <aside className="space-y-5"><Preview p={p} d={d} />{d.view && <Versions d={d} mayCancel={r.settings} reload={mutate} />}</aside>
+      {parts.length > 0 && <ActionBar className="xl:col-span-2"><span className="min-w-0 flex-1 text-sm">{wrong.length ? <span className="text-(--bad)">{wrong[0]}</span> : <><b>Not saved yet:</b> <span>{parts.map((x) => PARTS[x]).join(", ")}</span></>}</span><Button variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => setDraft(null)}>Undo</Button><Button disabled={wrong.length > 0} onClick={() => setSave(true)}>Save policy</Button></ActionBar>}
       {save && draft && <SaveModal d={d} data={draft} parts={parts} onClose={() => setSave(false)} onDone={async () => { setSave(false); await mutate(); setDraft(null); }} />}
     </div>
   );

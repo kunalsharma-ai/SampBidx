@@ -14,6 +14,7 @@ import { DeskTabs, ExportMenu, Figure, FigureGrid, Filters, Section, listQuery, 
 import { Units } from "./TatPanel";
 import { TatChip, type Clock } from "./time";
 import { CompanyName } from "@/components/features/logos/Mark";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 type Group = { key: string; label: string; bids: number; finished: number; met: number; missed: number; overdue: number; compliance: number | null; avgMinutes: number | null };
 type Item = { id: string; ref: string; title: string; client: string | null; owner: string | null; startedAt: string; deadline: string; endedAt: string | null; result: string | null; rule: string | null; minutes: number | null; late: number | null; extended: boolean };
@@ -81,7 +82,7 @@ function Rules({ first, onSaved }: { first: Settings; onSaved: (d: Settings) => 
   const up = (v: Partial<TatSettings>) => setS({ ...s, ...v }); const rem = (v: Partial<TatSettings["reminders"]>) => setS({ ...s, reminders: { ...s.reminders, ...v } }); const clients = new Map((l?.clients ?? []).map((c) => [c.id, c.name]));
   const move = (i: number, by: number) => { const r = [...s.rules]; const [x] = r.splice(i, 1); r.splice(i + by, 0, x); up({ rules: r }); };
   const save = async () => { setBusy(true); try { onSaved(await put<Settings>("/tat/settings", s)); toast({ tone: "ok", text: "TAT settings saved" }); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); };
-  return <div className="space-y-6 pb-20">
+  return <div className="space-y-6">
     {off && <p className="rounded-xl bg-(--surface-2) p-3 text-sm">You can read these rules. Changing them needs the right “Turnaround time (TAT)” at full level.</p>}
     <div className="desk-panel flex flex-wrap items-center gap-x-8 gap-y-4 p-5"><label className="flex items-center gap-3 font-bold"><Toggle checked={s.enabled} disabled={off} onChange={(v) => up({ enabled: v })} label="Every new bid gets a TAT" />Every new bid gets a TAT</label><Field label="When no rule fits"><Duration label="When no rule fits" disabled={off} value={s.otherMinutes} onChange={(v) => up({ otherMinutes: v })} /></Field><Field label="Vendors answer within" hint="If a request has no deadline of its own"><Duration label="Vendors answer within" disabled={off} value={s.vendorMinutes} onChange={(v) => up({ vendorMinutes: v })} /></Field></div>
     <Section title="TAT rules" note="Read from the top. The first rule that fits is used, and rules for one client always come first. Changes apply to new bids." actions={!off && <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => setEdit({ id: `r${Date.now().toString(36)}`, name: "", minutes: 60, enabled: true, basis: null, match: {} })}>Add a rule</Button>}>
@@ -99,7 +100,7 @@ function Rules({ first, onSaved }: { first: Settings; onSaved: (d: Settings) => 
         <label className="flex items-center gap-3 text-sm"><Toggle label="Bid Executive" disabled={off} checked={s.reminders.notifyOwner} onChange={(v) => rem({ notifyOwner: v })} />Bid Executive</label><label className="flex items-center gap-3 text-sm"><Toggle label="Whole team of the bid" disabled={off} checked={s.reminders.notifyTeam} onChange={(v) => rem({ notifyTeam: v })} />Everyone working on the bid</label>
         <From label="Bid Manager (Admin) is told from" value={s.reminders.adminsFrom} disabled={off} onChange={(v) => rem({ adminsFrom: v })} /><From label="Super Admin is told from" value={s.reminders.superAdminsFrom} disabled={off} onChange={(v) => rem({ superAdminsFrom: v })} /></div></Section>
     </div>
-    {changed && <div className="dock-aware glass-strong sticky bottom-4 z-20 flex items-center justify-end gap-2 rounded-2xl border p-3"><span className="me-auto text-sm font-semibold">Changes are not saved yet</span><Button variant="ghost" onClick={() => onSaved({ ...first })}>Undo</Button><Button loading={busy} onClick={save}>Save</Button></div>}
+    {changed && <ActionBar><span className="me-auto text-sm font-semibold">Changes are not saved yet</span><Button variant="ghost" onClick={() => onSaved({ ...first })}>Undo</Button><Button loading={busy} onClick={save}>Save</Button></ActionBar>}
     {edit && <RuleEditor rule={edit} clients={(l?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))} industries={l?.industries ?? []} onClose={() => setEdit(null)} onSave={(r) => { up({ rules: s.rules.some((x) => x.id === r.id) ? s.rules.map((x) => (x.id === r.id ? r : x)) : [r, ...s.rules] }); setEdit(null); }} />}
   </div>;
 }

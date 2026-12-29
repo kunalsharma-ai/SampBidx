@@ -164,7 +164,7 @@ function BidForm({ base, draft, onSaved }: { base: string; draft: string | null;
   const start: NewClientStart = { name: s(rq?.clientCompany) || companyFrom(read?.senderEmail ?? s(rq?.contactEmail)), person: read?.senderName ?? s(rq?.contactName), email: read?.senderEmail ?? s(rq?.contactEmail), phone: read?.contactPhone ?? s(rq?.contactPhone) };
   const ref = rq?.ref?.startsWith("BID-") || !rq ? rq?.ref ?? next?.ref : null;
   return (
-    <div className="pb-24">
+    <div>
       <Link href={`${base}/bids`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4" />Bids</Link>
       <PageHeader title="New bid" subtitle="Six short steps. Nothing goes to the client before you have seen the PDF and the e-mail." actions={<div className="card flex items-center gap-3 px-4 py-2.5"><span className="text-xs muted">Bid ID</span><b className="whitespace-nowrap font-mono text-lg text-(--accent)" data-testid="bid-ref">{ref ?? rq?.ref ?? "…"}</b></div>} />
       <Steps at={(["scope", "details", "countries"] as const)[step]} reach={missingScope ? "scope" : ready ? "countries" : "details"} onGo={(k) => (step === 0 ? (missingScope ? undefined : takeChoice()) : go(k === "scope" ? 0 : k === "details" ? 1 : 2))} />

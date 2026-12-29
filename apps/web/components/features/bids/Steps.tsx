@@ -4,6 +4,7 @@ import { type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cx } from "@/lib/format";
+import { ActionBar } from "@/components/ui/ActionBar";
 
 /** The way from a new bid to the client's mailbox. The first three belong to the new bid form, the others to the bid that was created. */
 export const STEPS = [["scope", "Industry and services"], ["details", "Client and project"], ["countries", "Countries and quantities"], ["pricing", "Price"], ["pdf", "Check the PDF"], ["email", "Send to client"]] as const;
@@ -32,15 +33,15 @@ export function Steps({ at, reach, onGo }: { at: StepKey; reach: StepKey; onGo: 
   );
 }
 
-/** Back and Next, always at the same place. */
+/** Back and Next, at the end of every step. */
 export function StepBar({ back, label, icon, onNext, busy, disabled, note, extra, children }: { extra?: ReactNode; back?: () => void; label: string; icon?: ReactNode; onNext?: () => void; busy?: boolean; disabled?: boolean; note?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="dock-aware card sticky bottom-20 z-20 mt-5 flex flex-wrap items-center gap-3 bg-(--surface-solid)! px-4 py-3 shadow-lg md:bottom-4 md:px-5">
+    <ActionBar className="mt-5">
       {back && <Button variant="outline" size="lg" icon={<ArrowLeft className="size-4 rtl:rotate-180" />} onClick={back}>Back</Button>}
       <div className="min-w-0 flex-1 text-end text-sm break-words max-sm:order-first max-sm:basis-full max-sm:text-start max-sm:empty:hidden">{note}{children && <div className="text-xs">{children}</div>}</div>
       {extra}
       {onNext && <Button size="lg" className="ms-auto" icon={icon} disabled={disabled} loading={busy} onClick={onNext}>{label}{!icon && <ArrowRight className="size-4 rtl:rotate-180" />}</Button>}
-    </div>
+    </ActionBar>
   );
 }
 
