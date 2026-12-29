@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Award, BookOpen, Briefcase, Cake, Camera, ExternalLink, FileText, GraduationCap, Hash, Heart, Languages, ListTodo, Lock, Mail, MapPin, MessageCircle, Pencil, Phone, ShieldCheck, Sparkles, Star, Trophy, User, UserRound, type LucideIcon } from "lucide-react";
+import { Award, BookOpen, Briefcase, Cake, Camera, ExternalLink, FileText, GraduationCap, Hash, Heart, Languages, ListTodo, Lock, Mail, MapPin, Pencil, Phone, ShieldCheck, Sparkles, Star, Trophy, User, UserRound, type LucideIcon } from "lucide-react";
 import { ABOUT_PARTS, countryByCode, FIELD_LABEL, PRIVATE_FIELDS, SECTION_LABEL, SKILL_CATEGORIES, SKILL_LEVELS, type ListSection, type PresenceStatus, type ProfileEntry, type ProfileSection, type ProfileView, type Share, type Skill } from "@sampbidx/core";
-import { Badge, Button, Empty, PageHeader, Skeleton, errorText, useToast } from "@/components/ui";
+import { Badge, Button, Empty, PageHeader, Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
-import { ApiError, post } from "@/lib/api";
-import { canUse, useApi, useMe } from "@/lib/hooks";
+import { ChatWith } from "@/components/features/sampconnect/ChatWith";
+import { ApiError } from "@/lib/api";
+import { useApi, useMe } from "@/lib/hooks";
 import { cx, fmtDay, timeAgo } from "@/lib/format";
 import { PERSON } from "@/lib/presence";
 import { ROLE_LABEL, ROLE_TONE, type Role } from "@/lib/people";
@@ -106,15 +106,14 @@ export function ProfileLayout({ v, live, actions, onPhoto, onBanner }: { v: Prof
 
 /** The profile of a colleague, or one's own as others see it. */
 export function PersonPage({ id, base }: { id: string; base: string }) {
-  const { data: me } = useMe(); const { data: v, error } = useApi<ProfileView & { presence: LivePresence | null }>(`${PERSON}${id}`, { refreshInterval: 60_000 }); const router = useRouter(); const toast = useToast(); const [busy, setBusy] = useState(false);
-  const message = async () => { setBusy(true); try { const c = await post<{ id: string }>("/chat/conversations", { kind: "DIRECT", userId: id }); router.push(`${base}/chat?c=${c.id}`); } catch (e) { toast({ tone: "bad", text: errorText(e) }); setBusy(false); } };
+  const { data: me } = useMe(); const { data: v, error } = useApi<ProfileView & { presence: LivePresence | null }>(`${PERSON}${id}`, { refreshInterval: 60_000 });
   const gone = error instanceof ApiError && error.status === 404;
   if (gone || (error && !v)) return <><PageHeader title="Profile" /><div className="card"><Empty icon={<ShieldCheck className="size-7" />} title={gone ? "This profile is not available to you" : "The profile could not be loaded"} text={gone ? "The person may have left, or belongs to a team you do not see." : "Check your connection and try again."} action={<Link href={`${base}/team-status`}><Button variant="outline">Back to Team Status</Button></Link>} /></div></>;
   if (!v) return <Skeleton className="h-[32rem]" />;
   const self = me?.id === id; const empty = !v.order.some((s) => has(v, s));
   return (
     <div className="space-y-5">
-      <ProfileLayout v={v} live={v.presence} actions={self ? <Link href={`${base}/profile`}><Button icon={<Pencil className="size-4" />}>Edit my profile</Button></Link> : me?.level !== "console" && canUse(me, "workspace_chat", "edit") ? <Button variant="outline" loading={busy} icon={<MessageCircle className="size-4" />} onClick={message}>Message</Button> : undefined} />
+      <ProfileLayout v={v} live={v.presence} actions={self ? <Link href={`${base}/profile`}><Button icon={<Pencil className="size-4" />}>Edit my profile</Button></Link> : <ChatWith person={{ id, name: v.name }} />} />
       {empty && !self && <p className="text-center text-sm muted"><span data-no-translate>{v.name}</span> <span>has not shared more details yet.</span></p>}
     </div>
   );

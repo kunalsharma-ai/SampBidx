@@ -7,6 +7,7 @@ import { parse, z } from "../common/zod";
 import { rateLimit } from "../common/ratelimit";
 import { withTeamsBelow } from "../common/organisation";
 import { assertSafeBaseUrl } from "../integrations/integrations.service";
+import { readConnectionCode } from "./partner.client";
 import { SampConnectService } from "./sampconnect.service";
 
 /**
@@ -32,7 +33,7 @@ export class SampConnectController {
   @Post("sampconnect/chat/launch")
   launch(@CurrentUser() u: AuthUser, @Body() body: unknown) {
     rateLimit(`sampconnect:${u.id}`, 30, 60_000, "SampConnect was opened too often. Please wait a minute and try again.");
-    const b = parse(z.object({ view: z.enum(["embed", "tab"]).default("embed"), conversationId: z.string().min(1).max(100).optional(), withUserId: z.string().min(1).max(100).optional(), support: z.boolean().optional() }), body ?? {});
+    const b = parse(z.object({ view: z.enum(["embed", "tab"]).default("embed"), conversationId: z.string().min(1).max(200).optional(), withUserId: z.string().min(1).max(100).optional(), support: z.boolean().optional() }), body ?? {});
     if ([b.conversationId, b.withUserId, b.support].filter(Boolean).length > 1) throw new BadRequestException("Choose one chat");
     return this.sc.launch(u, b);
   }
@@ -70,29 +71,36 @@ export class ConsoleSampConnectController {
 
   @Put()
   async save(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const b = parse(z.object({
+    const { code, ...given } = parse(z.object({
+      code: z.string().trim().min(1, "Paste the connection code").max(2000).optional(),
       url: z.string().trim().url("Enter a valid address").max(500).optional(), enabled: z.boolean().optional(),
       key: z.string().trim().max(500).regex(/^pk_sampbidx_\S{8,}$/, "Paste the SampBidx key from the SampConnect Console. It starts with pk_sampbidx_").optional(),
     }), body);
+    const b = { ...given, ...(code ? this.codeOf(code) : {}) };
     if (b.url) await assertSafeBaseUrl(b.url);
     if (b.url !== undefined || b.key !== undefined) {
       const now = await this.sc.config();
-      if (!b.key && !now?.partnerKeyEnc) throw new BadRequestException({ message: "Paste the key from the SampConnect Console", fields: [{ path: "key", message: "Required" }] });
+      if (!b.key && !now?.partnerKeyEnc) throw new BadRequestException({ message: "Paste the key from SampConnect", fields: [{ path: "key", message: "Required" }] });
       if (!b.url && !now?.url) throw new BadRequestException({ message: "Enter the address of SampConnect", fields: [{ path: "url", message: "Required" }] });
     }
-    await this.sc.saveConfig(u.id, b);
+    const tested = await this.sc.saveConfig(u.id, b);
     await this.audit.log(u, "sampconnect.settings_updated", { tenantId: null, entityType: "SampConnect", details: { ...(b.url ? { url: b.url } : {}), keyChanged: !!b.key, ...(b.enabled === undefined ? {} : { enabled: b.enabled }) } });
-    return this.sc.overview();
+    return { ...(await this.sc.overview()), partnerName: tested?.partnerName ?? null };
+  }
+
+  private codeOf(code: string) {
+    try { return readConnectionCode(code); }
+    catch (e) { throw new BadRequestException({ message: (e as Error).message, fields: [{ path: "code", message: (e as Error).message }] }); }
   }
 
   @HttpCode(200)
   @Post("test")
   async test(@CurrentUser() u: AuthUser) {
     const now = await this.sc.config();
-    if (!now?.url || !now.partnerKeyEnc) throw new BadRequestException("Save the address and the key first");
+    if (!now?.url || !now.partnerKeyEnc) throw new BadRequestException("Paste the connection code first");
     const r = await this.sc.test();
     await this.audit.log(u, r.status === "CONNECTED" ? "sampconnect.test_passed" : "sampconnect.test_failed", { tenantId: null, entityType: "SampConnect", details: { error: r.lastError } });
-    return this.sc.overview();
+    return { ...(await this.sc.overview()), partnerName: r.partnerName ?? null };
   }
 
   private async client(id: string) {
@@ -116,6 +124,16 @@ export class ConsoleSampConnectController {
     const tenantId = await this.client(id);
     await this.sc.retry(tenantId);
     await this.audit.log(u, "sampconnect.retried", { tenantId, entityType: "Tenant", entityId: tenantId });
+    return this.sc.overview();
+  }
+
+  /** Ends a connection the client once made by hand; the platform looks after it from then on. */
+  @HttpCode(200)
+  @Post(":tenantId/automatic")
+  async automatic(@CurrentUser() u: AuthUser, @Param("tenantId") id: string) {
+    const tenantId = await this.client(id);
+    await this.sc.makeAutomatic(tenantId);
+    await this.audit.log(u, "sampconnect.made_automatic", { tenantId, entityType: "Tenant", entityId: tenantId });
     return this.sc.overview();
   }
 

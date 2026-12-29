@@ -6,6 +6,8 @@ import { createServer, Server } from "http";
 import { AddressInfo } from "net";
 import { createHmac } from "crypto";
 import { agent, makeApp, resetDb, signIn, setupConsole, giveTeam } from "./helpers";
+import { encryptSecret } from "../src/common/crypto";
+import { IntegrationsService } from "../src/integrations/integrations.service";
 
 /**
  * SAMPCONNECT: connection test, record chats, user sync and webhooks.
@@ -138,13 +140,35 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-const save = (more: object = {}) => sup.put("/integrations/sampconnect").send({ baseUrl: url, authType: "BEARER", ...more });
-const test = async () => (await sup.post("/integrations/sampconnect/test")).body as { status: string; lastError: string | null; health: any; chatReady: boolean };
+/** A connection an organisation made by hand in an earlier version: nobody in it can enter or change one any more. */
+const save = async (more: { credentials?: object; endpoints?: object; options?: object } = {}) => {
+  const where = { tenantId_provider: { tenantId, provider: "sampconnect" } }, was = await prisma.integrationConnection.findUnique({ where });
+  const data = { baseUrl: url, authType: "BEARER", enabled: true, endpoints: more.endpoints ?? {}, options: { ...(was?.options as object), ...more.options }, ...(more.credentials ? { status: "CONFIGURED", credentialsEnc: encryptSecret(JSON.stringify(more.credentials)) } : {}) };
+  await prisma.integrationConnection.upsert({ where, create: { tenantId, provider: "sampconnect", ...data }, update: data });
+  return sup.get("/integrations/sampconnect");
+};
+const test = async () => {
+  const svc = app.get(IntegrationsService);
+  await svc.test((await svc.conn(tenantId, "sampconnect"))!);
+  return (await sup.get("/integrations/sampconnect")).body as { status: string; lastError: string | null; health: any; chatReady: boolean };
+};
+const confirmPrivate = () => sup.put("/integrations/sampconnect/private-chats").send({ on: true });
 const open = (who: A, type: string, id: string) => who.post("/integrations/sampconnect/open").send({ type, id });
 
 describe("Connection", () => {
-  it("needs a Bearer key, and saving alone is not connected", async () => {
-    expect((await save({ authType: "API_KEY", credentials: { apiKey: KEY } })).status).toBe(400);
+  it("no route of an organisation can enter, test or remove a key", async () => {
+    const all = [
+      await sup.put("/integrations/sampconnect").send({ baseUrl: url, authType: "BEARER", credentials: { token: KEY } }), await sup.post("/integrations/sampconnect/test"), await sup.post("/integrations/sampconnect/disconnect"),
+      await sup.post("/integrations/sampconnect/webhook-secret"), await sup.put("/integrations/sampconnect/webhook-secret").send({ secret: SECRET }),
+    ];
+    expect(all.map((r) => [r.status, r.body.code])).toEqual(all.map(() => [403, "SAMPCONNECT_CONSOLE_ONLY"]));
+    expect(await prisma.integrationConnection.count({ where: { tenantId, provider: "sampconnect" } })).toBe(0);
+    expect((await sup.get("/integrations/sampconnect")).body).not.toHaveProperty("config");
+    const card = (await sup.get("/integration-hub/overview")).body.cards.find((c: { key: string }) => c.key === "sampconnect");
+    expect(card).toMatchObject({ canConfigure: false, canSync: false });
+    expect((await confirmPrivate()).status).toBe(400);
+  });
+  it("a saved key alone is not connected", async () => {
     const r = await save({ credentials: { token: "sk_sampbidx_wrong" } });
     expect(r.status).toBe(200);
     expect(r.body.status).toBe("CONFIGURATION_REQUIRED");
@@ -181,9 +205,11 @@ describe("Record chats", () => {
     expect(r.status).toBe(400);
     expect(r.body.message).toContain("private");
     expect(hits("records")).toHaveLength(0);
-    const s = await save({ options: { privateChats: true } });
+    expect((await mgr.put("/integrations/sampconnect/private-chats").send({ on: true })).status).toBe(403);
+    const s = await confirmPrivate();
     expect(s.body).toMatchObject({ status: "CONNECTED", chatReady: true, health: { organisation: { name: "Northwind Connect" } } });
-    expect(s.body.config.options).toEqual({ privateChats: true });
+    expect(s.body).toMatchObject({ privateChats: true, canSetPrivate: true });
+    expect((await ex1.get("/integrations/sampconnect")).body.canSetPrivate).toBe(false);
     expect((await ex1.get("/integrations/sampconnect")).body).toMatchObject({ chatReady: true });
   });
   it("the bid owner gets a one-time address for their own account", async () => {
@@ -277,7 +303,7 @@ describe("User sync", () => {
     expect(new Set(people.map((p) => p.status))).toEqual(new Set(["NOT_CHECKED"]));
     sc.org = "sc-org-1";
     await test();
-    expect((await save({ options: { privateChats: true } })).body.chatReady).toBe(true);
+    expect((await confirmPrivate()).body.chatReady).toBe(true);
   });
 });
 
@@ -290,14 +316,12 @@ describe("Webhooks", () => {
   const event = (id: string, over: object = {}, data: object = {}) => ({ id, type: "message.created", tenantId: "sc-org-1", createdAt: new Date().toISOString(), data: { message: { messageId: "m1", senderId: "sc-ena", content: { text: "TOP SECRET WORDS" } }, record: { module: "sampbidx", recordType: "bid", externalId: ids.bid, title: "BID-1" }, ...data }, ...over });
   const last = () => prisma.integrationLog.findFirstOrThrow({ where: { tenantId, direction: "INBOUND" }, orderBy: { createdAt: "desc" } });
 
-  it("the secret comes from SAMPCONNECT and is never shown again", async () => {
+  it("nothing is accepted before there is a secret, and nobody in the organisation enters one", async () => {
     expect((await send(event("e0"))).status).toBe(404); // no secret yet
-    expect((await sup.post("/integrations/sampconnect/webhook-secret")).status).toBe(400);
     expect((await sup.put("/integrations/samptrek/webhook-secret").send({ secret: SECRET })).status).toBe(400);
     expect((await mgr.put("/integrations/sampconnect/webhook-secret").send({ secret: SECRET })).status).toBe(403);
-    const r = await sup.put("/integrations/sampconnect/webhook-secret").send({ secret: SECRET });
-    expect(r.body.config.hasWebhookSecret).toBe(true);
-    expect(JSON.stringify(r.body)).not.toContain(SECRET);
+    expect((await sup.put("/integrations/sampconnect/webhook-secret").send({ secret: SECRET })).body.code).toBe("SAMPCONNECT_CONSOLE_ONLY");
+    await prisma.integrationConnection.updateMany({ where: { tenantId, provider: "sampconnect" }, data: { webhookSecretEnc: encryptSecret(SECRET) } });
   });
   it("logs a new message against its bid, once, without the text", async () => {
     expect((await send(event("e1"))).body).toEqual({ ok: true });
@@ -455,10 +479,9 @@ describe("Chat directory", () => {
   });
 });
 
-describe("Disconnect", () => {
-  it("removes the key, the secret and the links, and chats stop", async () => {
-    expect((await sup.post("/integrations/sampconnect/disconnect")).body).toMatchObject({ status: "NOT_CONNECTED", chatReady: false });
-    expect(await prisma.integrationUserLink.count({ where: { tenantId } })).toBe(0);
+describe("Without a key", () => {
+  it("chats stop", async () => {
+    await prisma.integrationConnection.updateMany({ where: { tenantId, provider: "sampconnect" }, data: { status: "NOT_CONFIGURED", credentialsEnc: null, options: {} } });
     expect((await open(ex1, "bid", ids.bid)).status).toBe(400);
   });
 });

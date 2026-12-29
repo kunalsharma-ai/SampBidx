@@ -11,7 +11,7 @@ import { OWN_PHONE } from "../people/phone";
 import { IntegrationsService } from "../integrations/integrations.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { NotifyService } from "../notifications/notify.service";
-import { connectRequest, ConnectError, originOf, PartnerClient, type PartnerPerson } from "./partner.client";
+import { CODE_REFUSED, connectRequest, ConnectError, originOf, PartnerClient, type PartnerPerson } from "./partner.client";
 
 /** Marks the connection of a client that the platform made itself. Anything else was set up by hand and is never replaced. */
 export const PREPARED_BY = "SampBidX (automatic)";
@@ -29,8 +29,13 @@ const hash = (x: unknown) => sha256(JSON.stringify(x));
 const closedThere = (e: unknown) => e instanceof ConnectError && e.status === 409 && (e.reason === "archived" || e.reason === "closed_by_sampconnect");
 
 /** Another Samp app already made what looks like the same company there. A person decides that once, in the SampConnect Console. */
-const CONFIRM = "Waiting for a yes in the SampConnect Console: another Samp app has a company that looks the same (Partner links, Same company?).";
+const CONFIRM = "Waiting for a yes in the SampConnect Console: another Samp app has a company that looks the same (Connected apps, Same company?).";
 const toConfirm = (e: unknown) => e instanceof ConnectError && e.reason === "company_confirmation";
+
+/** What the people of a client read when only the Console can help */
+const forPeople = (message: string | null) => (message === CODE_REFUSED ? "SampConnect cannot be opened right now. Please try again later." : message);
+/** Part of what is compared before an organisation is sent. A higher number sends every organisation once more. 2: with proved addresses. */
+const ORG_VERSION = 2;
 
 type Ready = { cfg: SampConnectConfig; base: string; partner: PartnerClient };
 type Launch = { view: "embed" | "tab"; conversationId?: string; withUserId?: string };
@@ -69,9 +74,10 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
   private async ready() { return this.usable(await this.config()); }
 
   /** Real check of address and key. Finds out whether the API is served under /api and which web address may be shown. */
-  async test(): Promise<SampConnectConfig> {
+  async test(): Promise<SampConnectConfig & { partnerName?: string }> {
     const cfg = await this.prisma.sampConnectConfig.findUniqueOrThrow({ where: { id: 1 } });
     const data: Prisma.SampConnectConfigUpdateInput = { lastTestedAt: new Date() };
+    let partnerName: string | undefined;
     if (!cfg.url || !cfg.partnerKeyEnc) return cfg;
     try {
       const key = decryptSecret(cfg.partnerKeyEnc);
@@ -84,19 +90,22 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
         url = `${url}/api`;
         return retry;
       });
-      if (me.product !== "sampbidx") throw new ConnectError(typeof me.product === "string" ? "This key belongs to another Sampledge product. Make one under SampBidx link in the SampConnect Console." : "The address answered, but not as SampConnect.");
+      if (me.product !== "sampbidx") throw new ConnectError(typeof me.product === "string" ? "This key belongs to another Sampledge product. Copy the code of the SampBidx card in SampConnect Console > Connected apps." : "The address answered, but not as SampConnect.");
       const ours = originOf(process.env.WEB_ORIGIN);
-      const listed = Array.isArray(me.origins) && !!ours && me.origins.some((o) => originOf(o) === ours);
+      const lists = (origins: unknown) => Array.isArray(origins) && origins.some((o) => originOf(o as string) === ours);
+      // An older SampConnect does not have this call yet: then the address is added there by hand
+      const listed = !!ours && (await new PartnerClient(url, key).putOrigins([ours]).then((r) => lists(r.origins), () => false) || lists(me.origins));
+      partnerName = me.name;
       Object.assign(data, {
         url, status: "CONNECTED", lastError: null, webOrigin: originOf(me.webUrl) ?? originOf(url),
-        warning: ours && !listed ? `SampConnect does not list ${ours} yet, so it will not open inside SampBidX. Add it in the SampConnect Console under SampBidx link, SampBidx addresses.` : null,
+        warning: !ours ? "SampBidx does not know its own web address, so SampConnect will not open inside it. Set WEB_ORIGIN on the server and test again." : listed ? null : `Add ${ours} in SampConnect Console > Connected apps > SampBidx > More.`,
       });
     } catch (e) {
       Object.assign(data, { status: "ERROR", lastError: (e as Error).message, warning: null });
     }
     this.pausedUntil = 0;
     this.frame = null;
-    return this.prisma.sampConnectConfig.update({ where: { id: 1 }, data });
+    return { ...(await this.prisma.sampConnectConfig.update({ where: { id: 1 }, data })), partnerName };
   }
 
   async saveConfig(actorId: string, b: { url?: string; key?: string; enabled?: boolean }) {
@@ -111,7 +120,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       // Another address or key can mean another SampConnect: compare every organisation and person again
       await this.prisma.sampConnectState.updateMany({ where: { provisionStatus: { in: ["READY", "FAILED"] } }, data: { provisionStatus: "NONE", provisionHash: null, planHash: null, provisionNextAt: null, provisionAttempts: 0, peopleCheckedAt: null } });
       await this.prisma.sampConnectLink.updateMany({ data: { provisionHash: null } });
-      await this.test();
+      return this.test();
     }
   }
 
@@ -194,20 +203,27 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       ?? await this.prisma.user.findFirst({ where: { tenantId, role: "SUPER_ADMIN", ...(active ? { status: "ACTIVE" as const } : {}) }, orderBy: { createdAt: "asc" } });
     try {
       if (!owner) throw new ConnectError(NO_OWNER);
-      const body = { name: t.name.trim().slice(0, 120).padEnd(2, "."), owner: { externalUserId: owner.id, email: owner.email, name: owner.name.slice(0, 120) }, status: active ? "active" : "suspended" };
+      const body = { name: t.name.trim().slice(0, 120).padEnd(2, "."), owner: { externalUserId: owner.id, email: owner.email, name: owner.name.slice(0, 120), emailProved: await this.ownerProved(owner) }, status: active ? "active" : "suspended" };
       const keyed = connected && conn.baseUrl === r.base;
-      const h = hash([r.base, body]);
+      const h = hash([ORG_VERSION, r.base, body]);
       if (state.provisionStatus === "READY" && state.provisionHash === h && keyed) {
         if (state.provisionError) await set({ provisionError: null, provisionAttempts: 0, provisionNextAt: null, lastError: null, lastErrorAt: null });
         return;
       }
       let org = await r.partner.putOrg(tenantId, body);
       // The key comes only once. Without one of our own (an earlier answer was lost) ask for a new one.
-      if (!org.moduleKey && (!keyed || (state.connectTenantId && state.connectTenantId !== org.tenantId))) org = { ...(await r.partner.putOrg(tenantId, { ...body, issueModuleKey: true })), created: org.created };
+      if (!org.moduleKey && !keyed) org = { ...(await r.partner.putOrg(tenantId, { ...body, issueModuleKey: true })), created: org.created };
       if (org.moduleKey) await this.saveKey(tenantId, r.base, org.tenantId, org.moduleKey);
+      // Put together with the organisation this company already had: our key moved along, everybody is compared again there
+      const moved = !!state.connectTenantId && state.connectTenantId !== org.tenantId;
+      if (moved) {
+        if (!org.moduleKey) await this.prisma.integrationConnection.update({ where: { id: conn!.id }, data: { options: { preparedBy: PREPARED_BY, organisationId: org.tenantId } } });
+        await this.prisma.sampConnectLink.updateMany({ where: { tenantId }, data: { provisionHash: null } });
+        await set({ planHash: null, supportConversationId: null, supportSentIds: [] });
+      }
       const first = state.provisionStatus !== "READY";
-      await set({ provisionStatus: "READY", connectTenantId: org.tenantId, provisionedAt: state.provisionedAt ?? new Date(), provisionError: null, provisionAttempts: 0, provisionNextAt: null, provisionHash: h, lastError: null, lastErrorAt: null, ...(first ? { peopleCheckedAt: null } : {}) });
-      await this.write(tenantId, "CONNECTION", "organization", "OK", !active ? "Organisation suspended in SampConnect. Its messages are kept." : org.created ? "Organisation made in SampConnect." : "Organisation brought up to date in SampConnect.");
+      await set({ provisionStatus: "READY", connectTenantId: org.tenantId, provisionedAt: state.provisionedAt ?? new Date(), provisionError: null, provisionAttempts: 0, provisionNextAt: null, provisionHash: h, lastError: null, lastErrorAt: null, ...(first || moved ? { peopleCheckedAt: null } : {}) });
+      await this.write(tenantId, "CONNECTION", "organization", "OK", !active ? "Organisation suspended in SampConnect. Its messages are kept." : org.created ? "Organisation made in SampConnect." : moved ? "Put together with the organisation this company already had in SampConnect." : "Organisation brought up to date in SampConnect.");
     } catch (e) {
       if (!(e instanceof HttpException || e instanceof ConnectError)) throw e;
       const refused = await this.keyRefused(e);
@@ -218,6 +234,15 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       await set(refused ? { provisionError: message } : keep ? data : { ...data, provisionStatus: "FAILED" });
       await this.problem(state, "CONNECTION", "organization", message);
     }
+  }
+
+  /**
+   * A proved owner lets SampConnect join the company's existing organisation by itself. An organisation can read mails
+   * that leave through its own mail server, so a code or link that went that way proves nothing about another company.
+   */
+  private async ownerProved(u: User) {
+    if (!u.emailVerifiedAt) return false;
+    return !(await this.prisma.emailLog.findFirst({ where: { userId: u.id, kind: "ACCOUNT", createdAt: { lte: u.emailVerifiedAt }, configScope: { notIn: ["PLATFORM", "ENV"] } }, select: { id: true } }));
   }
 
   /** Stored sealed the moment it arrives, as the client's SampConnect connection. */
@@ -264,6 +289,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       externalUserId: u.id, email: u.email, name: u.name.trim().slice(0, 120) || u.email, title: [role, u.workspace?.name].filter(Boolean).join(" · ").slice(0, 120),
       phone: /^\+[1-9]\d{6,14}$/.test(phone) ? phone : null, role: u.role === "SUPER_ADMIN" ? "admin" : "member",
       status: u.status === "ARCHIVED" ? "removed" : u.status === "ACTIVE" && !u.sampconnectOff ? "active" : "deactivated",
+      emailProved: !!u.emailVerifiedAt,
     };
   }
 
@@ -278,10 +304,10 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     const wanted = new Map<string, PartnerPerson>(users.map((u) => [u.id, this.person(u)]));
     const admins = (await this.prisma.user.findMany({ where: { tenantId, role: "SUPER_ADMIN", status: "ACTIVE", sampconnectOff: false }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 50 })).map((x) => x.id);
     const guests = operators.map((o): PartnerPerson => ({
-      externalUserId: `${OPERATOR}${o.id}`, email: o.email, name: `${o.name.trim().slice(0, 98)} (SampBidx Console)`, title: "SampBidx Console", phone: null, role: "guest", status: o.status === "ACTIVE" ? "active" : "deactivated", dmWith: admins,
+      externalUserId: `${OPERATOR}${o.id}`, email: o.email, name: `${o.name.trim().slice(0, 98)} (SampBidx Console)`, title: "SampBidx Console", phone: null, role: "guest", status: o.status === "ACTIVE" ? "active" : "deactivated", dmWith: admins, emailProved: false,
     }));
     // Accounts that were deleted here for good
-    for (const l of links) if (!wanted.has(l.userId) && !guests.some((g) => g.externalUserId === l.userId)) wanted.set(l.userId, { externalUserId: l.userId, email: l.connectEmail, name: l.displayName, title: null, phone: null, role: l.userId.startsWith(OPERATOR) ? "guest" : "member", status: l.userId.startsWith(OPERATOR) ? "deactivated" : "removed" });
+    for (const l of links) if (!wanted.has(l.userId) && !guests.some((g) => g.externalUserId === l.userId)) wanted.set(l.userId, { externalUserId: l.userId, email: l.connectEmail, name: l.displayName, title: null, phone: null, role: l.userId.startsWith(OPERATOR) ? "guest" : "member", status: l.userId.startsWith(OPERATOR) ? "deactivated" : "removed", emailProved: false });
 
     const due = (p: PartnerPerson) => {
       const l = known.get(p.externalUserId);
@@ -405,6 +431,19 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     await this.check(tenantId, r);
   }
 
+  /** A client that once connected its own organisation by hand gets the automatic one from now on. Nothing changes in SampConnect. */
+  async makeAutomatic(tenantId: string) {
+    const r = await this.ready();
+    if (!r) throw refuse(503, "SAMPCONNECT_OFF", "SampConnect is not set up or is turned off for everyone.");
+    const c = await this.integrations.conn(tenantId, "sampconnect");
+    if (!c || isPrepared(c)) throw refuse(409, "SAMPCONNECT_AUTOMATIC", "This client is already looked after automatically.");
+    await this.prisma.integrationConnection.update({ where: { id: c.id }, data: { status: "NOT_CONFIGURED", disconnectedAt: new Date(), credentialsEnc: null, webhookSecretEnc: null, lastError: null, options: {} } });
+    await this.prisma.integrationUserLink.deleteMany({ where: { tenantId, provider: "sampconnect" } });
+    await this.state(tenantId);
+    await this.prisma.sampConnectState.update({ where: { tenantId }, data: { provisionStatus: "NONE", provisionHash: null, planHash: null, provisionError: null, provisionAttempts: 0, provisionNextAt: null, peopleCheckedAt: null } });
+    await this.check(tenantId, r);
+  }
+
   /** Gives SampConnect to a client or takes it away. Taking it away suspends the organisation there; nothing is deleted. */
   async give(tenantId: string, given: boolean) {
     await this.state(tenantId);
@@ -427,7 +466,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     if (me.sampconnectOff) return off("Your Super Admin has turned SampConnect off for you.", true);
     const state = s.provisionStatus === "NONE" ? "PENDING" : s.provisionStatus;
     const account = !link ? (state === "READY" ? "PENDING" : "NONE") : link.status === "LINKED" ? "READY" : "FAILED";
-    return { state, account, message: state === "FAILED" ? s.provisionError : account === "FAILED" ? link!.error : null, given: true };
+    return { state, account, message: state === "FAILED" ? forPeople(s.provisionError) : account === "FAILED" ? link!.error : null, given: true };
   }
 
   async launch(u: AuthUser, b: Launch & { support?: boolean }): Promise<{ url: string; origin: string }> {
@@ -465,7 +504,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
   private async prepared(r: Ready, tenantId: string, guest: boolean) {
     let state = await this.state(tenantId);
     if (state.provisionStatus !== "READY") state = await this.provision(tenantId, r);
-    if (state.provisionStatus !== "READY" && state.provisionStatus !== "MANUAL") throw refuse(503, "SAMPCONNECT_NOT_READY", state.provisionError ?? "SampConnect is still being prepared for your organisation. Try again in a minute.");
+    if (state.provisionStatus !== "READY" && state.provisionStatus !== "MANUAL") throw refuse(503, "SAMPCONNECT_NOT_READY", forPeople(state.provisionError) ?? "SampConnect is still being prepared for your organisation. Try again in a minute.");
     if (state.provisionStatus === "MANUAL" && guest) throw refuse(409, "SAMPCONNECT_MANUAL", "This client connected its own SampConnect organisation, so the Console has no chat there.");
     return state;
   }
@@ -500,7 +539,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       const links = await mine();
       for (const id of [person, ...(other ? [other.id] : [])]) {
         const l = links.find((x) => x.userId === id);
-        if (l?.status !== "LINKED") throw refuse(503, "SAMPCONNECT_ACCOUNT_FAILED", l?.error ?? failure ?? "SampConnect could not prepare this account. Try again in a minute.");
+        if (l?.status !== "LINKED") throw refuse(503, "SAMPCONNECT_ACCOUNT_FAILED", l?.error ?? forPeople(failure) ?? "SampConnect could not prepare this account. Try again in a minute.");
       }
     }
 
@@ -512,7 +551,8 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     const url = URL.canParse(ticket.url ?? "") ? new URL(ticket.url) : null;
     if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && process.env.INTEGRATIONS_ALLOW_HTTP === "true"))) throw refuse(503, "SAMPCONNECT_NOT_READY", "SampConnect did not return a valid address. Its administrator must set its public web address.");
     if (state.provisionStatus === "READY") await this.prisma.sampConnectLink.updateMany({ where: { tenantId, userId: person }, data: { lastLaunchAt: new Date() } });
-    return { url: url.toString(), origin: url.origin };
+    // Passed on exactly as SampConnect made it
+    return { url: ticket.url, origin: url.origin };
   }
 
   private async ticket(r: Ready, tenantId: string, person: string, b: Launch, guest: boolean, again = false): Promise<{ url: string }> {

@@ -5,9 +5,10 @@ import { Ban, BellRing, ExternalLink, FolderKanban, MessagesSquare, RefreshCw, S
 import { isLive } from "@sampbidx/core";
 import { Badge, Button, Empty, Skeleton, Tabs, Toggle, errorText } from "@/components/ui";
 import { post, put } from "@/lib/api";
+import { openConnect, useConnect } from "@/lib/connect";
 import { useApi } from "@/lib/hooks";
 import { fmtDateTime, timeAgo } from "@/lib/format";
-import { Actions, Config, Prepared, type Integration } from "@/components/features/Integrations";
+import { Actions, Config, PrivateChats, type Integration } from "@/components/features/Integrations";
 import { Pager, useAction, type Paged } from "@/components/features/hub/shared";
 import { ConnectButton, DisconnectButton, useConnection } from "./Overview";
 import { AppLogo, Explain, Head, Metric, StateBadge, Tags, ABOUT, useOverview, type AppKey, type Card } from "./kit";
@@ -19,11 +20,12 @@ import { LogTable } from "./Logs";
 
 /** One application: its state and buttons on top, then only the tabs that person can use. */
 export function ApplicationPage({ provider }: { provider: "sampforce" | "samptrek" | "sampconnect" }) {
-  const { data: all, mutate: again } = useOverview(), { data: i, error, mutate } = useApi<Integration & { prepared?: boolean }>(`/integrations/${provider}`), c = all?.cards.find((x) => x.key === provider);
+  const { data: all, mutate: again } = useOverview(), { data: i, error, mutate } = useApi<Integration>(`/integrations/${provider}`), c = all?.cards.find((x) => x.key === provider);
+  const { on: chatOn } = useConnect();
   const [tab, setTab] = useState(""), changed = () => { void again(); void mutate(); };
   if (error) return <Empty icon={<Ban className="size-6" />} title="Application not available" text="It has not been given to you." />;
   if (!i || !c) return <div className="space-y-4"><Skeleton className="h-44" /><Skeleton className="h-72" /></div>;
-  const act = i.access === "edit" || i.access === "full", conf = i.canConfigure && !i.prepared;
+  const act = i.access === "edit" || i.access === "full", conf = i.canConfigure;
   const tabs = [
     ...(provider === "sampforce" ? [["requests", "Incoming requests"]] : provider === "samptrek" ? [["handover", "Won bids"]] : [["chat", "Conversations"]]),
     ["about", "How it works"], ...(provider === "sampforce" && conf ? [["mapping", "Field mapping"]] : []), ...(provider === "sampforce" && act ? [["send", "Synchronize and send"]] : []),
@@ -31,35 +33,35 @@ export function ApplicationPage({ provider }: { provider: "sampforce" | "samptre
   ].map(([key, label]) => ({ key, label })), at = tabs.some((t) => t.key === tab) ? tab : tabs[0].key;
   return (
     <div className="space-y-5">
-      <Banner c={c} prepared={i.prepared} changed={changed} />
+      <Banner c={c} changed={changed} />
       <Tabs tabs={tabs} value={at} onChange={setTab} />
       {at === "requests" && <IncomingRequests />}
       {at === "handover" && <Handover />}
-      {at === "chat" && (isLive(c.state) ? <div className="space-y-4"><div className="card flex flex-wrap items-center gap-3 p-5 text-sm"><MessagesSquare className="size-5 text-(--accent)" /><p className="min-w-0 flex-1 basis-60">Chats open from a bid, a client or a person. Messages stay in SampConnect, SampBidx only shows that there is something new.</p>{i.config?.baseUrl && <a href={i.config.baseUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-2 rounded-(--radius-sm) border px-3 font-semibold hover:border-(--accent)"><ExternalLink className="size-4" /><span>Open in SampConnect</span></a>}</div>{act && <Actions i={i} base="/app" reload={changed} />}</div> : <NotYet c={c} changed={changed} />)}
+      {at === "chat" && (isLive(c.state) ? <div className="space-y-4"><div className="card flex flex-wrap items-center gap-3 p-5 text-sm"><MessagesSquare className="size-5 text-(--accent)" /><p className="min-w-0 flex-1 basis-60">Chats open from a bid, a client or a person. Messages stay in SampConnect, SampBidx only shows that there is something new.</p>{chatOn && <Button variant="outline" icon={<MessagesSquare className="size-4" />} onClick={() => openConnect()}>Open SampConnect</Button>}</div>{i.canSetPrivate && <PrivateChats i={i} reload={changed} />}{act && <Actions i={i} base="/app" reload={changed} />}</div> : <NotYet c={c} changed={changed} />)}
       {at === "about" && <About app={provider} />}
       {at === "mapping" && <div className="space-y-5"><SampForceMapping kind="rfq" /><SampForceMapping kind="client" /></div>}
       {at === "send" && (isLive(c.state) ? <Actions i={i} base="/app" reload={changed} /> : <NotYet c={c} changed={changed} />)}
       {at === "events" && <Events provider={provider} />}
-      {at === "settings" && (i.prepared ? <Prepared i={i} reload={changed} /> : <Config i={i} reload={changed} />)}
+      {at === "settings" && <Config i={i} reload={changed} />}
       {at === "logs" && <LogTable app={provider} />}
     </div>
   );
 }
 function NotYet({ c, changed }: { c: Card; changed: () => void }) {
-  return <div className="card"><Empty icon={<AppLogo app={c.key} size={44} />} title={`${c.name} is not connected`} text={c.canConfigure ? "Connect it first. It takes the address and a key." : "Your Super Admin connects it."} action={c.canConfigure ? <ConnectButton provider={c.key} onChanged={changed} /> : undefined} /></div>;
+  return <div className="card"><Empty icon={<AppLogo app={c.key} size={44} />} title={`${c.name} is not connected`} text={c.canConfigure ? "Connect it first. It takes the address and a key." : c.key === "sampconnect" ? "The SampBidx Console connects it for all organisations. There is nothing to set up here." : "Your Super Admin connects it."} action={c.canConfigure ? <ConnectButton provider={c.key} onChanged={changed} /> : undefined} /></div>;
 }
 
-function Banner({ c, prepared, changed }: { c: Card; prepared?: boolean; changed: () => void }) {
+function Banner({ c, changed }: { c: Card; changed: () => void }) {
   const a = useConnection(c, changed), on = isLive(c.state), broken = ["ERROR", "EXPIRED"].includes(c.state), brand = sampApp(c.key)!;
   return (
     <section className="card app-stage" style={glowOf(brand)} data-app={c.key} data-state={c.state}>
       <div className="flex flex-wrap items-center gap-4 p-5">
         <div className="min-w-0 flex-1 basis-60"><h1 className="flex flex-wrap items-center gap-x-4 gap-y-2 text-2xl"><AppWordmark app={brand} height={88} /><StateBadge state={c.state} /></h1><p className="mt-1 text-sm muted">{ABOUT[c.key].purpose}</p>{on && c.organisation && <p className="mt-1 text-xs muted"><span>Organisation there:</span> <b data-no-translate>{c.organisation}</b>{c.sandbox && <> · <span className="font-semibold text-(--warn)">test environment</span></>}</p>}</div>
         <div className="flex flex-wrap gap-2">
-          {c.canConfigure && !prepared && !on && <ConnectButton provider={c.key} size="md" label={broken || c.state === "READY_TO_TEST" ? "Connect again" : "Connect Application"} onChanged={changed} />}
+          {c.canConfigure && !on && <ConnectButton provider={c.key} size="md" label={broken || c.state === "READY_TO_TEST" ? "Connect again" : "Connect Application"} onChanged={changed} />}
           {on && c.canSync && <Button loading={a.busy === "sync" || c.state === "SYNCING"} icon={<RefreshCw className="size-4" />} onClick={a.sync}>Sync now</Button>}
           {c.configured && c.canConfigure && c.state !== "DISCONNECTED" && <Button variant="soft" loading={a.busy === "test"} icon={<ShieldCheck className="size-4" />} onClick={a.test}>Test connection</Button>}
-          {c.configured && c.canConfigure && !prepared && c.state !== "DISCONNECTED" && <DisconnectButton c={c} a={a} size="md" />}
+          {c.configured && c.canConfigure && c.state !== "DISCONNECTED" && <DisconnectButton c={c} a={a} size="md" />}
         </div>
       </div>
       {broken && <p className="flex items-start gap-2 border-t bg-(--surface-2) px-5 py-3 text-sm" role="alert"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-(--bad)" /><span><b>{c.state === "EXPIRED" ? "The key is no longer accepted." : "The connection does not work at the moment."}</b> {c.lastSuccessAt && <span>What you see was last synchronized {timeAgo(c.lastSuccessAt)}.</span>} {c.lastError && <span className="break-words muted" data-no-translate>{c.lastError}</span>}</span></p>}

@@ -2,6 +2,18 @@ import { joinBaseUrl } from "@sampbidx/core";
 import { assertSafeBaseUrl } from "../integrations/integrations.service";
 
 const TIMEOUT_MS = 10_000;
+const CODE = "scc1_", OUR_KEY = /^pk_sampbidx_\S{8,}$/;
+export const CODE_INCOMPLETE = "This connection code is incomplete. Copy it again from SampConnect Console > Connected apps.";
+export const CODE_REFUSED = "SampConnect refused this connection code. Paste a new one from SampConnect Console > Connected apps.";
+
+/** The connection code of SampConnect holds its address and our partner key: scc1_ + base64url of {"u": address, "k": key}. */
+export function readConnectionCode(code: string): { url: string; key: string } {
+  let u: unknown, k: unknown;
+  if (code.startsWith(CODE)) try { ({ u, k } = JSON.parse(Buffer.from(code.slice(CODE.length), "base64url").toString("utf8")) as { u?: unknown; k?: unknown }); } catch { /* judged below */ }
+  if (typeof u !== "string" || !/^https?:\/\//i.test(u) || !URL.canParse(u) || typeof k !== "string" || !k.startsWith("pk_")) throw new Error(CODE_INCOMPLETE);
+  if (!OUR_KEY.test(k)) throw new Error("This connection code belongs to another app. Copy the one on the SampBidx card in SampConnect Console > Connected apps.");
+  return { url: u, key: k };
+}
 
 export class ConnectError extends Error {
   constructor(message: string, public status?: number, public code?: string, public reason?: string) { super(message); }
@@ -10,7 +22,7 @@ export class ConnectError extends Error {
 }
 
 /** One call to SampConnect, with the partner key or a client's module key. Never logs or returns the key. */
-export async function connectRequest<T>(base: string, key: string, method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<T> {
+export async function connectRequest<T>(base: string, key: string, method: "GET" | "PUT" | "POST", path: string, body?: unknown, refused = "SampConnect did not accept the key. It may have been turned off or replaced there."): Promise<T> {
   const url = new URL(joinBaseUrl(base, path));
   if (url.origin !== new URL(base).origin) throw new ConnectError("The address must stay on the configured SampConnect");
   await assertSafeBaseUrl(url.origin);
@@ -33,7 +45,7 @@ export async function connectRequest<T>(base: string, key: string, method: "GET"
     const reason = typeof e?.details?.reason === "string" ? e.details.reason : undefined;
     const said = typeof e?.message === "string" ? e.message.slice(0, 300) : null;
     if (res.status === 404 && code !== "NOT_FOUND") throw new ConnectError("This SampConnect does not have that function yet. It needs an update.", 404, code);
-    if (res.status === 401) throw new ConnectError("SampConnect did not accept the key. It may have been turned off or replaced there.", 401, code, reason);
+    if (res.status === 401) throw new ConnectError(refused, 401, code, reason);
     throw new ConnectError(said ?? `SampConnect answered with an error (HTTP ${res.status}).`, res.status, code, reason);
   }
   if (data === null && res.status !== 204) throw new ConnectError("The address answered, but not as SampConnect.", res.status);
@@ -45,6 +57,8 @@ export interface PartnerOrg { tenantId: string; status: string; created: boolean
 export interface PartnerPerson {
   externalUserId: string; email: string; name: string; title: string | null; phone: string | null;
   role: "admin" | "member" | "guest"; status: "active" | "deactivated" | "removed"; dmWith?: string[];
+  /** SampBidx itself proved that the address belongs to this person. SampConnect then uses the account that has it. */
+  emailProved: boolean;
 }
 export interface PartnerSupportChat { conversationId: string; created: boolean; missing: string[] }
 export interface PartnerActivity { chats?: { conversationId: string; unread: number }[] }
@@ -55,16 +69,20 @@ export class PartnerClient {
   constructor(private base: string, private key: string) {}
   private org = (id: string) => `/v1/partner/orgs/${encodeURIComponent(id)}`;
 
-  me = () => connectRequest<PartnerMe>(this.base, this.key, "GET", "/v1/partner/me");
-  putOrg = (id: string, body: object) => connectRequest<PartnerOrg>(this.base, this.key, "PUT", this.org(id), body);
-  putPeople = (id: string, people: PartnerPerson[]) => connectRequest<{ results: PartnerPersonResult[] }>(this.base, this.key, "PUT", `${this.org(id)}/people`, { people });
-  putPlan = (id: string, plan: { planName: string; endsAt: string | null; graceEndsAt?: string }) => connectRequest<unknown>(this.base, this.key, "PUT", `${this.org(id)}/plan`, plan);
+  private ask = <T>(method: "GET" | "PUT" | "POST", path: string, body?: unknown) => connectRequest<T>(this.base, this.key, method, path, body, CODE_REFUSED);
+
+  me = () => this.ask<PartnerMe>("GET", "/v1/partner/me");
+  /** Tells SampConnect where SampBidx is, so that nobody types it there. Only these addresses may show SampConnect inside a page. */
+  putOrigins = (origins: string[]) => this.ask<{ origins: string[] }>("PUT", "/v1/partner/me/origins", { origins });
+  putOrg = (id: string, body: object) => this.ask<PartnerOrg>("PUT", this.org(id), body);
+  putPeople = (id: string, people: PartnerPerson[]) => this.ask<{ results: PartnerPersonResult[] }>("PUT", `${this.org(id)}/people`, { people });
+  putPlan = (id: string, plan: { planName: string; endsAt: string | null; graceEndsAt?: string }) => this.ask<unknown>("PUT", `${this.org(id)}/plan`, plan);
   /** Makes the chat, or adds people who are not in it. It never removes anybody. */
-  putSupportChat = (id: string, ref: string, chat: { title: string; topic: string; ownerExternalUserId: string; memberExternalUserIds: string[] }) => connectRequest<PartnerSupportChat>(this.base, this.key, "PUT", `${this.org(id)}/support-conversations/${ref}`, chat);
-  postSupport = (id: string, ref: string, m: { clientMessageId: string; externalUserId: string; text: string }) => connectRequest<unknown>(this.base, this.key, "POST", `${this.org(id)}/support-conversations/${ref}/messages`, m);
+  putSupportChat = (id: string, ref: string, chat: { title: string; topic: string; ownerExternalUserId: string; memberExternalUserIds: string[] }) => this.ask<PartnerSupportChat>("PUT", `${this.org(id)}/support-conversations/${ref}`, chat);
+  postSupport = (id: string, ref: string, m: { clientMessageId: string; externalUserId: string; text: string }) => this.ask<unknown>("POST", `${this.org(id)}/support-conversations/${ref}/messages`, m);
   /** Unread counts per chat of one person, without any text. */
-  activity = (id: string, person: string) => connectRequest<PartnerActivity>(this.base, this.key, "GET", `${this.org(id)}/people/${encodeURIComponent(person)}/workplace-activity`);
-  signOut = (id: string, person: string) => connectRequest<unknown>(this.base, this.key, "POST", `${this.org(id)}/people/${encodeURIComponent(person)}/sign-out`);
+  activity = (id: string, person: string) => this.ask<PartnerActivity>("GET", `${this.org(id)}/people/${encodeURIComponent(person)}/workplace-activity`);
+  signOut = (id: string, person: string) => this.ask<unknown>("POST", `${this.org(id)}/people/${encodeURIComponent(person)}/sign-out`);
 }
 
 export const originOf = (url: string | null | undefined) => (url && URL.canParse(url) ? new URL(url).origin : null);
