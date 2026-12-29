@@ -10713,5 +10713,21 @@
 "SampConnect cannot be opened right now. Please try again later.": "SampConnect kann gerade nicht geöffnet werden. Bitte versuchen Sie es später erneut.",
 "Super Admins connect; others see the applications they were given. SampConnect is connected by the Console.": "Super Admins verbinden; andere sehen die ihnen gegebenen Anwendungen. SampConnect verbindet die Konsole.",
 "Switch features per client or globally. On the SampConnect tab, paste the connection code once for all clients.": "Schalten Sie Funktionen je Kunde oder überall. Fügen Sie im Tab SampConnect den Verbindungscode einmal für alle Kunden ein.",
-"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "Aus blendet SampConnect überall in SampBidx aus. Nichts wird gelöscht."
+"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "Aus blendet SampConnect überall in SampBidx aus. Nichts wird gelöscht.",
+"Add relationship owner": "Kundenverantwortlichen hinzufügen",
+"No relationship owners yet. Use + to add one.": "Noch keine Kundenverantwortlichen. Mit + hinzufügen.",
+"No relationship owners yet. Please contact a Super Admin to add one.": "Noch keine Kundenverantwortlichen. Bitte an einen Super Admin wenden.",
+"The list could not be loaded.": "Die Liste konnte nicht geladen werden.",
+"Can be chosen in every bid and client form as soon as the person is added.": "Nach dem Hinzufügen in jedem Angebots- und Kundenformular wählbar.",
+"Existing user": "Vorhandener Benutzer",
+"New person": "Neue Person",
+"Choose a user": "Benutzer wählen",
+"The account is linked, so this person sees their own business figures. Role and rights stay as they are.": "Das Konto wird verknüpft, damit die Person ihre eigenen Zahlen sieht. Rolle und Rechte bleiben gleich.",
+"For people without a user account. One or many: each name on its own line, or separated by commas.": "Für Personen ohne Benutzerkonto. Ein oder mehrere Namen: je Zeile einer oder mit Komma getrennt.",
+"has a user account": "hat ein Benutzerkonto",
+"Link this account": "Dieses Konto verknüpfen",
+"Account linked": "Konto verknüpft",
+"is in the directory already, but archived.": "steht schon im Verzeichnis, ist aber archiviert.",
+"Ask a Super Admin to bring this person back.": "Bitten Sie einen Super Admin, diese Person zurückzuholen.",
+"Relationship owner ready to choose": "Kundenverantwortlicher ist wählbar"
 }

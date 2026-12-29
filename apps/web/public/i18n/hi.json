@@ -10713,5 +10713,21 @@
 "SampConnect cannot be opened right now. Please try again later.": "SampConnect अभी नहीं खुल सकता। कृपया बाद में फिर कोशिश करें।",
 "Super Admins connect; others see the applications they were given. SampConnect is connected by the Console.": "सुपर एडमिन जोड़ते हैं; अन्य लोग दिए गए एप्लिकेशन देखते हैं। SampConnect को कंसोल जोड़ता है।",
 "Switch features per client or globally. On the SampConnect tab, paste the connection code once for all clients.": "सुविधाएँ प्रति क्लाइंट या सभी के लिए चालू करें। SampConnect टैब पर सभी क्लाइंट के लिए कनेक्शन कोड एक बार पेस्ट करें।",
-"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "बंद करने पर SampConnect पूरे SampBidx में छिप जाता है। कुछ भी हटाया नहीं जाता।"
+"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "बंद करने पर SampConnect पूरे SampBidx में छिप जाता है। कुछ भी हटाया नहीं जाता।",
+"Add relationship owner": "रिलेशनशिप ओनर जोड़ें",
+"No relationship owners yet. Use + to add one.": "अभी कोई रिलेशनशिप ओनर नहीं है। जोड़ने के लिए + दबाएँ।",
+"No relationship owners yet. Please contact a Super Admin to add one.": "अभी कोई रिलेशनशिप ओनर नहीं है। जोड़ने के लिए सुपर एडमिन से संपर्क करें।",
+"The list could not be loaded.": "सूची लोड नहीं हो सकी।",
+"Can be chosen in every bid and client form as soon as the person is added.": "जोड़ते ही यह व्यक्ति हर बिड और क्लाइंट फ़ॉर्म में चुना जा सकता है।",
+"Existing user": "मौजूदा यूज़र",
+"New person": "नया व्यक्ति",
+"Choose a user": "यूज़र चुनें",
+"The account is linked, so this person sees their own business figures. Role and rights stay as they are.": "अकाउंट जुड़ जाता है, इसलिए यह व्यक्ति अपने बिज़नेस के आँकड़े देखता है। भूमिका और अधिकार वैसे ही रहते हैं।",
+"For people without a user account. One or many: each name on its own line, or separated by commas.": "बिना यूज़र अकाउंट वाले लोगों के लिए। एक या कई: हर नाम अलग पंक्ति में या कॉमा से अलग।",
+"has a user account": "का यूज़र अकाउंट है",
+"Link this account": "यह अकाउंट जोड़ें",
+"Account linked": "अकाउंट जुड़ा",
+"is in the directory already, but archived.": "पहले से डायरेक्टरी में है, लेकिन संग्रहीत है।",
+"Ask a Super Admin to bring this person back.": "इस व्यक्ति को वापस लाने के लिए सुपर एडमिन से कहें।",
+"Relationship owner ready to choose": "रिलेशनशिप ओनर चुनने के लिए तैयार"
 }
