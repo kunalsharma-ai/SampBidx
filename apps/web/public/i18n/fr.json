@@ -10713,5 +10713,21 @@
 "SampConnect cannot be opened right now. Please try again later.": "SampConnect ne peut pas être ouvert pour le moment. Réessayez plus tard.",
 "Super Admins connect; others see the applications they were given. SampConnect is connected by the Console.": "Les Super Admins connectent ; les autres voient les applications reçues. SampConnect est connecté par la Console.",
 "Switch features per client or globally. On the SampConnect tab, paste the connection code once for all clients.": "Activez les fonctions par client ou globalement. Dans l'onglet SampConnect, collez une seule fois le code de connexion pour tous les clients.",
-"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "Désactivé, SampConnect est masqué partout dans SampBidx. Rien n'est supprimé."
+"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "Désactivé, SampConnect est masqué partout dans SampBidx. Rien n'est supprimé.",
+"Add relationship owner": "Ajouter un responsable de relation",
+"No relationship owners yet. Use + to add one.": "Aucun responsable de relation pour l'instant. Utilisez + pour en ajouter un.",
+"No relationship owners yet. Please contact a Super Admin to add one.": "Aucun responsable de relation pour l'instant. Contactez un Super Admin pour en ajouter un.",
+"The list could not be loaded.": "La liste n'a pas pu être chargée.",
+"Can be chosen in every bid and client form as soon as the person is added.": "Cette personne peut être choisie dans chaque formulaire d'offre et de client dès son ajout.",
+"Existing user": "Utilisateur existant",
+"New person": "Nouvelle personne",
+"Choose a user": "Choisir un utilisateur",
+"The account is linked, so this person sees their own business figures. Role and rights stay as they are.": "Le compte est lié : la personne voit ses propres chiffres. Son rôle et ses droits ne changent pas.",
+"For people without a user account. One or many: each name on its own line, or separated by commas.": "Pour les personnes sans compte. Un ou plusieurs noms : un par ligne ou séparés par des virgules.",
+"has a user account": "a un compte utilisateur",
+"Link this account": "Lier ce compte",
+"Account linked": "Compte lié",
+"is in the directory already, but archived.": "figure déjà dans l'annuaire, mais est archivé.",
+"Ask a Super Admin to bring this person back.": "Demandez à un Super Admin de rétablir cette personne.",
+"Relationship owner ready to choose": "Responsable de relation disponible"
 }

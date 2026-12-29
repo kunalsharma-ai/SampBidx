@@ -10713,5 +10713,21 @@
 "SampConnect cannot be opened right now. Please try again later.": "لا يمكن فتح SampConnect الآن. يرجى المحاولة لاحقًا.",
 "Super Admins connect; others see the applications they were given. SampConnect is connected by the Console.": "يقوم المشرفون الأعلى بالتوصيل؛ ويرى الآخرون التطبيقات الممنوحة لهم. ويتم توصيل SampConnect من وحدة التحكم.",
 "Switch features per client or globally. On the SampConnect tab, paste the connection code once for all clients.": "بدّل الميزات لكل عميل أو للجميع. في علامة تبويب SampConnect، الصق رمز الاتصال مرة واحدة لجميع العملاء.",
-"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "الإيقاف يخفي SampConnect في كل SampBidx. لا يُحذف شيء."
+"Off hides SampConnect everywhere in SampBidx. Nothing is deleted.": "الإيقاف يخفي SampConnect في كل SampBidx. لا يُحذف شيء.",
+"Add relationship owner": "إضافة مسؤول علاقات",
+"No relationship owners yet. Use + to add one.": "لا يوجد مسؤولو علاقات بعد. استخدم + للإضافة.",
+"No relationship owners yet. Please contact a Super Admin to add one.": "لا يوجد مسؤولو علاقات بعد. يرجى التواصل مع مشرف عام للإضافة.",
+"The list could not be loaded.": "تعذر تحميل القائمة.",
+"Can be chosen in every bid and client form as soon as the person is added.": "يمكن اختيار الشخص في كل نموذج عرض أو عميل فور إضافته.",
+"Existing user": "مستخدم حالي",
+"New person": "شخص جديد",
+"Choose a user": "اختر مستخدمًا",
+"The account is linked, so this person sees their own business figures. Role and rights stay as they are.": "يُربط الحساب ليرى الشخص أرقام أعماله. ويبقى الدور والصلاحيات كما هي.",
+"For people without a user account. One or many: each name on its own line, or separated by commas.": "للأشخاص بلا حساب. اسم واحد أو أكثر: كل اسم في سطر أو مفصول بفواصل.",
+"has a user account": "لديه حساب مستخدم",
+"Link this account": "ربط هذا الحساب",
+"Account linked": "تم ربط الحساب",
+"is in the directory already, but archived.": "موجود في الدليل بالفعل لكنه مؤرشف.",
+"Ask a Super Admin to bring this person back.": "اطلب من مشرف عام إعادة هذا الشخص.",
+"Relationship owner ready to choose": "مسؤول العلاقات جاهز للاختيار"
 }
