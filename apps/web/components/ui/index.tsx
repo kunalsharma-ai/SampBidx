@@ -170,6 +170,26 @@ export function Modal({ open, onClose, title, text, icon, tone: own, children, w
 type Toast = { id: number; tone: "ok" | "bad" | "info"; text: string };
 const ToastCtx = createContext<(t: Omit<Toast, "id">) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
+/** Keeps the messages off the buttons that go on, save or send: they move above the bar they would cover, and below it where there is no room above. */
+function useClearOfButtons(on: boolean) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!box || !on) return;
+    const place = () => {
+      box.style.translate = "none"; const r = box.getBoundingClientRect(); if (!r.height) return;
+      const bars = [...document.querySelectorAll("[data-action-bar], .modal-foot")].map((b) => b.getBoundingClientRect()).filter((b) => b.height > 0 && b.left < r.right && b.right > r.left);
+      const free = (y: number) => bars.every((b) => r.bottom + y <= b.top || r.top + y >= b.bottom);
+      if (free(0)) return;
+      const y = [...bars.map((b) => b.top - 12 - r.bottom), ...bars.map((b) => b.bottom + 12 - r.top)].filter((v) => r.top + v >= 8 && r.bottom + v <= window.innerHeight - 8 && free(v)).sort((a, b) => Number(a > 0) - Number(b > 0) || Math.abs(a) - Math.abs(b))[0];
+      if (y !== undefined) box.style.translate = `0 ${y}px`;
+    };
+    // The size changes with every message, the place of the bar with scrolling and with what the page shows
+    const size = new ResizeObserver(place); size.observe(box); size.observe(document.body); place();
+    window.addEventListener("scroll", place, { capture: true, passive: true }); window.addEventListener("resize", place);
+    return () => { size.disconnect(); window.removeEventListener("scroll", place, { capture: true }); window.removeEventListener("resize", place); };
+  }, [box, on]);
+  return setBox;
+}
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
   // Colours are defined on the open workspace, so the messages are shown inside it.
@@ -181,11 +201,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((s) => [...s, { ...t, id }].slice(-3));
     setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), 4200);
   }, []);
+  const stack = useClearOfButtons(items.length > 0);
   return (
     <ToastCtx.Provider value={push}>
       {children}
       {host && createPortal(
-        <div className="toast-stack pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
+        <div ref={stack} className="toast-stack pointer-events-none fixed bottom-5 right-5 z-[60] flex w-[min(380px,90vw)] flex-col gap-2" aria-live="polite">
           <AnimatePresence>
             {items.map((t) => (
               <motion.div key={t.id} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0 }} className="card pointer-events-auto flex items-start gap-3 rounded-xl! border-black/10! bg-[var(--surface-solid,#ffffff)]! px-4 py-3 text-sm text-[var(--text,#0f172a)] shadow-xl!">

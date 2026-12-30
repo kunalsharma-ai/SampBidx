@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import type { BidRecipients } from "@sampbidx/core";
+import { FREE_PLAN_FEATURES, type BidRecipients } from "@sampbidx/core";
 import { agent, importFile, makeApp, resetDb, signIn, setupConsole } from "./helpers";
 
 /** Several contacts per client, their history, and who the e-mails of a bid go to. */
@@ -150,5 +150,24 @@ describe("client files", () => {
     const run = await importFile(sup, "clients", { name: "c.csv", dataBase64 }); expect(run.error).toBeNull();
     const c = await prisma.company.findFirstOrThrow({ where: { tenantId, name: "Import Co" }, include: { contacts: { orderBy: { name: "asc" } } } });
     expect(c.contacts).toMatchObject([{ name: "Cy Copy", category: "CC", isPrimary: false, defaultCc: true }, { name: "Pam Main", category: "PRIMARY", isPrimary: true, altEmail: "pam2@import.example", whatsapp: "+44 7700900000" }]);
+  });
+});
+
+describe("a plan that does not name Client Contacts, such as the Free plan", () => {
+  const contacts = { type: "CLIENT", name: "Free Foods", contacts: [{ name: "Fay First", email: "fay@free.example" }] };
+  it("takes a typed address on a new bid, and the Console can take the right away", async () => {
+    const t = await prisma.tenant.findUniqueOrThrow({ where: { slug: "others" }, include: { plan: true } });
+    const small = await prisma.plan.create({ data: { name: "Small", price: 0, features: FREE_PLAN_FEATURES, limits: { users: 5, storageGb: 1 } } });
+    await prisma.tenant.update({ where: { id: t.id }, data: { planId: small.id } });
+    const made = (await other.post("/org/users").send({ name: "Adam Admin", email: "adam@o.example", role: "ADMIN", manageScope: "ORG" })).body as { username: string }; const admin = await signIn(app, made.username, null);
+    const id = ok<{ id: string }>(await other.post("/companies").send(contacts), 201).id;
+    const bid = () => admin.post("/bids").send(newBid({ clientId: id, confirmDuplicate: true, recipients: { to: [to("name.surname+bid@else.example")], cc: [to("fay@free.example")] } }));
+    const b = ok<{ id: string }>(await bid(), 201);
+    expect(await recipients(admin, b.id)).toMatchObject({ saved: true, to: [{ email: "name.surname+bid@else.example", source: "TYPED" }], cc: [{ email: "fay@free.example", source: "DIRECTORY" }] });
+    // The directory is not changed by an address for one bid.
+    expect(ok<Directory>(await admin.get(`/companies/${id}/contacts`)).contacts.map((c) => c.name)).toEqual(["Fay First"]);
+    await prisma.tenant.update({ where: { id: t.id }, data: { removedFeatures: ["client_contacts"] } });
+    const no = await bid(); expect(no.status).toBe(403); expect(no.body.message).toContain("name.surname+bid@else.example is not a saved contact of this client");
+    await prisma.tenant.update({ where: { id: t.id }, data: { planId: t.planId, removedFeatures: [] } });
   });
 });

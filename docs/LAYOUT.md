@@ -11,6 +11,7 @@ How the pages keep their shape on every screen, which shared parts take care of 
 5. A shortened text (`truncate`, `line-clamp-*`) needs nothing else: the whole text appears on hover, on keyboard focus and on a long press.
 6. No fixed heights around text. Use `min-h-*`.
 7. The buttons that save, send or go on stand in `ActionBar`, as the last thing on the page, after all content. They never float (`sticky`, `fixed`), and the page gets no extra space for them. Only the tools for chosen rows of a list (People, My Notes) float, with the class `dock-aware`. A bar that stays below the header gets `stick-top`. Never a number of your own.
+   Messages (`useToast`) move out of the way of an `ActionBar` and of the buttons of a window by themselves.
 8. A shortcut that floats on every page lies in the page margin (32px, on a phone 16px), like the feedback button, and never on the page.
 9. Boxes with figures use `grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]` instead of a fixed number of columns, so that they also fit beside a menu, in another language, and when the Console switches one off.
 10. White text is only for grounds that are always dark. On the accent colour use `text-(--accent-ink)`: some themes have a light accent.
