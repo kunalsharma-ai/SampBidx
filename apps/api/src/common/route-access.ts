@@ -188,6 +188,10 @@ export const ROUTE_ACCESS: Record<string, string> = {
   "POST /notes/:id/duplicate": "own", "GET /notes/:id/versions": "own", "GET /notes/:id/versions/:versionId": "own", "POST /notes/:id/versions/:versionId/restore": "own", "GET /notes/:id/activity": "own",
   "PUT /notes/:id/shares/:userId": "own", "DELETE /notes/:id/shares/:userId": "own", "POST /notes/:id/links": "own", "DELETE /notes/:id/links/:linkId": "own", "POST /notes/:id/reminders": "own",
   "POST /notes/:id/files": "own", "GET /notes/:id/files/:fileId": "own", "DELETE /notes/:id/files/:fileId": "own",
+  // Capture & Record: every address belongs to the signed-in person's own captures; a link of a colleague is checked in the handler
+  "GET /captures": "own", "GET /captures/overview": "own", "PUT /captures/settings": "own", "POST /captures": "own", "PUT /captures/:id/parts/:n": "own", "POST /captures/:id/complete": "own", "GET /captures/:id": "own", "PATCH /captures/:id": "own", "DELETE /captures/:id": "own", "POST /captures/remove": "own",
+  "GET /captures/:id/content": "own", "GET /captures/:id/thumb": "own", "POST /captures/folders": "own", "PUT /captures/folders/:folderId": "own", "DELETE /captures/folders/:folderId": "own",
+  "GET /captures/links": "own", "POST /captures/links": "own", "PATCH /captures/links/:linkId": "own", "DELETE /captures/links/:linkId": "own", "POST /captures/shared/:token/open": "own", "GET /captures/shared/:token/content/:id": "own",
   // Own status and profile. Who may see a colleague is decided in the handler, line by line.
   "GET /team-status": "team_status.view", "PUT /team-status/settings": "own",
   "POST /presence/beat": "own", "POST /presence/leave": "own", "GET /presence/me": "own", "PUT /presence/me": "own",
@@ -209,7 +213,7 @@ export const CHECKED_INSIDE: string[] = [...new Set([...Object.values(RECORD_ACT
  * is closed to everyone, Super Admins included. The first match counts; null: open although a wider line would close it.
  */
 const PART_OF: [RegExp, string | null][] = [
-  [/ \/calculator(\/|$)/, "quick_calc"], [/^PUT \/notes\/:id\/shares\/|^GET \/notes\/people$/, "notes_share"], [/^(GET|POST) \/notes\/:id\/files/, "notes_files"], [/ \/notes(\/|$)/, "quick_notes"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
+  [/ \/calculator(\/|$)/, "quick_calc"], [/^PUT \/notes\/:id\/shares\/|^GET \/notes\/people$/, "notes_share"], [/^(GET|POST) \/notes\/:id\/files/, "notes_files"], [/ \/notes(\/|$)/, "quick_notes"], [/ \/captures\/(links|shared)(\/|$)/, "capture_share"], [/ \/captures(\/|$)/, "capture"], [/^POST \/feedback\/files$/, "feedback_files"], [/ \/logos(\/|$)/, "company_logos"], [/^POST \/companies\/:id\/logo\/(fetch|site)$/, "company_logos"],
   [/ \/vendor-quotes\/:id\/links(\/|$)/, "vendor_links"],
   // Bids convert with the stored rates, whoever may look after them
   [/^GET \/fx\/rates$/, null], [/ \/fx(\/|$)/, "currency_rates"], [/ \/inbox(\/|$)/, "mail_inbox"], [/ \/integration-hub\/keys(\/|$)/, "api_access"],

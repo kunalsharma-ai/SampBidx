@@ -1,3 +1,5 @@
+import { CapturesController, CapturesJob, ConsoleCapturesController, PublicCapturesController } from "./captures/captures";
+import { CapturesService } from "./captures/captures.service";
 import { CalculatorController } from "./calculator/calculator";
 import { QuickNotesController } from "./notes/notes";
 import { NotesJob } from "./notes/notes.job";
@@ -243,7 +245,7 @@ import { ClientResponses } from "./portal/client-response";
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
     ProcurementController, VendorPortalController, QuotePortalController, QuoteSpaceController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
-    CalculatorController, QuickNotesController, ProcessConfigController, ProcessController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
+    CalculatorController, QuickNotesController, CapturesController, PublicCapturesController, ConsoleCapturesController, ProcessConfigController, ProcessController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
     SubscriptionController, ConsoleSubscriptionsController,
@@ -260,7 +262,7 @@ import { ClientResponses } from "./portal/client-response";
     FeedbackSettingsService, FeedbackNews, FeedbackService, FeedbackInsights, FeedbackJobs,
     TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, CatalogueService, BidPricingService, CostingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, QuotesService, VendorSideService, QuoteBoard, NotesService, NotesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, QuotesService, VendorSideService, QuoteBoard, NotesService, NotesJob, CapturesService, CapturesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,

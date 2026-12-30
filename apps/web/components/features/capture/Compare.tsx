@@ -1,0 +1,24 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, X } from "lucide-react";
+import { useDialog } from "@/components/ui/layer";
+import { Button, Tabs } from "@/components/ui";
+import { canvasOf, download, toBlob } from "./engine/output";
+import { nameNow } from "./actions";
+import { problem } from "./store";
+import { IconButton } from "./parts";
+
+type Way = "slider" | "side" | "over" | "diff";
+/** Two pictures next to each other, one over the other, with a slider, or only what is different. */
+export function Compare({ a, b, names, onClose }: { a: HTMLCanvasElement; b: HTMLCanvasElement; names: [string, string]; onClose: () => void }) {
+  const [way, setWay] = useState<Way>("slider"), [at, setAt] = useState(50), [see, setSee] = useState(50); const box = useDialog(true, onClose), c = useRef<HTMLCanvasElement>(null); const w = Math.max(a.width, b.width), k = Math.min(1, 1600 / w, Math.sqrt(12e6 / (w * Math.max(a.height * (w / a.width), b.height * (w / b.width)))));
+  const same = useMemo(() => { const W = Math.round(w * k), fit = (x: HTMLCanvasElement) => { const o = canvasOf(W, (x.height * W) / x.width), g = o.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(x, 0, 0, o.width, o.height); return o; }; return [fit(a), fit(b)] as const; }, [a, b, w, k]); const [A, B] = same, W = A.width, H = Math.max(A.height, B.height);
+  const diff = useMemo(() => { if (way !== "diff") return null; const get = (x: HTMLCanvasElement) => { const o = canvasOf(W, H), g = o.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.drawImage(x, 0, 0); return g.getImageData(0, 0, W, H); }; const p = get(A), q = get(B); let n = 0; for (let i = 0; i < p.data.length; i += 4) { const d = Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]); if (d > 45) { n++; p.data[i] = 225; p.data[i + 1] = 29; p.data[i + 2] = 72; } else { const v = 200 + (p.data[i] * 3 + p.data[i + 1] * 6 + p.data[i + 2]) / 50; p.data[i] = p.data[i + 1] = p.data[i + 2] = Math.min(255, v); } } return { p, part: n / (W * H) }; }, [way, A, B, W, H]);
+  useEffect(() => { const o = c.current!, g = o.getContext("2d")!; if (way === "side") { const gap = Math.round(W * 0.02); o.width = W * 2 + gap; o.height = H; g.drawImage(A, 0, 0); g.drawImage(B, W + gap, 0); return; } o.width = W; o.height = H; if (way === "diff") { if (diff) g.putImageData(diff.p, 0, 0); return; } g.drawImage(A, 0, 0); if (way === "over") { g.globalAlpha = see / 100; g.drawImage(B, 0, 0); g.globalAlpha = 1; return; } const x = (W * at) / 100; g.clearRect(x, 0, W - x, H); g.drawImage(B, x, 0, W - x, B.height, x, 0, W - x, B.height); g.fillStyle = "#22d3ee"; g.fillRect(x - 2, 0, 4, H); }, [way, at, see, A, B, W, H, diff]);
+  const drag = (e: React.PointerEvent) => { if (way !== "slider" || (e.type === "pointermove" && !e.buttons)) return; const r = c.current!.getBoundingClientRect(); setAt(Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100))); };
+  return <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Compare" data-capture-ui className="cap-ed" style={{ zIndex: 52 }}>
+    <div className="cap-ed-top flex-wrap"><IconButton icon={X} label="Close" onClick={onClose} /><Tabs value={way} onChange={setWay} tabs={[{ key: "slider", label: "Slider" }, { key: "side", label: "Side by side" }, { key: "over", label: "One over the other" }, { key: "diff", label: "Differences" }]} /><Button size="sm" variant="outline" className="ms-auto" icon={<Download className="size-4" />} onClick={() => void toBlob(c.current!, "png").then((x) => download(x, `${nameNow("IMAGE")}_compare`)).catch(problem)}>Download</Button></div>
+    <div className="flex items-center justify-between gap-3 px-4 py-2 text-sm font-bold"><span className="min-w-0 truncate" data-no-translate>{names[0]}</span>{way === "slider" && <input type="range" min={0} max={100} value={at} onChange={(e) => setAt(Number(e.target.value))} aria-label="Position of the slider" className="w-1/2 max-w-md accent-(--accent)" />}{way === "over" && <input type="range" min={0} max={100} value={see} onChange={(e) => setSee(Number(e.target.value))} aria-label="How much of the second picture is seen" className="w-1/2 max-w-md accent-(--accent)" />}{way === "diff" && diff && <span role="status">{diff.part === 0 ? "No difference" : `${diff.part < 0.001 ? "Less than 0.1" : (diff.part * 100).toFixed(1)}% of the picture is different`}</span>}<span className="min-w-0 truncate" data-no-translate>{names[1]}</span></div>
+    <div className="cap-board scroll-thin p-4"><canvas ref={c} role="img" aria-label="Comparison" onPointerDown={drag} onPointerMove={drag} className="mx-auto block h-auto max-w-full shadow-xl" style={{ touchAction: way === "slider" ? "pan-y" : "auto" }} /></div>
+  </div>;
+}

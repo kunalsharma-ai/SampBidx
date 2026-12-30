@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { Activity, Award, BadgeCheck, BadgePercent, Bell, BellRing, BookUser, BriefcaseBusiness, Building, Building2, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, ContactRound, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Globe2, Handshake, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MessageSquareHeart, MessagesSquare, NotebookPen, Palette, PanelsTopLeft, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Store, Table2, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, type LucideIcon } from "lucide-react";
+import { Camera, Activity, Award, BadgeCheck, BadgePercent, Bell, BellRing, BookUser, BriefcaseBusiness, Building, Building2, CalendarClock, ChartColumn, ChartNoAxesCombined, ChartPie, CirclePlus, CircleUserRound, Clock4, ContactRound, Database, FileChartColumn, FileInput, FileStack, FileText, Gauge, Gem, Globe2, Handshake, Inbox, KeyRound, LayoutDashboard, LayoutTemplate, ListChecks, ListOrdered, MessageSquareHeart, MessagesSquare, NotebookPen, Palette, PanelsTopLeft, Plug, Radar, Radio, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Store, Table2, TrendingUp, Trophy, UserCheck, UserPlus, Users, UsersRound, Wallet, WandSparkles, Waypoints, type LucideIcon } from "lucide-react";
 import { stricter, type AccessAction, type ControlState } from "@sampbidx/core";
 import { canDo, canUse } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -10,13 +10,14 @@ import type { WorkMenuKey } from "@/lib/i18n-work";
 import type { FeedbackMenuKey } from "@/lib/i18n-feedback";
 import type { GuideMenuKey } from "@/lib/i18n-guide";
 import type { NotesMenuKey } from "@/lib/i18n-notes";
+import type { CaptureMenuKey } from "@/lib/i18n-capture";
 import type { QuotesMenuKey } from "@/lib/i18n-quotes";
 import type { GroupMenuKey } from "@/lib/i18n-groups";
 import type { ExternalMenuKey } from "@/lib/i18n-external";
 import { APP } from "@/lib/routing";
 import type { Me } from "@/lib/types";
 
-export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | QuotesMenuKey | ExternalMenuKey | GroupMenuKey;
+export type MenuKey = MainKey | WorkMenuKey | ProductivityMenuKey | FeedbackMenuKey | GuideMenuKey | NotesMenuKey | CaptureMenuKey | QuotesMenuKey | ExternalMenuKey | GroupMenuKey;
 
 /**
  * The menu of the application: eight sections, one per subject (Kunal, Dec 27 2026). Everything about clients is in Clients and
@@ -75,6 +76,7 @@ export const MENU: SectionDef[] = [
       { path: "/notes/reminders", label: "menu.ntReminders", feature: NOTES },
       { path: "/notes/bin", label: "menu.ntBin", feature: NOTES },
     ] },
+    one("menu.captures", Camera, "/captures", "capture", { also: ["/captures/*"] }),
     { key: "menu.myProfile", icon: CircleUserRound, pages: [
       { path: "/profile", label: "menu.myProfile" },
       { path: "/access/mine", label: "menu.myAccess" },

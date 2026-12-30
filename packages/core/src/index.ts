@@ -92,3 +92,5 @@ export * from "./bidCosting";
 export * from "./quoteSpace";
 export * from "./businessTemplates";
 export * from "./feedback";
+export * from "./capture";
+export * from "./captureStitch";

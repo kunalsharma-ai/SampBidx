@@ -12,6 +12,7 @@ const T: Record<string, string> = {
   "feedback.answered": "New message on feedback {ref}",
   "feedback.responsible": "Feedback {ref} was assigned to you: {title}",
   "feedback.note": "{text}",
+  "capture.opened": "Your link was opened for the first time: {title}",
   "note.reminder": "Reminder: {title}",
   "note.follow_up": "Follow up: {title}",
   "note.review": "Read this note again: {title}",

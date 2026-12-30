@@ -72,8 +72,8 @@ export class CompanyService implements OnModuleInit, OnModuleDestroy {
   }
   /** Files and log archives, the same sum the database checks before it takes another upload. */
   async storageBytes(tenantId: string): Promise<number> {
-    const [f, a] = await Promise.all([this.prisma.attachment.aggregate({ where: { tenantId }, _sum: { size: true } }), this.prisma.logArchive.aggregate({ where: { tenantId }, _sum: { size: true } })]);
-    return (f._sum.size ?? 0) + (a._sum.size ?? 0);
+    const [f, a, c] = await Promise.all([this.prisma.attachment.aggregate({ where: { tenantId }, _sum: { size: true } }), this.prisma.logArchive.aggregate({ where: { tenantId }, _sum: { size: true } }), this.prisma.capture.aggregate({ where: { tenantId }, _sum: { size: true } })]);
+    return (f._sum.size ?? 0) + (a._sum.size ?? 0) + (c._sum.size ?? 0);
   }
   /** Real numbers from the records of this company, measured against its limits. */
   async meters(t: Org, th?: UsageThresholds): Promise<Meter[]> {

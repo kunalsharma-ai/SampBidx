@@ -277,3 +277,11 @@ Not tested, because it needs systems outside this repository:
 - New cases: valid, incomplete and foreign codes, a refused code, older SampConnect without the address route, proved and unproved e-mails, every organisation sent once more, an organisation put together with an existing one, a hand-made connection made automatic, no way for a Super Admin to connect.
 - In Chromium with a production build and the stand-in: sizes and places of the launcher and panel, bursts only, no movement with reduced motion, cards, foreign messages ignored, Escape, chat on a person, the same chat in the full application, the notice after 20 seconds.
 - Not tested: a live SampConnect with a real code, calls, Safari, Firefox, a real phone.
+
+## Capture & Record (30 December 2026)
+
+- `capture.test.ts` (5) and `captureStitch.test.ts` (3): names, rules, private data, cutting, joining scrolled pictures. `captures.e2e.test.ts` (11): parts and lost parts, real file type, limits, privacy between people and from administrators, collections, links with password, end date and closing, Console rules, removed accounts.
+- Core: 713 tests passed. API: 1,217 tests passed in four parts. The migration was rolled back and applied again and gave the same tables.
+- In Chromium with the test camera and screen of the browser: every way to take a picture, the editor, text reading, hiding, comparing, PDF, recording with microphone, camera and area, pause, restart, cutting, moving picture, refused permission, two lost connections while saving, a recording interrupted by a closed tab, links on a phone, own shortcuts, Console and Member, 320 to 1920 pixels, dark, Arabic, 64 looks.
+- `scripts/check-layout.mjs` in ten sizes: no findings. `scripts/check-windows.mjs`: "Capture & Record" and "Add another capture" replace the window they are in, as meant.
+- Not tested: Safari, Firefox, a real phone, a real screen with several monitors, sound of a real computer, writing MP4 (the test browser cannot), a real mail server, live SampConnect.

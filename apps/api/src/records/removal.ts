@@ -317,6 +317,8 @@ export class Removal {
     for (const x of await tx.noteFile.findMany({ where: { note: { userId: { in: ids } } }, select: { attachmentId: true } })) this.file(x.attachmentId);
     this.took("personal notes", await tx.quickNote.deleteMany({ where: { userId: { in: ids } } }));
     for (const t of [tx.noteFolder, tx.noteShare, tx.noteReminder] as { deleteMany(a: object): Promise<unknown> }[]) await t.deleteMany({ where: { userId: { in: ids } } });
+    this.took("screenshots and recordings", await tx.capture.deleteMany({ where: { userId: { in: ids } } }));
+    for (const t of [tx.captureLink, tx.captureFolder, tx.captureSetting] as { deleteMany(a: object): Promise<unknown> }[]) await t.deleteMany({ where: { userId: { in: ids } } });
     this.took("personal profiles", await tx.profile.deleteMany({ where: { userId: { in: ids } } }));
     await tx.controlRule.deleteMany({ where: { tenantId, scope: "USER", target: { in: ids } } });
     // Feedback stays without the address of the person and without the link to the account.

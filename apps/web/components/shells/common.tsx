@@ -17,6 +17,7 @@ import { homeFor, leaveFor, loginFor, markSignedIn, signInAgain } from "@/lib/ro
 import type { Level, Me } from "@/lib/types";
 import { CalcCommand } from "@/components/features/calculator/CalcCommand";
 import { NotesCommand } from "@/components/features/notes/NotesCommand";
+import { CaptureCommand } from "@/components/features/capture/CaptureCommand";
 import { BrandLoader } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n";
 import { Layer, useDialog } from "@/components/ui/layer";
@@ -146,6 +147,7 @@ export function CommandPalette({ items }: { items: { href: string; label: string
           <motion.div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 p-4 pt-[12dvh] backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
             <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("hdr.search")} initial={{ y: -10, scale: 0.98 }} animate={{ y: 0, scale: 1 }} className="card bare flex max-h-[80dvh] w-full max-w-lg flex-col overflow-hidden bg-(--surface-solid)! text-(--text)" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-2 border-b px-4"><Search className="size-4 muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…" className="h-12 min-w-0 flex-1 bg-transparent outline-none" aria-label="Search pages" /></div>
+              {!!me && featureOn(me, "capture") && <CaptureCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />}
               {featureOn(me, "quick_calc") && <CalcCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />}
               {featureOn(me, "quick_notes") && <NotesCommand q={q} onPick={() => { setOpen(false); setQ(""); }} />}
               <ul className="max-h-80 min-h-0 overflow-y-auto p-2">
