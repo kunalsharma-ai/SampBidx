@@ -73,6 +73,29 @@ describe("Predefined lists", () => {
     expect((await items("q=wizard")).items.map((x) => x.value)).toContain("Chief Panel Wizard");
     ok(await member.post("/master/companyTypes").send({ value: "Family office" })); expect((await list("companyTypes")).items.some((x) => x.value === "Family office")).toBe(true);
   });
+  it("offers only the designations of the chosen department, and counts and searches only those", async () => {
+    const it = "Information Technology Department"; const r = await items(`department=${it}&only=1`) as { total: number; items: Item[]; department?: string };
+    expect(r.department).toBe(it); expect(r.total).toBe(749); expect(r.items.every((x) => (x.data.departments as string[]).includes(it))).toBe(true);
+    const acc = await items(`department=${it}&only=1&q=accounts`); expect(acc.items.every((x) => (x.data.departments as string[]).includes(it))).toBe(true); expect((await items("q=accounts")).total).toBeGreaterThan(acc.total);
+    // The short name on an older or imported contact means the same department; an unknown one has no designations.
+    expect((await items("department=Information Technology&only=1")).total).toBe(749); expect((await items("department=Moon Base&only=1")).total).toBe(0);
+  });
+  it("offers a designation that exists already under one more department after it was added there", async () => {
+    const at = async (d: string, q: string) => (await items(`department=${d}&only=1&q=${q}`)).items.map((x) => x.value);
+    expect(await at("Data Science", "wizard")).toEqual([]);
+    ok(await member.post("/master/designations").send({ value: "chief panel wizard", data: { departments: ["Data Science"] } }));
+    expect(await at("Data Science", "wizard")).toEqual(["Chief Panel Wizard"]); expect(await at("Panel Team", "wizard")).toEqual(["Chief Panel Wizard"]);
+  });
+  it("gives designations from before the predefined lists their departments", async () => {
+    expect((await items("department=Market Research&only=1&q=research director")).items.map((x) => x.value.toLowerCase())).toContain("research director");
+    // An organisation on the edition before: a built-in title without a department, one of the program, one of its own.
+    const ceo = await prisma.masterItem.findFirstOrThrow({ where: { tenantId, list: "designations", valueKey: "ceo" } }); await prisma.masterItem.update({ where: { id: ceo.id }, data: { data: {} } });
+    for (const value of ["Bid Manager", "Our Own Title"]) await prisma.masterItem.create({ data: { tenantId, list: "designations", value, valueKey: value.toLowerCase() } });
+    await prisma.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: 3 } });
+    expect((await items("department=Information Technology Department&only=1&q=ceo")).items.map((x) => x.value)).toContain("CEO");
+    expect((await items("department=Sales %26 Business Development Department&only=1&q=bid manager")).items.map((x) => x.value)).toContain("Bid Manager");
+    expect((await items("q=our own title")).items[0].data.departments).toBeUndefined();
+  });
   it("does not add the lists a second time", async () => {
     const n = await prisma.masterItem.count({ where: { tenantId } }); await sup.get("/master"); expect(await prisma.masterItem.count({ where: { tenantId } })).toBe(n);
   });
@@ -143,6 +166,7 @@ describe("Shared form", () => {
     const values = async (p: string) => (ok(await out.get(`/public/onboarding/${token}/lists/${p}`), 200) as { items: { value: string }[] }).items.map((x) => x.value);
     expect(await values("industries")).toContain("Robotics"); expect(await values("companyTypes")).not.toContain("Family office"); expect(await values("paymentTerms")).not.toContain("Net 37");
     expect((await values("designations?q=cfo"))[0]).toBe("Chief Financial Officer"); expect(await values("designations?q=wizard")).toEqual([]);
+    const dep = await values("designations?department=Panel Management&only=1"); expect(dep).toHaveLength(5); expect(dep).not.toContain("Chief Panel Wizard");
     expect((await values("cities?country=IN&state=Maharashtra"))[0]).toBe("Mumbai"); expect(await values("cities?q=sampville")).toEqual([]); expect(await values("timeZones")).toContain("Asia/Kolkata");
     expect((await out.get(`/public/onboarding/${token}/lists/audiences`)).status).toBe(404); expect((await out.get("/master")).status).toBe(401);
   });

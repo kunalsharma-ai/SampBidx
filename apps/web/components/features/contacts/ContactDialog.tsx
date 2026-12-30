@@ -52,7 +52,7 @@ export function ContactDialog({ title, client, start, people, edit, mayManage, m
         {line && <div><div className="mb-1.5 text-[0.8rem] font-semibold">Add to</div><div role="radiogroup" aria-label="Add to" className="inline-flex overflow-hidden rounded-xl border">{(["to", "cc", "bcc"] as const).map((l) => <button key={l} type="button" role="radio" aria-checked={line === l} data-no-translate onClick={() => setLine(l)} className={cx("min-w-16 px-4 py-2 text-sm font-bold transition not-first:border-s", line === l ? "bg-[#2f55d4] text-white" : "muted hover:bg-(--surface-2)")}>{LINE_NAMES[l]}</button>)}</div></div>}
         <FormSection title="Who is it?" icon={IdCard} tone="people">
           <Field required label="Full name" error={err("name")}><Input autoFocus value={f.name} maxLength={120} onChange={(e) => put({ name: e.target.value })} /></Field>
-          <Field label="Department"><MasterOne list="departments" label="Department" industry={client.industry ?? ""} value={f.department} onChange={(v) => put({ department: v })} /></Field>
+          <Field label="Department"><MasterOne list="departments" label="Department" industry={client.industry ?? ""} value={f.department} onChange={(v) => put({ department: v, ...(v !== f.department && { designation: "" }) })} /></Field>
           <Field label="Designation"><MasterOne list="designations" label="Designation" department={f.department} value={f.designation} onChange={(v) => put({ designation: v })} /></Field>
         </FormSection>
         <FormSection title="How do you reach them?" text="Every address can be used once per client." icon={Mail} tone="company">

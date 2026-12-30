@@ -184,8 +184,8 @@ export class PublicOnboardingController {
       return { items: r.rows.map((x) => ({ value: x.value, fits: x.fits, data: { country: x.country, state: x.state, timeZone: x.timeZone } })) };
     }
     if (!BIG_LISTS.includes(list)) return { items: sortMaster(list, await this.master.rows(f.tenantId, { list, active: true, origin: { in: ["DEFAULT", "PREDEFINED"] } })).map((r) => ({ value: r.value, ...(list === "timeZones" ? { data: r.data } : {}) })) };
-    const r = await this.master.search(f.tenantId, list, { q: String(q ?? ""), department: String(department ?? "").slice(0, 200), shared: true });
-    return { items: r.rows.map((x) => ({ value: x.value, aka: (x.data as { aka?: string }).aka, fits: x.fits })) };
+    const r = await this.master.search(f.tenantId, list, { q: String(q ?? ""), department: String(department ?? "").slice(0, 200), only: !!department, shared: true });
+    return { total: r.total, department: department ? String(department) : null, items: r.rows.map((x) => ({ value: x.value, aka: (x.data as { aka?: string }).aka, fits: x.fits })) };
   }
 
   @Post(":token/files")

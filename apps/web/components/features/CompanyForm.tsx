@@ -83,7 +83,7 @@ export function CompanyForm({ kind, company, contact, onClose, onSaved }: { kind
             <Field required label="Name" error={!c.name.trim() && (c.id || c.email || c.phone || c.designation || c.department) ? "Enter a name" : undefined}><Input value={c.name} onChange={(e) => set(i, { name: e.target.value })} /></Field>
             <Field label="Email"><Input type="email" value={c.email ?? ""} onChange={(e) => set(i, { email: e.target.value })} /></Field>
             <Field label="Phone"><PhoneInput country={f.country} value={c.phone ?? ""} onChange={(phone) => set(i, { phone })} /></Field>
-            <Field label="Department"><MasterOne list="departments" label="Department" industry={f.industry} value={c.department ?? ""} onChange={(v) => set(i, { department: v })} /></Field>
+            <Field label="Department"><MasterOne list="departments" label="Department" industry={f.industry} value={c.department ?? ""} onChange={(v) => set(i, { department: v, ...(v !== (c.department ?? "") && { designation: "" }) })} /></Field>
             <Field label="Designation"><MasterOne list="designations" label="Designation" department={c.department ?? ""} value={c.designation ?? ""} onChange={(v) => set(i, { designation: v })} /></Field>
             </div></motion.div>
         ))}</AnimatePresence>

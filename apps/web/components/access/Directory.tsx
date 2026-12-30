@@ -173,7 +173,7 @@ function AddPerson({ role, teams, seats, onClose, onCreated }: { role: RoleForm[
         <FormSection title="Who joins?" icon={UserRound} tone="people">
           <Field required label="Full name" error={errors.name}><Input value={p.name} onChange={set("name")} /></Field>
           <Field required label="Email (used to sign in)" error={errors.email}><Input type="email" value={p.email} onChange={set("email")} /></Field>
-          <Field label="Department"><MasterOne list="departments" label="Department" value={p.department} onChange={(department) => setP({ ...p, department })} /></Field>
+          <Field label="Department"><MasterOne list="departments" label="Department" value={p.department} onChange={(department) => setP({ ...p, department, ...(department !== p.department && { title: "" }) })} /></Field>
           <Field label="Job title"><MasterOne list="designations" label="Job title" department={p.department} value={p.title} onChange={(title) => setP({ ...p, title })} /></Field>
           <Field label="Employee ID"><Input value={p.employeeCode} onChange={set("employeeCode")} /></Field>
           <Field label="Phone"><PhoneInput value={p.phone} onChange={(phone) => setP({ ...p, phone })} /></Field>

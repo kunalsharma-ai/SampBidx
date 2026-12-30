@@ -11,7 +11,7 @@ import { Prop, tone } from "@/components/roles";
 import { sectionFor } from "@/lib/sections";
 import { fieldLook } from "./fieldLook";
 import { Layer, useDialog } from "./layer";
-import { useControls, useFieldControl, type Registered } from "@/lib/controls";
+import { FieldId, useControls, useFieldControl, type Registered } from "@/lib/controls";
 
 import { Select } from "./select";
 export { Select };
@@ -62,7 +62,7 @@ export function Field({ label: given, hint: help, error, children, info, classNa
   return (
     <label className={cx("fld block min-w-0", error && "fld-bad", className)} style={{ "--pick": look.tone } as React.CSSProperties}>
       <span className="mb-1.5 flex min-h-5 items-center gap-1.5 text-[0.8rem] font-semibold leading-tight">{Icon && <span aria-hidden className="fld-ic"><Icon className="size-3" /></span>}<span className="min-w-0 break-words" {...(rule.label ? { "data-no-translate": "" } : {})}>{text}</span>{rule.closed && <Lock className="size-3 shrink-0 muted" role="img" aria-label="Locked by the platform" />}{must && <span className="fld-must" title="Required">*<span className="sr-only">Required</span></span>}{(optional || opt) && !must && <span className="fld-opt">Optional</span>}{info}</span>
-      {rule.closed ? <fieldset disabled className="min-w-0 opacity-70">{children}</fieldset> : children}
+      <FieldId.Provider value={reg}>{rule.closed ? <fieldset disabled className="min-w-0 opacity-70">{children}</fieldset> : children}</FieldId.Provider>
       <AnimatePresence initial={false} mode="wait">{error ? <motion.span key="bad" role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-1.5 flex items-start gap-1 text-xs font-medium text-(--bad)"><AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" /><span className="min-w-0 break-words">{error}</span></motion.span> : hint ? <span key="hint" className="mt-1.5 block text-xs leading-snug muted">{hint}</span> : null}</AnimatePresence>
     </label>
   );

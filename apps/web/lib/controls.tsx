@@ -32,6 +32,9 @@ function ClosedForm() {
   );
 }
 
+/** The registered name of the field around a control, so that the control can look at the fields beside it. */
+export const FieldId = createContext<string | undefined>(undefined);
+
 export interface FieldControl extends Effect { hidden: boolean; closed: boolean }
 const FREE: FieldControl = { hidden: false, closed: false };
 export function useFieldControl({ reg, regIn }: Registered, label?: string): FieldControl {

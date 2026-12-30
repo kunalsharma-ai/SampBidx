@@ -16,7 +16,7 @@ type Db = PrismaService | Prisma.TransactionClient;
 type Row = { value: string; note?: string | null; data?: object; origin: string };
 
 /** Edition of assets/master/predefined.json. Raise it when entries are added there; every organisation then gets the new ones once. */
-const EDITION = 3;
+const EDITION = 4;
 interface Predefined {
   industries: string[]; businessCategories: string[]; companyTypes: string[]; companySizes: string[]; departmentIndustries: string[];
   /** Name, positions in departmentIndustries, 0 when it starts as a removed entry */
@@ -68,7 +68,7 @@ async function addPredefined(prisma: PrismaService, tenantId: string) {
       const have = new Set((await tx.masterItem.findMany({ where: { tenantId, list: "industries" }, select: { value: true } })).map((x) => masterLooseKey(x.value)));
       await insert(tx, tenantId, "industries", SECTORS.filter((v) => !have.has(masterLooseKey(v)) && (from >= 1 || !predefined().some((p) => p.list === "industries" && p.loose === masterLooseKey(v)))).map((value) => ({ value, origin: "PREDEFINED" })));
     }
-    if (from >= 1) { await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } }); return; }
+    if (from >= 1) { await linkDesignations(tx, tenantId); await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } }); return; }
     const used = await tx.company.findMany({ where: { tenantId, OR: [{ paymentTerms: { not: null } }, { clientCategory: { not: null } }] }, select: { paymentTerms: true, clientCategory: true } });
     const moved: Record<string, (string | null)[]> = { paymentTerms: used.map((c) => c.paymentTerms), businessCategories: used.map((c) => c.clientCategory) };
     for (const key of NEWER_LISTS) await insert(tx, tenantId, key, [...(moved[key] ?? []).flatMap((value) => (value ? [{ value, origin: "MOVED" }] : [])), ...(masterList(key)?.defaults ?? []).map((value) => ({ value, origin: "DEFAULT" }))]);
@@ -78,8 +78,21 @@ async function addPredefined(prisma: PrismaService, tenantId: string) {
     await tx.$executeRaw`INSERT INTO "MasterItem" ("id", "tenantId", "list", "value", "valueKey", "note", "data", "active", "origin", "updatedAt")
       SELECT gen_random_uuid()::text, ${tenantId}, r."list", r."value", r."key", r."note", r."data", r."active", 'PREDEFINED', now() FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r("list" text, "value" text, "key" text, "note" text, "data" jsonb, "active" boolean)
       ON CONFLICT ("tenantId", "list", "valueKey") DO NOTHING`;
+    await linkDesignations(tx, tenantId);
     await tx.tenant.update({ where: { id: tenantId }, data: { masterListsVersion: EDITION } });
   }, { timeout: 30_000, maxWait: 10_000 });
+}
+/** Built-in designations that the predefined file does not have. */
+const MORE_DESIGNATIONS: Record<string, string[]> = { bidmanager: ["Marketing & Proposals Department", "Sales & Business Development Department"] };
+/**
+ * Designations that were there before the predefined ones came ("CEO", "Project Manager", titles taken from contacts) belong to no
+ * department yet, so no department would offer them. The departments of the predefined entry with the same name are added.
+ */
+async function linkDesignations(tx: Db, tenantId: string) {
+  const bare = (await tx.$queryRaw<{ id: string; value: string }[]>`SELECT "id", "value" FROM "MasterItem" WHERE "tenantId" = ${tenantId} AND "list" = 'designations' AND NOT jsonb_exists("data", 'departments')`); if (!bare.length) return;
+  const known = new Map(predefined().filter((p) => p.list === "designations").map((p) => [p.loose, (p.data as { departments: string[] }).departments]));
+  const rows = bare.flatMap((r) => { const departments = known.get(masterLooseKey(r.value)) ?? MORE_DESIGNATIONS[masterLooseKey(r.value)]; return departments ? [{ id: r.id, departments }] : []; });
+  if (rows.length) await tx.$executeRaw`UPDATE "MasterItem" m SET "data" = m."data" || jsonb_build_object('departments', r."departments") FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r("id" text, "departments" jsonb) WHERE m."id" = r."id"`;
 }
 /** The built-in entries plus everything the organisation already uses. */
 async function firstFill(prisma: PrismaService, tenantId: string) {
@@ -162,9 +175,7 @@ export class MasterService {
   async search(tenantId: string, list: string, o: { q?: string; department?: string; only?: boolean; removed?: boolean; page?: number; size?: number; shared?: boolean; u?: AuthUser }) {
     await ensureMaster(this.prisma, tenantId); const hidden = await this.hidden(tenantId, list, o.u); if (!hidden) return { total: 0, page: 1, size: 50, rows: [] };
     const q = masterKey(o.q ?? "").slice(0, 200), size = Math.min(Math.max(o.size ?? 50, 1), 100), page = Math.max(o.page ?? 1, 1);
-    const dep = o.department ? await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list: "departments", valueKey: masterKey(o.department) } }, select: { data: true } }) : null;
-    // A renamed department keeps its first name as `ref`, so its designations are still found.
-    const ref = o.department ? (dep?.data as { ref?: string } | undefined)?.ref ?? o.department : "";
+    const ref = o.department ? (await this.departmentRefs(tenantId, [o.department]))[0] : "";
     const text = Prisma.sql`lower("value" || ' ' || COALESCE("data"->>'aka', '') || ' ' || COALESCE("note", ''))`;
     const fits = Prisma.sql`COALESCE(jsonb_exists("data"->'departments', ${ref}), false)`;
     const where = Prisma.join([Prisma.sql`"tenantId" = ${tenantId}`, Prisma.sql`"list" = ${list}`, Prisma.sql`"active" = ${!o.removed}`, ...(o.shared ? [Prisma.sql`"origin" IN ('DEFAULT', 'PREDEFINED')`] : []), ...(hidden.length ? [Prisma.sql`"valueKey" <> ALL(${hidden})`] : []), ...(o.only && ref ? [fits] : []),
@@ -177,19 +188,30 @@ export class MasterService {
     return { total: n[0].n, page, size, rows };
   }
 
+  /**
+   * The names under which designations point to these departments. A renamed department keeps its first name as `ref`, so its
+   * designations are still found. "Information Technology" on an imported contact means "Information Technology Department".
+   */
+  private async departmentRefs(tenantId: string, names: string[]): Promise<string[]> {
+    const all = await this.prisma.masterItem.findMany({ where: { tenantId, list: "departments" }, select: { value: true, valueKey: true, data: true } }); const bare = (v: string) => masterLooseKey(v.replace(/\s+(department|dept\.?)\s*$/i, ""));
+    return names.map((n) => { const d = all.find((x) => x.valueKey === masterKey(n)) ?? all.find((x) => bare(x.value) === bare(n)); return d ? (d.data as { ref?: string }).ref ?? d.value : n; });
+  }
   /** Adds an entry, or brings a removed one back. Adding something that is already listed simply returns it. */
   async add(u: AuthUser, list: string, text: string, extra: { note?: string | null; data?: object } = {}) {
     const def = masterList(list); if (!def) throw new BadRequestException("Unknown list");
     const value = masterTidy(list, text), wrong = masterProblem(list, value); if (wrong) throw new BadRequestException(wrong);
     const tenantId = u.tenantId as string; await ensureMaster(this.prisma, tenantId); await this.mayUse(u, list, masterKey(value));
     const old = await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list, valueKey: masterKey(value) } } });
-    if (old?.active) return old;
+    // A designation that exists already is offered under this department too from now on.
+    const wanted = list === "designations" ? await this.departmentRefs(tenantId, (extra.data as { departments?: string[] } | undefined)?.departments ?? []) : [], has = (old?.data as { departments?: string[] } | undefined)?.departments ?? [];
+    const departments = [...new Set([...has, ...wanted])], link = departments.length > has.length ? { departments } : {};
+    if (old?.active && (departments.length === has.length || (await this.state(u, list)) !== "on")) return old;
     await this.mayChange(u, list);
     const r = await this.prisma.masterItem.upsert({
       where: { tenantId_list_valueKey: { tenantId, list, valueKey: masterKey(value) } },
-      create: { tenantId, list, value, valueKey: masterKey(value), note: extra.note || null, data: { ...(list === "departments" ? { ref: value } : {}), ...extra.data }, createdById: u.id }, update: { active: true },
+      create: { tenantId, list, value, valueKey: masterKey(value), note: extra.note || null, data: { ...(list === "departments" ? { ref: value } : {}), ...extra.data, ...link }, createdById: u.id }, update: { active: true, data: { ...(old?.data as object | undefined), ...link } },
     });
-    await this.audit.log(u, old ? "master.restored" : "master.added", { entityType: "MasterItem", entityId: r.id, details: { list, value: r.value } });
+    await this.audit.log(u, !old ? "master.added" : old.active ? "master.changed" : "master.restored", { entityType: "MasterItem", entityId: r.id, details: { list, value: r.value, ...link } });
     return r;
   }
 
@@ -272,7 +294,7 @@ export class MasterController {
       return { total: r.total, page: r.page, size: r.size, items: r.rows.map((x) => ({ id: x.id, value: x.value, note: x.note, active: x.active, moved: false, fits: x.fits, data: { country: x.country, state: x.state, timeZone: x.timeZone } })) };
     }
     const r = await this.master.search(u.tenantId as string, list, { ...o, u, only: !!o.only, removed: !!o.removed });
-    return { total: r.total, page: r.page, size: r.size, items: r.rows.map((x) => ({ ...this.show(u, x), fits: x.fits })) };
+    return { total: r.total, page: r.page, size: r.size, department: o.department ?? null, items: r.rows.map((x) => ({ ...this.show(u, x), fits: x.fits })) };
   }
 
   /** Where an entry is in use. Shown before somebody renames or deactivates it. */
@@ -314,8 +336,10 @@ export class MasterController {
     if (b.data && !can(u, "view_selling")) throw new ForbiddenException("You cannot set selling prices");
     if (b.value) { b.value = masterTidy(old.list, b.value); const wrong = masterProblem(old.list, b.value); if (wrong) throw new BadRequestException(wrong); }
     if (b.value && masterKey(b.value) !== old.valueKey && (await this.prisma.masterItem.findUnique({ where: { tenantId_list_valueKey: { tenantId, list: old.list, valueKey: masterKey(b.value) } } }))) throw new BadRequestException("This entry already exists. Look under removed entries too.");
+    // The designations of a department are found by its first name.
+    const firstName = b.value && old.list === "departments" ? { ref: old.value } : null;
     if (b.active === false && old.list === "projectCategories" && (await this.prisma.masterItem.count({ where: { tenantId, list: old.list, active: true, id: { not: id } } })) === 0) throw new BadRequestException("Keep at least one project category");
-    const r = await this.prisma.masterItem.update({ where: { id }, data: { ...(b.value ? { value: b.value, valueKey: masterKey(b.value) } : {}), ...(b.note !== undefined ? { note: b.note || null } : {}), ...(b.active !== undefined ? { active: b.active } : {}), ...(b.data ? { data: { ...(old.data as object), ...b.data } } : {}) } });
+    const r = await this.prisma.masterItem.update({ where: { id }, data: { ...(b.value ? { value: b.value, valueKey: masterKey(b.value) } : {}), ...(b.note !== undefined ? { note: b.note || null } : {}), ...(b.active !== undefined ? { active: b.active } : {}), ...(b.data || firstName ? { data: { ...firstName, ...(old.data as object), ...b.data } } : {}) } });
     await this.audit.log(u, b.active === false ? "master.removed" : b.active ? "master.restored" : "master.changed", { entityType: "MasterItem", entityId: id, before: { value: old.value, note: old.note, active: old.active }, after: { value: r.value, note: r.note, active: r.active }, details: { list: old.list } });
     return this.show(u, r);
   }
