@@ -10,7 +10,8 @@ import { useApi } from "@/lib/hooks";
 import { fileUrl, fmtSize, toBase64 } from "@/lib/upload";
 import { useSWRConfig } from "swr";
 import { CurrencyOne, MasterOne, PlaceOne } from "../MasterPick";
-import { DialPicker, Flag, PhoneInput } from "../PhoneInput";
+import { DialPicker, PhoneInput } from "../PhoneInput";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { COUNTRY_OPTIONS, Picker, useAct } from "../ops/bits";
 import { smallLogo } from "../quote/LogoUpload";
 import { ColorField } from "@/components/studio/shared";
@@ -142,7 +143,7 @@ export function Offices({ list, country, canEdit }: { list: Office[]; country: s
   return (
     <FormSection title="Offices" text="Registered office, operational office and branches" icon={MapPin} tone="place" cols={1} aside={canEdit && <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => setEdit({ ...EMPTY, kind: next, name: OFFICE_KINDS[next], country: country || null })}>Add office</Button>}>
       {!list.length ? <p className="text-sm muted">No office yet. The registered office is printed on quotations.</p> :
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map((o) => <article key={o.id} className="co-card p-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><div className="text-xs font-bold text-(--accent)">{OFFICE_KINDS[o.kind]}</div><h3 className="font-bold break-words" data-no-translate>{o.name}</h3></div>{o.country && <Flag code={o.country} className="mt-1" />}</div>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map((o) => <article key={o.id} className="co-card p-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><div className="text-xs font-bold text-(--accent)">{OFFICE_KINDS[o.kind]}</div><h3 className="font-bold break-words" data-no-translate>{o.name}</h3></div>{o.country && <CountryFlag code={o.country} className="mt-1" />}</div>
           <p className="mt-2 text-sm break-words whitespace-pre-line" data-no-translate>{[o.address, [o.postal, o.city].filter(Boolean).join(" "), o.state].filter(Boolean).join("\n")}</p><p className="text-sm">{countryByCode(o.country ?? "")?.name}</p>
           <p className="mt-1 text-xs muted" data-no-translate>{[o.phone, o.timeZone?.replace(/_/g, " ")].filter(Boolean).join(" · ")}</p>
           {canEdit && <div className="mt-3 flex gap-2"><Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEdit(o)}>Edit</Button><Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setGone(o)}>Remove</Button></div>}</article>)}</div>}

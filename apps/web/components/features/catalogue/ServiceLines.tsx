@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { CircleAlert, Copy, Globe2, Plus, ReceiptText, Trash2, X } from "lucide-react";
 import { countriesOfGroup, countryByCode, priceKey, RESEARCH, withGroupRows, type BidScope, type CatalogueEntry } from "@sampbidx/core";
 import { Badge, Button, Empty, Field, Input } from "@/components/ui";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { fmtMoney } from "@/lib/format";
 import { COUNTRY_OPTIONS, One, Picker } from "../ops/bits";
 import { MasterOne } from "../MasterPick";
@@ -36,7 +37,7 @@ export function ServiceLines({ rows, setRows, scope, entries, editable, currency
                 const key = priceKey(r.country, l.id); const q = prices.q[key]; const typed = own[key]; const price = typed || q?.rate?.rate || ""; const name = countryByCode(r.country)?.name ?? r.country; const n = Number(r.values.sampleSize) || 0;
                 return (
                   <li key={r.country} className="grid grid-cols-2 items-start gap-3 p-4 md:grid-cols-[minmax(8rem,1.1fr)_7.5rem_9.5rem_minmax(7rem,.8fr)_minmax(0,1.8fr)_2rem]">
-                    <div className="col-span-2 flex items-center justify-between gap-2 font-semibold md:col-span-1 md:pt-7"><span className="min-w-0 break-words">{name}</span>{editable && mine.length > 1 && <button type="button" className="rounded-md p-1 muted hover:bg-(--surface-2) md:hidden" aria-label={`Remove ${name} from ${l.name}`} onClick={() => drop(l.id, r.country)}><X className="size-4" /></button>}</div>
+                    <div className="col-span-2 flex items-center justify-between gap-2 font-semibold md:col-span-1 md:pt-7"><span className="flex min-w-0 items-center gap-2"><CountryFlag code={r.country} /><span className="min-w-0 break-words">{name}</span></span>{editable && mine.length > 1 && <button type="button" className="rounded-md p-1 muted hover:bg-(--surface-2) md:hidden" aria-label={`Remove ${name} from ${l.name}`} onClick={() => drop(l.id, r.country)}><X className="size-4" /></button>}</div>
                     <Field label="Quantity" icon={null}><Input inputMode="decimal" className="tabular-nums" disabled={!editable || r.locked} aria-label={`Quantity (${unit[1]}), ${l.name}, ${name}`} value={String(r.values.sampleSize ?? "")} onChange={(x) => { const t = digits(x.target.value); patch(l.id, r.country, { sampleSize: t === "" || t.endsWith(".") ? t : Number(t) }); }} /></Field>
                     {setOwn ? <Field label="Price" icon={null} info={<span className="text-xs font-normal muted" data-no-translate>{currency}</span>}><Input inputMode="decimal" className="tabular-nums" disabled={!editable || r.locked} aria-label={`Price, ${l.name}, ${name}`} placeholder={q?.rate?.rate ? Number(q.rate.rate).toString() : "Enter a price"} value={typed ?? ""} onChange={(x) => setOwn({ ...own, [key]: digits(x.target.value) || null })} /></Field> : <span />}
                     {setOwn ? <div className="min-w-0 md:pt-7"><span className="block text-xs font-semibold muted md:sr-only">Subtotal</span><b className="tabular-nums">{price && n ? fmtMoney(Number(price) * n, currency) : "—"}</b></div> : <span />}

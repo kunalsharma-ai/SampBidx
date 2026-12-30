@@ -245,7 +245,11 @@ describe("Smart Mailer", () => {
   });
 
   it("blocks unknown and suppressed recipients", async () => {
-    expect((await mgr.post(`/mailer/quotation/${bidId}/send`).send({ to: ["stranger@else.example"], subject: "Q", blocks: [{ id: "t", type: "quote_tables" }] })).status).toBe(400);
+    // Without the right to add contacts only the client's own people can be written to; with it a typed address is accepted, also with "+".
+    const mona = await prisma.user.findFirstOrThrow({ where: { email: "mona@d1.example" } }); const contacts = async (level: string) => expect((await sup.post("/org/users/access").send({ userIds: [mona.id], access: { client_contacts: { level, visibility: "visible" } } })).status).toBe(200);
+    const typed = () => mgr.post(`/mailer/quotation/${bidId}/send`).send({ to: ["name+bid@else.example"], subject: "Q", blocks: [{ id: "t", type: "quote_tables" }] });
+    await contacts("view"); const no = await typed(); expect(no.status).toBe(400); expect(no.body.message).toContain("name+bid@else.example");
+    await contacts("full"); const yes = await typed(); expect(yes.status, JSON.stringify(yes.body)).toBe(201); expect(mails.at(-1)).toMatch(/^To: .*name\+bid@else\.example/m);
     expect((await mgr.post("/mailer/suppressions").send({ email: "omar@orbit.example" })).status).toBe(403);
     await sup.post("/mailer/suppressions").send({ email: "omar@orbit.example", reason: "Unsubscribed" });
     expect((await mgr.post(`/mailer/quotation/${bidId}/send`).send({ to: ["omar@orbit.example"], subject: "Q", blocks: [{ id: "t", type: "quote_tables" }] })).status).toBe(409);

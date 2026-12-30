@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { COUNTRIES, BIG_LISTS, PLACE_LISTS, countryByCode, masterList } from "@sampbidx/core";
 import { errorText, useToast } from "@/components/ui";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { Picker, type Option } from "./ops/bits";
@@ -31,7 +32,7 @@ type P = { clearable?: boolean; list: string; label: string; disabled?: boolean;
   department?: string; industry?: string;
   /** Country code and state: places inside them come first */
   country?: string; state?: string };
-const COUNTRY_NAMES: Option[] = [...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.name, label: c.name, hint: c.code }));
+const COUNTRY_NAMES: Option[] = [...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.name, label: c.name, hint: c.code, mark: <CountryFlag code={c.code} /> }));
 type Found = { total?: number; items: { value: string; fits?: boolean; aka?: string; data?: MasterEntry["data"] }[] };
 const placeHint = (d: MasterEntry["data"] | undefined, country?: string) => [d?.state, country ? null : countryByCode(d?.country ?? "")?.name].filter(Boolean).join(", ") || undefined;
 
