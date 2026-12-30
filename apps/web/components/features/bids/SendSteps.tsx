@@ -57,7 +57,7 @@ export function SendSteps({ base, id }: { base: string; id: string }) {
       {at === "countries" && <CountriesPanel key={bid.countries.length} bid={bid} editable={edit} onChange={mutate} bar={bar("pricing", "details")} />}
       {at === "pricing" && (sell ? <PriceStep key={JSON.stringify(bid.countries.map((c) => c.values))} bid={bid} editable={edit} onSaved={() => void mutate()} bar={bar("pdf", "countries", !bid.pricingInput || ["draft", "under_analysis", "procurement_pending"].includes(bid.status))} /> : <NoPrices />)}
       {at === "pdf" && (sell ? <PdfStep bid={bid} edit={edit} theme={theme} setTheme={setTheme} reload={reload} go={go} /> : <NoPrices />)}
-      {at === "email" && (bid.status === "approved" ? <EmailStep bid={bid} edit={edit} theme={theme} contact={(r?.contactEmail as string | null | undefined) || null} reload={reload} go={go} /> : <SentCard base={base} bid={bid} />)}
+      {at === "email" && (bid.status === "approved" ? <EmailStep bid={bid} edit={edit} theme={theme} reload={reload} go={go} /> : <SentCard base={base} bid={bid} />)}
     </div>
   );
 }
@@ -110,11 +110,11 @@ function PdfStep({ bid, edit, theme, setTheme, reload, go }: { bid: Bid; edit: b
   );
 }
 
-function EmailStep({ bid, edit, theme, contact, reload, go }: { bid: Bid; edit: boolean; theme: string | null; contact: string | null; reload: () => Promise<void>; go: (k: StepKey) => void }) {
+function EmailStep({ bid, edit, theme, reload, go }: { bid: Bid; edit: boolean; theme: string | null; reload: () => Promise<void>; go: (k: StepKey) => void }) {
   const { data: me } = useMe(); const mail = canUse(me, "mailer", "edit") && edit; const back = () => go("pdf");
   const other = edit && <OtherWay bid={bid} theme={theme} reload={reload} open={!mail} />;
   if (!mail) return <><p className="card mb-4 p-5 text-sm">You cannot send e-mails from here. Download the PDF, or ask a person with access to the mailer.</p>{other}<StepBar back={back} label="" /></>;
-  return <SmartMailer bid={bid} guided={{ theme, contact, back, children: other }} onClose={() => undefined} onSent={() => void reload()} />;
+  return <SmartMailer bid={bid} guided={{ theme, back, children: other }} onClose={() => undefined} onSent={() => void reload()} />;
 }
 
 /** For clients who want the quotation in a portal, on paper, or from the person's own mailbox. */

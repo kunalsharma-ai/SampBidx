@@ -23,6 +23,12 @@ export function contactCategory(c: { category?: string | null; isPrimary?: boole
 export const contactMarks = (category: ContactCategory, isPrimary: boolean) => ({ category: isPrimary ? ("PRIMARY" as const) : category, isPrimary, defaultTo: isPrimary, defaultCc: !isPrimary && category === "CC" });
 
 export const mailKey = (v?: string | null) => (v ?? "").trim().toLowerCase();
+const ADDRESS = /^(?!\.)(?!.*\.\.)[a-z0-9_'+\-.]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
+/** The addresses in a typed text, apart by comma, semicolon or space, and what is not an address. The same rule as on the server, so nothing accepted here is refused there. */
+export function typedAddresses(text: string): { ok: string[]; bad: string[] } {
+  const all = [...new Set(text.split(/[,;\s]+/).map(mailKey).filter(Boolean))], fits = (x: string) => x.length <= 200 && ADDRESS.test(x);
+  return { ok: all.filter(fits), bad: all.filter((x) => !fits(x)) };
+}
 /** The contact who already has one of these addresses, as the official or the alternative one. */
 export function contactWithMail<T extends { id?: string; email?: string | null; altEmail?: string | null }>(list: readonly T[], mails: (string | null | undefined)[], exceptId?: string): T | undefined {
   const want = new Set(mails.map(mailKey).filter(Boolean));

@@ -1,9 +1,9 @@
 "use client";
 import { TermsAttachment, useTermsMail } from "./terms/TermsAttachment";
-import { Recipients, inLine, savedRoles, startRoles, type MailContact, type Roles } from "./Recipients";
+import { Recipients, inLine, NOTHING_TYPED, linesToRoles, savedRoles, withTyped, type MailContact, type Roles, type Typed } from "./Recipients";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Palette, Paperclip, Save, X, Send, ShieldCheck } from "lucide-react";
-import { CLIENT_TEMPLATES, letterBlocks, PLAIN_VISUAL, type RecipientLists, fillText, pdfDesign, withIds, withPriceTable, WRITE_HERE, type Block } from "@sampbidx/core";
+import { CLIENT_TEMPLATES, letterBlocks, PLAIN_VISUAL, typedAddresses, type RecipientLists, fillText, pdfDesign, withIds, withPriceTable, WRITE_HERE, type Block } from "@sampbidx/core";
 import { Badge, Button, Field, Input, Modal, Select, Skeleton, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { canDo, canUse, useApi, useMe } from "@/lib/hooks";
@@ -86,7 +86,7 @@ export function DocumentsPanel({ bidId, client, approved, canEdit }: { bidId: st
 }
 
 /** Smart Mailer: template, signature, recipients, quotation tables in the body, PDF attached, now or scheduled. */
-export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; onClose: () => void; onSent: () => void; /** The last of the guided steps: on the page instead of in a window */ guided?: { theme: string | null; contact: string | null; back: () => void; /** Stands between the e-mail and the buttons at the end */ children?: ReactNode } }) {
+export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; onClose: () => void; onSent: () => void; /** The last of the guided steps: on the page instead of in a window */ guided?: { theme: string | null; back: () => void; /** Stands between the e-mail and the buttons at the end */ children?: ReactNode } }) {
   const toast = useToast();
   const { data: me } = useMe();
   const { data: lib } = useLibrary();
@@ -104,10 +104,10 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   const [subject, setSubject] = useState("");
   const [visual, setVisual] = useState("modern_corporate");
   const [signatureId, setSignatureId] = useState<string>("");
-  const [roles, setRoles] = useState<Roles>({}); const started = useRef(false); const auto = useRef("");
+  const [roles, setRoles] = useState<Roles>({}); const [typed, setTyped] = useState<Typed>(NOTHING_TYPED); const started = useRef(false); const auto = useRef("");
   const { data: info, mutate: reloadInfo } = useApi<ComposeInfo>(`/bids/${bid.id}/compose?purpose=QUOTATION`); const [chain, setChain] = useState<ChainKind>("continue"); const [follow, setFollow] = useState<FollowUpPick>(NO_FOLLOW_UP); const [conv, setConv] = useState<string | null>(null);
   const locked = chain === "continue" && info?.conversation ? info.conversation.replySubject : null;
- const to = inLine(roles, "to"), cc = inLine(roles, "cc"), bcc = inLine(roles, "bcc");
+  const everybody = withTyped(roles, typed); const to = inLine(everybody, "to"), cc = inLine(everybody, "cc"), bcc = inLine(everybody, "bcc"); const unread = typedAddresses(typed.text).bad;
   const [attachPdf, setAttachPdf] = useState(true); const [attachTerms, setAttachTerms] = useState(true); const termsMail = useTermsMail(bid.id);
   const [design, setDesign] = useState<string | null>(guided?.theme ?? null);
   const [prices, setPrices] = useState(true);
@@ -142,17 +142,17 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
       try {
         const p = await post<NonNullable<typeof preview>>(`/mailer/quotation/${bid.id}/preview`, body);
         setPreview(p);
-        if (!started.current) { started.current = true; const r = p.recipients?.saved ? savedRoles(p.recipients) : startRoles(p.contacts, guided?.contact); auto.current = JSON.stringify(r); setRoles(r); }
+        if (!started.current) { started.current = true; const r = p.recipients ? savedRoles(p.recipients) : {}; auto.current = JSON.stringify(r); setRoles(r); }
       } catch (e) { toast({ tone: "bad", text: errorText(e) }); }
     }, 300);
     return () => clearTimeout(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body, bid.id]);
-  // In a conversation the people of the conversation get the quotation, unless somebody chose others here.
+  // In a conversation the people of the conversation get the quotation, otherwise the people chosen on the bid, unless somebody chose others here.
   const people = chain === "continue" ? info?.recipients.chain ?? null : null; const contacts = preview?.contacts;
   useEffect(() => {
     if (!contacts || !info) return;
-    const next: Roles = people ? Object.fromEntries([...people.cc.map((e) => [e, "cc"] as const), ...people.to.map((e) => [e, "to"] as const)]) : startRoles(contacts, guided?.contact);
+    const next = linesToRoles(people ?? info.recipients.fresh);
     setRoles((now) => { if (JSON.stringify(now) !== auto.current) return now; auto.current = JSON.stringify(next); return next; });
   }, [info, people, !!contacts]); // eslint-disable-line react-hooks/exhaustive-deps
   // The newest PDF of the approved figures keeps its design; otherwise the organisation's default is used.
@@ -184,7 +184,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
   };
   const canSchedule = canDo(me, "scheduling", "edit");
   const label = when === "now" ? (guided ? "Send to client" : "Send now") : "Schedule"; const icon = when === "now" ? <Send className="size-4" /> : <CalendarClock className="size-4" />;
-  const why = !to.length ? "Choose at least one person for To" : !(locked ?? subject).trim() ? "Enter a subject" : blocks.some((b) => b.text?.includes(WRITE_HERE)) ? "Write your message" : preview?.missing.length ? `No value for ${preview.missing.map((k) => `{{${k}}}`).join(", ")}. Fill it in or remove it.` : when === "at" && !sendAt ? "Choose the time" : attachTerms && termsMail?.problem ? "The terms and conditions are not complete" : null;
+  const why = unread.length ? "Check the address you typed" : !to.length ? "Choose at least one person for To" : !(locked ?? subject).trim() ? "Enter a subject" : blocks.some((b) => b.text?.includes(WRITE_HERE)) ? "Write your message" : preview?.missing.length ? `No value for ${preview.missing.map((k) => `{{${k}}}`).join(", ")}. Fill it in or remove it.` : when === "at" && !sendAt ? "Choose the time" : attachTerms && termsMail?.problem ? "The terms and conditions are not complete" : null;
   const form = (<>
     {kept?.draft && <p className="mb-3 text-xs muted"><span>Draft saved</span> {fmtDateTime(kept.draft.at)}{kept.draft.by && <span data-no-translate> · {kept.draft.by}</span>}</p>}
     {failed && <div role="alert" className="mb-4 rounded-xl border border-(--bad) bg-(--surface-solid) p-4 text-sm"><b className="text-(--bad)">The e-mail was not sent</b><p className="mt-1">{failed}</p></div>}
@@ -192,7 +192,7 @@ export function SmartMailer({ bid, onClose, onSent, guided }: { bid: BidLite; on
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
       <div className={cx("space-y-3", guided && "card h-fit p-5")}>
           <Field label="Template"><Select value={source} aria-label="Template" onChange={(e) => choose(e.target.value)}><optgroup label="Letters for clients">{letters.map((t) => <option key={t.id} value={`mail:${t.id}`}>{t.name}</option>)}</optgroup>{approvedTpls.length > 0 && <optgroup label="Your approved templates">{approvedTpls.map((t) => <option key={t.id} value={`tpl:${t.id}`}>{t.name}{t.isDefault ? " (default)" : ""}</option>)}</optgroup>}<optgroup label="Pre-built styles">{lib?.emailStyles.map((s) => <option key={s.key} value={`style:${s.key}`}>{s.name}</option>)}</optgroup></Select></Field>
-          {preview ? <Recipients contacts={preview.contacts} withoutEmail={preview.withoutEmail} value={roles} onChange={setRoles} /> : <Skeleton className="h-40" />}
+          {preview ? <Recipients contacts={preview.contacts} withoutEmail={preview.withoutEmail} value={roles} onChange={setRoles} typed={typed} onTyped={setTyped} /> : <Skeleton className="h-40" />}
           <Field label="Subject" hint={locked ? "Kept, so that the e-mail stays in the conversation" : undefined}><Input value={locked ?? subject} disabled={!!locked} onChange={(e) => setSubject(e.target.value)} /></Field>
           <div className="space-y-2"><div className="text-xs font-semibold muted">Message text</div>
             {blocks.filter((b) => b.type === "paragraph" || b.type === "heading").map((b) => <div key={b.id} className="flex items-start gap-1">{b.type === "heading" ? <Input aria-label="Heading" className="font-semibold" value={shown(b.text)} onChange={(e) => editText(b.id, e.target.value)} /> : <Textarea aria-label="Paragraph" rows={Math.min(9, Math.max(2, shown(b.text).split("\n").reduce((a, l) => a + Math.max(1, Math.ceil(l.length / 34)), 0)))} value={shown(b.text)} onChange={(e) => editText(b.id, e.target.value)} />}<Button size="sm" variant="ghost" aria-label="Remove this text" icon={<X className="size-3.5" />} onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))} /></div>)}

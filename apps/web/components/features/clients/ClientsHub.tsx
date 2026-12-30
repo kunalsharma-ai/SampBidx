@@ -10,7 +10,7 @@ import { patch, post } from "@/lib/api";
 import { canUse, canDo, useApi, useMe } from "@/lib/hooks";
 import { APP } from "@/lib/routing";
 import { cx, timeAgo, numLocale } from "@/lib/format";
-import { Flag } from "../PhoneInput";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { One, useAct, type Page } from "../ops/bits";
 import type { Q, SetQ } from "../desk/kit";
 import { ExportButton } from "../partners/ExportDialog";
@@ -176,7 +176,7 @@ function Card({ c, base, onOpen }: { c: Row; base?: string; onOpen: () => void }
         <span className="flex shrink-0 gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></span>
       <span className="mt-3 block empty:hidden"><ClassBadge inside side="clients" id={c.id} currency={base} /></span>
       <span className="mt-3 block space-y-1.5 text-sm">
-        <span className="flex items-center gap-2">{c.country ? <Flag code={c.country} /> : <MapPin className="size-4 w-[21px] muted" />}{place(c) ? <span className="truncate" data-no-translate>{place(c)}</span> : <span className="muted">No location yet</span>}</span>
+        <span className="flex items-center gap-2">{c.country ? <CountryFlag code={c.country} /> : <MapPin className="size-4 w-[21px] muted" />}{place(c) ? <span className="truncate" data-no-translate>{place(c)}</span> : <span className="muted">No location yet</span>}</span>
         <span className="flex items-center gap-2"><Mail className="size-4 w-[21px] shrink-0 muted" />{c.contact ? <span className="truncate" data-no-translate>{c.contact.name}{c.contact.email && c.contact.email !== c.contact.name ? ` · ${c.contact.email}` : ""}</span> : <span className="text-(--warn)">No contact yet</span>}</span>
       </span>
       {c.facts && <span className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-(--surface-2) p-2.5 text-center">{([["Requests", c.facts.requests ?? 0], ["Awarded", c.facts.won ?? 0], c.facts.awardedValue !== null ? ["Value", shortMoney(c.facts.awardedValue, base)] : ["Last activity", c.facts.lastAt ? timeAgo(c.facts.lastAt) : "–"]] as [string, string | number][]).map(([l, v]) => <span key={l} className="min-w-0"><b className="block truncate text-sm tabular-nums">{v}</b><span className="block truncate text-[0.68rem] muted">{l}</span></span>)}</span>}
@@ -191,7 +191,7 @@ function List({ items, base, sees, onOpen, pick, flip }: { items: Row[]; base?: 
         {flip && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${c.name}`} className="size-4 accent-(--accent)" checked={pick.includes(c.id)} onChange={() => flip(c.id)} /></td>}
         <td><button type="button" className="flex items-center gap-3 text-start" onClick={(e) => { e.stopPropagation(); onOpen(c.id); }}><CompanyMark id={c.id} name={c.name} logo={c.logoUrl} className="size-9 text-xs" /><span className="min-w-0"><b className="block max-w-64 truncate" data-no-translate>{c.name}</b><span className="text-xs muted" data-no-translate>{c.code}</span></span></button></td>
         {sees && <><td><ClassBadge side="clients" id={c.id} currency={base} size="sm" /></td><td className="tabular-nums">{c.facts?.requests ?? "–"}</td><td className="whitespace-nowrap tabular-nums">{c.facts?.won ?? "–"}{!!c.facts?.awardedValue && <span className="block text-xs muted">{shortMoney(c.facts.awardedValue, base)}</span>}</td><td className="whitespace-nowrap" data-no-translate>{c.owner?.name ?? "–"}</td></>}
-        <td><span className="flex gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></td><td>{c.industry ?? <span className="muted">—</span>}</td><td className="whitespace-nowrap"><span className="flex items-center gap-2" data-no-translate>{c.country && <Flag code={c.country} />}{place(c) || "—"}</span></td>
+        <td><span className="flex gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></td><td>{c.industry ?? <span className="muted">—</span>}</td><td className="whitespace-nowrap"><span className="flex items-center gap-2" data-no-translate>{c.country && <CountryFlag code={c.country} />}{place(c) || "—"}</span></td>
         <td>{c.contact ? <span className="block max-w-56" data-no-translate><span className="block truncate">{c.contact.name}</span><span className="block truncate text-xs muted">{c.contact.email}</span></span> : <span className="text-xs text-(--warn)">No contact yet</span>}</td><td className="tabular-nums">{c.bids}</td></tr>)}
     </tbody></table></div></div>
   );

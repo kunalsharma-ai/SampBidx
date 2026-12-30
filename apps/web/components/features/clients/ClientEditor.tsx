@@ -14,7 +14,8 @@ import { cx } from "@/lib/format";
 import { activePeople, type CompanyContact, type EditableCompany } from "../CompanyForm";
 import { MasterOne, PlaceOne, newCountry, CurrencyOne } from "../MasterPick";
 import { OwnerPick } from "../performance/OwnerPick";
-import { Flag, PhoneInput } from "../PhoneInput";
+import { PhoneInput } from "../PhoneInput";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { COUNTRY_OPTIONS, One } from "../ops/bits";
 import { Avatar, Confetti, RELATIONS, Ring, StepRail, relationLabel, tint, toneOf, type Step } from "./bits";
 
@@ -202,7 +203,7 @@ function Preview({ f, person, percent, logo }: { f: Values; person?: Person; per
           <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold"><span className="rounded-full bg-white/20 px-2.5 py-1">{relationLabel(f.type)}</span>{f.currency && <span className="rounded-full bg-white/20 px-2.5 py-1" data-no-translate>{f.currency}</span>}{f.companySize && <span className="rounded-full bg-white/20 px-2.5 py-1">{f.companySize}</span>}</div>
           <div className="mt-5 space-y-2.5">
             {line(Factory, f.industry, "Industry")}
-            <div className={cx("flex items-center gap-2.5 text-sm", !c && !f.city && "opacity-55")}>{c ? <Flag code={c.code} /> : <MapPin className="size-4 shrink-0" />}{c || f.city ? <span className="min-w-0 truncate" data-no-translate>{[f.city, c?.name].filter(Boolean).join(", ")}</span> : <span>Location</span>}</div>
+            <div className={cx("flex items-center gap-2.5 text-sm", !c && !f.city && "opacity-55")}>{c ? <CountryFlag code={c.code} /> : <MapPin className="size-4 shrink-0" />}{c || f.city ? <span className="min-w-0 truncate" data-no-translate>{[f.city, c?.name].filter(Boolean).join(", ")}</span> : <span>Location</span>}</div>
             {f.timeZone && line(Clock, f.timeZone, "")}{line(Wallet, f.paymentTerms, "Payment terms")}
           </div>
           <div className="mt-5 flex items-center gap-3 rounded-2xl bg-black/20 p-3">{person?.name.trim() ? <><span aria-hidden data-no-translate className="grid size-9 shrink-0 place-items-center rounded-full bg-white/25 text-sm font-bold">{person.name.trim()[0].toUpperCase()}</span><span className="min-w-0"><b className="block truncate text-sm" data-no-translate>{person.name}</b><span className="block truncate text-xs opacity-85" data-no-translate>{person.email || person.phone || person.designation}</span></span></> : <><Phone className="size-4 opacity-60" /><span className="text-sm opacity-75">Contact person</span></>}</div>

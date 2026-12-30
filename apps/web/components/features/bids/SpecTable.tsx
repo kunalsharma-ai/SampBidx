@@ -3,14 +3,16 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Calculator, Copy, Globe2, Lock, Trash2, Undo2, Unlock } from "lucide-react";
 import { allocateSample, applyMaster, bandField, BEST_EFFORTS, changeMethodology, COUNTRY_GROUPS, countryByCode, formatColumns, formatFor, formatQuantity, isPassed, PASS, priceKey, priceQuery, quotedQuantity, readFeasibility, specParts, usesField, type BidFormat, type BidPart, type CountrySpec } from "@sampbidx/core";
 import { Badge, Button, Input, errorText, useToast } from "@/components/ui";
+import { CountryFlag, RegionFlags } from "@/components/ui/CountryFlag";
 import { useApi } from "@/lib/hooks";
 import { post } from "@/lib/api";
 import { cx, fmtMoney, numLocale } from "@/lib/format";
-import { COUNTRY_OPTIONS, One, Picker, opts, usePopover } from "../ops/bits";
+import { COUNTRY_OPTIONS, One, Picker, opts, usePopover, type Option } from "../ops/bits";
 import { MasterMany, MasterOne } from "../MasterPick";
 import { ServicePick } from "./ServicePick";
 
 export type Spec = CountrySpec;
+const REGION_OPTIONS: Option[] = Object.keys(COUNTRY_GROUPS).map((g) => ({ value: g, label: g, mark: <RegionFlags region={g} /> }));
 type Col = { k: string; label: string; w: string; kind: "num" | "segment" | "one" | "many" | "feasibility" | "service"; list?: string; max?: number };
 const WIDTH: Record<string, string> = { segment: "min-w-48", sampleSize: "min-w-22", sessions: "min-w-20", loi: "min-w-18", ir: "min-w-18", audience: "min-w-40", methodology: "min-w-44", languages: "min-w-36", age: "min-w-28", gender: "min-w-32", setting: "min-w-36", recruitment: "min-w-44", incentive: "min-w-40", deliverables: "min-w-44" };
 /** The columns for the services in the list, in the wording of each service. */
@@ -50,7 +52,7 @@ function ApplyMenu({ c, rows, segments, start, onApply, part }: { part: BidPart;
         <div className="font-bold">{c.label}</div>
         <Cell part={part} c={c} value={v} onChange={setV} segments={segments} label={c.label} live />
         {!some ? <div className="grid gap-2"><Button size="sm" disabled={cast(c, v) === ""} onClick={() => go("all")}>Apply to all countries</Button><Button size="sm" variant="soft" disabled={cast(c, v) === ""} onClick={() => setSome(true)}>Apply to selected countries</Button><Button size="sm" variant="ghost" disabled={cast(c, v) === ""} onClick={() => go("empty")}>Fill only empty cells</Button></div>
-          : <><div className="scroll-thin max-h-44 space-y-1 overflow-y-auto rounded-lg border p-2">{rows.map((r) => <label key={r.country} className="flex items-center gap-2"><input type="checkbox" disabled={r.locked} checked={pick.includes(r.country)} onChange={() => setPick(pick.includes(r.country) ? pick.filter((x) => x !== r.country) : [...pick, r.country])} />{countryByCode(r.country)?.name ?? r.country}{r.locked && <Lock className="size-3 muted" />}</label>)}</div><div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setSome(false)}>Back</Button><Button size="sm" disabled={!pick.length} onClick={() => go(pick)}>Apply to selected countries</Button></div></>}
+          : <><div className="scroll-thin max-h-44 space-y-1 overflow-y-auto rounded-lg border p-2">{rows.map((r) => <label key={r.country} className="flex items-center gap-2"><input type="checkbox" disabled={r.locked} checked={pick.includes(r.country)} onChange={() => setPick(pick.includes(r.country) ? pick.filter((x) => x !== r.country) : [...pick, r.country])} /><CountryFlag code={r.country} />{countryByCode(r.country)?.name ?? r.country}{r.locked && <Lock className="size-3 muted" />}</label>)}</div><div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setSome(false)}>Back</Button><Button size="sm" disabled={!pick.length} onClick={() => go(pick)}>Apply to selected countries</Button></div></>}
       </div>)}
     </span>
   );
@@ -125,7 +127,7 @@ export function SpecTable({ rows, setRows, category, group, service, copy, edita
     <div>
       {editable && <div className="flex flex-wrap items-end gap-3 border-b p-4">
         <div className="min-w-60 flex-1"><div className="mb-1.5 text-[0.8rem] font-semibold">Countries</div><Picker multiple label="Countries" placeholder="Choose countries" options={COUNTRY_OPTIONS} value={rows.map((r) => r.country)} onChange={choose} /></div>
-        <div className="w-44"><One label="Add a region" placeholder="Add a region" options={opts(Object.keys(COUNTRY_GROUPS))} value="" onChange={(g) => g && choose([...new Set([...rows.map((r) => r.country), ...COUNTRY_GROUPS[g as keyof typeof COUNTRY_GROUPS]])])} /></div>
+        <div className="w-44"><One label="Add a region" placeholder="Add a region" options={REGION_OPTIONS} value="" onChange={(g) => g && choose([...new Set([...rows.map((r) => r.country), ...COUNTRY_GROUPS[g as keyof typeof COUNTRY_GROUPS]])])} /></div>
         {rows.length > 1 && one && <div className="flex gap-1.5"><Input aria-label={counted} placeholder={counted} inputMode="numeric" className="w-32" value={total} onChange={(e) => setTotal(e.target.value.replace(/\D/g, ""))} /><Button variant="soft" icon={<Calculator className="size-4" />} disabled={!Number(total)} onClick={split}>Split equally</Button></div>}
         {copy}{undo && <Button variant="ghost" icon={<Undo2 className="size-4" />} onClick={() => { setRows(undo); setUndo(null); }}>Undo</Button>}
       </div>}
@@ -136,7 +138,7 @@ export function SpecTable({ rows, setRows, category, group, service, copy, edita
           {editable && <th />}
         </tr></thead><tbody>{rows.map((r) => { const p = prices.q[pk(r.country)]; const typed = mine[pk(r.country)]; const x = formatFor(r.values.methodology, category); const size = formatQuantity(r.values, category); const pass = isPassed(r.values.feasibility); const can = specNumber(r.values.feasibility); const most = can ?? p?.feasibility?.[1]; return (
           <tr key={r.country} className={cx(r.locked && "bg-(--surface-2)")}>
-            <td className="sticky start-0 z-10 whitespace-nowrap bg-(--surface-solid) font-semibold">{countryByCode(r.country)?.name ?? r.country}</td>
+            <td className="sticky start-0 z-10 whitespace-nowrap bg-(--surface-solid) font-semibold"><span className="flex items-center gap-2"><CountryFlag code={r.country} />{countryByCode(r.country)?.name ?? r.country}</span></td>
             {shown.map((c) => c === PRICE ? <td key={c.k} className="whitespace-nowrap">{pass ? <Badge tone="neutral">Not quoted</Badge> : <>
               {canPrice && p?.problem !== "hidden" && <input aria-label={`${countryByCode(r.country)?.name ?? r.country} ${PRICE.label}`} inputMode="decimal" disabled={r.locked} className="inp px-2! py-1! text-sm! tabular-nums" placeholder={p?.rate?.rate ?? "0.00"} value={typed ?? p?.rate?.rate ?? ""} onChange={(e) => setOwn!({ ...mine, [pk(r.country)]: e.target.value.replace(/[^\d.]/g, "") })} onBlur={() => { const v = typed; if (v !== undefined && v !== null && (!Number(v) || Number(v) === Number(p?.rate?.rate))) setOwn!({ ...mine, [pk(r.country)]: null }); }} />}
               {!canPrice && typed && <b className="tabular-nums">{fmtMoney(typed!, currency)}</b>}

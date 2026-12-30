@@ -199,11 +199,11 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const all = [...job.to, ...job.cc, ...job.bcc].map((e) => e.toLowerCase());
     const suppressed = await this.prisma.suppression.findMany({ where: { tenantId: bid.tenantId, email: { in: all } } });
     if (suppressed.length) throw new ConflictException(`These addresses must not be e-mailed: ${suppressed.map((s) => s.email).join(", ")}`);
-    // Saved contacts, and the people somebody with the right to do so put on the e-mails of this bid.
+    // Saved contacts, and the people somebody with the right to do so put on the e-mails of this bid. Whoever may add contacts may also write to a typed address, as on the bid itself.
     const chosen = await savedRecipients(this.prisma, job.bidId);
     const known = new Set([...contacts.flatMap((c) => [c.email, c.altEmail]), ...(chosen ? Object.values(addressesOf(chosen)).flat() : [])].map(mailKey).filter(Boolean));
     const unknown = job.to.filter((e) => !known.has(e.toLowerCase()));
-    if (unknown.length && !can(u, "mailer", "full")) throw new BadRequestException(`Only the client's contacts can receive this quotation: ${unknown.join(", ")}`);
+    if (unknown.length && !mayDo(u, "client_contacts", "create") && !can(u, "mailer", "full")) throw new BadRequestException(`Only the client's contacts can receive this quotation: ${unknown.join(", ")}`);
     const r = await this.render(u, job.bidId, { blocks: job.blocks, visual: job.visual, signatureId: job.signatureId });
     const open = openPlaceholders([job.subject, ...job.blocks.flatMap((b) => [b.text, b.label, b.href])], r.values);
     if (open.length) throw new BadRequestException({ message: `These placeholders have no value: ${open.map((k) => `{{${k}}}`).join(", ")}. Fill them in or remove them.`, missing: open });

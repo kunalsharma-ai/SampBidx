@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressesOf, contactCategory, contactMarks, contactWithMail, lineOf, placeRecipient, suggestRecipients } from "./contacts";
+import { addressesOf, contactCategory, contactMarks, contactWithMail, lineOf, placeRecipient, suggestRecipients, typedAddresses } from "./contacts";
 import { guessClientColumns, readClientRow, CLIENT_COLUMNS } from "./clients";
 
 const people = [
@@ -24,6 +24,11 @@ describe("client contacts", () => {
     expect(addressesOf(suggestRecipients(people, { email: "BEN@a.example" }))).toEqual({ to: ["ben@a.example"], cc: ["cy@a.example"], bcc: [] });
     expect(suggestRecipients(people, { email: "new@a.example", name: "Nia" }).to[0]).toMatchObject({ source: "BID_ONLY", name: "Nia", contactId: null });
     expect(addressesOf(suggestRecipients([people[4]]))).toEqual({ to: [], cc: [], bcc: [] });
+  });
+  it("reads typed addresses and names what is not one", () => {
+    expect(typedAddresses(" Name+Bid@Domain.com; ben@a.example,ben@a.example ")).toEqual({ ok: ["name+bid@domain.com", "ben@a.example"], bad: [] });
+    expect(typedAddresses("ana@a.example ana@a nope a..b@a.example @a.example ana@-a.example")).toEqual({ ok: ["ana@a.example"], bad: ["ana@a", "nope", "a..b@a.example", "@a.example", "ana@-a.example"] });
+    expect(typedAddresses("  ")).toEqual({ ok: [], bad: [] });
   });
   it("keeps everybody on one line only", () => {
     const r = suggestRecipients(people), ben = r.cc[0];

@@ -6,6 +6,7 @@ import { answerProblems, answerTotals, countryByCode, DOCUMENT_KINDS, PRICE_WAYS
 import { Notice } from "./Notice";
 import { CurrencyOne } from "@/components/features/MasterPick";
 import { newKey } from "@/components/features/mail/common";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { COUNTRY_OPTIONS, One, type Option } from "@/components/features/ops/bits";
 import { Button, DropZone, Field, Input, Select, Textarea, ToggleRow, errorText, useToast } from "@/components/ui";
 import { ApiError, post, put } from "@/lib/api";
@@ -45,7 +46,7 @@ function Question({ f, a, set, required, error }: { f: QuoteField; a: QuoteAnswe
 
 function Prices({ a, change, needs, ways, bad }: { a: QuoteAnswer; change: (p: Partial<QuoteAnswer>) => void; needs: Need[]; ways: PriceWay[]; bad: (p: string) => string | undefined }) {
   const line = (i: number, p: Partial<QuoteAnswer["lines"][number]>) => change({ lines: a.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) }); const item = (i: number, p: Partial<QuoteAnswer["items"][number]>) => change({ items: a.items.map((l, j) => (j === i ? { ...l, ...p } : l)) }); const add = () => change({ items: [...a.items, { id: newKey().slice(0, 40), service: "", country: null, quantity: "1", unitRate: "" }] });
-  const places: Option[] = needs.length ? needs.map((n) => ({ value: n.country, label: cname(n.country) })) : COUNTRY_OPTIONS; const hint: Record<PriceWay, string> = { COUNTRY: "A price per complete, and set-up costs where you have them", LINES: "List what you charge for, one line at a time", TOTAL: "A single amount for everything" };
+  const places: Option[] = needs.length ? needs.map((n) => ({ value: n.country, label: cname(n.country), mark: <CountryFlag code={n.country} /> })) : COUNTRY_OPTIONS; const hint: Record<PriceWay, string> = { COUNTRY: "A price per complete, and set-up costs where you have them", LINES: "List what you charge for, one line at a time", TOTAL: "A single amount for everything" };
   const money = (path: string, v: string | null | undefined, on: (v: string) => void, label: string, required?: boolean) => <Field label={label} icon={null} error={bad(path)} required={required}><Input inputMode="decimal" maxLength={20} value={v ?? ""} onChange={(e) => on(decimal(e.target.value))} /></Field>;
   return (
     <div className="space-y-5">
