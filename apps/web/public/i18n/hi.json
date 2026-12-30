@@ -10729,5 +10729,6 @@
 "Account linked": "अकाउंट जुड़ा",
 "is in the directory already, but archived.": "पहले से डायरेक्टरी में है, लेकिन संग्रहीत है।",
 "Ask a Super Admin to bring this person back.": "इस व्यक्ति को वापस लाने के लिए सुपर एडमिन से कहें।",
-"Relationship owner ready to choose": "रिलेशनशिप ओनर चुनने के लिए तैयार"
+"Relationship owner ready to choose": "रिलेशनशिप ओनर चुनने के लिए तैयार",
+"No relationship owners yet. The directory is switched off for your company. Please ask the SampBidx team to switch it on.": "अभी कोई रिलेशनशिप ओनर नहीं है। आपकी कंपनी के लिए डायरेक्टरी बंद है। इसे चालू करने के लिए SampBidx टीम से कहें।"
 }
