@@ -10729,5 +10729,6 @@
 "Account linked": "Konto verknüpft",
 "is in the directory already, but archived.": "steht schon im Verzeichnis, ist aber archiviert.",
 "Ask a Super Admin to bring this person back.": "Bitten Sie einen Super Admin, diese Person zurückzuholen.",
-"Relationship owner ready to choose": "Kundenverantwortlicher ist wählbar"
+"Relationship owner ready to choose": "Kundenverantwortlicher ist wählbar",
+"No relationship owners yet. The directory is switched off for your company. Please ask the SampBidx team to switch it on.": "Noch keine Kundenverantwortlichen. Das Verzeichnis ist für Ihr Unternehmen ausgeschaltet. Bitten Sie das SampBidx-Team, es einzuschalten."
 }

@@ -204,7 +204,7 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("rp_portfolio", "performance", "Portfolios of other people", "Open the clients, bids and history behind the figures of other people.", "briefcase", MGMT, "view", ["rp", "rp_people"]),
   f("rp_company", "performance", "Company-wide revenue", "Figures of the whole organisation instead of the person's own teams.", "building", MGMT, "view", ["rp", "rp_people"]),
   f("rp_money", "performance", "Confidential earnings", "Commissions, incentives and rewards of other people.", "lock", MGMT, "view", ["rp", "rp_people"]),
-  f("rp_owners", "performance", "Relationship Owner Directory", "View: the directory with contact details. Edit: add and change owners. Full: activate and deactivate them. Choosing an owner on a bid needs no right of its own.", "user-plus", MGMT, "full", ["rp"]),
+  f("rp_owners", "performance", "Relationship Owner Directory", "View: the directory with contact details. Edit: add and change owners. Full: activate and deactivate them. Choosing an owner on a bid needs no right of its own.", "user-plus", MGMT, "full", ["rfqs"]),
   f("rp_ownership", "performance", "Business Ownership", "View: who owned a client or bid and when. Edit: assign, hand over and share the credit.", "handshake", MGMT, "edit", ["rp"]),
   f("rp_revenue", "performance", "Revenue Entries", "View: confirmed, invoiced and collected money of the bids a person can see. Edit: add entries. Full: void a wrong entry.", "wallet", ALL, "full", ["rp", "view_selling"]),
   f("rp_targets", "performance", "Targets & Goals", "View: targets of the people one can see. Edit: set, change and withdraw targets.", "target", MGMT, "edit", ["rp"]),
@@ -227,8 +227,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("branding", "system", "Branding and Themes", "Organisation logo, name, theme and colours.", "palette", MGMT, "full"),
 ];
 
-/** Part of every organisation without being named in its plan. The Console can still take each of them away, for everyone or for one organisation. */
-export const STANDARD_FEATURES = ["client_workspaces", "vendor_workspaces", "external_release", "external_messages", "quick_calc", "quick_notes", "notes_share", "notes_files", "process_guide", "process_analytics", "process_config", "vendor_links", "company_logos", "currency_rates", "mail_inbox", "api_access", "feedback", "feedback_shortcut", "feedback_files"];
+/** Part of every organisation without being named in its plan. Among them the Relationship Owner Directory, because every bid form asks for a person of it. The Console can still take each of them away, for everyone or for one organisation. */
+export const STANDARD_FEATURES = ["client_workspaces", "vendor_workspaces", "external_release", "external_messages", "quick_calc", "quick_notes", "notes_share", "notes_files", "process_guide", "process_analytics", "process_config", "vendor_links", "company_logos", "currency_rates", "mail_inbox", "api_access", "feedback", "feedback_shortcut", "feedback_files", "rp_owners"];
 
 export const LEVEL_LABEL: Record<RoleLevel, string> = { super: "Super Admin", admin: "Admin", member: "Member" };
 
