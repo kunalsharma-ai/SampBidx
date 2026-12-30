@@ -28,7 +28,9 @@ changes the directory, and a change in the directory never changes a bid or an e
 
 Feature `client_contacts`. View: see and choose. Edit: add. Full: change, choose primary and CC, deactivate, remove. Each
 is also a single action (`create`, `edit`, `manage`, `delete`). Default: Admins Full, Members Edit. The Console switches the
-module per plan or organisation; without it no contacts can be added to clients. The migration gave everybody the level
+module per plan or organisation; without it no contacts can be added to clients. The module belongs to every organisation
+with Clients, also when its plan does not name it, such as the Free plan. On a new bid, a person without the right to add
+contacts sees beside the field, before going on, that an address is not a saved contact. The migration gave everybody the level
 that fits what they could do with Clients before.
 
 ## Recipients: what a composer reads

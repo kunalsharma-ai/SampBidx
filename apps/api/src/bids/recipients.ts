@@ -63,7 +63,7 @@ export class RecipientsService {
       if (!had.has(x.email)) outside.push(x.email);
       return { email: x.email, name: x.name, designation: x.designation, department: x.department, phone: x.phone, notes: x.notes, category: x.category ?? null, source: x.name ? "BID_ONLY" : "TYPED", contactId: null };
     })])) as unknown as RecipientLists;
-    if (outside.length && !mayDo(u, "client_contacts", "create") && !can(u, "mailer", "full")) throw new ForbiddenException(`You can choose only saved contacts of this client: ${outside.join(", ")}`);
+    if (outside.length && !mayDo(u, "client_contacts", "create") && !can(u, "mailer", "full")) throw new ForbiddenException(`${outside.join(", ")} ${outside.length > 1 ? "are not saved contacts" : "is not a saved contact"} of this client. Choose a saved contact, or ask an administrator for the right to add client contacts.`);
     return out;
   }
 

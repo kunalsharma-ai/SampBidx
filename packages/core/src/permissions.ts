@@ -227,8 +227,8 @@ export const SYSTEM_FEATURES: FeatureDef[] = [
   f("branding", "system", "Branding and Themes", "Organisation logo, name, theme and colours.", "palette", MGMT, "full"),
 ];
 
-/** Part of every organisation without being named in its plan. Among them the Relationship Owner Directory, because every bid form asks for a person of it. The Console can still take each of them away, for everyone or for one organisation. */
-export const STANDARD_FEATURES = ["client_workspaces", "vendor_workspaces", "external_release", "external_messages", "quick_calc", "quick_notes", "notes_share", "notes_files", "process_guide", "process_analytics", "process_config", "vendor_links", "company_logos", "currency_rates", "mail_inbox", "api_access", "feedback", "feedback_shortcut", "feedback_files", "rp_owners"];
+/** Part of every organisation without being named in its plan. Among them the Relationship Owner Directory, because every bid form asks for a person of it, and Client Contacts, without which a plan with Clients could save no contact person. The Console can still take each of them away, for everyone or for one organisation. */
+export const STANDARD_FEATURES = ["client_workspaces", "vendor_workspaces", "external_release", "external_messages", "quick_calc", "quick_notes", "notes_share", "notes_files", "process_guide", "process_analytics", "process_config", "vendor_links", "company_logos", "currency_rates", "mail_inbox", "api_access", "feedback", "feedback_shortcut", "feedback_files", "rp_owners", "client_contacts"];
 
 export const LEVEL_LABEL: Record<RoleLevel, string> = { super: "Super Admin", admin: "Admin", member: "Member" };
 
