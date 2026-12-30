@@ -8,7 +8,9 @@ import type { NextRequest } from "next/server";
 const API = process.env.API_URL ?? "http://localhost:4000";
 const KEEP_MS = 60_000;
 /** Pages without a signed-in person of an organisation: public links, forms and the Console. */
-const OUTSIDE = /^\/(console|f|d|p|v|w|api)(\/|$)/;
+const OUTSIDE = /^\/(console|f|d|p|s|v|w|api)(\/|$)/;
+/** Pages where a signed-in person can record the screen with microphone and camera (Capture & Record). The browser asks every time. */
+const CAPTURES = /^\/(app|console)(\/|$)/;
 
 /** The public website may play the product videos of its two video services. No other page may. */
 const WEBSITE = /^\/($|(features|solutions|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|pages|privacy-policy|terms)(\/|$))/;
@@ -29,11 +31,10 @@ export async function frameHeaders(req: NextRequest): Promise<[string, string][]
   const page = (req.headers.get("accept") ?? "").includes("text/html") && !OUTSIDE.test(req.nextUrl.pathname);
   if (page && (!known || Date.now() - known.at > KEEP_MS)) known = { at: Date.now(), origin: ask() };
   const origin = page ? await known!.origin : null;
-  // Browsers refuse a frame what the page around it may not use, so "self" has to be listed too. Our own pages never ask.
-  const allow = origin ? `(self "${origin}")` : "()";
-  // The one exception: a person can record the screen for feedback, after choosing a window in the browser.
+  // Browsers refuse a frame what the page around it may not use, so "self" has to be listed too. Our own pages ask only for Capture & Record.
+  const allow = origin ? `(self "${origin}")` : CAPTURES.test(req.nextUrl.pathname) ? "(self)" : "()";
   return [
-    ["Permissions-Policy", `camera=${allow}, microphone=${allow}, display-capture=${origin ? allow : page ? "(self)" : "()"}, geolocation=()`],
+    ["Permissions-Policy", `camera=${allow}, microphone=${allow}, display-capture=${origin ? allow : page ? "(self)" : allow}, geolocation=()`],
     ...(page ? [["Content-Security-Policy", `frame-src 'self' blob: data:${origin ? ` ${origin}` : ""}${WEBSITE.test(req.nextUrl.pathname) ? VIDEO : ""}`] as [string, string]] : []),
   ];
 }

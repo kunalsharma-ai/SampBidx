@@ -219,6 +219,10 @@ model User {
   noteFolders           NoteFolder[]
   noteShares            NoteShare[]
   noteReminders         NoteReminder[]
+  captures              Capture[]
+  captureFolders        CaptureFolder[]
+  captureLinks          CaptureLink[]
+  captureSetting        CaptureSetting?
   passwordHash          String
   mustChangePassword    Boolean            @default(true)
   tempPasswordExpiresAt DateTime?
@@ -3719,6 +3723,117 @@ model NoteFile {
   createdAt    DateTime  @default(now())
 
   @@index([noteId])
+}
+
+/// Capture & Record: a screenshot or screen recording of one person. Private: others see it only through a link that person made.
+model Capture {
+  /// Chosen by the page, so that a repeated request never makes a second one
+  id          String            @id
+  userId      String
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null for the Console's own captures
+  tenantId    String?
+  /// IMAGE or VIDEO
+  kind        String
+  name        String
+  description String            @default("")
+  /// Words in the picture, for searching
+  words       String            @default("")
+  /// Name, description, tags and words without capitals and accents
+  search      String            @default("")
+  tags        String[]
+  favourite   Boolean           @default(false)
+  folderId    String?
+  folder      CaptureFolder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  mime        String
+  /// Bytes of the whole file; the largest allowed file is 1000 MB
+  size        Int
+  width       Int               @default(0)
+  height      Int               @default(0)
+  durationMs  Int               @default(0)
+  /// Notes at moments of a recording: [{at, text}]
+  notes       Json              @default("[]")
+  thumb       Bytes?
+  /// False until every part of the file has arrived
+  ready       Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  parts       CapturePart[]
+  links       CaptureLinkItem[]
+
+  @@index([userId, ready, createdAt])
+  @@index([tenantId])
+}
+
+/// One piece of a stored file. All but the last have the same size.
+model CapturePart {
+  captureId String
+  capture   Capture @relation(fields: [captureId], references: [id], onDelete: Cascade)
+  n         Int
+  data      Bytes
+
+  @@id([captureId, n])
+}
+
+model CaptureFolder {
+  id       String    @id @default(uuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  color    String    @default("blue")
+  position Int       @default(0)
+  captures Capture[]
+
+  @@index([userId])
+}
+
+/// A link to one or several captures, in order: a single picture, a recording, or a walkthrough of steps.
+model CaptureLink {
+  id            String            @id @default(uuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId      String?
+  tokenHash     String            @unique
+  tokenEnc      String
+  title         String
+  message       String            @default("")
+  /// ANYONE with the link, or COMPANY: signed-in people of the same organisation
+  audience      String            @default("ANYONE")
+  passwordHash  String?
+  allowDownload Boolean           @default(true)
+  expiresAt     DateTime
+  views         Int               @default(0)
+  lastViewAt    DateTime?
+  createdAt     DateTime          @default(now())
+  items         CaptureLinkItem[]
+
+  @@index([userId, createdAt])
+}
+
+model CaptureLinkItem {
+  linkId    String
+  link      CaptureLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  captureId String
+  capture   Capture     @relation(fields: [captureId], references: [id], onDelete: Cascade)
+  position  Int
+
+  @@id([linkId, captureId])
+  @@index([captureId])
+}
+
+model CaptureSetting {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+/// Limits of Capture & Record, set by the Console Admin
+model CaptureRules {
+  id        String   @id @default("one")
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 }
 
 /// Links a SampBidX user to an external identity (SampGuard OIDC subject).

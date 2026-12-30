@@ -5,6 +5,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Tour } from "@/components/features/Tour";
 import { QuickCalc } from "@/components/features/calculator/QuickCalc";
 import { QuickNotes } from "@/components/features/notes/QuickNotes";
+import { Capture } from "@/components/features/capture/Capture";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -235,6 +236,7 @@ export function HeaderTools({ level }: { level: Level }) {
   const { data: me } = useMe();
   return (
     <div className="flex items-center gap-2" data-tour="tools">
+      {featureOn(me, "capture") && <Capture />}
       {featureOn(me, "quick_calc") && <QuickCalc />}
       {featureOn(me, "quick_notes") && <QuickNotes />}
       <Tour level={level} />

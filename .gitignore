@@ -8,6 +8,8 @@ coverage/
 !.env.example
 apps/web/next-env.d.ts
 *.tsbuildinfo
+# Copied from the packages by apps/web/scripts/ocr-files.mjs
+apps/web/public/ocr/
 apps/api/backups/
 
 # Machine-local compose file (copy docker-compose-dev.yml or docker-compose-prod.yml to it)

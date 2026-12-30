@@ -31,6 +31,7 @@ Code: `AppSidebar.tsx` (menu), `MenuArrange.tsx` (rearranging), `packages/core/s
 |  | Messages | Email Center `/app/email`, Inbox replies `/app/settings/inbox`, Chat directory `/app/chat-directory` |
 |  | Notifications | `/app/notifications` |
 |  | My Notes | All Notes `/app/notes`, Shared Notes `/app/notes/shared`, Note Reminders `/app/notes/reminders`, Archive & Recycle Bin `/app/notes/bin` |
+|  | Capture History | `/app/captures`, a capture that a colleague shared `/app/captures/shared/:token`; opened from the header button Capture & Record on every page |
 |  | My Profile | `/app/profile`, My access `/app/access/mine` |
 |  | Workflow & Process Guide | Organization overview `/app/guide`, Getting started `/app/guide/start`, How SampBidx works `/app/guide/how`, RFQ to project workflow `/app/guide/workflow`, Follow a bid `/app/guide/bids`, Where is my work? `/app/guide/work`, My work journey `/app/guide/journey`, Organization live map `/app/guide/people`, Roles & responsibilities `/app/guide/roles`, Team coordination `/app/guide/coordination`, Workflow analytics `/app/guide/analytics` |
 |  | Help & Feedback | Help and support `/app/support`, Feedback & Suggestions `/app/feedback`, My Feedback `/app/feedback/mine`, Manage Feedback `/app/feedback/desk` |
@@ -138,6 +139,7 @@ The menu had eleven sections until 27 December 2026. No page was removed.
 | My Notes | Shared Notes | `/app/notes/shared` | Home > My Notes > Shared Notes |
 | My Notes | Note Reminders | `/app/notes/reminders` | Home > My Notes > Note Reminders |
 | My Notes | Archive & Recycle Bin | `/app/notes/bin` | Home > My Notes > Archive & Recycle Bin |
+| Capture & Record | Capture History | `/app/captures` | Home > Capture History |
 | Dashboards | Bid Dashboard | `/app/dashboards/bids` | Bids & Projects > Bid Dashboard |
 | Dashboards | Client Dashboard | `/app/dashboards/clients` | Clients > Client Dashboard |
 | Dashboards > Client Dashboard | Import clients | `/app/clients/import` | Clients > Add & onboard clients > Import clients |

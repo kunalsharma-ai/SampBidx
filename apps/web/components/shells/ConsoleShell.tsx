@@ -1,12 +1,13 @@
 "use client";
 import { WelcomeExperience } from "@/components/features/welcome/WelcomeExperience";
 import { ReactNode, useEffect, useState } from "react";
-import { Activity, Award, Boxes, Building2, CalendarClock, CreditCard, Database, DatabaseBackup, Fingerprint, Gauge, Globe, HardDrive, KeySquare, LifeBuoy, LogIn, Mail, MessageSquareHeart, Radio, Receipt, Settings2, ShieldCheck, Sparkles, SlidersHorizontal, TrendingUp, UserCog, UserPlus, Users } from "lucide-react";
+import { Activity, Award, Boxes, Building2, CalendarClock, Camera, CreditCard, Database, DatabaseBackup, Fingerprint, Gauge, Globe, HardDrive, KeySquare, LifeBuoy, LogIn, Mail, MessageSquareHeart, Radio, Receipt, Settings2, ShieldCheck, Sparkles, SlidersHorizontal, TrendingUp, UserCog, UserPlus, Users } from "lucide-react";
 import { Logo, Mark } from "@/components/brand/Logo";
 import { useAppearance } from "@/lib/appearance";
 import { useT } from "@/lib/i18n";
 import { CommandPalette, PageTransition, Ready, UserChip, useGuard, useNav, type NavItem } from "./common";
 import { MenuButton, SectionRibbon, Sidebar, useSectionColors } from "./Sidebar";
+import { CaptureTab } from "@/components/features/capture/Capture";
 import { HeaderTools } from "./HeaderTools";
 
 const NAV: NavItem[] = [
@@ -14,6 +15,7 @@ const NAV: NavItem[] = [
   { href: "/console/team-status", label: "nav.teamStatus", icon: <Radio className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/work-status", label: "nav.workStatus", icon: <TrendingUp className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/employee-performance", label: "nav.employeePerformance", icon: <Award className="size-[18px]" />, section: "sec.overview" },
+  { href: "/console/captures", label: "nav.captures", icon: <Camera className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/feedback", label: "nav.feedback", icon: <MessageSquareHeart className="size-[18px]" />, section: "sec.overview" },
   { href: "/console/clients", label: "nav.clients", icon: <Building2 className="size-[18px]" />, section: "sec.commercial" },
   { href: "/console/users", label: "nav.users", icon: <Users className="size-[18px]" />, section: "sec.commercial" },
@@ -66,6 +68,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           brand={(c) => c ? <Mark size={34} /> : <div><Logo dark animated height={34} /><div className="mt-1 text-[0.62rem] font-bold uppercase tracking-[0.3em] text-(--accent)">{t("hdr.console")}</div></div>}
           footer={<div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs"><ShieldCheck className="size-5 text-emerald-300" /><div><div className="font-semibold text-white">Secure session</div><div className="text-slate-400">{me?.mfaEnabled ? "Two-step on" : "Turn on two-step"}</div></div></div>} />
         <div className="relative flex min-w-0 flex-1 flex-col">
+          <CaptureTab />
           <SectionRibbon {...sec} />
           <header className="tight-head sticky top-0 z-30 flex h-16 items-center gap-3 border-b px-4 backdrop-blur-xl md:px-8" style={{ background: "var(--header-bg, color-mix(in srgb, var(--bg) 70%, transparent))" }}>
             <MenuButton onClick={() => setOpen(true)} />
