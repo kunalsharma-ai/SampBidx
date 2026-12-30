@@ -163,7 +163,7 @@ function Editor({ company: c0, contact }: { company?: Full; contact: string | nu
                         <Field label="Name" error={touched && !p.name.trim() && real.includes(p) ? "Enter a name" : undefined}><Input value={p.name} maxLength={120} onChange={(e) => setP(p.uid, { name: e.target.value })} /></Field>
                         <Field label="Email"><Input type="email" value={p.email ?? ""} onChange={(e) => setP(p.uid, { email: e.target.value })} /></Field>
                         <Field label="Phone"><PhoneInput country={f.country} value={p.phone ?? ""} onChange={(phone) => setP(p.uid, { phone })} /></Field>
-                        <Field label="Department"><MasterOne list="departments" label="Department" industry={f.industry} value={p.department ?? ""} onChange={(v) => setP(p.uid, { department: v })} /></Field>
+                        <Field label="Department"><MasterOne list="departments" label="Department" industry={f.industry} value={p.department ?? ""} onChange={(v) => setP(p.uid, { department: v, ...(v !== (p.department ?? "") && { designation: "" }) })} /></Field>
                         <Field label="Designation"><MasterOne list="designations" label="Designation" department={p.department ?? ""} value={p.designation ?? ""} onChange={(v) => setP(p.uid, { designation: v })} /></Field>
                         {!p.isPrimary && mayKind && <Field label="Contact type"><Select value={p.category ?? "CONTACT"} onChange={(e) => setP(p.uid, { category: e.target.value })}>{CONTACT_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select></Field>}
                       </div>

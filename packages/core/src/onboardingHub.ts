@@ -41,10 +41,10 @@ export const HUB_FIELDS: HubField[] = [
   F("company", "companyEmail", "General company email", "first", { type: "email" }),
 
   F("contact", "contactName", "Contact person"),
+  F("contact", "department", "Department"),
   F("contact", "designation", "Designation"),
   F("contact", "email", "Business email", "first", { type: "email" }),
   F("contact", "phone", "Phone"),
-  F("contact", "department", "Department"),
   F("contact", "alternativeContact", "Alternative contact", "join", LONG),
   F("contact", "accountsContact", "Accounts and finance contact", "join", LONG),
   F("contact", "signatory", "Authorised signatory", "join", LONG),
