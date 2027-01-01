@@ -57,3 +57,13 @@ Every saved state of templates, themes, events, parts, documents and settings is
 ## Rollback
 
 `apps/api/prisma/rollback/20261227090000_design_studio.sql` removes the tables and columns of the studio.
+
+## Typeface
+
+SampBidX uses **Source Sans 3** everywhere: the application, the public website, sign-in, the client and vendor workspaces, quotations, terms and Word files. The Console and the technical look of the website use IBM Plex Sans. Themes can also choose Libre Franklin, Open Sans, Source Serif 4 or the font of the device.
+
+- Do not bring back Plus Jakarta Sans, Space Grotesk, Outfit, Poppins, Inter, Nunito or Lora. They make a product look generated. Saved themes that name one of them get its replacement (`FORMER_FONTS` in `packages/core/src/appThemes.ts`).
+- The letters of Source Sans 3 are small for their size. `apps/web/app/fonts.css` (`size-adjust`) and `apps/api/src/documents/faces.ts` (`FACE_GROW`) draw them 6 % larger, which keeps the line heights of every layout.
+- Headings are 700 at most, with nearly normal spacing (`@theme` in `globals.css`).
+- Saved terms settings and documents keep the value `POPPINS` / `poppins`. It means "the standard typeface".
+- E-mails use fonts that mail programs have: Segoe UI, Arial, Georgia and others.

@@ -3,7 +3,7 @@ import { canvasOf } from "../engine/output";
 import type { Frame, Item, ShapeName, Sheet } from "../types";
 
 /** Draws a picture with everything on it. The editor and the finished file use the same code, so they look the same. */
-export const FONT = '"Inter Variable", Inter, system-ui, sans-serif';
+export const FONT = '"Source Sans 3 Variable", system-ui, sans-serif';
 export const SHAPES: ShapeName[] = ["star", "diamond", "triangle", "check", "cross", "heart"];
 export const boxOf = (x0: number, y0: number, x1: number, y1: number): Box => ({ x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) });
 /** Black or white, whichever can be read on a colour */

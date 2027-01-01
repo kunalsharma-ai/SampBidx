@@ -54,7 +54,7 @@ describe("application themes", () => {
     expect(APP_THEMES).toHaveLength(22);
   });
   it("differ in more than colour", () => { const sig = APP_THEMES.map(({ spec: { colors: _c, ...s } }) => JSON.stringify(s)); expect(new Set(sig).size).toBe(APP_THEMES.length); });
-  it("ignore nonsense", () => { const s = cleanTheme({ colors: { primary: "red;}" }, radius: 9999, card: "x", font: "evil" }); expect(s).toMatchObject({ radius: 36, card: "solid", font: "jakarta" }); expect(s.colors.primary).toBe("#4f46e5"); });
+  it("ignore nonsense", () => { const s = cleanTheme({ colors: { primary: "red;}" }, radius: 9999, card: "x", font: "evil" }); expect(s).toMatchObject({ radius: 36, card: "solid", font: "source" }); expect(cleanTheme({ font: "jakarta", headFont: "lora" })).toMatchObject({ font: "source", headFont: "serif" }); expect(s.colors.primary).toBe("#4f46e5"); });
 });
 const ev = (key: string | null, more: Partial<OrgEvent> = {}): OrgEvent => { const f = FESTIVALS.find((x) => x.key === key); return { id: key ?? "own", key, name: f?.name ?? "Own", category: f?.category ?? "ORGANISATION", region: "WORLD", enabled: true, annual: true, dates: {}, before: f?.before ?? 0, after: f?.after ?? 0, startTime: "00:00", endTime: "00:00", priority: f ? 100 : 400, effect: "", animation: true, look: f?.look ?? OWN_EVENT_LOOK, ...more }; };
 describe("festival calendar", () => {

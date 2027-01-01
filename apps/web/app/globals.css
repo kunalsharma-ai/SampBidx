@@ -1,20 +1,21 @@
 @import "tailwindcss";
-@import "@fontsource-variable/space-grotesk";
-@import "@fontsource-variable/plus-jakarta-sans";
+@import "./fonts.css";
 @import "@fontsource/ibm-plex-sans/400.css";
 @import "@fontsource/ibm-plex-sans/500.css";
 @import "@fontsource/ibm-plex-sans/600.css";
 @import "@fontsource/ibm-plex-sans/700.css";
-@import "@fontsource-variable/nunito";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/outfit";
-@import "@fontsource-variable/lora";
+@import "@fontsource-variable/libre-franklin";
+@import "@fontsource-variable/open-sans";
+@import "@fontsource-variable/source-serif-4";
 @import "./auth.css";
 @import "./portals.css";
 @import "./roles.css";
 @import "./studio.css";
 @import "./welcome.css";
 @import "./bid360.css";
+
+/* Quiet headings: no extra heavy letters and nearly normal spacing. */
+@theme { --font-weight-extrabold: 700; --font-weight-black: 700; --tracking-tight: -0.01em; --tracking-tighter: -0.01em; }
 
 @custom-variant dark (&:where(.ws-console, .ws-console *));
 
@@ -28,7 +29,7 @@
 }
 
 .ws-console {
-  --font: "Space Grotesk Variable", ui-sans-serif, system-ui;
+  --font: "IBM Plex Sans", ui-sans-serif, system-ui;
   --bg: #070b16; --bg-2: #0d1426; --surface: rgba(20, 28, 50, 0.62); --surface-2: rgba(30, 41, 70, 0.55); --surface-solid: #111a2f;
   --text: #eef2ff; --muted: #94a3c4; --border: rgba(148, 163, 216, 0.16);
   --accent: #fbbf24; --accent-2: #f97316; --accent-3: #22d3ee; --accent-ink: #1a1203;
@@ -39,7 +40,7 @@
   color-scheme: dark;
 }
 .ws-app {
-  --font: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui;
+  --font: "Source Sans 3 Variable", ui-sans-serif, system-ui;
   --bg: #f7f7fc; --bg-2: #eef0ff; --surface: rgba(255, 255, 255, 0.78); --surface-2: #f3f4fb; --surface-solid: #ffffff;
   --text: #13132b; --muted: #5d6185; --border: rgba(76, 81, 191, 0.12);
   --accent: #6d4aff; --accent-2: #ff5c8a; --accent-3: #12b5cb; --accent-ink: #ffffff;
@@ -51,7 +52,7 @@
   color-scheme: light;
 }
 .ws-public {
-  --font: "Nunito Variable", ui-sans-serif, system-ui;
+  --font: "Source Sans 3 Variable", ui-sans-serif, system-ui;
   --bg: #fff8f1; --bg-2: #ffeede; --surface: #ffffff; --surface-2: #fff4ea; --surface-solid: #ffffff;
   --text: #2a1a12; --muted: #7a6152; --border: #f3dfcf;
   --accent: #f0533a; --accent-2: #ff9f1c; --accent-3: #4f46e5; --accent-ink: #ffffff;
@@ -62,7 +63,7 @@
   color-scheme: light;
 }
 .ws-auth {
-  --font: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui;
+  --font: "Source Sans 3 Variable", ui-sans-serif, system-ui;
   --bg: #0b1020; --surface: rgba(255, 255, 255, 0.06); --surface-2: rgba(255, 255, 255, 0.1); --surface-solid: #121a30;
   --text: #f8fafc; --muted: #a3b0cc; --border: rgba(255, 255, 255, 0.14);
   --accent: #f97316; --accent-2: #e11d48; --accent-3: #fbbf24; --accent-ink: #ffffff;
@@ -160,7 +161,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
   /* The part of the page around one field: its sign lights up while somebody works in it. */
   .fld-ic { display: inline-grid; place-items: center; flex: none; width: 1.3rem; height: 1.3rem; border-radius: 0.42rem; background: color-mix(in oklab, var(--sec, var(--pick)) 14%, transparent); color: color-mix(in oklab, var(--sec, var(--pick)) 74%, var(--text)); transition: background-color .18s, color .18s, transform .18s; }
   .fld:focus-within .fld-ic { background: color-mix(in oklab, var(--sec, var(--pick)) 88%, #0f172a); color: #ffffff; transform: scale(1.08); }
-  .fld-must { color: var(--bad); font-weight: 800; line-height: 1; }
+  .fld-must { color: var(--bad); font-weight: 700; line-height: 1; }
   .fld-opt { border-radius: 999px; background: var(--surface-2); color: var(--muted); padding: 0.05rem 0.45rem; font-size: 0.66rem; font-weight: 600; }
   /* Inside a labelled field the label carries the sign already. */
   .fld .pick-in { display: none !important; }
@@ -398,7 +399,7 @@ button.bi-tile:hover { border-color: var(--glow); }
 @keyframes side-sheen { 0%, 62% { transform: translateX(-130%) skewX(-18deg); } 100% { transform: translateX(340%) skewX(-18deg); } }
 .side-part { position: relative; border-radius: 18px; padding: 6px; border: 1px solid color-mix(in srgb, var(--c1) 13%, transparent); background: color-mix(in srgb, var(--c1) 6%, transparent); transition: background .45s, border-color .45s, box-shadow .45s; animation: side-rise .5s cubic-bezier(.2, .8, .2, 1) calc(var(--i, 0) * 60ms) backwards; }
 .side-part[data-active] { background: color-mix(in srgb, var(--c1) 12%, transparent); border-color: color-mix(in srgb, var(--c1) 48%, transparent); box-shadow: 0 14px 34px -20px var(--c1); }
-.side-head { position: relative; overflow: hidden; isolation: isolate; border-radius: 13px; font-size: .95rem; font-weight: 750; line-height: 1.2; letter-spacing: -.01em; color: var(--side-ink); transition: color .3s; }
+.side-head { position: relative; overflow: hidden; isolation: isolate; border-radius: 13px; font-size: .95rem; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; color: var(--side-ink); transition: color .3s; }
 .side-head > * { display: flex; min-height: 48px; align-items: center; gap: .7rem; padding: 6px; }
 .side-head::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, var(--c1), color-mix(in srgb, var(--c2) 58%, #fff)); opacity: 0; transition: opacity .45s; }
 .side-head::after { content: ""; position: absolute; inset-block: 0; left: 0; z-index: -1; width: 28%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); transform: translateX(-130%); opacity: 0; }
@@ -466,7 +467,7 @@ a.side-entry:hover .side-dot { transform: scale(1.1); color: var(--head-ink); ba
    Labels of clients and vendors. Every tone brings its own background
    and ink, so a label reads the same on light and dark pages.
 ------------------------------------------------------------------ */
-.pc-badge { --a: #64748b; --b: #475569; --ink: #ffffff; --edge: rgba(255, 255, 255, 0.28); position: relative; isolation: isolate; overflow: hidden; display: inline-flex; max-width: 100%; align-items: center; gap: 0.36em; border-radius: 999px; border: 1px solid var(--edge); background: linear-gradient(120deg, var(--a), var(--b)); color: var(--ink); font-weight: 750; line-height: 1.25; white-space: nowrap; vertical-align: middle; cursor: help; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.22); transition: transform 0.2s, box-shadow 0.25s; }
+.pc-badge { --a: #64748b; --b: #475569; --ink: #ffffff; --edge: rgba(255, 255, 255, 0.28); position: relative; isolation: isolate; overflow: hidden; display: inline-flex; max-width: 100%; align-items: center; gap: 0.36em; border-radius: 999px; border: 1px solid var(--edge); background: linear-gradient(120deg, var(--a), var(--b)); color: var(--ink); font-weight: 700; line-height: 1.25; white-space: nowrap; vertical-align: middle; cursor: help; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.22); transition: transform 0.2s, box-shadow 0.25s; }
 .pc-badge:hover, .pc-badge:focus-visible { transform: translateY(-1px); box-shadow: 0 8px 18px -8px var(--b), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
 .pc-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pc-sm { font-size: 0.68rem; padding: 0.16rem 0.55rem 0.16rem 0.42rem; } .pc-md { font-size: 0.76rem; padding: 0.24rem 0.7rem 0.24rem 0.52rem; } .pc-lg { font-size: 0.95rem; padding: 0.42rem 1.05rem 0.42rem 0.8rem; }
@@ -502,7 +503,7 @@ a.side-entry:hover .side-dot { transform: scale(1.1); color: var(--head-ink); ba
 @media (prefers-reduced-motion: reduce) { .status-ping, .banner-wave, .banner-glow, .banner-turn { animation: none; } .person-card:hover { transform: none; } }
 .rich p { margin: 0.35em 0; } .rich p:first-child { margin-top: 0; } .rich p:last-child { margin-bottom: 0; }
 .rich ul { list-style: disc; padding-inline-start: 1.3em; margin: 0.4em 0; } .rich ol { list-style: decimal; padding-inline-start: 1.4em; margin: 0.4em 0; }
-.rich h3 { font-weight: 800; font-size: 1.08em; margin: 0.7em 0 0.25em; } .rich a { color: var(--pt, var(--accent)); text-decoration: underline; }
+.rich h3 { font-weight: 700; font-size: 1.08em; margin: 0.7em 0 0.25em; } .rich a { color: var(--pt, var(--accent)); text-decoration: underline; }
 .rich blockquote { border-inline-start: 3px solid var(--pa, var(--accent)); padding-inline-start: 0.8em; margin: 0.5em 0; opacity: 0.85; } .rich { overflow-wrap: anywhere; }
 /* A soft pulse on the status of people who are active (User & Access Management) */
 .access-live { animation: access-live 2.6s ease-out infinite; }

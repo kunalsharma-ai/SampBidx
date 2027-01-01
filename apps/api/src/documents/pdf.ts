@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import type { WordBlock, WordLayout, WordRow } from "./word";
 import { DOCUMENT_TYPES, countryByCode, isPassed, pdfDesign, quoteTables, type PdfDesign, type QuoteSnapshot, type QuoteTable } from "@sampbidx/core";
+import { FACE_FILES, FACE_GROW, WIDE_FILES } from "./faces";
 
 export const SECTION_KEYS = ["cover", "client", "summary", "requirements", "quotation", "country_breakdown", "commercial", "remarks", "timeline", "deliverables", "assumptions", "terms", "validity", "acceptance", "contact", "qr"] as const;
 /** The first page already has a full header, so a separate cover page is an extra. */
@@ -11,7 +12,7 @@ export interface PdfOptions { type: string; theme: string; layout: "compact" | "
 export interface PdfLogos { company: Buffer | null; client: Buffer | null }
 
 const FONTS = join(__dirname, "..", "..", "assets", "fonts");
-const FILES = { body: "Poppins-Regular.ttf", semi: "Poppins-SemiBold.ttf", bold: "Poppins-Bold.ttf", bodyWide: "DejaVuSans.ttf", semiWide: "DejaVuSans-Bold.ttf", boldWide: "DejaVuSans-Bold.ttf" };
+const FILES = { ...FACE_FILES, bodyWide: WIDE_FILES.body, semiWide: WIDE_FILES.semi, boldWide: WIDE_FILES.bold };
 type Weight = "body" | "semi" | "bold";
 const INK = "#1F2937", MUTED = "#6B7280", LINE = "#E5E7EB", WHITE = "#FFFFFF";
 export const PAGE = { margin: 40, head: 178, slim: 58, foot: 54 };
@@ -88,10 +89,10 @@ export async function drawPdf(s: QuoteSnapshot, o: PdfOptions, meta: { ref: stri
 
   // ---------------------------------------------------------------- basics
   const known = new Map<string, boolean>();
-  /** Poppins, or DejaVu for a text with letters that Poppins does not have. */
+  /** Source Sans 3, or DejaVu for a text with letters it does not have. */
   const font = (w: Weight, size: number, txt = "") => {
     const wide = [...txt].some((c) => { const n = c.codePointAt(0)!; if (n < 127) return false; if (!known.has(c)) { doc.font("body"); known.set(c, (doc as unknown as { _font: { font: { hasGlyphForCodePoint(n: number): boolean } } })._font.font.hasGlyphForCodePoint(n)); } return !known.get(c); });
-    return doc.font(wide ? `${w}Wide` : w).fontSize(size);
+    return doc.font(wide ? `${w}Wide` : w).fontSize(wide ? size : size * FACE_GROW);
   };
   const put = (txt: string, x: number, y: number, w: Weight, size: number, color: string, opt: PDFKit.Mixins.TextOptions = {}) => {
     font(w, size, txt).fillColor(color); const h = block ? doc.heightOfString(txt, { lineGap: 0, ...opt }) : 0; doc.text(txt, x, y, { lineGap: 0, ...opt });

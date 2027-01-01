@@ -70,7 +70,7 @@
 .wx-draw-area { height: 100%; min-width: 0; display: grid; align-items: center; } .wx-draw-area > div { width: 100%; }
 .wx-object { width: 100%; height: auto; } [data-s="on"] .wx-object { animation: wx-object .7s var(--out) backwards; } @keyframes wx-object { from { opacity: 0; transform: translateY(18%) rotate(-10deg) scale(.6); } }
 .wx-caption { text-align: center; min-height: clamp(76px, 15dvh, 124px); padding: 10px 8px 6px; }
-.wx-caption h2 { font-size: clamp(1.5rem, 3.9vw, 2.7rem); font-weight: 800; letter-spacing: -.025em; line-height: 1.1; text-wrap: balance; animation: wx-rise .42s var(--out) backwards; }
+.wx-caption h2 { font-size: clamp(1.5rem, 3.9vw, 2.7rem); font-weight: 700; letter-spacing: -.01em; line-height: 1.1; text-wrap: balance; animation: wx-rise .42s var(--out) backwards; }
 .wx-caption p { margin-top: .4em; font-size: clamp(.95rem, 1.6vw, 1.15rem); color: var(--wx-soft); animation: wx-rise .42s .06s var(--out) backwards; }
 
 /* parts of the drawings */
@@ -125,10 +125,10 @@
 .wx-greet { grid-row: 2; min-height: 0; width: min(1240px, 100%); margin-inline: auto; padding: 0 clamp(20px, 4vw, 56px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: clamp(16px, 4vw, 56px); }
 .wx-hello { min-width: 0; } .wx-greet:not([data-picture]) .wx-hello { max-width: 860px; margin-inline: auto; }
 .wx-in { animation: wx-rise .6s var(--out) backwards; }
-.wx-who { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(12px, 2.6dvh, 26px); line-height: 1.3; } .wx-who b { display: block; font-weight: 800; font-size: 1.02rem; } .wx-who b + span { display: block; color: var(--wx-soft); font-size: .95rem; overflow-wrap: anywhere; }
+.wx-who { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(12px, 2.6dvh, 26px); line-height: 1.3; } .wx-who b { display: block; font-weight: 700; font-size: 1.02rem; } .wx-who b + span { display: block; color: var(--wx-soft); font-size: .95rem; overflow-wrap: anywhere; }
 .wx-face { padding: 3px; border-radius: 50%; background: conic-gradient(var(--w1), var(--w2), var(--w3), var(--w1)); line-height: 0; flex: none; }
 .wx-event { font-size: clamp(1.05rem, 2vw, 1.4rem); font-weight: 700; margin-bottom: .35em !important; }
-.wx-hello h1 { font-size: clamp(2.3rem, min(6.2vw, 10.5dvh), 4.4rem); font-weight: 800; line-height: 1.04; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.wx-hello h1 { font-size: clamp(2.3rem, min(6.2vw, 10.5dvh), 4.4rem); font-weight: 700; line-height: 1.04; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .wx-up { display: inline-block; overflow: hidden; vertical-align: bottom; max-width: 100%; padding-bottom: .12em; margin-bottom: -.12em; } .wx-up > span { display: inline-block; animation: wx-word .75s var(--out) backwards; } @keyframes wx-word { from { transform: translateY(108%); } }
 .wx-name { background: linear-gradient(95deg, var(--w2), var(--w3)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-inline-end: .04em; } .wx[data-ink="light"] .wx-name { background-image: linear-gradient(95deg, var(--w1), #ff8a4c); } .wx.wx-fest[data-ink] .wx-name { background: none; color: #fff; }
 .wx-message { margin-top: clamp(10px, 2dvh, 20px) !important; font-size: clamp(1.1rem, 2vw, 1.5rem); line-height: 1.45; color: var(--wx-soft); max-width: 34ch; text-wrap: pretty; }

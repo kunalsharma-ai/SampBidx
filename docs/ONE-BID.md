@@ -52,7 +52,7 @@
 - Quotation e-mails show the approved price table and both logos. *Show the price table in the e-mail* can be switched off. Small logos travel inside the message.
 - `packages/core/src/mailTexts.ts` holds the ready-made sentences and follow-up messages. They are fixed texts and can be edited before sending.
 - Follow-up steps can show the price table and attach the PDF (`prices`, `attachPdf`, `visual`). Both are left out when the sender may not see prices or the quotation is no longer the approved one. Follow-ups that were started earlier stay plain until somebody switches the table on.
-- The pictures in `apps/web/public/pdf-designs` show a sample quotation with invented figures. Make them again when a design changes.
+- The pictures in `apps/web/public/pdf-designs` show a sample quotation with invented figures. Run `node scripts/pdf-designs.cjs` in `apps/api` after a design or the typeface changes.
 
 ## The bid follows the service
 
@@ -100,7 +100,7 @@ Pricing > Rate cards shows every service with its card, an upload button and an 
 - `apps/api/src/documents/project.ts` puts the project category, industries, service, target audience, fieldwork timeline, target completes, description and other requirements into the PDF, and writes the scope of work for the service. Texts typed on the Quotation tab win. The client's budget, the priority and the dates of the request never leave the team. A description that is the client's own pasted e-mail is not printed.
 - A PDF of the approved figures is used again only while its texts and terms are the same (`QuoteDocument.contentHash`).
 - Service and target audience are asked for once per target group. "Service or audience differs by country" turns them into columns.
-- **Word.** `GET /bids/:id/documents/download?format=pdf|docx`, offered in step 4. While the PDF is drawn, every text, box and table row is written down with its place (`WordLayout`), and `word.ts` builds the document from that list: same page breaks, column widths and line heights, real headings and tables, Poppins embedded. The curved headers are pictures in `apps/api/assets/word`; run `node scripts/word-art.mjs` in `apps/api` after a design was changed. Files of quotations that are not approved are marked "Preview".
+- **Word.** `GET /bids/:id/documents/download?format=pdf|docx`, offered in step 4. While the PDF is drawn, every text, box and table row is written down with its place (`WordLayout`), and `word.ts` builds the document from that list: same page breaks, column widths and line heights, real headings and tables, Source Sans 3 embedded. The curved headers are pictures in `apps/api/assets/word`; run `node scripts/word-art.mjs` in `apps/api` after a design was changed. Files of quotations that are not approved are marked "Preview".
 
 ## Changing a client and its contacts
 People with the edit right for clients change the details and add, change or remove contacts on **Clients** (open a client, then "Edit details" or "Add contact") and with the pencil beside the company on the bid form. Both use `CompanyForm.tsx` and `PATCH /companies/:id`. The form names the contacts it removes (`removedContactIds`), so a contact that a colleague added in the meantime stays.

@@ -5,6 +5,7 @@ import { fillDocText, mixHex, pdfDesign, underWhite, type DocSection, type DocSp
 import { PAGE, pageArt } from "../documents/pdf";
 import { imageSize } from "../documents/logo";
 import type { Vars } from "./mail-data";
+import { FACE, FACE_FILES, FACE_GROW, WIDE_FILES } from "../documents/faces";
 
 /** A business document with all values in it, as a PDF or as a Word file that flows and can be edited. */
 const FONTS = join(__dirname, "..", "..", "assets", "fonts");
@@ -30,11 +31,11 @@ function designOf(s: DocSpec): PdfDesign { const d = pdfDesign(s.design); if (!s
 export async function docPdf(spec: DocSpec, o: { company: string; logo: Buffer | null }): Promise<Buffer> {
   const d = designOf(spec); const clean = d.shape === "clean"; const z = spec.size; const head = clean ? 118 : 150;
   const doc = new PDFDocument({ size: "A4", margins: { top: SLIM + 22, bottom: FOOT + 18, left: M, right: M }, bufferPages: true, info: { Title: spec.title, Author: o.company } });
-  const files = { body: "Poppins-Regular.ttf", semi: "Poppins-SemiBold.ttf", bold: "Poppins-Bold.ttf", bodyWide: "DejaVuSans.ttf", semiWide: "DejaVuSans-Bold.ttf", boldWide: "DejaVuSans-Bold.ttf" }; for (const [k, f] of Object.entries(files)) doc.registerFont(k, join(FONTS, f));
+  const files = { ...FACE_FILES, bodyWide: WIDE_FILES.body, semiWide: WIDE_FILES.semi, boldWide: WIDE_FILES.bold }; for (const [k, f] of Object.entries(files)) doc.registerFont(k, join(FONTS, f));
   const chunks: Buffer[] = []; doc.on("data", (c: Buffer) => chunks.push(c)); const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
   const PW = doc.page.width, PH = doc.page.height, W = PW - 2 * M; const known = new Map<string, boolean>();
-  // Poppins has no letters of many scripts; those texts use DejaVu.
-  const font = (w: "body" | "semi" | "bold", size: number, t = "") => { const wide = spec.font === "dejavu" || [...t].some((c) => { if (c.codePointAt(0)! < 127) return false; if (!known.has(c)) { doc.font("body"); known.set(c, (doc as unknown as { _font: { font: { hasGlyphForCodePoint(n: number): boolean } } })._font.font.hasGlyphForCodePoint(c.codePointAt(0)!)); } return !known.get(c); }); return doc.font(wide ? `${w}Wide` : w).fontSize(size); };
+  // Source Sans 3 has no letters of many scripts; those texts use DejaVu.
+  const font = (w: "body" | "semi" | "bold", size: number, t = "") => { const wide = spec.font === "dejavu" || [...t].some((c) => { if (c.codePointAt(0)! < 127) return false; if (!known.has(c)) { doc.font("body"); known.set(c, (doc as unknown as { _font: { font: { hasGlyphForCodePoint(n: number): boolean } } })._font.font.hasGlyphForCodePoint(c.codePointAt(0)!)); } return !known.get(c); }); return doc.font(wide ? `${w}Wide` : w).fontSize(wide ? size : size * FACE_GROW); };
   const bottom = () => PH - FOOT - 20; const ensure = (h: number) => { if (doc.y + h > bottom()) doc.addPage(); }; const { top, foot } = pageArt(doc, d); const ink = clean ? "#111827" : d.from;
   const para = (t: string, x = M, w = W, color = INK) => { if (t) font("body", z, t).fillColor(color).text(t, x, doc.y, { width: w, lineGap: 2.5 }); };
   doc.y = head + 20; doc.x = M;
@@ -75,7 +76,7 @@ const hex = (c: string) => c.replace("#", "").toUpperCase(); const XML = '<?xml 
 const NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${REL}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"`;
 
 export async function docWord(spec: DocSpec, o: { company: string; logo: Buffer | null }): Promise<Buffer> {
-  const d = designOf(spec); const clean = d.shape === "clean"; const brand = clean ? "#111827" : d.from; const face = spec.font === "dejavu" ? "DejaVu Sans" : "Poppins"; const W = 10320; const z = spec.size;
+  const d = designOf(spec); const clean = d.shape === "clean"; const brand = clean ? "#111827" : d.from; const face = spec.font === "dejavu" ? "DejaVu Sans" : FACE; const W = 10320; const z = spec.size * (spec.font === "dejavu" ? 1 : FACE_GROW);
   const run = (t: string, r: { b?: boolean; size?: number; color?: string } = {}) => `<w:r><w:rPr>${r.b ? "<w:b/><w:bCs/>" : ""}<w:color w:val="${hex(r.color ?? INK)}"/><w:sz w:val="${Math.round((r.size ?? z) * 2)}"/><w:szCs w:val="${Math.round((r.size ?? z) * 2)}"/></w:rPr>${t.split(/\r?\n/).map((l) => `<w:t xml:space="preserve">${esc(l)}</w:t>`).join("<w:br/>")}</w:r>`;
   const p = (inner: string, more = "", after = 120) => `<w:p><w:pPr>${more}<w:spacing w:before="0" w:after="${after}" w:line="276" w:lineRule="auto"/></w:pPr>${inner}</w:p>`; const right = '<w:jc w:val="right"/>';
   const cell = (w: number, inner: string, fill?: string, borders = "") => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${borders}${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(fill)}"/>` : ""}<w:tcMar><w:top w:w="80" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar></w:tcPr>${inner}</w:tc>`;

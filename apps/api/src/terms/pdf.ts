@@ -3,9 +3,11 @@ import PDFDocument from "pdfkit";
 import { TERMS_NOT_SIGNED, pdfDesign, type CompanyDetails, type PdfDesign, type TermsSettings } from "@sampbidx/core";
 import { PAGE, pageArt, type PdfLogos } from "../documents/pdf";
 import type { TermsContent } from "./engine.service";
+import { FACE_FILES, FACE_GROW, WIDE_FILES } from "../documents/faces";
 
 const DIR = join(__dirname, "..", "..", "assets", "fonts");
-const FONTS = { POPPINS: { body: "Poppins-Regular.ttf", semi: "Poppins-SemiBold.ttf", bold: "Poppins-Bold.ttf" }, DEJAVU: { body: "DejaVuSans.ttf", semi: "DejaVuSans-Bold.ttf", bold: "DejaVuSans-Bold.ttf" } };
+/** POPPINS is the name saved settings have for the standard typeface; it is Source Sans 3 now. */
+const FONTS = { POPPINS: FACE_FILES, DEJAVU: WIDE_FILES };
 type Weight = "body" | "semi" | "bold";
 const INK = "#1F2937", MUTED = "#6B7280", LINE = "#E5E7EB", WHITE = "#FFFFFF", { margin: M, head: HEAD, slim: SLIM, foot: FOOT } = PAGE;
 const date = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
@@ -29,7 +31,7 @@ export async function drawTerms(c: TermsContent, o: { ref: string; version: numb
   /** The chosen font, or DejaVu for a text with letters it does not have. */
   const font = (w: Weight, size: number, txt = "") => {
     const wide = [...txt].some((ch) => { const n = ch.codePointAt(0)!; if (n < 127) return false; if (!known.has(ch)) { doc.font("body"); known.set(ch, (doc as unknown as { _font: { font: { hasGlyphForCodePoint(n: number): boolean } } })._font.font.hasGlyphForCodePoint(n)); } return !known.get(ch); });
-    return doc.font(wide ? `${w}Wide` : w).fontSize(size);
+    return doc.font(wide ? `${w}Wide` : w).fontSize(wide || files === FONTS.DEJAVU ? size : size * FACE_GROW);
   };
   const tall = (txt: string, w: Weight, size: number, width: number, lineGap = 0) => font(w, size, txt).heightOfString(txt, { width, lineGap });
   const put = (txt: string, x: number, y: number, w: Weight, size: number, color: string, opt: PDFKit.Mixins.TextOptions = {}) => { font(w, size, txt).fillColor(color).text(txt, x, y, { lineGap: 0, ...opt }); };

@@ -117,7 +117,7 @@ a.stage-tile { transition: background .2s, transform .2s; } a.stage-tile:hover {
 .stage-btn:hover { transform: translateY(-1px); }
 .stage-btn.main { background: var(--stage-ink); color: var(--stage-on, #10286b); } .stage-btn.main:hover { filter: brightness(.95); }
 .stage-btn.line { border: 1px solid color-mix(in srgb, var(--stage-ink) 42%, transparent); color: var(--stage-ink); } .stage-btn.line:hover { background: var(--stage-tile); }
-.stage-over { font-size: .72rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--stage-soft); }
+.stage-over { font-size: .72rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--stage-soft); }
 
 /* Super Admin */
 .stage-super { border-radius: 30px; --stage-on: #143a9e; background: radial-gradient(60% 120% at 88% 8%, color-mix(in oklab, var(--accent-3) 48%, transparent), transparent 62%), linear-gradient(118deg, color-mix(in oklab, var(--accent) 62%, #04123f) 0%, color-mix(in oklab, var(--accent) 90%, #0b2a86) 52%, color-mix(in oklab, var(--accent-2) 86%, #0b2a86) 100%); box-shadow: 0 34px 60px -40px color-mix(in srgb, var(--accent) 80%, #000); }
@@ -159,7 +159,7 @@ a.deck-tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb
 .hub-tile img, .deck-tile img { transition: transform .35s cubic-bezier(.2, .8, .2, 1); } :is(.hub-tile, .deck-tile):hover img { transform: translateY(-4px) scale(1.06); }
 
 /* ---------- Panels ---------- */
-.panel-title { display: flex; min-width: 0; align-items: center; gap: .6rem; font-weight: 750; }
+.panel-title { display: flex; min-width: 0; align-items: center; gap: .6rem; font-weight: 700; }
 .ws-console[data-role] .panel-title { letter-spacing: .01em; } .ws-console[data-role] .panel-title::before { content: ""; width: 4px; height: 1.05em; flex-shrink: 0; border-radius: 2px; background: var(--metal, var(--accent)); }
 [data-role="admin"] .panel-title::before { content: ""; width: 9px; height: 9px; flex-shrink: 0; border-radius: 2px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 [data-role="super"] .panel-title::before { content: ""; width: 9px; height: 9px; flex-shrink: 0; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--accent-3)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 13%, transparent); }

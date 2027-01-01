@@ -4,6 +4,7 @@ import { join } from "path";
 import JSZip from "jszip";
 import { pdfDesign } from "@sampbidx/core";
 import { PAGE } from "./pdf";
+import { FACE, FACE_FILES, FACE_GROW, FACE_SEMI } from "./faces";
 
 /**
  * Word version of a quotation. The PDF is drawn first and writes down the place and size of everything on its pages;
@@ -39,7 +40,7 @@ const hex = (c: string) => c.replace("#", "").toUpperCase();
 const mix = (a: string, b: string, k: number) => [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("").toUpperCase();
 
 /** With a fixed line height Word sets text a little lower in the line than the PDF does; it is raised by the difference. */
-const runProps = (weight: Weight, size: number, color: string, lead: number) => { const f = weight === "semi" ? "Poppins SemiBold" : "Poppins"; return `<w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}" w:eastAsia="${f}"/>${weight === "bold" ? "<w:b/><w:bCs/>" : ""}<w:color w:val="${hex(color)}"/><w:position w:val="${Math.round(lead * 0.19)}"/><w:sz w:val="${Math.round(size * 2)}"/><w:szCs w:val="${Math.round(size * 2)}"/></w:rPr>`; };
+const runProps = (weight: Weight, size: number, color: string, lead: number) => { const f = weight === "semi" ? FACE_SEMI : FACE; return `<w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}" w:eastAsia="${f}"/>${weight === "bold" ? "<w:b/><w:bCs/>" : ""}<w:color w:val="${hex(color)}"/><w:position w:val="${Math.round(lead * 0.19)}"/><w:sz w:val="${Math.round(size * 2 * FACE_GROW)}"/><w:szCs w:val="${Math.round(size * 2 * FACE_GROW)}"/></w:rPr>`; };
 const run = (text: string, weight: Weight, size: number, color: string, lead: number) => { const p = runProps(weight, size, color, lead); return `<w:r>${p}${text.split(/\r?\n/).map((l) => `<w:t xml:space="preserve">${esc(l)}</w:t>`).join("<w:br/>")}</w:r>`; };
 const field = (code: string, shown: string, p: string) => `<w:r>${p}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${p}<w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r>${p}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${p}<w:t>${shown}</w:t></w:r><w:r>${p}<w:fldChar w:fldCharType="end"/></w:r>`;
 const exact = (lead: number, more = "") => `<w:spacing w:before="0" w:after="0" w:line="${Math.max(20, tw(lead))}" w:lineRule="exact"/>${more}`;
@@ -115,7 +116,7 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /** Fonts travel inside the file, scrambled with a key as the format asks for, so that the text looks the same on computers without them. */
-const FONTS = [["Poppins", "embedRegular", "Poppins-Regular.ttf"], ["Poppins", "embedBold", "Poppins-Bold.ttf"], ["Poppins SemiBold", "embedRegular", "Poppins-SemiBold.ttf"]] as const;
+const FONTS = [[FACE, "embedRegular", FACE_FILES.body], [FACE, "embedBold", FACE_FILES.bold], [FACE_SEMI, "embedRegular", FACE_FILES.semi]] as const;
 async function fonts(zip: JSZip) {
   const made = await Promise.all(FONTS.map(async ([family, use, file], i) => {
     const data = Buffer.from(await readFile(join(ASSETS, "fonts", file))); const key = createHash("md5").update(file).digest(); const guid = key.toString("hex").toUpperCase();
@@ -159,7 +160,7 @@ export async function writeWord(l: WordLayout, o: { theme: string; title: string
   const section = `<w:sectPr><w:headerReference w:type="first" r:id="rIdH1"/><w:headerReference w:type="default" r:id="rIdH2"/><w:footerReference w:type="first" r:id="rIdF1"/><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="${tw(PW)}" w:h="${tw(PH)}"/><w:pgMar w:top="${tw(TOP)}" w:right="${tw(M)}" w:bottom="${tw(PAGE.foot + 18 - SPARE)}" w:left="${tw(M)}" w:header="200" w:footer="200" w:gutter="0"/><w:titlePg/></w:sectPr>`;
   zip.file("word/document.xml", `${XML}<w:document ${NS}><w:body>${out.join("")}${gap(1)}${section}</w:body></w:document>`);
   zip.file("word/_rels/document.xml.rels", `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${main.rels.join("")}<Relationship Id="rIdH1" Type="${REL}/header" Target="header1.xml"/><Relationship Id="rIdH2" Type="${REL}/header" Target="header2.xml"/><Relationship Id="rIdF1" Type="${REL}/footer" Target="footer1.xml"/><Relationship Id="rIdS" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rIdT" Type="${REL}/settings" Target="settings.xml"/><Relationship Id="rIdFt" Type="${REL}/fontTable" Target="fontTable.xml"/></Relationships>`);
-  zip.file("word/styles.xml", `${XML}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Poppins" w:hAnsi="Poppins" w:cs="Poppins" w:eastAsia="Poppins"/><w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`);
+  zip.file("word/styles.xml", `${XML}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FACE}" w:hAnsi="${FACE}" w:cs="${FACE}" w:eastAsia="${FACE}"/><w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`);
   zip.file("word/settings.xml", `${XML}<w:settings ${NS}><w:embedTrueTypeFonts/><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
   await fonts(zip);
   zip.file("docProps/core.xml", `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(o.title)}</dc:title><dc:creator>${esc(o.author)}</dc:creator></cp:coreProperties>`);
