@@ -11,7 +11,7 @@ function inline(s: string): ReactNode[] {
     return p;
   });
 }
-export function Rich({ text, className }: { text: string; className?: string }) {
+export function Rich({ text, className, as: H = "h3" }: { text: string; className?: string; /** Headings follow the one above the text, without a gap */ as?: "h2" | "h3" }) {
   const out: ReactNode[] = [];
   for (const [n, block] of text.split(/\n{2,}/).entries()) {
     const lines = block.split("\n"); let run: string[] = [], kind = "";
@@ -24,7 +24,7 @@ export function Rich({ text, className }: { text: string; className?: string }) 
     };
     for (const l of lines) {
       const h = /^#{2,4}\s+(.+)$/.exec(l);
-      if (h) { flush(); out.push(<h3 key={`${n}-${out.length}`}>{inline(h[1])}</h3>); continue; }
+      if (h) { flush(); out.push(<H key={`${n}-${out.length}`}>{inline(h[1])}</H>); continue; }
       const k = /^[-•]\s+/.test(l) ? "ul" : /^\d+[.)]\s+/.test(l) ? "ol" : "p"; if (k !== kind) { flush(); kind = k; }
       if (l.trim()) run.push(l);
     }

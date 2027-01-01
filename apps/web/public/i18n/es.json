@@ -11194,5 +11194,22 @@
 "Signed in now": "Sesión actual",
 "From SampConnect": "Desde SampConnect",
 "Yes, continue": "Sí, continuar",
-"No, stay signed in": "No, mantener la sesión"
+"No, stay signed in": "No, mantener la sesión",
+"Opening film": "Película de apertura",
+"Loose requests move through a beam of light and find their place.": "Solicitudes sueltas atraviesan un haz de luz y encuentran su lugar.",
+"Light on the logo": "Luz sobre el logotipo",
+"The logo appears as the light passes over it.": "El logotipo aparece cuando la luz pasa sobre él.",
+"Steps of a bid": "Pasos de una oferta",
+"The steps from request to result, as large words over the film. Makes the welcome longer.": "Los pasos de la solicitud al resultado, en palabras grandes sobre la película. Alarga la bienvenida.",
+"Above the greeting.": "Encima del saludo.",
+"Welcome to a smarter way of working.": "Le damos la bienvenida a una forma más inteligente de trabajar.",
+"Your opportunities. Your strategy. Your next big win.": "Sus oportunidades. Su estrategia. Su próximo gran éxito.",
+"The line that opens the welcome, and the steps of a bid.": "La línea que abre la bienvenida y los pasos de una oferta.",
+"The steps are shown only when \"Steps of a bid\" is switched on above. They also decide who gets a message about a module.": "Los pasos solo se muestran si arriba está activado «Pasos de una oferta». También deciden quién recibe un mensaje sobre un módulo.",
+"Short: greeting only": "Corta: solo el saludo",
+"Cinematic: opens into the page": "Cinematográfica: se abre a la página",
+"Stands in place of the opening film. At least 1600 pixels wide.": "Sustituye a la película de apertura. Al menos 1600 píxeles de ancho.",
+"Requests, bids, quotations, vendors and your team, in one structured workspace.": "Solicitudes, ofertas, cotizaciones, proveedores y su equipo, en un espacio de trabajo ordenado.",
+"SampBidx film": "Película de SampBidx",
+"Ink and Ember": "Tinta y brasa"
 }

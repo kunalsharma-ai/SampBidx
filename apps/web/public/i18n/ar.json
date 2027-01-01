@@ -11194,5 +11194,22 @@
 "Signed in now": "مسجّل الدخول الآن",
 "From SampConnect": "من SampConnect",
 "Yes, continue": "نعم، متابعة",
-"No, stay signed in": "لا، ابقَ مسجّل الدخول"
+"No, stay signed in": "لا، ابقَ مسجّل الدخول",
+"Opening film": "فيلم الافتتاح",
+"Loose requests move through a beam of light and find their place.": "طلبات متفرقة تعبر شعاعًا من الضوء وتجد مكانها.",
+"Light on the logo": "ضوء على الشعار",
+"The logo appears as the light passes over it.": "يظهر الشعار مع مرور الضوء عليه.",
+"Steps of a bid": "خطوات العرض",
+"The steps from request to result, as large words over the film. Makes the welcome longer.": "الخطوات من الطلب إلى النتيجة بكلمات كبيرة فوق الفيلم. يطيل الترحيب.",
+"Above the greeting.": "فوق التحية.",
+"Welcome to a smarter way of working.": "مرحبًا بك في طريقة عمل أذكى.",
+"Your opportunities. Your strategy. Your next big win.": "فرصك. استراتيجيتك. فوزك الكبير القادم.",
+"The line that opens the welcome, and the steps of a bid.": "السطر الذي يفتتح الترحيب، وخطوات العرض.",
+"The steps are shown only when \"Steps of a bid\" is switched on above. They also decide who gets a message about a module.": "لا تظهر الخطوات إلا عند تفعيل \"خطوات العرض\" أعلاه. وهي تحدد أيضًا من يتلقى رسالة عن وحدة ما.",
+"Short: greeting only": "قصير: التحية فقط",
+"Cinematic: opens into the page": "سينمائي: ينفتح على الصفحة",
+"Stands in place of the opening film. At least 1600 pixels wide.": "يحل محل فيلم الافتتاح. بعرض 1600 بكسل على الأقل.",
+"Requests, bids, quotations, vendors and your team, in one structured workspace.": "الطلبات والعروض والأسعار والموردون وفريقك، في مساحة عمل واحدة منظمة.",
+"SampBidx film": "فيلم SampBidx",
+"Ink and Ember": "حبر وجمر"
 }

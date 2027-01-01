@@ -38,7 +38,7 @@ export function LookPicker({ themes, first }: { themes: ThemeChoice[]; first: st
   return (
     <div className="s-drop" ref={ref}>
       <button type="button" className="s-round" aria-label="Choose a theme" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}><Palette className="size-[18px]" /></button>
-      {open && <div className="s-pop look" role="dialog" aria-label="Choose a theme"><h2>Theme</h2>
+      {open && <div className="s-pop look" role="dialog" aria-label="Choose a theme"><p className="lbl">Theme</p>
         <div className="themes">{themes.map((t) => <button key={t.key} type="button" aria-pressed={theme === t.key} onClick={() => set(t)}><i style={{ background: t.ground, borderColor: t.line }}><u style={{ background: t.btn }} /><u style={{ background: t.c[1] }} /></i>{t.name}{theme === t.key && <Check className="size-4" aria-hidden />}</button>)}</div></div>}
     </div>
   );
@@ -92,7 +92,7 @@ export function Header({ logo, menu, resources, login, signup, demo, picker }: {
       </div>
       <div id="s-mobile" className={`s-mobile ${open ? "open" : ""}`} inert={!open} data-dock-away={open || undefined}><nav aria-label="Menu">
         <SiteLink href="/" onClick={() => setOpen(false)}>Home</SiteLink>{menu.map((m) => <SiteLink key={m.title} href={m.href} aria-current={mark(m)} onClick={() => setOpen(false)}>{m.title}</SiteLink>)}
-        {resources.length > 0 && <><h2>Help &amp; Support</h2><div className="grid2">{resources.map((r) => <SiteLink key={r.title} href={r.href} onClick={() => setOpen(false)}><Icon name={r.icon ?? ""} />{r.title}</SiteLink>)}</div></>}
+        {resources.length > 0 && <><p className="lbl">Help &amp; Support</p><div className="grid2">{resources.map((r) => <SiteLink key={r.title} href={r.href} onClick={() => setOpen(false)}><Icon name={r.icon ?? ""} />{r.title}</SiteLink>)}</div></>}
         <div className="cta"><Entry login={login} signup={signup} demo={demo} onGo={() => setOpen(false)} /></div></nav></div>
     </header>
   );
