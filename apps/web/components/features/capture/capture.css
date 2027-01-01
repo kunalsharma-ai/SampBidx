@@ -11,7 +11,7 @@
 
 /* Small phones: a tab in the page margin, opposite the feedback button */
 .cap-rail { display: none; position: absolute; inset-block: 0; inset-inline-start: 0; width: 0; z-index: 20; pointer-events: none; }
-.cap-tab { position: sticky; top: 46vh; pointer-events: auto; display: grid; place-items: center; width: 16px; height: 46px; color: #fff; background: linear-gradient(180deg, #0891b2, #2563eb 50%, #7c3aed); border-start-end-radius: 9px; border-end-end-radius: 9px; }
+.cap-tab { position: sticky; top: var(--tab-at); pointer-events: auto; display: grid; place-items: center; width: 16px; height: 46px; color: #fff; background: linear-gradient(180deg, #0891b2, #2563eb 50%, #7c3aed); border-start-end-radius: 9px; border-end-end-radius: 9px; }
 .cap-tab svg { width: 13px; height: 13px; } .cap-tab::after { content: ""; position: absolute; inset-block: -4px; inset-inline: 0 -8px; } .cap-tab.is-live { background: #b91c1c; }
 div:has(> .fb-rail-start) > .cap-rail { inset-inline: auto 0; } div:has(> .fb-rail-start) > .cap-rail .cap-tab { margin-inline-start: -16px; border-radius: 0; border-start-start-radius: 9px; border-end-start-radius: 9px; }
 @media (max-width: 479.98px) { .cap-rail { display: block; } } @media print { .cap-rail { display: none; } }
