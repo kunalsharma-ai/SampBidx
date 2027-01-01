@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import type { Prisma, SiteEntry } from "@prisma/client";
 import type { Response } from "express";
 import { randomUUID } from "node:crypto";
-import { SITE_KINDS, cleanSite, siteKind, siteSetting, siteWords, type SiteData, type SiteField, type SiteProblem } from "@sampbidx/core";
+import { SITE_KINDS, countryName, entryPath, cleanSite, siteKind, siteSetting, siteWords, type SiteData, type SiteField, type SiteProblem } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
 import { CatalogService } from "../common/catalog.service";
@@ -13,7 +13,7 @@ import { parse, z } from "../common/zod";
 import { FilesService } from "../files/files.service";
 import { SmtpService } from "../smtp/smtp.service";
 import { FreeSignupService } from "../auth/free-signup.service";
-import { EnquiryService, enquiryRef } from "./enquiries";
+import { EnquiryService, enquiryRef, wish } from "./enquiries";
 import { SiteService, changed } from "./site.service";
 
 const STATES = ["NEW", "OPEN", "DONE", "SPAM"] as const;
@@ -55,7 +55,7 @@ export class ConsoleSiteController {
   @Get("options")
   async options() {
     const [entries, features, plans, free] = await Promise.all([
-      this.prisma.siteEntry.findMany({ where: { kind: { in: ["FEATURE_GROUP", "SCREEN", "FAQ_CATEGORY", "FAQ", "ARTICLE_CATEGORY", "ARTICLE"] }, status: { not: "ARCHIVED" } }, orderBy: [{ kind: "asc" }, { sort: "asc" }], select: { key: true, kind: true, draft: true } }),
+      this.prisma.siteEntry.findMany({ where: { kind: { in: ["FEATURE_GROUP", "SOLUTION", "SCREEN", "FAQ_CATEGORY", "FAQ", "ARTICLE_CATEGORY", "ARTICLE"] }, status: { not: "ARCHIVED" } }, orderBy: [{ kind: "asc" }, { sort: "asc" }], select: { key: true, kind: true, draft: true } }),
       this.catalog.features(), this.prisma.plan.findMany({ where: { status: "ACTIVE", forTenantId: null }, orderBy: { price: "asc" }, select: { id: true, name: true, price: true, currency: true, billingCycle: true } }), this.free.plan(),
     ]);
     return {
@@ -67,6 +67,17 @@ export class ConsoleSiteController {
   /** A link that opens the website with everything that is not published yet. */
   @Get("preview")
   preview() { return { url: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api/public/site/preview?token=${encodeURIComponent(this.site.previewToken())}` }; }
+
+  // ---------- Search engines ----------
+  /** The check of every public page, and what visitors did after they found one. */
+  @Get("seo")
+  async seo() {
+    const since = new Date(Date.now() - 90 * 86_400_000);
+    const [report, by] = await Promise.all([this.site.seo(), this.prisma.siteEnquiry.groupBy({ by: ["landing", "kind"], where: { createdAt: { gt: since }, status: { not: "SPAM" } }, _count: true })]);
+    const from = new Map<string, { landing: string; demo: number; other: number }>();
+    for (const r of by) { const k = r.landing || "", x = from.get(k) ?? { landing: k, demo: 0, other: 0 }; if (r.kind === "DEMO") x.demo += r._count; else x.other += r._count; from.set(k, x); }
+    return { ...report, enquiries: [...from.values()].sort((a, b) => b.demo + b.other - a.demo - a.other).slice(0, 20) };
+  }
 
   // ---------- Entries ----------
   private view(e: SiteEntry, hides: (d: SiteData | null) => boolean) {
@@ -103,7 +114,18 @@ export class ConsoleSiteController {
   private async publishData(e: Pick<SiteEntry, "id" | "kind">, data: SiteData) {
     const slug = (data.slug as string) || null;
     if (slug && (await this.prisma.siteEntry.findFirst({ where: { kind: e.kind, slug, id: { not: e.id } }, select: { id: true } }))) throw wrong([{ path: "slug", message: "Another entry already uses this address" }]);
+    await this.moved(e, slug ?? "");
     return { status: "PUBLISHED", draft: json(data), live: json(data), slug, publishedAt: new Date() };
+  }
+  /** A page that gets another address leaves a redirect behind, so links and search results keep working. */
+  private async moved(e: Pick<SiteEntry, "id" | "kind">, slug: string) {
+    const was = (await this.prisma.siteEntry.findUnique({ where: { id: e.id }, select: { slug: true, status: true } })), from = was?.status === "PUBLISHED" ? entryPath(e.kind, was.slug ?? "") : "", to = entryPath(e.kind, slug);
+    const old = await this.prisma.siteEntry.findMany({ where: { kind: "REDIRECT", status: "PUBLISHED" } });
+    // The address is used again: a redirect away from it would never be reached and only confuse.
+    if (to) await this.prisma.siteEntry.deleteMany({ where: { id: { in: old.filter((r) => !r.builtin && (r.live as SiteData)?.from === to).map((r) => r.id) } } });
+    if (!from || !to || from === to || old.some((r) => (r.live as SiteData)?.from === from)) return;
+    const id = randomUUID(), data = json({ from, to, type: "permanent" });
+    await this.prisma.siteEntry.create({ data: { id, kind: "REDIRECT", key: `redirect-${id.slice(0, 8)}`, sort: 0, status: "PUBLISHED", draft: data, live: data, edited: true, publishedAt: new Date(), updatedByName: "SampBidx" } });
   }
 
   @Post("entries")
@@ -218,8 +240,8 @@ export class ConsoleSiteController {
   async exportEnquiries(@CurrentUser() u: AuthUser, @Query() q: { status?: string; kind?: string; q?: string }, @Res() res: Response) {
     const where = this.where(q), prisma = this.prisma;
     await this.audit.log(u, "platform.website_enquiries_downloaded", { tenantId: null });
-    async function* pages() { for (let skip = 0; ; skip += 500) { const r = await prisma.siteEnquiry.findMany({ where, orderBy: { createdAt: "desc" }, skip, take: 500 }); if (!r.length) return; yield r.map((e) => [enquiryRef(e.number), e.createdAt.toISOString(), e.kind, e.status, e.name, e.email, e.company, e.phone, e.subject, e.message, e.note]); } }
-    await sendCsv(res, "website-enquiries.csv", ["Number", "Received", "Kind", "Status", "Name", "E-mail", "Company", "Phone", "Subject", "Message", "Note"], pages());
+    async function* pages() { for (let skip = 0; ; skip += 500) { const r = await prisma.siteEnquiry.findMany({ where, orderBy: { createdAt: "desc" }, skip, take: 500 }); if (!r.length) return; yield r.map((e) => [enquiryRef(e.number), e.createdAt.toISOString(), e.kind, e.status, e.name, e.email, e.company, e.phone, e.country && countryName(e.country), e.industry, wish(e), e.subject, e.message, e.landing, e.source, e.note]); } }
+    await sendCsv(res, "website-enquiries.csv", ["Number", "Received", "Kind", "Status", "Name", "E-mail", "Company", "Phone", "Country", "Industry", "Wished time", "Subject", "Message", "Visit began on", "Came from", "Note"], pages());
   }
   private async enquiry(id: string) { const e = await this.prisma.siteEnquiry.findUnique({ where: { id } }); if (!e) throw new NotFoundException("This enquiry was not found"); return e; }
   @Patch("enquiries/:id")

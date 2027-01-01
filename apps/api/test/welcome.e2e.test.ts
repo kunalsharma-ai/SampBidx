@@ -26,6 +26,8 @@ afterAll(async () => { await app.close(); await prisma.$disconnect(); });
 
 describe("What a person gets", () => {
   it("fits the role, and never names the steps of another workspace", async () => {
+    expect((await plan(sup)).stages).toEqual([]); // the way of a bid is off until the Console switches it on
+    await publish({ elements: { ...DEFAULT_WELCOME.elements, story: true } });
     expect((await plan(owner)).stages.map((s) => s.key)).toEqual(["c_clients", "c_plans", "c_access", "c_health"]);
     const s = await plan(sup), m = await plan(mem); expect(s.stages).toHaveLength(7); expect(m.stages.map((x) => x.key)).not.toContain("approval"); expect(m.messages.map((x) => x.id)).not.toContain("s_control"); expect(m.on).toBe(true);
   });
@@ -53,8 +55,8 @@ describe("Console Admin", () => {
   it("tries a draft that nobody sees, then publishes it", async () => {
     const d = await owner.put("/console/welcome/draft").send({ settings: { ...DEFAULT_WELCOME, tagline: "Only a draft" } }); expect(d.body.draft.tagline).toBe("Only a draft"); expect((await plan(mem)).tagline).toBe(DEFAULT_WELCOME.tagline);
     expect((await owner.delete("/console/welcome/draft")).body.draft).toBeNull();
-    const v = await publish({ tagline: "Now for everybody", seconds: 6 }); expect(v).toMatchObject({ version: 1, draft: null, publishedBy: "Console Owner" }); expect(await plan(mem)).toMatchObject({ tagline: "Now for everybody", seconds: 6 });
-    expect(await prisma.auditLog.count({ where: { action: "platform.welcome_published" } })).toBe(1);
+    const v = await publish({ tagline: "Now for everybody", seconds: 6 }); expect(v).toMatchObject({ version: 2, draft: null, publishedBy: "Console Owner" }); expect(await plan(mem)).toMatchObject({ tagline: "Now for everybody", seconds: 6 });
+    expect(await prisma.auditLog.count({ where: { action: "platform.welcome_published" } })).toBe(2);
   });
   it("gets a clear answer for an empty message or an unknown placeholder", async () => {
     const m = { ...DEFAULT_WELCOME.messages[0], text: " " }; const a = await owner.post("/console/welcome/publish").send({ settings: { ...DEFAULT_WELCOME, messages: [m] } }); expect(a.status).toBe(400); expect(JSON.stringify(a.body)).toContain("Message 1 is empty");

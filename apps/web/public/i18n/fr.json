@@ -11194,5 +11194,22 @@
 "Signed in now": "Session ouverte",
 "From SampConnect": "Depuis SampConnect",
 "Yes, continue": "Oui, continuer",
-"No, stay signed in": "Non, garder la session"
+"No, stay signed in": "Non, garder la session",
+"Opening film": "Film d'ouverture",
+"Loose requests move through a beam of light and find their place.": "Des demandes éparses traversent un rayon de lumière et trouvent leur place.",
+"Light on the logo": "Lumière sur le logo",
+"The logo appears as the light passes over it.": "Le logo apparaît au passage de la lumière.",
+"Steps of a bid": "Étapes d'une offre",
+"The steps from request to result, as large words over the film. Makes the welcome longer.": "Les étapes de la demande au résultat, en grandes lettres sur le film. Allonge l'accueil.",
+"Above the greeting.": "Au-dessus du message d'accueil.",
+"Welcome to a smarter way of working.": "Bienvenue dans une façon de travailler plus intelligente.",
+"Your opportunities. Your strategy. Your next big win.": "Vos opportunités. Votre stratégie. Votre prochain grand succès.",
+"The line that opens the welcome, and the steps of a bid.": "La phrase qui ouvre l'accueil, et les étapes d'une offre.",
+"The steps are shown only when \"Steps of a bid\" is switched on above. They also decide who gets a message about a module.": "Les étapes ne s'affichent que si « Étapes d'une offre » est activé ci-dessus. Elles décident aussi qui reçoit un message sur un module.",
+"Short: greeting only": "Court : message d'accueil seul",
+"Cinematic: opens into the page": "Cinématique : s'ouvre sur la page",
+"Stands in place of the opening film. At least 1600 pixels wide.": "Remplace le film d'ouverture. Au moins 1600 pixels de large.",
+"Requests, bids, quotations, vendors and your team, in one structured workspace.": "Demandes, offres, devis, fournisseurs et votre équipe, dans un seul espace structuré.",
+"SampBidx film": "Film SampBidx",
+"Ink and Ember": "Encre et braise"
 }

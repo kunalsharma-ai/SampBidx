@@ -9,7 +9,7 @@ import { cx, fmtDateTime } from "@/lib/format";
 import { del, post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { WelcomePlayer } from "./Player";
-import { SCENES } from "./Scenes";
+import { STEP_ICON } from "./steps";
 import { ROLE_NAME, guestOf } from "./WelcomeExperience";
 import { ActionBar } from "@/components/ui/ActionBar";
 
@@ -17,9 +17,9 @@ interface View { live: WelcomeSettings; draft: WelcomeSettings | null; draftAt: 
 const PART: Record<DayPart, string> = { morning: "Morning", afternoon: "Afternoon", evening: "Evening", night: "Night" };
 const HOURS: Record<DayPart, string> = { morning: "5 to 12", afternoon: "12 to 17", evening: "17 to 22", night: "22 to 5" };
 const HOUR: Record<DayPart, number> = { morning: 9, afternoon: 14, evening: 19, night: 23 };
-const MODE: Record<WelcomeMode, string> = { full: "Full animation", short: "Short: logo and greeting", off: "No welcome" };
+const MODE: Record<WelcomeMode, string> = { full: "Full animation", short: "Short: greeting only", off: "No welcome" };
 const PAUSE: Record<number, string> = { 0: "Only after signing in", 1: "Also after a break of 1 hour", 4: "Also after a break of 4 hours", 8: "Also after a break of 8 hours", 12: "Also after a break of 12 hours", 24: "Also after a break of 24 hours" };
-const WAY: Record<WelcomeSettings["transition"], string> = { cinematic: "Cinematic: closes into the logo", fade: "Fade", zoom: "Zoom through", slide: "Curtain up" };
+const WAY: Record<WelcomeSettings["transition"], string> = { cinematic: "Cinematic: opens into the page", fade: "Fade", zoom: "Zoom through", slide: "Curtain up" };
 const media = (id: string) => `/api/auth/welcome/media/${id}`;
 const toBase64 = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => bad(new Error("The file could not be read")); r.readAsDataURL(f); });
 
@@ -67,11 +67,11 @@ export function WelcomeSettingsPage() {
         </FormSection>
       </div>
 
-      <FormSection title="Introduction" text="The line below the logo and the steps of the story." icon={ListOrdered} tone="company" cols={1}>
-        <p className="text-xs muted">The second line of a step is shown only when the step stands long enough to be read. A longer animation or fewer steps give it that time.</p>
+      <FormSection title="Introduction" text="The line that opens the welcome, and the steps of a bid." icon={ListOrdered} tone="company" cols={1}>
+        <p className="text-xs muted">The steps are shown only when "Steps of a bid" is switched on above. They also decide who gets a message about a module.</p>
         <Field label="Tagline"><Input maxLength={WELCOME_LIMITS.tagline} value={s.tagline} onChange={(e) => set({ tagline: e.target.value })} /></Field>
         <div className="grid gap-3 lg:grid-cols-2">
-          {WELCOME_STAGES.map((st) => { const v = s.stages[st.key], I = SCENES[st.key].icon, edit = (p: Partial<typeof v>) => set({ stages: { ...s.stages, [st.key]: { ...v, ...p } } }); return (
+          {WELCOME_STAGES.map((st) => { const v = s.stages[st.key], I = STEP_ICON[st.key], edit = (p: Partial<typeof v>) => set({ stages: { ...s.stages, [st.key]: { ...v, ...p } } }); return (
             <div key={st.key} className={cx("flex items-start gap-3 rounded-2xl border p-3.5 transition-opacity", !v.on && "opacity-60")}>
               <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-(--surface-2) text-(--accent)"><I className="size-5" /></span>
               <div className="min-w-0 flex-1 space-y-2"><Input aria-label="Title of the step" maxLength={WELCOME_LIMITS.stageTitle} value={v.title} onChange={(e) => edit({ title: e.target.value })} className="font-bold" /><Input aria-label="Text of the step" maxLength={WELCOME_LIMITS.stageText} value={v.text} onChange={(e) => edit({ text: e.target.value })} />{st.console && <p className="text-xs muted">Only in the Console</p>}</div>
@@ -101,7 +101,7 @@ export function WelcomeSettingsPage() {
       <Messages s={s} set={set} />
 
       <FormSection title="Logo and pictures" text="Without an own picture the official animated SampBidx logo is used." icon={ImageIcon} tone="people" cols={3}>
-        {([["logoLight", "Logo for light mode", "Replaces the animated logo in the welcome only, as a still picture."], ["logoDark", "Logo for dark mode", "Also used while a festival look is running."], ["background", "Background", "Shown softly behind the animation. At least 1000 pixels wide."]] as const).map(([k, label, hint]) => (
+        {([["logoLight", "Logo for light mode", "Replaces the animated logo in the welcome only, as a still picture."], ["logoDark", "Logo for dark mode", "Also used while a festival look is running."], ["background", "Background", "Stands in place of the opening film. At least 1600 pixels wide."]] as const).map(([k, label, hint]) => (
           <div key={k} className="min-w-0"><p className="mb-1.5 text-[0.8rem] font-semibold">{label}</p>
             <div className="mb-2 grid h-32 place-items-center overflow-hidden rounded-2xl border p-3" style={{ background: k === "logoLight" ? "#ffffff" : k === "logoDark" ? "#0b1226" : "var(--surface-2)" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}

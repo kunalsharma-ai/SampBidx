@@ -57,7 +57,7 @@ const FAQS: Built[] = [
   faq("permissions", "account", "How do I manage user permissions?", "A Super Admin opens *Users & Access Management*. Start from a ready-made template such as Bid Manager or Finance User, then allow or remove single actions like view, create, edit, approve and export. Every request is checked on the server, and every change is kept in the history.", ["super", "responsibility"], ["permissions"], { needs: ["users"], keywords: ["access", "rights", "roles", "security", "restrict"] }),
   faq("password", "account", "How can I reset my password?", "Choose *Forgot password* on the [login page](/login) and enter your e-mail address. You receive a 6-digit code and a link. Either one works once, for ten minutes. After the change, all devices are signed out.\n\nIf no e-mail arrives, ask the administrator of your organisation.", ["login", "permissions"], ["create-account"], { home: true, keywords: ["forgot", "lost password", "change password", "locked out", "recover"] }),
   faq("safe", "account", "Who can see the data of my organisation?", "Only people of your organisation, each within their own rights. Organisations are separated from each other on the server. The SampBidx team manages plans and features, not your bids or prices.", ["permissions", "super"], ["permissions"], { keywords: ["privacy", "security", "confidential", "safe", "data protection"] }),
-  faq("look", "account", "Can I change colours, language and dark mode?", "Yes. On this website, use the palette button in the header. In the application, each person can choose light or dark mode and a language: English, Hindi, French, Spanish, Arabic or German. The Super Admin can choose a theme for the whole organisation.", ["super", "login"], ["dashboard"], { keywords: ["theme", "dark", "light", "language", "translation", "colour", "color", "appearance"] }),
+  faq("look", "account", "Can I change colours, language and dark mode?", "Yes. On this website, choose a theme with the palette button in the header. In the application, each person can choose light or dark mode and a language: English, Hindi, French, Spanish, Arabic or German. The Super Admin can choose a theme for the whole organisation.", ["super", "login"], ["dashboard"], { keywords: ["theme", "dark", "light", "language", "translation", "colour", "color", "appearance"] }),
 
   faq("plans", "billing", "How do subscription plans work?", "A plan sets how many people can work in your organisation, how much storage it has and which features are included. The number of people is one total for all roles. The [pricing page](/pricing) shows the plans that are open now.", ["upgrade", "expiry", "trial"], ["subscription"], { home: true, keywords: ["price", "cost", "pricing", "package", "licence", "license", "users limit", "charge"] }),
   faq("trial", "billing", "Is there a free plan or a trial?", "{{trial}}", ["signup", "plans", "expiry"], ["subscription"], { keywords: ["free", "test", "try", "demo account"] }),
@@ -67,19 +67,93 @@ const FAQS: Built[] = [
 ];
 
 const ARTICLE_CATEGORIES: Built[] = ([
-  ["start", "Getting started guides", "Your account, your start page and the menu.", "zap", "hero-member"],
-  ["bids", "Bid management guides", "From the first request to the result.", "file-text", "prop-bids"],
-  ["quotes", "Quotation guides", "Prepare, change, send and track quotations.", "tag", "prop-plans"],
-  ["team", "Team management guides", "People, responsibilities and results.", "users", "prop-team"],
-  ["admin", "Administration guides", "Permissions, features, lists and your plan.", "settings", "prop-settings"],
-] as const).map(([k, title, text, icon, image]) => e("ARTICLE_CATEGORY", `guides-${k}`, { title, text, icon, image: `/art/${image}.webp` }));
+  ["know", "Bidding know-how", "What the words mean and what makes a bid succeed.", "star"],
+  ["start", "Getting started guides", "Your account, your start page and the menu.", "zap"],
+  ["bids", "Bid management guides", "From the first request to the result.", "file-text"],
+  ["quotes", "Quotation guides", "Prepare, change, send and track quotations.", "tag"],
+  ["team", "Team management guides", "People, responsibilities and results.", "users"],
+  ["admin", "Administration guides", "Permissions, features, lists and your plan.", "settings"],
+] as const).map(([k, title, text, icon]) => e("ARTICLE_CATEGORY", `guides-${k}`, { title, text, icon, image: "" }));
 
-const article = (key: string, slug: string, category: string, title: string, summary: string, role: string, intro: string, steps: ReturnType<typeof st>[], outro: string, related: string[], o: { image?: string; keywords?: string[]; needs?: string[] } = {}) =>
-  e("ARTICLE", `article-${key}`, { title, slug, category: `guides-${category}`, summary, role, intro, steps, outro, image: o.image ? shot(o.image) : "", related: related.map((r) => `article-${r}`), keywords: o.keywords ?? [], needs: o.needs ?? [] });
+const article = (key: string, slug: string, category: string, title: string, summary: string, role: string, intro: string, steps: ReturnType<typeof st>[], outro: string, related: string[], o: { image?: string; keywords?: string[]; needs?: string[]; focus?: string[]; seoTitle?: string; seoText?: string } = {}) =>
+  e("ARTICLE", `article-${key}`, { title, slug, category: `guides-${category}`, summary, role, intro, steps, outro, image: o.image ? shot(o.image) : "", related: related.map((r) => `article-${r}`), keywords: o.keywords ?? [], needs: o.needs ?? [], focus: o.focus ?? [title.toLowerCase()], seoTitle: o.seoTitle ?? "", seoText: o.seoText ?? "", canonical: "", social: "", hide: false });
 
 const ALL = "Everyone", SUPER = "Super Admin", MANAGER = "Super Admin and Bid Manager", WORKER = "Bid Executive and Bid Manager";
 const ARTICLES: Built[] = [
-  article("introduction", "introduction-to-sampbidx", "start", "Introduction to SampBidx", "What SampBidx keeps for you, and the words you will meet.", ALL,
+  article("what-is-bid-management", "what-is-bid-management", "know", "What is bid management?", "The work between a client's request and your quotation: what belongs to it, who does it and where it usually goes wrong.", ALL,
+    `Bid management is everything a company does between receiving a client's request and knowing whether the offer was accepted. It covers the decision to bid, the specification, the price, the approval, the document, the follow-up and the result.
+
+It sounds like paperwork. In practice it decides how much of your sales work turns into orders, because most mistakes in an offer happen before the client ever sees it.
+
+### What belongs to it
+- **Intake.** Requests are collected in one place, checked for completeness and compared with earlier ones.
+- **Qualification.** Somebody decides whether the request fits and whether it can be done in time.
+- **Specification.** What exactly is asked for, in units that can be priced.
+- **Pricing.** Cost, margin, fees and tax, from a rate card or from vendors.
+- **Approval.** A second person looks at the offer before it leaves.
+- **Submission and follow-up.** The offer goes out, and the next contact is planned.
+- **Result.** Won or lost, with the reason.
+
+### Who does it
+In small companies one person does all of it. In larger ones a Bid Manager distributes the work and approves, and Bid Executives prepare the offers. Colleagues from delivery, purchasing and finance help with parts of it. That is why an owner per bid matters more than a large team.
+
+### Where it goes wrong
+1. A request waits in a personal mailbox.
+2. Two people work on the same request without knowing it.
+3. The price was worked out on an old version of the specification.
+4. Nobody asks the client again after the offer went out.
+5. The reason for a lost bid is never written down, so the next one fails in the same way.
+
+None of these is a question of talent. They are questions of order, and a shared record solves most of them.`,
+    [], `Start small. One list of open requests with an owner and a date for each is already bid management. Software such as SampBidx helps when several people, prices and versions are involved. See [RFQ and bid management in SampBidx](/features/bid-management) or read [how to raise your win rate](/knowledge-base/improve-bid-win-rate).`,
+    ["rfq-rfp-rfi", "win-rate", "approval-ready", "process-rfq"], { keywords: ["definition", "meaning", "bidding process", "proposal management"], focus: ["what is bid management", "bid management definition", "bid management meaning"], seoTitle: "What is bid management? A short guide", seoText: "What is bid management? The steps between a client's request and your quotation, who does them, and the five mistakes that cost the most bids." }),
+  article("rfq-rfp-rfi", "rfq-vs-rfp-vs-rfi", "know", "RFQ, RFP and RFI: what is the difference?", "Three kinds of request, what the client wants to hear in each case, and how much work the answer deserves.", ALL,
+    `Clients use these three abbreviations loosely. It pays to know which one you have in front of you, because each asks for a different answer.
+
+### RFI: request for information
+The client is looking around. They want to know who you are, what you do and roughly how you work. A price is rarely expected. Answer briefly, use what you already have, and ask when a decision is planned.
+
+### RFP: request for proposal
+The client has a problem and wants to see how you would solve it. The approach, the team and the experience count as much as the price. An RFP takes days, so decide first whether you want to take part. Often the document names the criteria and their weight. Follow that order in your answer.
+
+### RFQ: request for quotation
+The client knows what they need and asks what it costs. Specification, quantity and date are given. Here speed and precision win. A complete quotation today is worth more than a beautiful one next week.
+
+### How to tell them apart
+- Is the scope fixed? Then it is an RFQ, whatever the subject line says.
+- Are you asked how you would do it? Then it is an RFP.
+- Are neither scope nor date clear? Treat it as an RFI and ask back before you calculate.
+
+### One request, several lives
+Large projects often start as an RFI, become an RFP and end as an RFQ among the last two or three companies. Keep them under one record, so that the final price still knows what was promised in the first answer.`,
+    [], `In SampBidx all three start the same way: as a request with an owner and a deadline. Requests without a quotation wait in RFQ management until you price, decline or answer them. The guide [Process an RFQ](/knowledge-base/process-an-rfq) shows the steps.`,
+    ["what-is-bid-management", "process-rfq", "approval-ready"], { keywords: ["request for quotation", "request for proposal", "request for information", "tender", "abbreviation"], focus: ["RFQ vs RFP vs RFI", "difference between RFQ and RFP", "what is an RFQ"], seoTitle: "RFQ vs RFP vs RFI: the difference", seoText: "RFQ vs RFP vs RFI in plain words: what the client wants in each case, how to tell them apart and how much work the answer deserves." }),
+  article("approval-ready", "quotation-that-gets-approved", "know", "How to write a quotation that gets approved", "What a client, and your own manager, need to find in a quotation before they can say yes.", ALL,
+    `A quotation is read by people who were not in your calls. The person who decides sees one document and has a few minutes. Everything they need has to be on it.
+
+### What belongs on every quotation
+- **Who and when.** Your company, the client, the contact person, a number, the date and how long the offer is valid.
+- **What.** The scope in the client's own words, with quantities and units.
+- **What not.** One short list of what is not included. It prevents most arguments later.
+- **The price.** Lines that add up, the currency, the tax, and one clear total.
+- **When.** Start, duration and what you need from the client to begin.
+- **Terms.** Payment, changes, cancellation.
+- **The next step.** How the client accepts, and by when.`,
+    [st("Repeat the request in one sentence", "Show that you understood. If you had to assume something, write it down as an assumption."), st("Name what the client can compare", "Use the units of the request. If the client asked per country, answer per country."), st("Explain the large numbers", "One line of reason beside the largest amount answers the question before it is asked."), st("Let a colleague read it", "Ask for two things: is the scope right, and does the total match the lines?"), st("Send it with a short message", "Three sentences are enough: what it is, the total, and when you will be in touch."), st("Plan the follow-up at once", "Choose the day before you close the window. Two to four working days are a good start, unless the client named a date.")],
+    `SampBidx takes care of numbers, totals, terms, validity and the approval by a colleague, and reminds you of the follow-up. See [quotation management](/features/quotation-management) and the guide [Prepare a quotation](/knowledge-base/prepare-a-quotation).`,
+    ["prepare-quotation", "send-quotation", "win-rate"], { keywords: ["offer", "proposal", "template", "checklist"], focus: ["how to write a quotation", "quotation checklist", "quotation format"], seoTitle: "How to write a quotation clients approve", seoText: "How to write a quotation that gets a yes: the seven parts every offer needs, six steps to prepare it and a good moment for the follow-up." }),
+  article("win-rate", "improve-bid-win-rate", "know", "How to improve your bid win rate", "How to measure the win rate honestly, and five habits that change it.", ALL,
+    `The win rate is the share of decided bids that you won. The formula is simple: won bids divided by won and lost bids together. Bids that are still open do not belong in it, and neither do requests you declined.
+
+### Measure it twice
+Count bids, and count value. A company that wins many small bids and loses the large ones has a good rate by number and a poor one by value. Both are true, and the difference tells you where to look.
+
+### Look at groups, not at the total
+One number for the whole company hides everything. Split it by client, service, country and size. A rate of 30 percent can be 60 percent with known clients and 10 percent with new ones.`,
+    [st("Decide faster whether to bid", "Every hopeless bid takes time from a good one. Write down two or three reasons to decline and use them."), st("Answer earlier", "Measure the time from request to quotation. Find the step where bids wait, which is often the price of a vendor or an approval."), st("Record why you lost", "Price, time, scope, experience or no answer. Ask the client. Many tell you when the question is short and friendly."), st("Follow up each quotation", "Set a date when you send it. An offer without a second contact was only half made."), st("Talk about three lost bids a month", "Not to find somebody guilty, but to find what you would do differently. Change one thing, then measure again.")],
+    `Give it time. With twenty decided bids a month, one or two results move the rate by several points. Compare quarters, not weeks. In SampBidx the [analytics](/features/analytics-and-reporting) show the rate by number and by value and open the bids behind it.`,
+    ["what-is-bid-management", "approval-ready", "track-bid"], { keywords: ["conversion", "success rate", "hit rate", "lost bids"], focus: ["bid win rate", "how to improve win rate", "win rate formula"], seoTitle: "How to improve your bid win rate", seoText: "How to measure your bid win rate by number and by value, and five habits that improve it: qualify, answer earlier, record reasons, follow up." }),
+  article("introduction", "introduction-to-sampbidx", "start", "Introduction to SampBidx", "What SampBidx keeps for you, how a bid moves through it, and the words you will meet.", ALL,
     "SampBidx follows a client's request from the day it arrives until it is won or lost. Everything about it stays in one record, the **bid**.\n\n### Words you will meet\n- **RFQ**: a client's request for a quotation.\n- **Bid**: your work on that request, with number, owner, deadline and price.\n- **Quotation**: the document the client receives. It can have several versions.\n- **Organisation**: your company's own workspace, separate from all others.",
     [st("Set up your company", "The Super Admin opens Company Setup and follows the guided setup: profile, logo, regional settings and people."), st("Add clients", "Type them in, import a list, or add a client while you create a bid.", "clients"), st("Create the first bid", "Choose New bid and follow the five steps.", "new-bid"), st("Watch it move", "The Bid Dashboard shows where every bid stands.", "bid-dashboard")],
     "You do not need to set up everything first. Lists such as countries, methods and industries are filled from the start.", ["create-account", "dashboard", "create-bid"], { image: "bid-dashboard", keywords: ["overview", "basics", "glossary"] }),
@@ -95,11 +169,11 @@ const ARTICLES: Built[] = [
     "The menu has eight sections, one for each subject. You see only what you may use, so your menu can be shorter than a colleague's.\n\n### The main sections\n- **Home**: start page, tasks, messages, notes, the process guide and help.\n- **Bids & Projects**: requests, bids, assignment, approvals, rate cards, submission, follow-ups and projects.\n- **Clients**: everything about clients, from the dashboard to their workspaces.\n- **Vendors**: everything about vendors, from the directory to their quotations.\n- **Team & Performance**: status and work of the team, results, commission and targets.\n- **Reports & Analytics**: figures and reports of the whole business.\n- **Templates & Design Studio**: e-mails, documents, themes and branding.\n- **Administration**: company, people, permissions, lists, rules and connected applications.",
     [st("Open a section", "All sections are open. The icons at the top of the menu jump to a section."), st("Search the menu", "Press Ctrl and K, or Cmd and K on a Mac, and type a word such as \"approvals\"."), st("Go back", "The line above the title of a page leads to the list you came from."), st("On a phone", "Open the menu with the button in the top corner.")],
     "", ["dashboard", "introduction"], { image: "bids", keywords: ["menu", "sidebar", "search", "shortcut", "navigate"] }),
-  article("roles", "understand-user-roles", "start", "Understand user roles", "What Super Admins, Bid Managers and Bid Executives can do.", ALL,
+  article("roles", "understand-user-roles", "start", "Understand user roles", "What Super Admins, Bid Managers and Bid Executives can see and do in SampBidx.", ALL,
     "SampBidx has three roles inside an organisation. Each role is a starting point; the Super Admin can allow or remove single actions per person.\n\n### Super Admin\nLooks after the organisation: people, permissions, rules, design, plan. Sees all bids.\n\n### Admin, the Bid Manager\nAssigns bids, approves quotations, watches deadlines and the workload of the team.\n\n### Member, the Bid Executive\nCreates bids, prepares quotations and follows up. Sees their own work and what was shared with them.",
     [], "The number of people in a plan is one total. You decide how many of them have which role.\n\nThe SampBidx team itself works in a separate administration area. It manages plans and features and does not open your bids.", ["permissions", "team-members", "dashboard"], { image: "access", keywords: ["admin", "member", "bid manager", "bid executive", "hierarchy"] }),
 
-  article("create-bid", "create-a-bid", "bids", "Create a bid", "Five short steps from a client's request to a priced bid.", WORKER,
+  article("create-bid", "create-a-bid", "bids", "Create a bid", "Six short steps from a client's request to a priced bid that is ready to send.", WORKER,
     "You need the client, a title and at least one country. Everything else can follow later.",
     [st("Open New bid", "The bid number is there before you type. If you have the client's e-mail, paste it into the box on top. SampBidx fills in what it can read; check it before you go on.", "new-bid"), st("Client and project", "Choose the client and the contact person, the Business Relationship Owner, a title, the service and the submission deadline."), st("Countries", "Add one row per country with sample, length and audience. One value can be set for all rows at once.", "bid-countries"), st("Price", "Take prices from a rate card or type them in. Fees, tax and advance payment are added here.", "bid-pricing"), st("Check the PDF", "Look at the document as the client will see it, and choose another design if you like.", "bid-pdf"), st("Send to client", "Check the recipients and the message. If your organisation asks for an approval, the bid goes to a manager first.")],
     "The form saves itself. You find unfinished bids as drafts in the list of bids.", ["process-rfq", "prepare-quotation", "assign-bid"], { image: "new-bid", needs: ["bids"], keywords: ["new bid", "add bid", "draft"] }),
@@ -115,7 +189,7 @@ const ARTICLES: Built[] = [
     "A bid moves through stages, from *received* to *won* or *lost*.\n\n### Stages you set\nReview, requirement analysis, vendor coordination, costing and quotation preparation.\n\n### Stages that follow\nApproval, submission and the result. They change when the approval, the sending or the result is recorded, so the status always matches what happened.",
     [st("Open the bid", "The current stage is on top, with the next step beside it.", "bid-detail"), st("Choose Move to stage", "Pick the new stage. Some moves ask for a reason."), st("Record the result", "When the client answers, record won, partly won or lost, with the reason and the awarded value.")],
     "The Super Admin can rename stages and switch off the ones your team does not use.", ["track-bid", "create-bid", "track-submissions"], { image: "bid-detail", needs: ["bids"], keywords: ["stage", "won", "lost", "move"] }),
-  article("track-bid", "track-bid-progress", "bids", "Track the progress of a bid", "Where one bid stands, and where all of them stand.", ALL,
+  article("track-bid", "track-bid-progress", "bids", "Track the progress of a bid", "See where one bid stands, where all of them stand, and which deadline comes next.", ALL,
     "",
     [st("One bid", "Open it. Stage, deadline, owner and next step are on top.", "bid-detail"), st("All bids", "The list of bids has the views In progress, With client, Closed and All.", "bids"), st("The whole picture", "The Bid Dashboard compares a period with the one before.", "bid-dashboard"), st("What happened", "Open More, then History and approvals, to see every change with person and time.")],
     "SampBidx reminds the owner before a deadline. When time runs short, the manager is told too.", ["update-status", "track-submissions", "dashboard"], { image: "bid-dashboard", needs: ["bids"], keywords: ["deadline", "tat", "history", "monitor"] }),
@@ -124,19 +198,19 @@ const ARTICLES: Built[] = [
     "A quotation is made from the bid, so nothing has to be typed twice.",
     [st("Set the prices", "Open Pricing. Use the rate card or enter prices by hand. The total is updated while you type.", "bid-pricing"), st("Add what belongs to the offer", "Fees, tax, discount, advance payment and validity."), st("Choose the design", "Open Quotation and pick one of the designs. Your logo and colours are used."), st("Check the terms", "Default terms come from your settings. Change them for this quotation if you need to."), st("Read the PDF", "Look at the finished document and confirm it. You can also download it as Word.", "bid-pdf")],
     "Costs and margins are never part of the client's document.", ["send-quotation", "update-quotation", "create-bid"], { image: "bid-pdf", needs: ["pdf_documents"], keywords: ["quote", "pdf", "word", "design", "terms"] }),
-  article("update-quotation", "update-a-quotation", "quotes", "Update a quotation", "Change a price or a specification before and after sending.", WORKER,
+  article("update-quotation", "update-a-quotation", "quotes", "Update a quotation", "Change a price or a specification, before the quotation is sent and after it.", WORKER,
     "What happens depends on where the quotation is.\n\n- **Not approved yet**: change it freely.\n- **Approved, not sent**: a change of approved values cancels the approval. Ask for it again.\n- **Already sent**: make a revision. The sent version stays as it was.",
     [st("Open the bid", "If a colleague is editing it, you see the name. You can go on when they finish."), st("Change countries or prices", "Totals and the document follow.", "bid-pricing"), st("Check the PDF again", "The document always shows the latest saved values."), st("Ask for approval and send", "The client receives the new version with its own number.")],
     "", ["quotation-versions", "prepare-quotation", "send-quotation"], { image: "bid-pricing", needs: ["bids"], keywords: ["revise", "change", "revision", "edit"] }),
-  article("quotation-versions", "manage-quotation-versions", "quotes", "Manage quotation versions", "Keep every offer you made, and know which one counts.", WORKER,
+  article("quotation-versions", "manage-quotation-versions", "quotes", "Manage quotation versions", "Keep every version of a quotation you made, and know which one counts.", WORKER,
     "Every revision has its own number, price, document and approval. That is how you can say, weeks later, exactly what the client received.",
     [st("Make a revision", "Open the sent quotation and choose to revise it."), st("Compare", "Earlier versions stay in the bid with their prices and dates.", "bid-detail"), st("Send the right one", "Only the approved version can be submitted."), st("Record what was accepted", "Enter the awarded value with the result.")],
     "", ["update-quotation", "track-submissions"], { image: "bid-detail", needs: ["bids"], keywords: ["revision", "history", "compare"] }),
-  article("send-quotation", "send-a-quotation", "quotes", "Send a quotation", "By e-mail from your own address, now or later.", WORKER,
+  article("send-quotation", "send-a-quotation", "quotes", "Send a quotation", "Send a quotation by e-mail from your own address, now or at a time you choose.", WORKER,
     "Quotations leave through the mail server of your company, so clients see your address. Your administrator connects it once.",
     [st("Get the approval", "If your organisation asks for one, choose Submit for approval. A manager approves it or returns it with a comment.", "approvals"), st("Check the recipients", "Choose who is in To, CC and BCC. The suggestion comes from the client's contacts."), st("Write or choose the message", "Ready-made texts fill in names, numbers and dates."), st("Send now or plan it", "For a planned time you choose the date, the hour and the time zone."), st("Sent another way?", "Record a submission by portal or by hand, with a proof if you have one.", "submissions")],
     "You cannot approve a quotation that you prepared yourself.", ["track-submissions", "prepare-quotation"], { image: "approvals", needs: ["submissions"], keywords: ["email", "mail", "schedule", "smtp", "approval"] }),
-  article("track-submissions", "track-quotation-submissions", "quotes", "Track sent quotations", "See what was sent, when and to whom, and stay in touch.", WORKER,
+  article("track-submissions", "track-quotation-submissions", "quotes", "Track sent quotations", "See which quotation was sent, when and to whom, and stay in touch with the client.", WORKER,
     "",
     [st("Open Submissions", "The list shows every sent quotation with client, way and date.", "submissions"), st("Look at one bid", "The Submission tab shows recipients, document and the client's answer."), st("Plan a follow-up", "Set a date. SampBidx reminds you before it is due.", "follow-ups"), st("Record the answer", "Note what the client said and move the bid to its result.")],
     "If an e-mail could not be delivered, you see the reason of the mail server in the log.", ["send-quotation", "update-status", "track-bid"], { image: "submissions", needs: ["submissions"], keywords: ["delivered", "sent", "follow-up", "response"] }),
@@ -145,7 +219,7 @@ const ARTICLES: Built[] = [
     "Each person needs an account of their own. Your plan sets how many people your organisation can have.",
     [st("Open Users & members", "You find it under Administration.", "people"), st("Choose Add person", "Enter name and e-mail address and choose the role: Super Admin, Admin or Member."), st("Give access", "Start with a template such as Bid Executive, and change single rights if needed.", "access"), st("Send the invitation", "The person receives an e-mail and chooses their own password.")],
     "When somebody leaves, suspend or archive the account. Their bids and history stay, and you can hand the open ones to a colleague.", ["roles", "permissions", "responsibilities"], { image: "people", needs: ["users"], keywords: ["invite", "user", "employee", "add person", "colleague"] }),
-  article("responsibilities", "assign-responsibilities", "team", "Assign responsibilities", "Owner, helpers, backup and teams.", MANAGER,
+  article("responsibilities", "assign-responsibilities", "team", "Assign responsibilities", "Assign responsibilities for a bid: one owner, helpers, a backup and teams.", MANAGER,
     "Clear work starts with one name per bid.\n\n- **Owner**: answers for the bid and may change it.\n- **Collaborators**: help on the bid.\n- **Backup**: steps in when the owner is away.\n- **Viewers**: read only.",
     [st("Name the owner", "Assign the bid from the bid itself or from Workload.", "workload"), st("Add people", "Open More, then the team of the bid, and add collaborators, a backup or viewers.", "bid-detail"), st("Group people into teams", "Teams follow departments or regions. They help you filter and assign, and never change what a person may do.")],
     "", ["assign-bid", "team-members", "monitor-team"], { image: "bid-detail", needs: ["rfq_assignment"], keywords: ["owner", "team", "backup", "collaborator"] }),
@@ -153,7 +227,7 @@ const ARTICLES: Built[] = [
     "Figures are counted from finished work in the records. SampBidx does not record keys, clicks, screens or mouse movements.",
     [st("Open Employee Work Status", "You see what each person finished today and what is still open.", "work-status"), st("Look at Workload", "It weighs open bids by priority and deadline. Move work before it becomes late.", "workload"), st("Set targets, if you use them", "Targets take leave and holidays into account."), st("Download a report", "Per person, team or period, as Excel, CSV or PDF.")],
     "Members see their own figures only.", ["review-performance", "assign-bid", "responsibilities"], { image: "work-status", needs: ["work_status"], keywords: ["productivity", "monitoring", "employees", "activity"] }),
-  article("review-performance", "review-employee-performance", "team", "Review employee performance", "Scorecards, leaderboard and what stands behind them.", MANAGER,
+  article("review-performance", "review-employee-performance", "team", "Review employee performance", "Scorecards and the leaderboard of your team, and the figures that stand behind them.", MANAGER,
     "Results combine several measures, such as won bids, revenue and speed. Your organisation decides how much each one counts.",
     [st("Open the leaderboard", "Choose a month, quarter or year.", "leaderboard"), st("Open a person", "The scorecard shows each measure, its weight and the target."), st("Check the bids behind it", "Every figure leads to the records it was counted from."), st("Close the period", "A final ranking is frozen, so later changes do not rewrite it.")],
     "Members do not see the amounts of colleagues.", ["monitor-team", "roles"], { image: "leaderboard", needs: ["rp"], keywords: ["scorecard", "kpi", "ranking", "commission", "appraisal"] }),
@@ -162,7 +236,7 @@ const ARTICLES: Built[] = [
     "Rights work in three layers: what your plan contains, what the role allows, and what you set for one person. A person never gets more than the layer above.",
     [st("Open Users & Access Management", "Choose Roles & permissions.", "access"), st("Start from a template", "Bid Manager, Bid Executive, Vendor Manager, Finance User and others are ready to use."), st("Set single actions", "View, create, edit, delete, approve and export can be set per module."), st("Read the summary and save", "It says in words what will change."), st("Use an end date for short needs", "Access until a date ends by itself.")],
     "Every change is kept under Permission history. People can ask for access themselves; you find the requests in the same place.", ["roles", "team-members", "modules"], { image: "access", needs: ["users"], keywords: ["access", "rights", "security", "template"] }),
-  article("modules", "configure-modules", "admin", "Configure modules", "See which features you have, and decide who uses them.", SUPER,
+  article("modules", "configure-modules", "admin", "Configure modules", "See which features your plan includes, decide who uses them, and set the rules they follow.", SUPER,
     "Your plan decides which modules your organisation has. Inside it, you decide who works with each one.",
     [st("Look at your features", "Open Company Setup, then Features and limits. Each feature says whether it is included, limited or not part of your plan."), st("Allocate a module", "Under Users & Access Management, Module allocation gives a module to people or takes it away for many at once.", "access"), st("Set the rules", "Approval limits, working hours, stages and reminders have their own pages under the settings."), st("Ask for more", "Choose a feature that is not included and send a request to the SampBidx team.")],
     "A module that is switched off disappears from the menu. Its data is kept.", ["permissions", "subscription", "master-data"], { image: "studio", needs: ["company_setup"], keywords: ["features", "settings", "enable", "disable"] }),

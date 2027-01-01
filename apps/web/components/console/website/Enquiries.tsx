@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Download, Inbox, Mail, MailWarning, Paperclip, Search, Trash2 } from "lucide-react";
+import { COUNTRIES } from "@sampbidx/core";
 import { Badge, Button, Empty, Input, Modal, Select, Skeleton, Textarea, errorText, useToast } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -52,7 +53,7 @@ function One({ e, onClose, again }: { e: Enquiry; onClose: () => void; again: ()
           {e.files.length > 0 && <p className="text-xs muted">These files come from a stranger. Open them with care.</p>}
         </div>
         <div className="space-y-4 text-sm">
-          <dl className="space-y-1.5">{([["Name", e.name], ["E-mail", e.email], ["Company", e.company], ["Phone", e.phone], ["Sent from", e.page]] as const).filter(([, v]) => v).map(([n, v]) => <div key={n} className="flex gap-3"><dt className="w-20 shrink-0 muted">{n}</dt><dd className="min-w-0 break-words" data-no-translate>{v}</dd></div>)}</dl>
+          <dl className="space-y-1.5">{([["Name", e.name], ["E-mail", e.email], ["Company", e.company], ["Phone", e.phone], ["Country", COUNTRIES.find((c) => c.code === e.country)?.name ?? e.country], ["Industry", e.industry], ["Wished time", e.wishDate && `${new Date(`${e.wishDate}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}, ${e.wishTime}${e.timeZone ? ` (${e.timeZone})` : ""}`], ["Sent from", e.page], ["First page", e.landing], ["Came from", e.source]] as const).filter(([, v]) => v).map(([n, v]) => <div key={n} className="flex gap-3"><dt className="w-24 shrink-0 muted">{n}</dt><dd className="min-w-0 break-words" data-no-translate>{v}</dd></div>)}</dl>
           <label className="block font-semibold">Status<span className="mt-1.5 block font-normal"><Select value={e.status} disabled={busy === "state"} onChange={(x) => run("state", () => patch(at, { status: x.target.value }), "Status changed")}>{Object.entries(STATE).map(([k, [n]]) => <option key={k} value={k}>{n}</option>)}</Select></span>{e.handledByName && <span className="mt-1 block text-xs font-normal muted">{e.handledByName}{e.handledAt && `, ${fmtDateTime(e.handledAt)}`}</span>}</label>
           <div><label className="block font-semibold">Internal note<Textarea className="mt-1.5 font-normal" rows={3} value={note} onChange={(x) => setNote(x.target.value)} /></label>{note !== e.note && <Button size="sm" className="mt-2" loading={busy === "note"} onClick={() => run("note", () => patch(at, { note }), "Note saved")}>Save note</Button>}</div>
           <div className="rounded-xl border p-3">{e.mailProblem || e.mail?.status === "FAILED" ? <><p className="flex gap-2 font-semibold text-(--warn)"><MailWarning className="size-4 shrink-0" />Not sent by e-mail</p><p className="mt-1 muted">{e.mailProblem ?? e.mail?.error}</p></> : e.sentTo ? <p>Sent to <b data-no-translate>{e.sentTo}</b></p> : <p className="muted">Not sent by e-mail</p>}<Button size="sm" variant="outline" className="mt-2" loading={busy === "send"} onClick={() => run("send", () => post(`${at}/send`), "Handed to the mail server")}>{e.sentTo ? "Send again" : "Send now"}</Button></div>

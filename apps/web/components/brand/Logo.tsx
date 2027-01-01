@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 export function Logo({ dark, animated, className, height = 34 }: { dark?: boolean; animated?: boolean; className?: string; height?: number }) {
   const src = `/brand/sampbidx-logo-${dark ? "dark" : "light"}${animated ? "-animated" : ""}.svg`;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="SampBidx" height={height} style={{ height, width: "auto" }} className={className} />;
+  return <img src={src} alt="SampBidx" width={Math.round((height * 308.5) / 78)} height={height} style={{ height, width: "auto" }} className={className} />;
 }
 
 export function Mark({ size = 32, animated, className }: { size?: number; animated?: boolean; className?: string }) {

@@ -285,3 +285,12 @@ Not tested, because it needs systems outside this repository:
 - In Chromium with the test camera and screen of the browser: every way to take a picture, the editor, text reading, hiding, comparing, PDF, recording with microphone, camera and area, pause, restart, cutting, moving picture, refused permission, two lost connections while saving, a recording interrupted by a closed tab, links on a phone, own shortcuts, Console and Member, 320 to 1920 pixels, dark, Arabic, 64 looks.
 - `scripts/check-layout.mjs` in ten sizes: no findings. `scripts/check-windows.mjs`: "Capture & Record" and "Add another capture" replace the window they are in, as meant.
 - Not tested: Safari, Firefox, a real phone, a real screen with several monitors, sound of a real computer, writing MP4 (the test browser cannot), a real mail server, live SampConnect.
+
+## Website, film, welcome and search engines (1 January 2027)
+
+- Core: 718 tests passed. API: 1,250 tests passed in three parallel parts. New: `siteSeo.test.ts`, demo requests, redirects when an address changes, the SEO check of the built-in website, analytics codes, the one-time move to the new design.
+- In Chromium with a production build and an invented company: `check-layout.mjs` for every public page, sign-in, sign-up, Console > Public website and Welcome in ten sizes, `check-windows.mjs` with 465 buttons: no findings. axe-core (WCAG 2.1 AA): no findings on five pages in all seven themes and on nine more in three.
+- By hand: film with sound, full screen, closing; gallery and zoom; demo form empty and complete, then in the Console; cookie notice (nothing from Google before "Yes"); welcome as Super Admin, Admin and Member, light, dark and phone; reduced motion.
+- Crawl of all public pages: every address of the sitemap answers, no broken link, one H1, own title and description, canonical address, valid JSON-LD.
+- Lighthouse in the test environment: search engines 100, accessibility 100, best practices 100; speed 98 on a computer, 86 to 92 on a simulated phone. Layout shift 0.
+- Not tested: Safari, Firefox, a real phone, a live mail server, live Search Console and Analytics, Google's own Rich Results Test, and the music by ear.

@@ -5213,6 +5213,16 @@ model SiteEnquiry {
   subject       String
   message       String
   page          String    @default("")
+  /// Two-letter code of the country (demo requests)
+  country       String    @default("")
+  industry      String    @default("")
+  /// The day a visitor would like, as written in the form: 2027-01-31
+  wishDate      String    @default("")
+  wishTime      String    @default("")
+  timeZone      String    @default("")
+  /// The page on which the visit began, and where the visitor came from
+  landing       String    @default("")
+  source        String    @default("")
   attachmentIds String[]
   /// NEW, OPEN, DONE or SPAM
   status        String    @default("NEW")

@@ -59,7 +59,7 @@ function LookMenu({ portal, value, onChange, themed }: { portal: Portal; value: 
 
 const COPY: Record<Portal, { title: string; lead: string }> = {
   console: { title: "The control room of SampBidx", lead: "Organisations, plans, trials, access and security, all run from one place." },
-  app: { title: "Where every bid comes together", lead: "Requests, bids, quotations, vendors and your team, in one lively workspace." },
+  app: { title: "Where every bid comes together", lead: "Requests, bids, quotations, vendors and your team, in one structured workspace." },
 };
 
 /** Layers follow the pointer a little. Only for a mouse, never while motion is reduced, and at most once per frame. */
