@@ -1,30 +1,32 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, ExternalLink, FileText, Images, Inbox, LayoutDashboard, MailWarning, Settings2 } from "lucide-react";
+import { ArrowUpRight, ExternalLink, FileText, Images, Inbox, LayoutDashboard, SearchCheck, MailWarning, Settings2 } from "lucide-react";
 import { SITE_KINDS } from "@sampbidx/core";
 import { Badge, Button, PageHeader, Skeleton, Tabs, errorText, useToast } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { Content, openPreview } from "./Content";
 import { Enquiries } from "./Enquiries";
 import { MediaLibrary } from "./Media";
+import { Seo } from "./Seo";
 import { SiteSettings } from "./Settings";
 import { SITE_API, type Overview } from "./types";
 
-type Tab = "overview" | "content" | "media" | "enquiries" | "settings";
+type Tab = "overview" | "content" | "media" | "enquiries" | "seo" | "settings";
 /** Everything the public website shows, managed without code. */
 export function WebsiteConsole() {
-  const p = useSearchParams(), router = useRouter(), toast = useToast(), tab = (["overview", "content", "media", "enquiries", "settings"].includes(p.get("tab") ?? "") ? p.get("tab") : "overview") as Tab;
+  const p = useSearchParams(), router = useRouter(), toast = useToast(), tab = (["overview", "content", "media", "enquiries", "seo", "settings"].includes(p.get("tab") ?? "") ? p.get("tab") : "overview") as Tab;
   const go = (t: Tab, more: Record<string, string> = {}) => router.replace(`/console/website?${new URLSearchParams({ tab: t, ...more })}`, { scroll: false });
   const { data: o, mutate } = useApi<Overview>(SITE_API), fresh = o?.enquiries.NEW ?? 0;
   const label = (I: typeof Inbox, t: string, n?: number) => <span className="inline-flex items-center gap-2"><I className="size-4" />{t}{!!n && <Badge tone="accent">{n}</Badge>}</span>;
   return (
     <div>
       <PageHeader title="Public website" subtitle="Pages, Help Centre, enquiries, plans on show, colours and search engines." actions={<><a href={o?.origin ?? "/"} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-(--radius-sm) border px-4 text-sm font-semibold hover:border-(--accent)"><ExternalLink className="size-4" />Open website</a><Button icon={<ArrowUpRight className="size-4" />} onClick={() => openPreview().catch((e) => toast({ tone: "bad", text: errorText(e) }))}>Preview drafts</Button></>} />
-      <div className="mb-5"><Tabs value={tab} onChange={(t) => go(t)} tabs={[{ key: "overview", label: label(LayoutDashboard, "Overview") }, { key: "content", label: label(FileText, "Content") }, { key: "media", label: label(Images, "Pictures") }, { key: "enquiries", label: label(Inbox, "Enquiries", fresh) }, { key: "settings", label: label(Settings2, "Settings") }]} /></div>
+      <div className="mb-5"><Tabs value={tab} onChange={(t) => go(t)} tabs={[{ key: "overview", label: label(LayoutDashboard, "Overview") }, { key: "content", label: label(FileText, "Content") }, { key: "media", label: label(Images, "Pictures") }, { key: "enquiries", label: label(Inbox, "Enquiries", fresh) }, { key: "seo", label: label(SearchCheck, "Search engines") }, { key: "settings", label: label(Settings2, "Settings") }]} /></div>
       {tab === "overview" && (o ? <Start o={o} go={go} /> : <Skeleton className="h-96" />)}
-      {tab === "content" && <Content kind={p.get("kind") ?? "SECTION"} onKind={(k) => go("content", { kind: k })} overview={o} refresh={() => void mutate()} />}
+      {tab === "content" && <Content kind={p.get("kind") ?? "SECTION"} onKind={(k) => go("content", { kind: k })} first={p.get("edit")} overview={o} refresh={() => void mutate()} />}
       {tab === "media" && <MediaLibrary />}
       {tab === "enquiries" && <Enquiries first={p.get("open")} refresh={() => void mutate()} />}
+      {tab === "seo" && <Seo origin={o?.origin ?? ""} go={go} />}
       {tab === "settings" && <SiteSettings part={p.get("part") ?? "look"} onPart={(k) => go("settings", { part: k })} refresh={() => void mutate()} />}
     </div>
   );

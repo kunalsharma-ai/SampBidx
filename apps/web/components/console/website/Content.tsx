@@ -23,10 +23,10 @@ export function State({ e }: { e: Pick<EntryRow, "status" | "changed" | "hidden"
   return <span className="inline-flex flex-wrap gap-1.5">{e.status === "PUBLISHED" ? <Badge tone="ok">Published</Badge> : e.status === "ARCHIVED" ? <Badge>Archived</Badge> : <Badge tone="warn">Draft</Badge>}{e.status === "PUBLISHED" && e.changed && <Badge tone="info">Changes not published</Badge>}{e.hidden && e.status !== "ARCHIVED" && <Badge tone="warn">Hidden: feature is off</Badge>}</span>;
 }
 
-export function Content({ kind, onKind, overview, refresh }: { kind: string; onKind: (k: string) => void; overview?: Overview; refresh: () => void }) {
+export function Content({ kind, onKind, overview, refresh, first }: { first?: string | null; kind: string; onKind: (k: string) => void; overview?: Overview; refresh: () => void }) {
   const k = siteKind(kind) ?? SITE_KINDS[0], toast = useToast();
   const { data, mutate, isLoading } = useApi<EntryRow[]>(`${SITE_API}/entries?kind=${k.key}`, { keepPreviousData: false }), { data: options, mutate: again } = useApi<Options>(`${SITE_API}/options`);
-  const [q, setQ] = useState(""), [show, setShow] = useState<(typeof SHOW)[number][0]>("open"), [edit, setEdit] = useState<string | null>(null), [held, setHeld] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [q, setQ] = useState(""), [show, setShow] = useState<(typeof SHOW)[number][0]>("open"), [edit, setEdit] = useState<string | null>(first ?? null), [held, setHeld] = useState<string | null>(null), [busy, setBusy] = useState(false);
   useEffect(() => { setQ(""); setShow("open"); }, [k.key]);
   const find = q.trim().toLowerCase(), all = data ?? [], rows = all.filter((e) => (show === "open" ? e.status !== "ARCHIVED" : e.status === show) && (!find || e.title.toLowerCase().includes(find)));
   const sortable = !find && show === "open", done = () => { void mutate(); void again(); refresh(); };

@@ -12,17 +12,16 @@ export type WelcomeTransition = (typeof WELCOME_TRANSITIONS)[number];
 export const WELCOME_MODES = ["full", "short", "off"] as const;
 export type WelcomeMode = (typeof WELCOME_MODES)[number];
 
+/** Raised when the welcome gets a new design. Settings saved before take over the new standard values where the Console had kept the old ones. */
+export const WELCOME_DESIGN = 2;
+
 /** Parts of the animation that can be switched one by one. */
 export const WELCOME_ELEMENTS = {
-  reveal: { name: "Logo reveal", hint: "Rings of light open around the logo." },
-  story: { name: "Story of a bid", hint: "The steps from request to result." },
-  objects: { name: "3D objects", hint: "The pictures beside each step and the greeting." },
-  depth: { name: "Depth", hint: "Cards turn and move through the room." },
-  particles: { name: "Points of light", hint: "Small lights drift through the background." },
-  lighting: { name: "Moving light", hint: "Soft colours move behind the scene." },
-  rail: { name: "Progress line", hint: "The line that shows which step is on." },
+  film: { name: "Opening film", hint: "Loose requests move through a beam of light and find their place." },
+  reveal: { name: "Light on the logo", hint: "The logo appears as the light passes over it." },
+  story: { name: "Steps of a bid", hint: "The steps from request to result, as large words over the film. Makes the welcome longer." },
   photo: { name: "Photo or initials", hint: "The picture from the person's own profile." },
-  role: { name: "Role and organisation", hint: "Below the greeting." },
+  role: { name: "Role and organisation", hint: "Above the greeting." },
   date: { name: "Date and time", hint: "In the person's own time zone." },
 } as const;
 export type WelcomeElement = keyof typeof WELCOME_ELEMENTS;
@@ -47,6 +46,7 @@ export const stagesOfLevel = (l: WelcomeLevel) => WELCOME_STAGES.filter((s) => !
 
 export interface WelcomeMessage { id: string; text: string; part: DayPart | "any"; level: WelcomeLevel | "any"; /** Key of a step: only shown to people who have it */ about: string | null; on: boolean }
 export interface WelcomeSettings {
+  design: number;
   enabled: boolean; seconds: number; transition: WelcomeTransition;
   /** How it plays for people who have not chosen themselves */
   start: WelcomeMode; allowOwn: boolean;
@@ -63,9 +63,9 @@ export interface WelcomeSettings {
 
 const m = (id: string, text: string, level: WelcomeMessage["level"] = "any", part: WelcomeMessage["part"] = "any", about: string | null = null): WelcomeMessage => ({ id, text, part, level, about, on: true });
 export const DEFAULT_WELCOME: WelcomeSettings = {
-  enabled: true, seconds: 8, transition: "cinematic", start: "full", allowOwn: true, pauseHours: 8, order: "mixed",
-  elements: Object.fromEntries(Object.keys(WELCOME_ELEMENTS).map((k) => [k, true])) as Record<WelcomeElement, boolean>,
-  tagline: "Every industry. Every bid. One intelligent platform.",
+  design: WELCOME_DESIGN, enabled: true, seconds: 5, transition: "cinematic", start: "full", allowOwn: true, pauseHours: 8, order: "mixed",
+  elements: Object.fromEntries(Object.keys(WELCOME_ELEMENTS).map((k) => [k, k !== "story"])) as Record<WelcomeElement, boolean>,
+  tagline: "Welcome to a smarter way of working.",
   stages: Object.fromEntries(WELCOME_STAGES.map((s) => [s.key, { on: true, title: s.title, text: s.text }])),
   workspaces: {
     console: { on: true, lead: "The platform, under your control", without: [] },
@@ -74,12 +74,13 @@ export const DEFAULT_WELCOME: WelcomeSettings = {
     member: { on: true, lead: "From request to result, step by step", without: [] },
   },
   headlines: {
-    morning: ["Good morning, {name}!", "Welcome back, {name}!"],
-    afternoon: ["Good afternoon, {name}!", "Welcome back, {name}!"],
-    evening: ["Good evening, {name}!", "Welcome back, {name}!"],
+    morning: ["Welcome back, {name}!", "Good morning, {name}!"],
+    afternoon: ["Welcome back, {name}!", "Good afternoon, {name}!"],
+    evening: ["Welcome back, {name}!", "Good evening, {name}!"],
     night: ["Welcome back, {name}!"],
   },
   messages: [
+    m("big_win", "Your opportunities. Your strategy. Your next big win."),
     m("opportunities", "Ready to turn opportunities into successful bids?", "any", "any", "bids"),
     m("next", "Your next opportunity starts here.", "any", "any", "bids"), m("count", "Your workspace is ready. Let's make every bid count.", "any", "any", "bids"), m("strategy", "Every opportunity deserves the right strategy.", "any", "any", "bids"),
     m("fresh", "A clear start makes a strong day.", "any", "morning"), m("halfway", "Half the day is still yours.", "any", "afternoon"), m("close", "A good hour to close what is still open.", "any", "evening"), m("late", "Working late? Everything is where you left it.", "any", "night"),
@@ -98,17 +99,27 @@ const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (
 const oneOf = <T,>(v: unknown, all: readonly T[], other: T) => (all.includes(v as T) ? (v as T) : other);
 const flag = (v: unknown, other: boolean) => (typeof v === "boolean" ? v : other);
 
+/** What the first design used as standard. Where it still stands unchanged, the new standard takes its place; own words of the Console stay. */
+const FIRST = { seconds: 8, tagline: "Every industry. Every bid. One intelligent platform.", hello: { morning: "Good morning, {name}!", afternoon: "Good afternoon, {name}!", evening: "Good evening, {name}!", night: "" } as Record<DayPart, string> };
+function renew(r: Record<string, unknown>): Record<string, unknown> {
+  if (!Object.keys(r).length || Number(r.design) >= WELCOME_DESIGN) return r;
+  const hl = obj(r.headlines), d = DEFAULT_WELCOME, old = (p: DayPart) => JSON.stringify(hl[p]) === JSON.stringify(FIRST.hello[p] ? [FIRST.hello[p], "Welcome back, {name}!"] : d.headlines[p]);
+  const list = Array.isArray(r.messages) ? (r.messages as { id?: unknown }[]) : null, untouched = list?.some((x) => x?.id === "opportunities") && !list.some((x) => x?.id === "big_win");
+  return { ...r, elements: { ...obj(r.elements), story: false }, ...(Number(r.seconds) === FIRST.seconds ? { seconds: d.seconds } : {}), ...(r.tagline === FIRST.tagline ? { tagline: d.tagline } : {}), headlines: Object.fromEntries(DAY_PARTS.map((p) => [p, old(p) ? d.headlines[p] : hl[p]])), ...(untouched ? { messages: [d.messages[0], ...list!] } : {}) };
+}
+
 /** Turns whatever was stored or sent into complete settings. What is missing comes from the defaults; an empty list of messages stays empty. */
 export function cleanWelcome(raw: unknown): WelcomeSettings {
-  const r = obj(raw), d = DEFAULT_WELCOME, L = WELCOME_LIMITS;
+  const r = renew(obj(raw)), d = DEFAULT_WELCOME, L = WELCOME_LIMITS;
   const el = obj(r.elements), st = obj(r.stages), ws = obj(r.workspaces), hl = obj(r.headlines), md = obj(r.media);
   const seconds = Number(r.seconds), ids = new Set<string>();
   const file = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
   return {
+    design: WELCOME_DESIGN,
     enabled: flag(r.enabled, d.enabled), transition: oneOf(r.transition, WELCOME_TRANSITIONS, d.transition), start: oneOf(r.start, WELCOME_MODES, d.start), allowOwn: flag(r.allowOwn, d.allowOwn),
     seconds: r.seconds != null && Number.isFinite(seconds) ? Math.min(L.seconds[1], Math.max(L.seconds[0], Math.round(seconds * 2) / 2)) : d.seconds,
     pauseHours: oneOf(r.pauseHours, L.pauses, d.pauseHours), order: oneOf(r.order, ["mixed", "turn"] as const, d.order),
-    elements: Object.fromEntries((Object.keys(WELCOME_ELEMENTS) as WelcomeElement[]).map((k) => [k, flag(el[k], true)])) as Record<WelcomeElement, boolean>,
+    elements: Object.fromEntries((Object.keys(WELCOME_ELEMENTS) as WelcomeElement[]).map((k) => [k, flag(el[k], d.elements[k])])) as Record<WelcomeElement, boolean>,
     tagline: r.tagline === undefined ? d.tagline : line(r.tagline, L.tagline),
     stages: Object.fromEntries(WELCOME_STAGES.map((s) => { const x = obj(st[s.key]); return [s.key, { on: flag(x.on, true), title: line(x.title, L.stageTitle) || s.title, text: x.text === undefined ? s.text : line(x.text, L.stageText) }]; })),
     workspaces: Object.fromEntries(WELCOME_LEVELS.map((l) => { const x = obj(ws[l]); return [l, { on: flag(x.on, true), lead: x.lead === undefined ? d.workspaces[l].lead : line(x.lead, L.lead), without: Array.isArray(x.without) ? stagesOfLevel(l).map((s) => s.key).filter((k) => (x.without as unknown[]).includes(k)) : [] }]; })) as WelcomeSettings["workspaces"],
@@ -181,9 +192,9 @@ export function pickWelcome(p: Pick<WelcomePlan, "headlines" | "messages" | "ord
 /** A step that stands for less than this many seconds shows its title only: a second line could not be read. */
 export const WELCOME_READ = 0.75;
 
-/** Seconds of each act. The short one has no story and never lasts longer than four seconds. */
+/** Seconds of each act. The short one has no steps and never lasts longer than three and a half seconds. */
 export function welcomeTiming(p: Pick<WelcomePlan, "seconds" | "mode">, steps: number, short = p.mode === "short"): { logo: number; step: number; greet: number; total: number } {
-  if (short || !steps) { const total = Math.min(4, p.seconds); return { logo: total * 0.32, step: 0, greet: total * 0.68, total }; }
-  const logo = p.seconds * 0.18, greet = Math.max(1.4, p.seconds * 0.32);
+  if (short || !steps) { const total = short ? Math.min(3.5, p.seconds) : p.seconds; return { logo: total * (short ? 0.3 : 0.44), step: 0, greet: total * (short ? 0.7 : 0.56), total }; }
+  const logo = p.seconds * 0.24, greet = Math.max(1.4, p.seconds * 0.34);
   return { logo, step: (p.seconds - logo - greet) / steps, greet, total: p.seconds };
 }

@@ -12,6 +12,11 @@ describe("welcome settings", () => {
     expect(s.headlines.morning).toEqual(["Up, {name}!"]); expect(s.headlines.night).toEqual(DEFAULT_WELCOME.headlines.night); expect(s.workspaces.member.without).toEqual(["rfq"]);
     expect(cleanWelcome({ messages: [] }).messages).toEqual([]);
   });
+  it("bring settings of the first design to the new one and leave own words alone", () => {
+    const old = cleanWelcome({ seconds: 8, tagline: "Every industry. Every bid. One intelligent platform.", elements: { story: true, photo: false }, headlines: { morning: ["Good morning, {name}!", "Welcome back, {name}!"], evening: ["Namaste, {name}!"] }, messages: [{ id: "opportunities", text: "Ready?" }] });
+    expect(old).toMatchObject({ seconds: 5, tagline: DEFAULT_WELCOME.tagline, elements: { story: false, photo: false, film: true }, headlines: { morning: DEFAULT_WELCOME.headlines.morning, evening: ["Namaste, {name}!"] } }); expect(old.messages.map((m) => m.id)).toEqual(["big_win", "opportunities"]);
+    expect(cleanWelcome({ seconds: 6.5, tagline: "Ours" })).toMatchObject({ seconds: 6.5, tagline: "Ours" }); expect(cleanWelcome({ ...old, seconds: 8, elements: { story: true } })).toMatchObject({ seconds: 8, elements: { story: true } });
+  });
   it("take over the switch and the own texts of the earlier greeting", () => {
     const s = welcomeFromGreeting({ enabled: false, messages: { admin: "Welcome back. Your teams and bidding operations are ready.", member: "Have a great day at Acme" } });
     expect(s.enabled).toBe(false); expect(s.messages[0]).toMatchObject({ text: "Have a great day at Acme", level: "member" }); expect(s.messages).toHaveLength(DEFAULT_WELCOME.messages.length + 1);
@@ -20,12 +25,13 @@ describe("welcome settings", () => {
 
 describe("the welcome of one person", () => {
   it("tells only steps of features the person has", () => {
-    const all = welcomeFor(DEFAULT_WELCOME, { level: "super", can: everything }); expect(all.stages.map((s) => s.key)).toEqual(["rfq", "bids", "partners", "quotation", "approval", "followup", "analytics"]);
-    const some = welcomeFor(DEFAULT_WELCOME, { level: "member", can: only("rfqs", "clients") }); expect(some.stages.map((s) => [s.key, s.title])).toEqual([["rfq", "A request arrives"], ["partners", "The client joins"]]);
+    const told = { ...DEFAULT_WELCOME, elements: { ...DEFAULT_WELCOME.elements, story: true } }; expect(welcomeFor(DEFAULT_WELCOME, { level: "super", can: everything }).stages).toEqual([]);
+    const all = welcomeFor(told, { level: "super", can: everything }); expect(all.stages.map((s) => s.key)).toEqual(["rfq", "bids", "partners", "quotation", "approval", "followup", "analytics"]);
+    const some = welcomeFor(told, { level: "member", can: only("rfqs", "clients") }); expect(some.stages.map((s) => [s.key, s.title])).toEqual([["rfq", "A request arrives"], ["partners", "The client joins"]]);
     expect(some.messages.map((m) => m.id)).toContain("m_request"); for (const id of ["m_steps", "m_follow", "count", "s_control", "c_ready"]) expect(some.messages.map((m) => m.id)).not.toContain(id);
   });
   it("keeps the Console and the organisations apart", () => {
-    const c = welcomeFor(DEFAULT_WELCOME, { level: "console", can: () => false }); expect(c.stages.map((s) => s.key)).toEqual(["c_clients", "c_plans", "c_access", "c_health"]); expect(c.messages.map((m) => m.id)).not.toContain("opportunities");
+    const c = welcomeFor({ ...DEFAULT_WELCOME, elements: { ...DEFAULT_WELCOME.elements, story: true } }, { level: "console", can: () => false }); expect(c.stages.map((s) => s.key)).toEqual(["c_clients", "c_plans", "c_access", "c_health"]); expect(c.messages.map((m) => m.id)).not.toContain("opportunities");
   });
   it("follows the switch, the workspace, the feature and the own choice, in that order", () => {
     const f = (s: object, a: object = {}) => welcomeFor(cleanWelcome(s), { level: "admin", can: everything, ...a });
@@ -54,6 +60,6 @@ describe("words and timing", () => {
   });
   it("stay within the length the Console set", () => {
     const t = welcomeTiming({ seconds: 8, mode: "full" }, 7); expect(t.logo + 7 * t.step + t.greet).toBeCloseTo(8); expect(t.step).toBeGreaterThan(0.45);
-    expect(welcomeTiming({ seconds: 8, mode: "short" }, 7)).toMatchObject({ step: 0, total: 4 }); expect(welcomeTiming({ seconds: 3, mode: "full" }, 7).step).toBeGreaterThan(0);
+    expect(welcomeTiming({ seconds: 8, mode: "short" }, 7)).toMatchObject({ step: 0, total: 3.5 }); expect(welcomeTiming({ seconds: 3, mode: "full" }, 7).step).toBeGreaterThan(0);
   });
 });

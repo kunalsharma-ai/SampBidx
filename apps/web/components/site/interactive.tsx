@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, ChevronLeft, ChevronRight, MessageCircleQuestion, Pause, Play, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { SiteFrame, SiteHit } from "@sampbidx/core";
 import { api, post } from "@/lib/api";
+import { still } from "./motion";
 import { Icon, Points, Shot, SiteLink, Window } from "./parts";
 
-const still = () => typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelector(".site")?.getAttribute("data-motion") === "off";
 /** True while the element is on the screen, so nothing moves or loads where nobody looks. */
 function useSeen<T extends Element>() {
   const ref = useRef<T>(null), [seen, setSeen] = useState(false);
@@ -14,33 +14,8 @@ function useSeen<T extends Element>() {
   return [ref, seen] as const;
 }
 
-/** Leans its content a little towards the pointer. */
-export function Tilt({ children, className }: { children: ReactNode; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null), frame = useRef(0);
-  const move = (e: PointerEvent) => { if (e.pointerType !== "mouse" || still()) return; const { clientX: x, clientY: y } = e; cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(() => { const r = ref.current?.getBoundingClientRect(); if (!r) return; ref.current!.style.setProperty("--mx", String(((x - r.left) / r.width - 0.5).toFixed(3))); ref.current!.style.setProperty("--my", String(((y - r.top) / r.height - 0.5).toFixed(3))); }); };
-  return <div ref={ref} className={className} onPointerMove={move} onPointerLeave={() => { ref.current?.style.setProperty("--mx", "0"); ref.current?.style.setProperty("--my", "0"); }}>{children}</div>;
-}
-
 /** Arrow keys move through a list of tabs, as people who use a keyboard expect. */
-const tabKeys = (n: number, i: number, go: (i: number) => void) => (e: React.KeyboardEvent<HTMLElement>) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const x = (i + d + n) % n; go(x); (e.currentTarget.querySelectorAll('[role="tab"]')[x] as HTMLElement | undefined)?.focus(); };
-
-export interface Screen { key: string; title: string; text: string; points: string[]; who: string; image: string; dark: string }
-export function Showcase({ screens }: { screens: Screen[] }) {
-  const [i, setI] = useState(0), s = screens[Math.min(i, screens.length - 1)], strip = useRef<HTMLDivElement>(null);
-  useEffect(() => { const h = () => { const n = screens.findIndex((x) => `#${x.key}` === location.hash); if (n >= 0) { setI(n); strip.current?.scrollIntoView({ block: "center" }); } }; h(); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, [screens]);
-  if (!s) return null;
-  const pick = (n: number) => { setI(n); const t = strip.current, b = t?.children[n] as HTMLElement | undefined; if (t && b) t.scrollTo({ left: b.offsetLeft - t.clientWidth / 2 + b.clientWidth / 2, behavior: still() ? "auto" : "smooth" }); };
-  return (
-    <div className="s-show">
-      <div ref={strip} className="tabs" role="tablist" aria-label="Screens of SampBidx" onKeyDown={tabKeys(screens.length, i, pick)}>{screens.map((x, n) => <button key={x.key} id={`t-${x.key}`} type="button" role="tab" aria-selected={n === i} aria-controls="s-screen" tabIndex={n === i ? 0 : -1} onClick={() => pick(n)}>{x.title}</button>)}</div>
-      <div id="s-screen" role="tabpanel" aria-labelledby={`t-${s.key}`} className="stage">
-        <div className="pic" key={s.key}><Window title={s.title}><Shot src={s.image} dark={s.dark} alt={`${s.title} in SampBidx, with an invented company`} /></Window></div>
-        <div className="info" key={`${s.key}-i`}><h3>{s.title}</h3><p>{s.text}</p><Points items={s.points} />{s.who && <p className="who">Used by: {s.who}</p>}
-          <div className="nav"><button type="button" className="s-round" aria-label="Previous screen" onClick={() => pick((i - 1 + screens.length) % screens.length)}><ChevronLeft className="size-5" /></button><span>{i + 1} / {screens.length}</span><button type="button" className="s-round" aria-label="Next screen" onClick={() => pick((i + 1) % screens.length)}><ChevronRight className="size-5" /></button></div></div>
-      </div>
-    </div>
-  );
-}
+export const tabKeys = (n: number, i: number, go: (i: number) => void) => (e: React.KeyboardEvent<HTMLElement>) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const x = (i + d + n) % n; go(x); (e.currentTarget.querySelectorAll('[role="tab"]')[x] as HTMLElement | undefined)?.focus(); };
 
 export interface Step { key: string; title: string; text: string; points: string[]; icon: string; who: string; image: string }
 /** The way of a bid. Moves on by itself until somebody points at a step or chooses one. */

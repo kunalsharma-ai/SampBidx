@@ -5,6 +5,7 @@ import { Public } from "../common/decorators";
 import { clientIp } from "../common/context";
 import { keyedHash } from "../common/crypto";
 import { rateLimit } from "../common/ratelimit";
+import { DEMO_DAYS_AHEAD, DEMO_INDUSTRIES, DEMO_TIMES, COUNTRIES } from "@sampbidx/core";
 import { parse, z } from "../common/zod";
 import { SiteService } from "./site.service";
 import { EnquiryService } from "./enquiries";
@@ -16,7 +17,17 @@ const enquiry = z.object({
   kind: z.enum(["SUPPORT", "DEMO", "SALES"]), name: z.string().trim().min(2, "Please enter your name").max(120), email: z.string().trim().toLowerCase().max(200).email("Please enter a valid e-mail address"),
   company: z.string().trim().max(160).default(""), phone: z.string().trim().max(40).default(""), subject: z.string().trim().min(3, "Please enter a subject").max(160), message: z.string().trim().min(10, "Please describe your question in a few words").max(5000),
   page: z.string().trim().max(200).default(""), files: z.array(z.object({ name: z.string().min(1).max(200), mime: z.string().max(120).default(""), dataBase64: z.string().min(1).max(7_500_000) })).max(10).default([]),
+  country: z.string().trim().max(2).default(""), industry: z.string().trim().max(60).default(""), wishDate: z.string().trim().max(10).default(""), wishTime: z.string().trim().max(20).default(""), timeZone: z.string().trim().max(60).default(""),
+  landing: z.string().trim().max(200).default(""), source: z.string().trim().max(200).default(""),
   website: z.string().max(500).default(""), took: z.number().min(0).default(0), captcha: z.string().max(5000).optional(),
+}).superRefine((b, c) => {
+  if (b.kind !== "DEMO") return;
+  const need = (path: string, ok: boolean, message: string) => { if (!ok) c.addIssue({ code: "custom", path: [path], message }); };
+  need("company", b.company.length > 1, "Please enter your company"); need("phone", b.phone.replace(/\D/g, "").length >= 6, "Please enter a contact number");
+  need("country", COUNTRIES.some((x) => x.code === b.country), "Please choose your country"); need("industry", (DEMO_INDUSTRIES as readonly string[]).includes(b.industry), "Please choose your industry");
+  // A visitor can be a day ahead of the server or behind it.
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(b.wishDate) ? (Date.parse(`${b.wishDate}T12:00:00Z`) - Date.now()) / 86_400_000 : NaN;
+  need("wishDate", day > -1 && day < DEMO_DAYS_AHEAD + 2, `Please choose a day within the next ${DEMO_DAYS_AHEAD} days`); need("wishTime", (DEMO_TIMES as readonly string[]).includes(b.wishTime), "Please choose a time");
 });
 
 /** Everything the public website reads. No sign-in, and nothing of any organisation. */
@@ -51,6 +62,18 @@ export class PublicSiteController {
   @Get("pages/:slug")
   async page(@Req() req: Request, @Param("slug") slug: string, @Headers("x-site-preview") p?: string) {
     const a = await this.site.bySlug("PAGE", slug, this.preview(req, p)); if (!a) throw new NotFoundException("Page not found");
+    return a;
+  }
+
+  /** The text of a feature or solution page. */
+  @Get("features/:slug")
+  async group(@Req() req: Request, @Param("slug") slug: string, @Headers("x-site-preview") p?: string) {
+    const a = await this.site.bySlug("FEATURE_GROUP", slug, this.preview(req, p)); if (!a) throw new NotFoundException("Page not found");
+    return a;
+  }
+  @Get("solutions/:slug")
+  async solution(@Req() req: Request, @Param("slug") slug: string, @Headers("x-site-preview") p?: string) {
+    const a = await this.site.bySlug("SOLUTION", slug, this.preview(req, p)); if (!a) throw new NotFoundException("Page not found");
     return a;
   }
 

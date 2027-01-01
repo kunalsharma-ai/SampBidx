@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { SITE_KINDS, SITE_SETTINGS, cleanSite, siteKind, type SiteBundle, type SiteData, type SiteHit } from "@sampbidx/core";
+import { DEMO_INDUSTRIES, DEMO_TIMES, SITE_KINDS, SITE_SETTINGS, cleanSite, siteKind, type SiteBundle, type SiteData, type SeoReport, type SiteHit } from "@sampbidx/core";
 import { resetRateLimits } from "../src/common/ratelimit";
 import { BUILT_IN, SiteService } from "../src/site/site.service";
 import { SITE_DEFAULTS } from "../src/site/content-pages";
@@ -18,6 +18,8 @@ const entries = async (kind: string) => ok<Entry[]>(await owner.get(`/console/si
 const find = async (kind: string, key: string) => ok<Entry>(await owner.get(`/console/site/entries/${(await entries(kind)).find((e) => e.key === key)!.id}`));
 const act = (id: string, what: string) => owner.post(`/console/site/entries/${id}/${what}`);
 const ask = (x: object = {}) => ({ kind: "SUPPORT", name: "Vera Visitor", email: "vera@visitor.example", subject: "Import of clients", message: `Can I import my client list from Excel? ${Math.random()}`, took: 9000, ...x });
+const DAY = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+const demo = (x: object = {}) => ask({ kind: "DEMO", company: "Visitor Ltd", phone: "+44 20 7946 0000", country: "GB", industry: DEMO_INDUSTRIES[0], wishDate: DAY, wishTime: DEMO_TIMES[0], timeZone: "Europe/London", ...x });
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
 
 beforeAll(async () => {
@@ -40,7 +42,7 @@ describe("content that ships with SampBidx", () => {
     const keys = new Set(BUILT_IN.map((b) => b.key)), features = new Set((await prisma.feature.findMany()).map((f) => f.key));
     expect(keys.size).toBe(BUILT_IN.length);
     const slugs = new Set(BUILT_IN.map((b) => b.data.slug).filter(Boolean));
-    const pages = /^\/(features|solutions|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|login|signup(\/invite)?|privacy-policy|terms)?([?#].*)?$/;
+    const pages = /^\/(features|solutions|about|book-a-demo|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|login|signup(\/invite)?|privacy-policy|terms)?([?#].*)?$/;
     for (const b of BUILT_IN) {
       for (const f of siteKind(b.kind)!.fields) {
         const v = b.data[f.key];
@@ -102,12 +104,12 @@ describe("what a visitor sees", () => {
 
 describe("Console control", () => {
   it("is closed to visitors and to organisations", async () => {
-    for (const p of ["", "/entries?kind=FAQ", "/settings", "/enquiries", "/enquiries/export", "/media", "/options", "/preview"]) { expect((await guest.get(`/console/site${p}`)).status, p).toBe(401); expect((await sup.get(`/console/site${p}`)).status, p).toBe(403); }
+    for (const p of ["", "/entries?kind=FAQ", "/settings", "/enquiries", "/enquiries/export", "/media", "/options", "/preview", "/seo"]) { expect((await guest.get(`/console/site${p}`)).status, p).toBe(401); expect((await sup.get(`/console/site${p}`)).status, p).toBe(403); }
     expect((await sup.post("/console/site/entries").send({ kind: "FAQ", data: {} })).status).toBe(403); expect((await sup.put("/console/site/settings/pages").send({ on: false })).status).toBe(403);
   });
   it("keeps a change private until it is published, and shows it in the preview", async () => {
-    const e = await find("SECTION", "home-hero"), title = "A new promise", live = async (a = guest) => (await site(a)).entries.SECTION.find((s) => s.key === "home-hero")!.data.title;
-    const s = ok<Entry>(await owner.put(`/console/site/entries/${e.id}`).send({ data: { ...e.data, title }, updatedAt: e.updatedAt })); expect(s.changed).toBe(true); expect(await live()).toBe("Every Bid. Every Opportunity. One Intelligent Workspace.");
+    const e = await find("SECTION", "front-hero"), title = "A new promise", live = async (a = guest) => (await site(a)).entries.SECTION.find((s) => s.key === "front-hero")!.data.title;
+    const s = ok<Entry>(await owner.put(`/console/site/entries/${e.id}`).send({ data: { ...e.data, title }, updatedAt: e.updatedAt })); expect(s.changed).toBe(true); expect(await live()).toBe("Smarter Bidding. Stronger Business Decisions.");
     const { url } = ok<{ url: string }>(await owner.get("/console/site/preview")), eye = agent(app); const o = await eye.get(url.split("/api")[1]); expect(o.status).toBe(302); expect(await live(eye)).toBe(title); expect((await site(eye)).preview).toBe(true);
     await eye.get("/public/site/preview?token=no"); expect(await live(eye)).not.toBe(title);
     const forged = agent(app); await forged.get(`/public/site/preview?token=${Date.now() + 9e6}.abc`); expect((await site(forged)).preview).toBe(false);
@@ -115,7 +117,7 @@ describe("Console control", () => {
     expect((await owner.put(`/console/site/entries/${e.id}`).send({ data: e.data, updatedAt: e.updatedAt })).status).toBe(409);
     ok(await act(e.id, "publish"), 201); expect(await live()).toBe(title);
     await app.get(SiteService).seed(); expect(await live()).toBe(title); // a new start of the application never overwrites the Console
-    ok(await act(e.id, "reset"), 201); expect(await live()).toContain("Every Bid.");
+    ok(await act(e.id, "reset"), 201); expect(await live()).toContain("Smarter Bidding.");
   });
   it("adds, orders, hides, archives, restores and deletes", async () => {
     const list = async () => (await site()).entries.FAQ.map((f) => f.key);
@@ -137,6 +139,25 @@ describe("Console control", () => {
   it("gives every article its own address", async () => {
     const a = await find("ARTICLE", "article-create-bid"), b = await find("ARTICLE", "article-assign-bid");
     expect((await owner.put(`/console/site/entries/${b.id}`).send({ data: { ...b.data, slug: a.data.slug }, publish: true })).status).toBe(400);
+  });
+  it("leaves a redirect when a page gets another address, and takes it away when the address is used again", async () => {
+    const to = async (from: string) => (await site()).entries.REDIRECT?.find((x) => x.data.from === from)?.data.to;
+    const move = async (slug: string) => { const e = await find("ARTICLE", "article-create-bid"); ok(await owner.put(`/console/site/entries/${e.id}`).send({ data: { ...e.data, slug }, updatedAt: e.updatedAt, publish: true })); };
+    await move("new-bid-guide"); expect(await to("/knowledge-base/create-a-bid")).toBe("/knowledge-base/new-bid-guide");
+    await move("create-a-bid"); expect(await to("/knowledge-base/create-a-bid")).toBeUndefined(); expect(await to("/knowledge-base/new-bid-guide")).toBe("/knowledge-base/create-a-bid");
+  });
+  it("finds no mistake for search engines in the built-in website, and checks the codes of analytics", async () => {
+    const r = ok<SeoReport>(await owner.get("/console/site/seo")); expect(r.pages.length).toBeGreaterThan(30);
+    expect(r.pages.flatMap((x) => x.problems.filter((y) => y.level === "bad").map((y) => `${x.path}: ${y.text}`))).toEqual([]); expect(r.redirects.filter((x) => x.level === "bad")).toEqual([]);
+    const t = ok<Record<string, SiteData>>(await owner.get("/console/site/settings")).tracking;
+    for (const x of [{ ga: "UA-1" }, { ga: "G-AB12');alert(1)" }, { gtm: "G-AB12CD34" }]) expect((await owner.put("/console/site/settings/tracking").send({ ...t, ...x })).status, JSON.stringify(x)).toBe(400);
+  });
+  it("moves the entries of the earlier design to the archive once, and never again", async () => {
+    const old = await prisma.siteEntry.create({ data: { kind: "SECTION", key: "home-hero", sort: 0, status: "PUBLISHED", builtin: true, edited: true, draft: { title: "Ours" }, live: { title: "Ours" } } });
+    await prisma.siteSetting.deleteMany({ where: { key: "_design" } }); await app.get(SiteService).seed();
+    expect(await prisma.siteEntry.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ status: "ARCHIVED", draft: { title: "Ours" } }); expect((await site()).entries.SECTION[0].key).toBe("front-hero");
+    await prisma.siteEntry.update({ where: { id: old.id }, data: { status: "PUBLISHED" } }); await app.get(SiteService).seed(); expect((await prisma.siteEntry.findUniqueOrThrow({ where: { id: old.id } })).status).toBe("PUBLISHED");
+    await prisma.siteEntry.delete({ where: { id: old.id } }); app.get(SiteService).invalidate();
   });
   it("keeps uploaded pictures, serves them safely and protects the ones in use", async () => {
     expect((await owner.post("/console/site/media").send({ name: "a.png", mime: "image/png", dataBase64: Buffer.from("<html>").toString("base64") })).status).toBe(400);
@@ -166,7 +187,7 @@ describe("support enquiries", () => {
     const e = (await rows()).at(-1)!, m = await prisma.emailLog.findUniqueOrThrow({ where: { id: e.mailLogId! } });
     expect(m).toMatchObject({ to: ["help@sampbidx.example"], replyTo: "vera@visitor.example", kind: "WEBSITE", tenantId: null, attachmentIds: e.attachmentIds }); expect(m.subject).toBe("[W-0002] Support: Hello Bcc: all@x.example");
     const support = ok<Record<string, SiteData>>(await owner.get("/console/site/settings")).support; ok(await owner.put("/console/site/settings/support").send({ ...support, salesEmail: "sales@sampbidx.example" }));
-    ok(await guest.post("/public/site/enquiries").send(ask({ kind: "DEMO" }))); expect((await rows()).at(-1)!.sentTo).toBe("sales@sampbidx.example");
+    ok(await guest.post("/public/site/enquiries").send(demo())); expect((await rows()).at(-1)!.sentTo).toBe("sales@sampbidx.example");
     smtp.canDeliverAccountMail = was;
     expect((await guest.get(`/files/${e.attachmentIds[0]}`)).status).toBe(401); expect((await sup.get(`/files/${e.attachmentIds[0]}`)).status).toBe(404); expect((await owner.get(`/files/${e.attachmentIds[0]}`)).status).toBe(200);
   });
@@ -191,6 +212,13 @@ describe("support enquiries", () => {
     expect((await rows()).length).toBe(n);
     ok(await guest.post("/public/site/enquiries").send(ask({ message: "https://a.example ".repeat(9) }))); expect((await rows()).at(-1)).toMatchObject({ status: "SPAM", mailLogId: null });
     const twice = ask(); ok(await guest.post("/public/site/enquiries").send(twice)); ok(await guest.post("/public/site/enquiries").send(twice)); expect((await rows()).length).toBe(n + 2);
+  });
+  it("books a demo only with everything the team needs, and keeps the wish for the Console", async () => {
+    for (const x of [{ company: "" }, { phone: "12" }, { country: "ZZ" }, { industry: "Made up" }, { wishDate: "2020-01-01" }, { wishDate: "soon" }, { wishTime: "3 am" }]) expect((await guest.post("/public/site/enquiries").send(demo(x))).status, JSON.stringify(x)).toBe(400);
+    ok(await guest.post("/public/site/enquiries").send(demo({ landing: "/solutions/construction", source: "search.example" })));
+    expect((await rows()).at(-1)).toMatchObject({ kind: "DEMO", company: "Visitor Ltd", country: "GB", industry: DEMO_INDUSTRIES[0], wishDate: DAY, wishTime: DEMO_TIMES[0], timeZone: "Europe/London", landing: "/solutions/construction", source: "search.example" });
+    expect((await owner.get("/console/site/enquiries/export")).text).toContain(DAY);
+    expect(ok<{ enquiries: { landing: string; demo: number }[] }>(await owner.get("/console/site/seo")).enquiries.find((e) => e.landing === "/solutions/construction")?.demo).toBe(1);
   });
   it("limits how often one visitor can write", async () => {
     process.env.TEST_RATE_LIMITS = "on"; resetRateLimits(); const s: number[] = [];

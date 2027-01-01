@@ -12,6 +12,7 @@ type Mode = "light" | "dark";
 export interface AuthPalette { key: string; name: string; c: [string, string, string, string]; /** The theme of the application that comes closest */ theme: string }
 
 export const AUTH_PALETTES: AuthPalette[] = [
+  { key: "ink", name: "Ink and Ember", c: ["#1b2747", "#c2410c", "#f97316", "#fbbf24"], theme: "signature" },
   { key: "royal", name: "Royal Blue", c: ["#2459e0", "#2f9bff", "#7fb2ff", "#22d3ee"], theme: "royalblue" },
   { key: "electric", name: "Electric Blue", c: ["#0b6bff", "#00c2ff", "#6d5cff", "#38f0d0"], theme: "ocean" },
   { key: "navycyan", name: "Navy and Cyan", c: ["#155e9c", "#17c3e0", "#3b82f6", "#7dd3fc"], theme: "cyan" },
@@ -35,13 +36,13 @@ export const CHOICES = {
 } as const;
 export const ARTS: Record<Portal, [string, string][]> = {
   console: [["core", "Control core"], ["globe", "Network globe"], ["layers", "Platform layers"]],
-  app: [["board", "Bid board"], ["city", "Market city"], ["route", "Bid journey"]],
+  app: [["film", "SampBidx film"], ["board", "Bid board"], ["city", "Market city"], ["route", "Bid journey"]],
 };
 
 export interface AuthLook { colorMode: "light" | "dark" | "system"; palette: string; background: string; gradient: string; art: string; motion: string; side: string; panel: string }
 export const DEFAULT_LOOK: Record<Portal, AuthLook> = {
   console: { colorMode: "system", palette: "royal", background: "scene", gradient: "vivid", art: "core", motion: "full", side: "right", panel: "glass" },
-  app: { colorMode: "system", palette: "spectrum", background: "scene", gradient: "vivid", art: "board", motion: "full", side: "left", panel: "solid" },
+  app: { colorMode: "system", palette: "ink", background: "scene", gradient: "vivid", art: "film", motion: "full", side: "left", panel: "solid" },
 };
 const KEY: Record<Portal, string> = { console: "sbx-auth-look-console", app: "sbx-auth-look-app" };
 

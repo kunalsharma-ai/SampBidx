@@ -11,6 +11,8 @@ export interface SiteField {
   choices?: readonly (readonly [string, string])[];
   /** refs: the kind that can be chosen; `one` for a single entry */
   of?: string; one?: boolean;
+  /** text: what it has to look like, and what to say when it does not */
+  like?: readonly [RegExp, string];
 }
 export type SiteGroup = "content" | "support" | "commercial" | "config";
 export interface SiteKind { key: string; one: string; many: string; group: SiteGroup; text: string; /** The field that names an entry */ title: string; fields: SiteField[]; /** Where the entry can be seen */ page: string }
@@ -18,11 +20,19 @@ export interface SiteKind { key: string; one: string; many: string; group: SiteG
 const f = (key: string, label: string, type: SiteFieldType, o: Partial<SiteField> = {}): SiteField => ({ key, label, type, ...o });
 const NEEDS = f("needs", "Shown only while these features are on", "features", { hint: "When one of them is switched off for the whole platform, this entry leaves the website by itself." });
 const ICON = f("icon", "Icon", "icon");
+/** What search engines read about an entry with a page of its own. Empty fields follow the title and the description. */
+const SEO: SiteField[] = [
+  f("focus", "What people search for", "words", { max: 8, hint: "The first one is the main search term of this page, the others are close to it. Used by the SEO check. One per line." }),
+  f("seoTitle", "Title in search results", "text", { max: 70, hint: "Leave empty to use the title. 30 to 60 characters work best." }), f("seoText", "Description in search results", "long", { max: 170, hint: "Leave empty to use the description. 70 to 160 characters work best." }),
+  f("canonical", "Main address", "url", { hint: "Only when the same text also stands at another address. Leave empty for this page itself." }), f("social", "Picture when a link is shared", "image"), f("hide", "Keep out of search engines", "toggle"),
+];
+const SLUG = (hint: string, required = false) => f("slug", "Address", "slug", { max: 80, required, hint });
 const KEYWORDS = f("keywords", "Other words people search for", "words", { hint: "Separate with commas" });
 
+export const SCREEN_TONES = [["ember", "Warm"], ["sky", "Sky"], ["sage", "Sage"], ["sand", "Sand"], ["rose", "Rose"], ["slate", "Slate"], ["night", "Night"]] as const;
 export const SECTION_LAYOUTS = [
-  ["hero", "Opening with product picture"], ["strip", "Line of short facts"], ["showcase", "Product screens"], ["features", "Highlighted features"], ["problems", "Problems and answers"],
-  ["workflow", "The way of a bid"], ["solutions", "Solutions"], ["compare", "Before and after"], ["demos", "Guided demos"], ["family", "Connected Samp applications"], ["pricing", "Plans"], ["faq", "Frequent questions"], ["help", "Help Centre"], ["text", "Text with a picture"], ["closing", "Closing call"],
+  ["hero", "Opening with product picture"], ["strip", "Line of short facts"], ["film", "Brand film"], ["usps", "Reasons to choose SampBidx"], ["showcase", "Dashboard showcase"], ["modules", "Modules"], ["features", "Highlighted features"], ["problems", "Problems and answers"],
+  ["workflow", "The way of a bid"], ["solutions", "Solutions"], ["compare", "Before and after"], ["demos", "Guided demos"], ["family", "Our ecosystem"], ["pricing", "Plans"], ["faq", "Frequent questions"], ["help", "Help Centre"], ["text", "Text with a picture"], ["closing", "Closing call"],
 ] as const;
 
 export const SITE_KINDS: SiteKind[] = [
@@ -30,24 +40,30 @@ export const SITE_KINDS: SiteKind[] = [
     f("layout", "Kind of section", "choice", { choices: SECTION_LAYOUTS, required: true }), f("eyebrow", "Small line above", "text", { max: 80 }), f("title", "Headline", "text", { required: true, max: 160 }), f("text", "Text", "long", { max: 900 }),
     f("buttons", "Buttons", "buttons", { max: 4 }), f("points", "Points", "points", { max: 8, hint: "A short title and, if you like, a line of text" }), f("image", "Picture", "image"), NEEDS,
   ] },
-  { key: "FEATURE_GROUP", one: "Feature category", many: "Feature categories", group: "content", title: "title", page: "/features", text: "The categories of the Features page.", fields: [
-    f("title", "Name", "text", { required: true, max: 80 }), f("text", "Description", "long", { max: 400 }), ICON, f("image", "Picture", "image"), f("screen", "Screen shown beside it", "refs", { of: "SCREEN", one: true }),
+  { key: "FEATURE_GROUP", one: "Feature category", many: "Feature categories", group: "content", title: "title", page: "/features", text: "The categories of the Features page. A category with an address has a page of its own.", fields: [
+    f("title", "Name", "text", { required: true, max: 80 }), f("text", "Description", "long", { max: 400 }), SLUG("Opens under /features/. Leave empty for a category without its own page."), ICON, f("image", "Picture", "image"), f("screen", "Screen shown beside it", "refs", { of: "SCREEN", one: true }), f("module", "Show as a module on the homepage", "toggle"),
+    f("headline", "Headline of the page", "text", { max: 120 }), f("body", "Text of the page", "rich", { max: 8000 }), f("faqs", "Questions on the page", "refs", { of: "FAQ", max: 6 }), f("related", "Related solutions", "refs", { of: "SOLUTION", max: 4 }), ...SEO,
   ] },
   { key: "FEATURE", one: "Product feature", many: "Product features", group: "content", title: "title", page: "/features", text: "What SampBidx can do. Only features that are switched on for the platform are shown.", fields: [
     f("title", "Name", "text", { required: true, max: 80 }), f("text", "Description", "long", { required: true, max: 400 }), f("group", "Category", "refs", { of: "FEATURE_GROUP", one: true, required: true }), ICON,
     f("points", "Details", "words", { max: 8, hint: "One detail per line" }), f("home", "Show on the homepage", "toggle"), NEEDS,
   ] },
-  { key: "USP", one: "Reason to choose SampBidx", many: "Reasons to choose SampBidx", group: "content", title: "title", page: "/", text: "What makes SampBidx different: the problem first, then the answer.", fields: [
-    f("title", "Title", "text", { required: true, max: 90 }), f("problem", "The problem", "long", { required: true, max: 260 }), f("text", "The answer", "long", { required: true, max: 360 }), ICON, f("image", "Picture", "image"), NEEDS,
+  { key: "USP", one: "Reason to choose SampBidx", many: "Reasons to choose SampBidx", group: "content", title: "title", page: "/", text: "What makes SampBidx different. Each one is shown with the part of the real screen that proves it.", fields: [
+    f("title", "Title", "text", { required: true, max: 90 }), f("text", "What SampBidx does", "long", { required: true, max: 360 }), f("problem", "The problem it solves", "long", { max: 260 }), f("points", "Details", "words", { max: 6, hint: "One per line" }), ICON, f("image", "Screen", "image"),
+    f("x", "Look across, in percent", "number", { max: 100, hint: "Which part of the screen is enlarged: 0 is the left edge, 100 the right one" }), f("y", "Look down, in percent", "number", { max: 100 }), f("zoom", "Enlarge, in percent", "number", { min: 100, max: 260 }), f("href", "Page that says more", "url"), NEEDS,
   ] },
   { key: "STEP", one: "Workflow step", many: "Workflow steps", group: "content", title: "title", page: "/how-it-works", text: "The way of a bid from the first request to the result.", fields: [
     f("title", "Title", "text", { required: true, max: 80 }), f("text", "Short explanation", "long", { required: true, max: 260 }), f("points", "Details", "words", { max: 6, hint: "One detail per line" }), ICON, f("who", "Who does it", "text", { max: 80 }), f("image", "Screen", "image"), NEEDS,
   ] },
-  { key: "SOLUTION", one: "Solution", many: "Solutions", group: "content", title: "title", page: "/solutions", text: "Who SampBidx is for and what it solves for them.", fields: [
-    f("title", "Title", "text", { required: true, max: 90 }), f("text", "Description", "long", { required: true, max: 500 }), f("points", "What it gives you", "words", { max: 8, hint: "One per line" }), ICON, f("image", "Picture", "image"), NEEDS,
+  { key: "SOLUTION", one: "Solution", many: "Solutions", group: "content", title: "title", page: "/solutions", text: "Who SampBidx is for and what it solves for them. A solution with an address has a page of its own.", fields: [
+    f("title", "Title", "text", { required: true, max: 90 }), f("text", "Description", "long", { required: true, max: 500 }), f("type", "Kind", "choice", { required: true, choices: [["industry", "Industry"], ["role", "Role or company"]] }), SLUG("Opens under /solutions/. Leave empty for a solution without its own page."), f("points", "What it gives you", "words", { max: 8, hint: "One per line" }), ICON, f("image", "Screen", "image"),
+    f("headline", "Headline of the page", "text", { max: 120 }), f("body", "Text of the page", "rich", { max: 8000 }), f("faqs", "Questions on the page", "refs", { of: "FAQ", max: 6 }), f("groups", "Features that matter here", "refs", { of: "FEATURE_GROUP", max: 4 }), ...SEO, NEEDS,
   ] },
   { key: "SCREEN", one: "Product screen", many: "Product screens", group: "content", title: "title", page: "/product-tour", text: "Pictures of the real application for the product tour. Never show the data of a real client.", fields: [
-    f("title", "Name of the screen", "text", { required: true, max: 80 }), f("text", "What one sees", "long", { required: true, max: 400 }), f("points", "Details", "words", { max: 6, hint: "One per line" }), f("who", "Who uses it", "text", { max: 80 }), f("image", "Picture", "image", { required: true }), f("dark", "Picture for dark mode", "image"), f("home", "Show on the homepage", "toggle"), NEEDS,
+    f("title", "Name of the screen", "text", { required: true, max: 80 }), f("text", "What one sees", "long", { required: true, max: 400 }), f("points", "Details", "words", { max: 6, hint: "One per line" }), f("who", "Who uses it", "text", { max: 80 }), f("image", "Picture", "image", { required: true }), f("dark", "Picture for dark mode", "image"), f("tone", "Background", "choice", { choices: SCREEN_TONES, hint: "The colour of the stage the screen stands on" }), f("home", "Show on the homepage", "toggle"), NEEDS,
+  ] },
+  { key: "APP", one: "Samp application", many: "Our ecosystem", group: "content", title: "title", page: "/#family", text: "The applications of the Samp family with their official logo. Without an address the tile stands there without a link.", fields: [
+    f("title", "Name", "text", { required: true, max: 40 }), f("app", "Logo", "choice", { required: true, choices: [["sampforce", "SampForce"], ["sampconnect", "SampConnect"], ["sampcrew", "SampCrew"], ["sampcode", "SampCode"], ["samptrek", "SampTrek"], ["sampbidx", "SampBidx"]] }), f("text", "What it is for", "long", { required: true, max: 260 }), f("href", "Website", "url", { hint: "The official address of the application, such as https://example.com" }),
   ] },
   { key: "DEMO", one: "Product demo", many: "Product demos", group: "content", title: "title", page: "/product-tour#demos", text: "A guided demo plays a few real screens with captions. Add a video address and the video is shown instead.", fields: [
     f("title", "Title", "text", { required: true, max: 90 }), f("text", "Description", "long", { max: 300 }), f("video", "Video address", "url", { hint: "YouTube, Vimeo, or an address that ends in .mp4 or .webm. Leave empty to play the pictures below." }), f("image", "Cover picture", "image"), f("frames", "Pictures with captions", "frames", { max: 12 }), f("home", "Show on the homepage", "toggle"), NEEDS,
@@ -72,40 +88,51 @@ export const SITE_KINDS: SiteKind[] = [
   ] },
   { key: "ARTICLE", one: "Article", many: "Articles", group: "support", title: "title", page: "/knowledge-base", text: "Step-by-step guides of the Help Centre.", fields: [
     f("title", "Title", "text", { required: true, max: 120 }), f("slug", "Address", "slug", { required: true, max: 80, hint: "Last part of the web address" }), f("summary", "Short description", "long", { required: true, max: 300 }), f("category", "Category", "refs", { of: "ARTICLE_CATEGORY", one: true, required: true }), f("role", "Who it is for", "text", { max: 80 }),
-    f("intro", "Introduction", "rich", { max: 3000 }), f("image", "Picture", "image"), f("steps", "Steps", "steps", { max: 20 }), f("outro", "Good to know", "rich", { max: 3000 }), f("related", "Related articles", "refs", { of: "ARTICLE", max: 5 }), KEYWORDS, NEEDS,
+    f("intro", "Introduction", "rich", { max: 3000 }), f("image", "Picture", "image"), f("steps", "Steps", "steps", { max: 20 }), f("outro", "Good to know", "rich", { max: 3000 }), f("related", "Related articles", "refs", { of: "ARTICLE", max: 5 }), KEYWORDS, ...SEO, NEEDS,
   ] },
   { key: "LINK", one: "Navigation link", many: "Navigation and footer links", group: "config", title: "title", page: "/", text: "The links of the menu, the Resources list and the footer.", fields: [
-    f("title", "Text", "text", { required: true, max: 40 }), f("href", "Link", "url", { required: true }), f("place", "Where", "choice", { required: true, choices: [["menu", "Main menu"], ["resources", "Menu, under Resources"], ["product", "Footer, Product"], ["support", "Footer, Support"], ["company", "Footer, Company"]] }), f("text", "Description", "text", { max: 100, hint: "Shown under Resources" }), ICON,
+    f("title", "Text", "text", { required: true, max: 40 }), f("href", "Link", "url", { required: true }), f("place", "Where", "choice", { required: true, choices: [["menu", "Main menu"], ["resources", "Menu, under Help & Support"], ["product", "Footer, Product"], ["features", "Footer, Features"], ["industries", "Footer, Industries"], ["support", "Footer, Support"], ["company", "Footer, Company"]] }), f("text", "Description", "text", { max: 100, hint: "Shown under Help & Support" }), ICON,
   ] },
   { key: "PAGE", one: "Legal or text page", many: "Legal and text pages", group: "config", title: "title", page: "/privacy-policy", text: "Privacy policy, terms and other pages of text.", fields: [
-    f("title", "Title", "text", { required: true, max: 120 }), f("slug", "Address", "slug", { required: true, max: 60, hint: "privacy-policy and terms have their own address; others open under /pages/" }), f("summary", "Short description", "long", { max: 300 }), f("body", "Text", "rich", { required: true, max: 40000 }), f("updated", "Valid from", "date"), f("footer", "Show in the footer", "toggle"),
+    f("title", "Title", "text", { required: true, max: 120 }), f("slug", "Address", "slug", { required: true, max: 60, hint: "about, privacy-policy and terms have their own address; others open under /pages/" }), f("summary", "Short description", "long", { max: 300 }), f("body", "Text", "rich", { required: true, max: 40000 }), f("updated", "Valid from", "date"), f("footer", "Show in the footer", "toggle"), ...SEO,
+  ] },
+  { key: "REDIRECT", one: "Redirect", many: "Redirects", group: "config", title: "from", page: "/", text: "Sends an old address to the right page, so links and search results keep working. A change of an address adds one by itself.", fields: [
+    f("from", "Old address", "url", { required: true, hint: "Only the part after the domain, such as /old-page" }), f("to", "New address", "url", { required: true }), f("type", "Kind", "choice", { required: true, choices: [["permanent", "Moved for good"], ["temporary", "For a short time"]] }),
   ] },
 ];
+/** Kinds whose entries have a page of their own, and where it opens. */
+export const SITE_ENTRY_PAGES: Record<string, string> = { FEATURE_GROUP: "/features/", SOLUTION: "/solutions/", ARTICLE: "/knowledge-base/", PAGE: "/pages/" };
+export const entryPath = (kind: string, slug: string): string => (!slug || !SITE_ENTRY_PAGES[kind] ? "" : kind === "PAGE" && ["terms", "privacy-policy", "about"].includes(slug) ? `/${slug}` : `${SITE_ENTRY_PAGES[kind]}${slug}`);
 export const siteKind = (k: string) => SITE_KINDS.find((x) => x.key === k);
 
+/** Complete looks of the public website: ground, text, line and accent belong together, so each one stays readable by itself. */
 export const SITE_THEMES = [
-  { key: "royal", name: "Royal Blue", c: ["#2459e0", "#4f8bff", "#22b8e6", "#f59e2b"], auth: "royal" },
-  { key: "navy", name: "Midnight Navy", c: ["#1f3a77", "#3f6fd1", "#18b6c9", "#e0b15c"], auth: "navycyan" },
-  { key: "purple", name: "Electric Purple", c: ["#7431ea", "#b14bf4", "#ff5fa8", "#3ecbff"], auth: "violet" },
-  { key: "emerald", name: "Emerald Green", c: ["#087f5b", "#12b886", "#8fd14f", "#2aa5d8"], auth: "teal" },
-  { key: "teal", name: "Ocean Teal", c: ["#0b7285", "#15aabf", "#3b8ef0", "#ffb454"], auth: "ocean" },
-  { key: "sunset", name: "Sunset Orange", c: ["#d9480f", "#f7782f", "#e8335f", "#ffc13d"], auth: "sunrise" },
-  { key: "graphite", name: "Modern Graphite", c: ["#3b4657", "#6b7a90", "#2f9fd8", "#ff8a3d"], auth: "steel" },
+  { key: "white", name: "Premium White", dark: false, c: ["#c2410c", "#f7782f", "#e8335f", "#ffb020"], ground: "#fdfcfa", tint: "#f5f2ec", card: "#ffffff", ink: "#151b2c", mut: "#575e6e", line: "#e4dfd5", accent: "#b93c0b", btn: "#151b2c", btnInk: "#ffffff", night: "#0e1424", auth: "ink" },
+  { key: "midnight", name: "Midnight Dark", dark: true, c: ["#ff9a4d", "#ffb26b", "#ff6b8a", "#ffd27a"], ground: "#0a0f1e", tint: "#10172a", card: "#151d33", ink: "#f2f4fa", mut: "#a9b3c9", line: "#28324d", accent: "#ffab66", btn: "#ff9a4d", btnInk: "#1c0d02", night: "#060a16", auth: "ink" },
+  { key: "royal", name: "Royal Blue", dark: false, c: ["#1f4fd8", "#4f8bff", "#22a5e6", "#ffb020"], ground: "#fafcff", tint: "#eef3fd", card: "#ffffff", ink: "#0e1b3d", mut: "#4f5d7d", line: "#d9e2f5", accent: "#1f4fd8", btn: "#1f4fd8", btnInk: "#ffffff", night: "#0b1a45", auth: "royal" },
+  { key: "lavender", name: "Modern Lavender", dark: false, c: ["#6a43c9", "#9b7bf0", "#e07bc2", "#ffb86b"], ground: "#fcfbff", tint: "#f3f0fc", card: "#ffffff", ink: "#211a3a", mut: "#5f5878", line: "#e3ddf3", accent: "#6a43c9", btn: "#4c2fa0", btnInk: "#ffffff", night: "#1d1440", auth: "violet" },
+  { key: "emerald", name: "Emerald", dark: false, c: ["#0b6e4f", "#12a877", "#7fc24a", "#f0b23c"], ground: "#fafdfb", tint: "#eaf5ef", card: "#ffffff", ink: "#0f2a22", mut: "#4c6259", line: "#d3e5db", accent: "#0b6e4f", btn: "#0b6e4f", btnInk: "#ffffff", night: "#06261c", auth: "teal" },
+  { key: "neutral", name: "Soft Neutral", dark: false, c: ["#8a4b22", "#c58a5b", "#b0596a", "#dcae5a"], ground: "#f7f3ec", tint: "#eee8dd", card: "#fffdf9", ink: "#2c2620", mut: "#655c51", line: "#dcd3c4", accent: "#85451d", btn: "#332b24", btnInk: "#fffdf9", night: "#211b16", auth: "ink" },
+  { key: "graphite", name: "Graphite", dark: true, c: ["#8ec9e8", "#b9c3cf", "#f0a36b", "#e6e9ee"], ground: "#17191d", tint: "#1e2126", card: "#25292f", ink: "#f0f2f5", mut: "#aeb5bf", line: "#3a4049", accent: "#9bd3f0", btn: "#eef1f4", btnInk: "#17191d", night: "#0f1114", auth: "steel" },
 ] as const;
+/** Themes of the first website, so that a saved choice still leads to a look that comes close. */
+const OLD_THEMES: Record<string, string> = { navy: "midnight", purple: "lavender", teal: "emerald", sunset: "neutral" };
+export const siteTheme = (k: unknown): string => { const t = OLD_THEMES[String(k)] ?? String(k); return SITE_THEMES.some((x) => x.key === t) ? t : SITE_THEMES[0].key; };
 export type SiteThemeKey = (typeof SITE_THEMES)[number]["key"];
 
 /** Pages with a title and a description of their own for search engines. */
 export const SITE_PAGES = [
   ["home", "/", "Home"], ["features", "/features", "Features"], ["solutions", "/solutions", "Solutions"], ["how", "/how-it-works", "How it works"], ["tour", "/product-tour", "Product tour"], ["pricing", "/pricing", "Pricing"],
   ["faq", "/faq", "FAQs"], ["help", "/help", "Help Centre"], ["knowledge", "/knowledge-base", "Knowledge base"], ["updates", "/updates", "Product updates"], ["contact", "/contact", "Contact"],
+  ["demo", "/book-a-demo", "Book a demo"],
 ] as const;
 
 export interface SiteSettingGroup { key: string; name: string; group: SiteGroup | "design"; text: string; fields: SiteField[] }
 const PAGES_ON = SITE_PAGES.filter(([k]) => k !== "home");
 export const SITE_SETTINGS: SiteSettingGroup[] = [
   { key: "look", name: "Colours, mode and movement", group: "design", text: "How the website looks at first. Visitors can choose their own unless you switch that off.", fields: [
-    f("theme", "Colour theme at first", "choice", { choices: SITE_THEMES.map((t) => [t.key, t.name] as const), required: true }), f("themes", "Themes visitors can choose", "choice", { choices: SITE_THEMES.map((t) => [t.key, t.name] as const), max: 7 }), f("mode", "Mode at first", "choice", { required: true, choices: [["system", "Same as the device"], ["light", "Light"], ["dark", "Dark"]] }),
-    f("mayChoose", "Visitors may choose colours and mode", "toggle"), f("accent", "Own main colour", "color", { hint: "Replaces the main colour of the first theme. Leave empty for the original." }), f("motion", "Movement", "choice", { required: true, choices: [["full", "Full"], ["calm", "Calm"], ["off", "None"]] }),
+    f("theme", "Colour theme at first", "choice", { choices: SITE_THEMES.map((t) => [t.key, t.name] as const), required: true }), f("themes", "Themes visitors can choose", "choice", { choices: SITE_THEMES.map((t) => [t.key, t.name] as const), max: 7 }), f("mode", "Devices in dark mode", "choice", { required: true, choices: [["light", "Get the theme above too"], ["system", "Get Midnight Dark at first"]] }),
+    f("mayChoose", "Visitors may choose the theme", "toggle"), f("accent", "Own main colour", "color", { hint: "Replaces the main colour of the first theme. Leave empty for the original." }), f("motion", "Movement", "choice", { required: true, choices: [["full", "Full"], ["calm", "Calm"], ["off", "None"]] }),
     f("font", "Typography", "choice", { required: true, choices: [["modern", "Modern"], ["technical", "Technical"], ["friendly", "Friendly"], ["classic", "Classic"]] }),
   ] },
   { key: "brand", name: "Logo and name", group: "design", text: "Leave the pictures empty to use the official SampBidx logos.", fields: [
@@ -117,6 +144,12 @@ export const SITE_SETTINGS: SiteSettingGroup[] = [
   { key: "support", name: "Support chat and e-mail", group: "support", text: "Where questions go and what the support chat says.", fields: [
     f("email", "E-mail address for enquiries", "email", { hint: "Leave empty to use the support e-mail of Console Settings" }), f("salesEmail", "E-mail address for sales and demo requests", "email", { hint: "Leave empty to use the address above" }), f("chat", "Show the Help & Support button", "toggle"), f("welcome", "Welcome message", "long", { required: true, max: 300 }), f("note", "Line about how the chat works", "text", { required: true, max: 160 }), f("answerTime", "When people can expect an answer", "text", { max: 120, hint: "For example: We usually answer within one working day. Shown after an enquiry. Leave empty to promise nothing." }),
   ] },
+  { key: "film", name: "Brand film", group: "design", text: "The film in the section \"Brand film\". It never starts with sound by itself.", fields: [
+    f("video", "Address of the film", "url", { required: true, hint: "An address that ends in .mp4 or .webm, or a YouTube or Vimeo address" }), f("small", "Smaller version for phones", "url"), f("image", "Picture before it starts", "image"), f("name", "Name of the film", "text", { required: true, max: 90 }), f("length", "Length in seconds", "number", { max: 3600 }), f("story", "The film in words", "long", { max: 1500, hint: "For people who cannot see or hear it, and for search engines" }),
+  ] },
+  { key: "connect", name: "SampConnect Chat button", group: "support", text: "The second button in the corner of the website. It opens the team chat of SampConnect; people without an account there can leave a message instead.", fields: [
+    f("on", "Show the SampConnect Chat button", "toggle"), f("href", "Address that opens", "url", { hint: "The address of SampConnect, or the link of your team's channel" }), f("title", "Headline", "text", { required: true, max: 80 }), f("text", "Text", "long", { required: true, max: 300 }),
+  ] },
   { key: "forms", name: "Enquiry and demo forms", group: "support", text: "Which forms are open and what they ask.", fields: [
     f("support", "Support enquiries", "toggle"), f("demo", "Demo requests", "toggle"), f("sales", "Contact sales", "toggle"), f("files", "People may add files", "toggle"), f("company", "Ask for the company", "toggle"), f("phone", "Ask for a phone number", "toggle"), f("thanks", "Message after sending", "long", { required: true, max: 300 }),
   ] },
@@ -124,7 +157,12 @@ export const SITE_SETTINGS: SiteSettingGroup[] = [
     f("showFree", "Show the plan of new accounts", "toggle", { hint: "Shown only while public sign-up is open" }), f("plans", "Plans on the website", "words", { max: 8 }), f("highlight", "Recommended plan", "text", { max: 60 }), f("prices", "Show prices", "toggle", { hint: "Off: the plans show \"Contact sales\" instead of an amount" }), f("title", "Headline", "text", { required: true, max: 120 }), f("text", "Text", "long", { max: 400 }), f("note", "Billing terms below the plans", "long", { max: 600 }),
   ] },
   { key: "seo", name: "Search engines", group: "config", text: "Title and description of each page in search results and when a link is shared.", fields: [
-    f("index", "Search engines may list the website", "toggle"), f("image", "Picture when a link is shared", "image"), ...SITE_PAGES.flatMap(([k, , n]) => [f(`${k}Title`, `${n}: title`, "text", { required: true, max: 70 }), f(`${k}Text`, `${n}: description`, "long", { required: true, max: 170 })]),
+    f("index", "Search engines may list the website", "toggle"), f("image", "Picture when a link is shared", "image"),
+    ...SITE_PAGES.flatMap(([k, , n]) => [f(`${k}Title`, `${n}: title`, "text", { required: true, max: 70 }), f(`${k}Text`, `${n}: description`, "long", { required: true, max: 170 }), f(`${k}Focus`, `${n}: what people search for`, "words", { max: 8, hint: "The first one is the main search term. One per line." }), f(`${k}Hide`, `${n}: keep out of search engines`, "toggle")]),
+  ] },
+  { key: "tracking", name: "Google, Bing and visitor counting", group: "config", text: "Connects the website with your own accounts. Visitors are counted only after they agree in the cookie notice, which appears as soon as an Analytics or Tag Manager number is saved.", fields: [
+    f("google", "Google Search Console: verification code", "text", { max: 120, like: [/^[\w-]+$/, "Paste only the code between the quotation marks of \"content\""], hint: "Search Console, Settings, Ownership verification, HTML tag: only the value of \"content\"" }), f("bing", "Bing Webmaster Tools: verification code", "text", { max: 120, like: [/^[\w-]+$/, "Paste only the code between the quotation marks of \"content\""], hint: "The value of \"content\" of the tag msvalidate.01" }),
+    f("ga", "Google Analytics 4: measurement ID", "text", { max: 20, like: [/^G-[A-Z0-9]{4,}$/, "A measurement ID looks like G-AB12CD34EF"], hint: "Starts with G-" }), f("gtm", "Google Tag Manager: container ID", "text", { max: 20, like: [/^GTM-[A-Z0-9]{4,}$/, "A container ID looks like GTM-AB12CD3"], hint: "Starts with GTM-. When it is set, load Analytics from the container and leave the field above empty." }), f("notice", "Text of the cookie notice", "long", { required: true, max: 300 }),
   ] },
   { key: "contact", name: "Contact information", group: "config", text: "Shown on the Contact page and in the footer. Empty lines are left out.", fields: [
     f("company", "Company", "text", { max: 120 }), f("email", "Public e-mail address", "email"), f("phone", "Phone", "text", { max: 40 }), f("address", "Address", "long", { max: 300 }), f("hours", "Hours", "text", { max: 120 }),
@@ -174,7 +212,7 @@ export function cleanSite(fields: SiteField[], raw: unknown): { data: SiteData; 
       case "buttons": data[x.key] = listOf(v, x.max ?? 4).map((p) => ({ label: str(p.label, 40), href: safeHref(p.href), look: ["main", "soft", "plain"].includes(String(p.look)) ? p.look : "soft" })).filter((p) => p.label && p.href); if (listOf(v, 9).some((p) => str(p.label, 40) && !safeHref(p.href))) bad(x, "Every button needs a link such as /signup"); break;
       case "steps": data[x.key] = listOf(v, x.max ?? 20).map((p) => ({ title: str(p.title, 160), text: str(p.text, 1500), image: safeImage(p.image) })).filter((p) => p.title || p.text); break;
       case "frames": data[x.key] = listOf(v, x.max ?? 12).map((p) => ({ image: safeImage(p.image), title: str(p.title, 90), text: str(p.text, 260), x: pct(p.x), y: pct(p.y) })).filter((p) => p.image); break;
-      default: data[x.key] = str(v, x.max ?? 500);
+      default: data[x.key] = str(v, x.max ?? 500); if (x.like && data[x.key] && !x.like[0].test(data[x.key] as string)) bad(x, x.like[1]);
     }
     const now = data[x.key];
     if (x.required && (now === "" || now === null || (Array.isArray(now) && !now.length)) && !problems.some((p) => p.path === x.key)) bad(x, `${x.label} is missing`);
@@ -185,7 +223,7 @@ export function cleanSite(fields: SiteField[], raw: unknown): { data: SiteData; 
 /** The words of an entry, for the search. */
 export function siteWords(d: SiteData): string {
   const out: string[] = []; const walk = (v: unknown) => { if (typeof v === "string") { if (!/^\/|^https?:|^[0-9a-f-]{36}$/.test(v)) out.push(v); } else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") Object.values(v).forEach(walk); };
-  for (const [k, v] of Object.entries(d)) if (!["needs", "icon", "image", "category", "related", "articles", "slug"].includes(k)) walk(v);
+  for (const [k, v] of Object.entries(d)) if (!["needs", "icon", "image", "category", "related", "articles", "slug", "focus", "seoTitle", "seoText", "canonical", "social", "type", "tone", "app", "faqs", "groups", "screen", "dark"].includes(k)) walk(v);
   return out.join(" ");
 }
 
@@ -205,6 +243,10 @@ export function matchScore(q: string, doc: { title: string; keywords?: string; t
 }
 
 export const ENQUIRY_KINDS = [["SUPPORT", "Support"], ["DEMO", "Demo request"], ["SALES", "Sales"]] as const;
+/** What a demo request asks for, besides name, e-mail, company, phone and the requirements. */
+export const DEMO_INDUSTRIES = ["Market research", "Digital marketing", "IT and software development", "Finance and accounts", "SaaS", "Another industry"] as const;
+export const DEMO_TIMES = ["09:00 to 11:00", "11:00 to 13:00", "13:00 to 15:00", "15:00 to 17:00", "17:00 to 19:00"] as const;
+export const DEMO_DAYS_AHEAD = 90;
 export const ENQUIRY_STATES = [["NEW", "New"], ["OPEN", "In progress"], ["DONE", "Answered"], ["SPAM", "Spam"]] as const;
 /** `total` keeps a message with its files inside the size a request may have. */
 export const ENQUIRY_FILES = { count: 3, bytes: 5 * 1024 * 1024, total: 8 * 1024 * 1024, types: /\.(pdf|png|jpe?g|webp|gif|docx?|xlsx?|csv|txt)$/i };

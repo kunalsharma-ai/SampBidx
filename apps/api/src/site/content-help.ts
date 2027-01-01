@@ -57,7 +57,7 @@ const FAQS: Built[] = [
   faq("permissions", "account", "How do I manage user permissions?", "A Super Admin opens *Users & Access Management*. Start from a ready-made template such as Bid Manager or Finance User, then allow or remove single actions like view, create, edit, approve and export. Every request is checked on the server, and every change is kept in the history.", ["super", "responsibility"], ["permissions"], { needs: ["users"], keywords: ["access", "rights", "roles", "security", "restrict"] }),
   faq("password", "account", "How can I reset my password?", "Choose *Forgot password* on the [login page](/login) and enter your e-mail address. You receive a 6-digit code and a link. Either one works once, for ten minutes. After the change, all devices are signed out.\n\nIf no e-mail arrives, ask the administrator of your organisation.", ["login", "permissions"], ["create-account"], { home: true, keywords: ["forgot", "lost password", "change password", "locked out", "recover"] }),
   faq("safe", "account", "Who can see the data of my organisation?", "Only people of your organisation, each within their own rights. Organisations are separated from each other on the server. The SampBidx team manages plans and features, not your bids or prices.", ["permissions", "super"], ["permissions"], { keywords: ["privacy", "security", "confidential", "safe", "data protection"] }),
-  faq("look", "account", "Can I change colours, language and dark mode?", "Yes. On this website, use the palette button in the header. In the application, each person can choose light or dark mode and a language: English, Hindi, French, Spanish, Arabic or German. The Super Admin can choose a theme for the whole organisation.", ["super", "login"], ["dashboard"], { keywords: ["theme", "dark", "light", "language", "translation", "colour", "color", "appearance"] }),
+  faq("look", "account", "Can I change colours, language and dark mode?", "Yes. On this website, choose a theme with the palette button in the header. In the application, each person can choose light or dark mode and a language: English, Hindi, French, Spanish, Arabic or German. The Super Admin can choose a theme for the whole organisation.", ["super", "login"], ["dashboard"], { keywords: ["theme", "dark", "light", "language", "translation", "colour", "color", "appearance"] }),
 
   faq("plans", "billing", "How do subscription plans work?", "A plan sets how many people can work in your organisation, how much storage it has and which features are included. The number of people is one total for all roles. The [pricing page](/pricing) shows the plans that are open now.", ["upgrade", "expiry", "trial"], ["subscription"], { home: true, keywords: ["price", "cost", "pricing", "package", "licence", "license", "users limit", "charge"] }),
   faq("trial", "billing", "Is there a free plan or a trial?", "{{trial}}", ["signup", "plans", "expiry"], ["subscription"], { keywords: ["free", "test", "try", "demo account"] }),
@@ -67,18 +67,92 @@ const FAQS: Built[] = [
 ];
 
 const ARTICLE_CATEGORIES: Built[] = ([
-  ["start", "Getting started guides", "Your account, your start page and the menu.", "zap", "hero-member"],
-  ["bids", "Bid management guides", "From the first request to the result.", "file-text", "prop-bids"],
-  ["quotes", "Quotation guides", "Prepare, change, send and track quotations.", "tag", "prop-plans"],
-  ["team", "Team management guides", "People, responsibilities and results.", "users", "prop-team"],
-  ["admin", "Administration guides", "Permissions, features, lists and your plan.", "settings", "prop-settings"],
-] as const).map(([k, title, text, icon, image]) => e("ARTICLE_CATEGORY", `guides-${k}`, { title, text, icon, image: `/art/${image}.webp` }));
+  ["know", "Bidding know-how", "What the words mean and what makes a bid succeed.", "star"],
+  ["start", "Getting started guides", "Your account, your start page and the menu.", "zap"],
+  ["bids", "Bid management guides", "From the first request to the result.", "file-text"],
+  ["quotes", "Quotation guides", "Prepare, change, send and track quotations.", "tag"],
+  ["team", "Team management guides", "People, responsibilities and results.", "users"],
+  ["admin", "Administration guides", "Permissions, features, lists and your plan.", "settings"],
+] as const).map(([k, title, text, icon]) => e("ARTICLE_CATEGORY", `guides-${k}`, { title, text, icon, image: "" }));
 
-const article = (key: string, slug: string, category: string, title: string, summary: string, role: string, intro: string, steps: ReturnType<typeof st>[], outro: string, related: string[], o: { image?: string; keywords?: string[]; needs?: string[] } = {}) =>
-  e("ARTICLE", `article-${key}`, { title, slug, category: `guides-${category}`, summary, role, intro, steps, outro, image: o.image ? shot(o.image) : "", related: related.map((r) => `article-${r}`), keywords: o.keywords ?? [], needs: o.needs ?? [] });
+const article = (key: string, slug: string, category: string, title: string, summary: string, role: string, intro: string, steps: ReturnType<typeof st>[], outro: string, related: string[], o: { image?: string; keywords?: string[]; needs?: string[]; focus?: string[]; seoTitle?: string; seoText?: string } = {}) =>
+  e("ARTICLE", `article-${key}`, { title, slug, category: `guides-${category}`, summary, role, intro, steps, outro, image: o.image ? shot(o.image) : "", related: related.map((r) => `article-${r}`), keywords: o.keywords ?? [], needs: o.needs ?? [], focus: o.focus ?? [title.toLowerCase()], seoTitle: o.seoTitle ?? "", seoText: o.seoText ?? "", canonical: "", social: "", hide: false });
 
 const ALL = "Everyone", SUPER = "Super Admin", MANAGER = "Super Admin and Bid Manager", WORKER = "Bid Executive and Bid Manager";
 const ARTICLES: Built[] = [
+  article("what-is-bid-management", "what-is-bid-management", "know", "What is bid management?", "The work between a client's request and your quotation: what belongs to it, who does it and where it usually goes wrong.", ALL,
+    `Bid management is everything a company does between receiving a client's request and knowing whether the offer was accepted. It covers the decision to bid, the specification, the price, the approval, the document, the follow-up and the result.
+
+It sounds like paperwork. In practice it decides how much of your sales work turns into orders, because most mistakes in an offer happen before the client ever sees it.
+
+### What belongs to it
+- **Intake.** Requests are collected in one place, checked for completeness and compared with earlier ones.
+- **Qualification.** Somebody decides whether the request fits and whether it can be done in time.
+- **Specification.** What exactly is asked for, in units that can be priced.
+- **Pricing.** Cost, margin, fees and tax, from a rate card or from vendors.
+- **Approval.** A second person looks at the offer before it leaves.
+- **Submission and follow-up.** The offer goes out, and the next contact is planned.
+- **Result.** Won or lost, with the reason.
+
+### Who does it
+In small companies one person does all of it. In larger ones a Bid Manager distributes the work and approves, and Bid Executives prepare the offers. Colleagues from delivery, purchasing and finance help with parts of it. That is why an owner per bid matters more than a large team.
+
+### Where it goes wrong
+1. A request waits in a personal mailbox.
+2. Two people work on the same request without knowing it.
+3. The price was worked out on an old version of the specification.
+4. Nobody asks the client again after the offer went out.
+5. The reason for a lost bid is never written down, so the next one fails in the same way.
+
+None of these is a question of talent. They are questions of order, and a shared record solves most of them.`,
+    [], `Start small. One list of open requests with an owner and a date for each is already bid management. Software such as SampBidx helps when several people, prices and versions are involved. See [RFQ and bid management in SampBidx](/features/bid-management) or read [how to raise your win rate](/knowledge-base/improve-bid-win-rate).`,
+    ["rfq-rfp-rfi", "win-rate", "approval-ready", "process-rfq"], { keywords: ["definition", "meaning", "bidding process", "proposal management"], focus: ["what is bid management", "bid management definition", "bid management meaning"], seoTitle: "What is bid management? A short guide", seoText: "What is bid management? The steps between a client's request and your quotation, who does them, and the five mistakes that cost the most bids." }),
+  article("rfq-rfp-rfi", "rfq-vs-rfp-vs-rfi", "know", "RFQ, RFP and RFI: what is the difference?", "Three kinds of request, what the client wants to hear in each case, and how much work the answer deserves.", ALL,
+    `Clients use these three abbreviations loosely. It pays to know which one you have in front of you, because each asks for a different answer.
+
+### RFI: request for information
+The client is looking around. They want to know who you are, what you do and roughly how you work. A price is rarely expected. Answer briefly, use what you already have, and ask when a decision is planned.
+
+### RFP: request for proposal
+The client has a problem and wants to see how you would solve it. The approach, the team and the experience count as much as the price. An RFP takes days, so decide first whether you want to take part. Often the document names the criteria and their weight. Follow that order in your answer.
+
+### RFQ: request for quotation
+The client knows what they need and asks what it costs. Specification, quantity and date are given. Here speed and precision win. A complete quotation today is worth more than a beautiful one next week.
+
+### How to tell them apart
+- Is the scope fixed? Then it is an RFQ, whatever the subject line says.
+- Are you asked how you would do it? Then it is an RFP.
+- Are neither scope nor date clear? Treat it as an RFI and ask back before you calculate.
+
+### One request, several lives
+Large projects often start as an RFI, become an RFP and end as an RFQ among the last two or three companies. Keep them under one record, so that the final price still knows what was promised in the first answer.`,
+    [], `In SampBidx all three start the same way: as a request with an owner and a deadline. Requests without a quotation wait in RFQ management until you price, decline or answer them. The guide [Process an RFQ](/knowledge-base/process-an-rfq) shows the steps.`,
+    ["what-is-bid-management", "process-rfq", "approval-ready"], { keywords: ["request for quotation", "request for proposal", "request for information", "tender", "abbreviation"], focus: ["RFQ vs RFP vs RFI", "difference between RFQ and RFP", "what is an RFQ"], seoTitle: "RFQ vs RFP vs RFI: the difference", seoText: "RFQ vs RFP vs RFI in plain words: what the client wants in each case, how to tell them apart and how much work the answer deserves." }),
+  article("approval-ready", "quotation-that-gets-approved", "know", "How to write a quotation that gets approved", "What a client, and your own manager, need to find in a quotation before they can say yes.", ALL,
+    `A quotation is read by people who were not in your calls. The person who decides sees one document and has a few minutes. Everything they need has to be on it.
+
+### What belongs on every quotation
+- **Who and when.** Your company, the client, the contact person, a number, the date and how long the offer is valid.
+- **What.** The scope in the client's own words, with quantities and units.
+- **What not.** One short list of what is not included. It prevents most arguments later.
+- **The price.** Lines that add up, the currency, the tax, and one clear total.
+- **When.** Start, duration and what you need from the client to begin.
+- **Terms.** Payment, changes, cancellation.
+- **The next step.** How the client accepts, and by when.`,
+    [st("Repeat the request in one sentence", "Show that you understood. If you had to assume something, write it down as an assumption."), st("Name what the client can compare", "Use the units of the request. If the client asked per country, answer per country."), st("Explain the large numbers", "One line of reason beside the largest amount answers the question before it is asked."), st("Let a colleague read it", "Ask for two things: is the scope right, and does the total match the lines?"), st("Send it with a short message", "Three sentences are enough: what it is, the total, and when you will be in touch."), st("Plan the follow-up at once", "Choose the day before you close the window. Two to four working days are a good start, unless the client named a date.")],
+    `SampBidx takes care of numbers, totals, terms, validity and the approval by a colleague, and reminds you of the follow-up. See [quotation management](/features/quotation-management) and the guide [Prepare a quotation](/knowledge-base/prepare-a-quotation).`,
+    ["prepare-quotation", "send-quotation", "win-rate"], { keywords: ["offer", "proposal", "template", "checklist"], focus: ["how to write a quotation", "quotation checklist", "quotation format"], seoTitle: "How to write a quotation clients approve", seoText: "How to write a quotation that gets a yes: the seven parts every offer needs, six steps to prepare it and a good moment for the follow-up." }),
+  article("win-rate", "improve-bid-win-rate", "know", "How to improve your bid win rate", "How to measure the win rate honestly, and five habits that change it.", ALL,
+    `The win rate is the share of decided bids that you won. The formula is simple: won bids divided by won and lost bids together. Bids that are still open do not belong in it, and neither do requests you declined.
+
+### Measure it twice
+Count bids, and count value. A company that wins many small bids and loses the large ones has a good rate by number and a poor one by value. Both are true, and the difference tells you where to look.
+
+### Look at groups, not at the total
+One number for the whole company hides everything. Split it by client, service, country and size. A rate of 30 percent can be 60 percent with known clients and 10 percent with new ones.`,
+    [st("Decide faster whether to bid", "Every hopeless bid takes time from a good one. Write down two or three reasons to decline and use them."), st("Answer earlier", "Measure the time from request to quotation. Find the step where bids wait, which is often the price of a vendor or an approval."), st("Record why you lost", "Price, time, scope, experience or no answer. Ask the client. Many tell you when the question is short and friendly."), st("Follow up each quotation", "Set a date when you send it. An offer without a second contact was only half made."), st("Talk about three lost bids a month", "Not to find somebody guilty, but to find what you would do differently. Change one thing, then measure again.")],
+    `Give it time. With twenty decided bids a month, one or two results move the rate by several points. Compare quarters, not weeks. In SampBidx the [analytics](/features/analytics-and-reporting) show the rate by number and by value and open the bids behind it.`,
+    ["what-is-bid-management", "approval-ready", "track-bid"], { keywords: ["conversion", "success rate", "hit rate", "lost bids"], focus: ["bid win rate", "how to improve win rate", "win rate formula"], seoTitle: "How to improve your bid win rate", seoText: "How to measure your bid win rate by number and by value, and five habits that improve it: qualify, answer earlier, record reasons, follow up." }),
   article("introduction", "introduction-to-sampbidx", "start", "Introduction to SampBidx", "What SampBidx keeps for you, and the words you will meet.", ALL,
     "SampBidx follows a client's request from the day it arrives until it is won or lost. Everything about it stays in one record, the **bid**.\n\n### Words you will meet\n- **RFQ**: a client's request for a quotation.\n- **Bid**: your work on that request, with number, owner, deadline and price.\n- **Quotation**: the document the client receives. It can have several versions.\n- **Organisation**: your company's own workspace, separate from all others.",
     [st("Set up your company", "The Super Admin opens Company Setup and follows the guided setup: profile, logo, regional settings and people."), st("Add clients", "Type them in, import a list, or add a client while you create a bid.", "clients"), st("Create the first bid", "Choose New bid and follow the five steps.", "new-bid"), st("Watch it move", "The Bid Dashboard shows where every bid stands.", "bid-dashboard")],

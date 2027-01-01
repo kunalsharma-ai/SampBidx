@@ -5,6 +5,7 @@ import { CheckCircle2, Paperclip, Send, X } from "lucide-react";
 import { HumanCheck, type Captcha } from "@/components/auth/HumanCheck";
 import { ApiError, post } from "@/lib/api";
 import { toBase64 } from "@/lib/upload";
+import { began as visit, track } from "./Measure";
 
 export type Topic = "SUPPORT" | "DEMO" | "SALES";
 const NAMES: Record<Topic, string> = { SUPPORT: "Support", DEMO: "Request a demo", SALES: "Sales and billing" };
@@ -29,7 +30,7 @@ export function EnquiryForm({ topics, first, files: mayFiles, company, phone, ca
     setBusy(true);
     try {
       const sent = await Promise.all(files.map(async (x) => ({ name: x.name, mime: x.type, dataBase64: await toBase64(x) })));
-      setDone(await post("/public/site/enquiries", { kind: topic, ...f, files: sent, page: path, took: Date.now() - began.current, captcha: human }));
+      setDone(await post("/public/site/enquiries", { kind: topic, ...f, files: sent, page: path, ...visit(), took: Date.now() - began.current, captcha: human })); track("generate_lead", { kind: topic });
     } catch (x) { setBad(Object.fromEntries(x instanceof ApiError ? x.fields.map((p) => [p.path.split(".")[0], p.message]) : [])); setError(x instanceof Error ? x.message : "Your message could not be sent. Please try again."); } finally { setBusy(false); }
   };
   if (done) return <div className="s-done" role="status"><CheckCircle2 aria-hidden /><h3>Your message has been sent</h3><p>{done.message}</p>{done.answerTime && <p>{done.answerTime}</p>}{done.ref && <p>Your reference is <b>{done.ref}</b>.</p>}<button type="button" className="s-btn soft" onClick={() => { setDone(null); setFiles([]); setF((o) => ({ ...o, subject: TEXT[topic].subject, message: "" })); began.current = Date.now(); }}>Send another message</button></div>;
@@ -37,7 +38,7 @@ export function EnquiryForm({ topics, first, files: mayFiles, company, phone, ca
     <div className="f"><label htmlFor={id + k}>{label}{!o.need && <small>optional</small>}</label><input id={id + k} type={o.type ?? "text"} autoComplete={o.auto ?? "off"} value={f[k]} maxLength={160} required={o.need} aria-invalid={!!bad[k]} aria-describedby={bad[k] ? `${id + k}-e` : undefined} onChange={(e) => setF({ ...f, [k]: e.target.value })} />{bad[k] && <em id={`${id + k}-e`}>{bad[k]}</em>}</div>
   );
   return (
-    <div ref={box} className={`s-form ${compact ? "compact" : ""}`}>
+    <div ref={box} className={`s-form ${compact ? "compact" : ""}`} data-dock-away={compact ? undefined : true}>
       {topics.length > 1 && <div className="s-pills" role="group" aria-label="What is it about?">{topics.map((t) => <button key={t} type="button" aria-pressed={topic === t} onClick={() => change(t)}>{NAMES[t]}</button>)}</div>}
       <form noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <div className="two">{field("name", "Name", { auto: "name", need: true })}{field("email", "E-mail", { type: "email", auto: "email", need: true })}</div>

@@ -1,28 +1,29 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, CalendarDays, Clock, SkipForward } from "lucide-react";
-import { nameParts, pickWelcome, WELCOME_READ, welcomeTiming, type WelcomePlan } from "@sampbidx/core";
-import { RoleScene } from "@/components/roles";
+import { ArrowRight, CalendarDays, Clock, X } from "lucide-react";
+import { nameParts, pickWelcome, welcomeTiming, type WelcomePlan } from "@sampbidx/core";
 import { FestivalArtwork } from "@/components/studio/Art";
 import { Avatar } from "@/components/ui/Avatar";
 import type { LookEvent } from "@/lib/look";
 import type { Level } from "@/lib/types";
-import { Panel, SCENES } from "./Scenes";
 
 export interface Guest { /** First name for the greeting, null when none is known */ first: string | null; name: string; photo: string | null; role: string; place: string | null }
-interface Words { headline: string; message: string }
+interface Words { headline: string; message: string; recent: string[] }
 const media = (id: string) => `/api/auth/welcome/media/${id}`;
-const LEAVE = 720;
+const LEAVE = 620, /** Seconds of the opening film */ FILM = 3.5;
 
-/** The official animated logo. The number in the address starts its own animation from the beginning each time. */
-function WelcomeLogo({ dark, plan, moving, run }: { dark: boolean; plan?: WelcomePlan; moving: boolean; run: number }) {
+/** The official logo, for light or dark ground. */
+function WelcomeLogo({ dark, plan }: { dark: boolean; plan?: WelcomePlan }) {
   const own = plan ? (dark ? plan.media.logoDark : plan.media.logoLight) : null;
   // eslint-disable-next-line @next/next/no-img-element
-  if (own) return <img src={media(own)} alt="SampBidx" draggable={false} />;
-  // The animated logo repeats itself. Once it has moved to the top, the still one takes its place.
+  return <img src={own ? media(own) : `/brand/sampbidx-logo-${dark ? "dark" : "light"}.svg`} alt="SampBidx" draggable={false} />;
+}
+/** The film runs so fast that its last picture, the requests in their places, stands when the greeting comes. */
+function Opening({ seconds, still }: { seconds: number; still: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => { const v = ref.current; if (!v || still) return; v.playbackRate = Math.min(2, Math.max(0.7, FILM / seconds)); void v.play().catch(() => undefined); }, [seconds, still]);
   // eslint-disable-next-line @next/next/no-img-element
-  const file = (moving: boolean) => <img src={`/brand/sampbidx-logo-${dark ? "dark" : "light"}${moving ? `-animated.svg?welcome=${run}` : ".svg"}`} alt={moving ? "" : "SampBidx"} data-moving={moving || undefined} draggable={false} />;
-  return <>{file(false)}{moving && file(true)}</>;
+  return still ? <img src="/site/film/welcome-end.webp" alt="" className="wx-film" /> : <video ref={ref} className="wx-film" src="/site/film/welcome.mp4" poster="/site/film/welcome-start.webp" muted playsInline preload="auto" tabIndex={-1} />;
 }
 
 /**
@@ -37,8 +38,8 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
   useEffect(() => { if (!plan && given) setPlan(given); }, [given, plan]);
   useEffect(() => { if (!plan || words) return; const w = pickWelcome(plan, hour ?? now.current.getHours(), recent); setWords(w); onWords?.(w.recent); }, [plan]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const stages = useMemo(() => (plan?.stages ?? []).filter((s) => SCENES[s.key]), [plan]), n = short || calm ? 0 : stages.length;
-  const time = useMemo(() => welcomeTiming({ seconds: plan?.seconds ?? 8, mode: plan?.mode ?? "full" }, n, !!short), [plan, n, short]);
+  const stages = useMemo(() => (plan?.stages ?? []), [plan]), n = short || calm ? 0 : stages.length;
+  const time = useMemo(() => welcomeTiming({ seconds: plan?.seconds ?? 5, mode: plan?.mode ?? "full" }, n, !!short), [plan, n, short]);
   /** -1 the logo, 0 to n-1 the steps, n the greeting */
   const [act, setAct] = useState(-1), [leaving, setLeaving] = useState(false), ended = useRef(false), end = useRef(onEnd); end.current = onEnd;
   const leave = useCallback(() => { if (ended.current) return; ended.current = true; setLeaving(true); setTimeout(() => end.current(), calm ? 0 : LEAVE); }, [calm]);
@@ -63,61 +64,47 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
   }, [leave]);
 
   const on = (k: keyof WelcomePlan["elements"]) => plan?.elements[k] !== false;
-  const scene = !plan || at < 0 ? "logo" : at < n ? "story" : "greet", ink = dark || !!event;
+  const scene = !plan || at < 0 ? "logo" : at < n ? "story" : "greet", ink = dark || !!event, /** Two arrangements take turns */ side = (words?.recent.length ?? 0) % 2 ? "left" : "low";
   const lang = typeof document === "undefined" ? "en" : document.documentElement.lang || "en", d = now.current;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replace("Calcutta", "Kolkata").replace("Saigon", "Ho_Chi_Minh").replace("Katmandu", "Kathmandu").split("/").pop()?.replace(/_/g, " ");
   const head = words ? nameParts(words.headline, guest?.first ?? null) : null, lead = head ? /^(.*?)(\s*)$/.exec(head.before)! : null;
-  const sparks = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ left: `${(i * 37 + 11) % 100}%`, top: `${(i * 53 + 17) % 100}%`, ["--dx" as string]: `${((i % 7) - 3) * 14}px`, ["--sz" as string]: `${2 + (i % 4)}px`, animationDelay: `${-(i % 9) * 0.7}s`, animationDuration: `${6 + (i % 5)}s` }) as CSSProperties), []);
-  const step = Math.min(Math.max(at, 0), Math.max(n - 1, 0));
+  const step = Math.min(Math.max(at, 0), Math.max(n - 1, 0)), film = on("film") && !plan?.media.background && !event;
 
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Welcome to SampBidx" className={`greet-root wx${event ? " wx-fest" : ""}`} data-scene={scene} data-leaving={leaving || undefined} data-way={plan?.transition ?? "cinematic"} data-calm={calm || undefined}
-      data-flat={!on("depth") || undefined} data-ink={ink ? "light" : "dark"} data-rail={(n > 0 && on("rail")) || undefined} data-tint={level}
-      style={{ ["--total" as string]: `${calm ? 4 : time.total}s`, ["--logo" as string]: `${time.logo}s` }}>
+      data-ink={ink ? "light" : "dark"} data-side={side} data-short={short || undefined} data-tint={level} style={{ ["--total" as string]: `${calm ? 4 : time.total}s`, ["--logo" as string]: `${time.logo}s` }}>
       <div className="wx-sky" aria-hidden>
-        {plan?.media.background && <span className="wx-photo" style={{ backgroundImage: `url(${media(plan.media.background)})` }} />}
-        {event && <span className="fest-pattern" />}
-        {on("lighting") && <><span className="wx-orb wx-orb-1" /><span className="wx-orb wx-orb-2" /><span className="wx-orb wx-orb-3" /></>}
-        {on("depth") && <span className="wx-floor" />}
-        {on("particles") && !calm && sparks.map((s, i) => <span key={i} className="wx-spark" style={s} />)}
+        {plan?.media.background ? <span className="wx-photo" style={{ backgroundImage: `url(${media(plan.media.background)})` }} /> : film && <Opening key={run} seconds={time.logo + n * time.step + 0.5} still={calm || !!short} />}
+        {event && <><span className="fest-pattern" /><FestivalArtwork art={event.look.art} colors={event.look.colors} className="wx-art" /></>}
+        <span className="wx-veil" />
       </div>
 
-      {on("reveal") && !calm && <div className="wx-rings" aria-hidden><i /><i /><i /><b /></div>}
-      <div className="wx-logo"><WelcomeLogo dark={ink} plan={plan} moving={!calm} run={run} /></div>
-      {plan?.tagline && !calm && <p className="wx-tagline" aria-hidden={scene !== "logo"}>{plan.tagline}</p>}
-
-      {n > 0 && scene !== "greet" && (
-        <div className="wx-story" aria-hidden={scene !== "story"}>
-          {plan?.lead && <p className="wx-lead">{plan.lead}</p>}
-          <div className="wx-corridor" aria-hidden>
-            {scene === "story" && stages.map((s, i) => { const far = Math.max(-3, Math.min(3, i - at)); return Math.abs(i - at) > 3 ? null : <div key={s.key} className="wx-panel" data-far={Math.abs(far)} style={{ ["--d" as string]: far, ["--a" as string]: Math.abs(far), zIndex: 10 - Math.abs(far) }}><Panel step={s.key} state={far > 0 ? "next" : far === 0 ? "on" : "done"} objects={on("objects")} /></div>; })}
-          </div>
-          <div className="wx-caption">{scene === "story" && <div key={at}><h2>{stages[step].title}</h2>{time.step >= WELCOME_READ && <p>{stages[step].text}</p>}</div>}</div>
-        </div>
-      )}
+      <div className="wx-open" aria-hidden={scene === "greet"}>
+        <div className="wx-logo" data-reveal={(on("reveal") && !calm) || undefined}><WelcomeLogo dark plan={plan} /></div>
+        {scene === "story" ? <p className="wx-line" key={step}>{stages[step].title}</p> : plan?.tagline && <p className="wx-line">{plan.tagline}</p>}
+      </div>
 
       {scene === "greet" && plan && (
-        <div className="wx-greet" data-picture={on("objects") || !!event || undefined}>
+        <div className="wx-greet">
+          <div className="wx-mark"><WelcomeLogo dark={ink} plan={plan} /></div>
           <div className="wx-hello">
-            {guest && (on("photo") || on("role")) && <div className="wx-who wx-in" style={{ animationDelay: "0.05s" }}>
-              {on("photo") && <span className="wx-face"><Avatar name={guest.name} photo={guest.photo} size={64} hideStatus /></span>}
+            {guest && (on("photo") || on("role")) && <div className="wx-who wx-in">
+              {on("photo") && <span className="wx-face"><Avatar name={guest.name} photo={guest.photo} size={44} hideStatus /></span>}
               {on("role") && <span className="min-w-0"><b>{guest.role}</b>{guest.place && <span data-no-translate>{guest.place}</span>}</span>}
             </div>}
-            {event && <p className="wx-event wx-in" style={{ animationDelay: "0.1s" }}>{event.look.greeting}</p>}
-            <h1>{head && <>{lead![1] && <span className="wx-up"><span style={{ animationDelay: "0.12s" }}>{lead![1]}</span></span>}{head.name ? <><span aria-hidden={false}>{lead![2]}</span><span className="wx-up"><span style={{ animationDelay: "0.26s" }}><span data-no-translate className="wx-name">{head.name}</span><span>{head.after}</span></span></span></> : <span>{head.after}</span>}</>}</h1>
-            {words?.message && <p className="wx-message wx-in" style={{ animationDelay: "0.42s" }}>{words.message}</p>}
-            <div className="wx-foot wx-in" style={{ animationDelay: "0.56s" }}>
+            {event && <p className="wx-event wx-in">{event.look.greeting}</p>}
+            <h1>{head && <>{lead![1] && <span className="wx-up"><span>{lead![1]}</span></span>}{head.name ? <><span>{lead![2]}</span><span className="wx-up"><span style={{ animationDelay: "0.1s" }}><span data-no-translate>{head.name}</span><span>{head.after}</span></span></span></> : <span>{head.after}</span>}</>}</h1>
+            {words?.message && <p className="wx-message wx-in" style={{ animationDelay: "0.25s" }}>{words.message}</p>}
+            <div className="wx-foot wx-in" style={{ animationDelay: "0.35s" }}>
               <button type="button" onClick={leave} className="wx-go">Open my workspace<ArrowRight aria-hidden className="size-5 rtl:rotate-180" /></button>
               {on("date") && <p className="wx-date"><span><CalendarDays aria-hidden />{d.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}</span><span><Clock aria-hidden />{d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}{zone ? ` · ${zone}` : ""}</span></p>}
             </div>
           </div>
-          {(on("objects") || event) && <div className="wx-picture" aria-hidden>{event ? <FestivalArtwork art={event.look.art} colors={event.look.colors} className="size-full" /> : <RoleScene role={level} still />}</div>}
         </div>
       )}
 
-      {n > 0 && on("rail") && <ol className="wx-rail" aria-hidden style={{ ["--n" as string]: n, ["--p" as string]: n > 1 ? (scene === "greet" ? 1 : step / (n - 1)) : 1 }}>{stages.map((s, i) => { const I = SCENES[s.key].icon; return <li key={s.key} data-s={scene === "greet" || i < at ? "done" : i === at ? "on" : "next"}><span><I /></span><em>{s.title}</em></li>; })}</ol>}
-
-      <button type="button" onClick={leave} className="wx-skip"><svg viewBox="0 0 36 36" aria-hidden><circle cx="18" cy="18" r="16" /><circle className="wx-count" pathLength={1} cx="18" cy="18" r="16" /></svg><SkipForward aria-hidden className="wx-skip-ic rtl:rotate-180" /><span>Skip</span></button>
+      <button type="button" onClick={leave} className="wx-skip"><span>Skip</span><X aria-hidden /></button>
+      <span className="wx-time" aria-hidden />
       <p className="sr-only" aria-live="polite">{scene === "greet" && words ? `${head!.before}${head!.name}${head!.after} ${words.message}` : ""}</p>
     </div>
   );

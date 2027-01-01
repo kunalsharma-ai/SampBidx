@@ -1,16 +1,18 @@
 import { Injectable } from "@nestjs/common";
 import type { SiteEntry } from "@prisma/client";
-import { DEFAULT_FREE_SIGNUP, SITE_KINDS, SITE_PAGES, SITE_SETTINGS, matchScore, siteWords, subscriptionRules, type SiteBundle, type SiteData, type SiteHit, type SiteItem, type SitePlan } from "@sampbidx/core";
+import { DEFAULT_FREE_SIGNUP, SITE_ENTRY_PAGES, SITE_KINDS, SITE_PAGES, SITE_SETTINGS, SITE_THEMES, auditSite, matchScore, siteTheme, siteWords, subscriptionRules, type SiteBundle, type SiteData, type SiteHit, type SiteItem, type SitePlan } from "@sampbidx/core";
 import { PrismaService } from "../common/prisma.service";
 import { CatalogService } from "../common/catalog.service";
 import { keyedHash } from "../common/crypto";
 import { AccountService } from "../auth/account.service";
 import { FreeSignupService } from "../auth/free-signup.service";
 import { captcha } from "../auth/human-check";
-import { PAGE_CONTENT, SITE_DEFAULTS, type Built } from "./content-pages";
+import { PAGE_CONTENT, RETIRED, SITE_DEFAULTS, type Built } from "./content-pages";
 import { HELP_CONTENT } from "./content-help";
 
 export const BUILT_IN: Built[] = [...PAGE_CONTENT, ...HELP_CONTENT];
+/** Which version of the design the stored content belongs to. It rises when built-in entries are replaced by others. */
+const DESIGN = 2;
 const KEEP_MS = 10_000;
 const PREVIEW_MS = 2 * 60 * 60_000;
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
@@ -45,7 +47,24 @@ export class SiteService {
       else if (!old.edited && !same(old.draft, b.data)) await this.prisma.siteEntry.update({ where: { id: old.id }, data: { draft: b.data as object, ...(old.status === "PUBLISHED" ? { live: b.data as object, slug, publishedAt: now } : {}) } });
     }
     if (fresh.length) await this.prisma.siteEntry.createMany({ data: fresh, skipDuplicates: true });
+    await this.newDesign();
     this.invalidate();
+  }
+
+  /**
+   * Once per design: entries of the earlier design move to the archive, where the Console can read and restore them, and
+   * the built-in ones take the order of the new one. Entries that the Console wrote stay, behind the built-in ones.
+   */
+  private async newDesign() {
+    const key = "_design", had = await this.prisma.siteSetting.findUnique({ where: { key } });
+    if (Number((had?.data as SiteData | undefined)?.version ?? 1) >= DESIGN) return;
+    const rows = await this.prisma.siteEntry.findMany({ select: { id: true, key: true, kind: true, sort: true, builtin: true, status: true } }), place = new Map(BUILT_IN.map((b, i) => [b.key, i * 10]));
+    const old = rows.filter((e) => e.builtin && RETIRED.test(e.key) && !place.has(e.key));
+    await this.prisma.$transaction([
+      ...rows.filter((e) => place.has(e.key) || !e.builtin).map((e) => this.prisma.siteEntry.update({ where: { id: e.id }, data: { sort: place.get(e.key) ?? 1_000_000 + e.sort } })),
+      this.prisma.siteEntry.updateMany({ where: { id: { in: old.map((e) => e.id) } }, data: { status: "ARCHIVED", slug: null } }),
+      this.prisma.siteSetting.upsert({ where: { key }, create: { key, data: { version: DESIGN } }, update: { data: { version: DESIGN } } }),
+    ]);
   }
 
   original(key: string) { return BUILT_IN.find((b) => b.key === key) ?? null; }
@@ -63,7 +82,11 @@ export class SiteService {
     const saved = new Map((await this.prisma.siteSetting.findMany()).map((s) => [s.key, s.data as SiteData]));
     // The address of the deployment stands in the Console form until another one is saved there.
     const support = { ...SITE_DEFAULTS.support, email: process.env.SITE_SUPPORT_EMAIL?.trim().toLowerCase() || "" };
-    return Object.fromEntries(SITE_SETTINGS.map((g) => [g.key, { ...(g.key === "support" ? support : SITE_DEFAULTS[g.key]), ...saved.get(g.key) }]));
+    const all: Record<string, SiteData> = Object.fromEntries(SITE_SETTINGS.map((g) => [g.key, { ...(g.key === "support" ? support : SITE_DEFAULTS[g.key]), ...saved.get(g.key) }]));
+    // A theme that was saved for the first design leads to the one that comes closest.
+    const look = all.look, had = list(look.themes), themes = had.length > 3 && had.some((k) => !SITE_THEMES.some((t) => t.key === k)) ? SITE_THEMES.map((t) => t.key) : [...new Set(had.map(siteTheme))];
+    all.look = { ...look, theme: look.mode === "dark" ? "midnight" : siteTheme(look.theme), themes, mode: look.mode === "system" ? "system" : "light" };
+    return all;
   }
 
   /** Features that are not built, switched off or locked for the whole platform. */
@@ -141,7 +164,7 @@ export class SiteService {
       const it = this.item(e, w);
       // The list pages need the short form only; the full text comes with the article or page itself.
       if (e.kind === "ARTICLE") { const { steps, intro: _i, outro: _o, ...rest } = it.data; it.data = { ...rest, stepCount: Array.isArray(steps) ? steps.length : 0 }; }
-      if (e.kind === "PAGE") { const { body: _b, ...rest } = it.data; it.data = rest; }
+      if (e.kind in SITE_ENTRY_PAGES && e.kind !== "ARTICLE") { const { body: _b, ...rest } = it.data; it.data = rest; }
       entries[e.kind]?.push(it);
     }
     const plans = await this.plans(c.settings.pricing, c.off), used = new Set(plans.flatMap((p) => p.features));
@@ -155,7 +178,7 @@ export class SiteService {
     return mods.map((m) => ({ name: m.name, features: features.filter((f) => f.module === m.key && used.has(f.key)).map((f) => ({ key: f.key, name: f.name, text: f.description })) })).filter((m) => m.features.length);
   }
 
-  async bySlug(kind: "ARTICLE" | "PAGE", slug: string, preview = false): Promise<SiteItem | null> {
+  async bySlug(kind: "ARTICLE" | "PAGE" | "FEATURE_GROUP" | "SOLUTION", slug: string, preview = false): Promise<SiteItem | null> {
     const c = await this.content(preview), e = c.entries.find((x) => x.kind === kind && (x.live as SiteData).slug === slug);
     if (!e) return null;
     const it = this.item(e, await this.words(c.settings));
@@ -167,6 +190,12 @@ export class SiteService {
     if (slug !== "terms" && slug !== "privacy-policy") return null;
     const s = ((await this.prisma.systemState.findUnique({ where: { id: 1 } }))?.settings ?? {}) as { termsText?: string; privacyText?: string };
     return (slug === "terms" ? s.termsText : s.privacyText)?.trim() || null;
+  }
+
+  /** What search engines find on the published website: titles, descriptions, links, redirects and connections. */
+  async seo() {
+    const c = await this.content(false), w = await this.words(c.settings);
+    return auditSite({ settings: c.settings, origin: process.env.WEB_ORIGIN ?? "http://localhost:3000", entries: c.entries.map((e) => ({ id: e.id, kind: e.kind, key: e.key, data: this.fill(e.live as SiteData, w) })) });
   }
 
   async search(q: string, preview = false): Promise<SiteHit[]> {

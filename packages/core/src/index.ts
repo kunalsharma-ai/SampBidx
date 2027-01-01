@@ -83,6 +83,7 @@ export * from "./work";
 export * from "./productivity";
 export * from "./companySetup";
 export * from "./site";
+export * from "./siteSeo";
 export * from "./companyLogos";
 export * from "./followUpTemplates";
 export * from "./followUpPolicy";

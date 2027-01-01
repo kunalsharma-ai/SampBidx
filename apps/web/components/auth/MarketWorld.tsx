@@ -47,5 +47,6 @@ function Route() {
 }
 
 export function MarketArt({ art }: { art: string }) {
+  if (art === "film") return null; // the picture of the film fills the whole side, see .mk-zone
   return <div className="mk-art" aria-hidden>{art === "city" ? <City /> : art === "route" ? <Route /> : <Board />}</div>;
 }

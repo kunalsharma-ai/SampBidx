@@ -13,7 +13,7 @@ const OUTSIDE = /^\/(console|f|d|p|s|v|w|api)(\/|$)/;
 const CAPTURES = /^\/(app|console)(\/|$)/;
 
 /** The public website may play the product videos of its two video services. No other page may. */
-const WEBSITE = /^\/($|(features|solutions|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|pages|privacy-policy|terms)(\/|$))/;
+const WEBSITE = /^\/($|(features|solutions|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|about|book-a-demo|pages|privacy-policy|terms)(\/|$))/;
 const VIDEO = " https://www.youtube-nocookie.com https://player.vimeo.com";
 
 let known: { at: number; origin: Promise<string | null> } | null = null;
