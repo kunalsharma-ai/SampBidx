@@ -202,6 +202,11 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* A bar that floats over a list: nothing shines through it. */
 .glass-strong { background: var(--surface-solid); box-shadow: 0 18px 40px -22px rgba(10, 14, 40, .5); }
 .stick-top { position: sticky; top: var(--above); z-index: 20; }
+/* The tabs in the page margin (Feedback, Capture): half way down, on a low window higher up, clear of the floating buttons. */
+.ws { --tab-at: max(var(--above), min(46vh, 100dvh - var(--below) - 9.5rem)); }
+/* The end of a page clears the floating buttons. The space belongs to the page itself, never to the frame around it: below the frame the side menu would end too early. */
+.ws .page-end { padding-bottom: calc(var(--below) + 1rem); }
+@media print { .ws .page-end { padding-bottom: 0; } }
 .ws .dock-aware { bottom: var(--below); }
 /* In a row that may wrap, a text moves its neighbour to the next line before it gets too narrow to read. */
 .ws .flex-wrap > .min-w-0.flex-1:not([class*="basis-"], input) { flex-basis: min(8rem, 100%); }

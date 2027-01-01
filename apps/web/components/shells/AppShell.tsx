@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
   const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
-    <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip pb-(--below) md:pb-0 ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
+    <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
       <WelcomeExperience portal="app" me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
       {dress.themed && <div className="look-back" aria-hidden><div className={`pt pt-${dress.attrs["data-pattern"]}`} /></div>}
       {dress.event && <div className="look-back" aria-hidden><div className="pt fest-wash" /></div>}
@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </div>
           </header>
-          <main className={cx(WIDTH, "relative py-6 md:py-8")}>
+          <main className={cx(WIDTH, "page-end relative pt-6 md:pt-8")}>
             <Ready ready={ready} label="Opening SampBidX"><SubscriptionGate><AccessGate place={place} home={home} pathname={pathname} me={me}><RelatedPages place={place} />{dress.event && dress.attrs["data-place"] !== "work" && <FestivalBanner key={`${dress.event.id}:${dress.event.day}`} event={dress.event} />}<PageTransition role={level} still={!!dress.attrs["data-fx-off"]?.includes("transitions")}>{children}</PageTransition></AccessGate></SubscriptionGate></Ready>
           </main>
         </div>

@@ -116,7 +116,7 @@ a.fb-kpi:hover { transform: translateY(-3px); border-color: color-mix(in oklab, 
 /* The shortcut: in the margin beside the page (32px wide from 768px on), under the header, its menus and everything that opens */
 .fb-rail { position: absolute; inset-block: 0; inset-inline-end: 0; width: 0; z-index: 20; pointer-events: none; }
 .fb-rail-start { inset-inline: 0 auto; }
-.fb-tab { position: sticky; top: 46vh; pointer-events: auto; width: 28px; margin-inline-start: -28px; }
+.fb-tab { position: sticky; top: var(--tab-at); pointer-events: auto; width: 28px; margin-inline-start: -28px; }
 .fb-rail-start .fb-tab { margin-inline-start: 0; }
 .fb-tab-main { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; width: 28px; padding: 0.7rem 0; color: #fff; background: linear-gradient(180deg, #6d28d9, #be185d); border-start-start-radius: 13px; border-end-start-radius: 13px; box-shadow: -6px 10px 24px -12px #6d28d9; transition: filter 0.2s, padding 0.2s; }
 .fb-rail-start .fb-tab-main { border-radius: 0; border-start-end-radius: 13px; border-end-end-radius: 13px; }
