@@ -11182,5 +11182,17 @@
 "60 days": "60 दिन",
 "90 days": "90 दिन",
 "180 days": "180 दिन",
-"365 days": "365 दिन"
+"365 days": "365 दिन",
+"We couldn't open SampBidx": "SampBidx नहीं खुल सका",
+"This link has expired. Go back to SampConnect and click the app again.": "इस लिंक की समय सीमा समाप्त हो गई है। SampConnect पर वापस जाएँ और ऐप पर फिर से क्लिक करें।",
+"Your account here is not active. Ask your admin.": "यहाँ आपका खाता सक्रिय नहीं है। अपने एडमिन से पूछें।",
+"We couldn't find your account here. Ask your admin to add you.": "हमें यहाँ आपका खाता नहीं मिला। अपने एडमिन से आपको जोड़ने के लिए कहें।",
+"Couldn't check your sign-in. Try again, or sign in here.": "आपका साइन-इन जाँचा नहीं जा सका। फिर से कोशिश करें, या यहाँ साइन इन करें।",
+"Somebody else is signed in": "कोई और साइन इन है",
+"You are signed in as": "आप इस नाम से साइन इन हैं:",
+"Continue as": "इस नाम से जारी रखें:",
+"Signed in now": "अभी साइन इन",
+"From SampConnect": "SampConnect से",
+"Yes, continue": "हाँ, जारी रखें",
+"No, stay signed in": "नहीं, साइन इन रहें"
 }

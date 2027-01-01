@@ -88,6 +88,8 @@ import { RfqIntakeService } from "./integrations/rfq-intake.service";
 import { ChatDirectoryService } from "./integrations/chat-directory.service";
 import { IntegrationsController, ProjectsController, WebhooksController } from "./integrations/integrations.controller";
 import { SampConnectService } from "./sampconnect/sampconnect.service";
+import { SampConnectOpenController } from "./sampconnect/open.controller";
+import { SampConnectOpenService } from "./sampconnect/open.service";
 import { ConsoleSampConnectController, SampConnectController } from "./sampconnect/sampconnect.controller";
 import { ProcurementService } from "./procurement/procurement.service";
 import { ProcurementController } from "./procurement/procurement.controller";
@@ -251,7 +253,7 @@ import { ClientResponses } from "./portal/client-response";
     SubscriptionController, ConsoleSubscriptionsController,
     TatController, BidDeskController, VendorDeskController, ProjectDeskController, BiController, PerformanceController, PartnersController, Profile360Controller, LogosController, CompanyLogoController,
     RecordsController, WorkController, ConsoleWorkController, ContributionController, DelaysController, ProductivityController, PerfAlertsController, PerfHistoryController, AppraisalsController, ConsoleProductivityController, CompanyController, ConsoleCompanyController,
-    SampConnectController, ConsoleSampConnectController,
+    SampConnectController, SampConnectOpenController, ConsoleSampConnectController,
     DesignEmailsController, DesignDocumentsController, AutomationsController, DesignController,
     FeedbackController, FeedbackDeskController, ConsoleFeedbackController,
     ConsoleWelcomeController, PresenceController, TeamStatusController, ConsoleTeamStatusController, ProfileController,
@@ -266,7 +268,7 @@ import { ClientResponses } from "./portal/client-response";
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,
-    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
+    TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, SampConnectOpenService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, SendersService, SendersPage, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,
     { provide: APP_GUARD, useClass: AuthGuard },

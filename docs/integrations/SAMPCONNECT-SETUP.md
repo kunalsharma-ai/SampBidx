@@ -20,6 +20,7 @@ No new environment variable is needed. `WEB_ORIGIN` (API) must be the public Sam
 - **Switching off:** the Console can switch SampConnect off for everybody or one client. A Super Admin can switch it off per person or team under **People > SampConnect access**. Nothing is deleted.
 - **Opening:** SampBidx asks for a one-time code on the server. The partner key never reaches the browser. SampBidx accepts messages only from its own SampConnect frame and address.
 - **Notices:** a new message shows a card and a count on the launcher. Nothing is written to the SampBidx bell. The message text is never sent to or stored by the SampBidx server.
+- **Opening SampBidx from SampConnect:** one click under My applications, see [SAMPCONNECT-OPEN.md](SAMPCONNECT-OPEN.md).
 - **Chat with a person:** buttons in People, on a person's page and in the Chat directory open a direct chat.
 - **Plan dates:** plan name, end date and end of grace go to SampConnect. The launcher stays while a workspace is locked, so people can reach support.
 - **Console chat:** the Console Admin joins a client's SampConnect as a guest and sees only their own conversations. The Console page shows counts and errors, never messages.

@@ -11,6 +11,7 @@ export const codeOf = (u: unknown, k: unknown) => `scc1_${Buffer.from(JSON.strin
 export interface Org { tenantId: string; name: string; status: string; owner: string; key: string; plan?: Record<string, unknown>; people: Map<string, Record<string, any>>; support?: { id: string; title: string; owner: string; members: Set<string>; messages: Record<string, any>[]; unread: Record<string, number> } }
 
 export async function startStandIn(port = 0) {
+  let n = 0;
   const s = {
     url: "", base: "", server: null as unknown as Server,
     partnerKey: "pk_sampbidx_0123456789", product: "sampbidx", origins: ["https://bids.example.com"], webUrl: null as string | null,
@@ -18,6 +19,14 @@ export async function startStandIn(port = 0) {
     down: null as null | { status: number; code: string; message: string; details?: unknown },
     orgProblem: null as null | { status: number; code: string; message: string; details?: unknown },
     planRoute: true, originsRoute: true,
+    /** One-click opening: where the app said it opens, and the one-time codes of "My applications" */
+    openRoute: true, openUrl: null as string | null, codes: new Map<string, { answer: unknown; app: string; expiresAt: number }>(), exchangeStatus: 200, hang: false,
+    /** What SampConnect does when somebody clicks the app */
+    click: (externalOrgId: string, externalUserId: string, more: Record<string, unknown> = {}, o: { app?: string; ms?: number } = {}) => {
+      const code = `oc_${Math.random().toString(36).slice(2)}${++n}`;
+      s.codes.set(code, { app: o.app ?? "sampbidx", expiresAt: Date.now() + (o.ms ?? 60_000), answer: { externalOrgId, externalUserId, sampconnectUserId: `sc-${externalUserId}`, email: "somebody@sampconnect.example", twoStep: false, ...more } });
+      return code;
+    },
     /** Existing organisation of a company, by the e-mail of its owner: a proved owner joins it */
     companies: new Map<string, string>(),
     knowsMode: true, prefix: "/api", loseKeyOnce: false,
@@ -28,7 +37,6 @@ export async function startStandIn(port = 0) {
     of: (path: RegExp, method?: string) => s.hits.filter((h) => path.test(h.path) && (!method || h.method === method)),
     stop: () => new Promise<void>((r) => { s.server.closeAllConnections(); s.server.close(() => r()); }),
   };
-  let n = 0;
   s.server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
@@ -47,6 +55,15 @@ export async function startStandIn(port = 0) {
         if (auth !== s.partnerKey) return fail(401, "UNAUTHENTICATED", "Invalid or revoked partner key");
         if (p === "/v1/partner/me") return send(200, { partnerId: "p1", product: s.product, name: "SampBidx", origins: s.origins, orgCount: s.orgs.size, webUrl: s.webUrl ?? s.url });
         if (p === "/v1/partner/me/origins" && method === "PUT") { if (!s.originsRoute) return nest(); s.origins = [...new Set([...s.origins, ...body.origins])]; return send(200, { origins: s.origins }); }
+        if (p === "/v1/partner/me/open" && method === "PUT") { if (!s.openRoute) return nest(); s.openUrl = body.openUrl; return send(200, { openUrl: s.openUrl }); }
+        if (p === "/v1/partner/open/exchange" && method === "POST") {
+          if (s.hang) return;
+          const c = s.codes.get(body.code);
+          if (!c) return fail(400, "CODE_INVALID", `This code is not valid: ${body.code}`);
+          if (c.app !== s.product) return fail(403, "CODE_OTHER_APP", "This code is for another app");
+          s.codes.delete(body.code);
+          return c.expiresAt < Date.now() ? fail(410, "CODE_EXPIRED", "This code has expired") : send(s.exchangeStatus, c.answer);
+        }
         const [, id, rest = ""] = /^\/v1\/partner\/orgs\/([^/]+)(.*)$/.exec(p) ?? [];
         const org = s.orgs.get(id ?? "");
         if (method === "PUT" && id && !rest) {

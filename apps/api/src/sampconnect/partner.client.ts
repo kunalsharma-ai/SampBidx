@@ -22,7 +22,7 @@ export class ConnectError extends Error {
 }
 
 /** One call to SampConnect, with the partner key or a client's module key. Never logs or returns the key. */
-export async function connectRequest<T>(base: string, key: string, method: "GET" | "PUT" | "POST", path: string, body?: unknown, refused = "SampConnect did not accept the key. It may have been turned off or replaced there."): Promise<T> {
+export async function connectRequest<T>(base: string, key: string, method: "GET" | "PUT" | "POST", path: string, body?: unknown, refused = "SampConnect did not accept the key. It may have been turned off or replaced there.", only200 = false): Promise<T> {
   const url = new URL(joinBaseUrl(base, path));
   if (url.origin !== new URL(base).origin) throw new ConnectError("The address must stay on the configured SampConnect");
   await assertSafeBaseUrl(url.origin);
@@ -48,6 +48,7 @@ export async function connectRequest<T>(base: string, key: string, method: "GET"
     if (res.status === 401) throw new ConnectError(refused, 401, code, reason);
     throw new ConnectError(said ?? `SampConnect answered with an error (HTTP ${res.status}).`, res.status, code, reason);
   }
+  if (only200 && res.status !== 200) throw new ConnectError("SampConnect gave an unexpected answer.", 502);
   if (data === null && res.status !== 204) throw new ConnectError("The address answered, but not as SampConnect.", res.status);
   return data as T;
 }
@@ -74,6 +75,10 @@ export class PartnerClient {
   me = () => this.ask<PartnerMe>("GET", "/v1/partner/me");
   /** Tells SampConnect where SampBidx is, so that nobody types it there. Only these addresses may show SampConnect inside a page. */
   putOrigins = (origins: string[]) => this.ask<{ origins: string[] }>("PUT", "/v1/partner/me/origins", { origins });
+  /** Tells SampConnect that one-click opening works here, and at which address. */
+  putOpen = (openUrl: string) => this.ask<unknown>("PUT", "/v1/partner/me/open", { openUrl });
+  /** Who a one-time code belongs to. Asked exactly once; the code is used up by it. */
+  exchange = (code: string) => connectRequest<unknown>(this.base, this.key, "POST", "/v1/partner/open/exchange", { code }, CODE_REFUSED, true);
   putOrg = (id: string, body: object) => this.ask<PartnerOrg>("PUT", this.org(id), body);
   putPeople = (id: string, people: PartnerPerson[]) => this.ask<{ results: PartnerPersonResult[] }>("PUT", `${this.org(id)}/people`, { people });
   putPlan = (id: string, plan: { planName: string; endsAt: string | null; graceEndsAt?: string }) => this.ask<unknown>("PUT", `${this.org(id)}/plan`, plan);

@@ -11182,5 +11182,17 @@
 "60 days": "60 jours",
 "90 days": "90 jours",
 "180 days": "180 jours",
-"365 days": "365 jours"
+"365 days": "365 jours",
+"We couldn't open SampBidx": "Impossible d’ouvrir SampBidx",
+"This link has expired. Go back to SampConnect and click the app again.": "Ce lien a expiré. Retournez dans SampConnect et cliquez à nouveau sur l’application.",
+"Your account here is not active. Ask your admin.": "Votre compte ici n’est pas actif. Adressez-vous à votre administrateur.",
+"We couldn't find your account here. Ask your admin to add you.": "Nous n’avons pas trouvé votre compte ici. Demandez à votre administrateur de vous ajouter.",
+"Couldn't check your sign-in. Try again, or sign in here.": "Impossible de vérifier votre connexion. Réessayez ou connectez-vous ici.",
+"Somebody else is signed in": "Une autre personne est connectée",
+"You are signed in as": "La session ouverte est celle de",
+"Continue as": "Continuer en tant que",
+"Signed in now": "Session ouverte",
+"From SampConnect": "Depuis SampConnect",
+"Yes, continue": "Oui, continuer",
+"No, stay signed in": "Non, garder la session"
 }
