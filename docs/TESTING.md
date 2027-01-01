@@ -288,7 +288,7 @@ Not tested, because it needs systems outside this repository:
 
 ## Website, film, welcome and search engines (1 January 2027)
 
-- Core: 718 tests passed. API: 1,249 tests passed in three parallel parts. New: `siteSeo.test.ts`, demo requests, redirects when an address changes, the SEO check of the built-in website, analytics codes, the one-time move to the new design.
+- Core: 718 tests passed. API: 1,250 tests passed in three parallel parts. New: `siteSeo.test.ts`, demo requests, redirects when an address changes, the SEO check of the built-in website, analytics codes, the one-time move to the new design.
 - In Chromium with a production build and an invented company: `check-layout.mjs` for every public page, sign-in, sign-up, Console > Public website and Welcome in ten sizes, `check-windows.mjs` with 465 buttons: no findings. axe-core (WCAG 2.1 AA): no findings on five pages in all seven themes and on nine more in three.
 - By hand: film with sound, full screen, closing; gallery and zoom; demo form empty and complete, then in the Console; cookie notice (nothing from Google before "Yes"); welcome as Super Admin, Admin and Member, light, dark and phone; reduced motion.
 - Crawl of all public pages: every address of the sitemap answers, no broken link, one H1, own title and description, canonical address, valid JSON-LD.
