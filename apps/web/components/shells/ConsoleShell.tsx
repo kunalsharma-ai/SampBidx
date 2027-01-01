@@ -80,7 +80,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               {me && <UserChip me={me} level="console" accountHref="/console/account" profileHref="/console/profile" />}
             </div>
           </header>
-          <main className="relative mx-auto w-full max-w-[1720px] flex-1 px-4 py-8 md:px-8">
+          <main className="page-end relative mx-auto w-full max-w-[1720px] flex-1 px-4 pt-8 md:px-8">
             <Ready ready={ready} label="Loading console"><PageTransition role="console">{children}</PageTransition></Ready>
           </main>
         </div>

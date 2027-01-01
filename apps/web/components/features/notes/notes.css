@@ -28,18 +28,18 @@
 @media (hover: hover) { .qn-fab:hover { transform: translateY(-3px) rotate(-1.5deg); box-shadow: 0 18px 32px -10px rgba(180, 83, 9, .85), inset 0 1px 0 rgba(255, 255, 255, .7); } .qn-fab:hover svg { animation: qn-write .7s ease-in-out; } }
 .ws:has(.sc-launcher) .qn-fab { bottom: calc(138px + env(safe-area-inset-bottom)); inset-inline-end: 20px; }
 @media (max-width: 1023.98px) {
-  .ws-app:has(.qn-fab) { --below: calc(130px + env(safe-area-inset-bottom)); padding-bottom: var(--below); }
-  .ws-app:has(.sc-launcher):has(.qn-fab) { --below: calc(196px + env(safe-area-inset-bottom)); padding-bottom: var(--below); }
+  .ws-app:has(.qn-fab) { --below: calc(130px + env(safe-area-inset-bottom)); }
+  .ws-app:has(.sc-launcher):has(.qn-fab) { --below: calc(196px + env(safe-area-inset-bottom)); }
   .ws:has(.sc-launcher[aria-expanded="true"]) .qn-fab { display: none; } /* the open chat takes this place */
   .ws-app:has(.qn-fab) .toast-stack, .ws-app:has(.qn-fab) [data-look-preview] { bottom: var(--below); }
 }
 @media (min-width: 1024px) {
   .qn-fab, .ws:has(.sc-launcher) .qn-fab { inset-inline-end: 24px; width: auto; height: 46px; } .qn-fab { bottom: 24px; } .ws:has(.sc-launcher) .qn-fab { bottom: 92px; }
   .qn-fab-face { padding-inline: 15px 19px; } .qn-fab-name { display: inline; }
-  .ws-app:has(.qn-fab) { --below: 82px; padding-bottom: 96px; } .ws-app:has(.sc-launcher):has(.qn-fab) { --below: 150px; padding-bottom: 160px; }
+  .ws-app:has(.qn-fab) { --below: 82px; } .ws-app:has(.sc-launcher):has(.qn-fab) { --below: 150px; }
   .ws:has(.qn-fab) .toast-stack { bottom: var(--below); } .ws:has(.qn-fab) .sc-panel { bottom: 150px; }
 }
-.ws-console:has(.qn-fab) { --below: 82px; padding-bottom: 88px; }
+.ws-console:has(.qn-fab) { --below: 82px; }
 @media (max-width: 1023.98px) { .ws-console .qn-fab { bottom: calc(16px + env(safe-area-inset-bottom)); } }
 @media (min-width: 1280px) { .ws:has(.qn-fab) .sc-cards { bottom: 150px; } .ws-app:has(.sc-card):has(.qn-fab) .toast-stack { bottom: auto; } }
 .ws:has(.sub-screen) .qn-fab { z-index: 29; }
