@@ -26,7 +26,7 @@ export function Film({ film }: { film: FilmData }) {
     document.addEventListener("click", f, true); return () => document.removeEventListener("click", f, true);
   }, [show]);
   return <>
-    <button ref={box} type="button" className="s-film" onClick={show} aria-label={`Play the film: ${film.name}`}>
+    <button ref={box} type="button" className="s-film" onClick={show}>
       {film.image && <img src={film.image} alt="" width={1920} height={1080} loading="lazy" decoding="async" />}
       {live && !open && <video ref={clip} src="/site/film/preview.mp4" muted loop playsInline preload="none" autoPlay aria-hidden tabIndex={-1} />}
       <span className="go"><Play aria-hidden /><span><b>Watch the film</b><small>{film.length ? `${clock(film.length)}, with sound` : "With sound"}</small></span></span>

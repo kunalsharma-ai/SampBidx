@@ -73,7 +73,7 @@ export function Support({ help, connect, welcome, note, form, files, captcha, ca
       </div>}
       <div className="fabs">
         {connect && which !== "help" && <button ref={second} type="button" className="fab chat" aria-label="SampConnect Chat" aria-expanded={which === "chat"} aria-haspopup="dialog" onClick={() => setWhich(which === "chat" ? null : "chat")}>{which === "chat" ? <X className="size-5" aria-hidden /> : <AppMark app="sampconnect" size={26} still />}<span>{which === "chat" ? "Close" : "SampConnect Chat"}</span></button>}
-        {help && which !== "chat" && <button ref={button} type="button" className="fab" aria-label="Help and support" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>{open ? <X className="size-5" aria-hidden /> : <LifeBuoy className="size-5" aria-hidden />}<span>{open ? "Close" : "Help & Support"}</span></button>}
+        {help && which !== "chat" && <button ref={button} type="button" className="fab" aria-label={open ? "Close" : "Help & Support"} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>{open ? <X className="size-5" aria-hidden /> : <LifeBuoy className="size-5" aria-hidden />}<span>{open ? "Close" : "Help & Support"}</span></button>}
       </div>
     </div>
   );

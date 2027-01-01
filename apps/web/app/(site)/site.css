@@ -55,7 +55,7 @@ html:has(.site) { scroll-behavior: smooth; scroll-padding-top: 88px; height: aut
 
 /* Sections */
 .s-sec { padding: var(--gap) 0; } .s-sec.first { padding-top: 20px; } .s-sec.tint { background: var(--tint); } .s-sec.narrow .s-wrap { max-width: 860px; } .s-sec > .s-wrap > .s-buttons { margin-top: 44px; } .s-sec:not(.tint) + .s-sec:not(.tint) { padding-top: 0; }
-@supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) { .site[data-motion=full] .s-rise { animation: s-rise linear both; animation-timeline: view(); animation-range: entry 0% entry min(45%, 220px); } } } @keyframes s-rise { from { opacity: .2; transform: translateY(22px); } }
+@supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) { .site[data-motion=full] .s-rise { animation: s-rise linear both; animation-timeline: view(); animation-range: entry 0% entry min(45%, 220px); } } } @keyframes s-rise { from { transform: translateY(28px); } }
 .s-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 32px 80px; align-items: start; } .s-two .s-head { margin: 0; } .s-two .s-head h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
 
 /* Film */

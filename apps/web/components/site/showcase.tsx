@@ -47,7 +47,7 @@ export function Gallery({ screens, inner }: { screens: Screen[]; /** On a page o
     <div className="s-gallery" ref={box}>
       <div className={`ground tone-${s.tone || "slate"}`} onPointerDown={(e) => { from.current = e.pointerType === "touch" ? e.clientX : null; }} onPointerUp={(e) => { const d = from.current === null ? 0 : e.clientX - from.current; from.current = null; if (Math.abs(d) > 60) pick(i + (d < 0 ? 1 : -1)); }}>
         <div id="s-screen" role="tabpanel" aria-labelledby={`t-${s.key}`} key={s.key} className="swap">
-          <button type="button" className="pic" onClick={() => setBig(true)} aria-label={`Enlarge ${s.title}`}><Window title={s.title}><Shot src={s.image} dark={s.dark} alt={altOf(s)} sizes="(max-width: 1100px) 92vw, 980px" /></Window><span className="zoom"><Expand className="size-4" aria-hidden />Enlarge</span></button>
+          <button type="button" className="pic" onClick={() => setBig(true)} aria-label={`${s.title}: Enlarge`}><Window title={s.title}><Shot src={s.image} dark={s.dark} alt={altOf(s)} sizes="(max-width: 1100px) 92vw, 980px" /></Window><span className="zoom"><Expand className="size-4" aria-hidden />Enlarge</span></button>
         </div>
       </div>
       <div className="about" key={`${s.key}-t`}><div><h3>{s.title}</h3><p>{s.text}</p></div><div><Points items={s.points} />{s.who && <p className="who">Used by: {s.who}</p>}</div>
