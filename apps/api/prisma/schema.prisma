@@ -312,7 +312,7 @@ model Session {
   lastSeenAt DateTime  @default(now())
   /// Remember Me: a long-lived persistent cookie instead of a browser-session cookie
   remember   Boolean   @default(false)
-  /// PASSWORD, OTP or SSO
+  /// PASSWORD, OTP, SSO or sampconnect
   method     String    @default("PASSWORD")
   expiresAt  DateTime
   revokedAt  DateTime?
@@ -4935,6 +4935,22 @@ model SampConnectLink {
 
   @@unique([tenantId, userId])
   @@index([userId])
+}
+
+/// Somebody who was opened from SampConnect, until the browser comes back for the session. Used once, at most 60 seconds old.
+model SampConnectOpening {
+  id          String   @id @default(uuid())
+  /// Hash of the reference in the browser's cookie
+  refHash     String   @unique
+  tenantId    String
+  userId      String
+  /// SampConnect already asked for a second step
+  twoStep     Boolean
+  /// Set while the question "Continue as somebody else?" is open: who was signed in when it was asked
+  askedUserId String?
+  expiresAt   DateTime
+
+  @@index([expiresAt])
 }
 
 /// What was sent to SampConnect, in plain words. Kept 90 days. Never message content.

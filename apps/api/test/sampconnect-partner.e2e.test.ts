@@ -121,7 +121,7 @@ describe("Connection code", () => {
     const r = await paste(` ${codeOf(mock.base, mock.partnerKey)} `);
     expect(r.body).toMatchObject({ status: "CONNECTED", url: mock.base, warning: null, partnerName: "SampBidx", ourOrigin: "https://bids.example.com" });
     expect(mock.origins).toEqual(["https://bids.example.com"]);
-    expect(mock.of(/partner\/me/).slice(-2).map((h) => [h.method, h.path, h.body])).toEqual([["GET", "/api/v1/partner/me", {}], ["PUT", "/api/v1/partner/me/origins", { origins: ["https://bids.example.com"] }]]);
+    expect(mock.of(/partner\/me/).slice(-3).map((h) => [h.method, h.path, h.body])).toEqual([["GET", "/api/v1/partner/me", {}], ["PUT", "/api/v1/partner/me/origins", { origins: ["https://bids.example.com"] }], ["PUT", "/api/v1/partner/me/open", { openUrl: "https://bids.example.com/sampconnect/open" }]]);
     expect(decryptSecret((await cfg()).partnerKeyEnc!)).toBe(mock.partnerKey);
     const written = JSON.stringify([r.body, await cfg(), await prisma.auditLog.findMany({ where: { action: { startsWith: "sampconnect" } }, select: { details: true } })]);
     expect(written).not.toMatch(/pk_|scc1_/);

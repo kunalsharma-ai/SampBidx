@@ -12,7 +12,11 @@ const nextConfig: NextConfig = {
   // Docker builds set NEXT_STANDALONE=1 to get a self-contained server (see Dockerfile).
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const, outputFileTracingRoot: join(process.cwd(), "..", "..") } : {}),
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${api}/api/:path*` },
+      // One-click opening from SampConnect: both addresses are answered by the API (docs/integrations/SAMPCONNECT-OPEN.md)
+      ...["/sampconnect/open", "/sampconnect/open/finish"].map((source) => ({ source, destination: `${api}/api${source}` })),
+    ];
   },
   /** The separate workspaces became one application. Bookmarks and links in old e-mails keep working. */
   async redirects() {
@@ -34,7 +38,9 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         // Permissions-Policy and frame-src are set in proxy.ts, in one place
       ],
-    }];
+      },
+      { source: "/sampconnect/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
+    ];
   },
 };
 export default nextConfig;

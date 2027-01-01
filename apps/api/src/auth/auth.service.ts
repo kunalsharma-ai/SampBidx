@@ -100,10 +100,10 @@ export class AuthService {
   }
 
   /** Creates a session after a successful first factor. Remember Me sessions last REMEMBER_ME_DAYS. */
-  async issueSession(user: { id: string; email: string; tenantId: string | null; mustChangePassword: boolean; mfaEnabled: boolean; isPlatform: boolean }, o: { method: "PASSWORD" | "OTP" | "SSO"; remember: boolean; ip?: string; userAgent?: string; console: boolean }) {
+  async issueSession(user: { id: string; email: string; tenantId: string | null; mustChangePassword: boolean; mfaEnabled: boolean; isPlatform: boolean }, o: { method: "PASSWORD" | "OTP" | "SSO" | "sampconnect"; /** sampconnect: a second step was already asked for there */ twoStep?: boolean; remember: boolean; ip?: string; userAgent?: string; console: boolean }) {
     // A one-time code or SampGuard sign-in already proves the person; a temporary password still has to be replaced.
     // Two-step is optional for every account (Console included); it is turned on in My Security.
-    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "SSO" ? "MFA" : "FULL";
+    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "SSO" && !(o.method === "sampconnect" && o.twoStep) ? "MFA" : "FULL";
     const remember = o.remember;
     const hours = remember ? (user.isPlatform ? CONSOLE_REMEMBER_DAYS : REMEMBER_ME_DAYS) * 24 : user.isPlatform ? CONSOLE_SESSION_HOURS : SESSION_TTL_HOURS;
     const token = newToken();
@@ -230,7 +230,7 @@ export class AuthService {
     throw wrong("Your password is not correct");
   }
 
-  async logout(u: AuthUser) {
+  async logout(u: Pick<AuthUser, "id" | "email" | "tenantId" | "sessionId">) {
     await this.prisma.session.update({ where: { id: u.sessionId }, data: { revokedAt: new Date() } });
     await this.audit.log(u, "auth.logout");
   }

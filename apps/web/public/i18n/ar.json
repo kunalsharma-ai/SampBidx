@@ -11182,5 +11182,17 @@
 "60 days": "60 يومًا",
 "90 days": "90 يومًا",
 "180 days": "180 يومًا",
-"365 days": "365 يومًا"
+"365 days": "365 يومًا",
+"We couldn't open SampBidx": "تعذر فتح SampBidx",
+"This link has expired. Go back to SampConnect and click the app again.": "انتهت صلاحية هذا الرابط. ارجع إلى SampConnect وانقر على التطبيق مرة أخرى.",
+"Your account here is not active. Ask your admin.": "حسابك هنا غير نشط. اسأل المسؤول لديك.",
+"We couldn't find your account here. Ask your admin to add you.": "لم نعثر على حسابك هنا. اطلب من المسؤول لديك إضافتك.",
+"Couldn't check your sign-in. Try again, or sign in here.": "تعذر التحقق من تسجيل دخولك. حاول مرة أخرى أو سجّل الدخول هنا.",
+"Somebody else is signed in": "شخص آخر مسجّل الدخول",
+"You are signed in as": "أنت مسجّل الدخول باسم",
+"Continue as": "المتابعة باسم",
+"Signed in now": "مسجّل الدخول الآن",
+"From SampConnect": "من SampConnect",
+"Yes, continue": "نعم، متابعة",
+"No, stay signed in": "لا، ابقَ مسجّل الدخول"
 }

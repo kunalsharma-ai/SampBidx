@@ -11,7 +11,7 @@ import { OWN_PHONE } from "../people/phone";
 import { IntegrationsService } from "../integrations/integrations.service";
 import { SubscriptionAccess } from "../subscription/access";
 import { NotifyService } from "../notifications/notify.service";
-import { CODE_REFUSED, connectRequest, ConnectError, originOf, PartnerClient, type PartnerPerson } from "./partner.client";
+import { CODE_REFUSED, connectRequest, ConnectError, originOf, PartnerClient, type PartnerMe, type PartnerPerson } from "./partner.client";
 
 /** Marks the connection of a client that the platform made itself. Anything else was set up by hand and is never replaced. */
 export const PREPARED_BY = "SampBidX (automatic)";
@@ -19,8 +19,10 @@ export const isPrepared = (c: Pick<IntegrationConnection, "options"> | null | un
 
 const TICK_MS = 10_000, MINUTE = 60_000, PEOPLE_EVERY_MS = MINUTE, RETRY_PERSON_MS = 10 * MINUTE;
 const NEW_PER_TICK = 25, CHECK_PER_TICK = 50, PARALLEL = 5, BATCH = 100, LEASE_MS = MINUTE, KEEP_LOGS_DAYS = 90, FRAME_CACHE_MS = 5 * MINUTE;
+/** Where SampConnect sends the browser to open SampBidx */
+export const OPEN_PATH = "/sampconnect/open";
 const NO_OWNER = "The organisation has no owner yet.";
-const OPERATOR = "operator:";
+export const OPERATOR = "operator:";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const refuse = (status: number, code: string, message: string) => new HttpException({ message, code }, status);
@@ -53,7 +55,9 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
   private busy = false;
   private pausedUntil = 0;
   private cleanedAt = 0;
-  private frame: { at: number; origin: Promise<string | null> } | null = null;
+  private seen: { at: number; me: Promise<{ me: PartnerMe; base: string } | null> } | null = null;
+  /** SampConnect still has to hear where SampBidx opens, and not before this time. Null: it knows. */
+  private openDueAt: number | null = 0;
 
   constructor(private prisma: PrismaService, private integrations: IntegrationsService, private subscription: SubscriptionAccess, private people: PeopleService, private notify: NotifyService) {}
 
@@ -96,6 +100,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       // An older SampConnect does not have this call yet: then the address is added there by hand
       const listed = !!ours && (await new PartnerClient(url, key).putOrigins([ours]).then((r) => lists(r.origins), () => false) || lists(me.origins));
       partnerName = me.name;
+      await this.tellOpen(new PartnerClient(url, key));
       Object.assign(data, {
         url, status: "CONNECTED", lastError: null, webOrigin: originOf(me.webUrl) ?? originOf(url),
         warning: !ours ? "SampBidx does not know its own web address, so SampConnect will not open inside it. Set WEB_ORIGIN on the server and test again." : listed ? null : `Add ${ours} in SampConnect Console > Connected apps > SampBidx > More.`,
@@ -104,7 +109,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       Object.assign(data, { status: "ERROR", lastError: (e as Error).message, warning: null });
     }
     this.pausedUntil = 0;
-    this.frame = null;
+    this.seen = null;
     return { ...(await this.prisma.sampConnectConfig.update({ where: { id: 1 }, data })), partnerName };
   }
 
@@ -115,7 +120,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
     const moved = url !== undefined && url !== before?.url && `${url}/api` !== before?.url;
     const data = { ...(moved ? { url, webOrigin: null } : {}), ...(b.key ? { partnerKeyEnc: encryptSecret(b.key) } : {}), ...(b.enabled === undefined ? {} : { enabled: b.enabled }), updatedById: actorId };
     await this.prisma.sampConnectConfig.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
-    this.frame = null;
+    this.seen = null;
     if (moved || b.key) {
       // Another address or key can mean another SampConnect: compare every organisation and person again
       await this.prisma.sampConnectState.updateMany({ where: { provisionStatus: { in: ["READY", "FAILED"] } }, data: { provisionStatus: "NONE", provisionHash: null, planHash: null, provisionNextAt: null, provisionAttempts: 0, peopleCheckedAt: null } });
@@ -126,15 +131,49 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
 
   /** The only address that may be shown inside our pages, or null. Asks SampConnect at most every five minutes. */
   frameOrigin(): Promise<string | null> {
-    if (!this.frame || Date.now() - this.frame.at > FRAME_CACHE_MS) {
-      this.frame = { at: Date.now(), origin: (async () => {
+    return this.them().then((x) => x && (originOf(x.me.webUrl) ?? originOf(x.base)));
+  }
+
+  /** What SampConnect says about itself and this connection, or null. Remembered for five minutes. */
+  private them() {
+    if (!this.seen || Date.now() - this.seen.at > FRAME_CACHE_MS) {
+      this.seen = { at: Date.now(), me: (async () => {
         const r = await this.ready();
-        if (!r) return null;
-        const me = await r.partner.me().catch(() => null);
-        return me?.product === "sampbidx" ? originOf(me.webUrl) ?? originOf(r.base) : null;
+        const me = r && await r.partner.me().catch(() => null);
+        return me?.product === "sampbidx" ? { me, base: r!.base } : null;
       })().catch(() => null) };
     }
-    return this.frame.origin;
+    return this.seen.me;
+  }
+
+  // ------------------------------------------------------------------ one-click opening from SampConnect (open.service.ts)
+
+  /** SampConnect's web address, the only page that may open SampBidx. Null: SampConnect is off, cannot be reached or has not named it. */
+  async openOrigin(): Promise<string | null> {
+    // A short outage must not close the door for five minutes
+    if (this.seen && Date.now() - this.seen.at > 5_000 && !(await this.seen.me)) this.seen = null;
+    return originOf((await this.them())?.me.webUrl);
+  }
+
+  /** Exchanges a one-time code. Never tried twice. */
+  async exchange(code: string): Promise<unknown> {
+    const r = await this.ready();
+    if (!r) throw new ConnectError("SampConnect is not set up or is turned off.");
+    return r.partner.exchange(code);
+  }
+
+  /** Tells SampConnect where SampBidx opens. The chat connection never depends on it. */
+  private async tellOpen(partner: PartnerClient) {
+    const ours = originOf(process.env.WEB_ORIGIN);
+    if (!ours) return;
+    try {
+      await partner.putOpen(`${ours}${OPEN_PATH}`);
+      this.openDueAt = null;
+    } catch (e) {
+      const old = e instanceof ConnectError && e.status === 404;
+      this.openDueAt = Date.now() + (old ? 60 : 5) * MINUTE;
+      this.log.warn(`One-click opening: ${old ? "this SampConnect is not updated yet. Trying again in an hour." : `${(e as Error).message} Trying again in five minutes.`}`);
+    }
   }
 
   // ------------------------------------------------------------------ logs
@@ -365,6 +404,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       let r = Date.now() >= this.pausedUntil ? await this.ready() : null;
       // After a refused key or a failed test: ask once, before every client is tried
       if (r?.cfg.status === "ERROR" && (await this.test()).status === "ERROR") { r = null; this.pausedUntil = Date.now() + 5 * MINUTE; }
+      if (r && this.openDueAt !== null && Date.now() >= this.openDueAt) await this.tellOpen(r.partner);
       if (r) {
         const now = new Date();
         const fresh = await this.prisma.tenant.findMany({
@@ -380,6 +420,7 @@ export class SampConnectService implements OnModuleInit, OnModuleDestroy {
       }
       if (Date.now() - this.cleanedAt > 60 * MINUTE) {
         this.cleanedAt = Date.now();
+        await this.prisma.sampConnectOpening.deleteMany({ where: { expiresAt: { lt: new Date() } } });
         await this.prisma.sampConnectLog.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_LOGS_DAYS * 86_400_000) } } });
       }
     } finally { this.busy = false; }

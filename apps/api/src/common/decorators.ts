@@ -29,5 +29,8 @@ export const Passive = () => SetMetadata(PASSIVE, true);
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().user);
 
+/** Public form that another website sends the browser to. It cannot carry the CSRF header, so the handler itself must check the Origin header. */
+export const OriginChecked = () => applyDecorators(SetMetadata(IS_PUBLIC, true), SetMetadata(SERVER_TO_SERVER, true));
+
 /** Public endpoint called by another server and authenticated by a request signature, not a browser cookie. Exempt from the browser CSRF header. */
 export const ServerToServer = () => applyDecorators(SetMetadata(IS_PUBLIC, true), SetMetadata(SERVER_TO_SERVER, true));
