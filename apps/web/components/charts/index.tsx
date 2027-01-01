@@ -32,6 +32,7 @@ export function AreaTrend({ series, labels, height = 200, colors = ["var(--accen
         {[0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1={pad} x2={w - pad} y1={height - pad - f * (height - pad * 2)} y2={height - pad - f * (height - pad * 2)} stroke="var(--border)" strokeDasharray="3 5" />)}
         {series.map((s, i) => {
           const p = pts(s);
+          if (!p.length) return null; // Nothing counted yet: only the grid.
           const d = path(p);
           return (
             <g key={i}>

@@ -121,7 +121,7 @@ a.fb-kpi:hover { transform: translateY(-3px); border-color: color-mix(in oklab, 
 .fb-tab-main { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; width: 28px; padding: 0.7rem 0; color: #fff; background: linear-gradient(180deg, #6d28d9, #be185d); border-start-start-radius: 13px; border-end-start-radius: 13px; box-shadow: -6px 10px 24px -12px #6d28d9; transition: filter 0.2s, padding 0.2s; }
 .fb-rail-start .fb-tab-main { border-radius: 0; border-start-end-radius: 13px; border-end-end-radius: 13px; }
 .fb-tab-main:hover { filter: brightness(1.15); padding-block: 0.95rem; }
-.fb-tab-text { writing-mode: vertical-rl; max-height: 180px; overflow: hidden; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
+.fb-tab-text { writing-mode: vertical-rl; line-height: 1.5; max-height: 180px; overflow: hidden; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
 .fb-rail:not(.fb-rail-start) .fb-tab-text { transform: rotate(180deg); }
 .fb-tab-x { position: absolute; top: calc(100% + 4px); inset-inline-start: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-solid); color: var(--muted); opacity: 0; transition: opacity 0.15s; }
 .fb-tab:hover .fb-tab-x, .fb-tab:focus-within .fb-tab-x { opacity: 1; }
@@ -132,7 +132,7 @@ a.fb-kpi:hover { transform: translateY(-3px); border-color: color-mix(in oklab, 
   .fb-rail-start .fb-tab-main { border-start-end-radius: 9px; border-end-end-radius: 9px; }
   .fb-tab-main:hover { padding-block: 0.9rem; }
   .fb-tab-main svg { width: 13px; height: 13px; }
-  .fb-tab-text { font-size: 0.68rem; line-height: 14px; }
+  .fb-tab-text { font-size: 0.68rem; line-height: 17px; }
   .fb-tab-main::after, .fb-tab-x::after { content: ""; position: absolute; inset-block: 0; inset-inline: -8px 0; }
   .fb-rail-start .fb-tab-main::after, .fb-rail-start .fb-tab-x::after { inset-inline: 0 -8px; }
   .fb-tab-x { inset-inline-start: 0; width: 16px; height: 24px; border-radius: 6px; opacity: 1; }
