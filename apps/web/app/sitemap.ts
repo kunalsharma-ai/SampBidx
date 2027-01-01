@@ -9,8 +9,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const s = await getSite(); if (!s?.on || s.preview || s.settings.seo.index !== true) return [];
   const { seo, pages, film } = s.settings, pic = (x: SiteItem | undefined, k = "image") => (text(x, k) ? [siteUrl(text(x, k))] : []), screens = s.entries.SCREEN, section = s.entries.SECTION.find((x) => x.data.layout === "film");
   const newest = (...kinds: string[]) => kinds.flatMap((k) => s.entries[k] ?? []).map((x) => x.updated).sort().at(-1);
-  const images: Record<string, string[]> = { home: screens.filter((x) => x.data.home === true).flatMap((x) => pic(x)), tour: screens.flatMap((x) => pic(x)), how: s.entries.STEP.flatMap((x) => pic(x)) };
-  const when: Record<string, string | undefined> = { home: newest("SECTION", "USP", "SCREEN"), features: newest("FEATURE", "FEATURE_GROUP"), solutions: newest("SOLUTION"), how: newest("STEP"), tour: newest("SCREEN", "DEMO"), faq: newest("FAQ"), knowledge: newest("ARTICLE"), updates: newest("UPDATE") };
+  const images: Record<string, string[]> = { home: [...screens.filter((x) => x.data.home === true), ...s.entries.WORKSPACE].flatMap((x) => pic(x)), tour: screens.flatMap((x) => pic(x)), how: s.entries.STEP.flatMap((x) => pic(x)) };
+  const when: Record<string, string | undefined> = { home: newest("SECTION", "USP", "WORKSPACE", "SCREEN"), features: newest("FEATURE", "FEATURE_GROUP"), solutions: newest("SOLUTION"), how: newest("STEP"), tour: newest("SCREEN", "DEMO"), faq: newest("FAQ"), knowledge: newest("ARTICLE"), updates: newest("UPDATE") };
   const own = /\.(mp4|webm)(\?|$)/i.test(String(film.video)), at = (u: unknown) => (String(u).startsWith("/") ? siteUrl(String(u)) : String(u));
   return [
     ...SITE_PAGES.filter(([k]) => (k === "home" || pages[k] === true) && seo[`${k}Hide`] !== true).map(([k, path]) => ({ url: siteUrl(path), lastModified: when[k], priority: k === "home" ? 1 : 0.8, ...(images[k]?.length ? { images: [...new Set(images[k])] } : {}),

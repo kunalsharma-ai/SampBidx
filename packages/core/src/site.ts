@@ -31,7 +31,7 @@ const KEYWORDS = f("keywords", "Other words people search for", "words", { hint:
 
 export const SCREEN_TONES = [["ember", "Warm"], ["sky", "Sky"], ["sage", "Sage"], ["sand", "Sand"], ["rose", "Rose"], ["slate", "Slate"], ["night", "Night"]] as const;
 export const SECTION_LAYOUTS = [
-  ["hero", "Opening with product picture"], ["strip", "Line of short facts"], ["film", "Brand film"], ["usps", "Reasons to choose SampBidx"], ["showcase", "Dashboard showcase"], ["modules", "Modules"], ["features", "Highlighted features"], ["problems", "Problems and answers"],
+  ["hero", "Opening with product picture"], ["strip", "Line of short facts"], ["film", "Brand film"], ["usps", "Reasons to choose SampBidx"], ["workspaces", "Workspaces"], ["showcase", "Dashboard showcase"], ["modules", "Modules"], ["features", "Highlighted features"], ["problems", "Problems and answers"],
   ["workflow", "The way of a bid"], ["solutions", "Solutions"], ["compare", "Before and after"], ["demos", "Guided demos"], ["family", "Our ecosystem"], ["pricing", "Plans"], ["faq", "Frequent questions"], ["help", "Help Centre"], ["text", "Text with a picture"], ["closing", "Closing call"],
 ] as const;
 
@@ -51,6 +51,10 @@ export const SITE_KINDS: SiteKind[] = [
   { key: "USP", one: "Reason to choose SampBidx", many: "Reasons to choose SampBidx", group: "content", title: "title", page: "/", text: "What makes SampBidx different. Each one is shown with the part of the real screen that proves it.", fields: [
     f("title", "Title", "text", { required: true, max: 90 }), f("text", "What SampBidx does", "long", { required: true, max: 360 }), f("problem", "The problem it solves", "long", { max: 260 }), f("points", "Details", "words", { max: 6, hint: "One per line" }), ICON, f("image", "Screen", "image"),
     f("x", "Look across, in percent", "number", { max: 100, hint: "Which part of the screen is enlarged: 0 is the left edge, 100 the right one" }), f("y", "Look down, in percent", "number", { max: 100 }), f("zoom", "Enlarge, in percent", "number", { min: 100, max: 260 }), f("href", "Page that says more", "url"), NEEDS,
+  ] },
+  { key: "WORKSPACE", one: "Workspace", many: "Workspaces", group: "content", title: "title", page: "/#workspaces", text: "The workspaces of SampBidx: what each person opens, sees and decides. Shown on the homepage.", fields: [
+    f("title", "Name", "text", { required: true, max: 80 }), f("type", "Who works in it", "choice", { required: true, choices: [["team", "Your own people"], ["outside", "Clients and vendors"]] }), f("who", "For whom", "text", { required: true, max: 80 }), f("text", "Description", "long", { required: true, max: 400 }),
+    f("sees", "What one sees", "text", { max: 160 }), f("decides", "What one decides", "text", { max: 160 }), f("image", "Screen", "image"), f("second", "Smaller screen in front", "image"), NEEDS,
   ] },
   { key: "STEP", one: "Workflow step", many: "Workflow steps", group: "content", title: "title", page: "/how-it-works", text: "The way of a bid from the first request to the result.", fields: [
     f("title", "Title", "text", { required: true, max: 80 }), f("text", "Short explanation", "long", { required: true, max: 260 }), f("points", "Details", "words", { max: 6, hint: "One detail per line" }), ICON, f("who", "Who does it", "text", { max: 80 }), f("image", "Screen", "image"), NEEDS,

@@ -140,6 +140,11 @@ describe("Console control", () => {
     const a = await find("ARTICLE", "article-create-bid"), b = await find("ARTICLE", "article-assign-bid");
     expect((await owner.put(`/console/site/entries/${b.id}`).send({ data: { ...b.data, slug: a.data.slug }, publish: true })).status).toBe(400);
   });
+  it("shows the workspaces of the team and of clients and vendors, and drops a portal that is switched off", async () => {
+    const names = async () => (await site()).entries.WORKSPACE.map((x) => x.data.title); expect(await names()).toEqual(["Super Workspace", "Bid Manager Workspace", "Bid Executive Workspace", "Client Workspace", "Vendor Workspace"]);
+    const { CatalogService } = await import("../src/common/catalog.service"), set = async (enabled: boolean) => { await prisma.feature.update({ where: { key: "client_workspaces" }, data: { enabled } }); app.get(CatalogService).invalidate(); app.get(SiteService).invalidate(); };
+    await set(false); expect(await names()).not.toContain("Client Workspace"); await set(true); expect(await names()).toContain("Client Workspace");
+  });
   it("leaves a redirect when a page gets another address, and takes it away when the address is used again", async () => {
     const to = async (from: string) => (await site()).entries.REDIRECT?.find((x) => x.data.from === from)?.data.to;
     const move = async (slug: string) => { const e = await find("ARTICLE", "article-create-bid"); ok(await owner.put(`/console/site/entries/${e.id}`).send({ data: { ...e.data, slug }, updatedAt: e.updatedAt, publish: true })); };

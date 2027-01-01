@@ -18,6 +18,7 @@ const SECTIONS: Built[] = [
   e("SECTION", "front-facts", { layout: "strip", title: "What is inside", points: [pt("One record per bid", "from the request to the result"), pt("3 workspaces", "for Super Admins, Bid Managers and Bid Executives"), pt("11 quotation designs", "as PDF or Word"), pt("247 services", "in 22 industries, each with its own questions")] }),
   e("SECTION", "front-film", { layout: "film", title: "Experience the SampBidx Difference.", text: "Forty-seven seconds about a request, everything that comes with it, and the moment it all finds its place. With sound, when you want it." }),
   e("SECTION", "front-usps", { layout: "usps", title: "Twelve reasons teams move their bids here", text: "Choose one. The screen beside it shows where it happens in the application.", buttons: [btn("See all features", "/features")] }),
+  e("SECTION", "front-workspaces", { layout: "workspaces", title: "One bid, a workspace for everyone who works on it", text: "The records are the same for all. What opens first, what is visible and what can be decided follow the person.", buttons: [btn("See team management", "/features/team-management")] }),
   e("SECTION", "front-showcase", { layout: "showcase", title: "The real screens, filled with an invented company", text: "Every picture comes from the application itself. Open one to look at the details.", buttons: [btn("Take the full product tour", "/product-tour")] }),
   e("SECTION", "front-modules", { layout: "modules", title: "Six modules that share one record", text: "A price set in one of them is the same price in all the others." }),
   e("SECTION", "front-workflow", { layout: "workflow", title: "Follow one bid from request to result", text: "Eleven steps. Choose one to see who does it and what they see.", buttons: [btn("Read every step", "/how-it-works")] }),
@@ -122,6 +123,15 @@ const STEPS: Built[] = ([
   ["learn", "Learn from the numbers", "Conversion, turnaround, revenue and performance, by person, team, client and period.", ["Open the bids behind every figure", "Export as Excel, CSV or PDF"], "chart", "Bid Manager and Super Admin", "analytics", ["bi"]],
 ] as const).map(([k, title, text, points, icon, who, image, needs]) => e("STEP", `step-${k}`, { title, text, points: [...points], icon, who, image: shot(image), needs: [...needs] }));
 
+/** The workspaces as the application has them: Super Admin, Admin (Bid Manager), Member (Bid Executive), and the two portals. */
+const WORKSPACES: Built[] = ([
+  ["super", "Super Workspace", "team", "Super Admin", "The whole organisation on one page: every team, every bid and what they are worth.", "All teams, bids, clients, vendors and figures", "People and rights, rules, lists and the plan", "super-home", "access", ["dashboard"]],
+  ["manager", "Bid Manager Workspace", "team", "Bid Manager", "The day of a team: what came in, who works on it, what is due and what waits for approval.", "The bids of the team by stage, and everybody's workload", "Who takes a bid, and whether a quotation may go out", "manager-home", "approvals", ["dashboard"]],
+  ["executive", "Bid Executive Workspace", "team", "Bid Executive", "Today first: own bids, own deadlines and the next client to call.", "Own and shared bids, and new ones nobody has taken", "Specification, price and follow-up, within the rights given", "exec-home", "follow-ups", ["dashboard"]],
+  ["client", "Client Workspace", "outside", "Your clients, by invitation", "Clients sign in to send a request, read the quotation you released and answer it. Cost, margin and vendor names never appear there.", "", "", "", "", ["client_workspaces"]],
+  ["vendor", "Vendor Workspace", "outside", "Your vendors, by invitation", "Vendors answer price requests, send quotations and confirm awards. They see neither your client's name nor the prices of other vendors.", "", "", "", "", ["vendor_workspaces"]],
+] as const).map(([k, title, type, who, text, sees, decides, image, second, needs]) => e("WORKSPACE", `workspace-${k}`, { title, type, who, text, sees, decides, image: image && shot(image), second: second && shot(second), needs: [...needs] }));
+
 const SOLUTIONS: Built[] = [
   ...INDUSTRIES.map((i) => e("SOLUTION", `solution-${i.key}`, { title: i.title, text: i.text, type: "industry", points: i.points, icon: i.icon, image: i.image, groups: i.groups, ...pageOf(i), needs: ["bids"] })),
   ...([
@@ -198,7 +208,7 @@ const link = (k: string, place: string, title: string, href: string, icon = "", 
 const LINKS: Built[] = [
   link("m-about", "menu", "About", "/about"), link("m-features", "menu", "Features", "/features"), link("m-solutions", "menu", "Solutions", "/solutions"), link("m-usps", "menu", "Our USPs", "/#usps"), link("m-showcase", "menu", "Showcase", "/#showcase"), link("m-family", "menu", "Ecosystem", "/#family"), link("m-pricing", "menu", "Pricing", "/pricing"), link("m-contact", "menu", "Contact", "/contact"),
   link("h-help", "resources", "Help Centre", "/help", "globe", "Search guides and answers"), link("h-kb", "resources", "Knowledge base", "/knowledge-base", "layers", "Step-by-step articles"), link("h-faq", "resources", "FAQs", "/faq", "file-text", "Short answers to common questions"), link("h-how", "resources", "How it works", "/how-it-works", "shuffle", "One bid, step by step"), link("h-tour", "resources", "Product tour", "/product-tour", "gauge", "Real screens and guided demos"), link("h-ask", "resources", "Technical support", "/contact?topic=support", "mail", "Send a question to our team"),
-  link("p-about", "product", "About SampBidx", "/about"), link("p-how", "product", "How it works", "/how-it-works"), link("p-tour", "product", "Product tour", "/product-tour"), link("p-pricing", "product", "Plans and pricing", "/pricing"), link("p-demo", "product", "Book a demo", DEMO), link("p-signup", "product", "Create free account", "/signup"),
+  link("p-about", "product", "About SampBidx", "/about"), link("p-workspaces", "product", "Workspaces", "/#workspaces"), link("p-how", "product", "How it works", "/how-it-works"), link("p-tour", "product", "Product tour", "/product-tour"), link("p-pricing", "product", "Plans and pricing", "/pricing"), link("p-demo", "product", "Book a demo", DEMO), link("p-signup", "product", "Create free account", "/signup"),
   ...(["bids", "quotes", "clients", "vendors", "team", "insight", "contact", "setup"] as const).map((k) => link(`x-${k}`, "features", GROUPS.find((g) => g.key === `group-${k}`)!.data.title as string, `/features/${GROUP_PAGES[k].slug}`)),
   ...INDUSTRIES.map((i) => link(`i-${i.key}`, "industries", i.title, `/solutions/${i.slug}`)),
   link("s-help", "support", "Help Centre", "/help"), link("s-kb", "support", "Knowledge base", "/knowledge-base"), link("s-faq", "support", "FAQs", "/faq"), link("s-updates", "support", "Product updates", "/updates"), link("s-contact", "support", "Contact", "/contact"),
@@ -269,7 +279,7 @@ You can stop using SampBidx at any time. To close an organisation or have its da
 When these terms change, the date at the top changes with them.` }),
 ];
 
-export const PAGE_CONTENT: Built[] = [...SECTIONS, ...GROUPS, ...FEATURES, ...USPS, ...STEPS, ...SOLUTIONS, ...SCREENS, ...APPS, ...DEMOS, ...COMPARE, ...UPDATES, ...LINKS, ...PAGES];
+export const PAGE_CONTENT: Built[] = [...SECTIONS, ...GROUPS, ...FEATURES, ...USPS, ...STEPS, ...WORKSPACES, ...SOLUTIONS, ...SCREENS, ...APPS, ...DEMOS, ...COMPARE, ...UPDATES, ...LINKS, ...PAGES];
 
 /** Keys of the first design. They move to the archive once, when the second design arrives on a website that already runs. */
 export const RETIRED = /^(home-(hero|strip|showcase|problems|workflow|features|demos|compare|family|solutions|pricing|faq|closing)|why-(lifecycle|deadline|owner|version|fair|industry|access|scale)|solution-services|link-(features|solutions|how|tour|pricing|contact|r-help|r-kb|r-faq|r-tut|r-up|f-\w+))$/;

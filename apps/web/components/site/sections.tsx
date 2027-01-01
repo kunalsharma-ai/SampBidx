@@ -85,6 +85,19 @@ function Ecosystem({ items }: { items: SiteItem[] }) {
 // ---------- Kinds that the Console can still add ----------
 function FeatureGrid({ items }: { items: SiteItem[] }) { return <div className="s-feats">{items.map((f) => <article key={f.key}><h3><Icon name={text(f, "icon")} />{text(f, "title")}</h3><p>{text(f, "text")}</p></article>)}</div>; }
 function Problems({ items }: { items: SiteItem[] }) { return <div className="s-feats">{items.filter((u) => text(u, "problem")).map((u) => <article key={u.key}><h3>{text(u, "title")}</h3><p>{text(u, "problem")}</p><Points items={[text(u, "text")]} /></article>)}</div>; }
+/** What each person opens, sees and decides. Clients and vendors stand apart, because they work outside the organisation. */
+function Workspaces({ items }: { items: SiteItem[] }) {
+  const team = items.filter((x) => x.data.type !== "outside"), outside = items.filter((x) => x.data.type === "outside");
+  return <>
+    <div className="s-places">{team.map((x) => <article key={x.key} id={x.key}>
+      <div className="txt"><p className="who">{text(x, "who")}</p><h3>{text(x, "title")}</h3><p>{text(x, "text")}</p>
+        <dl>{([["Sees", text(x, "sees")], ["Decides", text(x, "decides")]] as const).map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
+      {text(x, "image") && <div className={`art${text(x, "second") ? " two" : ""}`}><Window title={text(x, "title")}><Shot src={text(x, "image")} alt={`The start page of the ${text(x, "title")} in SampBidx`} sizes="(max-width: 1020px) 94vw, 760px" /></Window>
+        {text(x, "second") && <Crop className="b" src={text(x, "second")} x={100} y={22} zoom={127} alt={`A working page of the ${text(x, "title")}`} sizes="(max-width: 1020px) 60vw, 480px" />}</div>}
+    </article>)}</div>
+    {outside.length > 0 && <div className="s-doors">{outside.map((x) => <article key={x.key} id={x.key}><p className="who">{text(x, "who")}</p><h3>{text(x, "title")}</h3><p>{text(x, "text")}</p></article>)}</div>}
+  </>;
+}
 export function Compare({ items }: { items: SiteItem[] }) {
   return <div className="s-compare" role="table" aria-label="Before and after"><div role="row" className="h"><span role="columnheader">Your work</span><span role="columnheader">Scattered files and mailboxes</span><span role="columnheader">With SampBidx</span></div>{items.map((c) => <div role="row" key={c.key}><b role="rowheader">{text(c, "title")}</b><span role="cell"><Cross aria-hidden />{text(c, "before")}</span><span role="cell" className="new"><Check aria-hidden />{text(c, "after")}</span></div>)}</div>;
 }
@@ -102,7 +115,8 @@ export function Section({ s, e, at }: { s: SiteBundle; e: SiteItem; at: number }
     case "strip": return points.length ? <Strip e={e} /> : null;
     case "film": return filmOf(s).video ? <section className="s-sec film" id="film"><div className="s-wrap"><Head eyebrow={text(e, "eyebrow")} title={text(e, "title")} text={text(e, "text")} /><Film film={filmOf(s)} /><FilmFacts s={s} e={e} />{buttons.length > 0 && <Buttons items={buttons} />}</div></section> : null;
     case "usps": return all("USP").length ? box(<UspIndex items={all("USP").map((x) => toUsp(s, x))} />) : null;
-    case "showcase": return home("SCREEN").length ? box(<Gallery screens={home("SCREEN").map(toScreen)} />, "tint") : null;
+    case "workspaces": return all("WORKSPACE").length ? box(<Workspaces items={all("WORKSPACE")} />, "tint") : null;
+    case "showcase": return home("SCREEN").length ? box(<Gallery screens={home("SCREEN").map(toScreen)} />) : null;
     case "modules": return all("FEATURE_GROUP").some((g) => g.data.module === true) ? box(<Modules s={s} />) : null;
     case "features": return home("FEATURE").length ? box(<FeatureGrid items={home("FEATURE")} />) : null;
     case "problems": return all("USP").some((u) => text(u, "problem")) ? box(<Problems items={all("USP")} />) : null;
