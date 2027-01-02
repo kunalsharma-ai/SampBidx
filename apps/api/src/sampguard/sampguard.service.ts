@@ -52,6 +52,19 @@ export function signHeaders(raw: string, secret: string, eventId: string, t = Ma
   return { [HEADERS.timestamp]: String(t), [HEADERS.eventId]: eventId, [HEADERS.signature]: `sha256=${createHmac("sha256", secret).update(`${t}.${raw}`).digest("hex")}` };
 }
 
+/** Who came back from the identity server. sid is their session there. */
+export interface Person { issuer: string; sub: string; email?: string; emailVerified: boolean; name?: string; refreshToken?: string; sid: string | null; idToken: string | null }
+export const sameIssuer = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+/** Only pages of the application itself, so nobody is ever sent to another address. */
+export const ownPage = (v: unknown) => (typeof v === "string" && v.length <= 300 && /^\/(app|bids|rfqs|clients)(\/[\w-]+)*$/.test(v) ? v : null);
+export interface ProviderButton { id: string; name: string }
+const apiOrigin = () => process.env.PUBLIC_API_ORIGIN ?? process.env.WEB_ORIGIN ?? "http://localhost:3000";
+/** Starts the sign-in at once. The Sampledge website and invitations lead here. */
+export const ssoStartUrl = () => `${apiOrigin()}/api/auth/sso/sampguard/start`;
+/** Where the identity server says that somebody signed out there. */
+export const backchannelUrl = () => `${apiOrigin()}/api/auth/sso/sampguard/backchannel-logout`;
+const LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout", LOGOUT_AGE_SECONDS = 120;
+
 const b64url = (b: Buffer) => b.toString("base64url");
 
 /** SampGuard OIDC identity platform: single sign-on, events from SamplEdge and outbound activity events. */
@@ -70,9 +83,20 @@ export class SampGuardService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   async config(): Promise<SampGuardConfig> {
-    return this.prisma.sampGuardConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
+    const find = () => this.prisma.sampGuardConfig.findUnique({ where: { id: 1 } });
+    // Two first questions at the same moment: the second one reads what the first one made.
+    return (await find()) ?? this.prisma.sampGuardConfig.create({ data: { id: 1 } }).catch(async (e) => { const c = await find(); if (c) return c; throw e; });
   }
 
+  loginAddress() { return `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`; }
+  buttons(c: Pick<SampGuardConfig, "buttons">) { return (Array.isArray(c.buttons) ? c.buttons : []) as unknown as ProviderButton[]; }
+  /** What people see. Connections from before the one Sampledge account keep their name. */
+  accountName(c: Pick<SampGuardConfig, "newAccounts">) { return c.newAccounts === "off" ? "Sampledge account" : "SampGuard"; }
+  /** For the sign-in page. Nothing of the connection itself. */
+  async signInOptions() {
+    const c = await this.config(), live = await this.ssoAvailable();
+    return { sampguard: live, name: this.accountName(c), buttons: live ? this.buttons(c) : [], registerUrl: live && c.newAccounts === "off" ? process.env.SAMPLEDGE_REGISTER_URL || null : null };
+  }
   redirectUri() { return `${process.env.PUBLIC_API_ORIGIN ?? process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api/auth/sso/sampguard/callback`; }
   eventsUrl() { return `${process.env.PUBLIC_API_ORIGIN ?? process.env.WEB_ORIGIN ?? "http://localhost:3000"}/api/integrations/sampguard/events`; }
 
@@ -123,7 +147,8 @@ export class SampGuardService implements OnModuleInit, OnModuleDestroy {
     return !!(c.ssoEnabled && c.issuer && c.clientId && c.clientSecretEnc && c.discovery && (c.status === "DISCOVERY_OK" || c.status === "CONNECTED"));
   }
 
-  async startSso(remember: boolean) {
+  /** browser: a secret only this browser has. The answer counts only when it comes back with it. */
+  async startSso({ remember, browser, returnTo = null, loginHint, provider, linkUserId = null }: { remember: boolean; browser: string; returnTo?: string | null; loginHint?: string; provider?: string; linkUserId?: string | null }) {
     const c = await this.config();
     if (!(await this.ssoAvailable())) throw new BadRequestException("SampGuard sign-in is not set up");
     const d = c.discovery as unknown as Discovery;
@@ -132,9 +157,11 @@ export class SampGuardService implements OnModuleInit, OnModuleDestroy {
     const verifier = b64url(randomBytes(32));
     const challenge = b64url(createHash("sha256").update(verifier).digest());
     await this.prisma.oidcState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-    await this.prisma.oidcState.create({ data: { stateHash: sha256(state), nonce, codeVerifierEnc: encryptSecret(verifier), remember, expiresAt: new Date(Date.now() + 10 * 60_000) } });
+    await this.prisma.oidcState.create({ data: { stateHash: sha256(state), nonce, codeVerifierEnc: encryptSecret(verifier), remember, browserHash: sha256(browser), returnTo, linkUserId, expiresAt: new Date(Date.now() + 10 * 60_000) } });
     const u = new URL(d.authorization_endpoint);
     u.search = new URLSearchParams({ response_type: "code", client_id: c.clientId as string, redirect_uri: this.redirectUri(), scope: c.scopes, state, nonce, code_challenge: challenge, code_challenge_method: "S256" }).toString();
+    if (typeof loginHint === "string" && /^[^\s@]{1,64}@[^\s@]{1,189}$/.test(loginHint)) u.searchParams.set("login_hint", loginHint);
+    if (this.buttons(c).some((b) => b.id === provider)) u.searchParams.set("kc_idp_hint", provider as string);
     return u.toString();
   }
 
@@ -145,12 +172,15 @@ export class SampGuardService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Exchanges the code, validates the ID token and returns the verified identity. Throws with a reason on any failure. */
-  async completeSso(q: { code?: string; state?: string; error?: string; error_description?: string }) {
+  async completeSso(q: { code?: string; state?: string; error?: string; error_description?: string }, browser: string | undefined): Promise<Person & { remember: boolean; returnTo: string | null; linkUserId: string | null }> {
     if (q.error) throw new UnauthorizedException(`SampGuard returned ${q.error}${q.error_description ? `: ${q.error_description}` : ""}`);
     if (!q.code || !q.state) throw new UnauthorizedException("The sign-in response is incomplete");
     const st = await this.prisma.oidcState.findUnique({ where: { stateHash: sha256(q.state) } });
     if (!st) throw new UnauthorizedException("This sign-in link was already used or is not from SampBidX");
-    await this.prisma.oidcState.delete({ where: { id: st.id } });
+    // Of two answers with the same state only the first one counts.
+    if (!(await this.prisma.oidcState.deleteMany({ where: { id: st.id } })).count) throw new UnauthorizedException("This sign-in link was already used or is not from SampBidX");
+    if (!browser || st.browserHash !== sha256(browser)) throw new UnauthorizedException("This sign-in was started in another browser");
+    if (!(await this.ssoAvailable())) throw new UnauthorizedException("SampGuard sign-in was switched off");
     if (st.expiresAt < new Date()) throw new UnauthorizedException("The sign-in took too long. Please try again.");
     const c = await this.config();
     const d = c.discovery as unknown as Discovery;
@@ -161,7 +191,7 @@ export class SampGuardService implements OnModuleInit, OnModuleDestroy {
     }).catch((e) => { throw new UnauthorizedException(`Could not reach the SampGuard token endpoint: ${(e as Error).message}`); });
     const tok = (await res.json().catch(() => ({}))) as { id_token?: string; access_token?: string; refresh_token?: string; error?: string; error_description?: string };
     if (!res.ok || !tok.id_token) throw new UnauthorizedException(`Token exchange failed (HTTP ${res.status}${tok.error ? `, ${tok.error}` : ""})`);
-    let claims: JWTPayload & { email?: string; email_verified?: boolean; name?: string; nonce?: string };
+    let claims: JWTPayload & { sid?: unknown; email?: string; email_verified?: boolean; name?: string; nonce?: string };
     try {
       ({ payload: claims } = await jwtVerify(tok.id_token, this.keySet(d.jwks_uri), { issuer: d.issuer, audience: c.clientId as string, clockTolerance: 60 }));
     } catch (e) {
@@ -169,7 +199,36 @@ export class SampGuardService implements OnModuleInit, OnModuleDestroy {
     }
     if (claims.nonce !== st.nonce) throw new UnauthorizedException("The ID token nonce does not match");
     if (!claims.sub) throw new UnauthorizedException("The ID token has no subject");
-    return { sub: claims.sub, email: claims.email?.toLowerCase(), emailVerified: claims.email_verified === true, name: claims.name, refreshToken: tok.refresh_token, remember: st.remember };
+    return { issuer: c.issuer as string, sub: claims.sub, email: claims.email?.toLowerCase(), emailVerified: claims.email_verified === true, name: claims.name, refreshToken: tok.refresh_token, sid: typeof claims.sid === "string" ? claims.sid : null, idToken: tok.id_token, remember: st.remember, returnTo: st.returnTo, linkUserId: st.linkUserId };
+  }
+
+  /** Whether the identity server knows this client and its secret: a made-up code is then refused only because of the code. Null: no clear answer. */
+  async probeClient(): Promise<boolean | null> {
+    const c = await this.config(), d = c.discovery as unknown as Discovery | null;
+    if (!d || !c.clientId || !c.clientSecretEnc) return null;
+    const r = await fetch(d.token_endpoint, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(6_000),
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", authorization: `Basic ${Buffer.from(`${encodeURIComponent(c.clientId)}:${encodeURIComponent(decryptSecret(c.clientSecretEnc))}`).toString("base64")}` },
+      body: new URLSearchParams({ grant_type: "authorization_code", code: newToken(), redirect_uri: this.redirectUri(), code_verifier: newToken() }).toString(),
+    }).catch(() => null);
+    const e = ((await r?.json().catch(() => null)) as { error?: string } | null)?.error;
+    return e === "invalid_grant" ? true : r?.status === 401 || e === "invalid_client" || e === "unauthorized_client" ? false : null;
+  }
+
+  markWrongClient(message: string) { return this.prisma.sampGuardConfig.update({ where: { id: 1 }, data: { status: "ERROR", lastError: message } }); }
+
+  /** Checks a logout message of the identity server like an ID token. Each counts once. */
+  async checkLogoutToken(token: unknown): Promise<{ sid: string | null; sub: string | null }> {
+    const c = await this.config(), d = c.discovery as unknown as Discovery | null, bad = () => new BadRequestException("This logout message is not valid");
+    if (typeof token !== "string" || token.length > 10_000 || !d || !c.clientId || !c.ssoEnabled) throw bad();
+    const { payload: p } = await jwtVerify(token, this.keySet(d.jwks_uri), { issuer: d.issuer, audience: c.clientId, maxTokenAge: LOGOUT_AGE_SECONDS, clockTolerance: 5, requiredClaims: ["iat", "jti"] }).catch(() => { throw bad(); });
+    const event = (p.events as Record<string, unknown> | undefined)?.[LOGOUT_EVENT], sid = typeof p.sid === "string" ? p.sid : null, sub = p.sub ?? null;
+    if (!event || typeof event !== "object" || "nonce" in p || (!sid && !sub)) throw bad();
+    const now = Date.now();
+    await this.prisma.masterRequest.deleteMany({ where: { jti: { startsWith: "logout:" }, expiresAt: { lt: new Date(now) } } });
+    const { count } = await this.prisma.masterRequest.createMany({ data: [{ jti: `logout:${sha256(p.jti as string)}`, expiresAt: new Date(now + 10 * 60_000) }], skipDuplicates: true });
+    if (!count) throw bad();
+    return { sid, sub };
   }
 
   async markSsoSuccess() {

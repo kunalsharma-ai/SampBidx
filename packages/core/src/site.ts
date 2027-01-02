@@ -158,7 +158,7 @@ export const SITE_SETTINGS: SiteSettingGroup[] = [
     f("support", "Support enquiries", "toggle"), f("demo", "Demo requests", "toggle"), f("sales", "Contact sales", "toggle"), f("files", "People may add files", "toggle"), f("company", "Ask for the company", "toggle"), f("phone", "Ask for a phone number", "toggle"), f("thanks", "Message after sending", "long", { required: true, max: 300 }),
   ] },
   { key: "pricing", name: "Pricing page", group: "commercial", text: "Names, prices, limits and features come from Plans and Pricing. Here you decide which plans the public sees.", fields: [
-    f("showFree", "Show the plan of new accounts", "toggle", { hint: "Shown only while public sign-up is open" }), f("plans", "Plans on the website", "words", { max: 8 }), f("highlight", "Recommended plan", "text", { max: 60 }), f("prices", "Show prices", "toggle", { hint: "Off: the plans show \"Contact sales\" instead of an amount" }), f("title", "Headline", "text", { required: true, max: 120 }), f("text", "Text", "long", { max: 400 }), f("note", "Billing terms below the plans", "long", { max: 600 }),
+    f("showFree", "Show the plan of new accounts", "toggle", { hint: "Shown only while public sign-up is open" }), f("plans", "Plans on the website", "words", { max: 100 }), f("highlight", "Recommended plan", "text", { max: 60 }), f("prices", "Show prices", "toggle", { hint: "Off: the plans show \"Contact sales\" instead of an amount" }), f("title", "Headline", "text", { required: true, max: 120 }), f("text", "Text", "long", { max: 400 }), f("note", "Billing terms below the plans", "long", { max: 600 }),
   ] },
   { key: "seo", name: "Search engines", group: "config", text: "Title and description of each page in search results and when a link is shared.", fields: [
     f("index", "Search engines may list the website", "toggle"), f("image", "Picture when a link is shared", "image"),
@@ -257,7 +257,7 @@ export const ENQUIRY_FILES = { count: 3, bytes: 5 * 1024 * 1024, total: 8 * 1024
 
 /** What a visitor's browser receives. Entries carry only published content; nothing about who wrote it or what is hidden. */
 export interface SiteItem { key: string; data: SiteData; updated: string }
-export interface SitePlan { id: string; name: string; description: string; price: number | null; currency: string; cycle: string; cycleDays: number | null; trialDays: number; discount: number; users: number | null; storageGb: number | null; features: string[]; signup: boolean; highlight: boolean }
+export interface SitePlan { id: string; name: string; description: string; price: number | null; currency: string; cycle: string; cycleDays: number | null; trialDays: number; discount: number; users: number | null; storageGb: number | null; /** Shown instead of the price */ priceText: string; /** Selling points in plain words */ points: string[]; limits: { name: string; unit: string; value: number | null }[]; features: string[]; signup: boolean; highlight: boolean }
 export interface SiteBundle {
   on: boolean; preview: boolean;
   entries: Record<string, SiteItem[]>;

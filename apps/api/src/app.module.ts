@@ -18,6 +18,7 @@ import { AccountService } from "./auth/account.service";
 import { SystemMailer } from "./auth/mailer";
 import { ConsoleRegistrationsController, InvitationsController } from "./auth/registrations.controller";
 import { SampGuardService } from "./sampguard/sampguard.service";
+import { IdentityService } from "./sampguard/identity.service";
 import { ConsoleSampGuardController, SampGuardEventsController, SampGuardSsoController } from "./sampguard/sampguard.controller";
 import { TemplatesController, PublicDocsController, MailerController } from "./documents/documents.controller";
 import { DocumentsService } from "./documents/documents.service";
@@ -109,6 +110,7 @@ import { MasterController, MasterService } from "./master/master";
 import { MasterDesk } from "./masterconsole/desk";
 import { MasterEmailService } from "./masterconsole/email.service";
 import { MasterTrialService } from "./masterconsole/trial.service";
+import { MasterOidcService } from "./masterconsole/oidc.service";
 import { MasterLaunchController } from "./masterconsole/launch.controller";
 import { MasterLaunchService } from "./masterconsole/launch.service";
 import { MasterConsoleController } from "./masterconsole/masterconsole.controller";
@@ -196,6 +198,8 @@ import { CompanyService } from "./company/company.service";
 import { ConsoleCompanyController } from "./company/console-company.controller";
 import { UsageInterceptor } from "./company/usage.interceptor";
 
+import { PlanCatalogueService } from "./site/plan-catalogue.service";
+import { MasterPlansService } from "./masterconsole/plans.service";
 import { SiteService } from "./site/site.service";
 import { EnquiryService } from "./site/enquiries";
 import { PublicSiteController } from "./site/public-site.controller";
@@ -272,7 +276,7 @@ import { ClientResponses } from "./portal/client-response";
     FeedbackSettingsService, FeedbackNews, FeedbackService, FeedbackInsights, FeedbackJobs,
     TermsEngine, TermsExceptions, TermsLibraryService,
     SegmentRatesService, MasterService, CatalogueService, BidPricingService, CostingService, MailPolicyService, MailEventsService, FxService, EscalationService, BackupService, OAuthService, InboxService, DocumentsService, ReportsService, FollowUpCenterController, ConversationsService, PlansService, FollowUpMailService, FollowUpsService, PortalService, ContractJobs, ArchiveService, WorkflowService,
-    PrismaService, QuotesService, VendorSideService, QuoteBoard, NotesService, NotesJob, CapturesService, CapturesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
+    PrismaService, QuotesService, VendorSideService, QuoteBoard, NotesService, NotesJob, CapturesService, CapturesJob, Bid360Service, ProcessService, ProcessJobs, AuditService, ControlStore, CatalogService, ControlService, CustomFieldsService, AuthService, ConsoleSetupService, AccountService, FreeSignupService, ActivationService, SystemMailer, SampGuardService, IdentityService, EventsService, NotifyService, FilesService, SmtpService, IntegrationsService, RfqIntakeService, IntegrationJobs, InboundApiService, PeersService, ChatDirectoryService, CompaniesService, ContactsService, RecipientsService, ClientIntakeService, ClientsAdapter, VendorsAdapter, BidsAdapter, MasterAdapter, ImportsService, HubService, HooksService, OnboardingService, ProcurementService, ProcurementController, RateCardService,
     AccessService, AccessViews, PeopleService, OrganisationLifecycle, OwnershipService, OpsQuery, OpsJobs, RfqService,
     SubscriptionAccess, SubscriptionService,
     RecordKinds, RecordsService, WorkService, WorkJobs, ProductivityService, ProductivityJobs, CompanyService, CompanyController,
@@ -280,7 +284,7 @@ import { ClientResponses } from "./portal/client-response";
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, SendersService, SendersPage, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,
     // The Console controllers again, so that the Master Console reads exactly what the Console pages show
-    MasterConsoleGuard, MasterConsoleService, MasterDesk, MasterLaunchService, MasterEmailService, MasterTrialService,
+    MasterConsoleGuard, MasterConsoleService, MasterDesk, MasterLaunchService, MasterEmailService, MasterTrialService, MasterOidcService, MasterPlansService, PlanCatalogueService,
     ConsoleExtrasController, ConsoleCompanyController, ConsoleFeedbackController, ControlController, ConsoleCatalogueController, ConsoleWorkController, ConsoleTeamStatusController, ConsoleProductivityController, ConsoleCapturesController, BackupController, ConsoleStorageController, ConsoleEmailController, ConsoleSampGuardController, ConsoleSampConnectController, ConsoleWelcomeController,
     ConsoleController, ConsoleAccessController, ConsoleSubscriptionsController, ConsoleRegistrationsController, ConsoleSiteController,
     { provide: APP_GUARD, useClass: AuthGuard },

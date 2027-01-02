@@ -8,6 +8,7 @@ import { hashPassword, unusablePassword } from "../common/users";
 import { backgroundJobs } from "../common/jobs";
 import { isClosed } from "../common/organisation";
 import { SmtpService } from "../smtp/smtp.service";
+import { ssoStartUrl } from "../sampguard/sampguard.service";
 import { SystemMailer } from "./mailer";
 
 export const ROLE_NAME = { SUPER_ADMIN: "Super Admin", ADMIN: "Admin", MEMBER: "Member" } as const;
@@ -92,12 +93,17 @@ export class ActivationService implements OnModuleInit, OnModuleDestroy {
     return { link, token };
   }
 
+  /** Somebody whose Sampledge account is connected already signs in with it and chooses no password. Forgot password still gives them one. */
+  private async withSampledge(u: Account) {
+    return !u.activatedAt && (await this.prisma.userIdentity.count({ where: { userId: u.id, issuer: { not: null } } })) > 0;
+  }
+
   private async mail(key: string, u: Account, link: ActivationLink, token: string) {
     // An older message that still waits in the queue carries a link that no longer works.
     await this.prisma.emailLog.updateMany({ where: { userId: u.id, kind: "ACCOUNT", status: { in: ["QUEUED", "RETRYING"] }, OR: [{ templateKey: { startsWith: "INVITE_" } }, { templateKey: { in: ["INVITATION_RESENT", "ACCOUNT_ACTIVATION", "PASSWORD_SETUP", "WELCOME_FREE"] } }] }, data: { status: "CANCELLED", bodyEnc: null, error: "Replaced by a newer link", nextAttemptAt: null } });
-    const s = await this.support(u, link.createdById);
-    const r = await this.mailer.sendTemplate(key, u.email, {
-      ...this.facts(u), inviter_name: s.inviter, support_contact: s.contact, expires_on: when(link.expiresAt), activation_url: `${webOrigin()}/activate?token=${encodeURIComponent(token)}`,
+    const s = await this.support(u, link.createdById), ready = await this.withSampledge(u);
+    const r = await this.mailer.sendTemplate(ready ? "INVITE_SAMPLEDGE" : key, u.email, {
+      ...this.facts(u), inviter_name: s.inviter, support_contact: s.contact, expires_on: when(link.expiresAt), activation_url: ready ? `${ssoStartUrl()}?login_hint=${encodeURIComponent(u.email)}` : `${webOrigin()}/activate?token=${encodeURIComponent(token)}`,
     }, { tenantId: u.tenantId, userId: u.id, platform: this.fromPlatform(u) }).catch((e) => { this.log.error(`Invitation e-mail for ${u.id}: ${String(e)}`); return { ok: false, error: "The e-mail could not be prepared", logId: undefined, queued: false }; });
     if (r.logId) await this.prisma.activationLink.update({ where: { id: link.id }, data: { emailLogId: r.logId } });
     return r;
@@ -258,7 +264,7 @@ export class ActivationService implements OnModuleInit, OnModuleDestroy {
     for (const link of due) {
       const mine = await this.prisma.activationLink.updateMany({ where: { id: link.id, expiryNotifiedAt: null }, data: { expiryNotifiedAt: new Date() } });
       const u = mine.count ? await this.prisma.user.findUnique({ where: { id: link.userId }, include: { tenant: true } }) : null;
-      if (!u || u.activatedAt || u.status !== "ACTIVE" || isClosed(u.tenant?.status)) continue;
+      if (!u || u.activatedAt || u.status !== "ACTIVE" || isClosed(u.tenant?.status) || (await this.withSampledge(u))) continue;
       const s = await this.support(u, link.createdById);
       await this.mailer.sendTemplate("INVITATION_EXPIRED", u.email, { ...this.facts(u), support_contact: s.contact, expires_on: when(link.expiresAt) }, { tenantId: u.tenantId, userId: u.id, queue: true, platform: this.fromPlatform(u) }).catch((e) => this.log.warn(String(e)));
       await this.audit.log(null, "user.invitation_expired", { tenantId: u.tenantId, entityType: "user", entityId: u.id });

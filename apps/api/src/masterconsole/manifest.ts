@@ -1,3 +1,4 @@
+import { backchannelUrl, ssoStartUrl } from "../sampguard/sampguard.service";
 import type { Choices, Command, Field, List } from "./kit";
 import { usable } from "./kit";
 import { CATALOGUE_COMMANDS, CATALOGUE_LISTS } from "./sections/catalogue";
@@ -15,7 +16,7 @@ import { WEBSITE_COMMANDS, WEBSITE_LISTS } from "./sections/website";
  * of the Console Admin. Like the Console itself, it has nothing about RFQs, bids or their prices, not even a count.
  */
 export const MASTER_APP_KEY = "sampbidx";
-export const CONNECTION_SCOPE = "connection", STATS_SCOPE = "stats.read", LAUNCH_SCOPE = "console.open", EMAIL_READ = "email.read", EMAIL_WRITE = "email.write", TRIAL_READ = "trial.read", TRIAL_WRITE = "trial.write", TRIAL_START = "trial.start";
+export const CONNECTION_SCOPE = "connection", STATS_SCOPE = "stats.read", LAUNCH_SCOPE = "console.open", EMAIL_READ = "email.read", EMAIL_WRITE = "email.write", TRIAL_READ = "trial.read", TRIAL_WRITE = "trial.write", TRIAL_START = "trial.start", OIDC_READ = "oidc.read", OIDC_WRITE = "oidc.write", PLANS_READ = "plans.read", PLANS_WRITE = "plans.write", IDENTITY_READ = "identity.read", IDENTITY_WRITE = "identity.write";
 
 type Scope = [key: string, label: string, area: string];
 const READ: Scope[] = [
@@ -25,7 +26,7 @@ const READ: Scope[] = [
   ["registrations.read", "See requests for new companies, with contact details", "clients"],
   ["users.read", "See users of every client, with their email addresses", "users"],
   ["admins.read", "See the Console Admin accounts", "admins"],
-  ["plans.read", "See subscription plans and what they cost", "plans"],
+  [PLANS_READ, "See subscription plans and what they cost", "plans"],
   ["features.read", "See features and modules, and whether they are on", "features"],
   ["control.read", "See control rules, custom fields and value lists", "features"],
   ["catalogue.read", "See the catalogue of industries, categories, products and services", "settings"],
@@ -37,6 +38,8 @@ const READ: Scope[] = [
   ["settings.read", "See platform settings", "settings"],
   ["people.read", "See how many people are at work, by client", "users"],
   [EMAIL_READ, "See email settings and the delivery log, never a password", "settings"],
+  [OIDC_READ, "See sign-in with the Sampledge account, never its secret", "settings"],
+  [IDENTITY_READ, "See which accounts a person with a Sampledge account has", "users"],
   ["integrations.read", "See connections to other systems, never their keys", "integrations"],
   ["system.read", "See backups and storage", "settings"],
   ["audit.read", "See the Console audit log and sign-ins", "audit"],
@@ -49,7 +52,7 @@ const WRITE: Scope[] = [
   [TRIAL_START, "Start a free trial for a visitor of the website", "clients"],
   ["registrations.write", "Approve and decline requests for new companies", "clients"],
   ["users.write", "Invite users of clients and change their access", "users"],
-  ["plans.write", "Create and change plans", "plans"],
+  [PLANS_WRITE, "Create and change plans", "plans"],
   ["features.write", "Change features and modules", "features"],
   ["control.write", "Change control rules, custom fields and value lists", "features"],
   ["catalogue.write", "Change the catalogue", "settings"],
@@ -60,6 +63,8 @@ const WRITE: Scope[] = [
   ["feedback.write", "Answer and sort feedback", "tickets"],
   ["settings.write", "Change platform settings", "settings"],
   [EMAIL_WRITE, "Change email settings and send emails again", "settings"],
+  [OIDC_WRITE, "Change sign-in with the Sampledge account", "settings"],
+  [IDENTITY_WRITE, "Suspend a person everywhere", "users"],
   ["integrations.write", "Switch and check connections to other systems", "integrations"],
   ["system.write", "Make backups and clean up storage", "settings"],
   [LAUNCH_SCOPE, "Open the SampBidX console as one of its Console Admins", "admins"],
@@ -83,4 +88,6 @@ export const manifest = (choices: Choices) => ({
   resources: LISTS.map((l) => ({ resource: l.resource, label: l.label, group: l.group, description: l.description, scope: l.scope, columns: l.columns, details: !!l.one })),
   commands: COMMANDS.flatMap((c) => { const fields = formOf(c, choices); return fields ? [{ type: c.type, label: c.label, description: c.description, scope: c.scope, target: c.target, list: c.list, sensitive: !!c.sensitive, fields }] : []; }),
   email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE }, launch: { scope: LAUNCH_SCOPE }, trial: { readScope: TRIAL_READ, writeScope: TRIAL_WRITE, startScope: TRIAL_START },
+  plans: { readScope: PLANS_READ, writeScope: PLANS_WRITE },
+  oidc: { readScope: OIDC_READ, writeScope: OIDC_WRITE }, identity: { readScope: IDENTITY_READ, writeScope: IDENTITY_WRITE, startUrl: ssoStartUrl(), backchannelUrl: backchannelUrl() },
 });

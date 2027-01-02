@@ -21,7 +21,7 @@ export const emailSaveSchema = z.object({ baseVersion: z.string().min(1).max(200
 export const emailTestSchema = z.object({ to: address });
 
 /** E-mails SampBidX sends by itself to the contact of each new client. Nobody gets in without them, so they have no switch. */
-const INVITATIONS = ["INVITE_PRIMARY_ADMIN", "WELCOME_FREE"], LABEL = "Invitation to a new client";
+const INVITATIONS = ["INVITE_PRIMARY_ADMIN", "WELCOME_FREE", "INVITE_SAMPLEDGE"], LABEL = "Invitation to a new client";
 /** The Master Console waits 10 seconds for an answer, and 25 for a test. */
 const SAVE_WAIT_MS = 7000, TEST_WAIT_MS = 19_000;
 const later = <T>(ms: number, v: T) => { let t: NodeJS.Timeout; return { value: new Promise<T>((ok) => { t = setTimeout(() => ok(v), ms); }), stop: () => clearTimeout(t) }; };

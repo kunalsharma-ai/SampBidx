@@ -5,11 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Building2, CheckCircle2, KeyRound, LinkIcon, TimerOff } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { post, ApiError } from "@/lib/api";
+import { api, post, ApiError } from "@/lib/api";
 import { Mark } from "@/components/brand/Logo";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthButton } from "@/components/auth/fields";
 import { Alert, PasswordField, StrengthMeter } from "@/components/auth/forms";
+import { SampledgeButtons, type SignInOptions } from "@/components/auth/LoginForm";
 
 type Look = { valid: true; purpose: "INVITE" | "RESET"; name: string; email: string; organisation: string; role: string; expiresAt: string } | { valid: false; reason: string };
 const WHY: Record<string, [string, string]> = {
@@ -25,6 +26,7 @@ function Activate() {
   const token = useSearchParams().get("token") ?? "";
   const [d, setD] = useState<Look | null>(null);
   const [done, setDone] = useState(false);
+  const [sso, setSso] = useState<SignInOptions | null>(null);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,6 +34,7 @@ function Activate() {
   useEffect(() => {
     if (!token) { setD({ valid: false, reason: "unknown" }); return; }
     post<Look>("/auth/activation/check", { token }).then(setD).catch((e) => { setD({ valid: false, reason: "unknown" }); setErr(e instanceof ApiError ? e.message : null); });
+    api<{ sso: SignInOptions }>("/auth/options").then((o) => setSso(o.sso.sampguard ? o.sso : null)).catch(() => undefined);
   }, [token]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -66,6 +69,7 @@ function Activate() {
                 <Building2 className="mt-0.5 size-5 shrink-0 text-(--accent)" />
                 <div className="min-w-0 text-sm"><div className="flex flex-wrap items-center gap-2 font-bold"><span data-no-translate>{d.organisation}</span><Badge tone="accent">{d.role}</Badge></div><div data-no-translate>{d.name}</div><div className="break-all muted" data-no-translate>{d.email}</div></div>
               </div>
+              {sso && !reset && <><SampledgeButtons sso={{ ...sso, buttons: [] }} email={d.email} /><p className="text-center text-sm muted">or choose a password for SampBidx</p></>}
               <PasswordField label="Password" value={pw} onChange={setPw} autoFocus />
               <StrengthMeter password={pw} context={[d.email, d.name]} />
               <PasswordField label="Repeat the password" value={pw2} onChange={setPw2} error={pw2 && pw2 !== pw ? "The passwords do not match" : undefined} />

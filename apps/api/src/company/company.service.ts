@@ -136,7 +136,7 @@ export class CompanyService implements OnModuleInit, OnModuleDestroy {
       durationDays: ends ? Math.max(0, Math.round((+ends - +t.subscriptionStart) / 86400_000)) : null, locksAt: view.locksAt, benefits: mine.map(name).filter(Boolean), extra,
       limits: this.catalog.limitValues(t),
       ...(money ? { price: this.priceOf(t, commercial), listPrice: t.plan ? { amount: t.plan.price.toString(), currency: t.plan.currency, discountPercent: t.plan.discountPercent.toString() } : null, agreement: commercial.note ?? "", payments: payments.map(paymentView) } : {}),
-      offers: offers.map((p) => ({ id: p.id, name: p.name, category: p.category, description: p.description, billingCycle: p.billingCycle, customCycleDays: p.customCycleDays, ...(money ? { price: new Decimal(p.price.toString()).mul(new Decimal(1).sub(new Decimal(p.discountPercent.toString()).div(100))).toFixed(2), currency: p.currency } : {}),
+      offers: offers.map((p) => ({ id: p.id, name: p.name, category: p.category, description: p.description, billingCycle: p.billingCycle, customCycleDays: p.customCycleDays, ...(money && !p.priceHidden && !p.priceText ? { price: new Decimal(p.price.toString()).mul(new Decimal(1).sub(new Decimal(p.discountPercent.toString()).div(100))).toFixed(2), currency: p.currency } : {}),
         limits: this.catalog.limitValues({ plan: p, limitOverrides: {} }), gains: p.features.filter((k) => !has.has(k)).map(name).filter(Boolean), loses: (t.plan?.features ?? []).filter((k) => !p.features.includes(k) && !t.extraFeatures.includes(k)).map(name).filter(Boolean) })),
     };
   }

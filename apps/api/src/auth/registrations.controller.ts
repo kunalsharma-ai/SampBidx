@@ -85,7 +85,7 @@ export class ConsoleRegistrationsController {
     const start = new Date(), rules = await this.free.rules();
     const r = await this.prisma.$transaction(async (tx) => {
       const { tenant, user } = await openOrganisation(tx, reg, { plan, slug: b.slug, start, trialEndsAt: b.trial ? new Date(start.getTime() + (plan.trialDays || rules.trialDays) * 86400_000) : null, createdById: u.id });
-      if (reg.externalSubject) await tx.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", subject: reg.externalSubject, email: reg.email } }).catch(() => undefined);
+      if (reg.externalSubject) await tx.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", issuer: (await this.sampguard.config()).issuer, subject: reg.externalSubject, email: reg.email } }).catch(() => undefined);
       await tx.registration.update({ where: { id }, data: { status: "APPROVED", decidedById: u.id, decidedAt: new Date(), decisionNote: b.note, tenantId: tenant.id, userId: user.id, passwordHash: null } });
       return { tenant, user };
     });

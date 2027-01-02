@@ -174,6 +174,14 @@ model Plan {
   category        String   @default("")
   /// Clients see this plan as a possible upgrade in Company Setup
   listed          Boolean  @default(false)
+  /// Shown instead of the price, such as "On request"
+  priceText       String   @default("")
+  /// No price is shown to the public or offered to clients
+  priceHidden     Boolean  @default(false)
+  /// Selling points in plain words. They switch nothing on or off
+  points          String[] @default([])
+  /// Place among the plans. Lower comes first
+  sortOrder       Int      @default(0)
   version         Int      @default(1)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -314,6 +322,10 @@ model Session {
   remember   Boolean   @default(false)
   /// PASSWORD, OTP, SSO or sampconnect
   method     String    @default("PASSWORD")
+  /// Session at the identity server, to end this one when that one ends
+  idpSid     String?
+  /// Needed to sign out there as well (encrypted)
+  idTokenEnc String?
   expiresAt  DateTime
   revokedAt  DateTime?
   /// Last heartbeat of an open page of this session. Null once the page was closed or before one was open.
@@ -322,6 +334,7 @@ model Session {
   activeAt   DateTime?
 
   @@index([userId])
+  @@index([idpSid])
 }
 
 /// Availability of one person across all their sessions. Rules: packages/core/src/presence.ts
@@ -3843,6 +3856,8 @@ model UserIdentity {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   provider        String
   subject         String
+  /// The identity server. A person is issuer and subject, never an e-mail address.
+  issuer          String?
   email           String?
   /// Encrypted refresh token from the last sign-in, used for revocation at sign-out
   refreshTokenEnc String?
@@ -3862,6 +3877,12 @@ model OidcState {
   nonce           String
   codeVerifierEnc String
   remember        Boolean  @default(false)
+  /// Binds the sign-in to the browser that started it
+  browserHash     String?
+  /// A page of SampBidX to open afterwards
+  returnTo        String?
+  /// Set when a signed-in person connects their own account from My account
+  linkUserId      String?
   expiresAt       DateTime
   createdAt       DateTime @default(now())
 }
@@ -3874,6 +3895,10 @@ model SampGuardConfig {
   clientSecretEnc  String?
   scopes           String    @default("openid profile email")
   ssoEnabled       Boolean   @default(false)
+  /// Somebody without an account: "approval" records a request, "off" creates nothing
+  newAccounts      String    @default("approval")
+  /// Providers with a button of their own: [{ id, name }]. Empty: one general button
+  buttons          Json      @default("[]")
   /// Signing secret for events SampGuard sends to SampBidX (encrypted)
   webhookSecretEnc String?
   /// Where SampBidX sends its own events (account created, sign-in, sign-out). Optional.
@@ -6149,4 +6174,29 @@ model MasterTrial {
   invitingSince DateTime?
   invitedAt     DateTime?
   createdAt     DateTime  @default(now())
+}
+
+/// A person the Master Samp Console suspended everywhere (src/sampguard/identity.service.ts). Kept also while no account here is linked to them.
+model IdentityState {
+  issuer  String
+  subject String
+  active  Boolean
+  /// Orders the messages: an older one changes nothing
+  at      DateTime
+
+  @@id([issuer, subject])
+}
+
+/// Somebody came with a Sampledge account whose e-mail an account here uses, but that account never confirmed it: its password is asked for once.
+model IdentityPending {
+  tokenHash  String   @id
+  userId     String
+  issuer     String
+  subject    String
+  email      String
+  idpSid     String?
+  idTokenEnc String?
+  remember   Boolean  @default(false)
+  returnTo   String?
+  expiresAt  DateTime
 }

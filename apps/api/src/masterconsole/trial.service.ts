@@ -12,6 +12,7 @@ import { PrismaService } from "../common/prisma.service";
 import { z } from "../common/zod";
 import { planLimits } from "../console/console.controller";
 import { NotifyService } from "../notifications/notify.service";
+import { IdentityService } from "../sampguard/identity.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
 import { hash } from "./kit";
 
@@ -24,6 +25,10 @@ export const trialSaveSchema = z.object({
 export const trialStartSchema = z.object({
   id: z.string().min(8).max(150), company: z.string().trim().min(2).max(120), name: z.string().trim().min(1).max(120), email: z.string().trim().toLowerCase().max(254).email(),
   phone: z.string().trim().max(40).nullable(), country: z.string().regex(/^[A-Z]{2}$/).nullable(), source: z.string().max(120),
+  /** The person has signed in with their Sampledge account, so they choose no password here. */
+  identity: z.object({ issuer: z.string().min(1).max(300), sub: z.string().min(1).max(255) }).nullish(),
+  /** The answers of the common registration form, by field. */
+  answers: z.record(z.string().max(40), z.union([z.string().max(2000), z.boolean(), z.array(z.string().max(80)).max(100)])).default({}),
 });
 type Start = z.infer<typeof trialStartSchema>;
 type Answer = { outcome: "started"; client: { id: string; name: string }; endsAt: string } | { outcome: "exists"; message?: string } | { outcome: "refused"; message: string };
@@ -36,6 +41,8 @@ const AMOUNTS = LIMITS.filter((l) => l.key !== "rfqsPerMonth");
 type Own = Partial<Record<LimitKey, number | null>>;
 type Offer = Pick<MasterTrialOffer, "days" | "planId" | "extraFeatures" | "removedFeatures"> & { limits: Own };
 type Db = Prisma.TransactionClient;
+/** What SampBidX keeps of a company and its first person. The other answers stay with the Master Console. */
+const kept = (a: Start["answers"]) => Object.fromEntries(["website", "state", "city", "designation"].flatMap((k) => { const v = a[k]; return typeof v === "string" && v.trim() ? [[k, v.trim().slice(0, 300)]] : []; }));
 class Exists extends Error {}
 
 /**
@@ -45,7 +52,7 @@ class Exists extends Error {}
 @Injectable()
 export class MasterTrialService {
   private log = new Logger("MasterTrial");
-  constructor(private prisma: PrismaService, private catalog: CatalogService, private free: FreeSignupService, private mailer: SystemMailer, private activation: ActivationService, private audit: AuditService, private notify: NotifyService, private sampguard: SampGuardService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private free: FreeSignupService, private mailer: SystemMailer, private activation: ActivationService, private audit: AuditService, private notify: NotifyService, private sampguard: SampGuardService, private people: IdentityService) {}
 
   /** Until it is changed in the Master Console, a trial is like a free account of SampBidX. */
   private async offer(db: Db = this.prisma): Promise<Offer> {
@@ -120,6 +127,9 @@ export class MasterTrialService {
     const exists: Answer = { outcome: "exists", message: "An account with this email exists in SampBidX." };
     const taken = (db: Db) => db.user.findUnique({ where: { email: s.email }, select: { id: true } });
     if (await taken(this.prisma)) return exists;
+    const who = s.identity ? await this.people.checkTrial(s.identity) : null;
+    if (who && "exists" in who) return exists;
+    if (who && "refused" in who) return { outcome: "refused", message: who.refused };
     const { o, plan, status } = await this.view();
     if (status.blocked || !plan) return { outcome: "refused", message: status.blocked ?? "No plan is chosen for trials." };
     if ((await this.free.rules()).blockDisposable && isDisposableMail(s.email)) return { outcome: "refused", message: "SampBidX does not accept temporary mailboxes." };
@@ -134,8 +144,9 @@ export class MasterTrialService {
           const base = slugFor(s.company); let slug = base;
           for (let n = 2; await tx.tenant.findUnique({ where: { slug }, select: { id: true } }); n++) slug = `${base}-${n}`;
           const start = new Date(), trialEndsAt = new Date(start.getTime() + o.days * DAY);
-          const { tenant, user } = await openOrganisation(tx, { companyName: s.company, name: s.name, email: s.email, phone: s.phone, country: s.country, username: null, passwordHash: null, emailVerifiedAt: start, data: {}, consents: {} }, { plan, slug, start, trialEndsAt, createdById: u.id });
+          const { tenant, user } = await openOrganisation(tx, { companyName: s.company, name: s.name, email: s.email, phone: s.phone, country: s.country, username: null, passwordHash: null, emailVerifiedAt: start, data: kept(s.answers), consents: {} }, { plan, slug, start, trialEndsAt, createdById: u.id });
           await tx.tenant.update({ where: { id: tenant.id }, data: { extraFeatures: o.extraFeatures, removedFeatures: o.removedFeatures, limitOverrides: o.limits } });
+          if (who) await this.people.linkInTrial(tx, user.id, { issuer: who.issuer, sub: s.identity!.sub, email: s.email });
           const result: Answer = { outcome: "started", client: { id: tenant.id, name: tenant.name }, endsAt: trialEndsAt.toISOString() };
           await tx.masterTrial.update({ where: { id: s.id }, data: { tenantId: tenant.id, userId: user.id, result } });
           await new AuditService(tx as PrismaService).log(u, "platform.trial_started", { tenantId: tenant.id, entityType: "tenant", entityId: tenant.id, details: { name: tenant.name, plan: plan.name, admin: s.email, source: s.source, trialDays: o.days, trialEndsAt } });

@@ -6,7 +6,7 @@ import { Laptop, ShieldCheck, Smartphone } from "lucide-react";
 import { NotificationPrefs } from "@/components/features/Notifications";
 import { Badge, Button, Field, Input, Select, Toggle, errorText, useToast } from "@/components/ui";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { post, put } from "@/lib/api";
+import { del, post, put } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { passwordProblems } from "@sampbidx/core";
@@ -53,6 +53,7 @@ export function AccountPanel({ showThemes = true }: { showThemes?: boolean }) {
         </section>
         <TwoStepSection />
         <UsernameSection />
+        {me && me.level !== "console" && <SampledgeSection />}
         {showThemes && prefs && (
           <section className="card p-6 lg:col-span-2">
             <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">Display <InfoTip id="preferences.theme" /></h2>
@@ -102,6 +103,33 @@ function MfaOff({ onDone }: { onDone: () => void }) {
 
 /** Two-step verification on/off for the signed-in person. Used in My Security and in Console Settings. */
 /** A short name for signing in, beside the email. The Console Admin uses it on the Console's own sign-in page. */
+const LINKED: Record<string, { tone: "ok" | "bad"; text: string }> = { linked: { tone: "ok", text: "Connected. You can sign in with it from now on." }, taken: { tone: "bad", text: "That account is connected to another SampBidx account already." }, failed: { tone: "bad", text: "The accounts could not be connected." } };
+/** Connects the account on the company's identity server, which opens all Samp applications. Not shown while that is switched off. */
+function SampledgeSection() {
+  const { data, mutate } = useApi<{ available: boolean; name: string; linked: boolean; email: string | null; hasPassword: boolean }>("/auth/sso/sampguard/link"); const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), said = LINKED[q.get("sampledge") ?? ""];
+    if (said) { toast(said); window.history.replaceState(null, "", window.location.pathname); }
+  }, [toast]);
+  if (!data || (!data.available && !data.linked)) return null;
+  const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } catch (e) { toast({ tone: "bad", text: errorText(e) }); } setBusy(false); };
+  const connect = () => run(async () => { window.location.assign((await post<{ url: string }>("/auth/sso/sampguard/link")).url); });
+  const disconnect = () => run(async () => { await del("/auth/sso/sampguard/link"); await mutate(); toast({ tone: "ok", text: "Disconnected. Your SampBidx password works as before." }); });
+  return (
+    <section className="card p-6">
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold" data-no-translate>{data.name}</h2>
+      {data.linked ? <div className="space-y-3 text-sm">
+        <p>Connected{data.email && <>: <b data-no-translate>{data.email}</b></>}. One sign-in opens every Samp application you have access to.</p>
+        {data.hasPassword ? <Button variant="outline" onClick={disconnect} loading={busy}>Disconnect</Button> : <p className="muted">To disconnect it, first choose a password of your own with Forgot password on the sign-in page.</p>}
+      </div> : <div className="space-y-3 text-sm">
+        <p>Connect it to open every Samp application with one sign-in. Your SampBidx password keeps working.</p>
+        <Button onClick={connect} loading={busy}>Connect</Button>
+      </div>}
+    </section>
+  );
+}
+
 function UsernameSection() {
   const { data: me, mutate } = useMe(); const toast = useToast();
   const [name, setName] = useState<string | null>(null); const [busy, setBusy] = useState(false);

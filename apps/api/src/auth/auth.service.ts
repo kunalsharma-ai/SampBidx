@@ -100,21 +100,31 @@ export class AuthService {
   }
 
   /** Creates a session after a successful first factor. Remember Me sessions last REMEMBER_ME_DAYS. */
-  async issueSession(user: { id: string; email: string; tenantId: string | null; mustChangePassword: boolean; mfaEnabled: boolean; isPlatform: boolean }, o: { method: "PASSWORD" | "OTP" | "SSO" | "sampconnect" | /** Opened from the Master Console, which asked for the second step */ "MASTER"; /** sampconnect: a second step was already asked for there */ twoStep?: boolean; remember: boolean; ip?: string; userAgent?: string; console: boolean }) {
+  async issueSession(user: { id: string; email: string; tenantId: string | null; mustChangePassword: boolean; mfaEnabled: boolean; isPlatform: boolean }, o: { method: "PASSWORD" | "OTP" | "SSO" | "sampconnect" | /** Opened from the Master Console, which asked for the second step */ "MASTER"; /** sampconnect: a second step was already asked for there */ twoStep?: boolean; /** SSO: the session at the identity server this one belongs to */ idp?: { sid: string | null; idToken: string | null }; remember: boolean; ip?: string; userAgent?: string; console: boolean }) {
+    if (!user.isPlatform && (await this.suspendedEverywhere(user.id))) {
+      await this.prisma.loginEvent.create({ data: { email: user.email, userId: user.id, console: false, success: false, reason: "identity_suspended", ip: o.ip, userAgent: o.userAgent } });
+      throw new UnauthorizedException("This account cannot sign in at the moment. Contact your administrator.");
+    }
     // A one-time code or SampGuard sign-in already proves the person; a temporary password still has to be replaced.
     // Two-step is optional for every account (Console included); it is turned on in My Security.
-    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "SSO" && o.method !== "MASTER" && !(o.method === "sampconnect" && o.twoStep) ? "MFA" : "FULL";
+    const stage = user.mustChangePassword && o.method === "PASSWORD" ? "PASSWORD_CHANGE" : user.mfaEnabled && o.method !== "MASTER" && !(o.method === "sampconnect" && o.twoStep) ? "MFA" : "FULL";
     const remember = o.remember;
     const hours = remember ? (user.isPlatform ? CONSOLE_REMEMBER_DAYS : REMEMBER_ME_DAYS) * 24 : user.isPlatform ? CONSOLE_SESSION_HOURS : SESSION_TTL_HOURS;
     const token = newToken();
     await this.prisma.session.create({
-      data: { userId: user.id, tokenHash: sha256(token), stage, ip: o.ip, userAgent: o.userAgent, remember, method: o.method, expiresAt: new Date(Date.now() + hours * 3600_000) },
+      data: { userId: user.id, tokenHash: sha256(token), stage, ip: o.ip, userAgent: o.userAgent, remember, method: o.method, idpSid: o.idp?.sid, idTokenEnc: o.idp?.idToken ? encryptSecret(o.idp.idToken) : null, expiresAt: new Date(Date.now() + hours * 3600_000) },
     });
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: stage === "FULL" ? new Date() : undefined } });
     await this.prisma.loginEvent.create({ data: { email: user.email, userId: user.id, console: o.console, success: true, reason: `${o.method}:${stage}`, ip: o.ip, userAgent: o.userAgent } });
     await this.loginAlert(user, o.ip, o.userAgent);
     await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "auth.login", { ip: o.ip, details: { stage, console: o.console, method: o.method, remember } });
     return { token, stage, remember, maxAgeMs: hours * 3600_000 };
+  }
+
+  /** The Master Console suspended the Sampledge account this account belongs to. Then no way of signing in works, the own password included. */
+  private async suspendedEverywhere(userId: string) {
+    const links = await this.prisma.userIdentity.findMany({ where: { userId, issuer: { not: null } }, select: { issuer: true, subject: true } });
+    return links.length > 0 && (await this.prisma.identityState.count({ where: { active: false, OR: links.map((l) => ({ issuer: l.issuer as string, subject: l.subject })) } })) > 0;
   }
 
   async login(emailIn: string, password: string, consoleLogin: boolean, ip?: string, userAgent?: string, remember = false) {

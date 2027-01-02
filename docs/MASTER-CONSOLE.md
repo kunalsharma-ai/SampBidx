@@ -47,6 +47,13 @@ Each part has its own scope, and the Master Console gets only those a Master Own
 - No trial starts while the platform has no mail connection or the chosen plan is not active. When a trial ends, the rules of SampBidX apply.
 - The monthly limit for requests is not shown here. It follows the plan.
 
+**Plans and prices** (`/plan-catalogue`): the Master Console adds and changes plans, their price, features, limits, selling points and order, and decides which ones the websites show. They are the plans of the Console Admin, saved by its own code, so a change in either place shows in both. Plans are never deleted from here.
+
+- A plan has one price, for one currency and one period. Instead of it a text such as "On request" can be shown.
+- `GET /api/public/site/plans` gives the plans to show, without sign-in. The home and pricing pages of SampBidX read the same plans. A change shows within about a minute.
+
+**One Sampledge account** (`/oidc`, `/identity`): see `docs/SAMPLEDGE-ACCOUNT.md`.
+
 ## What it never shows, and what stays in the SampBidX console
 
 **RFQs, bids, quotations, prices of bids and the clients and vendors of a company** are never shown, not even how many there are. The Console Admin cannot open them, so the Master Console cannot either. Passwords, two-step secrets, keys and connection codes are never shown.
@@ -63,4 +70,4 @@ For a request with content the signature covers the content too.
 
 ## Take it back
 
-Empty `MASTER_CONSOLE_KEYS`. The three migrations only add tables; `apps/api/prisma/rollback` has a file for each.
+Empty `MASTER_CONSOLE_KEYS`. The five migrations only add tables and columns; `apps/api/prisma/rollback` has a file for each.

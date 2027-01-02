@@ -25,6 +25,11 @@ export function signInAgain(p: Portal): string {
     return `${href}?ended=1`;
   } catch { return href; }
 }
+/** The page to open after signing in, when somebody came with one. */
+export function returnTo(path: string | null) {
+  if (!path) return;
+  if (/^\/app(\/|$)/.test(path)) { try { sessionStorage.setItem(BACK("app"), path); } catch { /* ignore */ } } else rememberTarget(path);
+}
 export function takeReturn(p: Portal): string | null {
   try { const v = sessionStorage.getItem(BACK(p)); sessionStorage.removeItem(BACK(p)); return v && (p === "console" ? /^\/console(\/(?!login|setup)[\w-]+)*$/ : /^\/app(\/[\w-]+)*$/).test(v) ? v : null; } catch { return null; }
 }

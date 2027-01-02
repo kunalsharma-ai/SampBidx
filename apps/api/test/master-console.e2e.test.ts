@@ -118,7 +118,7 @@ describe("What it shows", () => {
       }
     }
     // Every scope is used, so a Master Owner is never asked to approve something that does nothing
-    const used = new Set([...m.resources.map((l) => l.scope), ...m.commands.map((c) => c.scope), m.launch.scope, m.email.readScope, m.email.writeScope, ...Object.values(m.trial), "stats.read"]);
+    const used = new Set([...m.resources.map((l) => l.scope), ...m.commands.map((c) => c.scope), m.launch.scope, m.email.readScope, m.email.writeScope, ...Object.values(m.trial), ...Object.values(m.oidc), ...Object.values(m.plans), m.identity.readScope, m.identity.writeScope, "stats.read"]);
     expect([...scopes.keys()].filter((k) => !used.has(k))).toEqual([]);
     const words = [...m.scopes.map((x) => x.label), ...m.resources.flatMap((l) => [l.resource, l.label, l.description, ...l.columns.map((c) => c.label)]), ...m.commands.flatMap((c) => [c.type, c.label, ...c.fields.map((f) => f.key)])];
     expect(words.filter((w) => /\brfqs?\b|\bbids?\b/i.test(w ?? ""))).toEqual([]);

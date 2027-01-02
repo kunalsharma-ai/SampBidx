@@ -18,6 +18,7 @@ import { rateLimit } from "../common/ratelimit";
 import { consoleIpAllowed } from "../common/console-access";
 import { AccountService } from "./account.service";
 import { SampGuardService } from "../sampguard/sampguard.service";
+import { IdentityService } from "../sampguard/identity.service";
 import { SampConnectService } from "../sampconnect/sampconnect.service";
 import { ConsoleSetupService } from "./console-setup.service";
 
@@ -34,7 +35,7 @@ const loginSchema = z.object({ email: z.string().trim().min(1, "Enter your usern
 @AllowWhenLocked()
 @Controller("auth")
 export class AuthController {
-  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService, private custom: CustomFieldsService, private welcome: WelcomeService) {}
+  constructor(private auth: AuthService, private prisma: PrismaService, private catalog: CatalogService, private account: AccountService, private sampguard: SampGuardService, private identity: IdentityService, private sampconnect: SampConnectService, private setup: ConsoleSetupService, private design: DesignService, private presence: PresenceService, private custom: CustomFieldsService, private welcome: WelcomeService) {}
 
 
   @Public()
@@ -146,12 +147,13 @@ export class AuthController {
   @Post("logout")
   @HttpCode(200)
   async logout(@CurrentUser() u: AuthUser, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const next = await this.identity.endAddress(u.sessionId).catch(() => null);
     await this.auth.logout(u);
     await this.presence.refresh(u.id);
     await this.sampguard.revokeAtLogout(u.id).catch(() => undefined);
     this.sampconnect.signOut(u);
     res.clearCookie(sessionToken(req)?.cookie ?? SESSION_COOKIE, { path: "/" });
-    return { ok: true };
+    return { ok: true, next };
   }
 
   @Post("mfa/setup")

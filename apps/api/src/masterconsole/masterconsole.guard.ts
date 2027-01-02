@@ -4,7 +4,7 @@ import type { Request } from "express";
 import { consoleIpAllowed } from "../common/console-access";
 import { clientIp } from "../common/context";
 import { PrismaService } from "../common/prisma.service";
-import { COMMANDS, CONNECTION_SCOPE, EMAIL_READ, EMAIL_WRITE, LAUNCH_SCOPE, LISTS, MASTER_APP_KEY, STATS_SCOPE, TRIAL_READ, TRIAL_START, TRIAL_WRITE } from "./manifest";
+import { COMMANDS, CONNECTION_SCOPE, EMAIL_READ, EMAIL_WRITE, IDENTITY_READ, IDENTITY_WRITE, LAUNCH_SCOPE, LISTS, MASTER_APP_KEY, OIDC_READ, OIDC_WRITE, PLANS_READ, PLANS_WRITE, STATS_SCOPE, TRIAL_READ, TRIAL_START, TRIAL_WRITE } from "./manifest";
 import { createVerifier, MasterAuthError, type MasterClaims } from "./signing";
 
 /**
@@ -29,11 +29,14 @@ function scopeOf(req: Request): string | undefined {
   const [route, ...rest] = req.path.slice(req.path.indexOf("/master/v1/") + "/master/v1/".length).split("/");
   if (req.method === "POST") {
     if (route === "email") return !rest.length || (rest.length === 1 && rest[0] === "test") ? EMAIL_WRITE : undefined;
+    if (route === "oidc") return !rest.length || (rest.length === 1 && rest[0] === "test") ? OIDC_WRITE : undefined;
+    // find only reads. It is sent as a POST so that no log of addresses holds the e-mail address.
+    if (route === "identity") return rest.length !== 1 ? undefined : rest[0] === "find" ? IDENTITY_READ : rest[0] === "state" ? IDENTITY_WRITE : undefined;
     if (route === "trial") return !rest.length ? TRIAL_WRITE : rest.length === 1 && rest[0] === "start" ? TRIAL_START : undefined;
     if (rest.length) return undefined;
-    return route === "launch" ? LAUNCH_SCOPE : route === "commands" ? COMMANDS.find((c) => c.type === (req.body as { type?: unknown } | undefined)?.type)?.scope : undefined;
+    return route === "plan-catalogue" ? PLANS_WRITE : route === "launch" ? LAUNCH_SCOPE : route === "commands" ? COMMANDS.find((c) => c.type === (req.body as { type?: unknown } | undefined)?.type)?.scope : undefined;
   }
-  const fixed: Record<string, string> = { manifest: CONNECTION_SCOPE, health: CONNECTION_SCOPE, stats: STATS_SCOPE, email: EMAIL_READ, trial: TRIAL_READ };
+  const fixed: Record<string, string> = { manifest: CONNECTION_SCOPE, health: CONNECTION_SCOPE, stats: STATS_SCOPE, email: EMAIL_READ, trial: TRIAL_READ, oidc: OIDC_READ, "plan-catalogue": PLANS_READ };
   if (!rest.length && Object.hasOwn(fixed, route)) return fixed[route];
   const list = LISTS.find((l) => l.resource === route);
   return rest.length > 1 || (rest.length && !list?.one) ? undefined : list?.scope;

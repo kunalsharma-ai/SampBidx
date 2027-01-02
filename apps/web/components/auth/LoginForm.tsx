@@ -9,14 +9,22 @@ import type { Me } from "@/lib/types";
 import { AuthButton, AuthField, CapsNote, EyeButton, useAwake, useCapsLock } from "./fields";
 import { Alert, Entering, OtpInput, finishSignIn, useCountdown } from "./forms";
 
-interface Options { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; emailCodes: boolean; sso: { sampguard: boolean } }
+interface Options { usernameLogin: boolean; otpLogin: boolean; publicSignup: boolean; emailCodes: boolean; sso: SignInOptions }
+
+/** Sign-in through the company's identity server. The server names it and its buttons. */
+export interface SignInOptions { sampguard: boolean; name: string; buttons: { id: string; name: string }[]; /** The registration of the Sampledge website, once it is in use */ registerUrl: string | null }
+export const SSO_START = "/api/auth/sso/sampguard/start";
+export function SampledgeButtons({ sso, remember = false, email }: { sso: SignInOptions; remember?: boolean; email?: string }) {
+  const href = (provider?: string) => { const q = new URLSearchParams({ ...(remember ? { remember: "1" } : {}), ...(provider ? { provider } : {}), ...(email ? { login_hint: email } : {}) }).toString(); return `${SSO_START}${q ? `?${q}` : ""}`; };
+  return <div className="space-y-2">{[{ id: "", name: sso.name }, ...sso.buttons].map((b) => <a key={b.id} href={href(b.id)} className="px-other"><ShieldCheck className="size-4" aria-hidden /><span>Continue with</span> <span data-no-translate>{b.name}</span></a>)}</div>;
+}
 
 const NOTICES: Record<string, { tone: "bad" | "info"; text: string }> = {
   ended: { tone: "info", text: "Your session has ended. Sign in again to go on where you left off." },
-  failed: { tone: "bad", text: "SampGuard sign-in did not complete. Please try again." },
+  failed: { tone: "bad", text: "The sign-in did not complete. Please try again." },
   pending: { tone: "info", text: "Your SampGuard identity is not linked to a SampBidX account yet. We have recorded a request; you will hear from us once it is approved." },
   blocked: { tone: "bad", text: "This account cannot sign in at the moment. Contact your administrator." },
-  unavailable: { tone: "bad", text: "SampGuard sign-in is not available right now." },
+  unavailable: { tone: "bad", text: "This way to sign in is not available right now." },
 };
 
 function Remember({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
@@ -138,9 +146,9 @@ export function LoginForm({ console: isConsole = false, heading, sub, onSignup }
       {!isConsole && <>
         <div className="flex min-h-6 flex-wrap items-center justify-center gap-x-5 gap-y-2">
           {opts?.otpLogin && <button type="button" onClick={() => switchWay(way === "password" ? "code" : "password")} className="px-link inline-flex items-center gap-1.5">{way === "password" ? <><Mail className="size-4" />Sign in with an email code</> : <><Lock className="size-4" />Sign in with your password</>}</button>}
-          {opts?.sso.sampguard && <a href={`/api/auth/sso/sampguard/start${remember ? "?remember=1" : ""}`} className="px-link inline-flex items-center gap-1.5"><ShieldCheck className="size-4" />Continue with SampGuard</a>}
         </div>
-        <div className="px-switch"><span>New to SampBidx?</span> {onSignup ? <a href="/signup" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onSignup(); }}>Create a free account</a> : <Link href="/signup">Create a free account</Link>}</div>
+        {opts?.sso.sampguard && <SampledgeButtons sso={opts.sso} remember={remember} />}
+        <div className="px-switch"><span>New to SampBidx?</span> {opts?.sso.registerUrl ? <a href={opts.sso.registerUrl}>Create a free account</a> : onSignup ? <a href="/signup" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onSignup(); }}>Create a free account</a> : <Link href="/signup">Create a free account</Link>}</div>
       </>}
     </div>
   );

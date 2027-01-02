@@ -7,7 +7,7 @@ export const generateMetadata = (): Promise<Metadata> => pageMeta("home");
 export default async function Home() {
   if (!(await getSite())) return null; // the layout says that the website rests
   const s = await sitePage("home"), name = String(s.settings.brand.name), c = s.settings.contact, social = Object.values(s.settings.social).filter(Boolean), org = { "@id": siteUrl("/#organization") };
-  const offers = s.plans.filter((p) => p.price !== null).map((p) => ({ "@type": "Offer", name: p.name, price: p.price, priceCurrency: p.currency, url: siteUrl("/pricing") }));
+  const offers = s.plans.filter((p) => p.price !== null && !p.priceText).map((p) => ({ "@type": "Offer", name: p.name, price: Number(((p.price ?? 0) * (1 - p.discount / 100)).toFixed(2)), priceCurrency: p.currency, url: siteUrl("/pricing") }));
   return <>
     <JsonLd data={{ "@context": "https://schema.org", "@graph": [
       { "@type": "Organization", ...org, name: String(c.company || name), url: siteUrl("/"), logo: siteUrl("/android-chrome-512.png"), ...(social.length ? { sameAs: social } : {}),

@@ -10,7 +10,7 @@ import { AuditService } from "../common/audit.service";
 import { CatalogService, DEFAULT_LIMITS, Limits } from "../common/catalog.service";
 import { CurrentUser, Platform } from "../common/decorators";
 import type { AuthUser } from "../common/context";
-import { parse, z } from "../common/zod";
+import { parse, parseChanges, z } from "../common/zod";
 import { createPendingUser } from "../common/users";
 import { ActivationService } from "../auth/activation.service";
 import { rateLimit } from "../common/ratelimit";
@@ -277,6 +277,8 @@ export class ConsoleController {
     /** Shown to clients in Company Setup as a plan they can ask for */
     listed: z.boolean().default(false),
     limits: planLimits.default(DEFAULT_LIMITS),
+    // How a plan is presented. Written by the Master Samp Console.
+    priceText: z.string().trim().max(80).optional(), priceHidden: z.boolean().optional(), points: z.array(z.string().trim().min(1).max(160)).max(30).optional(), sortOrder: z.number().int().min(0).max(100_000).optional(),
     forTenantId: z.string().uuid().nullable().optional(),
   });
 
@@ -292,26 +294,36 @@ export class ConsoleController {
   }
 
   @Post("plans")
-  async createPlan(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+  createPlan(@CurrentUser() u: AuthUser, @Body() body: unknown) { return this.addPlan(this.prisma, u, body); }
+  /** db: the transaction it belongs to, if any. */
+  async addPlan(db: Prisma.TransactionClient, u: AuthUser, body: unknown) {
     const b = parse(this.planSchema, body);
     if (b.billingCycle === "CUSTOM" && !b.customCycleDays) throw new BadRequestException("Enter the number of days for a custom billing cycle");
     await this.checkPlanFeatures(b.features);
-    const p = await this.prisma.plan.create({ data: { ...b, features: [...new Set(b.features)] } });
-    await this.audit.log(u, "platform.plan_created", { tenantId: null, entityType: "plan", entityId: p.id, details: b });
+    const p = await db.plan.create({ data: { ...b, features: [...new Set(b.features)] } });
+    await new AuditService(db as PrismaService).log(u, "platform.plan_created", { tenantId: null, entityType: "plan", entityId: p.id, details: b });
     return { ...p, price: p.price.toString() };
   }
 
   @Patch("plans/:id")
   async updatePlan(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(this.planSchema.partial().extend({ status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]).optional() }), body);
-    const before = await this.prisma.plan.findUnique({ where: { id } });
+    const { plan, after } = await this.changePlan(this.prisma, u, id, body);
+    await after();
+    return plan;
+  }
+  /** Changes a plan inside the caller's transaction. after() tells its clients and has to follow once that is through. */
+  async changePlan(db: Prisma.TransactionClient, u: AuthUser, id: string, body: unknown) {
+    const b = parseChanges(this.planSchema.partial().extend({ status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]).optional() }), body);
+    const before = await db.plan.findUnique({ where: { id } });
     if (!before) throw new NotFoundException("Plan not found");
     if (b.features) await this.checkPlanFeatures(b.features);
-    const p = await this.prisma.plan.update({ where: { id }, data: { ...b, features: b.features ? [...new Set(b.features)] : undefined, version: { increment: 1 } } });
-    await this.audit.log(u, "platform.plan_updated", { tenantId: null, entityType: "plan", entityId: id, details: { before: { ...before, price: before.price.toString(), discountPercent: before.discountPercent.toString() }, changes: b } });
+    const p = await db.plan.update({ where: { id }, data: { ...b, features: b.features ? [...new Set(b.features)] : undefined, version: { increment: 1 } } });
+    await new AuditService(db as PrismaService).log(u, "platform.plan_updated", { tenantId: null, entityType: "plan", entityId: id, details: { before: { ...before, price: before.price.toString(), discountPercent: before.discountPercent.toString() }, changes: b } });
+    const after = async () => {
     if (b.features) await this.control.noted(u, changed(before.features, p.features).map(([feature, on]) => ({ feature, scope: "PLAN" as const, target: p.id, targetName: p.name, before: { included: !on }, after: { included: on } })));
     for (const x of await this.prisma.tenant.findMany({ where: { planId: id, status: { in: ["ACTIVE", "TRIAL"] } }, select: { id: true } })) await this.company.announce(x.id);
-    return { ...p, price: p.price.toString() };
+    };
+    return { plan: { ...p, price: p.price.toString() }, after };
   }
 
   @Post("plans/:id/duplicate")
