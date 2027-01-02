@@ -7,12 +7,12 @@ import { keyedHash } from "../common/crypto";
 import { AccountService } from "../auth/account.service";
 import { FreeSignupService } from "../auth/free-signup.service";
 import { captcha } from "../auth/human-check";
-import { PAGE_CONTENT, RETIRED, SITE_DEFAULTS, type Built } from "./content-pages";
+import { DROPPED, PAGE_CONTENT, RETIRED, SITE_DEFAULTS, type Built } from "./content-pages";
 import { HELP_CONTENT } from "./content-help";
 
 export const BUILT_IN: Built[] = [...PAGE_CONTENT, ...HELP_CONTENT];
 /** Which version of the design the stored content belongs to. It rises when built-in entries are replaced by others. */
-const DESIGN = 2;
+const DESIGN = 3;
 const KEEP_MS = 10_000;
 const PREVIEW_MS = 2 * 60 * 60_000;
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
@@ -57,11 +57,11 @@ export class SiteService {
    */
   private async newDesign() {
     const key = "_design", had = await this.prisma.siteSetting.findUnique({ where: { key } });
-    if (Number((had?.data as SiteData | undefined)?.version ?? 1) >= DESIGN) return;
+    const from = Number((had?.data as SiteData | undefined)?.version ?? 1); if (from >= DESIGN) return;
     const rows = await this.prisma.siteEntry.findMany({ select: { id: true, key: true, kind: true, sort: true, builtin: true, status: true } }), place = new Map(BUILT_IN.map((b, i) => [b.key, i * 10]));
-    const old = rows.filter((e) => e.builtin && RETIRED.test(e.key) && !place.has(e.key));
+    const old = rows.filter((e) => e.builtin && !place.has(e.key) && ((from < 2 && RETIRED.test(e.key)) || DROPPED.test(e.key)));
     await this.prisma.$transaction([
-      ...rows.filter((e) => place.has(e.key) || !e.builtin).map((e) => this.prisma.siteEntry.update({ where: { id: e.id }, data: { sort: place.get(e.key) ?? 1_000_000 + e.sort } })),
+      ...(from < 2 ? rows : []).filter((e) => place.has(e.key) || !e.builtin).map((e) => this.prisma.siteEntry.update({ where: { id: e.id }, data: { sort: place.get(e.key) ?? 1_000_000 + e.sort } })),
       this.prisma.siteEntry.updateMany({ where: { id: { in: old.map((e) => e.id) } }, data: { status: "ARCHIVED", slug: null } }),
       this.prisma.siteSetting.upsert({ where: { key }, create: { key, data: { version: DESIGN } }, update: { data: { version: DESIGN } } }),
     ]);

@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { helpForPath } from "@sampbidx/core";
 import { InfoTip } from "./InfoTip";
-import { Prop, tone } from "@/components/roles";
+import { Prop } from "@/components/roles";
 import { sectionFor } from "@/lib/sections";
 import { fieldLook } from "./fieldLook";
 import { Layer, useDialog } from "./layer";
@@ -32,11 +32,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
     // Short texts stay on one line. A long one may take two lines on a phone, and the button grows with it.
     const long = wordsOf(children).length > 24 ? "max-sm:h-auto max-sm:py-2 max-sm:shrink max-sm:text-balance sm:whitespace-nowrap " + { sm: "max-sm:min-h-8", md: "max-sm:min-h-10", lg: "max-sm:min-h-12" }[size] : "whitespace-nowrap";
     const v = {
-      primary: "text-(--accent-ink) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] shadow-[0_8px_24px_-10px_var(--accent)] hover:brightness-110 hover:-translate-y-px",
-      soft: "bg-(--surface-2) text-(--text) border border-(--border) hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] hover:-translate-y-px",
+      primary: "text-(--accent-ink) bg-(--accent) shadow-sm hover:brightness-110",
+      soft: "bg-(--surface-2) text-(--text) border border-(--border) hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)]",
       ghost: "text-(--text) hover:bg-(--surface-2)",
-      outline: "border border-(--border) bg-(--surface-solid) text-(--text) hover:border-(--accent) hover:text-(--accent) hover:-translate-y-px hover:shadow-md",
-      danger: "text-white bg-[linear-gradient(135deg,var(--bad-fill,var(--bad)),color-mix(in_oklab,var(--bad-fill,var(--bad))_72%,#7f1d1d))] shadow-[0_8px_24px_-12px_var(--bad)] hover:brightness-110 hover:-translate-y-px",
+      outline: "border border-(--border) bg-(--surface-solid) text-(--text) hover:border-(--accent) hover:text-(--accent)",
+      danger: "text-white bg-(--bad-fill,var(--bad)) shadow-sm hover:brightness-110",
     }[variant];
     return (
       <button ref={ref} data-variant={variant} className={cx(base, sizes, long, v, "rounded-(--radius-sm)", className)} disabled={disabled || loading} {...p}>
@@ -84,7 +84,7 @@ export function Toggle({ checked, onChange, label: given, disabled: off, reg, re
   const rule = useFieldControl({ reg, regIn }, given); if (rule.hidden) return null; const label = rule.label ?? given, disabled = off || rule.closed;
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cx("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40", checked ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))]" : "bg-(--surface-2) border border-(--border)")}>
+      className={cx("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40", checked ? "bg-(--accent)" : "bg-(--surface-2) border border-(--border)")}>
       <motion.span layout transition={{ type: "spring", stiffness: 500, damping: 32 }} className={cx("block size-5 rounded-full bg-white shadow", checked ? "ml-[22px]" : "ml-[2px]")} />
     </button>
   );
@@ -227,10 +227,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {
   const path = usePathname(); const sec = sectionFor(path ?? ""); const home = path === "/app" || path === "/console";
   return (
-    <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-9 text-center" style={tone(sec.c1, sec.c2)}>
+    <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-9 text-center">
       <motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 200, damping: 18 }} className="floaty relative" aria-hidden>
-        <Prop name={home ? "empty" : sec.prop} size={104} />
-        {icon && <span className="absolute -bottom-1 -end-1 grid size-9 place-items-center rounded-full border bg-(--surface-solid) text-(--accent) shadow-sm [&_svg]:size-4">{icon}</span>}
+        {icon ? <span className="pic size-14 [&_svg]:size-6!">{icon}</span> : <Prop name={home ? "empty" : sec.prop} size={56} />}
       </motion.div>
       <div className="mt-1 text-base font-bold">{title}</div>
       {text && <p className="max-w-sm text-sm muted">{text}</p>}
@@ -270,13 +269,12 @@ export function PageHeader({ title, subtitle, actions, info }: { title: ReactNod
   // A page the Console Admin renamed carries that name here as well
   const own = useControls()?.pages[path.replace(/^\/app(?=\/|$)/, "") || "/"]?.label;
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4" style={tone(sec.c1, sec.c2)}>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 max-w-full items-start gap-3.5 sm:gap-4">
-        <motion.span className="page-pic" aria-hidden initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}><Prop name={sec.prop} size={58} /></motion.span>
+        <Prop name={sec.prop} />
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight wrap-anywhere min-[360px]:text-2xl md:text-[1.75rem]">{own ? <span data-no-translate>{own}</span> : <span className="min-w-0">{title}</span>}{info === undefined ? <PageInfo /> : info}</h1>
           {subtitle && <p className="mt-1 text-sm muted">{subtitle}</p>}
-          <div className="page-rule" aria-hidden />
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

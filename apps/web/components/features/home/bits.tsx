@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import { Empty, Item, Skeleton } from "@/components/ui";
 import { Panel } from "@/components/features/DashboardBits";
-import { Prop, tone } from "@/components/roles";
+import { Prop } from "@/components/roles";
 import type { Note } from "@/components/shells/HeaderTools";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -41,11 +41,11 @@ export function NotesPanel({ level, title = "Notifications", take = 6 }: { level
   );
 }
 
-/** One tile of a management hub: what it is, one figure, one line, and the 3D picture of the section. */
+/** One tile of a management hub: what it is, one figure, one line, and the sign of the section. */
 export function HubTile({ href, title, value, line, section, className = "hub-tile", stack }: { /** Picture above the title at every width */ stack?: boolean; href: string; title: string; value?: ReactNode; line?: ReactNode; section: Section; className?: string }) {
   return (
-    <Item className="h-full"><Link href={href} className={cx(className, "h-full")} style={tone(section.c1, section.c2)}>
-      <span className={cx("mb-1.5 flex flex-col items-start justify-between gap-1", !stack && "sm:flex-row sm:gap-2")}><Prop name={section.prop} size={68} fluid className={cx("-ms-1 size-13", stack ? "sm:size-16" : "sm:order-last sm:-me-1.5 sm:-mt-1.5 sm:size-17")} /><span className="min-w-0 max-w-full hyphens-auto text-[0.8rem] font-bold leading-snug min-[375px]:text-sm">{title}</span></span>
+    <Item className="h-full"><Link href={href} className={cx(className, "h-full")}>
+      <span className={cx("mb-1.5 flex flex-col items-start justify-between gap-1", !stack && "sm:flex-row sm:gap-2")}><Prop name={section.prop} size={36} className={cx(!stack && "sm:order-last")} /><span className="min-w-0 max-w-full hyphens-auto text-[0.8rem] font-bold leading-snug min-[375px]:text-sm">{title}</span></span>
       {value !== undefined && <span className="mt-auto block text-2xl font-extrabold tabular-nums tracking-tight">{value}</span>}
       {line && <span className={cx("block hyphens-auto text-xs leading-snug muted", value === undefined && "mt-auto")}>{line}</span>}
     </Link></Item>

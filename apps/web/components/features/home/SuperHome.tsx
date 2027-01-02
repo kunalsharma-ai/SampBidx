@@ -6,7 +6,7 @@ import { AnimatedNumber, Empty, Skeleton } from "@/components/ui";
 import { AreaTrend, Donut, IsoBars, Ring } from "@/components/charts";
 import { Recommendations, WidgetBoard, recommend, type Widget } from "@/components/features/WidgetBoard";
 import { Deadlines, Feed, Kpi, Panel, firstMoney, monthLabel, type Dash } from "@/components/features/DashboardBits";
-import { RoleScene, Stage, StageLink } from "@/components/roles";
+import { Stage, StageLink } from "@/components/roles";
 import { SetupReminder } from "@/components/features/company/views";
 import { SECTIONS } from "@/lib/sections";
 import { canUse, useApi, useMe } from "@/lib/hooks";
@@ -69,23 +69,20 @@ export function SuperHome() {
       { id: "activity", title: "Activity in the workspace", span: "third" as const, node: <Panel title="Activity in the workspace" action={<Link href="/app/activity" className="text-xs font-semibold text-(--accent)">See all</Link>}><Feed items={d.recentActivity.slice(0, 7)} base="/app" /></Panel> },
     ] : []),
     ...(canUse(me, "notifications") ? [{ id: "notes", title: "Notifications", span: "third" as const, node: <NotesPanel level="super" /> }] : []),
-    ...(canUse(me, "clients") ? [{ id: "clients", title: "Top clients", span: "full" as const, node: <Panel title="Top clients" action={<Link href="/app/clients" className="text-xs font-semibold text-(--accent)">See all</Link>}>{d.topClients.length ? <ul className="grid gap-2.5 @lg:grid-cols-2 @4xl:grid-cols-3">{d.topClients.map((c) => <li key={c.id}><Link href={`/app/clients/${c.id}`} className="flex items-center gap-3 rounded-2xl bg-(--surface-2) px-3 py-2.5 text-sm transition hover:ring-1 hover:ring-(--accent)"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-xs font-bold text-(--accent-ink)">{c.name[0]}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold" data-no-translate>{c.name}</span><span className="text-xs muted">{c.bids} bids · {c.won} won</span></span></Link></li>)}</ul> : <Empty icon={<Building2 />} title="No client bids yet" />}</Panel> }] : []),
+    ...(canUse(me, "clients") ? [{ id: "clients", title: "Top clients", span: "full" as const, node: <Panel title="Top clients" action={<Link href="/app/clients" className="text-xs font-semibold text-(--accent)">See all</Link>}>{d.topClients.length ? <ul className="grid gap-2.5 @lg:grid-cols-2 @4xl:grid-cols-3">{d.topClients.map((c) => <li key={c.id}><Link href={`/app/clients/${c.id}`} className="flex items-center gap-3 rounded-2xl bg-(--surface-2) px-3 py-2.5 text-sm transition hover:ring-1 hover:ring-(--accent)"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-(--accent) text-xs font-bold text-(--accent-ink)">{c.name[0]}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold" data-no-translate>{c.name}</span><span className="text-xs muted">{c.bids} bids · {c.won} won</span></span></Link></li>)}</ul> : <Empty icon={<Building2 />} title="No client bids yet" />}</Panel> }] : []),
   ];
   return (
     <div className="space-y-6">
-      <Stage role="super" className="px-6 pb-6 pt-7 md:px-9">
-        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }}>
+      <Stage className="px-5 py-5 md:px-7 md:py-6">
+        <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }}>
             <p className="stage-soft text-sm font-semibold"><span data-no-translate>{d.organisation.name}</span></p>
-            <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight md:text-[2.7rem]"><span>{greeting()}</span>, <span data-no-translate>{me.name.split(" ")[0]}</span></h1>
+            <h1 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight md:text-[2.1rem]"><span>{greeting()}</span>, <span data-no-translate>{me.name.split(" ")[0]}</span></h1>
             <p className="stage-soft mt-2 text-sm md:text-base"><span>Plan</span>: <b data-no-translate>{d.organisation.plan ?? "–"}</b>{d.organisation.validUntil && <> · <span>valid until</span> <b>{fmtDate(d.organisation.validUntil)}</b></>}</p>
             <div className="mt-5 flex flex-wrap gap-2.5"><StageLink href="/app/people" main icon={<UserPlus className="size-4" />}>Add people</StageLink><StageLink href="/app/teams" icon={<Users className="size-4" />}>Teams</StageLink><StageLink href="/app/access" icon={<KeyRound className="size-4" />}>Roles and access</StageLink></div>
           </motion.div>
-          <RoleScene role="super" className="mx-auto hidden w-full max-w-[420px] lg:block" />
-        </div>
-        <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.2 } } }} className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {crew.map(([l, n, v, hint]) => <motion.div key={v} variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }}><Link href={`/app/people?view=${v}`} className="glass block h-full rounded-2xl px-4 py-3 transition hover:-translate-y-0.5"><span className="block text-sm font-semibold">{l}</span><AnimatedNumber value={n} className="text-3xl font-extrabold" /><span className="stage-soft block text-xs">{hint}</span></Link></motion.div>)}
-          <motion.div variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }} className="glass flex min-w-0 flex-wrap items-center gap-2.5 rounded-2xl px-3 py-3 sm:px-4"><Ring value={d.capacity.active} max={d.capacity.capacity} size={64} thickness={7} color="#fff" label={<span className="text-xs font-extrabold">{d.capacity.capacity ? Math.round((d.capacity.active / d.capacity.capacity) * 100) : 0}%</span>} /><span className="min-w-0"><span className="block text-sm font-semibold">Seats in use</span><b className="whitespace-nowrap tabular-nums">{d.capacity.active} / {d.capacity.capacity}</b></span></motion.div>
+        <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.2 } } }} className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {crew.map(([l, n, v, hint]) => <motion.div key={v} variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }}><Link href={`/app/people?view=${v}`} className="stage-tile block h-full px-4 py-3"><span className="block text-sm font-semibold">{l}</span><AnimatedNumber value={n} className="text-2xl font-extrabold" /><span className="stage-soft block text-xs">{hint}</span></Link></motion.div>)}
+          <motion.div variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }} className="stage-tile flex min-w-0 flex-wrap items-center gap-2.5 px-3 py-3 sm:px-4"><Ring value={d.capacity.active} max={d.capacity.capacity} size={52} thickness={6} color="#fff" label={<span className="text-xs font-extrabold">{d.capacity.capacity ? Math.round((d.capacity.active / d.capacity.capacity) * 100) : 0}%</span>} /><span className="min-w-0"><span className="block text-sm font-semibold">Seats in use</span><b className="whitespace-nowrap tabular-nums">{d.capacity.active} / {d.capacity.capacity}</b></span></motion.div>
         </motion.div>
       </Stage>
       <StartCard />

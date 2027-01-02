@@ -25,7 +25,7 @@ function Pattern({ kind }: { kind: string }) {
 export function Banner({ look, photo, className, children }: { look: { theme: string; banner: string }; photo: string | null; className?: string; children?: ReactNode }) {
   const t = themeOf(look.theme);
   return (
-    <div className={cx("relative overflow-hidden", className)} style={{ background: `linear-gradient(120deg, ${t.a}, ${t.b})` }}>
+    <div className={cx("relative overflow-hidden", className)} style={{ background: `linear-gradient(100deg, ${t.a}, color-mix(in oklab, ${t.a} 55%, ${t.b}))` }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {photo ? <img src={pictureUrl(photo)} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" /> : <Pattern kind={look.banner} />}
       {children}

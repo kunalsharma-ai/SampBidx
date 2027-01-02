@@ -79,7 +79,7 @@ export function PolicyPanel() {
                 </div>
               )}
               <div className="mt-4 border-t pt-4">
-                <div className="mb-2 text-xs font-bold uppercase tracking-wide muted">Email features</div>
+                <div className="mb-2 text-sm font-semibold muted">Email features</div>
                 <div className="space-y-2">
                   {EMAIL_FEATURE_KEYS.map((k) => <Row key={k} label={FEATURE_TEXT[k]} checked={feats(lvl)[k]} onChange={(v) => setP({ ...p, features: { ...(p.features ?? {}), [lvl]: { ...feats(lvl), [k]: v } } })} />)}
                 </div>

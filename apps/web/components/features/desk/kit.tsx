@@ -18,7 +18,6 @@ export const monthLabel = (m: string) => new Date(`${m}-15T00:00:00Z`).toLocaleD
 export function Figure({ label, value, icon, tone = "var(--d1)", active, onClick, note, loud }: { label: string; value: number | undefined; icon: ReactNode; tone?: string; active?: boolean; onClick?: () => void; note?: string; loud?: boolean }) {
   return (
     <button type="button" aria-pressed={onClick ? !!active : undefined} disabled={!onClick} onClick={onClick} className={cx("desk-panel group relative min-w-0 overflow-hidden p-4 text-start transition duration-200 enabled:hover:-translate-y-0.5", active && "ring-2 ring-(--tone)")} style={{ ["--tone" as string]: tone }}>
-      <span aria-hidden className="absolute -end-6 -top-6 size-20 rounded-full opacity-10 transition-transform duration-500 group-hover:scale-150" style={{ background: tone }} />
       <span className="relative flex items-center justify-between gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-xl" style={{ color: tone, background: `color-mix(in oklab, ${tone} 13%, transparent)` }}>{icon}</span>{loud && !!value && <span aria-hidden className="desk-late size-2 rounded-full" style={{ background: tone }} />}</span>
       <span className="relative mt-3 block text-2xl font-extrabold leading-none tabular-nums">{value === undefined ? "–" : <AnimatedNumber value={value} />}</span>
       <span className="relative mt-1.5 block text-xs font-semibold leading-tight muted">{label}</span>{note && <span className="relative mt-0.5 block text-[0.68rem] muted">{note}</span>}
@@ -66,7 +65,7 @@ export function ColumnMenu({ c }: { c: ReturnType<typeof useColumns> }) {
 export function SortTh({ label, k, q, set, first = "asc" }: { label: string; k?: string; q: Q; set: SetQ; first?: "asc" | "desc" }) {
   if (!k) return <th>{label}</th>;
   const on = q.sort === k; const next = on ? (q.dir === "asc" ? "desc" : "asc") : first;
-  return <th aria-sort={on ? (q.dir === "asc" ? "ascending" : "descending") : "none"}><button type="button" className="inline-flex items-center gap-1 whitespace-nowrap uppercase tracking-[inherit] hover:text-(--text)" onClick={() => set({ sort: k, dir: next })}>{label}{on && (q.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}</button></th>;
+  return <th aria-sort={on ? (q.dir === "asc" ? "ascending" : "descending") : "none"}><button type="button" className="inline-flex items-center gap-1 whitespace-nowrap hover:text-(--text)" onClick={() => set({ sort: k, dir: next })}>{label}{on && (q.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}</button></th>;
 }
 /** What is chosen at the moment, each removable with one click. */
 export function Chips({ items }: { items: { key: string; text: string; off: () => void }[] }) {

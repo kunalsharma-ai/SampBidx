@@ -111,7 +111,7 @@ export function ConnectionCard({ c, mode, reload, onEdit, canEdit = true, canDel
     <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={cx("card relative overflow-hidden p-5", !c.active && "opacity-75")}>
       <span className="absolute inset-y-0 start-0 w-1" style={{ background: tint }} />
       <div className="flex items-start gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-xl text-white shadow-md" style={{ background: `linear-gradient(135deg, ${tint}, color-mix(in oklab, ${tint} 50%, #0f172a))` }}><ServerCog className="size-5" /></div>
+        <div className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ color: `color-mix(in oklab, ${tint} 80%, var(--text))`, background: `color-mix(in oklab, ${tint} 14%, var(--surface-solid))` }}><ServerCog className="size-5" /></div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="truncate font-bold" data-no-translate>{c.name}</h4>

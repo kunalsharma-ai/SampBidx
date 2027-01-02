@@ -46,13 +46,13 @@ export function CredentialRows({ c, typed }: { c: Credentials; /** The password 
 
 /** A figure on the coloured head of a page. */
 export function HeadFigure({ value, label, onClick, on }: { value: number; label: string; onClick?: () => void; on?: boolean }) {
-  const inner = <><span className="block text-2xl font-extrabold tabular-nums leading-none sm:text-3xl"><AnimatedNumber value={value} /></span><span className="mt-1.5 block text-xs leading-snug text-white/85">{label}</span></>;
+  const inner = <><span className="block text-2xl font-extrabold tabular-nums leading-none sm:text-3xl"><AnimatedNumber value={value} /></span><span className="mt-1.5 block text-xs leading-snug opacity-85">{label}</span></>;
   return onClick ? <button type="button" aria-pressed={on} onClick={onClick} className={cx("xw-fig", on && "xw-on")}>{inner}</button> : <div className="xw-fig">{inner}</div>;
 }
 export function Head({ side, title, text, actions, children }: { side: "clients" | "vendors" | "both"; title: ReactNode; text?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="xw-head" data-side={side}><i aria-hidden className="xw-orb" /><i aria-hidden className="xw-orb xw-orb2" />
-      <div className="relative flex flex-wrap items-center justify-between gap-5"><div className="min-w-0 max-w-2xl flex-1 basis-72"><h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{title}</h1>{text && <div className="mt-2 text-sm text-white/90">{text}</div>}</div>{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}</div>
+    <header className="xw-head" data-side={side}>
+      <div className="relative flex flex-wrap items-center justify-between gap-5"><div className="min-w-0 max-w-2xl flex-1 basis-72"><h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{title}</h1>{text && <div className="mt-2 text-sm opacity-90">{text}</div>}</div>{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}</div>
       {children && <div className="relative mt-6 grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-2.5">{children}</div>}
     </header>
   );

@@ -12,7 +12,6 @@ import { cx, fmtDateTime, numLocale } from "@/lib/format";
 import { APP } from "@/lib/routing";
 import { Picker, type Option } from "./ops/bits";
 import { BI_PERIODS, biQuery } from "./bi/BiView";
-import { Motif } from "./bi/Motif";
 import { RecordActions, WithArchive } from "./records";
 
 type Col = { key: string; label: string; type: string; sensitivity?: string };
@@ -44,14 +43,14 @@ export function ReportsCenter() {
   const groups = [...new Set(lib.reports.map((r) => r.group))];
   return (
     <div className="bi bi-reports space-y-5">
-      <header className="bi-hero px-5 py-6 sm:px-8 sm:py-8"><Motif page="reports" /><h1 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight text-balance md:text-[2.6rem]">Custom Reports &amp; Data Export</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 md:text-base">Ready reports, your own reports, every Analytics page as a file, and delivery every day, week or month. Values you are not allowed to see are left out on the server, also in every export.</p></header>
+      <header className="bi-hero px-5 py-6 sm:px-8 sm:py-8"><h1 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight text-balance md:text-[2.6rem]">Custom Reports &amp; Data Export</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 md:text-base">Ready reports, your own reports, every Analytics page as a file, and delivery every day, week or month. Values you are not allowed to see are left out on the server, also in every export.</p></header>
       <Tabs value={tab} onChange={setTab} tabs={[{ key: "library", label: `Library (${lib.reports.length})` }, ...(lib.canEdit ? [{ key: "builder" as const, label: "Custom builder" }] : []), { key: "saved", label: `Saved (${lib.saved.length})` }, ...(lib.canEdit ? [{ key: "schedules" as const, label: "Scheduled" }] : []), { key: "exports", label: "Exports" }]} />
       {tab === "library" && (
         <div className="space-y-6">
-          {lib.pages.length > 0 && <section><h3 className="mb-2 text-xs font-semibold uppercase tracking-wider muted">Analytics pages</h3><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{lib.pages.map((p) => <Link key={p.key} href={pageHref(p.key)} className={cx("desk-panel group flex items-start gap-3 p-4 transition hover:-translate-y-0.5 hover:border-(--d1)", `bi-${p.key}`)}><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-(--d1)/12 text-(--d1)"><ChartPie className="size-4" /></span><span className="min-w-0 flex-1"><span className="flex items-center gap-1 font-semibold">{p.name}<ArrowRight className="size-3.5 text-(--d1) transition group-hover:translate-x-1" /></span><span className="mt-0.5 block text-xs muted">{p.text}</span></span></Link>)}</div></section>}
+          {lib.pages.length > 0 && <section><h3 className="mb-2 text-sm font-semibold muted">Analytics pages</h3><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{lib.pages.map((p) => <Link key={p.key} href={pageHref(p.key)} className={cx("desk-panel group flex items-start gap-3 p-4 transition hover:-translate-y-0.5 hover:border-(--d1)", `bi-${p.key}`)}><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-(--d1)/12 text-(--d1)"><ChartPie className="size-4" /></span><span className="min-w-0 flex-1"><span className="flex items-center gap-1 font-semibold">{p.name}<ArrowRight className="size-3.5 text-(--d1) transition group-hover:translate-x-1" /></span><span className="mt-0.5 block text-xs muted">{p.text}</span></span></Link>)}</div></section>}
           {groups.map((g) => (
             <section key={g}>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider muted">{g}</h3>
+              <h3 className="mb-2 text-sm font-semibold muted">{g}</h3>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {lib.reports.filter((r) => r.group === g).map((r, i) => (
                   <motion.button key={r.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} disabled={!r.available} onClick={() => setRunning({ key: r.key, name: r.name, params: {} })}

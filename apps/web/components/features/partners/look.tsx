@@ -89,7 +89,7 @@ function Why({ side, id, c, given, byHand, currency }: { side: Side; id?: string
   return (
     <div className="space-y-2.5"><div className="flex items-center gap-2"><b>{c?.label ?? NO_CLASS.label}</b>{c && <span className="ms-auto rounded-md px-1.5 py-0.5 text-[0.68rem] font-bold" style={{ background: `color-mix(in oklab, ${toneColor(c.tone)} 18%, transparent)` }}>{c.short}</span>}</div>
       <p className="text-xs leading-relaxed muted">{c?.description ?? NO_CLASS.text}</p>
-      {byHand ? <p className="rounded-lg bg-(--surface-2) px-2.5 py-1.5 text-xs font-semibold">Set by a person, not by the rules.</p> : s && !!s.reasons.length && s.classKey === s.autoKey && <div className="border-t pt-2.5"><div className="mb-1.5 text-[0.7rem] font-bold uppercase tracking-wide muted">Why</div><Reasons tight list={s.reasons} side={side} currency={currency ?? data?.currency} /></div>}
+      {byHand ? <p className="rounded-lg bg-(--surface-2) px-2.5 py-1.5 text-xs font-semibold">Set by a person, not by the rules.</p> : s && !!s.reasons.length && s.classKey === s.autoKey && <div className="border-t pt-2.5"><div className="mb-1.5 text-xs font-semibold muted">Why</div><Reasons tight list={s.reasons} side={side} currency={currency ?? data?.currency} /></div>}
       {s && <p className="text-[0.7rem] muted"><span>Since</span> <b>{fmtDate(s.since)}</b></p>}</div>
   );
 }

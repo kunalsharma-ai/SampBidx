@@ -42,7 +42,7 @@ describe("content that ships with SampBidx", () => {
     const keys = new Set(BUILT_IN.map((b) => b.key)), features = new Set((await prisma.feature.findMany()).map((f) => f.key));
     expect(keys.size).toBe(BUILT_IN.length);
     const slugs = new Set(BUILT_IN.map((b) => b.data.slug).filter(Boolean));
-    const pages = /^\/(features|solutions|about|book-a-demo|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|login|signup(\/invite)?|privacy-policy|terms)?([?#].*)?$/;
+    const pages = /^\/(features|solutions|about|security|book-a-demo|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|login|signup(\/invite)?|privacy-policy|terms)?([?#].*)?$/;
     for (const b of BUILT_IN) {
       for (const f of siteKind(b.kind)!.fields) {
         const v = b.data[f.key];
@@ -140,8 +140,8 @@ describe("Console control", () => {
     const a = await find("ARTICLE", "article-create-bid"), b = await find("ARTICLE", "article-assign-bid");
     expect((await owner.put(`/console/site/entries/${b.id}`).send({ data: { ...b.data, slug: a.data.slug }, publish: true })).status).toBe(400);
   });
-  it("shows the workspaces of the team and of clients and vendors, and drops a portal that is switched off", async () => {
-    const names = async () => (await site()).entries.WORKSPACE.map((x) => x.data.title); expect(await names()).toEqual(["Super Workspace", "Bid Manager Workspace", "Bid Executive Workspace", "Client Workspace", "Vendor Workspace"]);
+  it("shows the workspaces of the organisation and of clients and vendors, none for a Bid Manager or Bid Executive, and drops a portal that is switched off", async () => {
+    const names = async () => (await site()).entries.WORKSPACE.map((x) => x.data.title); expect(await names()).toEqual(["The workspace of your organisation", "Client Workspace", "Vendor Workspace"]);
     const { CatalogService } = await import("../src/common/catalog.service"), set = async (enabled: boolean) => { await prisma.feature.update({ where: { key: "client_workspaces" }, data: { enabled } }); app.get(CatalogService).invalidate(); app.get(SiteService).invalidate(); };
     await set(false); expect(await names()).not.toContain("Client Workspace"); await set(true); expect(await names()).toContain("Client Workspace");
   });
@@ -163,6 +163,14 @@ describe("Console control", () => {
     expect(await prisma.siteEntry.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ status: "ARCHIVED", draft: { title: "Ours" } }); expect((await site()).entries.SECTION[0].key).toBe("front-hero");
     await prisma.siteEntry.update({ where: { id: old.id }, data: { status: "PUBLISHED" } }); await app.get(SiteService).seed(); expect((await prisma.siteEntry.findUniqueOrThrow({ where: { id: old.id } })).status).toBe("PUBLISHED");
     await prisma.siteEntry.delete({ where: { id: old.id } }); app.get(SiteService).invalidate();
+  });
+  it("archives the dropped workspaces of Bid Managers and Bid Executives on a website that already runs, and keeps its order", async () => {
+    const old = await prisma.siteEntry.create({ data: { kind: "WORKSPACE", key: "workspace-manager", sort: 10, status: "PUBLISHED", builtin: true, draft: { title: "Bid Manager Workspace" }, live: { title: "Bid Manager Workspace" } } });
+    const hero = await prisma.siteEntry.findFirstOrThrow({ where: { key: "front-hero" } }); await prisma.siteEntry.update({ where: { id: hero.id }, data: { sort: 77 } });
+    await prisma.siteSetting.update({ where: { key: "_design" }, data: { data: { version: 2 } } }); await app.get(SiteService).seed();
+    expect((await prisma.siteEntry.findUniqueOrThrow({ where: { id: old.id } })).status).toBe("ARCHIVED"); expect((await prisma.siteEntry.findUniqueOrThrow({ where: { id: hero.id } })).sort).toBe(77);
+    await prisma.siteEntry.update({ where: { id: hero.id }, data: { sort: hero.sort } }); await prisma.siteEntry.delete({ where: { id: old.id } }); app.get(SiteService).invalidate();
+    expect(JSON.stringify((await site()).entries)).not.toMatch(/(Super( Admin)?|Bid (Manager|Executive))s? workspace/i);
   });
   it("keeps uploaded pictures, serves them safely and protects the ones in use", async () => {
     expect((await owner.post("/console/site/media").send({ name: "a.png", mime: "image/png", dataBase64: Buffer.from("<html>").toString("base64") })).status).toBe(400);

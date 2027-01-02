@@ -19,7 +19,7 @@ export function Banner({ h, percent, small }: { h: Head; percent?: number; small
   const copy = async () => { try { await navigator.clipboard.writeText(h.ref); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* The number can still be selected by hand. */ } };
   return (
     <header className="b3-hero mb-5" aria-label="Bid summary">
-      <span className="b3-glow a" aria-hidden /><span className="b3-glow b" aria-hidden />
+      
       <div className={cx("p-4 sm:p-6", small ? "space-y-3" : "space-y-4 lg:p-7")}>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={copy} className="b3-pill font-mono" aria-label="Copy the bid ID"><Hash className="size-3.5" /><span data-no-translate>{h.ref}</span>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5 opacity-70" />}</button>

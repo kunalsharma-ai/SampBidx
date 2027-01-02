@@ -47,3 +47,6 @@
 
 @media (max-width: 680px) { .wx[data-side] .wx-hello { align-self: end; } .wx[data-side] .wx-veil::after { background: linear-gradient(0deg, rgb(var(--wx-light) / .98) 40%, rgb(var(--wx-light) / .86) 66%, rgb(var(--wx-light) / .3)); } .wx-go { width: 100%; justify-content: center; } .wx .wx-art { width: 74vw; bottom: auto; top: 12dvh; max-height: 34dvh; } }
 @media (max-height: 520px) { .wx-who { margin-bottom: 8px; } .wx-date { display: none; } .wx-greet { padding-block: 12px 16px; } .wx-open { gap: 10px; } }
+/* The film: the screens come apart into tiles, and the logo stands in the room behind them as soon as it is free */
+.wx:has(.wx-film) { --wx-go: #ff8f2e; --wx-go-ink: #1f0d00; background: #0a0c2e; } .wx:has(.wx-film) .wx-veil { background: none; } .wx:has(.wx-film) .wx-veil::after { opacity: 0 !important; }
+.wx:has(video.wx-film)[data-scene="logo"]:not([data-free]) .wx-open { display: none; } .wx:has(.wx-film)[data-scene="logo"] { & .wx-logo[data-reveal] { animation-duration: .7s; animation-delay: 0s; } & .wx-line { animation-delay: .15s; animation-duration: .5s; } }

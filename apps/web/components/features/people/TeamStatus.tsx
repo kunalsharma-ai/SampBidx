@@ -42,7 +42,6 @@ function LiveSign({ at, failed }: { at: number; failed: boolean }) {
 function Tile({ on, onClick, tone, label, value, children, title }: { on: boolean; onClick: () => void; tone: string; label: string; value: number; children?: ReactNode; title?: string }) {
   return (
     <motion.button type="button" title={title} aria-pressed={on} onClick={onClick} whileTap={{ scale: 0.97 }} className="card group relative min-w-0 overflow-hidden p-4 text-start transition hover:-translate-y-0.5" style={on ? { borderColor: tone, boxShadow: `0 0 0 2px color-mix(in oklab, ${tone} 45%, transparent)` } : undefined}>
-      <span aria-hidden className="absolute -end-5 -top-5 size-20 rounded-full opacity-15 blur-xl transition group-hover:opacity-35" style={{ background: tone }} />
       <span className="relative flex items-center gap-2 text-xs font-semibold leading-tight">{children}<span className="min-w-0">{label}</span></span><AnimatedNumber value={value} className="relative mt-1 block text-2xl font-extrabold" />
     </motion.button>
   );
@@ -54,7 +53,6 @@ function Hero({ people }: { people: Person[] }) {
   const faces = people.filter((p) => p.status !== "OFFLINE").slice(0, 9);
   return (
     <section className="card relative overflow-hidden p-5 md:p-7">
-      <span aria-hidden className="banner-glow absolute -start-20 -top-24 size-64 rounded-full bg-emerald-500/15 blur-3xl" /><span aria-hidden className="banner-glow absolute -bottom-28 end-0 size-72 rounded-full bg-(--accent)/15 blur-3xl" style={{ animationDelay: "-6s" }} />
       <div className="relative flex flex-wrap items-center gap-x-8 gap-y-5">
         <div className="relative grid size-32 shrink-0 place-items-center">
           <svg viewBox="0 0 120 120" className="absolute inset-0 -rotate-90" aria-hidden><circle cx="60" cy="60" r={r} fill="none" strokeWidth="9" stroke="color-mix(in oklab, currentColor 12%, transparent)" /><motion.circle cx="60" cy="60" r={r} fill="none" strokeWidth="9" strokeLinecap="round" stroke={PRESENCE_COLOR.ONLINE} strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - (total ? live / total : 0)), opacity: live ? 1 : 0 }} transition={{ type: "spring", stiffness: 60, damping: 18 }} /></svg>
@@ -157,7 +155,7 @@ export function TeamStatus({ base }: { base: string }) {
           <Hero people={d.people} />
           <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">{ROLES.map(([r, label, Icon, tone]) => { const all = d.people.filter((p) => p.role === r), live = all.filter((p) => p.status !== "OFFLINE").length, on = role === r; return (
             <motion.button key={r} type="button" aria-pressed={on} whileTap={{ scale: 0.98 }} onClick={() => setRole(on ? "" : r)} className="card flex items-center gap-4 p-4 text-start transition hover:-translate-y-0.5" style={on ? { borderColor: tone, boxShadow: `0 0 0 2px color-mix(in oklab, ${tone} 45%, transparent)` } : undefined}>
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl text-white" style={{ background: `linear-gradient(135deg, ${tone}, color-mix(in oklab, ${tone} 60%, #111827))` }}><Icon className="size-5" /></span>
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl" style={{ color: `color-mix(in oklab, ${tone} 80%, var(--text))`, background: `color-mix(in oklab, ${tone} 14%, var(--surface-solid))` }}><Icon className="size-5" /></span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{label}</span><span className="block text-xs muted"><span className="tabular-nums">{live}</span> <span>here now</span></span></span><AnimatedNumber value={all.length} className="text-2xl font-extrabold" />
             </motion.button>); })}</div>
         </div>

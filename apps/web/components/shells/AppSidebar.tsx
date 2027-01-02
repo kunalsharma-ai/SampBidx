@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -14,7 +14,6 @@ import { MenuArrange, arrangeMenu } from "./MenuArrange";
 import type { MenuEntry, MenuSection, Place } from "./menu";
 
 const RAIL = "sbx-side-app";
-const tone = (s: MenuSection) => ({ "--c1": s.tone[0], "--c2": s.tone[1] }) as CSSProperties;
 type Unread = Record<"clients" | "vendors", number>;
 
 /** Onboarding submissions nobody has opened yet, per side. */
@@ -61,19 +60,19 @@ function Sections({ sections, place, unread, name, onNavigate }: { sections: Men
     <>
       <div className="side-jump" role="group" aria-label={t("side.jump")}>
         {sections.map((s) => { const Icon = s.icon; return (
-          <button key={s.key} type="button" style={tone(s)} title={s.text} aria-label={`${t("side.jump")}: ${s.text}`} data-seen={(seen ?? sections[0].key) === s.key || undefined} data-here={here === s.key || undefined} onClick={() => { const el = part(s.key); if (el) go(el, true); }}>
+          <button key={s.key} type="button" title={s.text} aria-label={`${t("side.jump")}: ${s.text}`} data-seen={(seen ?? sections[0].key) === s.key || undefined} data-here={here === s.key || undefined} onClick={() => { const el = part(s.key); if (el) go(el, true); }}>
             <Icon className="size-4" />{waiting(s, unread) > 0 && <span className="absolute end-1 top-1 size-2 rounded-full bg-(--bad)" />}
           </button>); })}
       </div>
       <motion.nav layoutScroll ref={box} onScroll={watch} className="side-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-6 pt-1" aria-label="Main menu">
-        <ul className="space-y-3">
-          {sections.map((s, i) => {
+        <ul className="space-y-2">
+          {sections.map((s) => {
             const active = here === s.key; const Icon = s.icon; const id = `side-${name}-${s.key.replace(".", "-")}`;
             const head = <><span className="side-tile"><Icon className="size-5" /></span><span className="min-w-0 flex-1"><span className="block">{s.text}</span><span className="side-hint">{s.hint}</span></span></>;
             return (
-              <li key={s.key} style={{ ...tone(s), "--i": i } as CSSProperties} className="side-part" data-menu={s.key} data-active={active || undefined}>
+              <li key={s.key} className="side-part" data-menu={s.key} data-active={active || undefined}>
                 <h2 id={id} className="side-head">{s.home?.state === "active" ? <Link href={s.home.href} onClick={onNavigate} aria-current={active && place?.entry.key === s.key ? "page" : undefined}>{head}</Link> : <span>{head}</span>}</h2>
-                <ul aria-labelledby={id} className="side-entries">{s.entries.map((e, n) => <li key={e.key} style={{ "--n": n } as CSSProperties}><EntryLink e={e} active={active && entry === e.key} unread={unread} mark={`side-mark-${name}`} onNavigate={onNavigate} /></li>)}</ul>
+                <ul aria-labelledby={id} className="side-entries">{s.entries.map((e) => <li key={e.key}><EntryLink e={e} active={active && entry === e.key} unread={unread} mark={`side-mark-${name}`} onNavigate={onNavigate} /></li>)}</ul>
               </li>
             );
           })}
@@ -97,17 +96,17 @@ function Rail({ sections, place, unread }: { sections: MenuSection[]; place: Pla
     <nav className="side-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 pt-2" aria-label="Main menu" onMouseLeave={hide}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hide(); }} onKeyDown={(e) => { if (e.key === "Escape") setFly(null); }}>
       <ul className="space-y-2">
-        {sections.map((x, i) => {
+        {sections.map((x) => {
           const Icon = x.icon; const on = fly?.key === x.key;
           return (
-            <li key={x.key} style={{ ...tone(x), "--i": i } as CSSProperties} className="side-pop">
+            <li key={x.key} className="side-pop">
               <button type="button" className="side-knob" data-menu={x.key} data-active={place?.section.key === x.key || undefined} aria-label={x.text} aria-expanded={on}
                 onMouseEnter={(e) => show(x.key, e.currentTarget)} onFocus={(e) => show(x.key, e.currentTarget)} onClick={(e) => show(x.key, e.currentTarget)}>
-                <Icon className="size-5" />{waiting(x, unread) > 0 && <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-(--bad) ring-2 ring-[#0b1022]" />}
+                <Icon className="size-5" />{waiting(x, unread) > 0 && <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-(--bad)" />}
               </button>
               {on && (
                 <div ref={box} className="side-fly" style={{ top }} onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={hide}>
-                  <div className="side-part" data-active><div className="side-head">{x.home?.state === "active" ? <Link href={x.home.href} onClick={() => setFly(null)}>{x.text}</Link> : <span>{x.text}</span>}</div><p className="side-hint mt-2.5! px-3 pb-1">{x.hint}</p></div>
+                  <div className="side-part" data-active><div className="side-head">{x.home?.state === "active" ? <Link href={x.home.href} onClick={() => setFly(null)}>{x.text}</Link> : <span>{x.text}</span>}</div><p className="side-hint px-3 pb-1">{x.hint}</p></div>
                   <ul className="mt-1.5 space-y-0.5">{x.entries.map((e) => <li key={e.key}><EntryLink e={e} active={place?.section.key === x.key && place.entry.key === e.key} unread={unread} onNavigate={() => setFly(null)} /></li>)}</ul>
                 </div>
               )}
@@ -137,13 +136,13 @@ export function AppSidebar({ sections: usual, who, own, still, place, brand, foo
     window.addEventListener("keydown", key); wide.addEventListener("change", gone);
     return () => { document.body.style.overflow = overflow; window.removeEventListener("keydown", key); wide.removeEventListener("change", gone); before?.focus?.(); };
   }, [mobileOpen, setMobileOpen]);
-  const look = place ? tone(place.section) : undefined; const label = t(collapsed ? "nav.expand" : "nav.collapse");
+  const label = t(collapsed ? "nav.expand" : "nav.collapse");
   const change = <button type="button" onClick={arrange} className="side-arrange" aria-label={t("side.arrange")} title={t("side.arrange")}><ArrowUpDown className="size-4 shrink-0" />{(mobileOpen || !collapsed) && <span>{t("side.arrange")}</span>}</button>;
-  const list = (name: string, close?: () => void) => arranging ? <MenuArrange sections={sections} usual={usual} tone={tone} onDone={() => setArranging(false)} />
+  const list = (name: string, close?: () => void) => arranging ? <MenuArrange sections={sections} usual={usual} onDone={() => setArranging(false)} />
     : <><Sections sections={sections} place={place} unread={unread} name={name} onNavigate={close} /><div className="side-foot space-y-2.5 px-4 py-3">{change}{footer}</div></>;
   return (
     <MotionConfig reducedMotion={still ? "always" : "user"}>
-      <aside className={cx("side sticky top-0 z-40 hidden h-screen shrink-0 lg:block", moving && "side-moving", collapsed ? "w-[80px]" : "w-[304px]")} style={look} data-collapsed={collapsed || undefined}>
+      <aside className={cx("side sticky top-0 z-40 hidden h-screen shrink-0 lg:block", moving && "side-moving", collapsed ? "w-[80px]" : "w-[304px]")} data-collapsed={collapsed || undefined}>
         {/* The content keeps its width while the menu grows or shrinks */}
         <div className="h-full overflow-hidden"><div className={cx("flex h-full flex-col", collapsed ? "w-[79px]" : "w-[calc(var(--side-width,304px)-1px)]")}>
           <div className={cx("flex items-center gap-2 pb-3 pt-5", collapsed ? "flex-col px-2" : "px-5")}>
@@ -158,7 +157,7 @@ export function AppSidebar({ sections: usual, who, own, still, place, brand, foo
           <div className="fixed inset-0 z-50 lg:hidden">
             <motion.div className="absolute inset-0 bg-black/55 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileOpen(false)} />
             <motion.aside ref={drawer} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("menu.more")} initial={{ x: t.dir === "rtl" ? "100%" : "-100%" }} animate={{ x: 0 }} exit={{ x: t.dir === "rtl" ? "100%" : "-100%" }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-              className="side side-touch relative flex h-full w-[88vw] max-w-[360px] flex-col shadow-2xl outline-none" style={look}>
+              className="side side-touch relative flex h-full w-[88vw] max-w-[360px] flex-col shadow-2xl outline-none">
               <div className="flex items-center gap-2 px-5 pb-3 pt-5"><div className="min-w-0 flex-1">{brand(false)}</div><button type="button" onClick={() => setMobileOpen(false)} aria-label={t("menu.close")} className="side-toggle size-11!"><X className="size-5" /></button></div>
               {list("drawer", () => setMobileOpen(false))}
             </motion.aside>

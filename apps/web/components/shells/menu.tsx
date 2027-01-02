@@ -45,7 +45,7 @@ interface PageDef {
   deep?: boolean;
 }
 interface EntryDef { key: MenuKey; memberKey?: MenuKey; icon: LucideIcon; badge?: "clients" | "vendors"; /** Rank in the quick bar of a phone; the first four a person may open are shown */ quick?: number; pages: PageDef[] }
-interface SectionDef { key: MenuKey; icon: LucideIcon; tone: [string, string]; /** The section has a start page of its own, opened by its name */ home?: Omit<PageDef, "label">; entries: EntryDef[] }
+interface SectionDef { key: MenuKey; icon: LucideIcon; /** The section has a start page of its own, opened by its name */ home?: Omit<PageDef, "label">; entries: EntryDef[] }
 
 const one = (key: MenuKey, icon: LucideIcon, path: string, feature?: string | string[], more: Partial<PageDef> & { quick?: number } = {}): EntryDef => {
   const { quick, ...page } = more;
@@ -58,7 +58,7 @@ const NOTES = "quick_notes";
 const CONNECTED = ["sampforce", "samptrek", "sampconnect", "client_onboarding", "vendor_onboarding"];
 
 export const MENU: SectionDef[] = [
-  { key: "menu.overview", icon: LayoutDashboard, tone: ["#a5a1ff", "#5b8cff"], entries: [
+  { key: "menu.overview", icon: LayoutDashboard, entries: [
     one("menu.home", LayoutDashboard, "", "dashboard", { quick: 1 }),
     { key: "menu.activities", icon: ListChecks, pages: [
       { path: "/tasks", label: "menu.tasks", feature: "rfqs" },
@@ -101,7 +101,7 @@ export const MENU: SectionDef[] = [
       { path: "/feedback/desk", label: "menu.fbDesk", feature: "feedback_manage", deep: true, needs: ["feedback"] },
     ] },
   ] },
-  { key: "menu.bidding", icon: FileText, tone: ["#ffb066", "#fb8a3c"], entries: [
+  { key: "menu.bidding", icon: FileText, entries: [
     one("menu.bidDashboard", Radar, "/dashboards/bids", "bid_dashboard", { quick: 2 }),
     one("menu.allBids", FileStack, "/bids", REQUESTS, { memberLabel: "menu.myBids", also: ["/rfqs"], quick: 5 }),
     one("menu.newBid", CirclePlus, "/bids/new", "bids", { does: "create", also: ["/rfqs/new"] }),
@@ -124,7 +124,7 @@ export const MENU: SectionDef[] = [
       { path: "/analytics/projects", label: "menu.anProjects", feature: "bi_projects" },
     ] },
   ] },
-  { key: "menu.clients", icon: Building2, tone: ["#38d6f5", "#3b82f6"], entries: [
+  { key: "menu.clients", icon: Building2, entries: [
     one("menu.clientDashboard", Gauge, "/dashboards/clients", "clients", { quick: 3 }),
     { key: "menu.clientList", icon: ContactRound, pages: [
       { path: "/clients", label: "menu.allClients", feature: "clients" },
@@ -146,7 +146,7 @@ export const MENU: SectionDef[] = [
     ] },
     one("menu.contracts", ScrollText, "/contracts", "contracts"),
   ] },
-  { key: "menu.vendors", icon: Store, tone: ["#34d399", "#0d9488"], entries: [
+  { key: "menu.vendors", icon: Store, entries: [
     one("menu.vendorDashboard", Gauge, "/dashboards/vendors", "vendor_dashboard", { quick: 4, also: ["/dashboards/vendors/*"] }),
     one("menu.vendorDirectory", BookUser, "/vendors", "vendors"),
     { key: "menu.vendorAdd", icon: UserPlus, badge: "vendors", pages: [
@@ -173,7 +173,7 @@ export const MENU: SectionDef[] = [
       { path: "/vendors/ranking", label: "menu.ranking", feature: "vendors", needs: ["vendor_dashboard"] },
     ] },
   ] },
-  { key: "menu.teamwork", icon: UsersRound, tone: ["#fde047", "#eab308"], entries: [
+  { key: "menu.teamwork", icon: UsersRound, entries: [
     one("menu.teamStatus", Radio, "/team-status", "team_status", { also: ["/profile/*"] }),
     { key: "menu.workStatus", memberKey: "menu.myWork", icon: Activity, pages: [
       { path: "/work", label: "menu.wkLive", memberLabel: "menu.myWork", feature: "work_status" },
@@ -220,7 +220,7 @@ export const MENU: SectionDef[] = [
       { path: "/performance/settings", label: "menu.hbRules", feature: "rp_ranking" },
     ] },
   ] },
-  { key: "menu.analytics", icon: ChartNoAxesCombined, tone: ["#e58bff", "#8b5cf6"], entries: [
+  { key: "menu.analytics", icon: ChartNoAxesCombined, entries: [
     one("menu.anExecutive", ChartPie, "/analytics", "bi_overview"),
     { key: "menu.anOutcome", icon: ChartColumn, pages: [
       { path: "/analytics/bids", label: "menu.anBids", feature: "bi_bids" },
@@ -233,7 +233,7 @@ export const MENU: SectionDef[] = [
     one("menu.anEfficiency", Clock4, "/analytics/efficiency", "bi_tat"),
     one("menu.anReports", FileChartColumn, "/analytics/reports", "reports"),
   ] },
-  { key: "menu.studio", icon: WandSparkles, tone: ["#ff8095", "#ff9f43"], home: { path: "/studio", feature: STUDIO }, entries: [
+  { key: "menu.studio", icon: WandSparkles, home: { path: "/studio", feature: STUDIO }, entries: [
     { key: "menu.stEmails", icon: LayoutTemplate, pages: [
       { path: "/studio/emails", label: "menu.stLibrary", feature: STUDIO },
       { path: "/studio/editor", label: "menu.stEditor", feature: STUDIO },
@@ -260,7 +260,7 @@ export const MENU: SectionDef[] = [
       { path: "/studio/history", label: "menu.stHistory", feature: STUDIO },
     ] },
   ] },
-  { key: "menu.admin", icon: Settings2, tone: ["#bbe35a", "#65a30d"], entries: [
+  { key: "menu.admin", icon: Settings2, entries: [
     { key: "menu.company", icon: Building, pages: [
       { path: "/company", label: "menu.coOverview", feature: "company_setup" },
       { path: "/company/setup", label: "menu.coSetup", feature: "company_setup", does: "configure" },
@@ -328,7 +328,7 @@ export const MENU: SectionDef[] = [
 export type State = "active" | "locked" | "hidden";
 export interface MenuPage extends PageDef { href: string; text: string; state: State; reason?: string; /** Closed by the Console Admin, so asking for access does not help */ platform?: boolean; readOnly?: boolean }
 export interface MenuEntry { key: MenuKey; icon: LucideIcon; text: string; href: string; state: State; reason?: string; badge?: "clients" | "vendors"; quick?: number; /** Only what this person can open */ pages: MenuPage[] }
-export interface MenuSection { key: MenuKey; icon: LucideIcon; tone: [string, string]; text: string; /** One line that says what is in it */ hint: string; home?: MenuEntry; entries: MenuEntry[] }
+export interface MenuSection { key: MenuKey; icon: LucideIcon; text: string; /** One line that says what is in it */ hint: string; home?: MenuEntry; entries: MenuEntry[] }
 export interface Place { section: MenuSection; entry: MenuEntry; page: MenuPage; /** On the page itself or on a part of it, not on a single record */ top: boolean }
 
 const CLOSED = { locked: "Locked by the platform", off: "Switched off by the platform" };
@@ -376,7 +376,7 @@ export function buildMenu(me: Me | undefined, t: (k: string) => string) {
     return { key: s.key, icon: s.icon, text: page.text, href: page.href, state: a.state, reason: a.reason, pages: [page] };
   };
   const all: MenuSection[] = arrange(MENU, (s) => v?.menu[s.key]?.order).map((s) => ({
-    key: s.key, icon: s.icon, tone: s.tone, text: name(s.key), hint: t(`${s.key}.hint`), home: start(s),
+    key: s.key, icon: s.icon, text: name(s.key), hint: t(`${s.key}.hint`), home: start(s),
     entries: arrange(s.entries, (e) => v?.menu[e.key]?.order).map((e) => {
       const pages: MenuPage[] = arrange(e.pages, (p) => v?.pages[p.path || "/"]?.order).map((p) => ({ ...p, href: APP + p.path, text: v?.pages[p.path || "/"]?.label ?? (p.label === e.key ? name(p.label, p.memberLabel) : t(me?.level === "member" && p.memberLabel ? p.memberLabel : p.label)), ...governed(me, p, [s.key, e.key]) }));
       const first = pages.find((p) => p.state === "active") ?? pages.find((p) => p.state === "locked") ?? pages[0];

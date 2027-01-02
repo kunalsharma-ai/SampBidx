@@ -88,7 +88,7 @@ export function ThemeMenu() {
             <div className="mb-1.5 text-xs font-semibold muted">{t("theme.mode")}</div>
             <div className="grid grid-cols-3 gap-1 rounded-(--radius-sm) border p-1">
               {modes.map((m) => (
-                <button key={m.k} onClick={() => setD({ ...cur, colorMode: m.k })} className={cx("flex items-center justify-center gap-1.5 rounded-[calc(var(--radius-sm)-4px)] py-1.5 text-xs font-semibold transition", cur.colorMode === m.k ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "hover:bg-(--surface-2)")}>{m.icon}{m.label}</button>
+                <button key={m.k} onClick={() => setD({ ...cur, colorMode: m.k })} className={cx("flex items-center justify-center gap-1.5 rounded-[calc(var(--radius-sm)-4px)] py-1.5 text-xs font-semibold transition", cur.colorMode === m.k ? "bg-(--accent) text-(--accent-ink)" : "hover:bg-(--surface-2)")}>{m.icon}{m.label}</button>
               ))}
             </div>
           </div>
@@ -136,7 +136,7 @@ export function ThemeMenu() {
             <button onClick={() => apply({ theme: "signature", colorMode: "system", custom: {} })} className="flex items-center gap-1 text-xs font-semibold muted hover:text-(--text)"><RotateCcw className="size-3.5" />{t("theme.reset")}</button>
             <div className="ms-auto flex gap-2">
               {draft && <button onClick={cancel} className="rounded-(--radius-sm) px-3 py-1.5 text-xs font-semibold hover:bg-(--surface-2)">{t("theme.cancel")}</button>}
-              <button disabled={!draft || lowContrast} onClick={() => apply()} className="rounded-(--radius-sm) bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-3 py-1.5 text-xs font-bold text-(--accent-ink) disabled:opacity-40">{t("theme.apply")}</button>
+              <button disabled={!draft || lowContrast} onClick={() => apply()} className="rounded-(--radius-sm) bg-(--accent) px-3 py-1.5 text-xs font-bold text-(--accent-ink) disabled:opacity-40">{t("theme.apply")}</button>
             </div>
           </div>
         </div>
@@ -215,7 +215,7 @@ export function NotificationBell({ level }: { level: Level }) {
                 <button onClick={() => open(n, close)} className={cx("flex w-full gap-3 rounded-lg px-2 py-2 text-start transition hover:bg-(--surface-2)", !n.readAt && "bg-(--surface-2)/60")}>
                   <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-(--accent)")} />{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={32} className="mt-0.5" />}{noteApp(n) && <AppMark app={noteApp(n)!} size={32} className="mt-0.5" />}
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[0.7rem] font-bold uppercase tracking-wide muted">{t(`cat.${n.category}`)}</span>
+                    <span className="block text-xs font-semibold muted">{t(`cat.${n.category}`)}</span>
                     <span className={cx("block leading-snug", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</span>
                     {(n.type === "announcement" || n.type === "subscription.notice") && typeof n.params.body === "string" && <span className="mt-0.5 block text-xs muted">{n.params.body}</span>}
                     <span className="text-[0.7rem] muted">{timeAgo(n.createdAt)}</span>

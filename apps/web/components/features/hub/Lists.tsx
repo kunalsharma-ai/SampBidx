@@ -49,7 +49,7 @@ function Table({ p, rows, sort, dir, onSort }: { p: PageProps; rows: Row[]; sort
   const head: [string, string | null][] = [["Number", null], ["Name", "name"], ["Country", null], ["Services", null], ["Status", "status"], ["Priority", "priority"], ["Assignee", null], ["Follow-up", "followUp"], ["Files", null], ["Received", "received"]];
   return (
     <div className="overflow-x-auto"><table className="tbl text-sm [&_td]:px-2.5! [&_th]:px-2.5!">
-      <thead><tr>{head.map(([h, k]) => <th key={h} aria-sort={k && k === sort ? (dir === "asc" ? "ascending" : "descending") : undefined}>{k && onSort ? <button className="inline-flex items-center gap-1 uppercase" onClick={() => onSort(k)}><span>{h}</span>{k === sort && (dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}</button> : h}</th>)}</tr></thead>
+      <thead><tr>{head.map(([h, k]) => <th key={h} aria-sort={k && k === sort ? (dir === "asc" ? "ascending" : "descending") : undefined}>{k && onSort ? <button className="inline-flex items-center gap-1" onClick={() => onSort(k)}><span>{h}</span>{k === sort && (dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}</button> : h}</th>)}</tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.id} className={cx(r.unread && "font-semibold")}>
           <td className="whitespace-nowrap" data-no-translate>{r.unread && <span className="me-2 inline-block size-2 rounded-full bg-(--bad)" />}{r.ref}{r.formRef && <div className="text-xs font-normal muted">{r.formRef}</div>}</td>

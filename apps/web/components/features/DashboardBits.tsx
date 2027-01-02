@@ -27,7 +27,6 @@ export const firstMoney = (m?: Record<string, string> | null) => { const e = Obj
 export function Kpi({ label, value, icon, sub, tone = "var(--accent)", decimals = 0, prefix = "", suffix = "", className, href }: { label: string; /** null: there is nothing to measure yet */ value: number | null; icon?: ReactNode; sub?: ReactNode; tone?: string; decimals?: number; prefix?: string; suffix?: string; className?: string; href?: string }) {
   const inner = (
     <motion.div whileHover={{ y: -3 }} className={cx("card relative h-full overflow-hidden p-5", className)}>
-      <div className="absolute -right-8 -top-8 size-28 rounded-full opacity-15 blur-2xl" style={{ background: tone }} />
       <div className="flex items-center justify-between"><span className="text-sm font-semibold leading-tight muted">{label}</span>{icon && <span className="grid size-9 place-items-center rounded-xl" style={{ background: `color-mix(in oklab, ${tone} 14%, transparent)`, color: tone }}>{icon}</span>}</div>
       <div className="mt-2 text-2xl font-extrabold tracking-tight 2xl:text-3xl">{value === null ? "–" : <AnimatedNumber value={value} decimals={decimals} prefix={prefix} suffix={suffix} />}</div>
       {sub && <div className="mt-1 text-xs muted">{sub}</div>}

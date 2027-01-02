@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { FeatList } from "@/components/site/Detail";
-import { Icon, PageHero, Shot, SiteLink, Window } from "@/components/site/parts";
+import { Icon, PageHero, SiteLink, Device } from "@/components/site/parts";
 import { PageEnd, pathOf } from "@/components/site/sections";
 import { pageMeta, sitePage, text } from "@/lib/site";
 
@@ -14,7 +14,7 @@ export default async function Features() {
     {groups.map(({ g, items, screen }, i) => { const own = pathOf("FEATURE_GROUP", g); return (
       <section key={g.key} id={g.key} className={`s-sec s-group ${i % 2 ? "tint" : ""}`}><div className="s-wrap">
         <div className={`top ${i % 2 ? "flip" : ""}`}><div className="s-head"><h2>{own ? <SiteLink href={own}>{text(g, "title")}</SiteLink> : text(g, "title")}</h2><p>{text(g, "text")}</p>{own && <SiteLink className="s-go" href={own}>More about {text(g, "title").toLowerCase()}<ArrowRight className="size-4" aria-hidden /></SiteLink>}</div>
-          {screen && <div className="s-rise"><Window title={text(screen, "title")}><Shot src={text(screen, "image")} dark={text(screen, "dark")} alt={`${text(screen, "title")} in SampBidx`} sizes="(max-width: 900px) 94vw, 720px" /></Window></div>}</div>
+          {screen && <div className="s-rise"><Device src={text(screen, "image")} dark={text(screen, "dark")} alt={`${text(screen, "title")} in SampBidx`} sizes="(max-width: 900px) 94vw, 720px" /></div>}</div>
         <FeatList items={items} />
       </div></section>); })}
     <PageEnd s={s} />

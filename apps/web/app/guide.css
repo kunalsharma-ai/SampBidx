@@ -1,20 +1,20 @@
 /* Workflow & Process Guide: a line map. Deep pine as the ground, signal yellow for the line that is moving. */
-.gd { --d1: #0b6b5d; --d2: #a35a00; --gd-line: #b9c9c5; --gd-go: #0f9f86; --gd-sig: #f2b705; }
-.mode-dark .gd { --d1: #57d6c0; --d2: #ffc94d; --gd-line: #41555a; --gd-go: #2fc3a8; --gd-sig: #ffcf3f; }
-.gd-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: radial-gradient(60% 140% at 100% 0%, rgba(15, 138, 116, 0.75), transparent 62%), linear-gradient(115deg, #042a2b 0%, #06403c 55%, #0a5a4d 100%); }
+.gd { --gd-line: #b9c9c5; --gd-go: #0f9f86; --gd-sig: #f2b705; }
+.mode-dark .gd { --gd-line: #41555a; --gd-go: #2fc3a8; --gd-sig: #ffcf3f; }
+.gd-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
 .gd-hero > svg.gd-rails { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0.5; }
-.gd-glass { background: rgba(2, 26, 27, 0.5); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 18px; }
+.gd-glass { background: rgba(2, 26, 27, 0.5); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 16px; }
 a.gd-glass, button.gd-glass { transition: background 0.2s, border-color 0.2s; }
 a.gd-glass:hover, button.gd-glass:hover { background: rgba(2, 26, 27, 0.75); border-color: #ffcf3f; }
-.gd-panel { min-width: 0; border: 1px solid var(--border); border-radius: 22px; background: var(--surface-solid); }
+.gd-panel { min-width: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-solid); }
 /* A station of the map */
-.gd-stop { position: relative; display: block; width: 100%; min-width: 0; text-align: start; border: 1.5px solid color-mix(in oklab, var(--tone) 34%, var(--border)); border-radius: 18px; background: linear-gradient(160deg, color-mix(in oklab, var(--tone) 9%, var(--surface-solid)), var(--surface-solid) 58%); transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; }
+.gd-stop { position: relative; display: block; width: 100%; min-width: 0; text-align: start; border-radius: 16px; transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; background: var(--surface-solid); border: 1px solid var(--border); }
 button.gd-stop:hover { border-color: var(--tone); transform: translateY(-2px); box-shadow: 0 18px 32px -24px var(--tone); }
 .gd-stop[data-state="active"], .gd-stop[data-state="waiting"], .gd-stop[data-state="delayed"], .gd-stop[data-state="blocked"], .gd-stop[data-state="rejected"] { border-color: var(--sc); border-width: 2px; }
 .gd-stop[data-state="pending"], .gd-stop[data-state="skipped"] { border-style: dashed; background: var(--surface-solid); }
 .gd-stop[data-mine="true"] { box-shadow: inset 4px 0 0 var(--tone); }
 [dir="rtl"] .gd-stop[data-mine="true"] { box-shadow: inset -4px 0 0 var(--tone); }
-.gd-tile { display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; color: #fff; background: linear-gradient(140deg, color-mix(in oklab, var(--tone) 88%, #0f172a), color-mix(in oklab, var(--tone) 66%, #0f172a)); }
+.gd-tile { display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; color: color-mix(in oklab, var(--tone) 80%, var(--text)); background: color-mix(in oklab, var(--tone) 13%, var(--surface-solid)); }
 /* Lines between the stations. The moving dashes are light on the processor: one property of a few short paths. */
 @keyframes gd-run { to { stroke-dashoffset: -28; } }
 .gd-link { fill: none; stroke: var(--gd-line); stroke-width: 3; stroke-linecap: round; }

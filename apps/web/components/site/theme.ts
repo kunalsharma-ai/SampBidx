@@ -9,10 +9,10 @@ const mix = (a: string, b: string, t: number) => { const x = rgb(a), y = rgb(b);
 const until = (c: string, on: string, toward: string, min = 4.6) => { for (let t = 0; t <= 1; t += 0.04) { const m = mix(c, toward, t); if (contrastRatio(m, on) >= min) return m; } return toward; };
 
 export function themeVars(t: Theme, own = ""): Record<string, string> {
-  const worst = t.dark ? t.card : t.tint, accent = own ? until(own, worst, t.dark ? "#ffffff" : "#0a0f1e") : t.accent, btn = own ? until(own, "#ffffff", "#0a0f1e", 4.8) : t.btn;
+  const worst = t.dark ? t.card : t.tint, accent = own ? until(own, worst, t.dark ? "#ffffff" : "#0a0f1e") : t.accent, room = own ? until(own, "#ffffff", "#0a0f1e", 6) : t.rooms[0];
   return {
-    "--c1": own || t.c[0], "--c2": t.c[1], "--c3": t.c[2], "--c4": t.c[3], "--bg": t.ground, "--tint": t.tint, "--card": t.card, "--ink": t.ink, "--mut": t.mut, "--line": t.line, "--accent": accent, "--btn": btn, "--btn-ink": own ? "#ffffff" : t.btnInk,
-    "--btn-2": mix(btn, "#ffffff", t.dark ? 0.16 : 0.12), "--night": t.night, "--night2": mix(t.night, t.dark ? "#ffffff" : t.c[1], 0.09), "--hot": t.c[1], "--on-night": t.dark ? accent : mix(t.c[1], "#ffffff", 0.35),
+    "--c1": own || t.c[0], "--c2": t.c[1], "--c3": t.c[2], "--c4": t.c[3], "--bg": t.ground, "--tint": t.tint, "--card": t.card, "--ink": t.ink, "--mut": t.mut, "--line": t.line, "--accent": accent, "--btn": t.btn, "--btn-ink": t.btnInk,
+    "--btn-2": mix(t.btn, "#ffffff", 0.22), "--night": t.night, "--night2": mix(t.night, "#ffffff", 0.08), "--hot": t.btn, "--on-night": mix(t.btn, "#ffffff", 0.3), "--room1": room, "--room2": t.rooms[1], "--room3": t.rooms[2], "--room4": t.rooms[3],
   };
 }
 const css = (v: Record<string, string>) => Object.entries(v).map(([k, x]) => `${k}:${x}`).join(";");
