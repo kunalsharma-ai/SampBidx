@@ -112,7 +112,7 @@ export function ClientWays({ onPick, onSources }: { onPick: () => void; onSource
 export function ClientWaiting({ onDone }: { onDone: () => void }) {
   const router = useRouter(); const { data: o, mutate } = useOverview(); if (!o?.form?.waiting) return null; return <WaitingForms o={o} onDone={() => { void mutate(); onDone(); }} onOpen={(id) => router.push(`${APP}/clients/${id}`)} />;
 }
-const Count = ({ n }: { n?: number }) => <span className="text-xs tabular-nums opacity-75">{(n ?? 0).toLocaleString(numLocale())}</span>;
+const Count = ({ n }: { n?: number }) => <span className="text-xs tabular-nums opacity-90">{(n ?? 0).toLocaleString(numLocale())}</span>;
 function Chip({ on, tone = "var(--accent)", onClick, children }: { on: boolean; tone?: string; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" aria-pressed={on} onClick={onClick} style={tint(tone)} className={cx("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[0.8rem] font-semibold transition", on ? "pick-solid border-transparent!" : "bg-(--surface-solid) hover:border-(--pick)!")}>{children}</button>;
 }

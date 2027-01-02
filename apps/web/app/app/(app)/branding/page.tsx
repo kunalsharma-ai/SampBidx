@@ -33,7 +33,7 @@ export default function Branding() {
         catch (e) { toast({ tone: "bad", text: errorText(e) }); }
         setBusy(false);
       }}>Save</Button>} />
-      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+      <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           <section className="card space-y-4 p-6">
             <h3 className="font-bold">Branding</h3>

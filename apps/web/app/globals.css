@@ -45,7 +45,7 @@
   --text: #13132b; --muted: #5d6185; --border: rgba(76, 81, 191, 0.12);
   --accent: #6d4aff; --accent-2: #ff5c8a; --accent-3: #12b5cb; --accent-ink: #ffffff;
   /* Dark enough to be read as text on white; the dark mode has its own bright set. */
-  --ok: #0a7d55; --warn: #a15c00; --bad: #cf2233;
+  --ok: #08704b; --warn: #945300; --bad: #bd1c2c;
   --radius: 26px; --radius-sm: 16px;
   --shadow: 0 24px 50px -24px rgba(76, 61, 190, 0.28), 0 2px 6px rgba(20, 20, 60, 0.04);
   --ring: rgba(109, 74, 255, 0.35);
@@ -56,7 +56,7 @@
   --bg: #fff8f1; --bg-2: #ffeede; --surface: #ffffff; --surface-2: #fff4ea; --surface-solid: #ffffff;
   --text: #2a1a12; --muted: #7a6152; --border: #f3dfcf;
   --accent: #f0533a; --accent-2: #ff9f1c; --accent-3: #4f46e5; --accent-ink: #ffffff;
-  --ok: #14803c; --warn: #a15c00; --bad: #c81e1e;
+  --ok: #14803c; --warn: #945300; --bad: #c81e1e;
   --radius: 22px; --radius-sm: 14px;
   --shadow: 0 10px 30px -18px rgba(240, 83, 58, 0.45), 0 1px 3px rgba(42, 26, 18, 0.05);
   --ring: rgba(240, 83, 58, 0.35);
@@ -287,7 +287,7 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
    has its own pair. Chart colours are checked for colour blindness.
 ------------------------------------------------------------------ */
 .ws {
-  --tat-ok: #0b7a4d; --tat-go: #2563eb; --tat-warn: #a86200; --tat-bad: #dc2626; --tat-over: #7f1d1d;
+  --tat-ok: #096d44; --tat-go: #2563eb; --tat-warn: #a86200; --tat-bad: #c01d1d; --tat-over: #7f1d1d;
   --v1: #257de0; --v2: #f47230; --v3: #00b894; --v4: #f2a600; --v5: #ee7fac; --v6: #008a17; --v7: #6a4ce2; --v8: #ec4647; --v0: #9aa1b5; --win: #00a383; --loss: #d93a3c;
   --flow1: #b5d3f5; --flow2: #8dbbee; --flow3: #66a3e6; --flow4: #3f8adf; --flow5: #226cc4; --flow6: #174f93;
 }
