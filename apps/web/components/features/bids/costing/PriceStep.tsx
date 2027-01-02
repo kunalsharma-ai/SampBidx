@@ -12,9 +12,9 @@ import { RateCosting } from "./RateCosting";
 import { useCosting, type Costing } from "./state";
 import { VendorCosting } from "./VendorCosting";
 
-const LOOK: Record<CostMethod, { icon: LucideIcon; tone: string; art: string; text: string; points: string[] }> = {
-  MANUAL: { icon: Calculator, tone: "var(--accent)", art: "/art/prop-plans.webp", text: "The price is calculated from your rate cards and the details of this bid.", points: ["Finds the right rate card by itself", "Shows every rate and rule it used", "No vendor needed"] },
-  VENDOR: { icon: Handshake, tone: "var(--accent-3)", art: "/art/prop-vendors.webp", text: "Ask vendors for a quotation and build your price on the one you choose.", points: ["Send requests from this page", "Compare the answers side by side", "The client never sees your vendor"] },
+const LOOK: Record<CostMethod, { icon: LucideIcon; tone: string; text: string; points: string[] }> = {
+  MANUAL: { icon: Calculator, tone: "var(--accent)", text: "The price is calculated from your rate cards and the details of this bid.", points: ["Finds the right rate card by itself", "Shows every rate and rule it used", "No vendor needed"] },
+  VENDOR: { icon: Handshake, tone: "var(--accent-3)", text: "Ask vendors for a quotation and build your price on the one you choose.", points: ["Send requests from this page", "Compare the answers side by side", "The client never sees your vendor"] },
 };
 
 /** The two ways to a price. Large while nothing is chosen, one line high afterwards. */
@@ -22,12 +22,11 @@ function Methods({ c, editable }: { c: Costing; editable: boolean }) {
   const s = c.s!; const small = !!c.method; const list = (Object.keys(LOOK) as CostMethod[]).filter((m) => s.rights[m] || c.method === m); if (!list.length) return null;
   return (
     <div role="radiogroup" aria-label="How would you like to prepare your bid pricing?" className={cx("grid gap-4", list.length > 1 && "md:grid-cols-2")}>
-      {list.map((m) => { const { icon: Icon, tone, art, text, points } = LOOK[m]; const on = c.method === m; const off = !editable || !s.rights[m]; return (
+      {list.map((m) => { const { icon: Icon, tone, text, points } = LOOK[m]; const on = c.method === m; const off = !editable || !s.rights[m]; return (
         <button key={m} type="button" role="radio" aria-checked={on} disabled={(off && !on) || !!c.busy} onClick={() => !on && void c.choose(m)} style={{ "--pick": tone } as React.CSSProperties}
           className={cx("group card relative overflow-hidden text-start transition duration-200 disabled:cursor-default", on ? "border-(--pick)! shadow-[0_14px_34px_-22px_var(--pick)]" : !off && "hover:-translate-y-0.5 hover:border-(--pick)!", small ? "flex items-center gap-3 p-3.5" : "flex min-h-56 flex-col p-6")}>
-          {!small && /* eslint-disable-next-line @next/next/no-img-element */ <img src={art} alt="" width={112} height={112} className="pointer-events-none absolute end-4 top-4 size-24 object-contain transition-transform duration-300 group-hover:scale-105 sm:size-28" />}
           <span aria-hidden className={cx("pick-solid grid shrink-0 place-items-center rounded-2xl shadow-md", small ? "size-10" : "size-12")}><Icon className={small ? "size-5" : "size-6"} /></span>
-          <span className={cx("min-w-0", small ? "flex-1" : "mt-4 max-w-[calc(100%-7.5rem)]")}><span className={cx("block font-extrabold leading-tight", small ? "text-sm" : "text-lg")}>{COST_METHODS[m]}</span>{!small && <span className="mt-1.5 block text-sm muted">{text}</span>}{small && <span className="block truncate text-xs muted">{m === "MANUAL" ? "From your rate cards" : "From vendor quotations"}</span>}</span>
+          <span className={cx("min-w-0", small ? "flex-1" : "mt-4")}><span className={cx("block font-extrabold leading-tight", small ? "text-sm" : "text-lg")}>{COST_METHODS[m]}</span>{!small && <span className="mt-1.5 block text-sm muted">{text}</span>}{small && <span className="block truncate text-xs muted">{m === "MANUAL" ? "From your rate cards" : "From vendor quotations"}</span>}</span>
           {!small && <span className="mt-4 flex flex-1 flex-col gap-1.5 text-sm">{points.map((p) => <span key={p} className="flex items-center gap-2"><Check className="size-4 shrink-0 text-(--pick)" />{p}</span>)}<span className="mt-auto flex items-center gap-1.5 pt-3 font-bold text-(--pick)">{off ? <><Lock className="size-4" />Not in your access</> : <><span>Choose</span><ArrowRight className="size-4 transition-transform group-hover:translate-x-1 rtl:rotate-180" /></>}</span></span>}
           {small && <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full border-2", on ? "border-(--pick) bg-(--pick) text-white" : "border-(--border)")}>{on && <Check className="size-3.5" />}</span>}
         </button>); })}

@@ -5,6 +5,7 @@ import { Logo } from "@/components/brand/Logo";
 import { Banner, Header, LookPicker, type NavLink } from "@/components/site/Chrome";
 import { ContactLines, SiteLink } from "@/components/site/parts";
 import { CookieSettings, Measure } from "@/components/site/Measure";
+import { Glide } from "@/components/site/Glide";
 import { Support } from "@/components/site/Support";
 import { earlyScript, isDark, siteCss } from "@/components/site/theme";
 import { getSite, list, openHref, text } from "@/lib/site";
@@ -41,14 +42,14 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   const choices = SITE_THEMES.filter((t) => list({ key: "", updated: "", data: look }, "themes").includes(t.key) || t.key === look.theme);
   const legal = (s.entries.PAGE ?? []).filter((p) => p.data.footer === true), counting = !!(tracking.ga || tracking.gtm);
   return shell(<>
-    <a href="#content" className="s-skip">Skip to the content</a>
+    <Glide /><a href="#content" className="s-skip">Skip to the content</a>
     {s.preview && <div className="s-preview">Preview: drafts are shown, only to you.<a href="/api/public/site/preview">Leave the preview</a></div>}
     {banner && <Banner id={`${banner.key}:${banner.updated}`} title={text(banner, "title")} button={text(banner, "button")} href={text(banner, "href")} />}
     <Header menu={links("menu")} resources={links("resources")} login={String(buttons.login)} signup={signup} demo={forms.demo === true && openHref(s, "/book-a-demo") ? "Book a Demo" : null}
       logo={<><span className="in-light"><SiteLogo s={s} /></span><span className="in-dark"><SiteLogo s={s} dark /></span></>}
       picker={look.mayChoose === true ? <LookPicker themes={choices.map((t) => ({ ...t }))} first={String(look.theme)} /> : null} />
     <main id="content">{children}</main>
-    <footer className="s-footer" data-dock-away><div className="s-wrap">
+    <footer className="s-footer"><div className="s-wrap">
       <div className="top">
         <div className="about"><SiteLogo s={s} dark height={38} /><p>{String(brand.tagline)}</p><div className="s-buttons">{openHref(s, "/signup") && <SiteLink href="/signup" className="s-btn main">{String(buttons.signup)}</SiteLink>}{forms.demo === true && openHref(s, "/book-a-demo") && <SiteLink href="/book-a-demo" className="s-btn soft">Book a Demo</SiteLink>}</div><ContactLines c={contact} /></div>
         {([["Product", links("product")], ["Features", links("features")], ["Industries", links("industries")], ["Help & Support", links("support")], ["Company", links("company")]] as const).map(([t, l]) => l.length > 0 && <nav key={t} aria-label={t}><h2>{t}</h2>{l.map((x) => <SiteLink key={x.title} href={x.href}>{x.title}</SiteLink>)}{t === "Help & Support" && support.chat === true && <a href="#support">Ask a question</a>}{t === "Help & Support" && connect.on === true && <a href="#sampconnect">SampConnect Chat</a>}</nav>)}

@@ -81,7 +81,7 @@ function Options({ value, onChange, parent }: { value: CatalogueOption[]; onChan
 function Preview({ d, parent }: { d: Draft; parent?: Entry }) {
   const [v, setV] = useState<Record<string, unknown>>({}); const e = { key: "preview", kind: "FIELD" as const, name: d.name || "Field label", description: d.description, industryKeys: [], serviceKeys: [], productKeys: [], data: d.data, sort: 0, active: true, locked: false };
   if (d.data.type === "file") return <p className="rounded-xl border border-dashed p-4 text-sm muted sm:col-span-2">People attach one or several files here.</p>;
-  return <div className="rounded-xl border border-dashed p-4 sm:col-span-2"><div className="mb-3 text-xs font-bold uppercase tracking-wide muted">Preview</div><div className="grid gap-4 sm:grid-cols-2">{parent && <FieldInput e={parent} values={v} onChange={(x) => setV({ [parent.key]: x })} />}<FieldInput e={e} values={v} onChange={(x) => setV({ ...v, preview: x })} /></div></div>;
+  return <div className="rounded-xl border border-dashed p-4 sm:col-span-2"><div className="mb-3 text-sm font-semibold muted">Preview</div><div className="grid gap-4 sm:grid-cols-2">{parent && <FieldInput e={parent} values={v} onChange={(x) => setV({ [parent.key]: x })} />}<FieldInput e={e} values={v} onChange={(x) => setV({ ...v, preview: x })} /></div></div>;
 }
 function SubServices({ e, all, again }: { e: Entry; all: All; again: () => unknown }) {
   const { act, busy } = useAct(); const [text, setText] = useState(""); const [names, setNames] = useState<Record<string, string>>({}); const list = all.entries.filter((x) => x.parentKey === e.key); const run = (k: string, fn: () => Promise<unknown>, ok: string) => act(k, async () => { await fn(); await again(); }, ok);

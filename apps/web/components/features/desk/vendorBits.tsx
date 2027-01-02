@@ -23,7 +23,7 @@ export function VendorLogo({ name, url, size = 40 }: { name: string; url?: strin
   const wide = useWide();
   // eslint-disable-next-line @next/next/no-img-element
   if (url) return <img ref={wide.ref} onLoad={wide.onLoad} src={url} alt="" className="shrink-0 rounded-xl border bg-white object-contain p-1" style={{ width: size, height: size, ...wide.style }} />;
-  return <span aria-hidden className="grid shrink-0 place-items-center rounded-xl font-extrabold text-white" style={{ width: size, height: size, fontSize: size * 0.36, background: "linear-gradient(135deg, #0f766e, #134e4a)" }}>{name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}</span>;
+  return <span aria-hidden className="grid shrink-0 place-items-center rounded-xl font-extrabold text-white" style={{ width: size, height: size, fontSize: size * 0.36, background: "#0f5f58" }}>{name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}</span>;
 }
 
 const TONE: Record<VendorResponse, "neutral" | "info" | "warn" | "ok" | "bad" | "accent"> = { PREPARED: "neutral", SENT: "info", DELIVERED: "info", ACKNOWLEDGED: "info", UNDER_REVIEW: "info", COSTING_RECEIVED: "accent", CLARIFICATION: "warn", NEGOTIATION: "warn", APPROVED: "ok", REJECTED: "bad", DECLINED: "bad", NO_RESPONSE: "warn", EXPIRED: "neutral" };

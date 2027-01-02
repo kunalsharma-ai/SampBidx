@@ -112,7 +112,7 @@ export function ClientWays({ onPick, onSources }: { onPick: () => void; onSource
 export function ClientWaiting({ onDone }: { onDone: () => void }) {
   const router = useRouter(); const { data: o, mutate } = useOverview(); if (!o?.form?.waiting) return null; return <WaitingForms o={o} onDone={() => { void mutate(); onDone(); }} onOpen={(id) => router.push(`${APP}/clients/${id}`)} />;
 }
-const Count = ({ n }: { n?: number }) => <span className="text-xs tabular-nums opacity-75">{(n ?? 0).toLocaleString(numLocale())}</span>;
+const Count = ({ n }: { n?: number }) => <span className="text-xs tabular-nums opacity-90">{(n ?? 0).toLocaleString(numLocale())}</span>;
 function Chip({ on, tone = "var(--accent)", onClick, children }: { on: boolean; tone?: string; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" aria-pressed={on} onClick={onClick} style={tint(tone)} className={cx("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[0.8rem] font-semibold transition", on ? "pick-solid border-transparent!" : "bg-(--surface-solid) hover:border-(--pick)!")}>{children}</button>;
 }
@@ -123,8 +123,8 @@ function Ways({ o, mayImport, mayEdit, busy, sync, source, onSource }: { o?: Ove
   const s = o.sampforce, on = s?.status === "CONNECTED", [label, tone] = sampforceState(s?.status ?? "");
   return (
     <Stagger className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <Item><div className="relative flex h-full min-h-44 flex-col overflow-hidden rounded-(--radius) bg-[linear-gradient(140deg,var(--accent),var(--accent-2))] p-5 text-(--accent-ink) shadow-xl">
-        <span aria-hidden className="blob -end-8 -top-10 size-36 bg-white/40" /><span className="relative text-sm font-bold opacity-90">All clients</span><AnimatedNumber value={o.total} className="relative mt-1 text-5xl font-extrabold tracking-tight" />
+      <Item><div className="relative flex h-full min-h-44 flex-col overflow-hidden rounded-(--radius) bg-(--accent) p-5 text-(--accent-ink) shadow-xl">
+        <span className="relative text-sm font-bold opacity-90">All clients</span><AnimatedNumber value={o.total} className="relative mt-1 text-5xl font-extrabold tracking-tight" />
         <span className="relative mt-auto flex items-center gap-1.5 text-sm font-semibold"><CalendarPlus className="size-4" /><b className="tabular-nums">{o.addedThisMonth}</b><span>new this month</span></span>
       </div></Item>
       {s && <Way k="SAMPFORCE" Icon={Cloud} n={o.bySource.SAMPFORCE} on={source === "SAMPFORCE"} pick={onSource} state={<Badge tone={tone}>{on && s.sandbox ? "Test connection" : label}</Badge>}
@@ -140,7 +140,6 @@ function Ways({ o, mayImport, mayEdit, busy, sync, source, onSource }: { o?: Ove
 function Way({ k, Icon, n, on, pick, state, text, action }: { k: ClientSource; Icon: typeof Cloud; n: number; on: boolean; pick: (s: ClientSource) => void; state: React.ReactNode; text: React.ReactNode; action: React.ReactNode }) {
   return (
     <Item className="h-full"><motion.div whileHover={{ y: -3 }} style={tint(SOURCE_LOOK[k].tone)} className={cx("card relative flex h-full min-h-44 flex-col overflow-hidden p-5", on && "border-(--pick)! ring-2 ring-(--pick)")}>
-      <span aria-hidden className="absolute -end-6 -top-8 size-28 rounded-full bg-(--pick) opacity-10" />
       <div className="relative flex items-start justify-between gap-2">{k === "SAMPFORCE" ? <AppMark app="sampforce" size={52} tile /> : <span className="pick-solid grid size-11 place-items-center rounded-2xl shadow-md"><Icon className="size-5" /></span>}{state}</div>
       <button type="button" aria-pressed={on} onClick={() => pick(k)} className="relative mt-3 flex items-baseline gap-2 text-start"><AnimatedNumber value={n} className="text-2xl font-extrabold" /><b className="text-sm">{clientSourceLabel(k)}</b></button>
       <p className="relative mb-3 mt-0.5 text-xs leading-relaxed muted">{text}</p><div className="relative mt-auto">{action}</div>
@@ -171,7 +170,6 @@ function Card({ c, base, onOpen }: { c: Row; base?: string; onOpen: () => void }
   const [a, b] = toneOf(c.name);
   return (
     <button type="button" onClick={onOpen} className="card group relative flex h-full w-full flex-col overflow-hidden p-5 text-start transition hover:-translate-y-1 hover:shadow-xl">
-      <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 origin-left scale-x-50 transition-transform duration-300 group-hover:scale-x-100 rtl:origin-right" style={{ background: `linear-gradient(90deg, ${a}, ${b})` }} />
       <span className="flex items-start gap-3"><CompanyMark id={c.id} name={c.name} logo={c.logoUrl} className="size-12 rounded-xl! text-base" /><span className="min-w-0 flex-1"><b className="line-clamp-2 leading-snug break-words" data-no-translate>{c.name}</b><span className="mt-0.5 block truncate text-xs muted"><span data-no-translate>{c.code}</span>{c.industry && <> · <span>{c.industry}</span></>}</span></span>
         <span className="flex shrink-0 gap-1">{c.sources.map((s) => <SourceBadge key={s} source={s} small />)}</span></span>
       <span className="mt-3 block empty:hidden"><ClassBadge inside side="clients" id={c.id} currency={base} /></span>

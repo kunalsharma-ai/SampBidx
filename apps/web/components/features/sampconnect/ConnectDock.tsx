@@ -142,7 +142,6 @@ function Dock({ ready: orgReady, reload }: { ready: boolean; reload: () => unkno
     <>
       <button ref={launcher} type="button" className={cx("sc-launcher", still && "sc-still")} aria-expanded={open} aria-controls="sc-panel" aria-label={label} title="SampConnect" onClick={() => (open ? close() : show())}>
         <span key={`r${burst}`} className="sc-ripple" aria-hidden /><span key={`s${burst}`} className="sc-ripple" aria-hidden />
-        <span className="sc-shine" aria-hidden />
         <span className="sc-face">
           <span key={`i${burst}`} className={cx("sc-icon", burst > 0 && "sc-wave")}>{open ? <X aria-hidden /> : <MessagesSquare aria-hidden />}</span>
           <span className="sc-label" data-no-translate>SampConnect</span>

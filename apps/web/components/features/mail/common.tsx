@@ -110,8 +110,7 @@ export function SectionNav({ active, sections }: { active: Section; sections: { 
 export function Stat({ label, value, sub, tone, icon }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode }) {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="card relative overflow-hidden p-4">
-      <div className="absolute -end-6 -top-6 size-20 rounded-full opacity-15 blur-xl" style={{ background: tone ?? "var(--accent)" }} />
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide muted">{icon}{label}</div>
+      <div className="flex items-center gap-2 text-sm font-semibold muted">{icon}{label}</div>
       <div className="mt-1 text-2xl font-extrabold tracking-tight" style={tone ? { color: tone } : undefined}>{value}</div>
       {sub && <div className="mt-0.5 text-xs muted">{sub}</div>}
     </motion.div>

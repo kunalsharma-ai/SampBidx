@@ -13,7 +13,6 @@ import { numLocale } from "@/lib/format";
 type Limits = { users: number; storageGb: number } & Partial<LimitValues>;
 type Plan = { id: string; name: string; description: string; status: string; price: string; currency: string; billingCycle: string; customCycleDays: number | null; trialDays: number; discountPercent: string; features: string[]; limits: Limits; forTenantId: string | null; clients: number; version: number; category: string; listed: boolean };
 const CYCLE: Record<string, string> = { MONTHLY: "month", QUARTERLY: "quarter", ANNUAL: "year", CUSTOM: "custom cycle" };
-const GLOWS = ["from-(--accent-3)/25 to-(--accent-3)/5", "from-cyan-400/25 to-sky-500/5", "from-fuchsia-400/25 to-violet-500/5", "from-emerald-400/25 to-teal-500/5"];
 
 export default function PlansPage() {
   const { data, mutate, isLoading } = useApi<Plan[]>("/console/plans");
@@ -27,9 +26,8 @@ export default function PlansPage() {
       ) : (
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {data.map((p, i) => (
-            <motion.div key={p.id} initial={{ opacity: 0, y: 20, rotateX: 12 }} animate={{ opacity: 1, y: 0, rotateX: 0 }} transition={{ delay: i * 0.06, type: "spring", stiffness: 200, damping: 22 }} whileHover={{ y: -4 }}
-              className={`card relative overflow-hidden p-6 ${p.status !== "ACTIVE" ? "opacity-70" : ""}`} style={{ transformPerspective: 900 }}>
-              <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${GLOWS[i % GLOWS.length]}`} />
+            <motion.div key={p.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
+              className={`card relative overflow-hidden p-6 ${p.status !== "ACTIVE" ? "opacity-70" : ""}`}>
               <div className="relative">
                 <div className="flex items-start justify-between gap-2">
                   <div><div className="text-lg font-bold">{p.name}</div><div className="mt-0.5 flex flex-wrap gap-1.5"><StatusBadge status={p.status} />{p.category && <Badge tone="accent">{p.category}</Badge>}{p.listed && <Badge tone="ok">Offered to companies</Badge>}{p.forTenantId && <Badge>Custom for one client</Badge>}{p.trialDays > 0 && <Badge tone="info">{p.trialDays}-day trial</Badge>}</div></div>
@@ -39,7 +37,7 @@ export default function PlansPage() {
                 {Number(p.discountPercent) > 0 && <div className="text-xs text-emerald-300">{Number(p.discountPercent)}% discount applied</div>}
                 {p.description && <p className="mt-3 text-sm muted">{p.description}</p>}
                 <div className="mt-5 grid grid-cols-2 gap-2 text-sm">
-                  {[["Users", p.limits.users], ["Storage", `${p.limits.storageGb} GB`]].map(([l, v]) => <div key={l} className="rounded-xl border bg-white/[0.03] px-3 py-2"><div className="text-[0.68rem] uppercase tracking-wider muted">{l}</div><div className="font-bold">{v}</div></div>)}
+                  {[["Users", p.limits.users], ["Storage", `${p.limits.storageGb} GB`]].map(([l, v]) => <div key={l} className="rounded-xl border bg-white/[0.03] px-3 py-2"><div className="text-xs font-semibold muted">{l}</div><div className="font-bold">{v}</div></div>)}
                 </div>
                 <div className="mt-3 text-xs muted">{p.features.length} features included</div>
                 <div className="mt-5 flex flex-wrap gap-2">

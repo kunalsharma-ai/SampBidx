@@ -25,7 +25,7 @@ export function WorkspaceList({ k }: { k: SideKey }) {
   const look = (v: "cards" | "table") => { setView(v); localStorage.setItem("sbx-ext-view", v); }, create = canDo(me, FEATURE_OF[k], "create"), all = d ? Object.values(d.states).reduce((a, n) => a + n, 0) : 0, open = (r: Row) => `${APP}/external/${k}/${r.id}`, filtered = !!(q.q || q.state || q.managerId || q.country);
   return (
     <div className="space-y-5">
-      <Head side={k} title={<span className="flex items-center gap-3"><w.icon aria-hidden className="size-8 shrink-0" /><span className="min-w-0">{w.title}</span></span>} text={w.text} actions={create && <Link href={`${APP}/external/${k}/new`} className="xw-btn xw-solid uppercase"><Plus aria-hidden /><span>{w.create}</span></Link>}>
+      <Head side={k} title={<span className="flex items-center gap-3"><w.icon aria-hidden className="size-8 shrink-0" /><span className="min-w-0">{w.title}</span></span>} text={w.text} actions={create && <Link href={`${APP}/external/${k}/new`} className="xw-btn xw-solid"><Plus aria-hidden /><span>{w.create}</span></Link>}>
         {d && <><HeadFigure value={all} label="All" on={!q.state} onClick={() => set({ state: undefined })} />{(Object.keys(EXT_STATE_LABEL) as ExtState[]).filter((s) => d.states[s] || ["ACTIVE", "PENDING", "SUSPENDED"].includes(s)).map((s) => <HeadFigure key={s} value={d.states[s] ?? 0} label={EXT_STATE_LABEL[s]} on={q.state === s} onClick={() => set({ state: q.state === s ? undefined : s })} />)}</>}
       </Head>
       <div className="flex flex-wrap items-center gap-2.5">

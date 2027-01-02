@@ -28,7 +28,7 @@ function Body({ node, scope, onClose, onOpen }: { node: string; scope: Scope; on
   return (
     <>
       <header className="flex items-start gap-3 border-b p-5">
-        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)"><Icon className="size-5" /></span>
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-(--accent) text-(--accent-ink)"><Icon className="size-5" /></span>
         <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1 text-xs muted"><span>{name}</span>{n.path.map((p) => <span key={p.key} className="flex items-center gap-1"><ChevronRight className="size-3 rtl:rotate-180" /><button type="button" className="hover:text-(--text) hover:underline" onClick={() => onOpen(p.key)}>{p.name}</button></span>)}</div><h2 className="mt-0.5 text-xl font-extrabold break-words">{n.name}</h2>{(n.description || typeof n.data.path === "string") && <p className="mt-1 text-sm muted">{n.description || <span data-no-translate>{String(n.data.path)}</span>}</p>}</div>
         <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1.5 hover:bg-(--surface-2)"><X className="size-5" /></button>
       </header>
@@ -112,7 +112,7 @@ function Within({ n, company }: { n: Info; company: CompanyRow }) {
     <li key={`${scope}${target}`} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-sm"><span className="min-w-32 flex-1"><b className="font-semibold" data-no-translate={scope === "ROLE" ? undefined : ""}>{name}</b> <span className="text-xs muted">{extra}</span></span>{own && <Badge tone="info">Own setting</Badge>}{state && <StateBadge state={state} />}
       {own && <button type="button" title="Remove this setting" aria-label={`Remove this setting: ${name}`} disabled={busy} onClick={() => void change([{ node: n.key, scope, tenantId: company.id, target, effect: null }])} className="rounded-lg p-1.5 muted hover:bg-(--surface-2)"><Undo2 className="size-4" /></button>}
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => void change([{ node: n.key, scope, tenantId: company.id, target, effect: { state: on ? "off" : "on" } }])}>{on ? "Switch off" : "Switch on"}</Button></li>); };
-  const head = (t: string) => <h4 className="px-3 pt-3 text-xs font-bold uppercase tracking-wide muted">{t}</h4>; const role = (r: string) => data.roles.find((x) => x.key === r)?.name ?? r;
+  const head = (t: string) => <h4 className="px-3 pt-3 text-sm font-semibold muted">{t}</h4>; const role = (r: string) => data.roles.find((x) => x.key === r)?.name ?? r;
   return <div className="border-t bg-(--surface-2) pb-2">{!!data.workspaces.length && <>{head("Workspaces")}<ul>{data.workspaces.map((w) => line("WORKSPACE", w.id, w.name, w.people === 1 ? "1 person" : `${w.people} people`, w.own ? w.state : null, w.own))}</ul></>}{head("Roles")}<ul>{data.roles.map((r) => line("ROLE", r.key, r.name, r.people === 1 ? "1 person" : `${r.people} people`, null, r.own))}</ul>{head("People")}<ul>{data.people.map((p) => line("USER", p.id, p.name, role(p.role), p.state, p.own))}</ul></div>;
 }
 

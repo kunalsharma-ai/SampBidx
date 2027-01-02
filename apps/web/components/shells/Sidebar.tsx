@@ -10,43 +10,12 @@ import { cx } from "@/lib/format";
 import { isActive, type useNav } from "./common";
 
 type Item = ReturnType<typeof useNav>[number];
-export type SideVariant = "console";
 
-/** Two-colour gradients, one per menu section, in order. */
-const PALETTES: Record<SideVariant, [string, string][]> = {
-  console: [["#8db4ff", "#3f74ff"], ["#e9cf9a", "#b98d3e"], ["#7cc7ff", "#2f6fee"], ["#8fe0cf", "#2b8fb5"], ["#c2cdea", "#6d84bf"]],
-};
-
-/** Look of the menu: a dark rail. */
-const LOOK: Record<SideVariant, { aside: string; bg: string; text: string; head: string; item: string; active: string; tile: string; activeTile: string; section: string; border: string }> = {
-  console: {
-    aside: "border-e border-white/5 backdrop-blur-xl", bg: "var(--sidebar-bg, linear-gradient(180deg, #0a1a40, #050e26))", text: "text-slate-400", head: "text-white", border: "border-white/10",
-    item: "rounded-xl px-2.5 py-2 hover:text-white hover:bg-white/[0.04]", active: "text-white! shadow-[0_0_24px_-6px_var(--c1)]",
-    tile: "rounded-lg bg-white/[0.04] ring-1 ring-white/10", activeTile: "ring-0 shadow-[0_0_16px_var(--c1)]", section: "text-[0.62rem] tracking-[0.28em]",
-  },
-};
-
-const ACTIVE_BG: Record<SideVariant, string> = {
-  console: "linear-gradient(90deg, color-mix(in srgb, var(--c1) 26%, transparent), color-mix(in srgb, var(--c2) 8%, transparent))",
-};
-
-interface Section { name: string; items: Item[]; c1: string; c2: string }
-
-function groupSections(nav: Item[], variant: SideVariant): Section[] {
+interface Section { name: string; items: Item[] }
+function groupSections(nav: Item[]): Section[] {
   const names: string[] = [];
   for (const n of nav) { const s = n.section ?? ""; if (!names.includes(s)) names.push(s); }
-  const pal = PALETTES[variant];
-  return names.map((name, at) => { const [c1, c2] = pal[at % pal.length]; return { name, items: nav.filter((n) => (n.section ?? "") === name), c1, c2 }; });
-}
-
-/** The colours of the section the person is in, so the page can echo them. */
-export function useSectionColors(nav: Item[], variant: SideVariant, root: string) {
-  const pathname = usePathname();
-  return useMemo(() => {
-    const secs = groupSections(nav, variant);
-    const s = secs.find((x) => x.items.some((i) => isActive(pathname, i.href, root))) ?? secs[0];
-    return s ? { c1: s.c1, c2: s.c2, name: s.name } : { c1: "var(--accent)", c2: "var(--accent-2)", name: "" };
-  }, [nav, variant, root, pathname]);
+  return names.map((name) => ({ name, items: nav.filter((n) => (n.section ?? "") === name) }));
 }
 
 function useCollapsed(key: string) {
@@ -55,65 +24,25 @@ function useCollapsed(key: string) {
   return [collapsed, (v: boolean) => { setCollapsed(v); localStorage.setItem(key, v ? "1" : "0"); }] as const;
 }
 
-function SideItem({ item, active, variant, collapsed, index, onNavigate }: { item: Item; active: boolean; variant: SideVariant; collapsed: boolean; index: number; onNavigate?: () => void }) {
-  const L = LOOK[variant];
-  const body = (
-    <>
-      <span className={cx("relative grid size-8 shrink-0 place-items-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3", L.tile, active && L.activeTile)}
-        style={active ? { background: "linear-gradient(135deg, var(--c1), var(--c2))" } : undefined}>{item.icon}</span>
-      {!collapsed && <span className="relative flex-1 truncate">{item.label}</span>}
-    </>
-  );
-  const cls = cx("group relative flex items-center gap-3 text-sm font-medium transition-[color,background,transform] duration-200 hover:translate-x-0.5 rtl:hover:-translate-x-0.5", L.item, collapsed && "justify-center px-0!");
-  return (
-    <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.03 * index, duration: 0.28, ease: "easeOut" }}>
-      {item.state !== "active" ? (
-        <span className={cx(cls, "cursor-not-allowed opacity-45")} title={item.state === "locked" ? item.reason ?? "Locked" : "Coming in a later release"}>
-          {body}{!collapsed && (item.state === "locked" ? <Lock className="size-3.5" /> : <span className="rounded-full border px-1.5 text-[0.6rem] font-bold uppercase">Soon</span>)}
-        </span>
-      ) : (
-        <Link href={item.href} onClick={onNavigate} title={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} className={cx(cls, active && L.active)}>
-          {active && <motion.span layoutId={`side-${variant}`} className="absolute inset-0 rounded-[inherit]" style={{ background: ACTIVE_BG[variant] }} transition={{ type: "spring", stiffness: 380, damping: 32 }} />}
-          {active && <motion.span layoutId={`side-bar-${variant}`} className="absolute -start-3 top-1.5 bottom-1.5 w-1 rounded-e-full" style={{ background: "linear-gradient(180deg, var(--c1), var(--c2))", boxShadow: "0 0 12px var(--c1)" }} />}
-          {body}
-        </Link>
-      )}
-    </motion.div>
-  );
+function SideItem({ item, active, mark, collapsed, onNavigate }: { item: Item; active: boolean; mark: string; collapsed: boolean; onNavigate?: () => void }) {
+  const body = <><span className="side-dot">{item.icon}</span>{!collapsed && <span className="min-w-0 flex-1">{item.label}</span>}</>;
+  const cls = cx("side-entry", collapsed && "min-h-10! justify-center px-0!");
+  if (item.state !== "active") return <span className={cx(cls, "cursor-not-allowed opacity-55")} title={item.state === "locked" ? item.reason ?? "Locked" : "Coming in a later release"}>{body}{!collapsed && (item.state === "locked" ? <Lock className="size-3.5" /> : <span className="rounded-full border px-1.5 text-[0.6rem] font-bold uppercase">Soon</span>)}</span>;
+  return <Link href={item.href} onClick={onNavigate} title={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} data-active={active || undefined} className={cls}>{active && <motion.span layoutId={mark} className="side-mark" transition={{ type: "spring", stiffness: 420, damping: 38 }} />}{body}</Link>;
 }
 
-function SideNav({ nav, variant, root, collapsed, onNavigate }: { nav: Item[]; variant: SideVariant; root: string; collapsed: boolean; onNavigate?: () => void }) {
+function SideNav({ nav, name, root, collapsed, onNavigate }: { nav: Item[]; name: string; root: string; collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const L = LOOK[variant];
-  const sections = useMemo(() => groupSections(nav, variant), [nav, variant]);
+  const sections = useMemo(() => groupSections(nav), [nav]);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
-  let n = 0;
   return (
-    <nav className="flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3 py-3 scroll-thin" aria-label="Main menu">
+    <nav className="side-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4" aria-label="Main menu">
       {sections.map((s) => {
         const open = collapsed || !closed[s.name];
-        const hasActive = s.items.some((i) => isActive(pathname, i.href, root));
         return (
-          <div key={s.name || "main"} style={{ ["--c1" as string]: s.c1, ["--c2" as string]: s.c2 }}>
-            {s.name && !collapsed && (
-              <button type="button" onClick={() => setClosed({ ...closed, [s.name]: !closed[s.name] })} aria-expanded={open}
-                className={cx("group mb-1 flex w-full items-center gap-2 px-2 py-1 font-extrabold uppercase", L.section)}>
-                <span className="relative size-2.5 rounded-full" style={{ background: `linear-gradient(135deg, ${s.c1}, ${s.c2})`, boxShadow: hasActive ? `0 0 10px ${s.c1}` : undefined }}>
-                  {hasActive && <span className="absolute inset-0 animate-ping rounded-full opacity-60" style={{ background: s.c1 }} />}
-                </span>
-                <span className="bg-clip-text text-transparent" style={{ backgroundImage: `linear-gradient(90deg, ${s.c1}, ${s.c2})` }}>{s.name}</span>
-                <span className="h-px flex-1 opacity-40" style={{ background: `linear-gradient(90deg, ${s.c1}, transparent)` }} />
-                <ChevronDown className={cx("size-3.5 opacity-60 transition-transform duration-300", !open && "-rotate-90 rtl:rotate-90")} style={{ color: s.c1 }} />
-              </button>
-            )}
-            {s.name && collapsed && <div className="mx-auto mb-2 h-1 w-6 rounded-full" style={{ background: `linear-gradient(90deg, ${s.c1}, ${s.c2})` }} />}
-            <AnimatePresence initial={false}>
-              {open && (
-                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }} className="space-y-0.5 overflow-hidden">
-                  {s.items.map((i) => <SideItem key={i.href} item={i} active={isActive(pathname, i.href, root)} variant={variant} collapsed={collapsed} index={n++} onNavigate={onNavigate} />)}
-                </motion.div>
-              )}
-            </AnimatePresence>
+          <div key={s.name || "main"} className="side-part mb-2">
+            {s.name && !collapsed && <div className="side-head"><button type="button" onClick={() => setClosed({ ...closed, [s.name]: open })} aria-expanded={open} className="w-full text-start"><span className="min-w-0 flex-1">{s.name}</span><ChevronDown className={cx("size-4 opacity-70 transition-transform duration-200", !open && "-rotate-90 rtl:rotate-90")} /></button></div>}
+            {open && <ul className="side-entries">{s.items.map((i) => <li key={i.href}><SideItem item={i} active={isActive(pathname, i.href, root)} mark={`side-mark-${name}`} collapsed={collapsed} onNavigate={onNavigate} /></li>)}</ul>}
           </div>
         );
       })}
@@ -121,47 +50,37 @@ function SideNav({ nav, variant, root, collapsed, onNavigate }: { nav: Item[]; v
   );
 }
 
-/**
- * Left-hand menu of the Console. The application has its own, AppSidebar.tsx. Sections carry their own colour pair, the active item glides between
- * positions, sections fold open and closed, and the whole rail can shrink to icons (remembered).
- * Below the large breakpoint the same menu opens as a drawer from the menu button.
- */
-export function Sidebar({ nav, variant, root, brand, footer, mobileOpen, setMobileOpen }: { nav: Item[]; variant: SideVariant; root: string; brand: (collapsed: boolean) => ReactNode; footer?: ReactNode; mobileOpen: boolean; setMobileOpen: (v: boolean) => void }) {
+/** Left-hand menu of the Console, made of the same parts as the one of the application (AppSidebar.tsx). Sections fold, and the rail can shrink to icons (remembered). Below the large breakpoint it opens as a drawer. */
+export function Sidebar({ nav, root, brand, footer, mobileOpen, setMobileOpen }: { nav: Item[]; root: string; brand: (collapsed: boolean) => ReactNode; footer?: ReactNode; mobileOpen: boolean; setMobileOpen: (v: boolean) => void }) {
   const t = useT();
-  const L = LOOK[variant];
-  const [collapsed, setCollapsed] = useCollapsed(`sbx-side-${variant}`);
+  const [collapsed, setCollapsed] = useCollapsed("sbx-side-console");
   const pathname = usePathname();
   useEffect(() => { setMobileOpen(false); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawer = useDialog(mobileOpen, () => setMobileOpen(false));
-  const glow = (
-    <div className="pointer-events-none absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${PALETTES[variant].map((p) => p[0]).join(", ")})`, backgroundSize: "200% 100%", animation: "sbx-flow 8s linear infinite" }} />
-  );
   return (
     <>
       <motion.aside animate={{ width: collapsed ? 84 : 276 }} transition={{ type: "spring", stiffness: 300, damping: 34 }}
-        className={cx("sticky top-0 z-40 hidden h-screen shrink-0 flex-col overflow-hidden lg:flex", L.aside, L.text)} style={{ background: L.bg }}>
-        {glow}
+        className={"side sticky top-0 z-40 hidden h-screen shrink-0 flex-col overflow-hidden lg:flex"}>
         <div className={cx("flex items-center gap-2 px-4 pb-3 pt-5", collapsed && "flex-col px-2")}>
           <div className={cx("min-w-0 flex-1", collapsed && "flex justify-center")}>{brand(collapsed)}</div>
           <button type="button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? t("nav.expand") : t("nav.collapse")} title={collapsed ? t("nav.expand") : t("nav.collapse")}
-            className={cx("grid size-8 place-items-center rounded-lg transition hover:scale-110", L.head, "opacity-70 hover:opacity-100")}>
+            className="side-toggle">
             {collapsed ? <PanelLeftOpen className="size-4 rtl:-scale-x-100" /> : <PanelLeftClose className="size-4 rtl:-scale-x-100" />}
           </button>
         </div>
-        <SideNav nav={nav} variant={variant} root={root} collapsed={collapsed} />
-        {footer && !collapsed && <div className={cx("border-t px-4 py-3", L.border)}>{footer}</div>}
+        <SideNav nav={nav} name="wide" root={root} collapsed={collapsed} />
+        {footer && !collapsed && <div className={"side-foot px-4 py-3"}>{footer}</div>}
       </motion.aside>
       <AnimatePresence>
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden">
             <motion.div className="absolute inset-0 bg-black/50 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileOpen(false)} />
             <motion.aside ref={drawer} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("nav.menu")} initial={{ x: t.dir === "rtl" ? "100%" : "-100%" }} animate={{ x: 0 }} exit={{ x: t.dir === "rtl" ? "100%" : "-100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }}
-              className={cx("relative flex h-full w-[86vw] max-w-[300px] flex-col overflow-hidden shadow-2xl outline-none rtl:ms-auto", L.text)} style={{ background: L.bg }}>
-              {glow}
+              className={"side side-touch relative flex h-full w-[86vw] max-w-[320px] flex-col overflow-hidden shadow-2xl outline-none rtl:ms-auto"}>
               <div className="flex items-center gap-2 px-4 pb-3 pt-5"><div className="min-w-0 flex-1">{brand(false)}</div>
-                <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close" className={cx("grid size-8 place-items-center rounded-lg", L.head)}><X className="size-4" /></button></div>
-              <SideNav nav={nav} variant={variant} root={root} collapsed={false} onNavigate={() => setMobileOpen(false)} />
-              {footer && <div className={cx("border-t px-4 py-3", L.border)}>{footer}</div>}
+                <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close" className="side-toggle size-11!"><X className="size-4" /></button></div>
+              <SideNav nav={nav} name="drawer" root={root} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+              {footer && <div className={"side-foot px-4 py-3"}>{footer}</div>}
             </motion.aside>
           </div>
         )}
@@ -173,17 +92,4 @@ export function Sidebar({ nav, variant, root, brand, footer, mobileOpen, setMobi
 export function MenuButton({ onClick }: { onClick: () => void }) {
   const t = useT();
   return <button type="button" onClick={onClick} aria-label={t("nav.menu")} className="grid size-9 shrink-0 place-items-center rounded-xl border border-(--border) bg-(--surface) transition hover:scale-105 lg:hidden"><Menu className="size-4" /></button>;
-}
-
-/** A thin animated ribbon and a soft glow in the colours of the current menu section; they cross-fade on navigation. */
-export function SectionRibbon({ c1, c2, name }: { c1: string; c2: string; name: string }) {
-  return (
-    <>
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[420px] opacity-60 transition-[background] duration-700" style={{ background: `radial-gradient(60% 100% at 70% 0%, color-mix(in srgb, ${c1} 16%, transparent), transparent 70%)` }} />
-      <AnimatePresence mode="wait">
-        <motion.div key={name} initial={{ scaleX: 0, opacity: 0 }} animate={{ scaleX: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
-          className="sec-ribbon pointer-events-none sticky top-0 z-20 h-[3px] origin-left rtl:origin-right" style={{ backgroundImage: `linear-gradient(90deg, ${c1}, ${c2}, transparent)` }} />
-      </AnimatePresence>
-    </>
-  );
 }

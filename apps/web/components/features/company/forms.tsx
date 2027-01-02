@@ -127,7 +127,7 @@ export function BrandPreview({ p }: { p: Profile }) {
   const a = p.accent || "#2f5bff", b = p.secondary || "#22c8e6"; const name = p.displayName || p.name;
   return (
     <div className="overflow-hidden rounded-2xl border bg-white text-slate-900 shadow-lg" aria-label="Preview">
-      <div className="h-24 bg-cover bg-center" style={{ background: p.coverUrl ? `url("${p.coverUrl}") center/cover` : `linear-gradient(120deg, ${a}, ${b})` }} />
+      <div className="h-24 bg-cover bg-center" style={{ background: p.coverUrl ? `url("${p.coverUrl}") center/cover` : a }} />
       <div className="-mt-9 px-5 pb-5"><CompanyLogo p={p} size={72} /><div className="mt-3 text-lg font-extrabold leading-tight break-words" data-no-translate>{name}</div>{p.tagline && <div className="text-sm text-slate-500 break-words" data-no-translate>{p.tagline}</div>}
         <div className="mt-3 space-y-0.5 text-xs text-slate-600 break-words" data-no-translate>{[p.address, p.email, p.phone, p.website, p.taxId].filter(Boolean).map((x) => <div key={x}>{x}</div>)}</div>
         <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-lg px-3 py-1.5 text-xs font-bold text-white" style={{ background: a }}>Quotation</span><span className="rounded-lg border-2 px-3 py-1 text-xs font-bold" style={{ borderColor: b }}>Reply</span></div></div>

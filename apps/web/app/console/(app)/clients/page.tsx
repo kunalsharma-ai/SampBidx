@@ -21,7 +21,7 @@ function Usage({ used, max }: { used: number; max: number }) {
   return (
     <div className="w-24">
       <div className="text-xs tabular-nums">{used}/{max}</div>
-      <div className="mt-1 h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-[linear-gradient(90deg,var(--accent-2),var(--accent))]" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-1 h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-(--accent)" style={{ width: `${pct}%` }} /></div>
     </div>
   );
 }
@@ -104,7 +104,7 @@ function NewClient({ open, onClose, onCreated }: { open: boolean; onClose: () =>
       {made ? <MailOutcome i={made.invitation} email={made.email} /> : (
         <>
           <ol className="mb-6 flex items-center gap-2 text-xs font-semibold">
-            {steps.map((s, i) => <li key={s} className="flex flex-1 items-center gap-2"><span className={`grid size-6 place-items-center rounded-full ${i <= step ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "bg-white/10"}`}>{i + 1}</span><span className={i === step ? "" : "muted"}>{s}</span>{i < 2 && <span className="h-px flex-1 bg-white/10" />}</li>)}
+            {steps.map((s, i) => <li key={s} className="flex flex-1 items-center gap-2"><span className={`grid size-6 place-items-center rounded-full ${i <= step ? "bg-(--accent) text-(--accent-ink)" : "bg-white/10"}`}>{i + 1}</span><span className={i === step ? "" : "muted"}>{s}</span>{i < 2 && <span className="h-px flex-1 bg-white/10" />}</li>)}
           </ol>
           {step === 0 && (
             <div className="grid gap-4 sm:grid-cols-2">

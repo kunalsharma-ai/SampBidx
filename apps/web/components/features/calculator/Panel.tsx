@@ -113,7 +113,6 @@ export function Panel({ calc, look, field, button }: { calc: Calc; look: Look; f
     <motion.div ref={ref} data-quickcalc="panel" {...look} data-wide={wide || undefined} role="dialog" aria-label={`QuickCalc, ${t("title")}`} className={cx("qc qc-float qc-panel", small && "is-sheet", f.dragging && "is-dragging")}
       style={small ? undefined : { left: f.spot?.x ?? 0, top: f.spot?.y ?? 0, transformOrigin: t.dir === "rtl" ? "20% 0%" : "80% 0%" }}
       initial={small ? { opacity: 0, y: 60 } : { opacity: 0, scale: 0.86, y: -14 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: small ? 1 : 0.7, y: small ? 60 : 10, transition: { duration: 0.14 } }} transition={spring}>
-      <div className="qc-sky" aria-hidden><i /><i /><i /></div>
       <header className="qc-bar" {...f.handle} onDoubleClick={(e) => { if (!small && !(e.target as Element).closest("button")) void calc.save({ ...calc.settings, layout: wide ? "compact" : "expanded" }).catch(() => say(t("failed"), "bad")); }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={ART} alt="" width={38} height={38} draggable={false} className="qc-art" />
@@ -206,7 +205,7 @@ function Pad({ desk, input, target, mark }: { desk: Desk; input: RefObject<HTMLI
   return (
     <div className="qc-calc" onKeyDown={onKey}>
       <div className={cx("qc-screen", pad.error && "has-error")} onPointerDown={(e) => { if (e.target !== input.current) { e.preventDefault(); input.current?.focus(); } }}>
-        <span className="qc-floor" aria-hidden /><span className="qc-shine" aria-hidden />
+        
         <div className="qc-before" dir="ltr">{pad.memory !== null && <em title={`${t("memory")}: ${pad.memory}`}>M</em>}<span>{pad.done && pad.before ? `${pad.before} =` : ""}</span></div>
         <input ref={input} data-qc-start dir="ltr" value={pad.expr} inputMode="none" autoComplete="off" spellCheck={false} maxLength={500} placeholder="0" aria-label={t("expression")} aria-invalid={!!pad.error} aria-describedby="qc-error"
           onChange={(e) => { const v = e.target.value, at = e.target.selectionStart ?? v.length; calc.setPad((p) => padEdit(p, v, at)); }}

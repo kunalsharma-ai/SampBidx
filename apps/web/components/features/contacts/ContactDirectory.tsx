@@ -39,7 +39,7 @@ export function ContactDirectory({ id, embedded, start }: { id: string; /** Insi
     <div>
       {!embedded && <Link href={`${APP}/clients/${id}?tab=contacts`} className="mb-4 inline-flex items-center gap-1.5 text-sm muted hover:text-(--text)"><ArrowLeft className="size-4 rtl:rotate-180" />Back to the client</Link>}
       <header className="relative mb-5 overflow-hidden rounded-(--radius) p-5 text-white shadow-xl sm:p-7" style={{ background: HEAD }}>
-        <span aria-hidden className="blob -end-10 -top-16 size-52 bg-cyan-400/40" /><span aria-hidden className="blob -bottom-20 start-1/3 size-44 bg-violet-400/40" />
+        
         <div className="relative flex flex-wrap items-center gap-4">{!embedded && <Avatar name={c.name} logo={c.logoUrl} className="size-16 text-xl ring-2 ring-white/40" />}
           <div className="min-w-0 flex-1 basis-56">{embedded ? <h2 className="text-2xl font-extrabold tracking-tight">Contact Directory</h2> : <><div className="text-xs font-bold uppercase tracking-wider opacity-85">Contact Directory</div><h1 className="text-2xl font-extrabold tracking-tight break-words sm:text-3xl"><span data-no-translate>{c.name}</span></h1></>}
             {!embedded && <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-95"><span className="font-mono font-bold" data-no-translate>{c.code}</span>{fact(Building2, c.industry)}{fact(MapPin, [c.city, c.country && countryByCode(c.country)?.name].filter(Boolean).join(", "))}{fact(Globe2, c.website)}{fact(Clock, c.timeZone)}{fact(Wallet, [c.currency, c.paymentTerms].filter(Boolean).join(" · "))}</div>}</div>

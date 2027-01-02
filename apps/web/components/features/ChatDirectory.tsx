@@ -87,7 +87,7 @@ export function ChatDirectory() {
         </div>
         {!found.some((p) => !role || p.role === role) ? <Empty icon={<Users className="size-7" />} title="Nobody here" text={q ? "No one matches this search." : "The people you may message appear here."} /> : ROLES.filter(([r]) => (!role || r === role) && found.some((p) => p.role === r)).map(([r, label]) => (
           <section key={r} aria-label={label}>
-            <h3 className="border-b bg-(--surface-2) px-4 py-2 text-xs font-bold uppercase tracking-wider muted">{label}</h3>
+            <h3 className="border-b bg-(--surface-2) px-4 py-2 text-sm font-semibold muted">{label}</h3>
             <ul className="divide-y">
               {found.filter((p) => p.role === r).map((p) => {
                 const blocked = !panel && (p.account === "NO_ACCESS" || p.account === "NOT_ACTIVATED");

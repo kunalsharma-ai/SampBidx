@@ -198,7 +198,7 @@ After a project, rate quality and punctuality. Together with response times this
 Vendors you work with often can get their own workspace, separated from everything else, where they find requests, orders and messages addressed to them.` },
   team: { slug: "team-management", headline: "Team management for Bid Managers and Bid Executives", related: ["solution-managers", "solution-executives", "solution-groups"], faqs: ["faq-assign", "faq-productivity", "faq-performance", "faq-pending"],
     focus: ["bid team management", "workload balancing", "bid assignment", "employee work status"], seoTitle: "Bid team management, workload and results", seoText: "Bid team management with clear owners, a live view of workload, targets and fair results that come from finished work, not from keystrokes.",
-    body: `### Three workspaces, one set of records
+    body: `### Three roles, one set of records
 A Super Admin sees the whole organisation. A Bid Manager sees the bids, approvals and deadlines of the team. A Bid Executive starts the day with their own work. They look at the same records, each with their own rights and their own start page.
 
 ### Give the work to somebody who has room
@@ -276,6 +276,31 @@ Records are archived instead of deleted, and the activity history tells who did 
 SampForce, SampTrek and SampConnect connect with SampBidx, and webhooks and an interface are there for your own systems.` },
 };
 
+/** Only what the application does today: see docs/SECURITY.md before you change a sentence. */
+export const SECURITY = `### Signing in
+- Passwords are stored as argon2id hashes. Nobody can read them, also not an administrator.
+- A second step with an authenticator app is available for every account.
+- After five wrong passwords an account is locked for 15 minutes.
+- A session is a random key that the browser cannot show to other scripts. It ends by itself.
+
+### Rights
+- Every request to the server checks the organisation, the role and the rights of the person. Hiding a button is never the protection.
+- Nobody can give another person more access than they have themselves.
+- Purchase costs, margins and exports are rights of their own. Where a right is missing, the number is not sent at all.
+- Clients and vendors work in separate workspaces and receive a copy that was made for them.
+
+### Records
+- The data of each organisation is kept apart in every query, and automatic tests try to cross that line.
+- Changes are written to an audit log. The database refuses to change or delete its entries.
+- Records go to an archive first. Deleting for good is a separate right.
+
+### Data and files
+- Two-step keys and the passwords of connected services are encrypted with AES-256-GCM.
+- Backups of the database are encrypted before they are written.
+- Requests are read by fixed rules on our own server. They are not sent to an AI service.
+
+### What we do not claim
+We name no certificate here that we do not hold. If your company needs a questionnaire answered or has found a weakness, [write to us](/contact?topic=support) and a person will answer.`;
 export const ABOUT = `### What SampBidx is
 SampBidx is a digital workspace for companies that answer requests with quotations. It follows a request from the day it arrives until it is won or lost, and keeps the specification, the price, the document, the decision and the result in one record.
 

@@ -31,14 +31,6 @@ export function Support({ help, connect, welcome, note, form, files, captcha, ca
   // Any link on the page can open one of the two: <a href="#support"> and <a href="#sampconnect">
   useEffect(() => { const f = (e: MouseEvent) => { const h = (e.target as Element).closest?.('a[href="#support"], a[href="#sampconnect"]')?.getAttribute("href"); if (!h) return; e.preventDefault(); setWhich(h === "#support" ? "help" : "chat"); }; document.addEventListener("click", f); return () => document.removeEventListener("click", f); }, []);
   useEffect(() => { if (!which) return; panel.current?.focus(); const k = (e: KeyboardEvent) => e.key === "Escape" && close(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [which]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The buttons step aside wherever they would cover something one has to reach: a form, the footer, the open menu.
-  useEffect(() => {
-    let frame = 0, was = scrollY, down = false; const e = dock.current; if (!e) return;
-    const look = () => { frame = 0; if (e.dataset.open) return e.classList.remove("away"); const r = e.getBoundingClientRect(); const small = innerWidth <= 680, y = scrollY; if (Math.abs(y - was) > 6) { down = y > was && y > 240; was = y; } const hit = (small && down) || [...document.querySelectorAll(small ? "[data-dock-away], main .s-btn.main" : "[data-dock-away]")].some((x) => { if (x.contains(e)) return false; const q = x.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 8 && q.right > r.left - 8 && q.top < r.bottom + 8 && q.bottom > r.top - 8; }); e.classList.toggle("away", hit); };
-    const soon = () => { frame ||= requestAnimationFrame(look); }, o = new ResizeObserver(soon), m = new MutationObserver(soon);
-    soon(); addEventListener("scroll", soon, { passive: true }); addEventListener("resize", soon); o.observe(document.body); const mob = document.getElementById("s-mobile"); if (mob) m.observe(mob, { attributes: true });
-    return () => { cancelAnimationFrame(frame); removeEventListener("scroll", soon); removeEventListener("resize", soon); o.disconnect(); m.disconnect(); };
-  }, [path, which]);
   const asked = view.at === "search" ? view.q : "";
   useEffect(() => {
     if (!asked) return; let on = true; setHits(null); setThinking(true);

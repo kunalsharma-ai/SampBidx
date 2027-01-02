@@ -4,16 +4,17 @@ import { type SiteBundle, type SiteItem } from "@sampbidx/core";
 import { list, openHref, text } from "@/lib/site";
 import { siteUrl } from "@/lib/url";
 import { FaqList } from "./interactive";
-import { Buttons, Icon, JsonLd, PageHero, Points, Shot, SiteLink, Window, type Crumb } from "./parts";
+import { Buttons, Icon, JsonLd, PageHero, Points, SiteLink, Device, type Crumb } from "./parts";
 import { Rich } from "./Rich";
 import { PageEnd, faqItems } from "./sections";
 
+const TONES = [1, 2, 3, 4] as const;
 /** The page of one group of features or of one industry: the promise, the real screen, the text, and where to go next. */
 export function Detail({ s, e, body, crumbs, path, image, dark, points, side, more, next }: { s: SiteBundle; e: SiteItem; body: string; crumbs: Crumb[]; path: string; image: string; dark?: string; points: string[]; side?: ReactNode; more?: ReactNode; next: { title: string; items: { name: string; text: string; path: string }[] }[] }) {
   const faqs = list(e, "faqs").map((k) => s.entries.FAQ.find((q) => q.key === k)).filter((x): x is SiteItem => !!x), name = text(e, "title"), title = text(e, "headline") || name;
   return <>
     <JsonLd data={{ "@context": "https://schema.org", "@type": "Service", name: title, serviceType: name, description: text(e, "seoText") || text(e, "text"), url: siteUrl(path), provider: { "@id": siteUrl("/#organization") } }} />
-    <PageHero crumbs={crumbs} title={title} text={text(e, "text")} aside={image ? <div className="pic"><Window title={name}><Shot src={image} dark={dark} eager alt={`${name} in SampBidx, shown with an invented company`} sizes="(max-width: 1320px) 94vw, 1240px" /></Window></div> : undefined}>
+    <PageHero tone={TONES[[...path].reduce((n, c) => n + c.charCodeAt(0), 0) % 4]} crumbs={crumbs} title={title} text={text(e, "text")} aside={image ? <div className="pic"><Device src={image} dark={dark} eager alt={`${name} in SampBidx, shown with an invented company`} sizes="(max-width: 1320px) 94vw, 1240px" /></div> : undefined}>
       <Buttons items={[...(openHref(s, "/book-a-demo") && s.settings.forms.demo === true ? [{ label: "Book a Free Demo", href: "/book-a-demo", look: "main" as const }] : []), ...(openHref(s, "/signup") ? [{ label: "Create My Free Account", href: "/signup", look: "soft" as const }] : [])]} /></PageHero>
     <section className="s-sec"><div className="s-wrap s-read"><article><Rich as="h2" text={body} /></article><aside>{points.length > 0 && <><h2>At a glance</h2><Points items={points} /></>}{side}</aside></div></section>
     {more}

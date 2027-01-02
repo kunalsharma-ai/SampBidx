@@ -155,7 +155,7 @@ function RulesForm({ base, value, onSave, client }: { base: SubscriptionRules; v
             <p className="text-xs muted">You can use <code>{"{company} {plan} {days} {end_date} {lock_date}"}</code></p>
           </div>
           <div className="space-y-3" data-no-translate>
-            {(["super", "member"] as const).map((a) => <div key={a} className={cx("sub-banner p-4", moment === "reminder" ? "sub-amber" : moment === "renewed" ? "sub-calm" : "sub-red")}><div className="text-[0.68rem] font-bold uppercase tracking-wider muted">{a === "super" ? "Super Admin sees" : "Admins and Members see"}</div><div className="mt-1 font-extrabold">{preview(a).title}</div><p className="mt-0.5 text-sm muted">{preview(a).body}</p></div>)}
+            {(["super", "member"] as const).map((a) => <div key={a} className={cx("sub-banner p-4", moment === "reminder" ? "sub-amber" : moment === "renewed" ? "sub-calm" : "sub-red")}><div className="text-xs font-semibold muted">{a === "super" ? "Super Admin sees" : "Admins and Members see"}</div><div className="mt-1 font-extrabold">{preview(a).title}</div><p className="mt-0.5 text-sm muted">{preview(a).body}</p></div>)}
           </div>
         </div>
       </div>

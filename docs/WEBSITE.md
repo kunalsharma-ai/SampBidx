@@ -22,14 +22,16 @@ What this means in practice stands under [Search engines](#search-engines). A pa
 | `/privacy-policy`, `/terms`, `/pages/<address>` | Texts |
 | `/login`, `/signup` | The pages of the application, in the look of the website |
 
-- **Design**: paper, ink and hairlines, like a quotation sheet. Real screens of the product carry the page. No 3D objects, no glass, no glow. Headings are Outfit at a medium weight, text is Plus Jakarta Sans. Movement is a short fade, once, and none at all with reduced motion.
-- **Film** (`public/site/film`): 47 seconds, loads only when somebody plays it, never starts with sound by itself. All pictures and the music were made for SampBidx. The silent preview plays only on a computer without reduced motion or data saving.
-- **Two buttons** (bottom right): *SampConnect* opens the chat with an existing SampConnect account or leaves a message. It creates no account and does not pretend that somebody is online. *Help & Support* answers from the published questions and articles and says that it is automatic. Both move away from the cookie notice, windows, forms and the footer: give an element `data-dock-away` and they leave it free.
-- **Colours**: White, Midnight, Royal Blue, Lavender, Emerald, Neutral and Graphite. The choice is kept in the browser and used by the login pages too. Signed-in people keep the theme of their account.
+- **Design**: "tiles and rooms". The page is a walk through full-colour rooms (`room r1` to `r4`, `rnight`) whose edges break into tiles; the tiles are drawn by `components/site/Board.tsx`. A screen changes into the next one tile by tile (`Turn.tsx`), the reasons are tiles that turn over, and a page change opens like a blind (`Glide.tsx`, View Transitions). Headings are Outfit, text is Plus Jakarta Sans.
+- **Screens are always shown whole** in a laptop, tablet or phone (`Device` in `parts.tsx`). Never crop one, never lay one over another, and never put text on one. On a phone the pictures with a phone version show the application as it looks there.
+- **Movement** follows the visitor: with reduced motion, or with motion off in the Console, everything simply stands there. Class names of the application's own CSS also apply on the website, so new class names need the prefix `s-` or a parent.
+- **Film** (`public/site/film`): 41 seconds, loads only when somebody plays it, never starts with sound by itself. All pictures and the music were made for SampBidx. The silent preview plays only on a computer without reduced motion or data saving.
+- **Two buttons** (bottom right): *SampConnect* opens the chat with an existing SampConnect account or leaves a message. It creates no account and does not pretend that somebody is online. *Help & Support* answers from the published questions and articles and says that it is automatic. On a computer they stand in the page margin, on a tablet and a phone they are a bar of their own at the bottom, so they never cover anything.
+- **Colours**: SampBidx (the colours of the application), Midnight, Royal Blue, Lavender, Emerald, Warm Sand and Graphite. Each has four room colours (`rooms` in `SITE_THEMES`). The choice is kept in the browser and used by the login pages too. Signed-in people keep the theme of their account.
 - Somebody who is signed in sees "Open workspace" instead of Login.
 - Texts are in English. The application keeps its six languages.
 
-- **Workspaces** (homepage, `/#workspaces`): Super, Bid Manager and Bid Executive Workspace with what each sees and decides, then the Client and Vendor Workspace. Entries of the kind *Workspaces* in the Console. In the application a Bid Manager has the role Admin and a Bid Executive the role Member.
+- **Workspaces** (homepage, `/#workspaces`): the workspace of the organisation with what its Super Admin sees and decides, then the Client and Vendor Workspace. Entries of the kind *Workspaces* in the Console. **Super Admin, Bid Manager (Admin) and Bid Executive (Member) are roles, not workspaces: never write "Super Workspace", "Bid Manager Workspace" or "Bid Executive Workspace". Only clients and vendors have workspaces of their own.** Their entries moved to the archive.
 
 ## Managing it: Console > Public website
 
@@ -107,7 +109,7 @@ Against abuse: a hidden field, a minimum time, 5 messages per hour and visitor, 
 
 **It is not in the Control Center.** Rules there are for companies, plans and people inside the application. A visitor has none of these, so the website has its switches in its own settings. Its addresses are in the registry (`pnpm registry`).
 
-**Product screens** in `apps/web/public/site/screens` are pictures of the real application with an invented company, 1600 pixels wide, each with a smaller `-s` version. Take new ones after larger design changes. Never use a client's data.
+**Product screens** in `apps/web/public/site/screens` are pictures of the real application with an invented company, 2000 × 1250 pixels, each with a smaller `-s` version, some with a phone version `-m` (640 × 1313, listed as `ON_PHONE` in `parts.tsx`). Take new ones after larger design changes. Never use a client's data.
 
 ## Before going live
 

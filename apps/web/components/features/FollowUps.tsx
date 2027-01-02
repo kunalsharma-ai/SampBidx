@@ -151,7 +151,7 @@ function SequenceModal({ s, base, canEdit, onClose, act }: { s: Seq; base: strin
           <div className="text-sm">{s.targetLabel} · {human(s.mode)} · to {s.recipients.join(", ") || "the owner (in-app)"}{s.bid && <> · <Link className="text-(--accent) hover:underline" href={`${base}/bids/${s.bid.id}`}>open bid</Link></>}</div>
           {d && open && (
             <div className="rounded-xl border p-3">
-              <div className="mb-1 text-xs font-semibold uppercase muted">{s.status === "AWAITING_APPROVAL" ? "Waiting for your approval" : `Next follow-up (step ${s.attempts + 1})`}</div>
+              <div className="mb-1 text-sm font-semibold muted">{s.status === "AWAITING_APPROVAL" ? "Waiting for your approval" : `Next follow-up (step ${s.attempts + 1})`}</div>
               <Input className="mb-2 font-medium" value={d.subject} disabled={!canEdit} onChange={(e) => setDraft({ ...d, subject: e.target.value })} />
               <Textarea rows={8} value={d.body} disabled={!canEdit} onChange={(e) => setDraft({ ...d, body: e.target.value })} />
               {forClient && <div className="mt-2 space-y-2">
@@ -176,12 +176,12 @@ function SequenceModal({ s, base, canEdit, onClose, act }: { s: Seq; base: strin
             </div>
           )}
           <div>
-            <div className="mb-1 text-xs font-semibold uppercase muted">Steps</div>
+            <div className="mb-1 text-sm font-semibold muted">Steps</div>
             <ol className="space-y-1 text-sm">{s.steps.map((st, i) => <li key={i} className={cx("flex gap-2", i < s.attempts && "muted line-through")}><span className="font-mono text-xs">{i + 1}.</span>after {st.after} {UNIT[st.unit]}: {st.subject}</li>)}</ol>
           </div>
         </div>
         <div>
-          <div className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase muted"><History className="size-3.5" />Timeline</div>
+          <div className="mb-2 flex items-center gap-1 text-sm font-semibold muted"><History className="size-3.5" />Timeline</div>
           <ol className="space-y-2 border-s ps-3 text-xs">
             {(data?.events ?? s.events).map((e) => <li key={e.id}><div className="font-medium">{human(e.kind)}</div><div className="muted">{fmtDateTime(e.at)}{e.note ? ` · ${e.note}` : ""}</div></li>)}
           </ol>

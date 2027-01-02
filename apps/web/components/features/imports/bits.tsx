@@ -15,7 +15,7 @@ export const KIND_LOOK: Record<ImportKind, { Icon: LucideIcon; tone: string; to:
   bids: { Icon: FileStack, tone: "#c2410c", to: "#f59e0b", text: "Requests with client, study details and dates" },
   "master-data": { Icon: Database, tone: "#7c3aed", to: "#db2777", text: "Options for the dropdowns of every form" },
 };
-export const grad = (k: ImportKind) => ({ background: `linear-gradient(135deg, ${KIND_LOOK[k].tone}, ${KIND_LOOK[k].to})` });
+export const grad = (k: ImportKind) => ({ background: KIND_LOOK[k].tone });
 export const homeOf = (k: ImportKind, list?: string | null) => `${APP}${{ clients: "/clients", vendors: "/vendors", bids: "/bids/requests", "master-data": `/master-data${list ? `?list=${list}` : ""}` }[k]}`;
 /** Every import lives next to the list it fills. */
 export const importHref = (k: ImportKind, sub = "") => `${APP}${{ clients: "/clients", vendors: "/vendors", bids: "/bids", "master-data": "/master-data" }[k]}/import${sub}`;

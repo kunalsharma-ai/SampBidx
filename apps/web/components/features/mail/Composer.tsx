@@ -121,7 +121,7 @@ function AddressField({ label, value, onChange, error, extra }: { label: string;
   const bad = list.filter((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
   return (
     <div className="flex items-start gap-3 border-b py-2">
-      <span className="w-16 shrink-0 pt-2 text-xs font-bold uppercase tracking-wide muted">{label}</span>
+      <span className="w-16 shrink-0 pt-2 text-sm font-semibold muted">{label}</span>
       <div className="min-w-0 flex-1">
         <input data-no-translate value={value} onChange={(e) => onChange(e.target.value)} placeholder="name@company.com, another@company.com" className="w-full bg-transparent py-1.5 text-sm outline-none" aria-label={label} />
         {(bad.length > 0 || error) && <p className="text-xs text-(--bad)">{error ?? `Check: ${bad.join(", ")}`}</p>}
@@ -314,7 +314,7 @@ export function Composer({ ov, reload }: { ov: Overview; reload: () => void }) {
           <AddressField label="To" value={f.to} onChange={(v) => setF({ ...f, to: v })} error={errors.to} extra={!showCc ? <button className="mt-2 shrink-0 text-xs font-bold text-(--accent)" onClick={() => setShowCc(true)}>CC / BCC</button> : undefined} />
           {showCc && <><AddressField label="CC" value={f.cc} onChange={(v) => setF({ ...f, cc: v })} /><AddressField label="BCC" value={f.bcc} onChange={(v) => setF({ ...f, bcc: v })} /></>}
           <div className="flex items-center gap-3 py-2">
-            <span className="w-16 shrink-0 text-xs font-bold uppercase tracking-wide muted">Subject</span>
+            <span className="w-16 shrink-0 text-sm font-semibold muted">Subject</span>
             <input data-no-translate value={subject} readOnly={!!lockedSubject} title={lockedSubject ? "Kept, so that the e-mail stays in the conversation" : undefined} onChange={(e) => setF({ ...f, subject: e.target.value })} className={cx("w-full bg-transparent py-1.5 text-sm font-semibold outline-none", lockedSubject && "muted")} aria-label="Subject" placeholder="What is this email about?" />
           </div>
         </div>

@@ -34,7 +34,7 @@ function SideToggle({ base, side, tab, access }: { base: string; side: Side; tab
         const cls = "inline-flex items-center gap-2 rounded-[calc(var(--radius-sm)-4px)] px-4 py-2 text-sm font-bold";
         if (a.state === "locked") return <span key={s} aria-disabled title={a.reason ?? "Locked"} className={cx(cls, "cursor-not-allowed opacity-50")}>{body}</span>;
         const keep = TABS.find((t) => t.key === tab && (!t.manage || a.canManage))?.key ?? "dashboard";
-        return <Link key={s} href={`${base}/onboarding/${s}/${keep}`} aria-current={on ? "true" : undefined} className={cx(cls, "transition-colors", on ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink) shadow-sm" : "hover:bg-(--surface-solid)")}>{body}</Link>;
+        return <Link key={s} href={`${base}/onboarding/${s}/${keep}`} aria-current={on ? "true" : undefined} className={cx(cls, "transition-colors", on ? "bg-(--accent) text-(--accent-ink) shadow-sm" : "hover:bg-(--surface-solid)")}>{body}</Link>;
       })}
     </nav>
   );
