@@ -327,11 +327,9 @@ button.bi-tile:hover { border-color: var(--glow); }
   .bi { color: #0f172a; } .bi .desk-panel, .bi section { break-inside: avoid; box-shadow: none; } .bi-hero { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 /* -----------------------------------------------------------------
-   Bid Dashboard: night-indigo stage, streams of light, bright tiles
+   Bid Dashboard: the tiled stage and the figure cards
 ------------------------------------------------------------------ */
 .bid-stage { background: var(--hero-bg); }
-@keyframes bid-stream { to { stroke-dashoffset: -640; } }
-.bid-stream { stroke-dasharray: 90 550; animation: bid-stream 7s linear infinite; }
 .bid-hero-card { background: var(--hero); color: #fff; }
 .bid-tile { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.25s; }
 .bid-tile:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--tone, var(--d1)) 45%, var(--border)); box-shadow: 0 22px 40px -26px color-mix(in oklab, var(--tone, var(--d1)) 75%, transparent); }
