@@ -41,7 +41,9 @@ export function NotesPanel({ store, userId, id, setId, big, setBig, back, minimi
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !e.defaultPrevented && listOpen) { e.preventDefault(); el.querySelector<HTMLElement>("input[type=search]")?.focus(); }
       if (e.key !== "Escape" || e.isComposing || (e.target as Element).closest(".qn-find")) return; e.stopPropagation(); e.preventDefault(); if (listOpen) setListOpen(false); else { close(); back.current?.focus(); }
     };
-    el.addEventListener("keydown", k); return () => el.removeEventListener("keydown", k);
+    // Nobody holds the focus, for example right after opening: Escape still means the notepad, unless a dialog is open
+    const free = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && e.target === document.body && !document.querySelector("[aria-modal=true]")) k(e); };
+    el.addEventListener("keydown", k); document.addEventListener("keydown", free); return () => { el.removeEventListener("keydown", k); document.removeEventListener("keydown", free); };
   }, [listOpen, close, back]);
 
   const go = (to: string) => { if (id) void store.save(id); setId(to); setListOpen(false); setQ(""); };

@@ -56,7 +56,7 @@ export const Tone = ({ tone, className, children }: { tone: string; className?: 
 /** Page of the section: the frame and the wide head. */
 export function CoPage({ icon: Icon, title, text, actions, children }: { icon: LucideIcon; title: string; text: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="co space-y-5">
+    <div className="@container co space-y-5">
       <header className="co-hero px-5 py-6 sm:px-8 sm:py-7">
         
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
