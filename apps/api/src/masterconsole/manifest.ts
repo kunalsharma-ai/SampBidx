@@ -15,12 +15,13 @@ import { WEBSITE_COMMANDS, WEBSITE_LISTS } from "./sections/website";
  * of the Console Admin. Like the Console itself, it has nothing about RFQs, bids or their prices, not even a count.
  */
 export const MASTER_APP_KEY = "sampbidx";
-export const CONNECTION_SCOPE = "connection", STATS_SCOPE = "stats.read", LAUNCH_SCOPE = "console.open", EMAIL_READ = "email.read", EMAIL_WRITE = "email.write";
+export const CONNECTION_SCOPE = "connection", STATS_SCOPE = "stats.read", LAUNCH_SCOPE = "console.open", EMAIL_READ = "email.read", EMAIL_WRITE = "email.write", TRIAL_READ = "trial.read", TRIAL_WRITE = "trial.write", TRIAL_START = "trial.start";
 
 type Scope = [key: string, label: string, area: string];
 const READ: Scope[] = [
   ["clients.read", "See client companies, with their contacts", "clients"],
   ["subscriptions.read", "See subscriptions and payments of clients", "subscriptions"],
+  [TRIAL_READ, "See what a free trial from the website includes", "subscriptions"],
   ["registrations.read", "See requests for new companies, with contact details", "clients"],
   ["users.read", "See users of every client, with their email addresses", "users"],
   ["admins.read", "See the Console Admin accounts", "admins"],
@@ -44,6 +45,8 @@ const READ: Scope[] = [
 const WRITE: Scope[] = [
   ["clients.write", "Create, change, suspend and archive clients", "clients"],
   ["subscriptions.write", "Change plans, end dates, limits and payments of clients", "subscriptions"],
+  [TRIAL_WRITE, "Change what a free trial from the website includes", "subscriptions"],
+  [TRIAL_START, "Start a free trial for a visitor of the website", "clients"],
   ["registrations.write", "Approve and decline requests for new companies", "clients"],
   ["users.write", "Invite users of clients and change their access", "users"],
   ["plans.write", "Create and change plans", "plans"],
@@ -79,5 +82,5 @@ export const manifest = (choices: Choices) => ({
   modules: choices.modules.map((m) => ({ key: m.value, label: m.label })), scopes: SCOPES,
   resources: LISTS.map((l) => ({ resource: l.resource, label: l.label, group: l.group, description: l.description, scope: l.scope, columns: l.columns, details: !!l.one })),
   commands: COMMANDS.flatMap((c) => { const fields = formOf(c, choices); return fields ? [{ type: c.type, label: c.label, description: c.description, scope: c.scope, target: c.target, list: c.list, sensitive: !!c.sensitive, fields }] : []; }),
-  email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE }, launch: { scope: LAUNCH_SCOPE },
+  email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE }, launch: { scope: LAUNCH_SCOPE }, trial: { readScope: TRIAL_READ, writeScope: TRIAL_WRITE, startScope: TRIAL_START },
 });

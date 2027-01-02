@@ -25,7 +25,7 @@ const limitsSchema = z.object({
   storageGb: z.number().min(0).max(1000000),
 });
 /** A plan can carry the optional limits of Company Setup as well. For one client they have their own form (console/companies/:id/limits). */
-const planLimits = limitsSchema.extend(optionalLimits.shape);
+export const planLimits = limitsSchema.extend(optionalLimits.shape);
 const CYCLE_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
 
 /** Features that were added (true) or taken away (false). */

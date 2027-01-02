@@ -6126,3 +6126,27 @@ model MasterLaunch {
 
   @@index([expiresAt])
 }
+
+/// What a free trial started by the Master Samp Console includes (src/masterconsole/trial.service.ts). No row until it is changed there.
+model MasterTrialOffer {
+  id              Int      @id @default(1)
+  days            Int
+  planId          String?
+  extraFeatures   String[]
+  removedFeatures String[]
+  /// Limits on top of the plan, like Tenant.limitOverrides
+  limits          Json     @default("{}")
+  updatedAt       DateTime @updatedAt
+}
+
+/// Trials the Master Samp Console started. The id comes from there, so none is started twice.
+model MasterTrial {
+  id            String    @id
+  tenantId      String?
+  userId        String?
+  result        Json?
+  /// Set while the invitation is being sent, and again when it was handed over
+  invitingSince DateTime?
+  invitedAt     DateTime?
+  createdAt     DateTime  @default(now())
+}

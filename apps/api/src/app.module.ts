@@ -108,6 +108,7 @@ import { ConsoleCatalogueController } from "./catalogue/console-catalogue.contro
 import { MasterController, MasterService } from "./master/master";
 import { MasterDesk } from "./masterconsole/desk";
 import { MasterEmailService } from "./masterconsole/email.service";
+import { MasterTrialService } from "./masterconsole/trial.service";
 import { MasterLaunchController } from "./masterconsole/launch.controller";
 import { MasterLaunchService } from "./masterconsole/launch.service";
 import { MasterConsoleController } from "./masterconsole/masterconsole.controller";
@@ -279,7 +280,7 @@ import { ClientResponses } from "./portal/client-response";
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, SendersService, SendersPage, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,
     // The Console controllers again, so that the Master Console reads exactly what the Console pages show
-    MasterConsoleGuard, MasterConsoleService, MasterDesk, MasterLaunchService, MasterEmailService,
+    MasterConsoleGuard, MasterConsoleService, MasterDesk, MasterLaunchService, MasterEmailService, MasterTrialService,
     ConsoleExtrasController, ConsoleCompanyController, ConsoleFeedbackController, ControlController, ConsoleCatalogueController, ConsoleWorkController, ConsoleTeamStatusController, ConsoleProductivityController, ConsoleCapturesController, BackupController, ConsoleStorageController, ConsoleEmailController, ConsoleSampGuardController, ConsoleSampConnectController, ConsoleWelcomeController,
     ConsoleController, ConsoleAccessController, ConsoleSubscriptionsController, ConsoleRegistrationsController, ConsoleSiteController,
     { provide: APP_GUARD, useClass: AuthGuard },

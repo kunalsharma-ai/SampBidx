@@ -38,6 +38,15 @@ Each part has its own scope, and the Master Console gets only those a Master Own
 
 **Opening the Console** (`POST /launch`): the Master Console asks for a code for one active Console Admin account. Only its hash is stored (`MasterLaunch`), it works once within 60 seconds and stands after `#` in the address, so no log sees it. The page `/console/open` trades it for the normal session of that account. Two-step sign-in was done in the Master Console and is not asked again. Both steps are in the audit log.
 
+**Free trials** (`/trial`, `/trial/start`): a visitor of the Sampledge website asks for a trial, the Master Console confirms the address and asks SampBidX to open it. `trial.service.ts` uses the code that approves a request (`openOrganisation`) and the invitation of SampBidX.
+
+- Length, plan, features and limits are kept in `MasterTrialOffer`, apart from the sign-up page, its rules and its approvals. Those stay as they are. Until something is saved, a trial is like a free account.
+- Added or removed features and own limits are put on top of the plan of the new company only. A feature or limit that was not chosen follows the plan. Running trials do not change.
+- The company, its first Super Admin without a password, the contents and the audit entry are one transaction. `MasterTrial` keeps the answer to each id. The e-mail goes out right after it, once. If SampBidX stops in between, it goes out when the Master Console asks again.
+- A feature that needs another one is refused without it, so nothing is shown as included that would not work.
+- No trial starts while the platform has no mail connection or the chosen plan is not active. When a trial ends, the rules of SampBidX apply.
+- The monthly limit for requests is not shown here. It follows the plan.
+
 ## What it never shows, and what stays in the SampBidX console
 
 **RFQs, bids, quotations, prices of bids and the clients and vendors of a company** are never shown, not even how many there are. The Console Admin cannot open them, so the Master Console cannot either. Passwords, two-step secrets, keys and connection codes are never shown.
@@ -54,4 +63,4 @@ For a request with content the signature covers the content too.
 
 ## Take it back
 
-Empty `MASTER_CONSOLE_KEYS`. The two migrations only add tables; `apps/api/prisma/rollback` has a file for each.
+Empty `MASTER_CONSOLE_KEYS`. The three migrations only add tables; `apps/api/prisma/rollback` has a file for each.

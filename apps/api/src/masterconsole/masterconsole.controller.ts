@@ -7,6 +7,7 @@ import { MasterLaunchService } from "./launch.service";
 import { LISTS } from "./manifest";
 import { MasterConsoleGuard, type MasterRequest } from "./masterconsole.guard";
 import { commandSchema, MasterConsoleService } from "./masterconsole.service";
+import { MasterTrialService, trialSaveSchema, trialStartSchema } from "./trial.service";
 
 const listQuery = z.object({ q: z.string().trim().max(200).optional(), after: z.string().regex(/^\d{1,18}$/, "Unknown page").optional(), limit: z.coerce.number().int().min(1).max(100).default(25) });
 const who = (req: MasterRequest) => { if (!req.master) throw new NotFoundException(); return masterAdmin(req.master.sub, req.master.name); };
@@ -19,7 +20,7 @@ const who = (req: MasterRequest) => { if (!req.master) throw new NotFoundExcepti
 @UseGuards(MasterConsoleGuard)
 @Controller("master/v1")
 export class MasterConsoleController {
-  constructor(private master: MasterConsoleService, private launches: MasterLaunchService, private mail: MasterEmailService) {}
+  constructor(private master: MasterConsoleService, private launches: MasterLaunchService, private mail: MasterEmailService, private trials: MasterTrialService) {}
 
   @Get("manifest") manifest() { return this.master.manifest(); }
   @Get("health") health() { return this.master.health(); }
@@ -38,6 +39,13 @@ export class MasterConsoleController {
   saveEmail(@Req() req: MasterRequest, @Body() body: unknown) { return this.mail.save(who(req), parse(emailSaveSchema, body)); }
   @Post("email/test") @HttpCode(200)
   testEmail(@Req() req: MasterRequest, @Body() body: unknown) { return this.mail.test(who(req), parse(emailTestSchema, body).to); }
+
+  /** What a free trial from the website includes, and starting one. */
+  @Get("trial") trial() { return this.trials.status(); }
+  @Post("trial") @HttpCode(200)
+  saveTrial(@Req() req: MasterRequest, @Body() body: unknown) { return this.trials.save(who(req), parse(trialSaveSchema, body)); }
+  @Post("trial/start") @HttpCode(200)
+  startTrial(@Req() req: MasterRequest, @Body() body: unknown) { return this.trials.start(who(req), parse(trialStartSchema, body)); }
 
   @Get(":list")
   list(@Param("list") name: string, @Query() query: unknown, @Req() req: MasterRequest) {

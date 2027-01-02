@@ -120,6 +120,7 @@ describe("Changes", () => {
     expect(closing.commands).toContain("organisation.lock"); expect(trying.commands).toContain("organisation.trial"); expect(trying.commands).not.toContain("organisation.lock");
     await applied("organisation.lock", closing.id); expect((await find("organisations", "closing")).fields.subscription).toBe("Expired, locked");
     await applied("organisation.unlock", closing.id, { days: 5 }); expect((await find("organisations", "closing")).fields.subscription).toBe("Expired, still open");
+    await applied("subscription.lock", closing.id); await applied("subscription.unlock", closing.id, { days: 6 });
     await applied("organisation.trial", trying.id, { days: 40 }); expect(String((await find("organisations", "trying")).fields.endsAt).slice(0, 10)).toBe(today(40));
   });
 
@@ -160,6 +161,18 @@ describe("Changes", () => {
       await applied(t, e.id, { ...form(t, e), [field.key]: kind === "REDIRECT" ? "/new-page" : "More" });
       await applied("website.archive", e.id); await applied("website.delete", e.id);
     }
+  });
+
+  it("sorts feedback under a topic, and handles what came through SampGuard or from a client", async () => {
+    await applied("feedback-topic.create", null, { title: "Menus", ...Object.fromEntries(def("feedback-topic.create").fields.filter((x) => x.options).map((x) => [x.key, x.options![0].value])) }); await again();
+    const f = await find("feedback", "The menu 2"), topic = (await find("feedback-topics", "Menus")).id;
+    await applied("feedback.topic", f.id, { topicId: topic }); expect((await prisma.feedback.findUniqueOrThrow({ where: { id: f.id } })).topicId).toBe(topic);
+    await prisma.sampGuardEvent.create({ data: { eventId: "evt-sweep-1", type: "sampledge.registration.created", kind: "REGISTRATION", registrationId: "REG-9", email: "omar@web.test", name: "Omar Web", company: "Web Panel", data: {} } });
+    const e = await find("sampguard", "Omar Web");
+    await applied("sampguard.review", e.id, { reviewStatus: "APPROVED" }); await applied("sampguard.request", e.id); expect((await rows("registrations")).some((r) => r.fields.email === "omar@web.test")).toBe(true);
+    const industry = (await find("catalogue", "Research")).id;
+    await prisma.catalogueEntry.create({ data: { key: "own-service", kind: "SERVICE", name: "Own service", industryKeys: [industry], ownerTenantId: alpha, data: {} } });
+    await applied("catalogue.publish", "own-service"); expect((await prisma.catalogueEntry.findUniqueOrThrow({ where: { key: "own-service" } })).ownerTenantId).toBeNull();
   });
 
   /**
@@ -306,6 +319,10 @@ describe("E-mail setup", () => {
       await create("mailed"); for (let i = 0; i < 40 && got.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
       expect(got).toEqual(["me@sweep.test", "mo@mailed.test"]);
       expect((await status()).recent[0]).toMatchObject({ to: "mo@mailed.test", status: "sent" });
+      const visitor = await prisma.siteEnquiry.create({ data: { kind: "DEMO", name: "Late Visitor", email: "late@site.test", subject: "Demo", message: "Please show me", country: "IN" } });
+      expect(await make("enquiry.send", visitor.id)).toMatchObject({ outcome: "applied" });
+      await prisma.emailLog.updateMany({ where: { to: { has: "mo@mailed.test" } }, data: { status: "FAILED", error: "x" } });
+      const failed = (await rows("email-messages")).find((x) => x.commands.includes("email-message.retry"))!; expect(await make("email-message.retry", failed.id)).toMatchObject({ outcome: "applied" });
     }, 30_000);
 
     it("still creates the client when the mail server is down", async () => {

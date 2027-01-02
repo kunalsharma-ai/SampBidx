@@ -1,12 +1,15 @@
 import type { Prisma, Plan, Registration } from "@prisma/client";
 import { createPendingUser } from "../common/users";
 
+/** What is needed of a registration. */
+type Opening = Pick<Registration, "companyName" | "name" | "email" | "phone" | "country" | "username" | "passwordHash" | "emailVerifiedAt" | "data" | "consents">;
+
 /**
  * Turns a verified registration into a client: the organisation on its plan, and the person as its owner. Used by the
  * Console's approval and by free accounts that open themselves, inside the caller's transaction, so there is never
  * half an account. The owner is the primary Super Admin of this one organisation and nothing else.
  */
-export async function openOrganisation(tx: Prisma.TransactionClient, reg: Registration, o: { plan: Plan; slug: string; start: Date; trialEndsAt: Date | null; username?: string | null; createdById: string | null }) {
+export async function openOrganisation(tx: Prisma.TransactionClient, reg: Opening, o: { plan: Plan; slug: string; start: Date; trialEndsAt: Date | null; username?: string | null; createdById: string | null }) {
   const d = reg.data as Record<string, string>;
   const tenant = await tx.tenant.create({ data: {
     name: reg.companyName || reg.name, slug: o.slug, planId: o.plan.id, status: o.trialEndsAt ? "TRIAL" : "ACTIVE", subscriptionStart: o.start, trialEndsAt: o.trialEndsAt,
