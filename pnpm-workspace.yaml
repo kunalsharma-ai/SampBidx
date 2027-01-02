@@ -9,3 +9,9 @@ onlyBuiltDependencies:
   - "@nestjs/core"
   - sharp
   - unrs-resolver
+# Parts that other packages bring along in a version with a known security hole. Remove a line once that package asks for a safe version itself.
+overrides:
+  "exceljs>unzipper": "^0.12.5"
+  "exceljs>uuid": "^11.1.1"
+  "@prisma/config>deepmerge-ts": "8.0.2"
+  "@prisma/config>effect": "^3.22.1"
