@@ -4,8 +4,8 @@ import type { Request } from "express";
 import { consoleIpAllowed } from "../common/console-access";
 import { clientIp } from "../common/context";
 import { PrismaService } from "../common/prisma.service";
-import { CONNECTION_SCOPE, LISTS, MASTER_APP_KEY, STATS_SCOPE } from "./manifest";
-import { createVerifier, MasterAuthError } from "./signing";
+import { COMMANDS, CONNECTION_SCOPE, EMAIL_READ, EMAIL_WRITE, LAUNCH_SCOPE, LISTS, MASTER_APP_KEY, STATS_SCOPE } from "./manifest";
+import { createVerifier, MasterAuthError, type MasterClaims } from "./signing";
 
 /**
  * MASTER_CONSOLE_KEYS: "<key id>=<public key>", comma separated (two while a key is being replaced). The public key is the
@@ -21,6 +21,21 @@ export function masterKeys(setting: string | undefined): Record<string, string> 
     out[id] = pem;
   }
   return out;
+}
+
+export type MasterRequest = Request & { rawBody?: Buffer; master?: MasterClaims };
+/** The scope a request has to be signed for. Undefined: there is no such address. */
+function scopeOf(req: Request): string | undefined {
+  const [route, ...rest] = req.path.slice(req.path.indexOf("/master/v1/") + "/master/v1/".length).split("/");
+  if (req.method === "POST") {
+    if (route === "email") return !rest.length || (rest.length === 1 && rest[0] === "test") ? EMAIL_WRITE : undefined;
+    if (rest.length) return undefined;
+    return route === "launch" ? LAUNCH_SCOPE : route === "commands" ? COMMANDS.find((c) => c.type === (req.body as { type?: unknown } | undefined)?.type)?.scope : undefined;
+  }
+  const fixed: Record<string, string> = { manifest: CONNECTION_SCOPE, health: CONNECTION_SCOPE, stats: STATS_SCOPE, email: EMAIL_READ };
+  if (!rest.length && Object.hasOwn(fixed, route)) return fixed[route];
+  const list = LISTS.find((l) => l.resource === route);
+  return rest.length > 1 || (rest.length && !list?.one) ? undefined : list?.scope;
 }
 
 /**
@@ -44,15 +59,15 @@ export class MasterConsoleGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (!this.verify) throw new NotFoundException();
-    const req = ctx.switchToHttp().getRequest<Request>();
-    const claims = await this.verify({ authorization: req.headers.authorization, method: req.method, path: req.originalUrl, body: "" }).catch((e: unknown) => {
+    const req = ctx.switchToHttp().getRequest<MasterRequest>();
+    const claims = await this.verify({ authorization: req.headers.authorization, method: req.method, path: req.originalUrl, body: req.rawBody ?? "" }).catch((e: unknown) => {
       throw e instanceof MasterAuthError ? new UnauthorizedException(e.message) : e;
     });
     if (!consoleIpAllowed(clientIp(req))) throw new ForbiddenException("The Console Admin cannot be used from this network");
-    const route = req.path.split("/").pop();
-    const needed = route === "manifest" || route === "health" ? CONNECTION_SCOPE : route === "stats" ? STATS_SCOPE : LISTS.find((l) => l.resource === route)?.scope;
+    const needed = scopeOf(req);
     if (!needed) throw new NotFoundException();
     if (claims.scope !== needed) throw new ForbiddenException("The request was signed for another scope");
+    req.master = claims;
     return true;
   }
 
@@ -61,7 +76,9 @@ export class MasterConsoleGuard implements CanActivate {
     const { count } = await this.prisma.masterRequest.createMany({ data: [{ jti, expiresAt }], skipDuplicates: true });
     if (Date.now() > this.nextPrune) {
       this.nextPrune = Date.now() + 3600_000;
-      await this.prisma.masterRequest.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+      const now = new Date();
+      await this.prisma.masterRequest.deleteMany({ where: { expiresAt: { lt: now } } });
+      await this.prisma.masterLaunch.deleteMany({ where: { expiresAt: { lt: now } } });
     }
     return count === 1;
   }

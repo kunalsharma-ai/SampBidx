@@ -6104,3 +6104,25 @@ model MasterRequest {
 
   @@index([expiresAt])
 }
+
+/// Changes the Master Samp Console asked for, by its id. No result: started, and nobody knows how it ended.
+model MasterCommand {
+  id         String    @id
+  type       String
+  /// Hash of what was asked, so an id is never used for something else
+  request    String
+  result     Json?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+}
+
+/// One-time codes that open the Console from the Master Samp Console (src/masterconsole/launch.service.ts). Removed when used or expired.
+model MasterLaunch {
+  codeHash   String   @id
+  userId     String
+  masterId   String
+  masterName String
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+}

@@ -1,42 +1,83 @@
+import type { Choices, Command, Field, List } from "./kit";
+import { usable } from "./kit";
+import { CATALOGUE_COMMANDS, CATALOGUE_LISTS } from "./sections/catalogue";
+import { CLIENT_COMMANDS, CLIENT_LISTS } from "./sections/clients";
+import { CONTROL_COMMANDS, CONTROL_LISTS } from "./sections/control";
+import { PEOPLE_COMMANDS, PEOPLE_LISTS } from "./sections/people";
+import { PLAN_COMMANDS, PLAN_LISTS } from "./sections/plans";
+import { SETTING_COMMANDS, SETTING_LISTS } from "./sections/settings";
+import { SUPPORT_COMMANDS, SUPPORT_LISTS } from "./sections/support";
+import { SYSTEM_COMMANDS, SYSTEM_LISTS } from "./sections/system";
+import { WEBSITE_COMMANDS, WEBSITE_LISTS } from "./sections/website";
+
 /**
- * What SampBidX offers the Master Samp Console, in the shape of its integration contract (version 1). Read-only: no write
- * scopes and no commands. Like the Console itself, it has nothing about RFQs, bids or their prices, not even a count.
+ * What SampBidX offers the Master Samp Console, in the shape of its integration contract (version 1): the sections and changes
+ * of the Console Admin. Like the Console itself, it has nothing about RFQs, bids or their prices, not even a count.
  */
 export const MASTER_APP_KEY = "sampbidx";
-export const CONNECTION_SCOPE = "connection";
-export const STATS_SCOPE = "stats.read";
+export const CONNECTION_SCOPE = "connection", STATS_SCOPE = "stats.read", LAUNCH_SCOPE = "console.open", EMAIL_READ = "email.read", EMAIL_WRITE = "email.write";
 
-const SCOPES = [
-  { key: "clients.read", label: "See client companies, with their contact email address", area: "clients" },
-  { key: "registrations.read", label: "See requests for new companies, with contact details", area: "clients" },
-  { key: "users.read", label: "See users of every client, with their email addresses", area: "users" },
-  { key: "admins.read", label: "See the Console Admin account", area: "admins" },
-  { key: "plans.read", label: "See subscription plans and what they cost", area: "plans" },
-  { key: "features.read", label: "See features, and whether they are on", area: "features" },
-  { key: "tickets.read", label: "See account requests of clients, without the messages", area: "tickets" },
-  { key: "enquiries.read", label: "See website enquiries, with contact details", area: "enquiries" },
-  { key: "audit.read", label: "See the Console audit log", area: "audit" },
-  { key: STATS_SCOPE, label: "See counts", area: "stats" },
-].map((s) => ({ ...s, access: "read" }));
+type Scope = [key: string, label: string, area: string];
+const READ: Scope[] = [
+  ["clients.read", "See client companies, with their contacts", "clients"],
+  ["subscriptions.read", "See subscriptions and payments of clients", "subscriptions"],
+  ["registrations.read", "See requests for new companies, with contact details", "clients"],
+  ["users.read", "See users of every client, with their email addresses", "users"],
+  ["admins.read", "See the Console Admin accounts", "admins"],
+  ["plans.read", "See subscription plans and what they cost", "plans"],
+  ["features.read", "See features and modules, and whether they are on", "features"],
+  ["control.read", "See control rules, custom fields and value lists", "features"],
+  ["catalogue.read", "See the catalogue of industries, categories, products and services", "settings"],
+  ["website.read", "See the content of the public website", "settings"],
+  ["announcements.read", "See announcements", "settings"],
+  ["tickets.read", "See account requests of clients, with the messages", "tickets"],
+  ["enquiries.read", "See website enquiries, with contact details", "enquiries"],
+  ["feedback.read", "See feedback of users, with their names", "tickets"],
+  ["settings.read", "See platform settings", "settings"],
+  ["people.read", "See how many people are at work, by client", "users"],
+  [EMAIL_READ, "See email settings and the delivery log, never a password", "settings"],
+  ["integrations.read", "See connections to other systems, never their keys", "integrations"],
+  ["system.read", "See backups and storage", "settings"],
+  ["audit.read", "See the Console audit log and sign-ins", "audit"],
+  [STATS_SCOPE, "See counts", "stats"],
+];
+const WRITE: Scope[] = [
+  ["clients.write", "Create, change, suspend and archive clients", "clients"],
+  ["subscriptions.write", "Change plans, end dates, limits and payments of clients", "subscriptions"],
+  ["registrations.write", "Approve and decline requests for new companies", "clients"],
+  ["users.write", "Invite users of clients and change their access", "users"],
+  ["plans.write", "Create and change plans", "plans"],
+  ["features.write", "Change features and modules", "features"],
+  ["control.write", "Change control rules, custom fields and value lists", "features"],
+  ["catalogue.write", "Change the catalogue", "settings"],
+  ["website.write", "Change the public website", "settings"],
+  ["announcements.write", "Send and change announcements", "settings"],
+  ["tickets.write", "Answer account requests", "tickets"],
+  ["enquiries.write", "Handle website enquiries", "enquiries"],
+  ["feedback.write", "Answer and sort feedback", "tickets"],
+  ["settings.write", "Change platform settings", "settings"],
+  [EMAIL_WRITE, "Change email settings and send emails again", "settings"],
+  ["integrations.write", "Switch and check connections to other systems", "integrations"],
+  ["system.write", "Make backups and clean up storage", "settings"],
+  [LAUNCH_SCOPE, "Open the SampBidX console as one of its Console Admins", "admins"],
+];
+export const SCOPES = [...READ.map((s) => [...s, "read"]), ...WRITE.map((s) => [...s, "write"])].map(([key, label, area, access]) => ({ key, label, area, access }));
 
-type Kind = "text" | "number" | "date" | "status" | "boolean";
-const cols = (c: Record<string, [label: string, kind?: Kind]>) => Object.entries(c).map(([key, [label, kind = "text"]]) => ({ key, label, kind }));
-export const LISTS = [
-  { resource: "organisations", label: "Clients", scope: "clients.read", columns: cols({ name: ["Company"], plan: ["Plan"], status: ["Status", "status"], subscription: ["Subscription", "status"], endsAt: ["Ends", "date"], users: ["Active users", "number"], capacity: ["Users in the plan", "number"], email: ["Contact email"], country: ["Country"], createdAt: ["Registered", "date"] }) },
-  { resource: "registrations", label: "New company requests", scope: "registrations.read", columns: cols({ ref: ["Number"], company: ["Company"], name: ["Name"], email: ["Email"], phone: ["Phone"], country: ["Country"], status: ["Status", "status"], source: ["Came from"], createdAt: ["Received", "date"], decidedAt: ["Decided", "date"] }) },
-  { resource: "users", label: "Users", scope: "users.read", columns: cols({ name: ["Name"], email: ["Email"], client: ["Client"], role: ["Role"], status: ["Status", "status"], twoStep: ["Two-step sign-in", "boolean"], lastLoginAt: ["Last sign-in", "date"], createdAt: ["Added", "date"] }) },
-  { resource: "admins", label: "Console Admin", scope: "admins.read", columns: cols({ name: ["Name"], email: ["Email"], status: ["Status", "status"], twoStep: ["Two-step sign-in", "boolean"], lastLoginAt: ["Last sign-in", "date"] }) },
-  { resource: "plans", label: "Plans", scope: "plans.read", columns: cols({ name: ["Plan"], status: ["Status", "status"], price: ["Price"], billing: ["Billing"], discount: ["Discount, %", "number"], trialDays: ["Trial days", "number"], users: ["Users", "number"], features: ["Features", "number"], clients: ["Clients on it", "number"], custom: ["Made for one client", "boolean"] }) },
-  { resource: "features", label: "Features", scope: "features.read", columns: cols({ name: ["Feature"], module: ["Module"], status: ["Status", "status"], clients: ["Clients with it", "number"] }) },
-  { resource: "tickets", label: "Account requests", scope: "tickets.read", columns: cols({ number: ["Number", "number"], subject: ["Subject"], client: ["Client"], raisedBy: ["From"], priority: ["Priority"], status: ["Status", "status"], createdAt: ["Sent", "date"], lastMessageAt: ["Last message", "date"], resolvedAt: ["Resolved", "date"] }) },
-  { resource: "enquiries", label: "Website enquiries", scope: "enquiries.read", columns: cols({ ref: ["Number"], name: ["Name"], company: ["Company"], email: ["Email"], phone: ["Phone"], country: ["Country"], kind: ["Kind"], subject: ["Subject"], message: ["Message"], status: ["Status", "status"], source: ["Came from"], createdAt: ["Received", "date"] }) },
-  { resource: "audit", label: "Console audit log", scope: "audit.read", columns: cols({ at: ["When", "date"], who: ["Who"], what: ["What"], client: ["Client"], ip: ["IP address"] }) },
-] as const;
-export type ListKey = (typeof LISTS)[number]["resource"];
+export const LISTS: List[] = [CLIENT_LISTS, PEOPLE_LISTS, PLAN_LISTS, CONTROL_LISTS, CATALOGUE_LISTS, WEBSITE_LISTS, SUPPORT_LISTS, SETTING_LISTS, SYSTEM_LISTS].flat();
+export const COMMANDS: Command[] = [CLIENT_COMMANDS, PEOPLE_COMMANDS, PLAN_COMMANDS, CONTROL_COMMANDS, CATALOGUE_COMMANDS, WEBSITE_COMMANDS, SUPPORT_COMMANDS, SETTING_COMMANDS, SYSTEM_COMMANDS].flat();
+
+/** The form of a change as it can be filled in now, or null while something it needs, such as a first topic, is not there. */
+export function formOf(c: Command, choices: Choices): Field[] | null {
+  const all = typeof c.fields === "function" ? c.fields(choices) : c.fields, fields = usable(all);
+  return all.some((f) => f.required && !fields.includes(f)) || (all.length && !fields.length) ? null : fields;
+}
 
 const env = process.env.NODE_ENV ?? "";
-export const manifest = (modules: { key: string; label: string }[]) => ({
+export const manifest = (choices: Choices) => ({
   contract: 1,
   application: { key: MASTER_APP_KEY, name: "SampBidX", version: process.env.SAMPBIDX_VERSION || "local", environment: ["production", "staging", "test"].includes(env) ? env : "development" },
-  modules, scopes: SCOPES, resources: LISTS, commands: [],
+  modules: choices.modules.map((m) => ({ key: m.value, label: m.label })), scopes: SCOPES,
+  resources: LISTS.map((l) => ({ resource: l.resource, label: l.label, group: l.group, description: l.description, scope: l.scope, columns: l.columns, details: !!l.one })),
+  commands: COMMANDS.flatMap((c) => { const fields = formOf(c, choices); return fields ? [{ type: c.type, label: c.label, description: c.description, scope: c.scope, target: c.target, list: c.list, sensitive: !!c.sensitive, fields }] : []; }),
+  email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE }, launch: { scope: LAUNCH_SCOPE },
 });

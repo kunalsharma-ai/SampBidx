@@ -15,7 +15,7 @@ const pair = () => generateKeyPairSync("ed25519");
 const line = (k: KeyObject) => k.export({ type: "spki", format: "der" }).toString("base64");
 const { privateKey, publicKey } = pair();
 type Fields = Record<string, string | number | boolean | null>;
-type Page = { items: { id: string; version: string; label: string; fields: Fields }[]; next: string | null; total?: number };
+type Page = { items: { id: string; version: string; label: string; fields: Fields; commands: string[] }[]; next: string | null; total?: number };
 let app: INestApplication, off: INestApplication, console_: ReturnType<typeof agent>, sup: ReturnType<typeof agent>, clientId: string;
 
 const token = (path: string, scope: string, o: Partial<Parameters<typeof signRequest>[0]> = {}) => signRequest({ privateKey, keyId: "k_test", app: "sampbidx", actor: { id: "m1", name: "Olive Owner" }, scope, method: "GET", path: BASE + path, body: "", ...o });
@@ -81,7 +81,7 @@ describe("Who gets in", () => {
   it("opens only the list its scope covers, and nothing outside this API", async () => {
     for (const l of LISTS) expect((await send(`/${l.resource}`, token(`/${l.resource}`, "stats.read"))).status, l.resource).toBe(403);
     expect((await send("/stats", token("/stats", "clients.read"))).status).toBe(403);
-    for (const p of ["/bids", "/rfqs", "/quotes", "/commands"]) expect((await send(p, token(p, "clients.read"))).status, p).toBe(404);
+    for (const p of ["/bids", "/rfqs", "/quotes", "/commands", "/launch", "/organisations/x/y", "/plans/x"]) expect((await send(p, token(p, "clients.read"))).status, p).toBe(404);
     for (const path of ["/api/console/clients", "/api/bids"]) expect((await request(app.getHttpServer()).get(path).set("authorization", `Bearer ${token("", "clients.read", { path })}`)).status).toBe(401);
     for (const method of ["post", "put", "patch", "delete"] as const) expect([401, 404], method).toContain((await request(app.getHttpServer())[method](`${BASE}/organisations`).set("x-sbx-csrf", "1").set("authorization", `Bearer ${token("/organisations", "clients.read", { method })}`).send({})).status);
   });
@@ -100,13 +100,28 @@ describe("Who gets in", () => {
 });
 
 describe("What it shows", () => {
-  it("offers reading only, and names no list, scope or count about RFQs and bids", async () => {
+  it("offers the sections and changes of the Console, and nothing about RFQs and bids", async () => {
     const m = await read<ReturnType<typeof manifest>>("/manifest");
     expect(m.application).toMatchObject({ key: "sampbidx", name: "SampBidX", environment: "test" });
-    expect(m.commands).toEqual([]);
-    expect(m.scopes.every((s) => s.access === "read")).toBe(true);
-    for (const l of m.resources) expect(m.scopes.some((s) => s.key === l.scope)).toBe(true);
-    expect(JSON.stringify([m.scopes, m.resources])).not.toMatch(/\brfqs?\b|\bbids?\b/i);
+    const scopes = new Map(m.scopes.map((x) => [x.key, x])), lists = new Map(m.resources.map((x) => [x.resource, x]));
+    expect([scopes.size, lists.size, new Set(m.commands.map((c) => c.type)).size]).toEqual([m.scopes.length, LISTS.length, m.commands.length]);
+    expect(m.resources.length).toBeLessThanOrEqual(80); expect(m.commands.length).toBeLessThanOrEqual(300); expect(m.modules.length).toBeLessThanOrEqual(200);
+    for (const l of m.resources) { expect(scopes.get(l.scope)?.access, l.resource).toBe("read"); expect(l.resource).toMatch(/^[a-z][a-z0-9-]{0,39}$/); expect(l.columns.length, l.resource).toBeLessThanOrEqual(20); expect(l.label.length).toBeLessThanOrEqual(80); expect((l.description ?? "").length, l.resource).toBeLessThanOrEqual(300); }
+    for (const c of m.commands) {
+      expect(scopes.get(c.scope)?.access, c.type).toBe("write"); expect(c.type).toMatch(/^[a-z][a-z0-9_.:-]{0,63}$/);
+      expect(lists.has((c.target ?? c.list)!), c.type).toBe(true); expect(!!c.target && !!c.list, c.type).toBe(false);
+      expect(c.label.length).toBeLessThanOrEqual(120); expect((c.description ?? "").length, c.type).toBeLessThanOrEqual(400); expect(c.fields.length, c.type).toBeLessThanOrEqual(40);
+      for (const f of c.fields) {
+        expect(f.key, c.type).toMatch(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/); expect((f.help ?? "").length, `${c.type} ${f.key}`).toBeLessThanOrEqual(300);
+        if (/select/.test(f.kind)) expect(!!f.options?.length || (f.kind === "select" && lists.has(f.source!)), `${c.type} ${f.key}`).toBe(true);
+        for (const o of f.options ?? []) expect(o.value.length > 0 && o.value.length <= 200 && o.label.length > 0 && o.label.length <= 200, `${c.type} ${f.key} ${o.value}`).toBe(true);
+      }
+    }
+    // Every scope is used, so a Master Owner is never asked to approve something that does nothing
+    const used = new Set([...m.resources.map((l) => l.scope), ...m.commands.map((c) => c.scope), m.launch.scope, m.email.readScope, m.email.writeScope, "stats.read"]);
+    expect([...scopes.keys()].filter((k) => !used.has(k))).toEqual([]);
+    const words = [...m.scopes.map((x) => x.label), ...m.resources.flatMap((l) => [l.resource, l.label, l.description, ...l.columns.map((c) => c.label)]), ...m.commands.flatMap((c) => [c.type, c.label, ...c.fields.map((f) => f.key)])];
+    expect(words.filter((w) => /\brfqs?\b|\bbids?\b/i.test(w ?? ""))).toEqual([]);
     expect(await read("/health")).toEqual({ status: "ok", checks: [{ name: "Database", ok: true }, { name: "Database updates", ok: true }, { name: "Outgoing e-mail", ok: true }] });
   });
 
@@ -121,7 +136,8 @@ describe("What it shows", () => {
 
   it("shows the records of the Console", async () => {
     const clients = await read("/organisations"), mine = (await console_.get("/console/clients")).body as { id: string }[];
-    expect(clients.items.map((c) => c.id)).toEqual(mine.map((c) => c.id));
+    expect(clients.items.filter((c) => c.fields.status !== "Archived").map((c) => c.id)).toEqual(mine.map((c) => c.id));
+    expect(clients.items.at(-1)!.label).toBe("zeta Research");
     expect(clients.items.find((c) => c.id === clientId)!.fields).toMatchObject({ name: "alpha Research", plan: "Growth", status: "Active", subscription: "Active", users: 1, capacity: 20, email: "office@alpha.io", country: "Germany" });
     expect(clients.items.find((c) => c.label === "gamma Research")!.fields.subscription).toBe("Expired, locked");
     expect((await read("/organisations?q=beta")).items.map((c) => c.label)).toEqual(["beta Research"]);
@@ -148,11 +164,19 @@ describe("What it shows", () => {
   });
 
   it("never shows a bid, its client or a secret, and writes nothing but the used request", async () => {
-    const before = await prisma.auditLog.count(); let all = "";
+    const before = await prisma.auditLog.count(), m = await read<ReturnType<typeof manifest>>("/manifest"); let all = "";
     for (const l of LISTS) all += JSON.stringify(await read(`/${l.resource}?limit=100`));
-    for (const hidden of [SECRET, "Hidden Buyer", "never-shown", "passwordHash", "mfaSecret", "Old help ticket", "Spammer"]) expect(all).not.toContain(hidden);
+    for (const l of LISTS) if (l.one) for (const x of (await read(`/${l.resource}?limit=5`)).items) all += JSON.stringify(await read(`/${l.resource}/${x.id}`, l.scope));
+    expect(JSON.stringify(await read("/enquiries?limit=100"))).not.toContain("Spammer");
+    for (const hidden of [SECRET, "Hidden Buyer", "never-shown", "passwordHash", "mfaSecret", "Old help ticket"]) expect(all).not.toContain(hidden);
     for (const l of LISTS) expect((await read(`/${l.resource}?q=${encodeURIComponent(SECRET)}`)).items, l.resource).toEqual([]);
-    for (const l of LISTS) for (const x of (await read(`/${l.resource}`)).items) expect(Object.keys(x.fields).sort(), l.resource).toEqual(l.columns.map((c) => c.key).sort());
+    for (const l of LISTS) for (const x of (await read(`/${l.resource}`)).items) {
+      // Besides the columns there is only what fills a form of this list
+      const keys = Object.keys(x.fields), columns = l.columns.map((c) => c.key), forms = new Set(m.commands.filter((c) => c.target === l.resource).flatMap((c) => c.fields.map((f) => f.from)));
+      expect(keys.filter((k) => !k.startsWith("f_")).sort(), l.resource).toEqual([...columns].sort());
+      expect(keys.filter((k) => k.startsWith("f_") && !forms.has(k)), l.resource).toEqual([]);
+      for (const t of x.commands) for (const f of m.commands.find((c) => c.type === t)?.fields ?? []) if (f.from) expect(keys, `${t} ${f.key}`).toContain(f.from);
+    }
     expect(await prisma.auditLog.count()).toBe(before);
     expect(await prisma.masterRequest.count()).toBeGreaterThan(0);
   });

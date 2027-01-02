@@ -1,37 +1,48 @@
 # Connection to the Master Samp Console
 
-The Master Samp Console is a separate application that looks after all Samp applications from one place. This connection lets it **read** what the SampBidX Console Admin sees. The Console Admin itself, its account, its sign-in and its pages are not changed by it.
+The Master Samp Console is a separate application that looks after all Samp applications from one place. This connection gives it the sections of the SampBidX Console Admin, with the changes they allow, the e-mail setup, and a way to open the Console already signed in. The Console Admin itself, its accounts, its sign-in and its pages are not changed by it.
 
 It is **off** until a key is set. Until then every address below answers 404.
 
 ## Switch it on
 
-1. In the Master Console, add the application with the key `sampbidx` and the API address `https://<SampBidX address>/api`. It shows one line that looks like `k_1a2b3c=MCowBQYDK2VwAyEA...`. This is a public key, not a secret.
+1. In the Master Console, add the application with the key `sampbidx` the API address `https://<SampBidX address>/api`, and the Console Admin address (`https://<SampBidX address>/console`, or the one of `CONSOLE_HOST`). Without the right Console Admin address the Console cannot be opened from there. It shows one line that looks like `k_1a2b3c=MCowBQYDK2VwAyEA...`. This is a public key, not a secret.
 2. Put the line into `MASTER_CONSOLE_KEYS` in the `.env` file of the SampBidX server and restart the API.
 3. If `CONSOLE_ALLOWED_IPS` is set, add the address of the Master Console's server. The limit counts for this connection too.
-4. Test the connection in the Master Console, approve the parts it may read, and activate it.
+4. Test the connection in the Master Console, approve the parts it may read, and switch it on. After that approve the parts it may change.
+5. Under Console Admin, link each Master admin to their own SampBidX Console account. Then "Open SampBidX console" opens it without a second sign-in.
 
 To replace the key, put both lines in, separated by a comma, and remove the old one afterwards. To switch the connection off, empty the setting and restart. A mistake in the setting leaves the connection off and writes an error to the log; SampBidX starts anyway.
 
-## What it reads
+## What it offers
 
-| Part | From |
+`GET /api/master/v1/manifest` lists every section, form and scope. The code is in `apps/api/src/masterconsole/sections`, one file per group:
+
+| Group | Sections |
 | --- | --- |
-| Clients with plan, subscription, number of users and contact e-mail address | Clients and Subscriptions |
-| Requests for new companies (the newest 200) | Registrations |
-| Users with e-mail address, client, role and status | Users & access |
-| The Console Admin account | name, e-mail address, status |
-| Subscription plans and features | Plans, Feature library |
-| Account requests (renewal, quotation, plan change, limits, features, questions), without the messages | Subscriptions, Companies |
-| Website enquiries, without spam | Public website |
-| Console audit log: `platform.*` actions, without details | Audit |
-| Counts of the above | Dashboard |
+| Clients | Clients, subscriptions, payments, new company requests, announcements |
+| People and access | Users, Console Admin accounts (shown, never changed), who is online, working time |
+| Plans and features | Plans, features, modules |
+| Control | Control centre, rules in force, history, own fields, lists to choose from |
+| Catalogue | The catalogue, and what each client uses of it |
+| Website | Content and settings of the public website |
+| Support | Account requests, website enquiries, spam, feedback, its archive and topics |
+| Settings | The settings pages, performance alerts |
+| Integrations, System | SampGuard records, SampConnect, connections, e-mails sent, backups, storage, audit log, sign-ins |
 
-`GET /api/master/v1/manifest`, `/health`, `/stats` and one address per list. Each part has its own scope, and the Master Console gets only those a Master Owner approves.
+Each part has its own scope, and the Master Console gets only those a Master Owner approves.
 
-## What it never reads
+**Changes** (`POST /commands`) go through the controllers of the Console Admin (`desk.ts`), so its rules, e-mails and audit entries are the same. A change is shown first and then made. The version of the record travels along, so a newer edit is never overwritten, and the table `MasterCommand` keeps the answer to each id, so nothing is made twice. If SampBidX stops in the middle of a change, its end is unknown: it is not tried again, and the Master Console says so. The audit log names "Master Console: <name>".
 
-**RFQs, bids, quotations, prices of bids and the clients and vendors of a company**, not even how many there are. The Console Admin cannot open them, so the Master Console cannot either. Also left out: support chats (they are in SampConnect), older help tickets, passwords, two-step secrets, mail server settings and connection secrets.
+**E-mail setup** (`/email`) reads and writes the one platform connection that "Email setup" in the Console uses. The password is never sent back, and the saved one is only used with the server and account it was entered for. The automatic invitation is the one SampBidX always sent to a new client.
+
+**Opening the Console** (`POST /launch`): the Master Console asks for a code for one active Console Admin account. Only its hash is stored (`MasterLaunch`), it works once within 60 seconds and stands after `#` in the address, so no log sees it. The page `/console/open` trades it for the normal session of that account. Two-step sign-in was done in the Master Console and is not asked again. Both steps are in the audit log.
+
+## What it never shows, and what stays in the SampBidX console
+
+**RFQs, bids, quotations, prices of bids and the clients and vendors of a company** are never shown, not even how many there are. The Console Admin cannot open them, so the Master Console cannot either. Passwords, two-step secrets, keys and connection codes are never shown.
+
+Only in the SampBidX console: deleting a client for good (asks for the password), secrets of SampGuard and the SampConnect code, pictures, icons and the order of website entries, texts over 4,000 characters, the welcome designer, the builder of the feedback form, control rules for single teams, assigning feedback, the teams of a user, performance rules of one client, and the monthly limit for requests. Support chats are in SampConnect.
 
 There is no count of "new registrations": SampBidX only knows whether a request is waiting, and that is sent as "awaiting approval".
 
@@ -39,4 +50,8 @@ There is no count of "new registrations": SampBidX only knows whether a request 
 
 The Master Console signs every request with its private key (Ed25519). `apps/api/src/masterconsole/signing.ts` is a copy of the file in the SampConsole repository; change it there first. SampBidX checks the key, that the request is for SampBidX, this exact address and this minute, and that it was not used before (table `MasterRequest`). The signature opens nothing outside `/api/master/v1`.
 
-Nothing can be changed through this connection yet: there are no commands.
+For a request with content the signature covers the content too.
+
+## Take it back
+
+Empty `MASTER_CONSOLE_KEYS`. The two migrations only add tables; `apps/api/prisma/rollback` has a file for each.

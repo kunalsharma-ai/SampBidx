@@ -106,6 +106,10 @@ import { CatalogueController } from "./catalogue/catalogue.controller";
 import { CatalogueService } from "./catalogue/catalogue.service";
 import { ConsoleCatalogueController } from "./catalogue/console-catalogue.controller";
 import { MasterController, MasterService } from "./master/master";
+import { MasterDesk } from "./masterconsole/desk";
+import { MasterEmailService } from "./masterconsole/email.service";
+import { MasterLaunchController } from "./masterconsole/launch.controller";
+import { MasterLaunchService } from "./masterconsole/launch.service";
 import { MasterConsoleController } from "./masterconsole/masterconsole.controller";
 import { MasterConsoleGuard } from "./masterconsole/masterconsole.guard";
 import { MasterConsoleService } from "./masterconsole/masterconsole.service";
@@ -249,7 +253,7 @@ import { ClientResponses } from "./portal/client-response";
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, Bid360Controller, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
-    ProcurementController, VendorPortalController, QuotePortalController, QuoteSpaceController, RateCardsController, MasterConsoleController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    ProcurementController, VendorPortalController, QuotePortalController, QuoteSpaceController, RateCardsController, MasterConsoleController, MasterLaunchController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     CalculatorController, QuickNotesController, CapturesController, PublicCapturesController, ConsoleCapturesController, ProcessConfigController, ProcessController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
@@ -275,7 +279,9 @@ import { ClientResponses } from "./portal/client-response";
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, SendersService, SendersPage, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,
     // The Console controllers again, so that the Master Console reads exactly what the Console pages show
-    MasterConsoleGuard, MasterConsoleService, ConsoleController, ConsoleAccessController, ConsoleSubscriptionsController, ConsoleRegistrationsController, ConsoleSiteController,
+    MasterConsoleGuard, MasterConsoleService, MasterDesk, MasterLaunchService, MasterEmailService,
+    ConsoleExtrasController, ConsoleCompanyController, ConsoleFeedbackController, ControlController, ConsoleCatalogueController, ConsoleWorkController, ConsoleTeamStatusController, ConsoleProductivityController, ConsoleCapturesController, BackupController, ConsoleStorageController, ConsoleEmailController, ConsoleSampGuardController, ConsoleSampConnectController, ConsoleWelcomeController,
+    ConsoleController, ConsoleAccessController, ConsoleSubscriptionsController, ConsoleRegistrationsController, ConsoleSiteController,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_INTERCEPTOR, useClass: ControlInterceptor },
