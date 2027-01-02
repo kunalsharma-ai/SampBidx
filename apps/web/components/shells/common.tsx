@@ -116,10 +116,12 @@ export function PageTransition({ children, still, role = "super" }: { children: 
 
 export function useSignOut() {
   return async (level?: Level) => {
-    try { await post("/auth/logout"); } catch {}
+    let next: string | null = null;
+    try { next = (await post<{ next?: string | null }>("/auth/logout")).next ?? null; } catch {}
     markSignedIn(level === "console" ? "console" : "app", false);
     // A full page load, so nothing of this person stays in memory for the next one.
-    leaveFor(loginFor(level));
+    // Who came with a Sampledge account signs out there as well, and comes back to the sign-in page.
+    leaveFor(next ?? loginFor(level));
   };
 }
 

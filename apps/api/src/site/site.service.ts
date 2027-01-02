@@ -6,6 +6,8 @@ import { CatalogService } from "../common/catalog.service";
 import { keyedHash } from "../common/crypto";
 import { AccountService } from "../auth/account.service";
 import { FreeSignupService } from "../auth/free-signup.service";
+import { publicPlans } from "../common/public-plans";
+import { PlanCatalogueService } from "./plan-catalogue.service";
 import { captcha } from "../auth/human-check";
 import { DROPPED, PAGE_CONTENT, RETIRED, SITE_DEFAULTS, type Built } from "./content-pages";
 import { HELP_CONTENT } from "./content-help";
@@ -32,7 +34,7 @@ type Words = { say: Record<string, string>; closed: RegExp | null };
 @Injectable()
 export class SiteService {
   private kept = new Map<boolean, { at: number; content: Promise<Content> }>();
-  constructor(private prisma: PrismaService, private catalog: CatalogService, private free: FreeSignupService, private account: AccountService) {}
+  constructor(private prisma: PrismaService, private catalog: CatalogService, private free: FreeSignupService, private account: AccountService, private catalogue: PlanCatalogueService) {}
 
   invalidate() { this.kept.clear(); }
 
@@ -140,22 +142,19 @@ export class SiteService {
     return { key: e.key, data, updated: (e.publishedAt ?? e.createdAt).toISOString() };
   }
 
-  async plans(settings: SiteData, on: Set<string>): Promise<SitePlan[]> {
-    const [auth, free] = await Promise.all([this.account.settings(), this.free.plan()]);
-    const first = settings.showFree === true && auth.publicSignup && auth.autoApprove ? free : null, ids = list(settings.plans);
-    const rows = ids.length ? await this.prisma.plan.findMany({ where: { id: { in: ids }, status: "ACTIVE", forTenantId: null } }) : [];
-    const chosen = ids.map((id) => rows.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
-    const all = first && !chosen.some((p) => p.id === first.id) ? [first, ...chosen] : chosen;
-    return all.map((p) => {
-      const l = (p.limits ?? {}) as { users?: number; storageGb?: number }, signup = p.id === first?.id;
+  /** The plans the public sees, from the one description that the Master Console and the Sampledge website use as well. */
+  async plans(settings: SiteData): Promise<SitePlan[]> {
+    const { status, rows, signup, trialDays } = await this.catalogue.view(settings), seen = publicPlans(status), always = status.features.filter((f) => f.always).map((f) => f.key);
+    return seen.plans.map((x) => {
+      const p = rows.find((r) => r.id === x.key)!, s = status.plans.find((r) => r.id === x.key)!, own = p.id === signup, l = s.limits, shown = s.prices.length > 0 || (!p.priceHidden && (settings.prices === true || own));
       return {
-        id: p.id, name: p.name, description: p.description, price: settings.prices === true || signup ? Number(p.price) : null, currency: p.currency, cycle: p.billingCycle, cycleDays: p.customCycleDays,
-        trialDays: signup ? (auth.trialEnabled ? auth.trialDays : 0) : p.trialDays, discount: settings.prices === true ? Number(p.discountPercent) : 0, users: l.users ?? null, storageGb: l.storageGb ?? null,
-        // The cards inside the dashboard of one bid are switches for a plan, not features to advertise one by one
-        features: p.features.filter((f) => on.has(f) && !f.startsWith("bid_360_")), signup, highlight: settings.highlight === p.id,
+        id: p.id, name: p.name, description: p.description, price: shown ? Number(p.price) : null, currency: p.currency, cycle: p.billingCycle, cycleDays: p.customCycleDays, priceText: p.priceText, points: x.points,
+        trialDays: own ? trialDays : p.trialDays, discount: shown ? Number(p.discountPercent) : 0, users: l.users, storageGb: l.storageGb, limits: x.limits, features: [...new Set([...s.features, ...always])], signup: own, highlight: x.highlighted,
       };
     });
   }
+  /** For any website: what each public plan contains and costs, in the shape all Samp applications share. */
+  async publicPlans() { return publicPlans((await this.catalogue.view((await this.settings()).pricing)).status); }
 
   async bundle(preview = false): Promise<SiteBundle> {
     const c = await this.content(preview), [w, auth] = await Promise.all([this.words(c.settings), this.account.settings()]);
@@ -167,7 +166,7 @@ export class SiteService {
       if (e.kind in SITE_ENTRY_PAGES && e.kind !== "ARTICLE") { const { body: _b, ...rest } = it.data; it.data = rest; }
       entries[e.kind]?.push(it);
     }
-    const plans = await this.plans(c.settings.pricing, c.off), used = new Set(plans.flatMap((p) => p.features));
+    const plans = await this.plans(c.settings.pricing), used = new Set(plans.flatMap((p) => p.features));
     const modules = used.size ? await this.modules(used) : [];
     // Where enquiries go is nobody's business outside.
     const { email: _e, salesEmail: _s, ...support } = c.settings.support; const { plans: _p, ...pricing } = c.settings.pricing;

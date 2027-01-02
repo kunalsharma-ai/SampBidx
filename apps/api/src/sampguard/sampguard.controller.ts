@@ -1,6 +1,5 @@
-import { isClosed } from "../common/organisation";
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, UnauthorizedException } from "@nestjs/common";
-import type { Request, Response } from "express";
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, UnauthorizedException } from "@nestjs/common";
+import type { CookieOptions, Request, Response } from "express";
 import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
 import { CurrentUser, Platform, Public, ServerToServer } from "../common/decorators";
@@ -8,26 +7,39 @@ import { clientIp, type AuthUser } from "../common/context";
 import { parse, z } from "../common/zod";
 import { PrismaService } from "../common/prisma.service";
 import { AuditService } from "../common/audit.service";
-import { encryptSecret } from "../common/crypto";
+import { encryptSecret, newToken } from "../common/crypto";
 import { rateLimit } from "../common/ratelimit";
 import { assertSafeBaseUrl } from "../integrations/integrations.service";
-import { AuthService } from "../auth/auth.service";
 import { setSessionCookie } from "../common/session-token";
-import { EVENT_TYPES, HEADERS, SampGuardService, envelopeSchema, verifySignature } from "./sampguard.service";
+import { EVENT_TYPES, HEADERS, ownPage, SampGuardService, envelopeSchema, verifySignature } from "./sampguard.service";
+import { IdentityService, isAnswer } from "./identity.service";
 
 const web = () => process.env.WEB_ORIGIN ?? "http://localhost:3000";
 
-/** Browser side of SampGuard single sign-on. */
+const BROWSER = "sbx_sso", LINK = "sbx_link", BROWSER_PATH = "/api/auth/sso", TEN_MINUTES = 10 * 60_000;
+const cookie = (path: string): CookieOptions => ({ httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path, maxAge: TEN_MINUTES });
+const jar = (req: Request, name: string) => { const v = (req.cookies as Record<string, unknown> | undefined)?.[name]; return typeof v === "string" && /^[\w-]{20,100}$/.test(v) ? v : undefined; };
+const client = (req: Request) => ({ ip: clientIp(req), userAgent: req.headers["user-agent"] });
+
+/** Browser side of the one Sampledge account, which uses the SampGuard connection (docs/SAMPLEDGE-ACCOUNT.md). */
 @Controller("auth/sso/sampguard")
 export class SampGuardSsoController {
-  constructor(private sg: SampGuardService, private prisma: PrismaService, private auth: AuthService, private audit: AuditService) {}
+  constructor(private sg: SampGuardService, private prisma: PrismaService, private people: IdentityService) {}
+
+  /** The value that ties a sign-in to this browser. Kept while one is under way, so several tabs can sign in at once. */
+  private browser(req: Request, res: Response) {
+    const v = jar(req, BROWSER) ?? newToken();
+    res.cookie(BROWSER, v, cookie(BROWSER_PATH));
+    return v;
+  }
 
   @Public()
   @Get("start")
-  async start(@Query("remember") remember: string | undefined, @Req() req: Request, @Res() res: Response) {
+  async start(@Query() q: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
     rateLimit(`sso:${clientIp(req)}`, 30, 10 * 60_000);
+    const one = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : undefined);
     try {
-      res.redirect(302, await this.sg.startSso(remember === "1"));
+      res.redirect(302, await this.sg.startSso({ remember: q.remember === "1", browser: this.browser(req, res), returnTo: ownPage(q.return), loginHint: one("login_hint"), provider: one("provider") }));
     } catch (e) {
       res.redirect(302, `${web()}/login?sso=unavailable`);
     }
@@ -36,58 +48,80 @@ export class SampGuardSsoController {
   @Public()
   @Get("callback")
   async callback(@Query() q: Record<string, string>, @Req() req: Request, @Res() res: Response) {
-    const ip = clientIp(req);
+    const c = client(req), go = (path: string) => res.redirect(302, `${web()}${path}`);
     let id: Awaited<ReturnType<SampGuardService["completeSso"]>>;
     try {
-      id = await this.sg.completeSso(q);
+      id = await this.sg.completeSso(q, jar(req, BROWSER));
     } catch (e) {
       const msg = (e as Error).message;
-      await this.sg.logEntry("AUTH", "sso.callback", "FAILED", msg, undefined, ip);
-      await this.prisma.sampGuardConfig.update({ where: { id: 1 }, data: { lastError: msg } }).catch(() => undefined);
-      return res.redirect(302, `${web()}/login?sso=failed`);
+      await this.sg.logEntry("AUTH", "sso.callback", "FAILED", msg, undefined, c.ip);
+      // Somebody's old link or another browser says nothing about the connection.
+      if (!(e instanceof UnauthorizedException)) await this.prisma.sampGuardConfig.update({ where: { id: 1 }, data: { lastError: msg } }).catch(() => undefined);
+      return go("/login?sso=failed");
     }
     await this.sg.markSsoSuccess();
-    let ident = await this.prisma.userIdentity.findUnique({ where: { provider_subject: { provider: "SAMPGUARD", subject: id.sub } }, include: { user: { include: { tenant: true } } } });
-    if (!ident && id.email && id.emailVerified) {
-      // Link only to an existing account with the same verified email. Never create accounts or raise access here.
-      const user = await this.prisma.user.findUnique({ where: { email: id.email } });
-      if (user && !user.isPlatform && !(await this.prisma.userIdentity.findUnique({ where: { userId_provider: { userId: user.id, provider: "SAMPGUARD" } } }))) {
-        await this.prisma.userIdentity.create({ data: { userId: user.id, provider: "SAMPGUARD", subject: id.sub, email: id.email } });
-        await this.audit.log({ id: user.id, email: user.email, tenantId: user.tenantId }, "sampguard.identity_linked", { ip, details: { sub: id.sub } });
-        await this.sg.logEntry("AUTH", "identity.linked", "SUCCESS", `Linked SampGuard subject to ${user.email}`, { userId: user.id }, ip);
-        ident = await this.prisma.userIdentity.findUnique({ where: { provider_subject: { provider: "SAMPGUARD", subject: id.sub } }, include: { user: { include: { tenant: true } } } });
-      }
+    if (id.linkUserId) return go(`/app/account?sampledge=${await this.people.connect(id.linkUserId, id, c)}`);
+
+    const r = await this.people.arrive(id, c).catch((e) => { if (isAnswer(e)) return { is: "blocked" as const }; throw e; });
+    if (r.is === "in") {
+      setSessionCookie(res, r.session.token, r.session.remember, r.session.maxAgeMs);
+      const more = new URLSearchParams({ ...(id.returnTo ? { to: id.returnTo } : {}), ...(r.session.stage !== "FULL" ? { stage: r.session.stage } : {}) }).toString();
+      return go(`/welcome${more ? `?${more}` : ""}`);
     }
-    if (!ident) {
-      // Known to SampGuard but not to SampBidX: record a sign-up request for review instead of creating an account.
-      if (id.email && !(await this.prisma.registration.findFirst({ where: { externalSubject: id.sub, status: { in: ["PENDING_APPROVAL", "PENDING_VERIFICATION"] } } }))) {
-        await this.prisma.registration.create({ data: { ref: `REG-${Date.now().toString(36).toUpperCase()}${randomBytes(2).toString("hex").toUpperCase()}`, source: "SAMPGUARD", status: "PENDING_APPROVAL", requestedLevel: "super", email: id.email, name: id.name || id.email, externalSubject: id.sub, emailVerifiedAt: id.emailVerified ? new Date() : null, ip } });
-      }
-      await this.sg.logEntry("AUTH", "sso.login", "REJECTED", "No SampBidX account for this SampGuard identity; sign-up request recorded", { sub: id.sub }, ip);
-      return res.redirect(302, `${web()}/login?sso=pending`);
+    if (r.is === "blocked") return go("/login?sso=blocked");
+    if (r.is === "ask") { res.cookie(LINK, r.token, cookie("/api/auth/sso")); return go("/login/connect"); }
+    if ((await this.sg.config()).newAccounts === "off") {
+      await this.sg.logEntry("AUTH", "sso.login", "REJECTED", "No SampBidX account for this Sampledge account", { sub: id.sub }, c.ip);
+      return go("/login/no-access");
     }
-    const u = ident.user;
-    const blocked = ident.status !== "ACTIVE" ? "identity_disabled" : u.status !== "ACTIVE" ? "inactive" : isClosed(u.tenant?.status) ? "tenant_suspended" : null;
-    if (blocked) {
-      await this.prisma.loginEvent.create({ data: { email: u.email, userId: u.id, success: false, reason: `sso:${blocked}`, ip, userAgent: req.headers["user-agent"] } });
-      await this.sg.logEntry("AUTH", "sso.login", "REJECTED", `Sign-in blocked (${blocked})`, { userId: u.id }, ip);
-      return res.redirect(302, `${web()}/login?sso=blocked`);
+    // Known to SampGuard but not to SampBidX: record a sign-up request for review instead of creating an account.
+    if (id.email && !(await this.prisma.registration.findFirst({ where: { externalSubject: id.sub, status: { in: ["PENDING_APPROVAL", "PENDING_VERIFICATION"] } } }))) {
+      await this.prisma.registration.create({ data: { ref: `REG-${Date.now().toString(36).toUpperCase()}${randomBytes(2).toString("hex").toUpperCase()}`, source: "SAMPGUARD", status: "PENDING_APPROVAL", requestedLevel: "super", email: id.email, name: id.name || id.email, externalSubject: id.sub, emailVerifiedAt: id.emailVerified ? new Date() : null, ip: c.ip } });
     }
-    await this.prisma.userIdentity.update({ where: { id: ident.id }, data: { lastLoginAt: new Date(), refreshTokenEnc: id.refreshToken ? encryptSecret(id.refreshToken) : null, email: id.email ?? ident.email } });
-    if (!u.emailVerifiedAt && id.emailVerified && id.email === u.email) await this.prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date() } });
-    // SampGuard vouches for the person, so their first sign-in through it activates the account; an open invitation is no longer needed.
-    if (!u.activatedAt) {
-      await this.prisma.$transaction([
-        this.prisma.user.update({ where: { id: u.id }, data: { activatedAt: new Date() } }),
-        this.prisma.activationLink.updateMany({ where: { userId: u.id, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } }),
-      ]);
-      await this.audit.log({ id: u.id, email: u.email, tenantId: u.tenantId }, "user.account_activated", { entityType: "user", entityId: u.id, ip, details: { via: "SampGuard" } });
-    }
-    const s = await this.auth.issueSession(u, { method: "SSO", remember: id.remember, ip, userAgent: req.headers["user-agent"], console: false });
-    setSessionCookie(res, s.token, s.remember, s.maxAgeMs);
-    await this.sg.logEntry("AUTH", "sso.login", "SUCCESS", `${u.email} signed in with SampGuard`, { userId: u.id }, ip);
-    await this.sg.enqueue("sampbidx.user.login", { sub: id.sub, user_id: u.id, method: "sso" });
-    return res.redirect(302, `${web()}/welcome`);
+    await this.sg.logEntry("AUTH", "sso.login", "REJECTED", "No SampBidX account for this SampGuard identity; sign-up request recorded", { sub: id.sub }, c.ip);
+    return go("/login?sso=pending");
+  }
+
+  /** The page that asks once for the password of an account whose address was never confirmed. */
+  @Public()
+  @Get("pending")
+  pending(@Req() req: Request) { return this.people.asked(jar(req, LINK)); }
+
+  @Public()
+  @Post("confirm")
+  @HttpCode(200)
+  async confirm(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    rateLimit(`sso-confirm:${clientIp(req)}`, 20, 10 * 60_000);
+    const r = await this.people.confirm(jar(req, LINK), parse(z.object({ password: z.string().min(1).max(256) }), body).password, client(req));
+    res.clearCookie(LINK, { path: "/api/auth/sso" });
+    setSessionCookie(res, r.token, r.remember, r.maxAgeMs);
+    return { stage: r.stage, returnTo: r.returnTo };
+  }
+
+  // My account: see, connect and disconnect the Sampledge account
+
+  @Get("link")
+  mine(@CurrentUser() u: AuthUser) { return this.people.mine(u); }
+
+  @Post("link")
+  @HttpCode(200)
+  async link(@CurrentUser() u: AuthUser, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (u.isPlatform) throw new BadRequestException("Console Admins sign in with their own account only");
+    return { url: await this.sg.startSso({ remember: false, browser: this.browser(req, res), linkUserId: u.id }) };
+  }
+
+  @Delete("link")
+  unlink(@CurrentUser() u: AuthUser, @Req() req: Request) { return this.people.unlink(u, client(req)); }
+
+  /** The identity server says that somebody signed out there. */
+  @ServerToServer()
+  @Post("backchannel-logout")
+  @HttpCode(200)
+  async backchannel(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    rateLimit(`sso-logout:${clientIp(req)}`, 600, 60_000);
+    res.setHeader("cache-control", "no-store");
+    await this.people.backchannel((body as { logout_token?: unknown } | null)?.logout_token);
+    return {};
   }
 }
 
@@ -123,6 +157,7 @@ export class SampGuardEventsController {
 const configSchema = z.object({
   issuer: z.string().trim().max(300).optional(), clientId: z.string().trim().max(200).optional(), clientSecret: z.string().max(500).optional(),
   scopes: z.string().trim().max(200).optional(), ssoEnabled: z.boolean().optional(), outboundUrl: z.string().trim().max(300).optional().or(z.literal("")),
+  buttons: z.array(z.object({ id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/), name: z.string().trim().min(1).max(40) })).max(12).optional(), newAccounts: z.enum(["off", "approval"]).optional(),
 });
 
 /** Console Admin: SampGuard connection and the incoming Sampledge records. */
@@ -135,7 +170,7 @@ export class ConsoleSampGuardController {
   async get() {
     const c = await this.sg.config();
     return {
-      issuer: c.issuer, clientId: c.clientId, hasClientSecret: !!c.clientSecretEnc, scopes: c.scopes, ssoEnabled: c.ssoEnabled, hasWebhookSecret: !!c.webhookSecretEnc,
+      issuer: c.issuer, clientId: c.clientId, hasClientSecret: !!c.clientSecretEnc, scopes: c.scopes, ssoEnabled: c.ssoEnabled, buttons: this.sg.buttons(c), newAccounts: c.newAccounts, hasWebhookSecret: !!c.webhookSecretEnc,
       outboundUrl: c.outboundUrl, status: c.status, lastError: c.lastError, lastTestedAt: c.lastTestedAt, lastSsoAt: c.lastSsoAt, lastEventAt: c.lastEventAt, lastOutboundAt: c.lastOutboundAt,
       redirectUri: this.sg.redirectUri(), eventsUrl: this.sg.eventsUrl(), eventTypes: EVENT_TYPES,
       endpoints: c.discovery ? (({ authorization_endpoint, token_endpoint, jwks_uri, userinfo_endpoint, end_session_endpoint, revocation_endpoint }) => ({ authorization_endpoint, token_endpoint, jwks_uri, userinfo_endpoint, end_session_endpoint, revocation_endpoint }))(c.discovery as Record<string, string>) : null,
@@ -158,12 +193,13 @@ export class ConsoleSampGuardController {
       where: { id: 1 },
       data: {
         issuer, clientId, ...(b.clientSecret ? { clientSecretEnc: encryptSecret(b.clientSecret) } : {}), scopes: b.scopes ?? c.scopes, ssoEnabled: b.ssoEnabled ?? c.ssoEnabled,
+        ...(b.buttons ? { buttons: b.buttons } : {}), newAccounts: b.newAccounts ?? c.newAccounts,
         outboundUrl: b.outboundUrl !== undefined ? b.outboundUrl || null : c.outboundUrl, updatedById: u.id,
         // A new identity provider must be tested again before anything is reported as working.
         ...(changedIdP ? { status: issuer && clientId && hasSecret ? "CONFIGURED" : "NOT_CONFIGURED", discovery: Prisma.DbNull, lastError: null } : {}),
       },
     });
-    await this.audit.log(u, "sampguard.configured", { tenantId: null, details: { issuer, clientId, ssoEnabled: b.ssoEnabled, secretChanged: !!b.clientSecret, outboundUrl: b.outboundUrl } });
+    await this.audit.log(u, "sampguard.configured", { tenantId: null, details: { issuer, clientId, ssoEnabled: b.ssoEnabled, buttons: b.buttons?.map((x) => x.id), newAccounts: b.newAccounts, secretChanged: !!b.clientSecret, outboundUrl: b.outboundUrl } });
     return this.get();
   }
 

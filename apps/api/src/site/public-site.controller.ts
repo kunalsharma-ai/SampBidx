@@ -48,6 +48,14 @@ export class PublicSiteController {
     res.redirect(`${webOrigin()}${/^\/(?![/\\])[\w\-/?=&#.]*$/.test(to ?? "") ? to : "/"}`);
   }
 
+  /** The public plans in the shape all Samp applications share. */
+  @Get("plans")
+  plans(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    rateLimit(`site-plans:${clientIp(req)}`, 120, MINUTE, "Please wait a moment before you ask again.");
+    res.setHeader("cache-control", "public, max-age=30");
+    return this.site.publicPlans();
+  }
+
   @Get("search")
   search(@Req() req: Request, @Query("q") q = "") {
     rateLimit(`site-search:${clientIp(req)}`, 120, MINUTE, "Please wait a moment before you search again.");

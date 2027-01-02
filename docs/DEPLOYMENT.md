@@ -25,6 +25,7 @@
 | `SITE_SUPPORT_EMAIL` | Where enquiries of the public website go. Used until another address is saved under **Console > Public website > Settings**. `docker-compose-prod.yml` sets `bidsupport@sampledge.com` |
 | `CONSOLE_HOST` | Optional. Host name for the Console only (for example `console.example.com`). Console pages then return 404 on every other host, and the Console host serves nothing else. Set it for the web app |
 | `CONSOLE_ALLOWED_IPS` | Optional. Comma-separated IPs or IPv4 CIDR ranges allowed to sign in to and use the Console |
+| `MASTER_CONSOLE_KEYS` | Optional. Public key of the Master Samp Console. Empty means the connection is off. See [MASTER-CONSOLE.md](MASTER-CONSOLE.md) |
 | `CONSOLE_SESSION_HOURS` | Console session length. Default 8 |
 | `CONSOLE_IDLE_MINUTES` | Console idle timeout. Default 30 |
 

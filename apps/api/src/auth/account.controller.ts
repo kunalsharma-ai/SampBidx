@@ -28,7 +28,7 @@ export class AccountController {
   @Get("options")
   async options() {
     const s = await this.account.settings();
-    return { usernameLogin: s.usernameLogin, otpLogin: s.otpLogin, publicSignup: s.publicSignup, emailCodes: await this.mailer.platformConfigured(), sso: { sampguard: await this.sampguard.ssoAvailable() } };
+    return { usernameLogin: s.usernameLogin, otpLogin: s.otpLogin, publicSignup: s.publicSignup, emailCodes: await this.mailer.platformConfigured(), sso: await this.sampguard.signInOptions() };
   }
 
   @Public()
